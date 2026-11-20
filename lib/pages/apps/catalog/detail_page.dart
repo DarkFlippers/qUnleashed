@@ -128,20 +128,38 @@ class _AppDetailPageState extends State<AppDetailPage> {
     });
   }
 
+  /// Every author is asked for at once, and what came back lands in one
+  /// rebuild. Each fetch catches its own failure, so one that fails costs
+  /// only its own card.
   Future<void> _loadAuthors(List<AppAuthor> authors) async {
     if (!_ctrl.api.hasV1) return;
-    final failed = <String>[];
-    Object? last;
-    for (var i = 0; i < authors.length; i++) {
+    final errors = List<Object?>.filled(authors.length, null);
+    Future<AuthorSummary?> fetch(int i) async {
       try {
-        final summary = await _ctrl.api.fetchAuthor(authors[i].id);
-        if (!mounted) return;
-        setState(() => _authors = [..._authors]..[i] = summary);
+        return await _ctrl.api.fetchAuthor(authors[i].id);
       } catch (e) {
-        failed.add(authors[i].id);
-        last = e;
+        errors[i] = e;
+        return null;
       }
     }
+
+    final summaries = await Future.wait([
+      for (var i = 0; i < authors.length; i++) fetch(i),
+    ]);
+    if (!mounted) return;
+    if (summaries.any((summary) => summary != null)) {
+      setState(() {
+        _authors = [
+          for (var i = 0; i < _authors.length; i++)
+            (i < summaries.length ? summaries[i] : null) ?? _authors[i],
+        ];
+      });
+    }
+    final failed = [
+      for (var i = 0; i < authors.length; i++)
+        if (summaries[i] == null) authors[i].id,
+    ];
+    final last = errors.lastWhere((e) => e != null, orElse: () => null);
     // One line per page: the cards stay as the listing drew them.
     if (failed.isNotEmpty) {
       LogService.caught('[AppDetail] authors ${failed.join(', ')}: $last');
@@ -171,8 +189,9 @@ class _AppDetailPageState extends State<AppDetailPage> {
   /// A theme or locale change still rebuilds the body - `context.appColors`
   /// below is an inherited dependency, and `lib/app/app.dart` rebuilds the
   /// `MaterialApp` on both. So does this page's own `setState`: a reload
-  /// through `_load`, a variant picked in `_pick`, and each author
-  /// `_loadAuthors` fills in. None of them is on a timer.
+  /// through `_load`, a variant picked in `_pick`, and the authors
+  /// `_loadAuthors` fills in, all of them in one rebuild. None of them is on
+  /// a timer.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
