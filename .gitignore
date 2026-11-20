@@ -8,6 +8,7 @@ lib/modules/flipengine
 .agents
 # Local MCP servers (ohmyssh)
 .mcp.json
+.env
 # Everything under .claude is local (worktrees, caches), except the
 # project settings that pin the Dart/Flutter agent plugin for everyone.
 .claude/*
