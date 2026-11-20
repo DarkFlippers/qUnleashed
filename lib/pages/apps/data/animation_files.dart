@@ -23,7 +23,9 @@ class AnimationFiles {
 
   /// How many times one frame is put back after a 429 before it is given up.
   static const int _maxRateLimited = 3;
-  static const int _maxCached = 4000;
+
+  /// In compressed source frames, about 670 bytes each, so ~350 KB.
+  static const int _maxCached = 512;
 
   final LinkedHashMap<String, Uint8List> _cache = LinkedHashMap();
   final Map<String, _FileJob> _pending = {};
