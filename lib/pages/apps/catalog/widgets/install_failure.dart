@@ -11,8 +11,14 @@ import '../../data/catalog_api.dart'
 /// with the button back where it was and nothing said leaves the user to
 /// guess.
 String installFailureText(L10n s, Object failure) => switch (failure) {
-  ArtifactSignatureException(:final unknownKey) =>
-    unknownKey ? s.appsSignatureUnknownKey : s.appsSignatureRejected,
+  ArtifactSignatureException(:final fault) => switch (fault) {
+    ArtifactSignatureFault.unknownKey => s.appsSignatureUnknownKey,
+    ArtifactSignatureFault.noKeysInBuild => s.appsSignatureNoKeysInBuild,
+    ArtifactSignatureFault.notSigned => s.appsSignatureNotSigned,
+    ArtifactSignatureFault.digestMismatch ||
+    ArtifactSignatureFault.malformed ||
+    ArtifactSignatureFault.invalid => s.appsSignatureRejected,
+  },
   // The engine's own errors are StateErrors with a localized message.
   StateError(:final message) => message,
   RemoteBuildException(:final message) => message,

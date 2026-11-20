@@ -8572,6 +8572,14 @@
   "@appsSignatureUnknownKey": {
     "description": "Install refused because the download is signed with a key this app build does not list as trusted."
   },
+  "appsSignatureNoKeysInBuild": "Installation refused: this build of the app has no catalog signing keys, so it cannot install from this catalog. Updating the app or trying again will not change that; use a build that includes the catalog''s keys.",
+  "@appsSignatureNoKeysInBuild": {
+    "description": "Install refused because the app was built without any catalog signing keys, so it can verify no download at all. Not a temporary problem and not a tampering warning."
+  },
+  "appsSignatureNotSigned": "Not installed: the catalog did not sign this file, and this app installs only signed files.",
+  "@appsSignatureNotSigned": {
+    "description": "Install refused because the catalog server sent the file without a signature. A policy refusal, not a claim that the file was tampered with."
+  },
 
   "permissionOpenSettings": "Open settings",
   "@permissionOpenSettings": {
