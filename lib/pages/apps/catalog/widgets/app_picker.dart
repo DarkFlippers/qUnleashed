@@ -23,53 +23,70 @@ class CatalogAppPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Material(
+    // Fills the header rather than hugging its text, which the header's
+    // `Column` (start-aligned) would otherwise let it do.
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: colors.card,
+        borderRadius: BorderRadius.circular(12),
+        child: PopupMenuButton<CatalogApp>(
+          initialValue: selected,
+          onSelected: onChanged,
+          position: PopupMenuPosition.under,
           color: colors.card,
-          borderRadius: BorderRadius.circular(12),
-          child: PopupMenuButton<CatalogApp>(
-            initialValue: selected,
-            onSelected: onChanged,
-            position: PopupMenuPosition.under,
-            color: colors.card,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            itemBuilder: (context) => [
-              for (final entry in entries)
-                PopupMenuItem<CatalogApp>(
-                  value: entry,
-                  child: _Line(
-                    entry: entry,
-                    bold: entry.id == selected.id,
-                    installed: isInstalled(entry),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          itemBuilder: (context) => [
+            for (final entry in entries)
+              PopupMenuItem<CatalogApp>(
+                value: entry,
+                child: _Line(
+                  entry: entry,
+                  bold: entry.id == selected.id,
+                  installed: isInstalled(entry),
+                ),
+              ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              children: [
+                // The label and the value share a line while both fit it
+                // whole, and the label moves above the value when they do
+                // not - `SettingsDropdown` in `firmware_card.dart` has the
+                // full argument. A row with an inflexible label cut the
+                // value instead, and the values are server-supplied names
+                // that share prefixes (ProtoPirate, ProtoPirate Extra), so a
+                // cut one cannot be told from another.
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        '${context.l10n.appMetaVariant}: ',
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      _Line(
+                        entry: selected,
+                        bold: true,
+                        installed: isInstalled(selected),
+                        wraps: true,
+                      ),
+                    ],
                   ),
                 ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Row(
-                children: [
-                  Text(
-                    '${context.l10n.appMetaVariant}: ',
-                    style: TextStyle(color: colors.textSecondary, fontSize: 13),
-                  ),
-                  Expanded(
-                    child: _Line(
-                      entry: selected,
-                      bold: true,
-                      installed: isInstalled(selected),
-                    ),
-                  ),
-                  Icon(Icons.expand_more, color: colors.textSecondary),
-                ],
-              ),
+                Icon(Icons.expand_more, color: colors.textSecondary),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -79,11 +96,16 @@ class _Line extends StatelessWidget {
     required this.entry,
     required this.bold,
     required this.installed,
+    this.wraps = false,
   });
 
   final CatalogApp entry;
   final bool bold;
   final bool installed;
+
+  /// Wraps a name too long for the line rather than ellipsising it: the
+  /// selected one, which is read to tell the variants apart.
+  final bool wraps;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +116,7 @@ class _Line extends StatelessWidget {
         Flexible(
           child: Text(
             entry.name,
-            overflow: TextOverflow.ellipsis,
+            overflow: wraps ? null : TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.textPrimary,
               fontSize: 14,
