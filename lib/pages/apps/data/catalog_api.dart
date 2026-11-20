@@ -24,7 +24,13 @@ enum AppsSort {
   oldUpdates(field: 'updated_at', order: 1),
   newReleases(field: 'created_at', order: -1),
   oldReleases(field: 'created_at', order: 1),
-  alphabetical(field: 'updated_at', order: -1, v1Field: 'name', v1Order: 1),
+  alphabetical(
+    field: 'updated_at',
+    order: -1,
+    v1Field: 'name',
+    v1Order: 1,
+    v1Only: true,
+  ),
   popular(
     field: 'updated_at',
     order: -1,
@@ -392,7 +398,6 @@ class AppsCatalogApi {
   final Map<String, String>? signingKeys;
 
   bool get hasV1 => protocol == CatalogProtocol.v1;
-  bool ranksOnServer(AppsSort sort, CatalogFamily family) => hasV1;
 
   CatalogV0Api get _v0 => CatalogV0Api(
     server: server,

@@ -29,7 +29,7 @@ enum _SortField {
 
   /// Whether the server can order by it at all.
   bool availableOn({required bool v1}) =>
-      v1 || (this != popularWeek && this != popular);
+      v1 || !sort(oldestFirst: false).v1Only;
 
   AppsSort sort({required bool oldestFirst}) => switch (this) {
     popularWeek => AppsSort.popularWeek,
@@ -96,7 +96,7 @@ class CatalogSortButton extends StatefulWidget {
   /// An icon button only, for headers with no room for the label.
   final bool compact;
 
-  /// Popularity orders exist on v1 servers only.
+  /// Popularity and name orders exist on v1 servers only.
   final bool v1;
 
   @override

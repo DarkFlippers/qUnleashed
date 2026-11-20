@@ -16,7 +16,6 @@ import '../data/manifest_registry.dart';
 import '../data/models/author.dart';
 import '../data/models/card.dart';
 import '../data/models/category.dart';
-import '../data/sort.dart';
 import '../icons/icon_resolver.dart';
 
 export '../data/catalog_mode.dart' show CatalogMode;
@@ -69,7 +68,11 @@ class AppsCatalogController extends ChangeNotifier {
   AppCategory? get currentCategory => _currentCategory;
 
   AppsSort _sort = AppsSort.newUpdates;
-  AppsSort get sort => _sort;
+
+  /// The order asked for, and the one shown. v0 orders by date only, so a
+  /// v1-only order picked or kept from before is the default there: no v0
+  /// request carries one.
+  AppsSort get sort => _sort.v1Only && !api.hasV1 ? AppsSort.newUpdates : _sort;
 
   CatalogFamily _family;
   CatalogFamily get family => _family;
@@ -92,8 +95,8 @@ class AppsCatalogController extends ChangeNotifier {
   static const Duration _queryDelay = Duration(milliseconds: 300);
   Timer? _queryDebounce;
 
-  final List<AppCard> _apps = [];
-  List<AppCard> get apps => List.unmodifiable(_apps);
+  /// In the order the server sent: it sorts, the app does not.
+  List<AppCard> get apps => List.unmodifiable(_catalogCards);
 
   bool _categoriesLoading = false;
   bool get categoriesLoading => _categoriesLoading;
@@ -167,7 +170,7 @@ class AppsCatalogController extends ChangeNotifier {
   Future<void> _maybeLoad() async {
     if (_disposed || !showsCatalog(_backend.mode.value)) return;
     if (_categories.isEmpty) await loadCategories();
-    if (_apps.isEmpty) await refresh();
+    if (_catalogCards.isEmpty) await refresh();
   }
 
   void _onModeChanged() {
@@ -322,7 +325,6 @@ class AppsCatalogController extends ChangeNotifier {
     _sinceLoadError
       ..stop()
       ..reset();
-    _rebuild();
     notifyListeners();
     await loadMore();
   }
@@ -366,7 +368,7 @@ class AppsCatalogController extends ChangeNotifier {
         case null:
           final items = await feed.next(
             limit: pageSize,
-            sort: _sort,
+            sort: sort,
             category: _currentCategory,
             query: query,
             family: _family,
@@ -379,7 +381,6 @@ class AppsCatalogController extends ChangeNotifier {
           }
           if (!feed.hasMore) _reachedEnd = true;
           IconResolver.instance.warmFromCatalog(items);
-          _rebuild();
       }
       _feedError = null;
       _sinceLoadError
@@ -398,16 +399,6 @@ class AppsCatalogController extends ChangeNotifier {
         notifyListeners();
       }
     }
-  }
-
-  void _rebuild() {
-    _apps
-      ..clear()
-      ..addAll(
-        api.ranksOnServer(_sort, _family)
-            ? _catalogCards
-            : sortAppCards(_catalogCards, _sort),
-      );
   }
 
   @override
