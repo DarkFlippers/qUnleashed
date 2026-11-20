@@ -27,6 +27,18 @@ typedef _DeviceFap = ({
   int size,
 });
 
+/// How a restore from the local backup went. Two ways to fail, because only
+/// one of them is "there is no backup".
+enum RestoreOutcome {
+  restored,
+
+  /// No backup file for the app.
+  noBackup,
+
+  /// There may be a backup; it was not put back on the Flipper.
+  failed,
+}
+
 class DeviceSource extends ChangeNotifier {
   DeviceSource({
     required this.client,
@@ -475,15 +487,17 @@ class DeviceSource extends ChangeNotifier {
 
   Future<void> launch(InstalledApp app) => engine.launchPath(app.path);
 
-  Future<bool> restore(InstalledApp app) async {
+  Future<RestoreOutcome> restore(InstalledApp app) async {
     final token = client.deviceToken;
+    // Without the device's name there is no knowing where its backups are,
+    // which is not the same as knowing there is none.
     final name = await _deviceName();
-    if (name == null) return false;
+    if (name == null) return RestoreOutcome.failed;
     final dir = await _backupDir(name);
     final file = io.File(
       pathJoin([dir.path, sanitizePathSegment(app.folder), '${app.alias}.fap']),
     );
-    if (!await file.exists()) return false;
+    if (!await file.exists()) return RestoreOutcome.noBackup;
     final bytes = await file.readAsBytes();
     final ok = await engine.restore(
       alias: app.alias,
@@ -497,7 +511,7 @@ class DeviceSource extends ChangeNotifier {
       _deviceAliases?.add(app.alias);
       notifyListeners();
     }
-    return ok;
+    return ok ? RestoreOutcome.restored : RestoreOutcome.failed;
   }
 
   Future<void> adoptInstalled({

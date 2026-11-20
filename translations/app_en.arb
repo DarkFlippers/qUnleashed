@@ -3057,6 +3057,16 @@
     }
   },
 
+  "appRestoreFailed": "Could not restore \"{name}\" to the Flipper. Check the connection and try again.",
+  "@appRestoreFailed": {
+    "description": "Error toast when an app's local backup could not be written back to the Flipper. Not shown when there is no backup; appNoBackup says that.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
   "appNoBackup": "No local backup found",
   "@appNoBackup": {
     "description": "Toast shown when there is no downloaded copy to restore from."

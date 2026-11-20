@@ -465,9 +465,9 @@ void main() {
       await source.scan();
       expect(source.apps.single.isMissingFromDevice, isTrue);
 
-      final ok = await source.restore(source.apps.single);
+      final outcome = await source.restore(source.apps.single);
 
-      expect(ok, isTrue);
+      expect(outcome, RestoreOutcome.restored);
       expect(source.apps.single.onDevice, isTrue);
     });
 
@@ -482,8 +482,20 @@ void main() {
       await source.scan();
       engine.restoreSucceeds = false;
 
-      expect(await source.restore(source.apps.single), isFalse);
+      final outcome = await source.restore(source.apps.single);
+
+      // There was a backup: saying there was none sends the user looking
+      // for a problem they do not have.
+      expect(outcome, RestoreOutcome.failed);
       expect(source.apps.single.isMissingFromDevice, isTrue);
+    });
+
+    test('a restore with no backup says that', () async {
+      give(manifests: ['tool'], onDisk: []);
+      await source.scan();
+
+      expect(await source.restore(source.apps.single), RestoreOutcome.noBackup);
+      expect(engine.restored, isEmpty);
     });
   });
 }

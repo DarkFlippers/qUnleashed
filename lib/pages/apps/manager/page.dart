@@ -14,6 +14,7 @@ import '../../../components/filelist/toolbar.dart';
 import '../../../components/notification.dart';
 import '../../../theme/theme.dart';
 import '../actions.dart';
+import '../catalog/widgets/install_failure.dart';
 import '../data/apps_backend.dart';
 import '../data/device_source.dart';
 import '../data/install_engine.dart';
@@ -146,12 +147,29 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
   }
 
   Future<void> _restore(InstalledApp app) async {
-    final ok = await _device.restore(app);
+    final outcome = await _device.restore(app);
     if (!mounted) return;
-    context.showNotification(
-      ok ? context.l10n.appRestoring(app.name) : context.l10n.appNoBackup,
-      type: ok ? QNotificationType.good : QNotificationType.warning,
-    );
+    switch (outcome) {
+      case RestoreOutcome.restored:
+        context.showNotification(
+          context.l10n.appRestoring(app.name),
+          type: QNotificationType.good,
+        );
+      case RestoreOutcome.noBackup:
+        context.showNotification(
+          context.l10n.appNoBackup,
+          type: QNotificationType.warning,
+        );
+      case RestoreOutcome.failed:
+        final failure = _engine.takeFailure(app.alias);
+        context.showNotification(
+          failure != null
+              ? installFailureText(context.l10n, failure)
+              : context.l10n.appRestoreFailed(app.name),
+          type: QNotificationType.error,
+          duration: const Duration(seconds: 6),
+        );
+    }
   }
 
   void _showActions(InstalledApp app) {
