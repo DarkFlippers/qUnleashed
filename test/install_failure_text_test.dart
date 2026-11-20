@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
+import 'package:flipperlib/flipperlib.dart'
+    show CommandStatus, FlipperRpcException, Main;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/apps/catalog/widgets/install_failure.dart';
@@ -103,6 +105,7 @@ void main() {
       'gone': installFailureText(s, CatalogVersionGoneException('v', notFound)),
       'http': installFailureText(s, notFound),
       'catalog': installFailureText(s, AppsCatalogException(0, 'u', 'x')),
+      'needs v1': installFailureText(s, CatalogNeedsV1Exception('u')),
       'other': installFailureText(s, const FormatException('odd')),
     };
     expect(said, {
@@ -113,8 +116,27 @@ void main() {
       'gone': s.appsErrorVersionGone,
       'http': s.appsErrorCatalogHttp(404),
       'catalog': s.appsErrorCatalogResponse,
+      'needs v1': s.appsErrorNeedsV1,
       'other': s.appsErrorInstallFailed('FormatException: odd'),
     });
     expect(said.values.toSet(), hasLength(said.length));
+  });
+
+  test('what the Flipper refused is said by its status', () {
+    String said(CommandStatus status) =>
+        installFailureText(s, FlipperRpcException(Main(commandStatus: status)));
+    expect(
+      said(CommandStatus.ERROR_STORAGE_NOT_READY),
+      s.appsErrorStorageNotReady,
+    );
+    expect(said(CommandStatus.ERROR_STORAGE_DENIED), s.appsErrorStorageDenied);
+    expect(
+      said(CommandStatus.ERROR_STORAGE_INTERNAL),
+      s.appsErrorStorageInternal,
+    );
+    // Any other status is named, and the exception's class is not.
+    final other = said(CommandStatus.ERROR_STORAGE_EXIST);
+    expect(other, s.appsErrorInstallFailed('ERROR_STORAGE_EXIST'));
+    expect(other, isNot(contains('FlipperRpcException')));
   });
 }

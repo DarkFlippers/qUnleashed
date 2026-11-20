@@ -3219,6 +3219,26 @@
     }
   },
 
+  "appsErrorStorageNotReady": "Install failed: the Flipper has no SD card ready. Insert a card, or check that it is seated, and try again.",
+  "@appsErrorStorageNotReady": {
+    "description": "Shown when an install failed because the Flipper reported its storage as not ready, which in practice means no SD card or one it could not mount."
+  },
+
+  "appsErrorStorageDenied": "Install failed: the Flipper''s SD card refused the write. Check that the card is not locked or read-only.",
+  "@appsErrorStorageDenied": {
+    "description": "Shown when an install failed because the Flipper denied writing to its SD card."
+  },
+
+  "appsErrorStorageInternal": "Install failed: the Flipper reported an SD card error. The card may be full or damaged; check its free space and try again.",
+  "@appsErrorStorageInternal": {
+    "description": "Shown when an install failed with the Flipper's internal storage error. That error is what a full card gives, but not only that, so the text says the card may be full rather than that it is."
+  },
+
+  "appsErrorNeedsV1": "Install failed: this needs a catalog server that speaks the v1 API, and the selected one does not.",
+  "@appsErrorNeedsV1": {
+    "description": "Shown when an install needed something only a v1 catalog server offers, and the server chosen in settings is an older one."
+  },
+
   "fliblerConsoleTitle": "Assembler",
   "@fliblerConsoleTitle": {
     "description": "Title of the build console screen."
