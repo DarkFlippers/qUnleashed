@@ -35,7 +35,7 @@ class CatalogGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     if (apps.isEmpty) {
-      if (controller.appsLoading) {
+      if (controller.feedState.isLoading) {
         return SliverFillRemaining(
           hasScrollBody: false,
           child: Center(child: CircularProgressIndicator(color: colors.accent)),
@@ -209,7 +209,7 @@ class CatalogFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    if (controller.appsLoading && hasItems) {
+    if (controller.feedState.isLoading && hasItems) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),
         child: Center(child: CircularProgressIndicator(color: colors.accent)),

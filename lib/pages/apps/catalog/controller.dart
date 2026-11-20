@@ -26,6 +26,36 @@ export '../data/install_engine.dart'
 
 enum CatalogSearchView { everything, authors }
 
+/// Where one of the catalog's loads stands: the feed, or the categories.
+///
+/// One value rather than the loading flag and error each of them had. That
+/// pair could say "loading" and "failed" at once - a retry in flight over an
+/// earlier failure - and left every reader to pick which wins; and the one
+/// error the page read put the feed's ahead of the categories', whatever had
+/// happened since. The controller resolves it as it goes: a load in flight
+/// is [isLoading] whatever came before it, and only a load that settled on a
+/// failure carries an [error]. `FirmwareFetchState` in
+/// `devices/firmware/directory.dart` is the same idea for a firmware
+/// directory.
+@immutable
+class CatalogLoadState {
+  /// Nothing in flight, and the last load, if there was one, did not fail.
+  const CatalogLoadState.done() : isLoading = false, error = null;
+
+  /// A load is in flight.
+  const CatalogLoadState.loading() : isLoading = true, error = null;
+
+  /// The last load failed with [error], and nothing is in flight.
+  const CatalogLoadState.failed(Object this.error) : isLoading = false;
+
+  final bool isLoading;
+
+  /// Why the last load failed; null unless it did.
+  final Object? error;
+
+  bool get hasFailed => error != null;
+}
+
 class AppsCatalogController extends ChangeNotifier {
   AppsCatalogController({
     this.pageSize = 48,
@@ -120,18 +150,25 @@ class AppsCatalogController extends ChangeNotifier {
   /// A read-only view, not a copy, the same way as [authors].
   List<AppCard> get apps => _appsView;
 
-  bool _categoriesLoading = false;
-  bool get categoriesLoading => _categoriesLoading;
+  CatalogLoadState _categoriesState = const CatalogLoadState.done();
+  CatalogLoadState get categoriesState => _categoriesState;
 
-  bool _appsLoading = false;
-  bool get appsLoading => _appsLoading;
+  /// Categories are on their way and there are none to show meanwhile.
+  bool get awaitingCategories =>
+      _categoriesState.isLoading && _categories.isEmpty;
+
+  CatalogLoadState _feedState = const CatalogLoadState.done();
+
+  /// The list of the current view: the feed, the authors or the search.
+  CatalogLoadState get feedState => _feedState;
 
   bool _reachedEnd = false;
   bool get reachedEnd => _reachedEnd;
 
-  Object? _feedError;
-  Object? _categoriesError;
-  Object? get lastError => _feedError ?? _categoriesError;
+  /// The feed's failure ahead of the categories'. A load in flight carries
+  /// none, so the categories' shows while the feed retries or once it is
+  /// fine again.
+  Object? get lastError => _feedState.error ?? _categoriesState.error;
 
   CatalogAppState stateFor(AppCard app) {
     final family = familyOf(app);
@@ -226,7 +263,7 @@ class AppsCatalogController extends ChangeNotifier {
         generation != _categoryGeneration ||
         family != _family ||
         endpoint != api.endpoint;
-    _categoriesLoading = true;
+    _categoriesState = const CatalogLoadState.loading();
     if (family == CatalogFamily.apps) {
       CategoryRegistry.instance.useEndpoint(api.endpoint);
       final bundled = await CategoryRegistry.instance.ensureBundled();
@@ -244,15 +281,12 @@ class AppsCatalogController extends ChangeNotifier {
             );
       if (stale()) return;
       _categories = fetched;
-      _categoriesError = null;
+      _categoriesState = const CatalogLoadState.done();
     } catch (e) {
       if (stale()) return;
-      _categoriesError = e;
+      _categoriesState = CatalogLoadState.failed(e);
     } finally {
-      if (!stale()) {
-        _categoriesLoading = false;
-        notifyListeners();
-      }
+      if (!stale()) notifyListeners();
     }
   }
 
@@ -272,7 +306,9 @@ class AppsCatalogController extends ChangeNotifier {
     _family = family;
     _currentCategory = null;
     _categories = const [];
-    _categoriesError = null;
+    if (_categoriesState.hasFailed) {
+      _categoriesState = const CatalogLoadState.done();
+    }
     _watchFamily(family);
     unawaited(guarded('[AppsCatalog] load categories', loadCategories));
     await refresh();
@@ -340,10 +376,9 @@ class AppsCatalogController extends ChangeNotifier {
     _search = null;
     _authors.clear();
     _reachedEnd = false;
-    _feedError = null;
     _generation++;
     _catalogFeed = CatalogFeed(api);
-    _appsLoading = false;
+    _feedState = const CatalogLoadState.done();
     _sinceLoadError
       ..stop()
       ..reset();
@@ -352,7 +387,7 @@ class AppsCatalogController extends ChangeNotifier {
   }
 
   Future<void> loadMore() async {
-    if (_appsLoading || _reachedEnd) return;
+    if (_feedState.isLoading || _reachedEnd) return;
     if (_sinceLoadError.isRunning &&
         _sinceLoadError.elapsed < _loadErrorCooldown) {
       return;
@@ -361,7 +396,7 @@ class AppsCatalogController extends ChangeNotifier {
     final feed = _catalogFeed;
     final view = _searchView;
     final query = _query;
-    _appsLoading = true;
+    _feedState = const CatalogLoadState.loading();
     notifyListeners();
     final previous = _inFlight;
     final done = Completer<void>();
@@ -404,22 +439,19 @@ class AppsCatalogController extends ChangeNotifier {
           if (!feed.hasMore) _reachedEnd = true;
           IconResolver.instance.warmFromCatalog(items);
       }
-      _feedError = null;
+      _feedState = const CatalogLoadState.done();
       _sinceLoadError
         ..stop()
         ..reset();
     } catch (e) {
       if (_disposed || generation != _generation) return;
-      _feedError = e;
+      _feedState = CatalogLoadState.failed(e);
       _sinceLoadError
         ..reset()
         ..start();
     } finally {
       done.complete();
-      if (!_disposed && generation == _generation) {
-        _appsLoading = false;
-        notifyListeners();
-      }
+      if (!_disposed && generation == _generation) notifyListeners();
     }
   }
 

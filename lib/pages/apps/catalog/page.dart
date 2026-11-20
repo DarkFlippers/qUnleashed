@@ -204,9 +204,7 @@ class _CatalogViewState extends State<CatalogView>
   }
 
   bool get _hasResults => switch (_ctrl.searchView) {
-    null =>
-      _ctrl.apps.isNotEmpty &&
-          !(_ctrl.categoriesLoading && _ctrl.categories.isEmpty),
+    null => _ctrl.apps.isNotEmpty && !_ctrl.awaitingCategories,
     CatalogSearchView.authors => _ctrl.authors.isNotEmpty,
     CatalogSearchView.everything => switch (_ctrl.searchResult) {
       null => false,
@@ -638,7 +636,7 @@ class _CatalogViewState extends State<CatalogView>
   );
 
   Widget _placeholder(BuildContext context, {String? emptyMessage}) {
-    if (_ctrl.appsLoading) return _spinner(context);
+    if (_ctrl.feedState.isLoading) return _spinner(context);
     final failed = _ctrl.lastError != null;
     return SliverFillRemaining(
       hasScrollBody: false,
@@ -652,7 +650,7 @@ class _CatalogViewState extends State<CatalogView>
   List<Widget> _buildResults(BuildContext context) {
     switch (_ctrl.searchView) {
       case null:
-        if (_ctrl.categoriesLoading && _ctrl.categories.isEmpty) {
+        if (_ctrl.awaitingCategories) {
           return [_spinner(context)];
         }
         return [
