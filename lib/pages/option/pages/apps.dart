@@ -714,15 +714,16 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
   Future<void> _applyServer(_Choice<String> choice) async {
     final value = choice.text ?? choice.value;
     if (value == _backend.api.server) return;
-    final pending = _backend.setServer(value);
-    if (mounted) setState(() {});
-    await pending;
-    if (mounted) setState(() {});
+    await _applyPending(_backend.setServer(value));
   }
 
   Future<void> _applyProtocol(_Choice<CatalogProtocol> choice) async {
     if (choice.value == _backend.api.protocol) return;
-    final pending = _backend.setProtocol(choice.value);
+    await _applyPending(_backend.setProtocol(choice.value));
+  }
+
+  /// Shows the change as started, then again once it has settled.
+  Future<void> _applyPending(Future<void> pending) async {
     if (mounted) setState(() {});
     await pending;
     if (mounted) setState(() {});
