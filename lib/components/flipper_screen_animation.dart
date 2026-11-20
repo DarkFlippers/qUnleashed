@@ -222,6 +222,24 @@ class _FlipperScreenAnimationState extends State<FlipperScreenAnimation> {
   }
 }
 
+/// The frames [FlipperScreenAnimation] draws for [order], read through
+/// [read] - the widget's own loading, without the widget around it.
+@visibleForTesting
+Future<List<ui.Image>> loadScreenAnimationFrames(
+  Future<Uint8List?> Function(String name) read, {
+  required List<int> order,
+  int? fg,
+  int? bg,
+  bool Function()? wanted,
+  void Function(ui.Image first)? onFirst,
+}) => _ScreenAnimation._(
+  read: read,
+  width: kBmWidth,
+  height: kBmHeight,
+  frameRate: 0,
+  order: order,
+).loadFrames(fg: fg, bg: bg, wanted: wanted, onFirst: onFirst);
+
 class _ScreenAnimation {
   _ScreenAnimation._({
     required this.read,
@@ -309,12 +327,23 @@ class _ScreenAnimation {
     }
   }
 
+  /// Every distinct frame is asked for at once, in [order], and drawn in
+  /// [order] as it arrives. One after another, each a round trip on the
+  /// network source, an animation of a few dozen frames sat on its first one
+  /// for seconds. What the source does with a read nobody wants any more is
+  /// its own business - `AnimationFiles` drops it.
   Future<List<ui.Image>> loadFrames({
     int? fg,
     int? bg,
     bool Function()? wanted,
     void Function(ui.Image first)? onFirst,
   }) async {
+    // `_loadFramePixels` never rejects, so a read left behind by the break
+    // below reaches no zone.
+    final reads = <int, Future<Uint8List?>>{};
+    for (final idx in order) {
+      reads.putIfAbsent(idx, () => _loadFramePixels(idx));
+    }
     final cache = <int, ui.Image>{};
     final frames = <ui.Image>[];
     for (final idx in order) {
@@ -324,7 +353,7 @@ class _ScreenAnimation {
         frames.add(cached);
         continue;
       }
-      final pixels = await _loadFramePixels(idx);
+      final pixels = await reads[idx]!;
       if (pixels == null) continue;
       final img = await BmCodec.frameToImage(pixels, fg: fg, bg: bg);
       cache[idx] = img;
