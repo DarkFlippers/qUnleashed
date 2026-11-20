@@ -38,28 +38,36 @@ void main() {
   const identity = 'lib/services/build_identity.dart';
   const script = '.github/scripts/derive_version.sh';
 
-  test('every key build_identity reads is one derive_version passes', () {
-    final read = fromEnvironmentKeys(File(identity).readAsStringSync());
-    final passed = dartDefineKeys(File(script).readAsStringSync());
+  // Every file whose defines only a CI build can supply. The catalog's signing
+  // keys are here because without them a shipped build trusts no key and
+  // refuses every artifact a v1 catalog serves - with every test green, since
+  // no test can set a define either.
+  const readers = [identity, 'lib/pages/apps/data/artifact_signature.dart'];
 
-    // A guard that finds nothing passes every assertion. Both halves are
-    // asserted non-empty so a moved file, a changed call shape or a broken
-    // regex is a red test rather than a silent green one.
-    expect(
-      read,
-      isNotEmpty,
-      reason: 'found no String.fromEnvironment in $identity',
-    );
-    expect(passed, isNotEmpty, reason: 'found no --dart-define in $script');
+  for (final reader in readers) {
+    test('every key $reader reads is one derive_version passes', () {
+      final read = fromEnvironmentKeys(File(reader).readAsStringSync());
+      final passed = dartDefineKeys(File(script).readAsStringSync());
 
-    expect(
-      read.difference(passed),
-      isEmpty,
-      reason:
-          '$identity reads a define $script never passes, so the app would '
-          'see its default in every build. Pass it, or stop reading it.',
-    );
-  });
+      // A guard that finds nothing passes every assertion. Both halves are
+      // asserted non-empty so a moved file, a changed call shape or a broken
+      // regex is a red test rather than a silent green one.
+      expect(
+        read,
+        isNotEmpty,
+        reason: 'found no String.fromEnvironment in $reader',
+      );
+      expect(passed, isNotEmpty, reason: 'found no --dart-define in $script');
+
+      expect(
+        read.difference(passed),
+        isEmpty,
+        reason:
+            '$reader reads a define $script never passes, so the app would '
+            'see its default in every build. Pass it, or stop reading it.',
+      );
+    });
+  }
 
   // The other direction is not symmetrical: the script passes keys this file
   // does not read - the map key and the build server - and those are read

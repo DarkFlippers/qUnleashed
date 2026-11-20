@@ -9,6 +9,9 @@
   "QU_BUILD_SERVER_URL": "",
   "QU_BUILD_SERVER_KEY": "",
 
+  "_comment_QU_SIGNING_KEYS": "Comma-separated kid:hex pairs, each the 64-hex-digit Ed25519 public key the catalog signs with under that kid. Empty trusts no key, so nothing installs from a v1 catalog.",
+  "QU_SIGNING_KEYS": "",
+
   "QLOG": "true",
   "QLOG_LEVEL": "trace"
 }

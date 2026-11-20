@@ -30,7 +30,9 @@
 #
 # QU_BUILD_SERVER_URL and QU_BUILD_SERVER_KEY are folded into the Flutter build
 # arguments only when both are set, since a URL without a key authenticates
-# nothing. QU_CARTO_KEY is independent.
+# nothing. QU_CARTO_KEY is independent, and so is QU_SIGNING_KEYS: the public
+# keys the catalog's signed artifacts are checked against. Without it the build
+# trusts no key and installs nothing from a v1 catalog.
 #
 # The three commits are resolved from git rather than passed in, so that one
 # step produces them for every build job instead of each job repeating a
@@ -349,7 +351,7 @@ done
 # guards one producer of a string transport that cannot carry whitespace at all;
 # see the issue on replacing that transport.
 for name in QU_BUILD_SERVER_URL QU_BUILD_SERVER_KEY QU_CARTO_KEY \
-            QU_SENTRY_DSN QU_COMMIT QU_COMMIT_FLIPPERLIB \
+            QU_SIGNING_KEYS QU_SENTRY_DSN QU_COMMIT QU_COMMIT_FLIPPERLIB \
             QU_COMMIT_DARTUFBT QU_CHANNEL; do
   if [[ "${!name:-}" =~ [[:space:]] ]]; then
     echo "::error::$name contains whitespace, which would corrupt the build arguments." >&2
@@ -365,6 +367,9 @@ if [[ -n "${QU_BUILD_SERVER_URL:-}" && -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
 fi
 if [[ -n "${QU_CARTO_KEY:-}" ]]; then
   args+=(--dart-define=QU_CARTO_KEY="$QU_CARTO_KEY")
+fi
+if [[ -n "${QU_SIGNING_KEYS:-}" ]]; then
+  args+=(--dart-define=QU_SIGNING_KEYS="$QU_SIGNING_KEYS")
 fi
 # A DSN identifies a project and authorises nothing but writing to it, so it is
 # a define like the rest. SENTRY_AUTH_TOKEN is not and must never be: a define

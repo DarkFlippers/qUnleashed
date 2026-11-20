@@ -403,11 +403,21 @@ has "publishes the step outputs"  "version_name=0.11.2"
 has "build args carry name+number" \
   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
 
-if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
+if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SIGNING_KEYS=k1:ab,k2:cd QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
   fail "a run with every secret exited non-zero"
 fi
 has "folds in every secret" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_BUILD_SERVER_URL=https://b --dart-define=QU_BUILD_SERVER_KEY=k --dart-define=QU_CARTO_KEY=c --dart-define=QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2 --dart-define=QU_COMMIT=aaaaaaa1"
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_BUILD_SERVER_URL=https://b --dart-define=QU_BUILD_SERVER_KEY=k --dart-define=QU_CARTO_KEY=c --dart-define=QU_SIGNING_KEYS=k1:ab,k2:cd --dart-define=QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2 --dart-define=QU_COMMIT=aaaaaaa1"
+
+# The catalog's public keys. Without them a build trusts no key and refuses
+# every artifact a v1 catalog serves, so a dropped define is a store full of
+# apps that will not install - and the plain run above already pins that an
+# absent secret passes nothing.
+if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_SIGNING_KEYS=k1:ab)"; then
+  fail "a run with only the signing keys exited non-zero"
+fi
+has "passes the signing keys on their own" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_SIGNING_KEYS=k1:ab --dart-define=QU_COMMIT=aaaaaaa1"
 
 # ADR 0014 §5, and the string that has to match `BuildStamp.sentryRelease`
 # exactly: the symbols are uploaded under this name and the events carry that
@@ -556,6 +566,7 @@ fi
 # Whitespace would truncate the args when the build scripts re-split them.
 refutes "a secret with a newline" run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="$(printf 'a\nb')"
 refutes "a secret with a space"   run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="a b"
+refutes "signing keys with a space" run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_SIGNING_KEYS="k1:ab, k2:cd"
 refutes "a missing GITHUB_ENV"    run "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 bash "$DERIVE"
 
 # A dispatch passes an explicit tag while GITHUB_REF_NAME is a branch that the

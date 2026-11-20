@@ -163,6 +163,7 @@ jobs:
           QU_BUILD_SERVER_URL: ${{ secrets.QU_BUILD_SERVER_URL }}
           QU_BUILD_SERVER_KEY: ${{ secrets.QU_BUILD_SERVER_KEY }}
           QU_CARTO_KEY: ${{ secrets.QU_CARTO_KEY }}
+          QU_SIGNING_KEYS: ${{ secrets.QU_SIGNING_KEYS }}
           # `secrets.SENTRY_DSN`, not `QU_SENTRY_DSN`: the secret is named
           # for Sentry, the env var for the dart-define that
           # `Telemetry.compiledDsn` reads. docs/releasing.md says so too.
@@ -298,6 +299,7 @@ jobs:
           QU_BUILD_SERVER_URL: ${{ secrets.QU_BUILD_SERVER_URL }}
           QU_BUILD_SERVER_KEY: ${{ secrets.QU_BUILD_SERVER_KEY }}
           QU_CARTO_KEY: ${{ secrets.QU_CARTO_KEY }}
+          QU_SIGNING_KEYS: ${{ secrets.QU_SIGNING_KEYS }}
           # secrets.SENTRY_DSN rather than QU_SENTRY_DSN: see build-android.
           QU_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           RELEASE_TAG: ${{ inputs.tag }}
@@ -396,6 +398,7 @@ jobs:
           QU_BUILD_SERVER_URL: ${{ secrets.QU_BUILD_SERVER_URL }}
           QU_BUILD_SERVER_KEY: ${{ secrets.QU_BUILD_SERVER_KEY }}
           QU_CARTO_KEY: ${{ secrets.QU_CARTO_KEY }}
+          QU_SIGNING_KEYS: ${{ secrets.QU_SIGNING_KEYS }}
           # `secrets.SENTRY_DSN`, not `QU_SENTRY_DSN`: the secret is named
           # for Sentry, the env var for the dart-define that
           # `Telemetry.compiledDsn` reads. docs/releasing.md says so too.
@@ -477,6 +480,7 @@ jobs:
           QU_BUILD_SERVER_URL: ${{ secrets.QU_BUILD_SERVER_URL }}
           QU_BUILD_SERVER_KEY: ${{ secrets.QU_BUILD_SERVER_KEY }}
           QU_CARTO_KEY: ${{ secrets.QU_CARTO_KEY }}
+          QU_SIGNING_KEYS: ${{ secrets.QU_SIGNING_KEYS }}
           # `secrets.SENTRY_DSN`, not `QU_SENTRY_DSN`: the secret is named
           # for Sentry, the env var for the dart-define that
           # `Telemetry.compiledDsn` reads. docs/releasing.md says so too.
