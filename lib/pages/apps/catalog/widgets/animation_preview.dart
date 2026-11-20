@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../components/flipper_screen_animation.dart';
 import '../../../../theme/theme.dart';
 import '../../data/animation_files.dart';
+import 'screenshot_frame.dart';
 
 class AnimationPreview extends StatelessWidget {
   const AnimationPreview({
@@ -20,27 +21,14 @@ class AnimationPreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final bg = colors.isDark ? colors.screenBackground : colors.accent;
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: Colors.black, width: 2),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: AspectRatio(
-        aspectRatio: 2,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: FlipperScreenAnimation(
-            key: ValueKey('$versionId/$still'),
-            active: versionId.isNotEmpty,
-            fg: Colors.black,
-            bg: bg,
-            still: still,
-            source: (name, wanted) =>
-                files.read(versionId, name, wanted: wanted),
-          ),
-        ),
+    return ScreenshotFrame(
+      child: FlipperScreenAnimation(
+        key: ValueKey('$versionId/$still'),
+        active: versionId.isNotEmpty,
+        fg: Colors.black,
+        bg: bg,
+        still: still,
+        source: (name, wanted) => files.read(versionId, name, wanted: wanted),
       ),
     );
   }
