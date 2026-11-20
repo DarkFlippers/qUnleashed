@@ -351,10 +351,6 @@
     "description": "Subtitle under the Apps tile on the Settings screen."
   },
 
-  "settingsFliblerSubtitle": "Flipper Assembler Tool, builds apps from source",
-  "@settingsFliblerSubtitle": {
-    "description": "Subtitle under the Flibler tile on the Settings screen. Flibler is a product name, keep it as is."
-  },
 
   "pushUnsignedBuild": "This build is not signed for push notifications, nothing will arrive.",
   "@pushUnsignedBuild": {
@@ -481,10 +477,6 @@
     "description": "Explanation of the IR library storage area."
   },
 
-  "storageAllThePluginsSubtitle": "Downloaded apps index and release binaries",
-  "@storageAllThePluginsSubtitle": {
-    "description": "Explanation of the All-the-plugins storage area. All-the-plugins is a repository name."
-  },
 
   "storageAppIconCache": "App icon cache",
   "@storageAppIconCache": {
@@ -641,10 +633,6 @@
     "description": "Heading of the group showing what the app detected about firmware and catalog."
   },
 
-  "appsStatusMode": "Mode",
-  "@appsStatusMode": {
-    "description": "Status row: which catalog mode is actually in use."
-  },
 
   "appsStatusFirmware": "Firmware",
   "@appsStatusFirmware": {
@@ -875,25 +863,7 @@
     "description": "Explanation of the Build server backend."
   },
 
-  "fliblerNowLocal": "Now: this computer — {reason}",
-  "@fliblerNowLocal": {
-    "description": "Note saying the next build runs locally. {reason} explains why that backend was picked.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
 
-  "fliblerNowServer": "Now: build server — {reason}",
-  "@fliblerNowServer": {
-    "description": "Note saying the next build runs on the server. {reason} explains why that backend was picked.",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
 
   "fliblerSetIndexUrl": "Tap to set a directory.json URL",
   "@fliblerSetIndexUrl": {
@@ -909,10 +879,6 @@
     "description": "Error under the custom SDK index field in Settings -> Apps when the text is not an http(s) link."
   },
 
-  "fliblerDownloadingSdk": "Downloading SDK…",
-  "@fliblerDownloadingSdk": {
-    "description": "Button label while the firmware SDK is downloading."
-  },
 
   "fliblerUpdateSdk": "Update SDK",
   "@fliblerUpdateSdk": {
@@ -947,10 +913,6 @@
     }
   },
 
-  "fliblerDownloadingToolchain": "Downloading toolchain…",
-  "@fliblerDownloadingToolchain": {
-    "description": "Button label while the ARM toolchain is downloading."
-  },
 
   "fliblerReinstallToolchain": "Reinstall toolchain",
   "@fliblerReinstallToolchain": {
@@ -1120,10 +1082,6 @@
     "description": "Button that contacts the build server and refreshes its status."
   },
 
-  "fliblerRemoteOnly": "Apps are compiled remotely, nothing to download here",
-  "@fliblerRemoteOnly": {
-    "description": "Caption under the Check server button on platforms that cannot build locally."
-  },
 
 
   "fliblerChannelRc": "Release candidate",
@@ -2764,10 +2722,6 @@
     "description": "Button that installs a newer version."
   },
 
-  "commonInstall": "Install",
-  "@commonInstall": {
-    "description": "Button that installs an app."
-  },
 
   "appOpenFailed": "Open failed: {error}",
   "@appOpenFailed": {
@@ -2879,10 +2833,6 @@
     "description": "Tooltip of the button that uninstalls the app from the Flipper."
   },
 
-  "appOpenPageTooltip": "Open app page",
-  "@appOpenPageTooltip": {
-    "description": "Tooltip of the button that opens the catalog page of the app in a browser."
-  },
 
   "appSectionDescription": "Description",
   "@appSectionDescription": {
@@ -2939,10 +2889,6 @@
     "description": "Tooltip of the button that opens the app build console."
   },
 
-  "catalogTitle": "Apps catalog",
-  "@catalogTitle": {
-    "description": "Heading of the apps catalog screen."
-  },
 
   "catalogManageTooltip": "Manage apps on device",
   "@catalogManageTooltip": {
@@ -2997,15 +2943,6 @@
     }
   },
 
-  "catalogBadgeNormal": "Catalog: firmware API {device} is served by the catalog",
-  "@catalogBadgeNormal": {
-    "description": "Explanation of the catalog mode badge when the catalog has matching builds.",
-    "placeholders": {
-      "device": {
-        "type": "String"
-      }
-    }
-  },
 
   "submitTitle": "Submit your app",
   "@submitTitle": {
@@ -3047,76 +2984,28 @@
     "description": "Button that opens the request form of the Unleashed plugin pack."
   },
 
-  "appInstallToReadManifest": "Install the app to read its manifest",
-  "@appInstallToReadManifest": {
-    "description": "Placeholder instead of app details for an app that is not installed yet."
-  },
 
-  "appActionDowngrade": "Downgrade",
-  "@appActionDowngrade": {
-    "description": "Button that installs an older version than the one on the Flipper."
-  },
 
   "appActionUninstall": "Uninstall",
   "@appActionUninstall": {
     "description": "Button that removes the app from the Flipper."
   },
 
-  "atpApiMismatch": "{tag} · API {pack} vs {device}",
-  "@atpApiMismatch": {
-    "description": "Subtitle warning that the plugin pack was built for a different firmware API than the connected Flipper. {tag} is the release name.",
-    "placeholders": {
-      "tag": {
-        "type": "String"
-      },
-      "pack": {
-        "type": "String"
-      },
-      "device": {
-        "type": "String"
-      }
-    }
-  },
 
   "atpCatalogTooltip": "Catalog",
   "@atpCatalogTooltip": {
     "description": "Tooltip of the button that opens the apps catalog."
   },
 
-  "atpSyncingIndex": "Syncing the release index…",
-  "@atpSyncingIndex": {
-    "description": "Progress line while the plugin pack index is downloaded."
-  },
 
-  "atpReadingRelease": "Reading the release…",
-  "@atpReadingRelease": {
-    "description": "Shown while the plugin pack contents are being read."
-  },
 
-  "atpNoApps": "No apps in the release",
-  "@atpNoApps": {
-    "description": "Shown when the plugin pack turned out to be empty."
-  },
 
-  "atpSyncToFetch": "Sync to fetch the latest pack",
-  "@atpSyncToFetch": {
-    "description": "Hint under the empty plugin pack list."
-  },
 
   "appsNothingMatches": "Nothing matches",
   "@appsNothingMatches": {
     "description": "Shown when the search or filter hid every app."
   },
 
-  "appIdInstalled": "{appId} · installed",
-  "@appIdInstalled": {
-    "description": "Subtitle of an app row that is already on the Flipper. {appId} is the technical app id.",
-    "placeholders": {
-      "appId": {
-        "type": "String"
-      }
-    }
-  },
 
   "appDeleteLocalTitle": "Delete local copy?",
   "@appDeleteLocalTitle": {
@@ -3194,10 +3083,6 @@
     "description": "Tooltip of the button that updates every app with a newer version."
   },
 
-  "managerPluginsTooltip": "All-the-plugins",
-  "@managerPluginsTooltip": {
-    "description": "Tooltip of the button that opens the Unleashed plugin pack. Repository name, keep as is."
-  },
 
   "managerConnectDevice": "Connect a device",
   "@managerConnectDevice": {
@@ -3287,25 +3172,7 @@
     }
   },
 
-  "appsErrorNotInPack": "The all-the-plugins release has no build of \"{alias}\" for this firmware",
-  "@appsErrorNotInPack": {
-    "description": "Error shown when the plugin pack lacks the requested app.",
-    "placeholders": {
-      "alias": {
-        "type": "String"
-      }
-    }
-  },
 
-  "appsErrorNoPackArchive": "No release archive for pack \"{pack}\"",
-  "@appsErrorNoPackArchive": {
-    "description": "Error shown when the plugin pack release has no downloadable archive.",
-    "placeholders": {
-      "pack": {
-        "type": "String"
-      }
-    }
-  },
 
   "appsErrorNoDeviceApi": "Could not read the firmware target/API from the device; reconnect the Flipper and try again",
   "@appsErrorNoDeviceApi": {
