@@ -660,7 +660,7 @@ class InstallEngine extends ChangeNotifier {
           _throwIfCancelled(app.alias);
           final bytes = await api.fetchPlanFile(file.uri);
           final digest = sha256.convert(bytes).toString();
-          if (file.sha256.isNotEmpty && digest != file.sha256) {
+          if (digest != file.sha256) {
             throw StateError(
               '"${file.devicePath}" sha256 $digest, expected ${file.sha256}',
             );

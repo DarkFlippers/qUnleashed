@@ -60,8 +60,9 @@ class InstallPlan {
 
   factory InstallPlan.fromJson(Map<String, dynamic> json) {
     final files = <PlanFile>[];
-    for (final raw in (json['files'] as List?) ?? const []) {
-      if (raw is Map<String, dynamic>) files.add(PlanFile.fromJson(raw));
+    final list = (json['files'] as List?) ?? const [];
+    for (var i = 0; i < list.length; i++) {
+      files.add(_file(i, list[i]));
     }
     final merge = json['manifest_merge'];
     final entry = merge is Map<String, dynamic> ? merge['entry'] : null;
@@ -74,5 +75,35 @@ class InstallPlan {
           ? PlanManifestEntry.fromJson(entry)
           : null,
     );
+  }
+
+  /// One file of the plan, or a [FormatException] naming the entry and what
+  /// it lacks.
+  ///
+  /// A plan is installed whole or not at all, so one entry that cannot be
+  /// placed or checked refuses the plan here, before anything is downloaded.
+  /// Read as blanks, a missing checksum skipped the check, and a missing
+  /// path threw a RangeError halfway through the upload.
+  static PlanFile _file(int index, Object? raw) {
+    if (raw is! Map<String, dynamic>) {
+      throw FormatException('install plan file #$index is not an object');
+    }
+    final file = PlanFile.fromJson(raw);
+    final name = file.devicePath.isEmpty
+        ? '#$index'
+        : '#$index (${file.devicePath})';
+    void require(bool ok, String what) {
+      if (!ok) throw FormatException('install plan file $name: $what');
+    }
+
+    require(file.uri.trim().isNotEmpty, 'missing uri');
+    require(file.sha256.trim().isNotEmpty, 'missing sha256');
+    require(
+      file.devicePath.lastIndexOf('/') > 0,
+      file.devicePath.isEmpty
+          ? 'missing device_path'
+          : 'device_path has no directory',
+    );
+    return file;
   }
 }
