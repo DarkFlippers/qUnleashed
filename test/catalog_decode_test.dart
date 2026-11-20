@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/pages/apps/data/models/card.dart';
 import 'package:qunleashed/pages/apps/data/models/category.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 
 import 'kept_lines.dart';
 
@@ -46,7 +50,7 @@ void main() {
         'apps',
       );
 
-      expect(out.map((c) => c.id), ['a', 'b', 'c']);
+      expect(out.items.map((c) => c.id), ['a', 'b', 'c']);
     });
 
     test('says nothing about it', () {
@@ -56,7 +60,7 @@ void main() {
     });
 
     test('reads an empty list as an empty list', () {
-      expect(readEach([], AppCard.fromJson, 'apps'), isEmpty);
+      expect(readEach([], AppCard.fromJson, 'apps').items, isEmpty);
       expect(said('dropped'), isFalse);
     });
   });
@@ -75,7 +79,7 @@ void main() {
         'apps',
       );
 
-      expect(out.map((c) => c.id), ['a', 'c']);
+      expect(out.items.map((c) => c.id), ['a', 'c']);
     });
 
     test('is counted once, against the whole list', () {
@@ -101,7 +105,9 @@ void main() {
         'apps',
       );
 
-      expect(out, hasLength(1));
+      expect(out.items, hasLength(1));
+      expect(out.skipped, 3);
+      expect(out.seen, 4);
       expect(said('dropped 3 of 4 apps'), isTrue);
     });
 
@@ -115,6 +121,33 @@ void main() {
       );
 
       expect(said('categories'), isTrue);
+    });
+
+    // A count says something went; which app, and why, is what a report
+    // can act on.
+    test('is named by index, id and error', () {
+      readEach(
+        [
+          card('a'),
+          card('b')..['current_version'] = {'name': 3},
+        ],
+        AppCard.fromJson,
+        'apps',
+      );
+
+      expect(
+        keptLines.any((l) => l.contains('#1 (b): ') && l.contains('String')),
+        isTrue,
+      );
+    });
+
+    test('names the first five and no more', () {
+      readEach([for (var i = 0; i < 7; i++) 'x$i'], AppCard.fromJson, 'apps');
+
+      final line = keptLines.singleWhere((l) => l.contains('dropped 7 of 7'));
+      expect(line, contains('#4'));
+      expect(line, isNot(contains('#5')));
+      expect(line, endsWith('…'));
     });
   });
 
@@ -140,8 +173,68 @@ void main() {
   // The caller stores it and the screen reads it; nothing downstream should be
   // able to add to a decoded page.
   test('hands back a list the caller cannot change', () {
-    final out = readEach([card('a')], AppCard.fromJson, 'apps');
+    final out = readEach([card('a')], AppCard.fromJson, 'apps').items;
 
     expect(() => out.add(out.first), throwsUnsupportedError);
+  });
+
+  // A page of the catalogue is full by what the server sent. Counting what
+  // read made one bad app the end of the list: a page of 48 came back as 47,
+  // `hasMore` said no, the controller stopped asking, and the short page sat
+  // in the five-minute cache.
+  group('a full page with one entry that will not read', () {
+    late HttpServer server;
+    late Directory cache;
+    const limit = 4;
+    const offset = 8;
+
+    setUp(() async {
+      cache = Directory.systemTemp.createTempSync('catalog_decode');
+      AppHttp.jsonCacheDirectory = cache;
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode([
+            card('a'),
+            // `version` as a number: the model casts it to a String.
+            card('b')..['current_version'] = {'name': 3},
+            card('c'),
+            card('d'),
+          ]),
+        );
+        await request.response.close();
+      });
+    });
+
+    tearDown(() async {
+      await server.close(force: true);
+      AppHttp.jsonCacheDirectory = null;
+      cache.deleteSync(recursive: true);
+    });
+
+    String host() => 'http://127.0.0.1:${server.port}';
+
+    void expectFull(AppsPage page) {
+      expect(page.items.map((c) => c.id), ['a', 'c', 'd']);
+      expect(page.hasMore, isTrue);
+      expect(page.nextOffset, offset + limit);
+    }
+
+    test('still has more, on v1', () async {
+      final api = CatalogV1Api(server: host(), userAgent: 'test');
+      expectFull(
+        await api.fetchApps(
+          offset: offset,
+          limit: limit,
+          family: CatalogFamily.apps,
+        ),
+      );
+    });
+
+    test('still has more, on v0', () async {
+      final api = CatalogV0Api(server: host(), userAgent: 'test');
+      expectFull(await api.fetchApps(offset: offset, limit: limit));
+    });
   });
 }

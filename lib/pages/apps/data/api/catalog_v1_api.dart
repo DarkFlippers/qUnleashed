@@ -20,6 +20,13 @@ class CatalogV1Api extends _CatalogProtocol {
     T Function(Map<String, dynamic>) read,
     String what, {
     Duration? ttl,
+  }) async => (await _read(uri, read, what, ttl: ttl)).items;
+
+  Future<({List<T> items, int seen, int skipped})> _read<T>(
+    Uri uri,
+    T Function(Map<String, dynamic>) read,
+    String what, {
+    Duration? ttl,
   }) async {
     final body = await _getJson(uri, ttl: ttl);
     if (body is! List) {
@@ -55,7 +62,7 @@ class CatalogV1Api extends _CatalogProtocol {
     if (sdks is! List) {
       throw AppsCatalogException(0, uri.toString(), 'expected sdk list');
     }
-    return readEach(sdks, AppSdk.fromStatusJson, 'SDKs');
+    return readEach(sdks, AppSdk.fromStatusJson, 'SDKs').items;
   }
 
   Future<List<AppCategory>> fetchCategories({required CatalogFamily family}) =>
@@ -88,10 +95,17 @@ class CatalogV1Api extends _CatalogProtocol {
       'author_id': ?authorId,
       if (family.usesDevice) ..._apiParams(),
     });
+    final page = await _read(
+      uri,
+      AppCard.fromJson,
+      'apps',
+      ttl: _ttlFor(query),
+    );
     return AppsPage(
-      items: await _list(uri, AppCard.fromJson, 'apps', ttl: _ttlFor(query)),
+      items: page.items,
       offset: offset,
       limit: limit,
+      seen: page.seen,
     );
   }
 
@@ -111,7 +125,7 @@ class CatalogV1Api extends _CatalogProtocol {
       if (body is! List) {
         throw AppsCatalogException(0, uri.toString(), 'expected list');
       }
-      out.addAll(readEach(body, AppCard.fromJson, 'apps'));
+      out.addAll(readEach(body, AppCard.fromJson, 'apps').items);
     }
     return out;
   }
@@ -153,7 +167,11 @@ class CatalogV1Api extends _CatalogProtocol {
     return CatalogSearch(
       query: query,
       items: body['items'] is List
-          ? readEach(body['items'] as List, AppCard.fromJson, 'search items')
+          ? readEach(
+              body['items'] as List,
+              AppCard.fromJson,
+              'search items',
+            ).items
           : const [],
       totals: Map.unmodifiable(totals),
       authors: body['authors'] is List
@@ -161,7 +179,7 @@ class CatalogV1Api extends _CatalogProtocol {
               body['authors'] as List,
               AuthorSummary.fromJson,
               'search authors',
-            )
+            ).items
           : const [],
     );
   }

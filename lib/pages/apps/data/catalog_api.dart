@@ -57,14 +57,22 @@ class AppsPage {
   final int offset;
   final int limit;
 
+  /// How many entries the server sent for this page, read or not.
+  ///
+  /// Paging counts these and not [items]: a page of [limit] with one entry
+  /// that would not read is still a full page, and the next one starts after
+  /// all of it. Counting what read ended the list at the first bad app.
+  final int seen;
+
   const AppsPage({
     required this.items,
     required this.offset,
     required this.limit,
+    required this.seen,
   });
 
-  bool get hasMore => items.length >= limit;
-  int get nextOffset => offset + items.length;
+  bool get hasMore => seen >= limit;
+  int get nextOffset => offset + seen;
 }
 
 enum CatalogFamily {
@@ -220,29 +228,54 @@ class AppsCatalogException implements Exception {
 ///
 /// What was dropped is said once for the list. One line per app is a log
 /// nobody reads, and a feed whose shape has changed drops every one of them.
-List<T> readEach<T>(
+/// The line names the first few - index, id if it has one, and why - so a
+/// report says which app and what about it.
+///
+/// [seen] is the length of [body]: a page is full by what the server sent,
+/// not by what read, or one bad entry ends the list.
+({List<T> items, int seen, int skipped}) readEach<T>(
   List<dynamic> body,
   T Function(Map<String, dynamic> json) read,
   String what,
 ) {
   final out = <T>[];
+  final named = <String>[];
   var dropped = 0;
-  for (final raw in body) {
+  void drop(int index, Object? raw, Object error) {
+    dropped++;
+    if (named.length < _namedDrops) {
+      final id = raw is Map ? (raw['id'] ?? raw['_id'] ?? raw['alias']) : null;
+      named.add('#$index${id == null ? '' : ' ($id)'}: $error');
+    }
+  }
+
+  for (var i = 0; i < body.length; i++) {
+    final raw = body[i];
     if (raw is! Map<String, dynamic>) {
-      dropped++;
+      drop(i, raw, 'not an object');
       continue;
     }
     try {
       out.add(read(raw));
     } catch (e) {
-      dropped++;
+      drop(i, raw, e);
     }
   }
   if (dropped > 0) {
-    LogService.warn('[Catalog] dropped $dropped of ${body.length} $what');
+    final more = dropped > named.length ? '; …' : '';
+    LogService.warn(
+      '[Catalog] dropped $dropped of ${body.length} $what: '
+      '${named.join('; ')}$more',
+    );
   }
-  return List<T>.unmodifiable(out);
+  return (
+    items: List<T>.unmodifiable(out),
+    seen: body.length,
+    skipped: dropped,
+  );
 }
+
+const _namedDrops = 5;
 
 /// Captures the server and device filters for a request, so a settings change
 /// cannot redirect a retry or the next chunk of an in-flight lookup.

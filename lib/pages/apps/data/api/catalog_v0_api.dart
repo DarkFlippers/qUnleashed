@@ -33,7 +33,7 @@ class CatalogV0Api extends _CatalogProtocol {
     if (body is! List) {
       throw AppsCatalogException(0, uri.toString(), 'expected list');
     }
-    return readEach(body, AppSdk.fromJson, 'SDKs');
+    return readEach(body, AppSdk.fromJson, 'SDKs').items;
   }
 
   Future<List<AppCategory>> fetchCategories({int limit = 500}) {
@@ -43,7 +43,7 @@ class CatalogV0Api extends _CatalogProtocol {
       if (body is! List) {
         throw AppsCatalogException(0, uri.toString(), 'expected list');
       }
-      return readEach(body, AppCategory.fromJson, 'categories');
+      return readEach(body, AppCategory.fromJson, 'categories').items;
     });
   }
 
@@ -79,8 +79,13 @@ class CatalogV0Api extends _CatalogProtocol {
       if (body is! List) {
         throw AppsCatalogException(0, uri.toString(), 'expected list');
       }
-      final items = readEach(body, AppCard.fromJson, 'apps');
-      return AppsPage(items: items, offset: offset, limit: limit);
+      final page = readEach(body, AppCard.fromJson, 'apps');
+      return AppsPage(
+        items: page.items,
+        offset: offset,
+        limit: limit,
+        seen: page.seen,
+      );
     });
   }
 
@@ -117,7 +122,7 @@ class CatalogV0Api extends _CatalogProtocol {
         if (body is! List) {
           throw AppsCatalogException(0, uri.toString(), 'expected list');
         }
-        out.addAll(readEach(body, AppCard.fromJson, 'apps'));
+        out.addAll(readEach(body, AppCard.fromJson, 'apps').items);
       }
       return out;
     });
