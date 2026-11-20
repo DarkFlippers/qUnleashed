@@ -52,109 +52,113 @@ class AppActionButton extends StatelessWidget {
       );
     }
 
+    final face = _face(context, colors);
+    return _ActionRow(
+      size: size,
+      primary: _buildButton(
+        label: face.label,
+        color: face.color,
+        onTap: face.onTap,
+      ),
+      secondary: face.secondary,
+    );
+  }
+
+  /// What the button says and does when nothing is running for the app.
+  _ActionFace _face(BuildContext context, QAppColors colors) {
+    Widget delete() => _SquareButton(
+      dimension: size == AppActionButtonSize.large ? 46 : 34,
+      radius: size == AppActionButtonSize.large ? 10 : 8,
+      icon: Icons.delete_outline,
+      iconColor: colors.danger,
+      iconSize: size == AppActionButtonSize.large ? 22 : 18,
+      onTap: () => _confirmDelete(context),
+    );
+
     if (family == CatalogFamily.animations) {
       final installed = engine.isReady && state != CatalogAppState.install;
-      return _ActionRow(
-        size: size,
-        primary: _buildButton(
-          label: !engine.isReady
-              ? l10n.appActionDownload
-              : installed
-              ? l10n.appActionUpdate
-              : l10n.appActionInstall,
-          color: installed ? colors.success : colors.accent,
-          onTap: () => _installAnimation(context),
-        ),
+      return (
+        label: !engine.isReady
+            ? l10n.appActionDownload
+            : installed
+            ? l10n.appActionUpdate
+            : l10n.appActionInstall,
+        color: installed ? colors.success : colors.accent,
+        onTap: () => _installAnimation(context),
+        secondary: null,
       );
     }
 
     if (!engine.isReady) {
       final api = _downloadApi;
-      return _ActionRow(
-        size: size,
-        primary: _buildButton(
-          label: l10n.appActionInstall,
-          color: colors.accent,
-          onTap: () => _connectHint(context),
-        ),
+      return (
+        label: l10n.appActionInstall,
+        color: colors.accent,
+        onTap: () => _connectHint(context),
         secondary: api == null
             ? null
-            : _DownloadButton(onTap: () => _download(context, api)),
+            : _SquareButton(
+                dimension: 48,
+                radius: 10,
+                icon: Icons.download,
+                iconColor: colors.textPrimary,
+                iconSize: 22,
+                tooltip: context.l10n.appActionDownload,
+                onTap: () => _download(context, api),
+              ),
       );
     }
 
     if (family == CatalogFamily.menuStyles) {
-      return _ActionRow(
-        size: size,
-        primary: switch (state) {
-          CatalogAppState.install => _buildButton(
-            label: l10n.appActionInstall,
-            color: colors.accent,
-            onTap: () => _installMenuStyle(context),
-          ),
-          CatalogAppState.update => _buildButton(
-            label: l10n.appActionUpdate,
-            color: colors.success,
-            onTap: () => _installMenuStyle(context),
-          ),
-          CatalogAppState.open => _buildButton(
-            label: l10n.appActionInstalled,
-            color: colors.textMuted,
-          ),
-        },
-      );
+      return switch (state) {
+        CatalogAppState.install => (
+          label: l10n.appActionInstall,
+          color: colors.accent,
+          onTap: () => _installMenuStyle(context),
+          secondary: null,
+        ),
+        CatalogAppState.update => (
+          label: l10n.appActionUpdate,
+          color: colors.success,
+          onTap: () => _installMenuStyle(context),
+          secondary: null,
+        ),
+        CatalogAppState.open => (
+          label: l10n.appActionInstalled,
+          color: colors.textMuted,
+          onTap: null,
+          secondary: null,
+        ),
+      };
     }
 
-    switch (state) {
-      case CatalogAppState.install:
-        return _ActionRow(
-          size: size,
-          primary: _buildButton(
-            label: l10n.appActionInstall,
-            color: colors.accent,
-            onTap: () => _install(context),
-          ),
-        );
-      case CatalogAppState.update:
-        return _ActionRow(
-          size: size,
-          primary: _buildButton(
-            label: l10n.appActionUpdate,
-            color: colors.success,
-            onTap: () => _install(context),
-          ),
-          secondary: _DeleteButton(
-            size: size,
-            onTap: () => _confirmDelete(context),
-          ),
-        );
+    return switch (state) {
+      CatalogAppState.install => (
+        label: l10n.appActionInstall,
+        color: colors.accent,
+        onTap: () => _install(context),
+        secondary: null,
+      ),
+      CatalogAppState.update => (
+        label: l10n.appActionUpdate,
+        color: colors.success,
+        onTap: () => _install(context),
+        secondary: delete(),
+      ),
       // A terminal command has nothing to open: it runs from the CLI.
-      case CatalogAppState.open when family == CatalogFamily.cli:
-        return _ActionRow(
-          size: size,
-          primary: _buildButton(
-            label: l10n.appActionInstalled,
-            color: colors.textMuted,
-          ),
-          secondary: _DeleteButton(
-            size: size,
-            onTap: () => _confirmDelete(context),
-          ),
-        );
-      case CatalogAppState.open:
-        return _ActionRow(
-          size: size,
-          primary: _buildButton(
-            label: l10n.appActionOpen,
-            color: colors.accent,
-            onTap: () => _launchApp(context),
-          ),
-          secondary: _DeleteButton(
-            size: size,
-            onTap: () => _confirmDelete(context),
-          ),
-        );
-    }
+      CatalogAppState.open when family == CatalogFamily.cli => (
+        label: l10n.appActionInstalled,
+        color: colors.textMuted,
+        onTap: null,
+        secondary: delete(),
+      ),
+      CatalogAppState.open => (
+        label: l10n.appActionOpen,
+        color: colors.accent,
+        onTap: () => _launchApp(context),
+        secondary: delete(),
+      ),
+    };
   }
 
   Widget _buildProgressButton({
@@ -165,12 +169,7 @@ class AppActionButton extends StatelessWidget {
   }) {
     final progressState = _ProgressState.resolve(type, stage, cancelling);
     final isLarge = size == AppActionButtonSize.large;
-    final indeterminate =
-        cancelling ||
-        stage == AppActionStage.queued ||
-        stage == AppActionStage.check ||
-        stage == AppActionStage.build ||
-        type == AppActionType.delete;
+    final indeterminate = progressState.indeterminate;
     return ProgressButton(
       text: progressState.label,
       color: progressState.color,
@@ -323,6 +322,13 @@ class AppActionButton extends StatelessWidget {
 
 enum AppActionButtonSize { compact, large }
 
+typedef _ActionFace = ({
+  String label,
+  Color color,
+  VoidCallback? onTap,
+  Widget? secondary,
+});
+
 class _ActionRow extends StatelessWidget {
   const _ActionRow({required this.size, required this.primary, this.secondary});
 
@@ -351,53 +357,32 @@ class _ActionRow extends StatelessWidget {
   }
 }
 
-/// A square beside the install button, as tall as it: the icon alone, its
-/// name in the tooltip for whoever cannot see it.
-class _DownloadButton extends StatelessWidget {
-  const _DownloadButton({required this.onTap});
+/// A square beside the main button: the icon alone, its name in the tooltip
+/// for whoever cannot see it when it has one.
+class _SquareButton extends StatelessWidget {
+  const _SquareButton({
+    required this.dimension,
+    required this.radius,
+    required this.icon,
+    required this.iconColor,
+    required this.iconSize,
+    required this.onTap,
+    this.tooltip,
+  });
 
+  final double dimension;
+  final double radius;
+  final IconData icon;
+  final Color iconColor;
+  final double iconSize;
   final VoidCallback onTap;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final radius = BorderRadius.circular(10);
-    return Tooltip(
-      message: context.l10n.appActionDownload,
-      child: Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(color: colors.divider, width: 1.25),
-          borderRadius: radius,
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: radius,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Icon(Icons.download, color: colors.textPrimary, size: 22),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DeleteButton extends StatelessWidget {
-  const _DeleteButton({required this.onTap, required this.size});
-
-  final VoidCallback onTap;
-  final AppActionButtonSize size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final isLarge = size == AppActionButtonSize.large;
-    final dim = isLarge ? 46.0 : 34.0;
-    final radius = BorderRadius.circular(isLarge ? 10 : 8);
-
-    return Material(
+    final radius = BorderRadius.circular(this.radius);
+    final button = Material(
       color: Colors.transparent,
       shape: RoundedRectangleBorder(
         side: BorderSide(color: colors.divider, width: 1.25),
@@ -407,24 +392,29 @@ class _DeleteButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: radius,
         child: SizedBox(
-          width: dim,
-          height: dim,
-          child: Icon(
-            Icons.delete_outline,
-            color: colors.danger,
-            size: isLarge ? 22 : 18,
-          ),
+          width: dimension,
+          height: dimension,
+          child: Icon(icon, color: iconColor, size: iconSize),
         ),
       ),
     );
+    final tooltip = this.tooltip;
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 }
 
 class _ProgressState {
-  const _ProgressState({required this.label, required this.color});
+  const _ProgressState({
+    required this.label,
+    required this.color,
+    this.indeterminate = true,
+  });
 
   final String label;
   final Color color;
+
+  /// No measurable progress: every stage but a transfer.
+  final bool indeterminate;
 
   static _ProgressState resolve(
     AppActionType type,
@@ -456,6 +446,7 @@ class _ProgressState {
           ? l10n.appActionUpload
           : l10n.appActionDownload,
       color: color,
+      indeterminate: false,
     );
   }
 }
