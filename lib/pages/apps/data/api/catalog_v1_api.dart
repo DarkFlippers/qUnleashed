@@ -8,6 +8,7 @@ class CatalogV1Api extends _CatalogProtocol {
     super.api,
     super.target,
     super.unfiltered,
+    super.signingKeys,
   });
   @override
   String get version => 'v1';

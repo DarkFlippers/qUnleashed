@@ -3,6 +3,8 @@ import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../../../services/assembler/built_file.dart';
 import '../../../services/http/app_http.dart';
 import '../../../services/logging.dart';
@@ -286,12 +288,16 @@ abstract class _CatalogProtocol {
     this.api,
     this.target,
     this.unfiltered = false,
+    this.signingKeys,
   });
   final String server;
   final String userAgent;
   final String? api;
   final String? target;
   bool unfiltered;
+
+  /// What a signed file is checked against; null is [kCatalogSigningKeys].
+  final Map<String, String>? signingKeys;
   String get version;
 
   Map<String, String> _apiParams() =>
@@ -322,7 +328,7 @@ abstract class _CatalogProtocol {
       onProgress: onProgress,
     );
     return (
-      bytes: await verifySignedArtifact(uri, response),
+      bytes: await verifySignedArtifact(uri, response, keys: signingKeys),
       headers: response.headers,
     );
   }
@@ -346,6 +352,7 @@ class AppsCatalogApi {
     this.userAgent = AppHttp.userAgent,
     this.api,
     this.target,
+    this.signingKeys,
   }) : _server = CatalogServer.normalize(server);
 
   String _server;
@@ -377,6 +384,13 @@ class AppsCatalogApi {
   String? api;
   String? target;
   bool unfiltered = false;
+
+  /// The keys a signed artifact is checked against in place of the ones this
+  /// build was given ([kCatalogSigningKeys]), which a test cannot set. Null in
+  /// the app.
+  @visibleForTesting
+  final Map<String, String>? signingKeys;
+
   bool get hasV1 => protocol == CatalogProtocol.v1;
   bool ranksOnServer(AppsSort sort, CatalogFamily family) => hasV1;
 
@@ -395,6 +409,7 @@ class AppsCatalogApi {
       api: api,
       target: target,
       unfiltered: unfiltered,
+      signingKeys: signingKeys,
     );
   }
 
