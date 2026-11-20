@@ -45,6 +45,13 @@ void openAppDetail(
   );
 }
 
+/// What this page's install widgets listen to: the controller, which
+/// notifies when the mode moves under what `stateFor` reads, and its
+/// [AppsCatalogController.installState], which the controller's own listeners
+/// do not hear.
+Listenable _installsOf(AppsCatalogController controller) =>
+    Listenable.merge([controller, controller.installState]);
+
 class AppDetailPage extends StatefulWidget {
   const AppDetailPage({
     super.key,
@@ -173,8 +180,8 @@ class _AppDetailPageState extends State<AppDetailPage> {
   /// rebuild throws away a live text selection in them. A selection handle
   /// dragged across that rebuild then crashes inside a gesture callback, where
   /// nothing on this page can catch it. Neither ticker reaches the body: the
-  /// catalog controller stops at [_DetailAppBar], the install button and the
-  /// entry picker,
+  /// catalog controller and its install state stop at [_DetailAppBar], the
+  /// install button and the entry picker,
   /// and the device-info poll no longer rebuilds anything this page builds at
   /// all, now that the bar reads `DeviceScope.clientOf` and depends on
   /// nothing. `test/app_detail_rebuild_scope_test.dart` holds the mechanism
@@ -231,7 +238,7 @@ class _AppDetailPageState extends State<AppDetailPage> {
           // Listens for itself: which entry is installed is the controller's.
           picker: entry != null && card.entries.length > 1
               ? AnimatedBuilder(
-                  animation: _ctrl,
+                  animation: _installsOf(_ctrl),
                   builder: (context, _) => CatalogAppPicker(
                     entries: card.entries,
                     selected: entry,
@@ -305,7 +312,7 @@ class _AppDetailPageState extends State<AppDetailPage> {
 /// longer a reason at all: `DeviceScope.clientOf` registers no dependency, so
 /// that read would be safe from the page's own `build`.
 ///
-/// What stays is the type. The bar has to rebuild on the catalog controller -
+/// What stays is the type. The bar has to rebuild on install state -
 /// otherwise the delete action goes stale - so an `AnimatedBuilder` has to be
 /// above the `QPageAppBar`, and something has to answer `preferredSize` for
 /// `Scaffold` before any of it is built. See [_AppDetailPageState.build] and
@@ -339,7 +346,7 @@ class _DetailAppBar extends StatelessWidget implements PreferredSizeWidget {
     final colors = context.appColors;
     final detail = this.detail;
     return AnimatedBuilder(
-      animation: controller,
+      animation: _installsOf(controller),
       builder: (context, _) => QPageAppBar(
         client: DeviceScope.clientOf(context),
         title: detail?.card.name ?? context.l10n.appDetailFallbackTitle,
@@ -464,7 +471,7 @@ class _Header extends StatelessWidget {
           // body that a controller notification describes, so they are the
           // only ones that listen.
           child: AnimatedBuilder(
-            animation: controller,
+            animation: _installsOf(controller),
             builder: (context, _) => AppActionButton(
               engine: controller.engine,
               state: controller.stateFor(card),

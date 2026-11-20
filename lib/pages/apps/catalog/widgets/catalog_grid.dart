@@ -77,12 +77,15 @@ class CatalogGrid extends StatelessWidget {
             delegate: SliverChildBuilderDelegate((context, index) {
               final app = apps[index];
               final cat = controller.categoryFor(app);
-              final action = AppActionButton(
-                engine: controller.engine,
-                state: controller.stateFor(app),
-                app: app,
-                category: cat,
-                family: family,
+              final action = CatalogInstallStateBuilder(
+                controller: controller,
+                builder: (context) => AppActionButton(
+                  engine: controller.engine,
+                  state: controller.stateFor(app),
+                  app: app,
+                  category: cat,
+                  family: family,
+                ),
               );
               if (screenCards) {
                 return ScreenCardView(
@@ -126,6 +129,33 @@ class CatalogGrid extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Builds what shows install state - a card's button, the mode badge - again
+/// on [AppsCatalogController.installState], which the page around it does not
+/// rebuild on.
+///
+/// Only while its tickers run, the way the pages gate their own listening: a
+/// catalog behind the manager or under another route does not redraw its
+/// buttons for an install, and catches up when it is shown again, since
+/// reading [TickerMode] makes this rebuild when it changes.
+class CatalogInstallStateBuilder extends StatelessWidget {
+  const CatalogInstallStateBuilder({
+    super.key,
+    required this.controller,
+    required this.builder,
+  });
+
+  final AppsCatalogController controller;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: TickerMode.valuesOf(context).enabled
+        ? controller.installState
+        : Listenable.merge(const []),
+    builder: (context, _) => builder(context),
+  );
 }
 
 class AuthorsGrid extends StatelessWidget {

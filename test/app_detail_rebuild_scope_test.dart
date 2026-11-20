@@ -70,8 +70,9 @@ import 'firmware_fixture.dart';
 /// at the bar* from *the read registers no dependency* - it would pass for any
 /// arrangement of the bar, including the inlining that `detail_page.dart` now
 /// says would be safe. The second case is untouched: the `AnimatedBuilder` on
-/// the catalog controller is still there, and still the only thing stopping
-/// the delete action going stale.
+/// the catalog controller - and, since the controller stopped forwarding
+/// them, its install state - is still there, and still the only thing
+/// stopping the delete action going stale.
 ///
 /// What that pair shows is that nothing *above* the renderers rebuilt. It is
 /// not proof that no descendant did, and no case here drives a selection or
@@ -233,17 +234,31 @@ class _FixedApi extends AppsCatalogApi {
 /// `initialize()` is never called, which is the only reason the controller
 /// stays off the network.
 ///
-/// A bare `notifyListeners` stands in for a progress step because the
-/// forwarding is unfiltered: `AppsCatalogController` wires
-/// `engine.addListener(notifyListeners)`, so every `_setActionState` the
-/// throttle lets through arrives here unchanged.
+/// [installState] is replaced too, and a bare notification on it stands in
+/// for a progress step: the real one is a merge that takes the engine in
+/// unfiltered, so every `_setActionState` the throttle lets through arrives
+/// there unchanged. The page listens to it beside the controller itself.
 class _FixedDetailController extends AppsCatalogController {
   _FixedDetailController(this._api);
 
   final AppsCatalogApi _api;
+  final _installs = _Bump();
 
   @override
   AppsCatalogApi get api => _api;
 
+  @override
+  Listenable get installState => _installs;
+
+  void bump() => _installs.bump();
+
+  @override
+  void dispose() {
+    _installs.dispose();
+    super.dispose();
+  }
+}
+
+class _Bump extends ChangeNotifier {
   void bump() => notifyListeners();
 }

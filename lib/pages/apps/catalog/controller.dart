@@ -33,17 +33,29 @@ class AppsCatalogController extends ChangeNotifier {
     this._family = CatalogFamily.apps,
   }) {
     _endpoint = api.endpoint;
-    _backend.manifests.addListener(notifyListeners);
-    _backend.engine.addListener(notifyListeners);
-    _backend.dolphin.addListener(notifyListeners);
-    _backend.styleManifests.addListener(notifyListeners);
     _backend.mode.addListener(_onModeChanged);
-    // Switching between the local and the server builder changes what the
-    // install buttons do, so the grid has to hear about it.
-    AssemblerController.instance.addListener(notifyListeners);
   }
 
   final AppsBackend _backend = AppsBackend.instance;
+
+  /// What an install changes, apart from the list: the apps, animations and
+  /// menu styles on the device, the install engine's queue and progress, and
+  /// the builder - switching between the local and the server one changes
+  /// what the install buttons do.
+  ///
+  /// The controller's own listeners do not hear these. They are the whole
+  /// page, and the engine reports progress about seven times a second, so a
+  /// page that rebuilt on each step rebuilt its bar, tabs, chips and grid
+  /// for one button. A widget that shows install state listens here instead,
+  /// as well as to the controller when it also reads the list or the mode.
+  Listenable get installState => _installState;
+  late final Listenable _installState = Listenable.merge([
+    _backend.manifests,
+    _backend.engine,
+    _backend.dolphin,
+    _backend.styleManifests,
+    AssemblerController.instance,
+  ]);
   final int pageSize;
   final String? authorId;
 
@@ -417,12 +429,7 @@ class AppsCatalogController extends ChangeNotifier {
     _generation++;
     _categoryGeneration++;
     _queryDebounce?.cancel();
-    _backend.manifests.removeListener(notifyListeners);
-    _backend.engine.removeListener(notifyListeners);
-    _backend.dolphin.removeListener(notifyListeners);
-    _backend.styleManifests.removeListener(notifyListeners);
     _backend.mode.removeListener(_onModeChanged);
-    AssemblerController.instance.removeListener(notifyListeners);
     super.dispose();
   }
 }

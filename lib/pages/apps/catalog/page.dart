@@ -124,11 +124,17 @@ class CatalogView extends StatefulWidget {
     this.onOpenManager,
     this.active = true,
     this.openLink,
+    this.newController,
   });
 
   final VoidCallback? onOpenManager;
   final bool active;
   final CatalogLink? openLink;
+
+  /// Makes the page's controller, which the page then owns; a real one by
+  /// default.
+  @visibleForTesting
+  final AppsCatalogController Function()? newController;
 
   @override
   State<CatalogView> createState() => _CatalogViewState();
@@ -136,7 +142,8 @@ class CatalogView extends StatefulWidget {
 
 class _CatalogViewState extends State<CatalogView>
     with SingleTickerProviderStateMixin {
-  final AppsCatalogController _ctrl = AppsCatalogController();
+  late final AppsCatalogController _ctrl =
+      widget.newController?.call() ?? AppsCatalogController();
   final ScrollController _scroll = ScrollController();
   final TextEditingController _searchCtrl = TextEditingController();
   bool _searchOpen = false;
@@ -457,10 +464,17 @@ class _CatalogViewState extends State<CatalogView>
     );
   }
 
-  Widget _modeBadge() => CatalogModeBadge(
-    mode: _ctrl.mode.value,
-    deviceApi: _ctrl.deviceApi,
-    catalogApi: _ctrl.compatApi ?? _ctrl.serverApi,
+  /// Listens for itself. Losing the Flipper clears its API without always
+  /// moving the mode, and what announces that is the manifest registry
+  /// hearing of the disconnect - install state, which this page does not
+  /// rebuild on.
+  Widget _modeBadge() => CatalogInstallStateBuilder(
+    controller: _ctrl,
+    builder: (context) => CatalogModeBadge(
+      mode: _ctrl.mode.value,
+      deviceApi: _ctrl.deviceApi,
+      catalogApi: _ctrl.compatApi ?? _ctrl.serverApi,
+    ),
   );
 
   Widget _buildTitle(BuildContext context) {
