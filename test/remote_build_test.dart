@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:cryptography/cryptography.dart' show Ed25519, SimpleKeyPair;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/apps/data/artifact_signature.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
 
 /// The live test runs only against a real deployment:
@@ -11,6 +13,14 @@ import 'package:qunleashed/services/assembler/remote_build_service.dart';
 
 const _secret = 'test-secret';
 const _clientId = 'client-1';
+
+/// The key the fake server signs its artifacts with, and the map a service
+/// under test trusts in place of the build's own, which a test cannot set.
+late SimpleKeyPair _signer;
+late Map<String, String> _keys;
+
+String _hex(List<int> data) =>
+    data.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 String _expectedSign(HttpRequest request, List<int> body) {
   final time = request.headers.value('X-QU-Time')!;
@@ -36,6 +46,10 @@ class _FakeBuildServer {
 
   /// What the artifact says it was built for; null leaves the header out.
   String? buildApi = '86.2';
+
+  /// Whether the artifact comes with its signature, as the server is to send
+  /// every file it hands out.
+  bool signArtifact = true;
 
   String get url => 'http://127.0.0.1:${server.port}';
 
@@ -102,7 +116,16 @@ class _FakeBuildServer {
         if (buildApi case final api?) {
           request.response.headers.set('X-QU-Build-Api', api);
         }
-        request.response.add(utf8.encode('FAPDATA'));
+        final artifact = utf8.encode('FAPDATA');
+        if (signArtifact) {
+          final digest = sha256.convert(artifact).bytes;
+          final signature = await Ed25519().sign(digest, keyPair: _signer);
+          request.response.headers
+            ..set('X-QU-Kid', 'test')
+            ..set('X-QU-Sha256', _hex(digest))
+            ..set('X-QU-Sign-Ed25519', _hex(signature.bytes));
+        }
+        request.response.add(artifact);
       }
     } else {
       failures.add('unexpected request: ${request.method} $path');
@@ -120,6 +143,11 @@ class _FakeBuildServer {
 }
 
 void main() {
+  setUpAll(() async {
+    _signer = await Ed25519().newKeyPairFromSeed(List.filled(32, 5));
+    _keys = {'test': _hex((await _signer.extractPublicKey()).bytes)};
+  });
+
   test('signature matches the server reference vector', () {
     final sign = RemoteBuildService.sign(
       secret: 'test-secret',
@@ -196,6 +224,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     final phases = <RemoteBuildPhase>[];
@@ -223,6 +252,66 @@ void main() {
     expect(service.busy, isFalse);
   });
 
+  test('a server build that comes unsigned is refused', () async {
+    final fake = await _FakeBuildServer.start();
+    addTearDown(fake.close);
+    fake.signArtifact = false;
+
+    final service = RemoteBuildService.test(
+      serverUrl: fake.url,
+      sharedKey: _secret,
+      clientId: _clientId,
+      signingKeys: _keys,
+    );
+
+    // Not a RemoteBuildException: the install says which refusal it was by
+    // this type, and a wrapped one would read as a server error.
+    await expectLater(
+      service.build(
+        bundleUrl: 'https://catalog.flipperzero.one/api/v0/application/version/v1/bundle',
+        alias: 'test_app',
+        target: 'f7',
+      ),
+      throwsA(
+        isA<ArtifactSignatureException>().having(
+          (e) => e.fault,
+          'fault',
+          ArtifactSignatureFault.notSigned,
+        ),
+      ),
+    );
+    expect(fake.failures, isEmpty);
+    expect(service.busy, isFalse);
+  });
+
+  test('a server build signed by another key is refused', () async {
+    final fake = await _FakeBuildServer.start();
+    addTearDown(fake.close);
+    final other = await Ed25519().newKeyPairFromSeed(List.filled(32, 6));
+
+    final service = RemoteBuildService.test(
+      serverUrl: fake.url,
+      sharedKey: _secret,
+      clientId: _clientId,
+      signingKeys: {'test': _hex((await other.extractPublicKey()).bytes)},
+    );
+
+    await expectLater(
+      service.build(
+        bundleUrl: 'https://catalog.flipperzero.one/api/v0/application/version/v1/bundle',
+        alias: 'test_app',
+        target: 'f7',
+      ),
+      throwsA(
+        isA<ArtifactSignatureException>().having(
+          (e) => e.fault,
+          'fault',
+          ArtifactSignatureFault.invalid,
+        ),
+      ),
+    );
+  });
+
   test('failed build surfaces the server error', () async {
     final fake = await _FakeBuildServer.start();
     addTearDown(fake.close);
@@ -232,6 +321,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     await expectLater(
@@ -259,6 +349,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     )..pollInterval = const Duration(milliseconds: 50);
 
     final first = service.build(
@@ -304,6 +395,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     await expectLater(
@@ -362,6 +454,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     await expectLater(
@@ -403,6 +496,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: _secret,
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     await expectLater(
@@ -430,6 +524,7 @@ void main() {
       serverUrl: fake.url,
       sharedKey: 'wrong-secret',
       clientId: _clientId,
+      signingKeys: _keys,
     );
 
     await expectLater(

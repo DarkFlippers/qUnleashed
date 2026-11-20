@@ -62,13 +62,15 @@ class RemoteServerStatus {
 class RemoteBuildService {
   RemoteBuildService._()
     : serverUrl = kRemoteBuildServerUrl,
-      sharedKey = kRemoteBuildServerKey;
+      sharedKey = kRemoteBuildServerKey,
+      signingKeys = null;
 
   RemoteBuildService.test({
     required this.serverUrl,
     required this.sharedKey,
     this.pollInterval = Duration.zero,
     this._clientId,
+    this.signingKeys,
   });
 
   static final RemoteBuildService instance = RemoteBuildService._();
@@ -78,6 +80,10 @@ class RemoteBuildService {
 
   final String serverUrl;
   final String sharedKey;
+
+  /// What a built file is checked against; null is the keys this build was
+  /// given (`kCatalogSigningKeys`), which a test cannot set.
+  final Map<String, String>? signingKeys;
 
   Duration pollInterval = const Duration(seconds: 2);
   Duration timeout = const Duration(minutes: 20);
@@ -214,6 +220,11 @@ class RemoteBuildService {
 
   /// The file, and the API of the tree it was built in, which the server
   /// sends with it as with every built file it hands out.
+  ///
+  /// The request's HMAC only proves to the server who is asking; the file is
+  /// held to the catalog's signature like any other before it can reach the
+  /// Flipper. A refusal is an `ArtifactSignatureException` and is not wrapped,
+  /// so the install says which refusal it was.
   Future<BuiltFile> _downloadArtifact(
     String id,
     String clientId,
@@ -221,10 +232,11 @@ class RemoteBuildService {
   ) async {
     final path = '/api/v1/builds/$id/artifact';
     onPhase?.call(RemoteBuildPhase.download, 0);
+    final uri = _endpoint(path);
     final HttpBytes response;
     try {
       response = await AppHttp.getBytesWithHeaders(
-        _endpoint(path),
+        uri,
         headers: _signedHeaders('GET', path, const [], clientId),
         onProgress: (received, total) {
           if (total == null || total <= 0) return;
@@ -239,11 +251,15 @@ class RemoteBuildService {
     if (response.bytes.isEmpty) {
       throw RemoteBuildException(l10n.remoteEmptyArtifact);
     }
-    final built = BuiltFile.apiIn(response.headers);
-    if (built == null) {
+    final built = await BuiltFile.fromSignedResponse(
+      uri,
+      response,
+      keys: signingKeys,
+    );
+    if (built.buildApi == null) {
       throw RemoteBuildException(l10n.remoteNoBuildApi);
     }
-    return BuiltFile(response.bytes, buildApi: built);
+    return built;
   }
 
   /// Best effort: the server drops the job only while it is still queued, a

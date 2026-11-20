@@ -558,7 +558,7 @@ class AppsCatalogApi {
           onProgress: onProgress,
           apiOverride: apiOverride,
         )
-      : BuiltFile(
+      : BuiltFile.unsigned(
           await _v0.fetchFapBuild(
             versionId,
             onProgress: onProgress,
