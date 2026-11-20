@@ -532,9 +532,9 @@ class AppsCatalogApi {
   );
 
   /// Whether what this catalog serves is built for a development firmware,
-  /// which an installed app's `.fim` records as DevCatalog. Our servers say
-  /// so in their status, and one that does not is an error; the official
-  /// catalog is a release one.
+  /// which an installed app's `.fim` records as DevCatalog. Over v1 the
+  /// server says so in its status, and one that does not is an error; over
+  /// v0 it is never asked and counts as a release one.
   Future<bool> fetchDevCatalog() async => hasV1 ? _v1.fetchDevCatalog() : false;
 
   Future<InstallPlan> fetchAnimationPlan(String versionId) async =>

@@ -180,9 +180,9 @@ class AppHttp {
   /// How long a response body may go without a byte before it is abandoned.
   ///
   /// Between chunks rather than in total, deliberately. Half the call sites
-  /// stream something large - a firmware `.tgz`, an IR library, an ATP
-  /// bundle - and any fixed total budget breaks those on a slow link, while
-  /// a stall is a stall whatever the size.
+  /// stream something large - a firmware `.tgz`, an IR library - and any
+  /// fixed total budget breaks those on a slow link, while a stall is a stall
+  /// whatever the size.
   /// Shortened by tests, as [headersDeadline].
   static Duration idleDeadline = const Duration(seconds: 30);
 

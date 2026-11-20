@@ -185,9 +185,6 @@ class InstallEngine extends ChangeNotifier {
           // emptied the queue and the action map; this only keeps the task from
           // reporting itself into a Flipper that never asked for it.
           _forgetPrepared(task.alias);
-          // LogService.info(
-          //   '[InstallEngine] task "${task.alias}" dropped: device changed',
-          // );
           if (_clearAction(task.alias)) notifyListeners();
         } catch (e) {
           // Install and uninstall each catch their own and end at
@@ -770,7 +767,7 @@ class InstallEngine extends ChangeNotifier {
     // The fan-in for an install or uninstall that failed with the link up.
     // Link drops are rethrown past this to be requeued, and restore has no
     // catch of its own and fails through the queue worker instead. The cause
-    // stops here.
+    // is logged here and kept for `takeFailure`.
     LogService.warn('[InstallEngine] $what $alias failed: $error');
     _failures[alias] = error;
     await Future<void>.delayed(const Duration(seconds: 2));
@@ -1188,7 +1185,7 @@ class _PreparedInstall {
   final AppManifest manifest;
   final List<int> fapBytes;
 
-  /// Where the app used to sit when the index moved it to another folder.
+  /// Where the app used to sit, when this install puts it in another folder.
   final String previousPath;
 }
 

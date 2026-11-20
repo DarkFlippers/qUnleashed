@@ -48,8 +48,8 @@ class AppManifest {
   final String? sdkApi;
 
   /// Built for a development firmware. The official app shows a manifest only
-  /// while its own dev-catalog setting matches; our servers say which they
-  /// are, and the official catalog is not one.
+  /// while its own dev-catalog setting matches; a catalog spoken to over v1
+  /// says which it is, and over v0 it counts as a release one.
   final bool devCatalog;
 
   /// The app's appid in its catalog entry: `proto_pirate_extra`.

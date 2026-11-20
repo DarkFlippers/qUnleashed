@@ -51,12 +51,10 @@ class AppsSortState {
 
   /// The toolbar's sort button over this state.
   ///
-  /// Here rather than at each page so the two apps-manager tables cannot
-  /// drift into offering different sorts, and so what the button offers can
-  /// be read on its own: `AppsManagerPage` reaches `AppsBackend.instance` and
-  /// primes a device and an update registry in `initState`, and the install
-  /// page wants the ATP catalog, so neither is a widget a test pumps for the
-  /// sake of one argument.
+  /// Here rather than at the page so what the button offers can be read on
+  /// its own: `AppsManagerPage` reaches `AppsBackend.instance` and primes a
+  /// device and an update registry in `initState`, so it is not a widget a
+  /// test pumps for the sake of one argument.
   SortControl control(ValueChanged<String> onSort) =>
       (key: key, asc: asc, opts: appsSortOptions(), onSort: onSort);
 

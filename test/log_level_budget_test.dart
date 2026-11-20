@@ -83,7 +83,9 @@ const Map<String, int> kBudget = {
   'services': 8,
   'pages/archive': 2,
   // Was 6. Catalog v1 gives menu styles and animations an install of
-  // their own, and each has the same user-asked cancel as an app's install.
+  // their own, and each has the same user-asked cancel as an app's install:
+  // two more, less the one the deleted ATP source logged on a failed read of
+  // its index cache.
   'pages/apps': 7,
   'pages/tools': 2,
 };

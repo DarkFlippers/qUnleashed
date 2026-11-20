@@ -170,8 +170,9 @@ class _AppDetailPageState extends State<AppDetailPage> {
   ///
   /// A theme or locale change still rebuilds the body - `context.appColors`
   /// below is an inherited dependency, and `lib/app/app.dart` rebuilds the
-  /// `MaterialApp` on both - and so does a reload through `_load`. Neither is
-  /// on a timer, and neither is this page's to decide.
+  /// `MaterialApp` on both. So does this page's own `setState`: a reload
+  /// through `_load`, a variant picked in `_pick`, and each author
+  /// `_loadAuthors` fills in. None of them is on a timer.
   @override
   Widget build(BuildContext context) {
     return Scaffold(

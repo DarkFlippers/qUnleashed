@@ -16,8 +16,7 @@
 //
 // Pumping those pages instead is not available: `AppsManagerPage` reaches
 // `AppsBackend.instance` and primes a device and an update registry in
-// `initState`, and the install page wants the ATP catalog. That is the trade
-// this file makes.
+// `initState`. That is the trade this file makes.
 //
 // **What it cannot see:**
 //

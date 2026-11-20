@@ -87,11 +87,19 @@ PODS:
   - pasteboard (0.0.1):
     - FlutterMacOS
   - PromisesObjC (2.4.1)
+  - qunleashed_faaccrack (0.0.1):
+    - Flutter
+    - FlutterMacOS
   - qunleashed_hardnested (0.0.1):
     - Flutter
     - FlutterMacOS
   - screen_retriever_macos (0.0.1):
     - FlutterMacOS
+  - Sentry/HybridSDK (8.58.4)
+  - sentry_flutter (9.30.1):
+    - Flutter
+    - FlutterMacOS
+    - Sentry/HybridSDK (= 8.58.4)
   - share_plus (0.0.1):
     - FlutterMacOS
   - shared_preferences_foundation (0.0.1):
@@ -120,8 +128,10 @@ DEPENDENCIES:
   - irondash_engine_context (from `Flutter/ephemeral/.symlinks/plugins/irondash_engine_context/macos`)
   - package_info_plus (from `Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos`)
   - pasteboard (from `Flutter/ephemeral/.symlinks/plugins/pasteboard/macos`)
+  - qunleashed_faaccrack (from `../lib/modules/cpp/faaccrack/apple`)
   - qunleashed_hardnested (from `../lib/modules/cpp/hardnested/apple`)
   - screen_retriever_macos (from `Flutter/ephemeral/.symlinks/plugins/screen_retriever_macos/macos`)
+  - sentry_flutter (from `Flutter/ephemeral/.symlinks/plugins/sentry_flutter/macos`)
   - share_plus (from `Flutter/ephemeral/.symlinks/plugins/share_plus/macos`)
   - shared_preferences_foundation (from `Flutter/ephemeral/.symlinks/plugins/shared_preferences_foundation/darwin`)
   - super_native_extensions (from `Flutter/ephemeral/.symlinks/plugins/super_native_extensions/macos`)
@@ -141,6 +151,7 @@ SPEC REPOS:
     - libserialport
     - nanopb
     - PromisesObjC
+    - Sentry
 
 EXTERNAL SOURCES:
   device_info_plus:
@@ -167,10 +178,14 @@ EXTERNAL SOURCES:
     :path: Flutter/ephemeral/.symlinks/plugins/package_info_plus/macos
   pasteboard:
     :path: Flutter/ephemeral/.symlinks/plugins/pasteboard/macos
+  qunleashed_faaccrack:
+    :path: "../lib/modules/cpp/faaccrack/apple"
   qunleashed_hardnested:
     :path: "../lib/modules/cpp/hardnested/apple"
   screen_retriever_macos:
     :path: Flutter/ephemeral/.symlinks/plugins/screen_retriever_macos/macos
+  sentry_flutter:
+    :path: Flutter/ephemeral/.symlinks/plugins/sentry_flutter/macos
   share_plus:
     :path: Flutter/ephemeral/.symlinks/plugins/share_plus/macos
   shared_preferences_foundation:
@@ -207,8 +222,11 @@ SPEC CHECKSUMS:
   package_info_plus: f0052d280d17aa382b932f399edf32507174e870
   pasteboard: b594eaf838d930b276d7a35a44a32b4f489170cb
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
+  qunleashed_faaccrack: 4f0e1afc46a26b67eba2d0fade85a1f0cc128aa3
   qunleashed_hardnested: 2984fb23a27adcdb8bef606dc6f6e81d6aff3d3b
   screen_retriever_macos: 452e51764a9e1cdb74b3c541238795849f21557f
+  Sentry: 5321d74bdd28d6f6f8beaa1ca06f1fdc746bff49
+  sentry_flutter: c89c731736fabbbac53a4714df8ba0d21ba4100d
   share_plus: 510bf0af1a42cd602274b4629920c9649c52f4cc
   shared_preferences_foundation: 7036424c3d8ec98dfe75ff1667cb0cd531ec82bb
   super_native_extensions: c2795d6d9aedf4a79fae25cb6160b71b50549189
