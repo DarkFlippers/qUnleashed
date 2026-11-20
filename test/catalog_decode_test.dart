@@ -151,6 +151,37 @@ void main() {
     });
   });
 
+  // A card with no id used to read as `id: ''` and pass, and every screen
+  // after it guarded against the blank. It is dropped where it is read.
+  group('a card without an id or an alias', () {
+    test('is dropped and counted', () {
+      final out = readEach(
+        [card('a'), card('b')..remove('id'), card('c')..['alias'] = '  '],
+        AppCard.fromJson,
+        'apps',
+      );
+
+      expect(out.items.map((c) => c.id), ['a']);
+      expect(out.skipped, 2);
+      expect(said('card without id'), isTrue);
+      expect(said('card c without alias'), isTrue);
+    });
+
+    test('reads by `_id` as well', () {
+      final out = readEach(
+        [
+          card('b')
+            ..remove('id')
+            ..['_id'] = 'b',
+        ],
+        AppCard.fromJson,
+        'apps',
+      );
+
+      expect(out.items.single.id, 'b');
+    });
+  });
+
   group('a list that reads as nothing', () {
     // Every entry bad is a feed whose shape has changed, and the screen it
     // fills goes empty. That is worth one line, not fifty.

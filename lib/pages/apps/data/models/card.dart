@@ -146,10 +146,19 @@ class AppCard {
     this.selectedAppId,
   });
 
+  /// Throws [FormatException] for a card without an id or an alias: nothing
+  /// can open, install or match one, and a list reader drops it by name
+  /// rather than admitting an app that cannot be told apart from another.
   factory AppCard.fromJson(Map<String, dynamic> json) {
+    final id = (json['id'] ?? json['_id'] ?? '') as String;
+    if (id.trim().isEmpty) throw const FormatException('card without id');
+    final alias = (json['alias'] ?? '') as String;
+    if (alias.trim().isEmpty) {
+      throw FormatException('card $id without alias');
+    }
     return AppCard(
-      id: (json['id'] ?? json['_id'] ?? '') as String,
-      alias: (json['alias'] ?? '') as String,
+      id: id,
+      alias: alias,
       categoryId: (json['category_id'] ?? '') as String,
       author: (json['author'] ?? '') as String,
       authors: AppAuthor.listFrom(json['authors']),
