@@ -29,9 +29,21 @@ void openAuthorPage(BuildContext context, AppAuthor author) {
 }
 
 class AuthorPage extends StatefulWidget {
-  const AuthorPage({super.key, required this.author});
+  const AuthorPage({
+    super.key,
+    required this.author,
+    this.fetchAuthor,
+    this.newController,
+  });
 
   final AppAuthor author;
+
+  /// Reads the author's summary; the catalog's own by default.
+  final Future<AuthorSummary> Function(String id)? fetchAuthor;
+
+  /// Makes the controller for the author's list; a real one by default.
+  final AppsCatalogController Function(String authorId, CatalogFamily family)?
+  newController;
 
   @override
   State<AuthorPage> createState() => _AuthorPageState();
@@ -54,18 +66,25 @@ class _AuthorPageState extends State<AuthorPage> {
   Future<void> _load() async {
     setState(() => _error = null);
     try {
-      final summary = await AppsBackend.instance.api.fetchAuthor(
-        widget.author.id,
-      );
+      final fetch = widget.fetchAuthor ?? AppsBackend.instance.api.fetchAuthor;
+      final summary = await fetch(widget.author.id);
       if (!mounted) return;
-      final ctrl = AppsCatalogController(
-        authorId: summary.id,
-        family: _familiesOf(summary).firstOrNull ?? CatalogFamily.apps,
-      );
+      final family = _familiesOf(summary).firstOrNull ?? CatalogFamily.apps;
+      final ctrl =
+          widget.newController?.call(summary.id, family) ??
+          AppsCatalogController(authorId: summary.id, family: family);
+      final replaced = _ctrl;
       setState(() {
         _summary = summary;
         _ctrl = ctrl;
       });
+      // A retry makes a new controller, and the one it replaces still
+      // listens to the catalog's process-wide notifiers. It goes once the
+      // frame that drops it from the tree is done, so nothing built on it is
+      // left to call into it.
+      if (replaced != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => replaced.dispose());
+      }
       await ctrl.initialize();
     } catch (e) {
       if (!mounted) return;
