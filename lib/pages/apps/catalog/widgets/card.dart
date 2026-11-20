@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show Intl, NumberFormat;
 
 import '../../../../components/icon.dart';
 import '../../../../theme/theme.dart';
@@ -320,22 +321,24 @@ class AppIconBadge extends StatelessWidget {
   }
 }
 
-String formatCount(int value) {
-  const units = ['', 'K', 'M', 'B'];
-  if (value < 1000) return '$value';
-  var scaled = value.toDouble();
-  var unit = 0;
-  while (scaled >= 1000 && unit < units.length - 1) {
-    scaled /= 1000;
-    unit++;
-  }
-  var text = scaled.toStringAsFixed(scaled < 10 ? 1 : 0);
-  if (text == '1000' && unit < units.length - 1) {
-    text = '1';
-    unit++;
-  }
-  if (text.endsWith('.0')) text = text.substring(0, text.length - 2);
-  return '$text${units[unit]}';
+/// [value] abbreviated the way [locale] writes a large number: 1.2K in
+/// English, 1234 in German, 1,2 тыс. in Russian. A locale intl has no data
+/// for falls back to English rather than throwing.
+String formatCount(int value, Locale locale) {
+  final tag = Intl.verifiedLocale(
+    locale.toString(),
+    NumberFormat.localeExists,
+    onFailure: (_) => 'en',
+  );
+  // One decimal while the abbreviated figure is a single digit (1.2K), none
+  // after (12K, 123K): intl's default of three significant digits says
+  // 1.23K, more than a badge has room for.
+  final digits = value.abs().toString().length;
+  return (NumberFormat.compact(locale: tag)
+        ..significantDigitsInUse = false
+        ..minimumFractionDigits = 0
+        ..maximumFractionDigits = digits > 3 && digits % 3 == 1 ? 1 : 0)
+      .format(value);
 }
 
 class DownloadsBadge extends StatelessWidget {
@@ -353,7 +356,7 @@ class DownloadsBadge extends StatelessWidget {
         Icon(Icons.download_rounded, size: fontSize + 1, color: color),
         const SizedBox(width: 2),
         Text(
-          formatCount(count),
+          formatCount(count, Localizations.localeOf(context)),
           style: TextStyle(
             fontSize: fontSize,
             color: color,
