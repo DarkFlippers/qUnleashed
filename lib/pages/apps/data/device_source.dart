@@ -88,8 +88,6 @@ class DeviceSource extends ChangeNotifier {
     return pass;
   }
 
-  FapInfo? infoFor(String alias) => _parsed[alias];
-
   List<InstalledApp> get apps {
     final ids = <String>{
       // Only what lives under the apps root: a CLI plugin has a manifest too,

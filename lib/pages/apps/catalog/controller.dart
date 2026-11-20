@@ -73,8 +73,6 @@ class AppsCatalogController extends ChangeNotifier {
 
   CatalogFamily _family;
   CatalogFamily get family => _family;
-  bool get showsAnimations => _family == CatalogFamily.animations;
-  bool get showsMenuStyles => _family == CatalogFamily.menuStyles;
 
   CatalogFamily familyOf(AppCard app) =>
       CatalogFamily.byServerName(app.family) ?? _family;

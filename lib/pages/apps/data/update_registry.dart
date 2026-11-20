@@ -35,8 +35,6 @@ class AppUpdate {
     final mf = manifest.fullName;
     return mf != null && mf.isNotEmpty ? mf : alias;
   }
-
-  String? get installedApi => manifest.sdkApi;
 }
 
 class UpdateRegistry extends ChangeNotifier {
