@@ -69,10 +69,10 @@ class AppsCatalogController extends ChangeNotifier {
 
   AppsSort _sort = AppsSort.newUpdates;
 
-  /// The order asked for, and the one shown. v0 orders by date only, so a
-  /// v1-only order picked or kept from before is the default there: no v0
-  /// request carries one.
-  AppsSort get sort => _sort.v1Only && !api.hasV1 ? AppsSort.newUpdates : _sort;
+  /// The order asked for, and the one shown. One the catalog cannot sort by
+  /// - name or popularity, picked or kept from before, on v0 - is the
+  /// default there: no request carries one.
+  AppsSort get sort => api.sorts.contains(_sort) ? _sort : AppsSort.newUpdates;
 
   CatalogFamily _family;
   CatalogFamily get family => _family;

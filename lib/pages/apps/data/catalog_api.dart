@@ -24,39 +24,24 @@ enum AppsSort {
   oldUpdates(field: 'updated_at', order: 1),
   newReleases(field: 'created_at', order: -1),
   oldReleases(field: 'created_at', order: 1),
-  alphabetical(
-    field: 'updated_at',
-    order: -1,
-    v1Field: 'name',
-    v1Order: 1,
-    v1Only: true,
-  ),
-  popular(
-    field: 'updated_at',
-    order: -1,
-    v1Field: 'downloads',
-    v1Order: -1,
-    v1Only: true,
-  ),
+  alphabetical(field: 'updated_at', order: -1, v1Field: 'name', v1Order: 1),
+  popular(field: 'updated_at', order: -1, v1Field: 'downloads', v1Order: -1),
   popularWeek(
     field: 'updated_at',
     order: -1,
     v1Field: 'downloads_week',
     v1Order: -1,
-    v1Only: true,
   );
 
   final String field;
   final int order;
   final String? v1Field;
   final int v1Order;
-  final bool v1Only;
   const AppsSort({
     required this.field,
     required this.order,
     this.v1Field,
     this.v1Order = -1,
-    this.v1Only = false,
   });
 }
 
@@ -399,6 +384,26 @@ class AppsCatalogApi {
 
   bool get hasV1 => protocol == CatalogProtocol.v1;
 
+  /// The orders this catalog's server sorts by. Archivarius (v0) has the
+  /// dates only; name and popularity are v1's. A list is asked only in one
+  /// of these, and offered only these.
+  Set<AppsSort> get sorts => switch (protocol) {
+    CatalogProtocol.v0 => const {
+      AppsSort.newUpdates,
+      AppsSort.oldUpdates,
+      AppsSort.newReleases,
+      AppsSort.oldReleases,
+    },
+    CatalogProtocol.v1 => AppsSort.values.toSet(),
+  };
+
+  /// Whether the catalog has sections to switch between: v0 has the apps
+  /// only, so one section and no tabs.
+  bool get hasSections => switch (protocol) {
+    CatalogProtocol.v0 => false,
+    CatalogProtocol.v1 => true,
+  };
+
   CatalogV0Api get _v0 => CatalogV0Api(
     server: server,
     userAgent: userAgent,
@@ -461,7 +466,9 @@ class AppsCatalogApi {
         authorId: authorId,
       );
     }
-    if (family != CatalogFamily.apps || sortBy.v1Only || authorId != null) {
+    if (family != CatalogFamily.apps ||
+        !sorts.contains(sortBy) ||
+        authorId != null) {
       throw CatalogNeedsV1Exception(server, family: family, sort: sortBy);
     }
     return _official(

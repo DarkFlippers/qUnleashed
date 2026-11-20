@@ -403,19 +403,16 @@ class _CatalogViewState extends State<CatalogView>
   /// Below this width the header keeps two rows; above it, one.
   static const double _compactWidth = 600;
 
-  /// The official catalog (v0) has the apps only: one section, no tabs.
-  /// Everything else on the page is the same for both protocols.
-  bool get _hasSections => _ctrl.api.hasV1;
-
   /// Title and actions in a row of their own: on a phone, where the tabs
   /// need the full width, and wherever there are no tabs to take its place.
   bool _titleRow(BuildContext context) =>
-      !_hasSections || MediaQuery.sizeOf(context).width < _compactWidth;
+      !_ctrl.api.hasSections ||
+      MediaQuery.sizeOf(context).width < _compactWidth;
 
   /// Height of the pinned header, for the pull-to-refresh indicator.
   double _headerHeight(BuildContext context) => !_titleRow(context)
       ? _toolbarHeight
-      : _compactToolbarHeight + (_hasSections ? 48 : 0);
+      : _compactToolbarHeight + (_ctrl.api.hasSections ? 48 : 0);
 
   /// The pinned header. Wide: one row, the sections as tabs where the page
   /// title would be and the actions at its end. On a phone that row leaves
@@ -458,7 +455,7 @@ class _CatalogViewState extends State<CatalogView>
       actions: compact
           ? [..._buildActions(context), SizedBox(width: gutter - 8)]
           : null,
-      bottom: compact && _hasSections ? tabs : null,
+      bottom: compact && _ctrl.api.hasSections ? tabs : null,
     );
   }
 
@@ -494,8 +491,8 @@ class _CatalogViewState extends State<CatalogView>
         CatalogSortButton(
           value: _ctrl.sort,
           onChanged: _selectSort,
+          allowed: _ctrl.api.sorts,
           compact: true,
-          v1: _ctrl.api.hasV1,
         ),
       IconButton(
         tooltip: _searchOpen

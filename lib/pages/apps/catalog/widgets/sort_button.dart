@@ -27,9 +27,11 @@ enum _SortField {
 
   bool get dated => this == updated || this == released;
 
-  /// Whether the server can order by it at all.
-  bool availableOn({required bool v1}) =>
-      v1 || !sort(oldestFirst: false).v1Only;
+  /// Whether the server can order by it at all: by one direction of it,
+  /// at least.
+  bool availableIn(Set<AppsSort> allowed) =>
+      allowed.contains(sort(oldestFirst: false)) ||
+      allowed.contains(sort(oldestFirst: true));
 
   AppsSort sort({required bool oldestFirst}) => switch (this) {
     popularWeek => AppsSort.popularWeek,
@@ -86,8 +88,8 @@ class CatalogSortButton extends StatefulWidget {
     super.key,
     required this.value,
     required this.onChanged,
+    required this.allowed,
     this.compact = false,
-    this.v1 = true,
   });
 
   final AppsSort value;
@@ -96,8 +98,9 @@ class CatalogSortButton extends StatefulWidget {
   /// An icon button only, for headers with no room for the label.
   final bool compact;
 
-  /// Popularity and name orders exist on v1 servers only.
-  final bool v1;
+  /// The orders the catalog sorts by ([AppsCatalogApi.sorts]); a field is
+  /// offered when one of its orders is here.
+  final Set<AppsSort> allowed;
 
   @override
   State<CatalogSortButton> createState() => _CatalogSortButtonState();
@@ -110,7 +113,7 @@ class _CatalogSortButtonState extends State<CatalogSortButton> {
 
   List<_SortField> get _fields => [
     for (final f in _SortField.values)
-      if (f.availableOn(v1: widget.v1)) f,
+      if (f.availableIn(widget.allowed)) f,
   ];
 
   void _open() {

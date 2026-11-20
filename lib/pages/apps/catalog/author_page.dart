@@ -249,6 +249,7 @@ class _AuthorPageState extends State<AuthorPage> {
                   CatalogSortButton(
                     value: ctrl.sort,
                     onChanged: ctrl.selectSort,
+                    allowed: ctrl.api.sorts,
                     compact: compact,
                   ),
                 ],
