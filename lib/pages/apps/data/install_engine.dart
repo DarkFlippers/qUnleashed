@@ -499,9 +499,11 @@ class InstallEngine extends ChangeNotifier {
       final fileName = '${app.alias}.fal';
       if (!fileName.startsWith(kMenuStylePrefix) ||
           fileName.length >= kMenuStyleNameLimit) {
-        throw StateError(
-          '"$fileName" is not a name the firmware lists as a menu style',
+        LogService.warn(
+          '[InstallEngine] "$fileName" is not a name the firmware lists as '
+          'a menu style',
         );
+        throw StateError(l10n.appsErrorMenuStyleName);
       }
 
       void report(int received, int? total) {
@@ -650,7 +652,10 @@ class InstallEngine extends ChangeNotifier {
         final plan = await api.fetchAnimationPlan(versionId);
         final entry = plan.entry;
         if (plan.files.isEmpty || entry == null || entry.name.isEmpty) {
-          throw StateError('Install plan of "${app.alias}" is empty');
+          LogService.warn(
+            '[InstallEngine] install plan of "${app.alias}" is empty',
+          );
+          throw StateError(l10n.appsErrorEmptyPlan);
         }
 
         final total = plan.files.fold<int>(0, (sum, f) => sum + f.size);
@@ -661,9 +666,11 @@ class InstallEngine extends ChangeNotifier {
           final bytes = await api.fetchPlanFile(file.uri);
           final digest = sha256.convert(bytes).toString();
           if (digest != file.sha256) {
-            throw StateError(
-              '"${file.devicePath}" sha256 $digest, expected ${file.sha256}',
+            LogService.warn(
+              '[InstallEngine] "${file.devicePath}" sha256 $digest, '
+              'expected ${file.sha256}',
             );
+            throw StateError(l10n.appsErrorDownloadDamaged);
           }
           downloaded.add((file, bytes));
           received += bytes.length;
@@ -943,9 +950,11 @@ class InstallEngine extends ChangeNotifier {
       return;
     }
     if (actual != expected) {
-      throw StateError(
-        'Uploaded "$path" is corrupted: md5 $actual, expected $expected',
+      LogService.warn(
+        '[InstallEngine] uploaded "$path" is corrupted: md5 $actual, '
+        'expected $expected',
       );
+      throw StateError(l10n.appsErrorUploadDamaged);
     }
     LogService.info('[InstallEngine] md5 of "$path" verified');
   }

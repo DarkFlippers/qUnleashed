@@ -3239,6 +3239,26 @@
     "description": "Shown when an install needed something only a v1 catalog server offers, and the server chosen in settings is an older one."
   },
 
+  "appsErrorMenuStyleName": "Install failed: the catalog gave this menu style a name the Flipper does not show as a menu style, so it was not installed.",
+  "@appsErrorMenuStyleName": {
+    "description": "Shown when a menu style from the catalog has a file name the Flipper firmware would not list as a menu style. Nothing was written to the Flipper; the fault is in the catalog entry."
+  },
+
+  "appsErrorEmptyPlan": "Install failed: the catalog listed no files for this animation. Try again later.",
+  "@appsErrorEmptyPlan": {
+    "description": "Shown when the catalog's install plan for an animation has no files or no name to add to the Flipper's animation list."
+  },
+
+  "appsErrorDownloadDamaged": "Install failed: a file came out damaged in the download. Try again.",
+  "@appsErrorDownloadDamaged": {
+    "description": "Shown when a downloaded file does not match the checksum the catalog gave for it. Nothing was written to the Flipper."
+  },
+
+  "appsErrorUploadDamaged": "Install failed: a file was damaged on its way to the Flipper. Try again.",
+  "@appsErrorUploadDamaged": {
+    "description": "Shown when the checksum the Flipper reports for a file just written differs from the file that was sent."
+  },
+
   "fliblerConsoleTitle": "Assembler",
   "@fliblerConsoleTitle": {
     "description": "Title of the build console screen."
