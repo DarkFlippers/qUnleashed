@@ -172,7 +172,11 @@ class _CatalogViewState extends State<CatalogView>
       final family = link?.family;
       if (link == null) return;
       if (family == null) {
-        openAuthorPage(context, AppAuthor(id: link.id, name: link.id));
+        // Authors are the v1 catalog's; a v0 one has none to open, and the
+        // link lands on the catalog itself.
+        if (_ctrl.api.hasV1) {
+          openAuthorPage(context, AppAuthor(id: link.id, name: link.id));
+        }
       } else {
         openAppDetail(
           context,
