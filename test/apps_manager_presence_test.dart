@@ -161,6 +161,7 @@ class _FakeEngine implements InstallEngine {
   final List<String> deleted = [];
   final List<String> restored = [];
   bool restoreSucceeds = true;
+  bool deleteSucceeds = true;
 
   @override
   Future<bool> deleteInstalled({
@@ -168,7 +169,7 @@ class _FakeEngine implements InstallEngine {
     required String fapPath,
   }) async {
     deleted.add(alias);
-    return true;
+    return deleteSucceeds;
   }
 
   @override
@@ -427,6 +428,31 @@ void main() {
       expect(engine.deleted, ['tool']);
       expect(source.apps.single.isMissingFromDevice, isTrue);
     });
+
+    // The backup is the only other copy of the app. Deleting it for an
+    // uninstall that did not happen left the .fap on the card and nothing on
+    // the phone to restore it from.
+    test(
+      'an uninstall that did not happen keeps the backup and the app',
+      () async {
+        give(manifests: ['tool'], onDisk: ['tool']);
+        final copy = File(
+          '${backup.path}${Platform.pathSeparator}Tools'
+          '${Platform.pathSeparator}tool.fap',
+        );
+        copy.parent.createSync(recursive: true);
+        copy.writeAsStringSync('backup');
+        await source.prime();
+        await source.scan();
+        engine.deleteSucceeds = false;
+
+        expect(await source.uninstallFromDevice(source.apps.single), isFalse);
+
+        expect(engine.deleted, ['tool']);
+        expect(copy.existsSync(), isTrue);
+        expect(source.apps.single.onDevice, isTrue);
+      },
+    );
 
     test('restoring marks the app present again', () async {
       give(manifests: ['tool'], onDisk: []);

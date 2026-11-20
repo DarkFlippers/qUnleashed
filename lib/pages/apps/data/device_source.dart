@@ -569,12 +569,20 @@ class DeviceSource extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> uninstallFromDevice(InstalledApp app) async {
+  /// False when the engine did not uninstall it. The local backup and the
+  /// presence mark are then left alone: the .fap may well still be on the
+  /// card, and the backup is the only other copy.
+  Future<bool> uninstallFromDevice(InstalledApp app) async {
     final token = client.deviceToken;
-    await engine.deleteInstalled(alias: app.alias, fapPath: app.path);
-    if (token.isStale) return;
+    final ok = await engine.deleteInstalled(
+      alias: app.alias,
+      fapPath: app.path,
+    );
+    if (!ok) return false;
+    if (token.isStale) return true;
     _deviceAliases?.remove(app.alias);
     await deleteLocal(app);
+    return true;
   }
 
   void _warmManifestIcons() {

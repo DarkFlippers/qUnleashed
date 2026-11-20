@@ -3037,6 +3037,16 @@
     }
   },
 
+  "appUninstallFailed": "Could not uninstall \"{name}\". Check the connection to the Flipper and try again.",
+  "@appUninstallFailed": {
+    "description": "Error toast when removing an app from the Flipper did not happen and no more specific cause is known. The app's local backup is kept.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+
   "appRestoring": "Restoring \"{name}\" to the Flipper",
   "@appRestoring": {
     "description": "Toast shown while a locally backed up app is written back to the Flipper.",

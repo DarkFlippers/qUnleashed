@@ -134,7 +134,14 @@ class _AppsManagerPageState extends State<AppsManagerPage> {
       context.l10n.appUninstallTitle,
       context.l10n.appUninstallMessage(app.name),
     )) {
-      await _device.uninstallFromDevice(app);
+      final ok = await _device.uninstallFromDevice(app);
+      if (ok || !mounted) return;
+      reportUninstallFailure(
+        context,
+        _engine,
+        alias: app.alias,
+        name: app.name,
+      );
     }
   }
 

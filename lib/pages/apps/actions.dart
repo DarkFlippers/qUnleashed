@@ -10,6 +10,7 @@ import '../../components/navigation.dart';
 import '../../components/notification.dart';
 import '../../services/logging.dart';
 import '../../theme/theme.dart';
+import 'catalog/widgets/install_failure.dart';
 import 'data/install_engine.dart';
 import 'data/models/card.dart';
 import 'data/models/category.dart';
@@ -101,5 +102,27 @@ Future<void> confirmDeleteApp(
     message: context.l10n.appDeleteMessage(app.name),
     confirmLabel: context.l10n.commonDelete,
   );
-  if (ok) await engine.uninstall(app, category: category);
+  if (!ok) return;
+  final done = await engine.uninstall(app, category: category);
+  if (!done && context.mounted) {
+    reportUninstallFailure(context, engine, alias: app.alias, name: app.name);
+  }
+}
+
+/// Tells the user an uninstall did not happen: the cause the engine kept for
+/// [alias] when it kept one, otherwise that [name] could not be uninstalled.
+void reportUninstallFailure(
+  BuildContext context,
+  InstallEngine engine, {
+  required String alias,
+  required String name,
+}) {
+  final failure = engine.takeFailure(alias);
+  context.showNotification(
+    failure != null
+        ? installFailureText(context.l10n, failure)
+        : context.l10n.appUninstallFailed(name),
+    type: QNotificationType.error,
+    duration: const Duration(seconds: 6),
+  );
 }
