@@ -203,9 +203,7 @@ class _CatalogViewState extends State<CatalogView>
     CatalogSearchView.authors => _ctrl.authors.isNotEmpty,
     CatalogSearchView.everything => switch (_ctrl.searchResult) {
       null => false,
-      final result =>
-        result.authors.isNotEmpty ||
-            CatalogFamily.values.any((f) => result.itemsOf(f).isNotEmpty),
+      final result => result.hasResults,
     },
   };
 
@@ -646,14 +644,17 @@ class _CatalogViewState extends State<CatalogView>
         return [
           CatalogGrid(
             controller: _ctrl,
-            apps: _ctrl.apps,
+            // A copy: the grid's builder reads it lazily, and while this page
+            // is hidden it does not rebuild when the controller's list changes.
+            apps: List.of(_ctrl.apps),
             family: _ctrl.family,
             onOpen: _openApp,
             emptyMessage: _needsV1Message(context),
           ),
         ];
       case CatalogSearchView.authors:
-        final authors = _ctrl.authors;
+        // A copy, as the grid's above.
+        final authors = List.of(_ctrl.authors);
         if (authors.isEmpty) {
           return [
             _placeholder(context, emptyMessage: context.l10n.catalogNoAuthors),

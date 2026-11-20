@@ -193,6 +193,14 @@ class CatalogSearch {
     for (final item in items)
       if (CatalogFamily.byServerName(item.family) == family) item,
   ];
+
+  /// Whether a section would show: an author, or an item [itemsOf] would
+  /// list under some family. One that names no family the app knows is in
+  /// none of them. A single scan, where asking [itemsOf] for each family
+  /// built up to four lists to look at their length.
+  bool get hasResults =>
+      authors.isNotEmpty ||
+      items.any((item) => CatalogFamily.byServerName(item.family) != null);
 }
 
 class AppsCatalogException implements Exception {

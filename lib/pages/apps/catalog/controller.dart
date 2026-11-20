@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
@@ -87,7 +88,12 @@ class AppsCatalogController extends ChangeNotifier {
   CatalogSearch? get searchResult => _search;
 
   final List<AuthorSummary> _authors = [];
-  List<AuthorSummary> get authors => List.unmodifiable(_authors);
+  late final List<AuthorSummary> _authorsView = UnmodifiableListView(_authors);
+
+  /// A read-only view of the list as it is now, not a copy: it follows
+  /// every later change. A caller that keeps it past the next notification
+  /// takes its own copy.
+  List<AuthorSummary> get authors => _authorsView;
 
   String _query = '';
   String get query => _query;
@@ -95,8 +101,12 @@ class AppsCatalogController extends ChangeNotifier {
   static const Duration _queryDelay = Duration(milliseconds: 300);
   Timer? _queryDebounce;
 
+  late final List<AppCard> _appsView = UnmodifiableListView(_catalogCards);
+
   /// In the order the server sent: it sorts, the app does not.
-  List<AppCard> get apps => List.unmodifiable(_catalogCards);
+  ///
+  /// A read-only view, not a copy, the same way as [authors].
+  List<AppCard> get apps => _appsView;
 
   bool _categoriesLoading = false;
   bool get categoriesLoading => _categoriesLoading;

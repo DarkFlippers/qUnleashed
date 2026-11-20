@@ -151,7 +151,9 @@ class _AuthorPageState extends State<AuthorPage> {
           SliverToBoxAdapter(child: _buildHeader(context, summary, ctrl)),
           CatalogGrid(
             controller: ctrl,
-            apps: ctrl.apps,
+            // A copy: the grid's builder reads it lazily, and while this page
+            // is covered it does not rebuild when the controller's list changes.
+            apps: List.of(ctrl.apps),
             family: ctrl.family,
             onOpen: (app) => openAppDetail(
               context,
