@@ -361,7 +361,7 @@ import 'ratchet.dart';
 /// `KnownDevicesStore.debugReset`. #444
 const Map<String, int> kBudget = {
   'services': 22,
-  'pages/archive': 23,
+  'pages/archive': 22,
   'pages/tools': 11,
   'pages/flibler': 0,
   'pages/apps': 2,

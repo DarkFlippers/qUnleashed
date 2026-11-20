@@ -122,7 +122,7 @@ const Map<String, int> kBudget = {
   // app icon that is fetched again when it is missing, the backup copy of a
   // .fap removed after the app itself is gone, and an `awaitName` that falls
   // through to the name the client already holds.
-  'pages/apps': 6,
+  'pages/apps': 4,
   // Was 3. The one that went is the copy of a map pin on the Flipper: the
   // save patched the file on the phone, pushed it to the device, and reported
   // success whether or not the push landed - so the pin moved on screen and
