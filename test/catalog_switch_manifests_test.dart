@@ -161,7 +161,7 @@ void main() {
 
     setUp(() {
       // A closed port: the catalog cannot be asked, which this does not need.
-      final api = AppsCatalogApi(server: 'http://127.0.0.1:9');
+      final api = AppsCatalogApi(server: 'https://127.0.0.1:9');
       final catalog = CatalogContext(client: flipper, api: api);
       updates = UpdateRegistry(
         client: flipper,

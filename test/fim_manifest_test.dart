@@ -144,7 +144,7 @@ DevCatalog: false
       'catalog.flipperzero.one',
     );
     expect(
-      CatalogServer.manifestName('http://192.168.1.4:8080'),
+      CatalogServer.manifestName('https://192.168.1.4:8080'),
       '192.168.1.4:8080',
     );
   });
@@ -253,6 +253,9 @@ DevCatalog: false
       cache = Directory.systemTemp.createTempSync('fim_dev_catalog');
       AppHttp.jsonCacheDirectory = cache;
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      // A loopback server speaks no TLS; the app's own rule is https only.
+      CatalogServer.allowHttpForTesting = true;
+      addTearDown(() => CatalogServer.allowHttpForTesting = false);
       server.listen((request) async {
         request.response.headers.contentType = ContentType.json;
         request.response.write(

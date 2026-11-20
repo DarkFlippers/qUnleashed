@@ -88,7 +88,7 @@ void main() {
     await tester.tap(_inDialog('Save'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Enter a domain, optionally with http:// or https://'),
+      find.text('Enter a domain, optionally with https://'),
       findsOneWidget,
     );
     await tester.tap(_inDialog('Cancel'));
@@ -138,7 +138,7 @@ void main() {
       await tester.tap(find.byTooltip('Save'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Enter a domain, optionally with http:// or https://'),
+        find.text('Enter a domain, optionally with https://'),
         findsOneWidget,
       );
       expect(AppsBackend.instance.api.server, server);

@@ -20,11 +20,13 @@ void main() {
       CatalogServer.official,
     );
     expect(
-      CatalogServer.normalize('http://localhost:8080/'),
-      'http://localhost:8080',
+      CatalogServer.normalize('https://localhost:8080/'),
+      'https://localhost:8080',
     );
     for (final input in [
       '',
+      'http://catalog.test',
+      'http://localhost:8080/',
       'ftp://catalog.test',
       'https://u:p@catalog.test',
       'https://catalog.test/api/v1',
@@ -43,8 +45,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final api = _Api();
     final context = CatalogContext(client: FlipperOneClient().get(), api: api);
-    await context.setServer('http://localhost:8080/');
-    expect(api.server, 'http://localhost:8080');
+    await context.setServer('https://localhost:8080/');
+    expect(api.server, 'https://localhost:8080');
     final reloaded = _Api();
     await CatalogContext(
       client: FlipperOneClient().get(),
@@ -59,13 +61,13 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final api = _Api();
     final context = CatalogContext(client: FlipperOneClient().get(), api: api);
-    await context.setServer('http://localhost:8080/');
+    await context.setServer('https://localhost:8080/');
     expect(api.protocol, CatalogProtocol.v1);
-    expect(api.endpoint, 'http://localhost:8080/api/v1');
+    expect(api.endpoint, 'https://localhost:8080/api/v1');
 
     await context.setProtocol(CatalogProtocol.v0);
     expect(api.hasV1, isFalse);
-    expect(api.endpoint, 'http://localhost:8080/api/v0');
+    expect(api.endpoint, 'https://localhost:8080/api/v0');
     final reloaded = _Api();
     await CatalogContext(
       client: FlipperOneClient().get(),
@@ -82,7 +84,39 @@ void main() {
     expect(api.hasV1, isFalse);
     expect(api.endpoint, '${CatalogServer.official}/api/v0');
     // The choice is kept for the next server of ours.
-    api.server = 'http://localhost:8080';
+    api.server = 'https://localhost:8080';
     expect(api.protocol, CatalogProtocol.v1);
+  });
+
+  // https only, by the user's decision: a catalog's answers decide what is
+  // installed on the device.
+  group('a custom server is https only', () {
+    test('an http origin is refused', () {
+      expect(
+        () => CatalogServer.normalize('http://host'),
+        throwsFormatException,
+      );
+      expect(
+        () => AppsCatalogApi(server: 'http://host'),
+        throwsFormatException,
+      );
+    });
+
+    test('a bare domain is taken as https', () {
+      expect(CatalogServer.normalize('host'), 'https://host');
+    });
+
+    test('a stored http origin from an older version loads as the default '
+        'server, and does not throw', () async {
+      SharedPreferences.setMockInitialValues({
+        CatalogServer.preferenceKey: 'http://old.example:8080',
+      });
+      final api = _Api()..server = 'https://elsewhere.example';
+      await CatalogContext(
+        client: FlipperOneClient().get(),
+        api: api,
+      ).loadPreference();
+      expect(api.server, CatalogServer.defaultServer);
+    });
   });
 }

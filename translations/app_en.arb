@@ -8408,7 +8408,7 @@
   "appsCatalogServer": "Catalog server",
   "appsCatalogOfficial": "Official catalog",
   "appsCatalogCustom": "Custom domain",
-  "appsCatalogInvalidDomain": "Enter a domain, optionally with http:// or https://",
+  "appsCatalogInvalidDomain": "Enter a domain, optionally with https://",
   "appsCatalogProtocol": "Catalog API",
   "@appsCatalogProtocol": {
     "description": "Title of the setting that picks which API the app speaks to the catalog server: v1, this project's own, or v0, the official catalog's."

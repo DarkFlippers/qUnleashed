@@ -36,6 +36,9 @@ void main() {
     cache = Directory.systemTemp.createTempSync('catalog_contract');
     AppHttp.jsonCacheDirectory = cache;
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    // A loopback server speaks no TLS; the app's own rule is https only.
+    CatalogServer.allowHttpForTesting = true;
+    addTearDown(() => CatalogServer.allowHttpForTesting = false);
     api = AppsCatalogApi(
       server: 'http://127.0.0.1:${server.port}',
       api: '88.16',

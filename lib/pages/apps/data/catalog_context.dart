@@ -103,7 +103,11 @@ class CatalogContext {
       try {
         api.server = CatalogServer.normalize(stored);
       } on FormatException catch (e) {
+        // An older version kept `http://` origins, which no longer
+        // normalize. This runs at startup, so it falls back rather than
+        // throwing.
         LogService.warn('[Catalog] ignored stored domain: $e');
+        api.server = CatalogServer.defaultServer;
       }
     }
     api.protocol = CatalogProtocol.parse(

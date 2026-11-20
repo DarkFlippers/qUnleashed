@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
+import 'package:qunleashed/pages/apps/data/catalog_server.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
 void main() {
@@ -27,6 +28,9 @@ void main() {
         ..write(jsonEncode(card));
       await request.response.close();
     });
+    // A loopback server speaks no TLS; the app's own rule is https only.
+    CatalogServer.allowHttpForTesting = true;
+    addTearDown(() => CatalogServer.allowHttpForTesting = false);
     final api = AppsCatalogApi(
       server: 'http://127.0.0.1:${server.port}',
       api: '88.16',

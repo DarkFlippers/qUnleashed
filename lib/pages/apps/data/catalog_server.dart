@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 /// What the app speaks to a catalog: v0 is Archivarius's API, the only one
 /// Official has, and our servers answer it as Archivarius does; v1 is ours,
 /// with every family, search and authors.
@@ -25,19 +27,30 @@ class CatalogServer {
   static String manifestName(String origin) =>
       Uri.parse(normalize(origin)).authority;
 
+  /// Lets [normalize] take an `http` origin, for a test that serves a
+  /// catalog from a loopback `HttpServer`, which speaks no TLS. Nothing in
+  /// the app sets it.
+  @visibleForTesting
+  static bool allowHttpForTesting = false;
+
+  /// [input] as an origin: `https` only, with `https://` put in front of a
+  /// bare domain. A catalog's answers decide what is installed on the
+  /// device, so they are not taken over a connection anyone between can
+  /// rewrite.
   static String normalize(String input) {
     final text = input.trim();
     if (text.isEmpty) throw const FormatException('Empty catalog domain');
     final uri = Uri.tryParse(text.contains('://') ? text : 'https://$text');
     if (uri == null ||
-        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        (uri.scheme != 'https' &&
+            !(allowHttpForTesting && uri.scheme == 'http')) ||
         uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
         (uri.path.isNotEmpty && uri.path != '/') ||
         uri.hasQuery ||
         uri.hasFragment ||
         RegExp(r'\s').hasMatch(text)) {
-      throw const FormatException('Expected an HTTP(S) catalog domain');
+      throw const FormatException('Expected an HTTPS catalog domain');
     }
     return uri.replace(path: '').toString();
   }
