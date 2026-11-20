@@ -359,12 +359,26 @@ import 'ratchet.dart';
 /// address. None can repeat in a shipped build: `load()` memoises, and the
 /// only thing that clears the memo is the test-only
 /// `KnownDevicesStore.debugReset`. #444
+///
+/// **`pages/apps` is 3.** The third is `animation_files.dart`'s `_giveUp`, *an
+/// animation frame that will not load*: a 429 still answered after three
+/// retries, any other HTTP status, or anything else the fetch threw - which
+/// includes an `ArtifactSignatureException`, since frames come through the
+/// signed path. The user sees the preview play without that frame and is told
+/// nothing, and before this the file had no log call at all, so a refused
+/// signature on a frame left no trace anywhere. One site for all three causes,
+/// with the cause in the body. `caught` and not `warn` because nobody can act
+/// on it - a rate limit or a flaky link is the server's or the network's
+/// state, and the app goes on working - while the rate of it is still what
+/// tells a broken catalog from a busy one. At most one line per frame a
+/// preview asked for, and a 429 only after three ten-second pauses, which
+/// throttle it on their own.
 const Map<String, int> kBudget = {
   'services': 22,
   'pages/archive': 22,
   'pages/tools': 11,
   'pages/flibler': 0,
-  'pages/apps': 2,
+  'pages/apps': 3,
   'components': 4,
 };
 

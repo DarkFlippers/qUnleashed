@@ -4,16 +4,25 @@ import 'dart:typed_data';
 
 import '../../../services/guarded.dart';
 import '../../../services/http/app_http.dart';
+import '../../../services/logging.dart';
 import 'catalog_api.dart';
 
 class AnimationFiles {
-  AnimationFiles({required this.api});
+  AnimationFiles({
+    required this.api,
+    this.rateLimitPause = const Duration(seconds: 10),
+  });
 
   final AppsCatalogApi api;
 
+  /// How long every fetch waits after the server answered 429.
+  final Duration rateLimitPause;
+
   static const int _maxRunning = 4;
   static const Duration _spacing = Duration(milliseconds: 125);
-  static const Duration _rateLimitPause = Duration(seconds: 10);
+
+  /// How many times one frame is put back after a 429 before it is given up.
+  static const int _maxRateLimited = 3;
   static const int _maxCached = 4000;
 
   final LinkedHashMap<String, Uint8List> _cache = LinkedHashMap();
@@ -82,18 +91,31 @@ class AnimationFiles {
       }
       _finish(job, bytes);
     } on AppHttpException catch (e) {
-      if (e.statusCode == 429) {
-        _nextStart = DateTime.now().add(_rateLimitPause);
+      if (e.statusCode == 429 && job.rateLimited < _maxRateLimited) {
+        job.rateLimited++;
+        _nextStart = DateTime.now().add(rateLimitPause);
         _queue.addFirst(job);
       } else {
-        _finish(job, null);
+        _giveUp(
+          job,
+          e.statusCode == 429 ? '$e, after $_maxRateLimited retries' : e,
+        );
       }
-    } catch (_) {
-      _finish(job, null);
+    } catch (e) {
+      // A signature refusal arrives here too: frames come through the signed
+      // path.
+      _giveUp(job, e);
     } finally {
       _running--;
       _pump();
     }
+  }
+
+  /// The frame will not load. The preview simply goes without it, so the
+  /// user is told nothing, and this line is the only record of why.
+  void _giveUp(_FileJob job, Object cause) {
+    LogService.caught('[Animations] ${job.key}: $cause');
+    _finish(job, null);
   }
 
   void _finish(_FileJob job, Uint8List? bytes) {
@@ -111,6 +133,9 @@ class _FileJob {
   final String name;
   final List<bool Function()> wanted = [];
   final Completer<Uint8List?> done = Completer<Uint8List?>();
+
+  /// How many times the server answered 429 for this frame.
+  int rateLimited = 0;
 
   bool get isWanted => wanted.any((w) => w());
 }
