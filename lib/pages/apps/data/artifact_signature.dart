@@ -82,8 +82,13 @@ String _hex(List<int> bytes) {
   return out.toString();
 }
 
+/// Hex digits and nothing else. `int.tryParse(radix: 16)` alone also takes a
+/// sign, so "+f" read as 0x0f and "-f" as a negative a `Uint8List` wraps:
+/// a header that is not hex would have been read as one.
+final RegExp _hexOnly = RegExp(r'^[0-9a-fA-F]*$');
+
 Uint8List? _unhex(String text) {
-  if (text.length.isOdd) return null;
+  if (text.length.isOdd || !_hexOnly.hasMatch(text)) return null;
   final out = Uint8List(text.length ~/ 2);
   for (var i = 0; i < out.length; i++) {
     final byte = int.tryParse(text.substring(i * 2, i * 2 + 2), radix: 16);
