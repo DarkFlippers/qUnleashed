@@ -3259,6 +3259,11 @@
     "description": "Shown when the checksum the Flipper reports for a file just written differs from the file that was sent."
   },
 
+  "appsErrorLinkKeptDropping": "The connection to the Flipper kept dropping, so this was stopped. Move closer to the Flipper and try again.",
+  "@appsErrorLinkKeptDropping": {
+    "description": "Shown when an install or uninstall was retried after several connection drops and then given up. Moving the phone closer helps a Bluetooth link."
+  },
+
   "fliblerConsoleTitle": "Assembler",
   "@fliblerConsoleTitle": {
     "description": "Title of the build console screen."

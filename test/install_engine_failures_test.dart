@@ -37,10 +37,19 @@ class _Flipper implements FlipperClient {
 
   final Map<String, List<int>> written = {};
 
+  /// Whether RPC is up. A dropped write takes it down.
+  bool ready = true;
+
+  /// Drops the link at every write instead of taking it, when set.
+  bool dropWrites = false;
+
+  /// Writes started, dropped or not.
+  int writes = 0;
+
   @override
-  bool get isConnected => true;
+  bool get isConnected => ready;
   @override
-  bool get isRpcReady => true;
+  bool get isRpcReady => ready;
   @override
   FlipperMode get mode => FlipperMode.rpc;
   @override
@@ -95,6 +104,11 @@ class _Flipper implements FlipperClient {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    writes++;
+    if (dropWrites) {
+      ready = false;
+      throw StateError('link gone');
+    }
     await send((frame) async {
       final write = frame.storageWriteRequest;
       (written[write.path] ??= []).addAll(write.file.data);
@@ -256,5 +270,51 @@ void main() {
     expect(text, l10n.appsErrorUploadDamaged);
     expect(text, isNot(contains(_digest)));
     expect(keptLines.any((l) => l.contains(reported)), isTrue);
+  });
+
+  group('a link that keeps dropping', () {
+    setUp(() {
+      api
+        ..plan = planOf(sha)
+        ..body = Uint8List.fromList(frame);
+      client.dropWrites = true;
+    });
+
+    /// Brings the link back, the way a reconnect does, until [done] settles
+    /// or [times] reconnects have happened.
+    Future<void> reconnect(Future<bool> done, {int times = 20}) async {
+      var settled = false;
+      done.whenComplete(() => settled = true).ignore();
+      for (var i = 0; i < times && !settled; i++) {
+        await pumpEventQueue();
+        if (settled) break;
+        client.ready = true;
+        engine.handleConnect();
+      }
+      await pumpEventQueue();
+    }
+
+    test('ends the install with a failure that says so', () async {
+      final done = engine.installAnimation(card('wave'));
+      await reconnect(done);
+
+      expect(await done, isFalse);
+      expect(client.writes, greaterThan(1), reason: 'it was retried');
+      expect(said('wave'), l10n.appsErrorLinkKeptDropping);
+      expect(engine.actions, isEmpty);
+    });
+
+    test('says nothing when the user cancelled it meanwhile', () async {
+      final done = engine.installAnimation(card('wave'));
+      await pumpEventQueue();
+      expect(client.writes, 1);
+
+      engine.cancel('wave');
+      await reconnect(done);
+
+      expect(await done, isFalse);
+      expect(engine.takeFailure('wave'), isNull);
+      expect(engine.actions, isEmpty);
+    });
   });
 }

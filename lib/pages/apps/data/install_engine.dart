@@ -173,6 +173,18 @@ class InstallEngine extends ChangeNotifier {
           if (requeued) {
             _taskQueue.insert(0, task);
           } else {
+            // Out of attempts, as against cancelled or reset away: the user is
+            // still waiting on this one, so it is a failure and says so.
+            if (_actions.containsKey(task.alias) &&
+                !_cancelling.contains(task.alias)) {
+              LogService.warn(
+                '[InstallEngine] task "${task.alias}" gave up: the link '
+                'dropped ${task.attempts} times',
+              );
+              _failures[task.alias] = StateError(
+                l10n.appsErrorLinkKeptDropping,
+              );
+            }
             _forgetPrepared(task.alias);
             if (_clearAction(task.alias)) notifyListeners();
           }
