@@ -2798,31 +2798,6 @@
     "description": "Filter chip that clears the category filter."
   },
 
-  "sortNewUpdates": "Recently updated",
-  "@sortNewUpdates": {
-    "description": "Sort order: recently updated apps first."
-  },
-
-  "sortNewReleases": "Newest",
-  "@sortNewReleases": {
-    "description": "Sort order: recently published apps first."
-  },
-
-  "sortOldUpdates": "Least recently updated",
-  "@sortOldUpdates": {
-    "description": "Sort order: least recently updated apps first."
-  },
-
-  "sortOldReleases": "Oldest",
-  "@sortOldReleases": {
-    "description": "Sort order: oldest published apps first."
-  },
-
-  "sortAlphabetical": "Name A–Z",
-  "@sortAlphabetical": {
-    "description": "Sort order: alphabetical by app name."
-  },
-
   "appDetailFallbackTitle": "App",
   "@appDetailFallbackTitle": {
     "description": "App page title before the app name has loaded."

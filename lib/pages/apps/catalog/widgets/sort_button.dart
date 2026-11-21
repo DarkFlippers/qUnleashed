@@ -57,16 +57,17 @@ const AppsSort kDefaultCatalogSort = AppsSort.newUpdates;
 bool _oldestFirst(AppsSort sort) =>
     sort == AppsSort.oldUpdates || sort == AppsSort.oldReleases;
 
-/// The order as one phrase, for the button: "Recently updated", "Oldest".
-String sortLabel(L10n s, AppsSort sort) => switch (sort) {
-  AppsSort.newUpdates => s.sortNewUpdates,
-  AppsSort.newReleases => s.sortNewReleases,
-  AppsSort.oldUpdates => s.sortOldUpdates,
-  AppsSort.oldReleases => s.sortOldReleases,
-  AppsSort.alphabetical => s.sortAlphabetical,
-  AppsSort.popular => s.sortPopular,
-  AppsSort.popularWeek => s.sortPopularWeek,
-};
+/// The order as the button shows it, for its tooltip and screen readers:
+/// the field, and for a date the end that comes first - "Update date,
+/// Newest first", "Name".
+String sortLabel(L10n s, AppsSort sort) {
+  final field = _SortField.of(sort);
+  if (!field.dated) return field.label(s);
+  final direction = _oldestFirst(sort)
+      ? s.catalogSortOldestFirst
+      : s.sortNewestFirst;
+  return '${field.label(s)}, $direction';
+}
 
 /// M3 menu dividers: 1dp of outline-variant with 8dp above and below. The
 /// theme's own outline variant is unset and falls back to the foreground

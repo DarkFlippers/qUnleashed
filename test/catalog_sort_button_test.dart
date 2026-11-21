@@ -10,7 +10,10 @@ import 'view_size.dart';
 /// The sort button opens one menu on every window: a phone gets the same
 /// menu under the chip as a desktop does, never a bottom sheet of its own.
 void main() {
-  Future<List<AppsSort>> pumpButton(WidgetTester tester) async {
+  Future<List<AppsSort>> pumpButton(
+    WidgetTester tester, {
+    AppsSort value = AppsSort.newUpdates,
+  }) async {
     final picked = <AppsSort>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -19,7 +22,7 @@ void main() {
           body: Align(
             alignment: Alignment.topLeft,
             child: CatalogSortButton(
-              value: AppsSort.newUpdates,
+              value: value,
               onChanged: picked.add,
               allowed: AppsSort.values.toSet(),
             ),
@@ -68,4 +71,29 @@ void main() {
     // It closes the menu: nothing else is left to decide.
     expect(find.byType(MenuItemButton), findsNothing);
   });
+
+  // The chip shows the field and an arrow; a screen reader hears both, in
+  // words, the field first.
+  final spoken = <AppsSort, String Function()>{
+    AppsSort.newUpdates: () =>
+        '${l10n.catalogSortTitle}: ${l10n.sortFieldUpdated}, '
+        '${l10n.sortNewestFirst}',
+    AppsSort.oldReleases: () =>
+        '${l10n.catalogSortTitle}: ${l10n.sortFieldReleased}, '
+        '${l10n.catalogSortOldestFirst}',
+    // A v1 order has one direction, so there is none to name.
+    AppsSort.popularWeek: () =>
+        '${l10n.catalogSortTitle}: ${l10n.sortPopularWeek}',
+  };
+  for (final MapEntry(key: sort, value: label) in spoken.entries) {
+    testWidgets('the chip reads ${sort.name} as its field and direction', (
+      tester,
+    ) async {
+      await pumpButton(tester, value: sort);
+      expect(
+        tester.getSemantics(find.byType(ActionChip)),
+        matchesSemantics(label: label(), isButton: true),
+      );
+    });
+  }
 }
