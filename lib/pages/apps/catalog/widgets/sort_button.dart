@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import '../../data/catalog_api.dart';
+import 'menu_style.dart';
 
 /// What the list is ordered by. The labels name the field only - "Update
 /// date", never "Recently updated" - so no field ever contradicts the order
@@ -67,22 +68,17 @@ String sortLabel(L10n s, AppsSort sort) => switch (sort) {
   AppsSort.popularWeek => s.sortPopularWeek,
 };
 
-/// M3 menu and list dividers: 1dp of outline-variant with 8dp above and
-/// below. The theme's own outline variant is unset and falls back to the
-/// foreground colour, so it is always given here.
-Widget _divider(BuildContext context, {double indent = 0}) => Divider(
-  height: 16,
-  thickness: 1,
-  indent: indent,
-  endIndent: indent,
-  color: context.appColors.divider,
-);
+/// M3 menu dividers: 1dp of outline-variant with 8dp above and below. The
+/// theme's own outline variant is unset and falls back to the foreground
+/// colour, so it is always given here.
+Widget _divider(BuildContext context) =>
+    Divider(height: 16, thickness: 1, color: context.appColors.divider);
 
 /// The catalog's sort control. It reads as a filter, not as an action: an
-/// outlined 32dp chip naming the current order. The choice opens where M3
-/// puts it for the window: a bottom sheet on a phone, a menu under the
-/// button on anything wider. Either way it is two decisions - the field,
-/// then, for a date, which end comes first.
+/// outlined 32dp chip naming the current order. The choice opens in a menu
+/// under the button, on every window, the same as the catalog's overflow
+/// menu. It is two decisions - the field, then, for a date, which end comes
+/// first.
 class CatalogSortButton extends StatefulWidget {
   const CatalogSortButton({
     super.key,
@@ -109,38 +105,12 @@ class CatalogSortButton extends StatefulWidget {
 class _CatalogSortButtonState extends State<CatalogSortButton> {
   final MenuController _menu = MenuController();
 
-  static const double _sheetBreakpoint = 600;
-
   List<_SortField> get _fields => [
     for (final f in _SortField.values)
       if (f.availableIn(widget.allowed)) f,
   ];
 
-  void _open() {
-    if (MediaQuery.sizeOf(context).width < _sheetBreakpoint) {
-      _openSheet();
-    } else if (_menu.isOpen) {
-      _menu.close();
-    } else {
-      _menu.open();
-    }
-  }
-
-  Future<void> _openSheet() async {
-    final colors = context.appColors;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      backgroundColor: colors.card,
-      builder: (context) => _SortSheet(
-        fields: _fields,
-        value: widget.value,
-        onChanged: widget.onChanged,
-      ),
-    );
-  }
+  void _open() => _menu.isOpen ? _menu.close() : _menu.open();
 
   Widget _check(bool on) => on
       ? Icon(Icons.check_rounded, size: 20, color: context.appColors.accent)
@@ -182,15 +152,7 @@ class _CatalogSortButtonState extends State<CatalogSortButton> {
     return MenuAnchor(
       controller: _menu,
       alignmentOffset: const Offset(0, 4),
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(colors.card),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(vertical: 8),
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
+      style: catalogMenuStyle(context),
       menuChildren: [
         for (final field in _fields)
           _item(
@@ -248,8 +210,8 @@ class _CatalogSortButtonState extends State<CatalogSortButton> {
   }
 }
 
-/// M3 filter chip geometry (32dp, 8dp corners, outline) with a trailing
-/// dropdown arrow: the "chip that opens a menu" Play and Gmail use for sort.
+/// An M3 action chip (32dp, 8dp corners, outline) with a trailing dropdown
+/// arrow: the "chip that opens a menu" Play and Gmail use for sort.
 class _SortChip extends StatelessWidget {
   const _SortChip({
     required this.label,
@@ -267,222 +229,50 @@ class _SortChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
-      side: BorderSide(color: colors.divider),
-    );
     return Semantics(
       button: true,
       label: semanticsLabel,
       excludeSemantics: true,
-      child: ConstrainedBox(
+      child: ActionChip(
+        onPressed: onTap,
         // The chip is drawn 32dp tall; the hit area keeps the 48dp minimum.
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Center(
-          widthFactor: 1,
-          heightFactor: 1,
-          child: Material(
-            color: Colors.transparent,
-            shape: shape,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              child: SizedBox(
-                height: 32,
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 8, right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon, size: 18, color: colors.accent),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: colors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_drop_down_rounded,
-                        size: 20,
-                        color: colors.textSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        backgroundColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        side: BorderSide(color: colors.divider),
+        // 8dp to the icon, 8dp on to the label, 4dp after the arrow, each
+        // less the 1dp outline the chip draws inside its padding. The chip
+        // keeps M3's 32dp of content inside that outline.
+        padding: const EdgeInsets.fromLTRB(7, 0, 3, 0),
+        labelPadding: const EdgeInsets.only(left: 8),
+        avatarBoxConstraints: const BoxConstraints.tightFor(
+          width: 18,
+          height: 18,
         ),
-      ),
-    );
-  }
-}
-
-class _SortSheet extends StatefulWidget {
-  const _SortSheet({
-    required this.fields,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final List<_SortField> fields;
-  final AppsSort value;
-  final ValueChanged<AppsSort> onChanged;
-
-  @override
-  State<_SortSheet> createState() => _SortSheetState();
-}
-
-class _SortSheetState extends State<_SortSheet> {
-  late AppsSort _value = widget.value;
-
-  void _apply(AppsSort sort) {
-    setState(() => _value = sort);
-    widget.onChanged(sort);
-  }
-
-  void _pick(_SortField field) {
-    _apply(field.sort(oldestFirst: _oldestFirst(_value)));
-    // Nothing else to decide for a field with one direction.
-    if (!field.dated) Navigator.of(context).pop();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final s = context.l10n;
-    final current = _SortField.of(_value);
-    final oldestFirst = _oldestFirst(_value);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              s.catalogSortTitle,
+        avatar: Icon(icon, size: 18, color: colors.accent),
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
                 color: colors.textPrimary,
               ),
             ),
-          ),
-          for (final field in widget.fields)
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              selected: field == current,
-              selectedColor: colors.accent,
-              selectedTileColor: colors.accent.withValues(alpha: 0.08),
-              iconColor: colors.textSecondary,
-              textColor: colors.textPrimary,
-              leading: Icon(field.icon),
-              title: Text(
-                field.label(s),
-                style: TextStyle(
-                  fontWeight: field == current
-                      ? FontWeight.w600
-                      : FontWeight.w400,
-                ),
-              ),
-              trailing: field == current
-                  ? Icon(Icons.check_rounded, color: colors.accent)
-                  : null,
-              onTap: () => _pick(field),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.arrow_drop_down_rounded,
+              size: 20,
+              color: colors.textSecondary,
             ),
-          AnimatedSize(
-            duration: reduceMotion ? Duration.zero : Durations.medium2,
-            curve: Easing.emphasizedDecelerate,
-            alignment: Alignment.topCenter,
-            child: current.dated
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _divider(context, indent: 24),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
-                        child: Text(
-                          s.sortOrderTitle,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: colors.textSecondary,
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 24),
-                        child: _OrderButtons(
-                          oldestFirst: oldestFirst,
-                          onChanged: (old) =>
-                              _apply(current.sort(oldestFirst: old)),
-                        ),
-                      ),
-                    ],
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Newest or oldest first: one of two, always one - an M3 segmented button.
-class _OrderButtons extends StatelessWidget {
-  const _OrderButtons({required this.oldestFirst, required this.onChanged});
-
-  final bool oldestFirst;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final s = context.l10n;
-    return SegmentedButton<bool>(
-      expandedInsets: EdgeInsets.zero,
-      showSelectedIcon: false,
-      selected: {oldestFirst},
-      onSelectionChanged: (v) => onChanged(v.single),
-      style: ButtonStyle(
-        side: WidgetStatePropertyAll(BorderSide(color: colors.divider)),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? colors.accent.withValues(alpha: 0.16)
-              : Colors.transparent,
-        ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? colors.accent
-              : colors.textPrimary,
-        ),
-        overlayColor: WidgetStatePropertyAll(
-          colors.accent.withValues(alpha: 0.08),
+          ],
         ),
       ),
-      segments: [
-        ButtonSegment(
-          value: false,
-          icon: const Icon(Icons.arrow_downward_rounded, size: 18),
-          label: Text(s.sortNewestFirst),
-        ),
-        ButtonSegment(
-          value: true,
-          icon: const Icon(Icons.arrow_upward_rounded, size: 18),
-          label: Text(s.catalogSortOldestFirst),
-        ),
-      ],
     );
   }
 }

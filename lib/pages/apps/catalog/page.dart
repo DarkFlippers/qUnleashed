@@ -26,6 +26,7 @@ import 'widgets/categories_filter.dart';
 import 'widgets/catalog_tabs.dart';
 import 'widgets/category_chip.dart';
 import 'widgets/layout.dart';
+import 'widgets/menu_style.dart';
 import 'widgets/sort_button.dart';
 import 'widgets/submit_dialog.dart';
 import 'widgets/floating_actions.dart';
@@ -530,15 +531,7 @@ class _CatalogViewState extends State<CatalogView>
           child: Text(label, style: TextStyle(color: colors.textPrimary)),
         );
     return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(colors.card),
-        padding: const WidgetStatePropertyAll(
-          EdgeInsets.symmetric(vertical: 8),
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
+      style: catalogMenuStyle(context),
       menuChildren: [
         item(
           Icons.inventory_2_outlined,
