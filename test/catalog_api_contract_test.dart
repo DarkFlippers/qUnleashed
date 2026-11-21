@@ -13,6 +13,8 @@ import 'package:qunleashed/pages/apps/data/models/card.dart';
 import 'package:qunleashed/pages/apps/data/models/manifest.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
+import 'loopback_tls.dart';
+
 void main() {
   final fixture = jsonDecode(
     File('test/fixtures/catalog/v1.json').readAsStringSync(),
@@ -35,12 +37,9 @@ void main() {
     bodies.clear();
     cache = Directory.systemTemp.createTempSync('catalog_contract');
     AppHttp.jsonCacheDirectory = cache;
-    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    // A loopback server speaks no TLS; the app's own rule is https only.
-    CatalogServer.allowHttpForTesting = true;
-    addTearDown(() => CatalogServer.allowHttpForTesting = false);
+    server = await bindLoopbackTls();
     api = AppsCatalogApi(
-      server: 'http://127.0.0.1:${server.port}',
+      server: loopbackOrigin(server),
       api: '88.16',
       target: 'f7',
     );

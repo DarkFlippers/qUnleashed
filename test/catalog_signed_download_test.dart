@@ -13,8 +13,9 @@ import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/signing/artifact_signature.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
-import 'package:qunleashed/pages/apps/data/catalog_server.dart';
 import 'package:qunleashed/services/assembler/built_file.dart';
+
+import 'loopback_tls.dart';
 
 String _hex(List<int> data) =>
     data.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
@@ -53,13 +54,8 @@ void main() {
 
   setUp(() async {
     served.clear();
-    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    // A loopback server speaks no TLS; the app's own rule is https only.
-    CatalogServer.allowHttpForTesting = true;
-    addTearDown(() async {
-      CatalogServer.allowHttpForTesting = false;
-      await server.close(force: true);
-    });
+    server = await bindLoopbackTls();
+    addTearDown(() => server.close(force: true));
     server.listen((request) async {
       final name = request.uri.pathSegments.last;
       final file = served[name];
@@ -74,7 +70,7 @@ void main() {
   });
 
   AppsCatalogApi catalog({Map<String, String>? signingKeys}) => AppsCatalogApi(
-    server: 'http://127.0.0.1:${server.port}',
+    server: loopbackOrigin(server),
     api: '88.16',
     target: 'f7',
     signingKeys: signingKeys ?? keys,
@@ -159,7 +155,7 @@ void main() {
 
     await expectLater(
       AppsCatalogApi(
-        server: 'http://127.0.0.1:${server.port}',
+        server: loopbackOrigin(server),
         api: '88.16',
         target: 'f7',
       ).fetchAnimationFile('v', 'signed'),

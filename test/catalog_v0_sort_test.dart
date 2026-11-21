@@ -8,6 +8,8 @@ import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/pages/apps/data/catalog_server.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
+import 'loopback_tls.dart';
+
 /// The official catalog (v0) orders by date, on the server, and by nothing
 /// else. Name and popularity are v1's: v0 is never asked for them, and the
 /// app does not sort what v0 sent into an order of its own. What the button
@@ -19,9 +21,6 @@ void main() {
     late Directory cache;
     final requests = <Uri>[];
     final api = AppsBackend.instance.api;
-    // The binding answers every request with a 400 of its own; these go to
-    // the loopback server below.
-    HttpOverrides? bindingHttp;
 
     // Out of date order on purpose: the newest first, then the oldest.
     final served = [
@@ -40,12 +39,10 @@ void main() {
 
     setUp(() async {
       requests.clear();
-      bindingHttp = HttpOverrides.current;
-      HttpOverrides.global = null;
       cache = Directory.systemTemp.createTempSync('catalog_v0_sort');
       AppHttp.jsonCacheDirectory = cache;
-      CatalogServer.allowHttpForTesting = true;
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      // In place of the binding's, which answers every request 400.
+      server = await bindLoopbackTls();
       server.listen((request) async {
         requests.add(request.uri);
         request.response.headers.contentType = ContentType.json;
@@ -57,7 +54,7 @@ void main() {
         await request.response.close();
       });
       api
-        ..server = 'http://127.0.0.1:${server.port}'
+        ..server = loopbackOrigin(server)
         ..protocol = CatalogProtocol.v0;
     });
 
@@ -65,9 +62,7 @@ void main() {
       api
         ..server = AppsCatalogApi.defaultServer
         ..protocol = CatalogProtocol.v1;
-      CatalogServer.allowHttpForTesting = false;
       await server.close(force: true);
-      HttpOverrides.global = bindingHttp;
       AppHttp.jsonCacheDirectory = null;
       cache.deleteSync(recursive: true);
     });

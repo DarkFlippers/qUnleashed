@@ -10,6 +10,8 @@ import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'loopback_tls.dart';
+
 /// What a catalog protocol can do is said once, on the api, and everything
 /// that offers or asks for it reads it there: the request guard, the sort
 /// button, the section tabs.
@@ -37,31 +39,23 @@ void main() {
     late HttpServer server;
     late Directory cache;
     late AppsCatalogApi api;
-    // The binding answers every request with a 400 of its own; these go to
-    // the loopback server below.
-    HttpOverrides? bindingHttp;
-
     setUp(() async {
-      bindingHttp = HttpOverrides.current;
-      HttpOverrides.global = null;
       cache = Directory.systemTemp.createTempSync('catalog_capabilities');
       AppHttp.jsonCacheDirectory = cache;
-      CatalogServer.allowHttpForTesting = true;
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      // In place of the binding's, which answers every request 400.
+      server = await bindLoopbackTls();
       server.listen((request) async {
         request.response
           ..headers.contentType = ContentType.json
           ..write(jsonEncode(const []));
         await request.response.close();
       });
-      api = AppsCatalogApi(server: 'http://127.0.0.1:${server.port}')
+      api = AppsCatalogApi(server: loopbackOrigin(server))
         ..protocol = CatalogProtocol.v0;
     });
 
     tearDown(() async {
-      CatalogServer.allowHttpForTesting = false;
       await server.close(force: true);
-      HttpOverrides.global = bindingHttp;
       AppHttp.jsonCacheDirectory = null;
       cache.deleteSync(recursive: true);
     });

@@ -9,6 +9,8 @@ import 'package:qunleashed/pages/apps/data/models/card.dart';
 import 'package:qunleashed/pages/apps/data/models/manifest.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
+import 'loopback_tls.dart';
+
 /// The `.fim` is read by the official apps as well as by this one. What
 /// flipper-android's FapManifestParser does with one: every `Key: value` line
 /// into a map, UID, Version UID and Path required, every other key optional,
@@ -252,10 +254,7 @@ DevCatalog: false
     setUp(() async {
       cache = Directory.systemTemp.createTempSync('fim_dev_catalog');
       AppHttp.jsonCacheDirectory = cache;
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      // A loopback server speaks no TLS; the app's own rule is https only.
-      CatalogServer.allowHttpForTesting = true;
-      addTearDown(() => CatalogServer.allowHttpForTesting = false);
+      server = await bindLoopbackTls();
       server.listen((request) async {
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -272,8 +271,7 @@ DevCatalog: false
     });
 
     Future<bool> ask() =>
-        AppsCatalogApi(server: 'http://127.0.0.1:${server.port}')
-            .fetchDevCatalog();
+        AppsCatalogApi(server: loopbackOrigin(server)).fetchDevCatalog();
 
     test('is what our server says', () async {
       said = false;
