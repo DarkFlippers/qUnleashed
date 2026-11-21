@@ -89,4 +89,20 @@ void main() {
       );
     },
   );
+
+  test('a server switched away from keeps none of its frames', () async {
+    final api = _Api((call) async => Uint8List.fromList([call]));
+    final files = AnimationFiles(api: api);
+    Future<Uint8List?> frame() =>
+        files.read('v1', 'frame_0.bm', wanted: () => true);
+
+    expect(await frame(), [1]);
+    expect(await frame(), [1], reason: 'a second read is the cached one');
+
+    api.server = 'https://other.test';
+    expect(await frame(), [2]);
+
+    api.server = AppsCatalogApi.defaultServer;
+    expect(await frame(), [3], reason: 'the first server is asked again');
+  });
 }

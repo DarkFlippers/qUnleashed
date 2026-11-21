@@ -27,7 +27,11 @@ class AnimationFiles {
   /// In compressed source frames, about 670 bytes each, so ~350 KB.
   static const int _maxCached = 512;
 
+  /// Frames of the endpoint the last read asked, and of no other: a server
+  /// switched away from is not read again until it is switched back, and its
+  /// frames are fetched anew then.
   final LinkedHashMap<String, Uint8List> _cache = LinkedHashMap();
+  String? _cachedEndpoint;
   final Map<String, _FileJob> _pending = {};
   final Queue<_FileJob> _queue = Queue();
   int _running = 0;
@@ -40,6 +44,10 @@ class AnimationFiles {
     required bool Function() wanted,
   }) {
     final endpoint = api.endpoint;
+    if (endpoint != _cachedEndpoint) {
+      _cache.clear();
+      _cachedEndpoint = endpoint;
+    }
     final key = '$endpoint/$versionId/$name';
     final hit = _cache.remove(key);
     if (hit != null) {
