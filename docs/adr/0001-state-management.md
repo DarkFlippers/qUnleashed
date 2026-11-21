@@ -67,7 +67,8 @@ it.**
 
 Both cases in the Context above are fixed. #118 landed first; #112 followed,
 and with it the same shape in six more places - the apps layer
-(`AtpSource.failed`, `ManifestRegistry.failed`, `UpdateRegistry.failed`),
+(`AtpSource.failed`, since removed with the ATP source;
+`ManifestRegistry.failed`, `UpdateRegistry.failed`),
 the archive (#191, #192), the tools controllers (#197) and the settings
 stores (#202). Every one of them is the instruction this ADR already gave:
 *where the UI must show a failure, model it as an explicit state rather than

@@ -50,7 +50,7 @@ and `HomeWidgetSettings.instance.sync()`.
 
 There is no state-management package — no `provider`, no `riverpod`, no `bloc`.
 (Checked: matches on `Provider`/`Bloc` in the code are `MapTileProvider` from
-`flutter_map`, `SingleTickerProviderStateMixin`, `AtpBlock` and similar.)
+`flutter_map`, `SingleTickerProviderStateMixin` and similar.)
 
 What is used is Flutter's own machinery:
 
@@ -71,10 +71,10 @@ What is used is Flutter's own machinery:
 **Mixed:** three ways to rebuild on a `Listenable` coexist — `AnimatedBuilder`
 (32), `ListenableBuilder` (6) and `ValueListenableBuilder` (5).
 
-`ChangeNotifier` classes live inside features rather than in one layer: 4 in
+`ChangeNotifier` classes live inside features rather than in one layer: 5 in
 `lib/pages/apps/data`, 2 each in `lib/services/connection`,
-`lib/pages/devices/controllers` and `lib/pages/archive/editor/hex`, and one
-each in 19 more directories.
+`lib/pages/devices/firmware`, `lib/pages/devices/controllers` and
+`lib/pages/archive/editor/hex`, and one each in 18 more directories.
 
 ## 3. Dependency injection / service location
 
@@ -334,6 +334,7 @@ bump. A third submodule, `lib/modules/cpp/nfc-tools`, belongs to someone else
 | `flutter_local_notifications` | local notifications |
 | `http` | network (app catalog, firmware directories) |
 | `archive`, `crypto` | unpacking and checksumming firmware |
+| `cryptography` | Ed25519 verification of catalog and build-server artifacts |
 | `re_editor`, `re_highlight`, `flutter_highlight`, `highlight` | code editor |
 | `flutter_html`, `flutter_html_table`, `markdown` | rendering descriptions and changelogs |
 | `flutter_map`, `geolocator` | the map |

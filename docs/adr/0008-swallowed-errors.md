@@ -13,9 +13,9 @@ The obvious move — remove all 49 — was examined and mostly rejected. A revie
 read them: most are deliberate best-effort where swallowing is correct. `mkdir`
 of a directory that may already exist (`installer.dart:410`,
 `install_engine.dart:538-547`), temporary-file cleanup in `finally`
-(`atp_source.dart:429`), writing a cache if it works out (six in
-`services/archive/storage.dart`), probing `jsonDecode`. Typed failures there
-would be noise.
+(`atp_source.dart:429`, since removed with the ATP source), writing a cache
+if it works out (six in `services/archive/storage.dart`), probing
+`jsonDecode`. Typed failures there would be noise.
 
 But a subset is a real, expensive defect, and the repository already records
 what it costs:
@@ -79,7 +79,8 @@ the surface now worked.
 this ADR, the shape that recurred was the one [0001](0001-state-management.md)
 already prescribed: the UI needed an explicit failed state, and the failure
 needed to carry its cause to that state. `FirmwareFetchState` (#134),
-`AtpSource.failed`, `ManifestRegistry.failed`, `UpdateRegistry.failed` (#112),
+`AtpSource.failed` (since removed with the ATP source),
+`ManifestRegistry.failed`, `UpdateRegistry.failed` (#112),
 `ArchiveController.lastFailure` (#192, #110) and `LinkService`'s
 `autoConnectFailure` (#120) are all that, and none of them is a type for the
 error. This ADR and 0001 turned out to be the same instruction read from two

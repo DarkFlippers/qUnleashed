@@ -62,6 +62,13 @@ Issues #137 and #138 are where this pays next: `dartufbt` decodes the **same**
 `directory.json` all-or-nothing, and the apps catalog loses a whole page of
 apps to one bad field.
 
+The catalog half of #138 has since been done without the extraction. Its lists
+are read entry by entry through `readEach` in
+`lib/pages/apps/data/catalog_api.dart`, which keeps what parses and names what
+it dropped in one warning line. That is a second mechanism beside the firmware
+directory's `_each`, not the shared one this ADR asks for, so "the tolerance
+rules cannot drift" is still open.
+
 ## Rejected alternatives (and why)
 
 **`json_serializable`.** Throws on the first bad field. That is defect #133.

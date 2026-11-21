@@ -385,9 +385,9 @@ commit.
 ## Building locally with the things CI has
 
 CI passes a set of `--dart-define`s from its own secrets — the map key, the
-build server — plus the build identity `derive_version.sh` derives. A local
-build gets none of them unless you say so, which is usually right:
-`flutter run` works without any of it.
+build server, the catalog's signing keys — plus the build identity
+`derive_version.sh` derives. A local build gets none of them unless you say
+so, which is usually right: `flutter run` works without any of it.
 
 When you do want them, copy the template and fill in what you need:
 
@@ -408,6 +408,7 @@ local-config files a fresh clone needs, and the only one that fails silently;
 | `QU_CARTO_KEY` | basemap tiles | the `QU_CARTO_KEY` repo secret |
 | `QU_BUILD_SERVER_KEY` | the Flibler build server | its repo secret |
 | `QU_BUILD_SERVER_URL` | only to point at a different server; it has a public default | — |
+| `QU_SIGNING_KEYS` | the Ed25519 public keys the build trusts for catalog and build-server artifacts, as `kid:<64 hex>[,kid:<64 hex>]` | the `QU_SIGNING_KEYS` repo secret |
 | `QLOG`, `QLOG_LEVEL` | make a build talk | see `LogService` |
 
 **The DSN is public, and the auth token is not.** A DSN identifies a project
@@ -415,6 +416,17 @@ and authorises nothing but writing to it, which is why it is compiled into
 every shipped binary and why it is safe in a file on your disk. Leave it empty
 and the app says `[Telemetry] not reporting: no DSN was compiled in` once, in
 the log, and sends nothing. The token is the next section.
+
+**`QU_SIGNING_KEYS` holds public keys only.** A define is compiled into the
+binary, so the private key the server signs with never goes in one. The four
+`Derive the build identity` steps hand the secret to `derive_version.sh`,
+which leaves the define out when the secret is empty. A build without it
+trusts no key and installs nothing from a v1 catalog or the build server, and
+says so as a refusal of its own rather than as a bad signature; a local build
+is the same until `dart-defines.local.json` lists the kid and public key the
+server signs with. To rotate, add the new kid beside the old one, release,
+switch the server to the new key, and then drop the old kid; a build that
+lists only the old kid refuses everything signed after the switch.
 
 **`QU_CHANNEL` stays `local`.** Setting it to `dev` or `release` makes your own
 tree report as a build somebody could otherwise go and look at. `local` is the
@@ -441,7 +453,7 @@ to be able to build.
 **The DSN's secret is `SENTRY_DSN`, and the define it becomes is
 `QU_SENTRY_DSN`.** The two spellings are not a typo: the secret is named for
 Sentry, beside `SENTRY_AUTH_TOKEN`, and the define is named for this app,
-beside `QU_CARTO_KEY`. The three `Derive the build identity` steps map one to
+beside `QU_CARTO_KEY`. The four `Derive the build identity` steps map one to
 the other. Nothing reads `secrets.QU_SENTRY_DSN` — a build wired to that name
 compiles with the define empty, publishes green, and reports nothing, which is
 what happened on the first push to `main` after ADR 0013 merged. The script
