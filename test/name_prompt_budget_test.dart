@@ -8,9 +8,9 @@
 // ninth hand-rolled prompt from being written beside it, and per ADR 0004 the
 // answer to "we want less of this" is a number, not a sentence in a comment.
 //
-// What is left is not a defect. Three of the four ask for numbers, a URL and a
+// What is left is not a defect. Two of the three ask for numbers, a URL and a
 // set of keys rather than a name, so they want a shared *text* prompt rather
-// than this one; the fourth asks for a name through a rule of its own that
+// than this one; the third asks for a name through a rule of its own that
 // collapses runs of `_`, and names a folder on the host rather than a file on
 // the device. Each is named below, and the number must not rise.
 import 'package:analyzer/dart/ast/ast.dart';
@@ -26,10 +26,11 @@ const Map<String, int> kBudget = {
   // byte, a `count x byte` expression and a run of text to insert. None of
   // them is a file name.
   'pages/archive': 1,
-  // Two helpers, serving a Flibler index URL and the map's keys, tile URL
-  // template, subdomain list and max zoom. None of them is a file name
-  // either.
-  'pages/option': 2,
+  // One helper, serving the map's keys, tile URL template, subdomain list and
+  // max zoom. None of them is a file name either. Was 2: the Flibler index URL
+  // is now the custom entry of Settings -> Apps' SDK index choice
+  // (`QChoiceCustom`), which is a field in a choice rather than a prompt.
+  'pages/option': 1,
   // The paint editor's name, whose rule collapses runs of `_` - a rule of its
   // own, not a copy of the device's.
   'pages/tools': 1,
