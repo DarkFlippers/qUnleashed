@@ -62,10 +62,9 @@ extension ArchiveSelectionControl<T extends StatefulWidget>
 /// colour, the title, one extra action and which toolbar went in the slot.
 /// After #375 shared the selection *state*, this was the rest of the screen.
 ///
-/// Two more pages are this shape and do not use it yet: `apps/manager`'s list
-/// and its install page write out the same cosmetics and the same toolbar slot
-/// at 48 instead of 50, and the install page has the same bar above its body.
-/// Nothing but the work stands in the way of those two.
+/// One more page is this shape and does not use it yet: `apps/manager`'s list
+/// writes out the same cosmetics and the same toolbar slot at 48 instead of
+/// 50. Nothing but the work stands in the way of it.
 ///
 /// `QPageAppBar` is **not** the same thing, though it sets three of these
 /// cosmetics: it takes a `String` title, fixes its own height at 68, pins

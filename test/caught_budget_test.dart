@@ -117,8 +117,8 @@ import 'ratchet.dart';
 /// cancel the user asked for, and none of them moved.
 ///
 /// `pages/apps` rose to 2 for the app page's author cards - a fetch the page
-/// makes for the user and then shows without, recorded once per page rather
-/// than per author.
+/// makes for the user and then shows without, recorded once per load of the
+/// page rather than per author - reopening the page logs again.
 ///
 /// `pages/archive` also counts every `list`, `write`, `delete`, `mkdir`,
 /// `rename` and `appStart` the user asked for, plus `refresh`, `sync` and
