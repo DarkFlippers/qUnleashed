@@ -236,6 +236,29 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
 
+      # The App Bundle, under a name `publish`'s `release-assets-*` pattern
+      # deliberately does not match. Two reasons, and the second is the one
+      # that would have bitten: an `.aab` cannot be sideloaded, so it has no
+      # business among the release assets - and `checksums.sh` hashes whatever
+      # is in `dist/`, so a bundle reaching that job would appear in
+      # `SHA256SUMS` as a digest for a file the release does not carry.
+      #
+      # It is uploaded rather than left in the job because the Play upload is
+      # a job that does not exist yet; when it does, this is where it takes
+      # the bundle from.
+      - name: Upload the Play App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle-android
+          path: dist/qunleashed_*_android.aab
+          if-no-files-found: error
+          retention-days: ${{ env.ASSET_RETENTION }}
+          # An `.aab` is already a deflated zip, so the action's default
+          # level 6 spends CPU on 93 MB to achieve about nothing. Stated only
+          # on this step: the APK upload above has the same property, but
+          # changing it is churn on a step this branch is not about.
+          compression-level: 0
+
   # Pinned, and the pin is the fix for #280. A Flutter Linux app links against
   # the host's GTK and GLib and ships neither, so the oldest system the binary
   # can start on is decided by the image it was compiled on - and `ubuntu-latest`
@@ -454,6 +477,99 @@ jobs:
           # The script refuses to guess rather than produce one.
           fetch-depth: 0
 
+      # App Store Connect has required the iOS 26 SDK or newer since April
+      # 2026, so which Xcode this runner selects decides whether the IPA is
+      # uploadable - and the macOS DMG is built from the same selection, so
+      # this is not an iOS-only step despite its name. `macos-latest` is a
+      # label GitHub repoints and its default Xcode moves with the image, the
+      # way it moved the Linux build's GTK/GLib floor in #280.
+      #
+      # Three things make it an assertion rather than a hope.
+      #
+      # The names are matched against exact shapes, because a bare
+      # `Xcode_26*` also admits `Xcode_26.1_beta.app` - and a beta sorts
+      # *before* the release (`.1` against `.a`), so the bare glob would have
+      # preferred it. App Store Connect refuses a beta-built IPA, which is
+      # this step's whole subject.
+      #
+      # The result is read back from `xcodebuild` rather than trusted from the
+      # directory name, which proves nothing about what is inside it, and
+      # `DEVELOPER_DIR` is overwritten because an inherited one would override
+      # `xcode-select` for every later tool and leave this a silent no-op.
+      #
+      # Its first line is taken in the shell and not with `| head -n 1`, which
+      # is what this step shipped with and what killed the release on
+      # `2ca67ade`: `head` exits once it has the line it wanted, and the next
+      # write finds the pipe closed. `xcodebuild` answers that worse than the
+      # `sed` this repository warns about elsewhere - `derive_version.sh`,
+      # `check_arb_locales.sh`, and the `sed -n '1,60p'` in
+      # `summarize_l10n_failure.sh`, which is the fullest write-up of the trap.
+      # Rather than dying of SIGPIPE it raises `NSFileHandleOperationException`,
+      # prints a backtrace and aborts with 134, and `pipefail` makes that the
+      # step's own status. Neither Apple platform built on that push.
+      #
+      # It is a race - it had passed on every push since it shipped - which is
+      # the argument for removing the pipe rather than hardening around it:
+      # `xcodebuild -version` prints two lines, and whether its second write
+      # lands before `head`'s first read is the runner's business, not ours.
+      #
+      # `${have%%$'\n'*}` is a bashism, so `shell: bash` below is now
+      # load-bearing for reading the version and not only for the `pipefail`
+      # that `ci.yml`'s "Check nothing edits a translation by hand" explains.
+      # It supplies `-e` and `-o pipefail`; the `-u` comes from this step's own
+      # `set` line, which is also why `pipefail` here is belt-and-braces - the
+      # script has no pipeline left.
+      #
+      # A floor, not an equality - Apple wants that SDK or newer - but a
+      # bounded one: `2[6-9]` appears in the `case` list, the version check
+      # and the SDK pattern, and all three stop at 29 on purpose. Xcode 30
+      # fails here loudly with the version it found, which is a day's edit,
+      # rather than passing a check whose three halves disagree about the
+      # ceiling. Grep `2[6-9]` to move it.
+      #
+      # Not closed, and worth an issue: `check_linux_abi.sh --check-runner`
+      # re-checks that pin on every pull request because `ci.yml` never builds
+      # Linux; `ci.yml` never builds iOS or macOS either, so nothing notices
+      # this step rotting until a release run.
+      - name: Select Xcode 26 or newer
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          all=(/Applications/Xcode*.app)
+          found=()
+          for app in "${all[@]}"; do
+            case "${app##*/}" in
+              Xcode_2[6-9].app \
+              | Xcode_2[6-9].[0-9].app \
+              | Xcode_2[6-9].[0-9].[0-9].app \
+              | Xcode_2[6-9].[0-9][0-9].app \
+              | Xcode_2[6-9].[0-9][0-9].[0-9].app) found+=("$app") ;;
+            esac
+          done
+          if (( ${#found[@]} == 0 )); then
+            echo "::error::No Xcode 26 to 29 on this runner, so App Store Connect would refuse this build. Installed: ${all[*]:-none}"
+            exit 1
+          fi
+          pick="${found[${#found[@]}-1]}"
+          sudo xcode-select -s "$pick"
+          echo "DEVELOPER_DIR=$pick" >> "$GITHUB_ENV"
+          have="$(xcodebuild -version)"
+          have="${have%%$'\n'*}"
+          case "$have" in
+            "Xcode 2"[6-9]|"Xcode 2"[6-9].*) ;;
+            *)
+              echo "::error::Selected $pick but xcodebuild reports '$have', which is not Xcode 26 to 29."
+              exit 1
+              ;;
+          esac
+          sdks="$(xcodebuild -showsdks)"
+          if ! grep -q 'iphoneos2[6-9]' <<<"$sdks"; then
+            echo "::error::$pick carries no iOS 26 to 29 SDK: $(tr '\n' ' ' <<<"$sdks")"
+            exit 1
+          fi
+          echo "$have from $pick, of ${#found[@]} candidate(s)."
+
       - name: Set up Flutter
         uses: ./.github/actions/setup-flutter
         with:
@@ -515,6 +631,37 @@ jobs:
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_ios_*.ipa
           if-no-files-found: error
+          retention-days: ${{ env.ASSET_RETENTION }}
+
+      # `pod install` writes `ios/Podfile.lock` and `macos/Podfile.lock`, and
+      # this job is the only place in this project's automation that runs it:
+      # both build scripts refuse a non-Darwin host outright, and no job on a
+      # pull request builds iOS or macOS at all. So when the locks are not in
+      # git - which is where this commit leaves them, and why - a release run
+      # is the only thing that can produce a pair to commit. This hands them
+      # out so that decision can be made from real files.
+      #
+      # Deliberately the last steps in the job, and deliberately
+      # `continue-on-error`. Everything above has already produced the DMG and
+      # the IPA, and the asset upload above carries no `if:` - so it defaults
+      # to `success()`, and a diagnostic step failing ahead of it would skip
+      # the upload, skip `publish`, and lose a release that was already built.
+      # That is the hazard the Sentry step above guards against the same way.
+      #
+      # `!cancelled()` rather than `success()`: a run where macOS resolved and
+      # iOS then failed is exactly when the resolved lock is worth having.
+      # `warn` rather than `error` on a missing file, because a step whose only
+      # output is a diagnostic must not be the thing that reddens a release.
+      - name: Upload the resolved Podfile.lock files
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: podfile-locks
+          path: |
+            ios/Podfile.lock
+            macos/Podfile.lock
+          if-no-files-found: warn
           retention-days: ${{ env.ASSET_RETENTION }}
 
   publish:

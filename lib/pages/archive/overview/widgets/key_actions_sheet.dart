@@ -22,6 +22,7 @@ import '../../browser/share_remote_file.dart';
 import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
+import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
 import '../../../devices/device_scope.dart';
 import '../failure_toast.dart';
@@ -218,8 +219,7 @@ class KeyActionsSheet {
         ActionItem(
           icon: shareIcon,
           label: shareLabel,
-          onTap: () =>
-              shareLocalFile(context, k.localPath!, displayName: k.name),
+          onTap: () => shareLocalFile(context, k.localPath!),
         ),
       );
     } else if (k.onDevice && connected) {
@@ -425,7 +425,7 @@ class KeyActionsSheet {
       );
       return;
     }
-    await shareLocalFile(context, path, displayName: k.name);
+    await shareLocalFile(context, path);
   }
 
   static Future<void> _download(
@@ -458,12 +458,16 @@ class KeyActionsSheet {
       return;
     }
 
-    String? savedPath;
+    final title = context.l10n.archiveSaveOne(k.fileName);
+    final start = await pickerStart(PickerPlace.disk);
+    if (!context.mounted) return;
+    Uri? savedTo;
     try {
-      savedPath = await FilePicker.platform.saveFile(
-        dialogTitle: context.l10n.archiveSaveOne(k.fileName),
+      savedTo = await FilePicker.saveFile(
+        dialogTitle: title,
         fileName: k.fileName,
         bytes: Uint8List.fromList(bytes),
+        initialDirectory: start,
       );
     } catch (e) {
       if (context.mounted) {
@@ -474,7 +478,13 @@ class KeyActionsSheet {
       }
       return;
     }
-    if (savedPath == null) return;
+    // `saveFile` answers a `Uri` since 13.0.0, where it was a path. Only a
+    // `file:` one names something `dart:io` can open - Android hands back a
+    // `content:` URI, which is also the platform that has already written the
+    // bytes itself.
+    if (savedTo == null || savedTo.scheme != 'file') return;
+    final savedPath = savedTo.toFilePath();
+    await rememberPickedFile(PickerPlace.disk, savedPath);
     final isDesktop =
         io.Platform.isWindows || io.Platform.isLinux || io.Platform.isMacOS;
     if (isDesktop) {

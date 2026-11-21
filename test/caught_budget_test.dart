@@ -157,8 +157,8 @@ import 'ratchet.dart';
 /// `describe` rather than a sentence of its own. The file pick is Android's
 /// `unknown_path`, the one in the incident. The three folder picks cannot be:
 /// `getDirectoryPath` swallows its own `PlatformException` on Android and iOS
-/// and answers null, so what reaches them is a desktop refusal - no `zenity`
-/// on the path - or a missing plugin.
+/// and answers null, so what reaches them is a desktop refusal - a Linux
+/// portal that will not answer - or a missing plugin.
 ///
 /// The line is also the only thing that can tell those apart, because all four
 /// show `commonPickFailed` and it deliberately does not guess at a cause. The
@@ -373,9 +373,56 @@ import 'ratchet.dart';
 /// tells a broken catalog from a busy one. At most one line per frame a
 /// preview asked for, and a 429 only after three ten-second pauses, which
 /// throttle it on their own.
+///
+/// **`services` is 23.** The twenty-third is in the same method and is the
+/// same charter at its largest scale: *a stored list that is not a list*.
+/// Valid JSON that is not an array - a `{"v":2,"devices":[...]}` envelope from
+/// a future build, a restored backup, a hand-edited prefs file - emptied the
+/// whole store without a word in any build, which left the picker blank and
+/// `lastDevice` null, and `lastDevice` is the Bluetooth auto-connect's target.
+/// The first `remember` afterwards wrote the emptiness over the stored array,
+/// so the loss is durable exactly as the three above it are.
+///
+/// The level is the one question this site had to settle, because it loses as
+/// much as the `FormatException` beside it, which is a `warn`. The split is
+/// exception against data: a throw is a fault, where this is a file `_load`
+/// could read and declined to trust - so it is the same judgement, and the
+/// same level, as its three neighbours. What it carries is the decoded
+/// *shape* in words and never the value, one store being a bare JSON string
+/// that can decode to an address. Once per launch, by the same memo. #466
+///
+/// **`services` is 26.** The three are `storage/picker_memory.dart`, and each
+/// is a picker that opened in the wrong folder: the place's remembered folder
+/// could not be read from the store, the system would not name Downloads for
+/// the firmware picker, or `user-dirs.dirs` could not be read for Pictures.
+/// None stops the pick - each falls through to the next candidate and the
+/// user sees a dialog either way - and that is why `caught` and not `warn`.
+/// They are what answers "the app forgets my folder" when a report says it
+/// for a folder that could not be *read*: the dialog opening in home looks
+/// like a fresh install. A folder that did not *stick* is the other half, and
+/// `persistSetting` already answers that one with a `warn`. Desktop only, and
+/// at most once per pick.
+/// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
+/// and neither is commentary.
+///
+/// `shareLocalFile`'s catch is the one that was reporting nowhere: the file
+/// carried no logging import at all, and its only report was a notification
+/// behind `context.mounted` - so a user who left the page while the share
+/// sheet was up took the failure with them, and the causes worth having back
+/// are ours. A `FileUriExposedException` for a path outside the Android file
+/// provider is a packaging bug on this side; the `ArgumentError` that
+/// `ShareParams` validates with is a programming one.
+///
+/// The second is not a throw at all. `share_plus` reports a missing result by
+/// *returning* `ShareResultStatus.unavailable` - the platform declining to
+/// say whether the share happened, which Android also answers to a second
+/// `share` while one is pending. The app used to call that a success; it now
+/// says nothing, which makes this line the only thing that answers "I tapped
+/// share and nothing happened". At most one per tap, and the body carries the
+/// raw status rather than a path the user chose.
 const Map<String, int> kBudget = {
-  'services': 22,
-  'pages/archive': 22,
+  'services': 26,
+  'pages/archive': 24,
   'pages/tools': 11,
   'pages/flibler': 0,
   'pages/apps': 3,
