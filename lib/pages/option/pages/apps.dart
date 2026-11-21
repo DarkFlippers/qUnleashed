@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
 import '../../../components/codec/fap/api_version.dart';
+import '../../../components/dialogs/choice.dart';
 import '../../../components/navigation.dart';
 import '../../../services/assembler/controller.dart';
 import '../../../services/assembler/remote_build_service.dart';
@@ -179,112 +180,11 @@ Widget _iconAction(
       : Icon(icon),
 );
 
-class _Option<T> {
-  const _Option(this.value, this.title, {this.subtitle});
-
-  final T value;
-  final String title;
-  final String? subtitle;
-}
-
-/// A value outside the options, typed in: the hostname under "Private DNS
-/// provider" in Android.
-class _Custom<T> {
-  const _Custom({
-    required this.value,
-    required this.label,
-    required this.display,
-    required this.text,
-    required this.hint,
-    required this.parse,
-    required this.invalid,
-  });
-
-  final T value;
-  final String label;
-
-  /// How the row names the custom value while it is the current one.
-  final String display;
-
-  /// What the field starts with.
-  final String text;
-  final String hint;
-
-  /// The value the text stands for, or null when it is not a valid one.
-  final String? Function(String text) parse;
-
-  /// Shown under the field when [parse] refused the text.
-  final String invalid;
-}
-
-/// What a choice returned. [text] is the parsed field when the custom value
-/// was picked, null otherwise.
-typedef _Choice<T> = ({T value, String? text});
-
-/// A single-choice setting.
-///
-/// On a phone it is one row of its group: the current option under the
-/// title, and a tap opens a radio list in a dialog; with a [custom] value the
-/// dialog has the field under the last option and waits for Save.
-///
-/// On a desktop it is a group of its own in the Material 3 segmented list
-/// shape (SegmentedListItem): each option is a piece of the group with the
-/// radio leading and the whole piece clickable.
-class _ChoiceSpec<T> {
-  const _ChoiceSpec({
-    required this.icon,
-    required this.title,
-    required this.current,
-    required this.options,
-    this.custom,
-    required this.area,
-    required this.apply,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String title;
-  final T current;
-  final List<_Option<T>> options;
-  final _Custom<T>? custom;
-  final String area;
-  final Future<void> Function(_Choice<T> choice) apply;
-  final bool enabled;
-
-  String get _currentTitle {
-    final index = options.indexWhere((option) => option.value == current);
-    if (index >= 0) return options[index].title;
-    final custom = this.custom;
-    return custom != null && current == custom.value ? custom.display : '';
-  }
-
-  _Entry phoneEntry(BuildContext context) => (
-    _Row(icon: icon, title: title, value: _currentTitle),
-    enabled
-        ? _run(area, () async {
-            final choice = await showDialog<_Choice<T>>(
-              context: context,
-              barrierColor: context.appColors.dialogBarrier,
-              builder: (_) => _ChoiceDialog<T>(
-                title: title,
-                current: current,
-                options: options,
-                custom: custom,
-              ),
-            );
-            if (choice != null) await apply(choice);
-          })
-        : null,
-  );
-
-  Widget desktopGroup() => _ChoiceGroup<T>(key: ValueKey(title), spec: this);
-}
-
 /// The settings choices of one group: on a phone the rows of one group
 /// titled [title], on a desktop a group per choice.
 List<Widget> _choiceGroups(
   BuildContext context,
-  List<_ChoiceSpec<Object?>> specs, {
+  List<QChoiceSpec<Object?>> specs, {
   String? title,
 }) => _isDesktop(context)
     ? [
@@ -295,362 +195,18 @@ List<Widget> _choiceGroups(
       ]
     : [
         _group([
-          for (final spec in specs) spec.phoneEntry(context),
+          for (final spec in specs)
+            (
+              _Row(
+                icon: spec.icon,
+                title: spec.title,
+                value: spec.currentTitle,
+              ),
+              spec.openDialog(context),
+            ),
         ], title: title),
         const SizedBox(height: _kGroupSpacing),
       ];
-
-/// An option piece: the radio's 40 px box starts 6 px in, so its circle sits
-/// on the 16 px edge the other rows use, and the text starts at 56 px, where
-/// a list item's headline goes after a leading element.
-const EdgeInsets _kOptionPadding = EdgeInsets.fromLTRB(6, 8, 16, 8);
-
-class _ChoiceGroup<T> extends StatefulWidget {
-  const _ChoiceGroup({super.key, required this.spec});
-
-  final _ChoiceSpec<T> spec;
-
-  @override
-  State<_ChoiceGroup<T>> createState() => _ChoiceGroupState<T>();
-}
-
-class _ChoiceGroupState<T> extends State<_ChoiceGroup<T>> {
-  late final _text = TextEditingController(
-    text: widget.spec.custom?.text ?? '',
-  );
-  final _focus = FocusNode();
-
-  /// The custom option while its field has not been saved yet.
-  bool _editing = false;
-  String? _error;
-
-  _ChoiceSpec<T> get _spec => widget.spec;
-
-  bool _isCustom(T value) =>
-      _spec.custom != null && value == _spec.custom!.value;
-
-  T get _shown =>
-      _editing && _spec.custom != null ? _spec.custom!.value : _spec.current;
-
-  @override
-  void didUpdateWidget(covariant _ChoiceGroup<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final text = _spec.custom?.text ?? '';
-    if (!_focus.hasFocus && text != (oldWidget.spec.custom?.text ?? '')) {
-      _text.text = text;
-    }
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  void _select(T? value) {
-    if (value == null || !_spec.enabled) return;
-    if (_isCustom(value)) {
-      setState(() {
-        _editing = !_isCustom(_spec.current);
-        _error = null;
-      });
-      _focus.requestFocus();
-      return;
-    }
-    setState(() {
-      _editing = false;
-      _error = null;
-    });
-    if (value != _spec.current) {
-      _run(_spec.area, () => _spec.apply((value: value, text: null)))();
-    }
-  }
-
-  void _save() {
-    final custom = _spec.custom;
-    if (custom == null) return;
-    final parsed = custom.parse(_text.text.trim());
-    if (parsed == null) {
-      setState(() => _error = custom.invalid);
-      return;
-    }
-    setState(() {
-      _editing = false;
-      _error = null;
-    });
-    _focus.unfocus();
-    _run(_spec.area, () => _spec.apply((value: custom.value, text: parsed)))();
-  }
-
-  Widget _piece(BuildContext context, T value, String title, String? sub) {
-    final colors = context.appColors;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 40),
-      child: Row(
-        children: [
-          Radio<T>(value: value, enabled: _spec.enabled),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: _spec.enabled
-                        ? colors.textPrimary
-                        : colors.textMuted,
-                    fontSize: 16,
-                    height: 1.2,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                if (sub != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: colors.textMuted,
-                      fontSize: 14,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _field(BuildContext context, _Custom<T> custom) => Padding(
-    padding: const EdgeInsets.fromLTRB(50, 4, 0, 4),
-    child: TextField(
-      controller: _text,
-      focusNode: _focus,
-      enabled: _spec.enabled,
-      keyboardType: TextInputType.url,
-      autocorrect: false,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-      onSubmitted: (_) => _save(),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: custom.hint,
-        errorText: _error,
-        errorMaxLines: 3,
-        suffixIcon: IconButton(
-          tooltip: context.l10n.commonSave,
-          icon: const Icon(Icons.check),
-          color: context.appColors.accent,
-          onPressed: _spec.enabled ? _save : null,
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final custom = _spec.custom;
-    final options = _spec.options;
-    // The custom value is the last piece, after the options.
-    final pieces = [
-      for (var i = 0; i < options.length; i++) i,
-      if (custom != null) options.length,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        RadioGroup<T>(
-          groupValue: _shown,
-          onChanged: _select,
-          child: GroupedCardList<int>(
-            title: _spec.title,
-            cardPadding: _kOptionPadding,
-            items: pieces,
-            onTap: (i) => _spec.enabled
-                ? () => _select(
-                    i < options.length ? options[i].value : custom!.value,
-                  )
-                : null,
-            itemBuilder: (context, i) {
-              if (i < options.length) {
-                final option = options[i];
-                return _piece(
-                  context,
-                  option.value,
-                  option.title,
-                  option.subtitle,
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _piece(
-                    context,
-                    custom!.value,
-                    custom.label,
-                    _isCustom(_spec.current) && !_editing
-                        ? custom.display
-                        : null,
-                  ),
-                  if (_isCustom(_shown)) _field(context, custom),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ChoiceDialog<T> extends StatefulWidget {
-  const _ChoiceDialog({
-    required this.title,
-    required this.current,
-    required this.options,
-    required this.custom,
-  });
-
-  final String title;
-  final T current;
-  final List<_Option<T>> options;
-  final _Custom<T>? custom;
-
-  @override
-  State<_ChoiceDialog<T>> createState() => _ChoiceDialogState<T>();
-}
-
-class _ChoiceDialogState<T> extends State<_ChoiceDialog<T>> {
-  static const _tilePadding = EdgeInsets.symmetric(horizontal: 12);
-
-  late T _choice = widget.current;
-  late final _text = TextEditingController(text: widget.custom?.text ?? '');
-  final _focus = FocusNode();
-  String? _error;
-
-  bool get _customPicked =>
-      widget.custom != null && _choice == widget.custom!.value;
-
-  void _choose(T? value) {
-    if (value == null) return;
-    if (widget.custom == null) {
-      Navigator.of(context).pop((value: value, text: null));
-      return;
-    }
-    setState(() {
-      _choice = value;
-      _error = null;
-    });
-    if (_customPicked) _focus.requestFocus();
-  }
-
-  void _save() {
-    final custom = widget.custom;
-    if (custom == null || !_customPicked) {
-      Navigator.of(context).pop((value: _choice, text: null));
-      return;
-    }
-    final parsed = custom.parse(_text.text.trim());
-    if (parsed == null) {
-      setState(() => _error = custom.invalid);
-      return;
-    }
-    Navigator.of(context).pop((value: _choice, text: parsed));
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.l10n;
-    final colors = context.appColors;
-    final custom = widget.custom;
-    return AlertDialog(
-      title: Text(widget.title),
-      contentPadding: const EdgeInsets.only(top: 12),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: SingleChildScrollView(
-          child: RadioGroup<T>(
-            groupValue: _choice,
-            onChanged: _choose,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final option in widget.options)
-                  RadioListTile<T>(
-                    value: option.value,
-                    contentPadding: _tilePadding,
-                    title: Text(option.title),
-                    subtitle: option.subtitle == null
-                        ? null
-                        : Text(
-                            option.subtitle!,
-                            style: TextStyle(color: colors.textMuted),
-                          ),
-                  ),
-                if (custom != null) ...[
-                  RadioListTile<T>(
-                    value: custom.value,
-                    contentPadding: _tilePadding,
-                    title: Text(custom.label),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                    child: TextField(
-                      controller: _text,
-                      focusNode: _focus,
-                      keyboardType: TextInputType.url,
-                      autocorrect: false,
-                      onTap: () => _choose(custom.value),
-                      // Typing picks the option too, or Save would keep the
-                      // radio that was on while the text went unused.
-                      onChanged: (_) {
-                        if (!_customPicked) {
-                          _choose(custom.value);
-                        } else if (_error != null) {
-                          setState(() => _error = null);
-                        }
-                      },
-                      onSubmitted: (_) => _save(),
-                      decoration: InputDecoration(
-                        hintText: custom.hint,
-                        errorText: _error,
-                        errorMaxLines: 3,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(s.commonCancel),
-        ),
-        if (custom != null)
-          TextButton(onPressed: _save, child: Text(s.commonSave)),
-      ],
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Catalog
@@ -711,13 +267,13 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
     if (target != null) Scrollable.ensureVisible(target);
   }
 
-  Future<void> _applyServer(_Choice<String> choice) async {
+  Future<void> _applyServer(QChoice<String> choice) async {
     final value = choice.text ?? choice.value;
     if (value == _backend.api.server) return;
     await _applyPending(_backend.setServer(value));
   }
 
-  Future<void> _applyProtocol(_Choice<CatalogProtocol> choice) async {
+  Future<void> _applyProtocol(QChoice<CatalogProtocol> choice) async {
     if (choice.value == _backend.api.protocol) return;
     await _applyPending(_backend.setProtocol(choice.value));
   }
@@ -729,7 +285,7 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _applyMode(_Choice<CatalogModePreference> choice) async {
+  Future<void> _applyMode(QChoice<CatalogModePreference> choice) async {
     if (choice.value == _backend.preference) return;
     await _backend.setPreference(choice.value);
     if (mounted) setState(() {});
@@ -755,19 +311,19 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
         .join(', ');
   }
 
-  List<_ChoiceSpec<Object?>> _catalog(L10n s) {
+  List<QChoiceSpec<Object?>> _catalog(L10n s) {
     final server = _backend.api.server;
     const customServer = '';
     final known = [CatalogServer.official, ...CatalogServer.community];
     final isKnown = known.contains(server);
     return [
-      _ChoiceSpec<String>(
+      QChoiceSpec<String>(
         icon: Icons.dns_outlined,
         title: s.appsCatalogServer,
         current: isKnown ? server : customServer,
         options: [
           for (final value in known)
-            _Option(
+            QChoiceOption(
               value,
               _serverName(s, value),
               subtitle: value == CatalogServer.official
@@ -775,7 +331,7 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
                   : null,
             ),
         ],
-        custom: _Custom(
+        custom: QChoiceCustom(
           value: customServer,
           label: s.appsCatalogCustom,
           display: _serverName(s, server),
@@ -784,20 +340,20 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
           parse: _parseDomain,
           invalid: s.appsCatalogInvalidDomain,
         ),
-        area: 'pick catalog',
+        what: '[Settings/Apps] pick catalog',
         apply: _applyServer,
       ),
-      _ChoiceSpec<CatalogProtocol>(
+      QChoiceSpec<CatalogProtocol>(
         icon: Icons.swap_horiz,
         title: s.appsCatalogProtocol,
         current: _backend.api.protocol,
         options: [
-          _Option(
+          QChoiceOption(
             CatalogProtocol.v1,
             s.appsProtocolV1,
             subtitle: s.appsProtocolV1Subtitle,
           ),
-          _Option(
+          QChoiceOption(
             CatalogProtocol.v0,
             s.appsProtocolV0,
             subtitle: s.appsProtocolV0Subtitle,
@@ -805,22 +361,22 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
         ],
         // Official has v0 only.
         enabled: server != CatalogServer.official,
-        area: 'pick catalog protocol',
+        what: '[Settings/Apps] pick catalog protocol',
         apply: _applyProtocol,
       ),
-      _ChoiceSpec<CatalogModePreference>(
+      QChoiceSpec<CatalogModePreference>(
         icon: Icons.tune,
         title: s.appsGroupCatalogMode,
         current: _backend.preference,
         options: [
           for (final value in CatalogModePreference.values)
-            _Option(
+            QChoiceOption(
               value,
               _modeTitle(s, value),
               subtitle: _modeSubtitle(s, value),
             ),
         ],
-        area: 'pick catalog mode',
+        what: '[Settings/Apps] pick catalog mode',
         apply: _applyMode,
       ),
     ];
@@ -1005,17 +561,17 @@ class _FliblerSectionState extends State<_FliblerSection> {
     openRoute(context, AppRoute.assemblerConsole);
   }
 
-  Future<void> _applyBackend(_Choice<AssemblerBackendPreference> c) async {
+  Future<void> _applyBackend(QChoice<AssemblerBackendPreference> c) async {
     await _ctrl.setPreference(c.value);
     if (_ctrl.usesServerBuild && _serverStatus == null) {
       unawaited(guarded('[Settings/Flibler] server status', _loadServerStatus));
     }
   }
 
-  Future<void> _applyChannel(_Choice<UfbtUpdateChannel> c) async =>
+  Future<void> _applyChannel(QChoice<UfbtUpdateChannel> c) async =>
       _ctrl.setChannel(c.value);
 
-  Future<void> _applySource(_Choice<AssemblerSdkSource> c) async {
+  Future<void> _applySource(QChoice<AssemblerSdkSource> c) async {
     // The link first, so the custom source never reads an empty one.
     final url = c.text;
     if (url != null) await _ctrl.setCustomIndexUrl(url);
@@ -1033,20 +589,20 @@ class _FliblerSectionState extends State<_FliblerSection> {
     await _ctrl.downloadToolchain(force: upToDate);
   }
 
-  List<_ChoiceSpec<Object?>> _settings(L10n s, bool supported, bool busy) => [
-    _ChoiceSpec<AssemblerBackendPreference>(
+  List<QChoiceSpec<Object?>> _settings(L10n s, bool supported, bool busy) => [
+    QChoiceSpec<AssemblerBackendPreference>(
       icon: Icons.construction_outlined,
       title: s.fliblerGroupBuildWith,
       current: _ctrl.preference,
       options: [
         for (final value in AssemblerBackendPreference.values)
-          _Option(
+          QChoiceOption(
             value,
             _backendTitle(s, value),
             subtitle: _backendSubtitle(s, value),
           ),
       ],
-      area: 'pick build backend',
+      what: '[Settings/Apps] pick build backend',
       apply: _applyBackend,
       enabled: !busy,
     ),
@@ -1054,7 +610,7 @@ class _FliblerSectionState extends State<_FliblerSection> {
     // this is the only place the SDK can be downloaded, and until it is,
     // builds keep going to the server.
     if (supported) ...[
-      _ChoiceSpec<UfbtUpdateChannel>(
+      QChoiceSpec<UfbtUpdateChannel>(
         icon: Icons.alt_route,
         title: s.fliblerGroupSdkChannel,
         current: _ctrl.channel,
@@ -1063,26 +619,26 @@ class _FliblerSectionState extends State<_FliblerSection> {
             UfbtUpdateChannel.release,
             UfbtUpdateChannel.dev,
           ])
-            _Option(
+            QChoiceOption(
               value,
               _channelTitle(s, value),
               subtitle: _channelSubtitle(s, value),
             ),
         ],
-        area: 'pick SDK channel',
+        what: '[Settings/Apps] pick SDK channel',
         apply: _applyChannel,
         enabled: !busy,
       ),
-      _ChoiceSpec<AssemblerSdkSource>(
+      QChoiceSpec<AssemblerSdkSource>(
         icon: Icons.source_outlined,
         title: s.fliblerGroupSdkIndex,
         current: _ctrl.sdkSource,
         options: [
           for (final value in AssemblerSdkSource.values)
             if (value.url != null)
-              _Option(value, _sourceTitle(s, value), subtitle: value.url),
+              QChoiceOption(value, _sourceTitle(s, value), subtitle: value.url),
         ],
-        custom: _Custom(
+        custom: QChoiceCustom(
           value: AssemblerSdkSource.custom,
           label: s.fliblerCustomIndexTitle,
           display: _ctrl.customIndexUrl.isEmpty
@@ -1093,7 +649,7 @@ class _FliblerSectionState extends State<_FliblerSection> {
           parse: _parseIndexUrl,
           invalid: s.fliblerInvalidIndexUrl,
         ),
-        area: 'pick SDK index',
+        what: '[Settings/Apps] pick SDK index',
         apply: _applySource,
         enabled: !busy,
       ),
