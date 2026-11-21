@@ -6,8 +6,6 @@ import '../../../../components/open_url.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import '../../data/models/detail.dart';
-import 'screenshot_frame.dart';
-import 'screenshots_viewer.dart';
 
 String formatBuildSize(int? bytes) {
   if (bytes == null || bytes <= 0) return '—';
@@ -75,39 +73,6 @@ class DetailMeta extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class DetailScreenshotsRow extends StatelessWidget {
-  const DetailScreenshotsRow({
-    super.key,
-    required this.screenshots,
-    required this.title,
-  });
-  final List<String> screenshots;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 140,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: screenshots.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          return GestureDetector(
-            onTap: () => ScreenshotsViewer.open(
-              context,
-              screenshots: screenshots,
-              initialIndex: i,
-              title: title,
-            ),
-            child: ScreenshotFrame(url: screenshots[i]),
-          );
-        },
       ),
     );
   }

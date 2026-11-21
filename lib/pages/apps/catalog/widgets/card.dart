@@ -7,8 +7,7 @@ import '../../data/models/card.dart';
 import '../../data/models/category.dart';
 import '../../../../components/remote_image.dart';
 import 'category_chip.dart';
-import 'screenshot_frame.dart';
-import 'screenshots_viewer.dart';
+import 'screenshots_strip.dart';
 
 class AppCardView extends StatelessWidget {
   const AppCardView({
@@ -50,7 +49,14 @@ class AppCardView extends StatelessWidget {
           _Description(text: app.shortDescription),
           if (shots.isNotEmpty) ...[
             const SizedBox(height: 10),
-            _ScreenshotsStrip(screenshots: shots, title: app.name),
+            ScreenshotsStrip(
+              screenshots: shots,
+              title: app.name,
+              height: 84,
+              gap: 6,
+              // Inside a card in a scrolling grid: no bounce of its own.
+              physics: const ClampingScrollPhysics(),
+            ),
           ],
         ],
       ),
@@ -421,34 +427,6 @@ class _CategoryInline extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ScreenshotsStrip extends StatelessWidget {
-  const _ScreenshotsStrip({required this.screenshots, required this.title});
-  final List<String> screenshots;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 84,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const ClampingScrollPhysics(),
-        itemCount: screenshots.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (context, i) => GestureDetector(
-          onTap: () => ScreenshotsViewer.open(
-            context,
-            screenshots: screenshots,
-            initialIndex: i,
-            title: title,
-          ),
-          child: ScreenshotFrame(url: screenshots[i]),
-        ),
-      ),
     );
   }
 }

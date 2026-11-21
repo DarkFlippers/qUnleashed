@@ -23,6 +23,7 @@ import 'widgets/action_button.dart';
 import 'widgets/card.dart';
 import 'widgets/category_chip.dart';
 import 'widgets/app_picker.dart';
+import 'widgets/screenshots_strip.dart';
 import 'widgets/detail_sections.dart';
 import '../../devices/device_scope.dart';
 
@@ -263,7 +264,12 @@ class _AppDetailPageState extends State<AppDetailPage> {
           ),
           const SizedBox(height: 18),
         ] else if (cv != null && cv.screenshots.isNotEmpty) ...[
-          DetailScreenshotsRow(screenshots: cv.screenshots, title: card.name),
+          ScreenshotsStrip(
+            screenshots: cv.screenshots,
+            title: card.name,
+            height: 140,
+            gap: 8,
+          ),
           const SizedBox(height: 18),
         ],
         if (_authors.isNotEmpty) ...[
