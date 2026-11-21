@@ -7,7 +7,7 @@ import 'package:flipperlib/flipperlib.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/apps/catalog/widgets/install_failure.dart';
-import 'package:qunleashed/pages/apps/data/artifact_signature.dart';
+import 'package:qunleashed/services/signing/artifact_signature.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
 import 'package:qunleashed/services/http/app_http.dart';

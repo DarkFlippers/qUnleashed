@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/apps/data/artifact_signature.dart';
+import 'package:qunleashed/services/signing/artifact_signature.dart';
 
 /// A signature header is hex digits and nothing else.
 ///

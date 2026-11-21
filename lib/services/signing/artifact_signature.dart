@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' as hashes;
 import 'package:cryptography/cryptography.dart' as ed;
 
-import '../../../services/http/app_http.dart';
+import '../http/app_http.dart';
 
 const String _signingKeysDefine = String.fromEnvironment('QU_SIGNING_KEYS');
 

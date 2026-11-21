@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import '../../components/codec/fap/info.dart';
-import '../../pages/apps/data/artifact_signature.dart';
+import '../signing/artifact_signature.dart';
 import '../http/app_http.dart';
 
 /// A built `.fap` or `.fal` and the API of the firmware it was built in,

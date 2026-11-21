@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:cryptography/cryptography.dart' show Ed25519, SimpleKeyPair;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/apps/data/artifact_signature.dart';
+import 'package:qunleashed/services/signing/artifact_signature.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
 
 /// The live test runs only against a real deployment:

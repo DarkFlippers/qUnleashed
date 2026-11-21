@@ -13,7 +13,7 @@ import 'models/card.dart';
 import 'models/category.dart';
 import 'models/detail.dart';
 import 'models/plan.dart';
-import 'artifact_signature.dart';
+import '../../../services/signing/artifact_signature.dart';
 import 'catalog_server.dart';
 
 part 'api/catalog_v0_api.dart';

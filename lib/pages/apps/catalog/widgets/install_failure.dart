@@ -5,7 +5,7 @@ import '../../../../services/assembler/remote_build_service.dart'
     show RemoteBuildException;
 import '../../../../services/http/app_http.dart' show AppHttpException;
 import '../../../../services/localization/l10n.dart';
-import '../../data/artifact_signature.dart';
+import '../../../../services/signing/artifact_signature.dart';
 import '../../data/catalog_api.dart'
     show
         AppsCatalogException,

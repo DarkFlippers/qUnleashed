@@ -42,7 +42,7 @@ void main() {
   // keys are here because without them a shipped build trusts no key and
   // refuses every artifact a v1 catalog serves - with every test green, since
   // no test can set a define either.
-  const readers = [identity, 'lib/pages/apps/data/artifact_signature.dart'];
+  const readers = [identity, 'lib/services/signing/artifact_signature.dart'];
 
   for (final reader in readers) {
     test('every key $reader reads is one derive_version passes', () {
