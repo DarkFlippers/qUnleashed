@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import '../../data/models/app_entry.dart';
+import 'menu_style.dart';
 
 /// Which of an item's entries the page shows and installs: its external apps
 /// (ProtoPirate, ProtoPirate Extra) from each catalogue that carries it.
@@ -30,18 +31,16 @@ class CatalogAppPicker extends StatelessWidget {
       child: Material(
         color: colors.card,
         borderRadius: BorderRadius.circular(12),
-        child: PopupMenuButton<CatalogApp>(
-          initialValue: selected,
-          onSelected: onChanged,
-          position: PopupMenuPosition.under,
-          color: colors.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          itemBuilder: (context) => [
+        clipBehavior: Clip.antiAlias,
+        // The same menu, on the same surface, as the catalog's sort and
+        // overflow menus.
+        child: MenuAnchor(
+          alignmentOffset: const Offset(0, 4),
+          style: catalogMenuStyle(context),
+          menuChildren: [
             for (final entry in entries)
-              PopupMenuItem<CatalogApp>(
-                value: entry,
+              MenuItemButton(
+                onPressed: () => onChanged(entry),
                 child: _Line(
                   entry: entry,
                   bold: entry.id == selected.id,
@@ -49,6 +48,10 @@ class CatalogAppPicker extends StatelessWidget {
                 ),
               ),
           ],
+          builder: (context, menu, child) => InkWell(
+            onTap: () => menu.isOpen ? menu.close() : menu.open(),
+            child: child,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(

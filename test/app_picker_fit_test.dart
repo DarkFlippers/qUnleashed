@@ -38,7 +38,11 @@ void main() {
   final short = entry('pp', 'ProtoPirate');
   final long = entry('ppx', 'ProtoPirate Extra');
 
-  Future<void> pump(WidgetTester tester, double textScale) async {
+  Future<void> pump(
+    WidgetTester tester,
+    double textScale, {
+    ValueChanged<CatalogApp>? onChanged,
+  }) async {
     await tester.pumpWidget(const SizedBox.shrink());
     sizeView(tester, const Size(500, 800));
     await tester.pumpWidget(
@@ -55,7 +59,7 @@ void main() {
             child: CatalogAppPicker(
               entries: [short, long],
               selected: long,
-              onChanged: (_) {},
+              onChanged: onChanged ?? (_) {},
               isInstalled: (e) => e.id == long.id,
             ),
           ),
@@ -111,5 +115,21 @@ void main() {
 
     expect(find.text(short.name), findsOneWidget);
     expect(find.text(long.name), findsNWidgets(2));
+  });
+
+  // The catalog's menus are one kind: this opens on the same `MenuAnchor` as
+  // the sort and overflow menus, not a popup of its own.
+  testWidgets('a variant is picked from the catalog menu', (tester) async {
+    final picked = <CatalogApp>[];
+    await pump(tester, 1, onChanged: picked.add);
+
+    await tester.tap(find.byType(CatalogAppPicker));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuItem<CatalogApp>), findsNothing);
+    await tester.tap(find.widgetWithText(MenuItemButton, short.name));
+    await tester.pumpAndSettle();
+
+    expect(picked, [short]);
+    expect(find.byType(MenuItemButton), findsNothing);
   });
 }
