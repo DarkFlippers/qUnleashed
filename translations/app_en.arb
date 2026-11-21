@@ -8596,10 +8596,6 @@
   "@sortFieldName": {
     "description": "Sort picker row: order by name, A to Z."
   },
-  "sortOrderTitle": "Order",
-  "@sortOrderTitle": {
-    "description": "Sort picker: heading of the direction choice for date orders."
-  },
   "sortNewestFirst": "Newest first",
   "@sortNewestFirst": {
     "description": "Sort picker: direction of a date order, newest first."
