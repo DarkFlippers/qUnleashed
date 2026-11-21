@@ -3,8 +3,9 @@
 ## Server selection and clients
 
 Settings → Apps chooses Official, one of `CatalogServer.community`, or a custom
-HTTP(S) domain. A bare domain uses HTTPS. The setting stores an origin, without
-an API path, credentials, query or fragment. New installations use qUnleashed.
+HTTPS domain. A bare domain gets `https://`, and `http://` is refused
+(`CatalogServer.normalize`). The setting stores an origin, without an API
+path, credentials, query or fragment. New installations use qUnleashed.
 Add further known domains to `data/catalog_server.dart`; a custom domain is
 remembered separately as the selected origin. The protocol is a setting of its
 own (`CatalogProtocol`): a community/custom origin is spoken to in v1 unless
@@ -21,20 +22,22 @@ retains Archivarius paths and bodies, including `POST /1/application` with
 under its own family's root.
 
 Both protocols use the same catalog page and detail page. Official (v0) has
-the apps only, so the page shows no section tabs there and no popularity
-sorts; categories have no folders on v0, so none appear. Everything v0 lacks
-is absent because its data is, not drawn differently. The v1 catalog adds menu
-styles, CLI plugins, animation previews, author cards, search and download
-counts.
+the apps only, so the page shows no section tabs there, and it sorts by the
+four date orders only: sorting by name and the popularity sorts are v1's, done
+by the server (`AppsCatalogApi.sorts`). Categories have no folders on v0, so
+none appear. Everything v0 lacks is absent because its data is, not drawn
+differently. The v1 catalog adds menu styles, CLI plugins, animation previews,
+author cards, search and download counts.
 Catalog and Manager remain the two top-level views; ATP is served by the server
 rather than downloaded and unpacked by the client.
 
 ## Contract with the current server
 
-The server checkout is `.system/server` at the repository root. Its current
-working source is the reference, including its uncommitted changes. Relevant
-files are `app/api/routers/v1/catalog.py`, `search.py`, `authors.py`, `plan.py`,
-`app/api/schemas/catalog.py` and `app/api/views/v1/card.py`.
+The reference in this repository is `test/fixtures/catalog/v1.json`, the
+server's own answers described at the end of this section. The server source
+lives in the server repository; the files that define this contract there are
+`app/api/routers/v1/catalog.py`, `search.py`, `feed.py`, `authors.py`,
+`plan.py`, `app/api/schemas/catalog.py` and `app/api/views/v1/card.py`.
 
 | Request | Response / use |
 |---|---|
@@ -44,13 +47,14 @@ files are `app/api/routers/v1/catalog.py`, `search.py`, `authors.py`, `plan.py`,
 | `POST /api/v1/{root}/lookup` | `{ids: [...], target, api}` → installed items with their apps |
 | `GET /api/v1/{root}/{idOrAlias}?app=...` | Detail, with the selected external app in front |
 | `GET /api/v1/search?query=...` | `{items, totals, authors}` across families |
+| `GET /api/v1/feed/new?since=&limit=` | Cards: the `limit` most recently updated of each family, newest first, shown in search before a query is typed; the client always sends `since=0` |
 | `GET /api/v1/authors` and `/authors/{id}` | Author summaries and family counts |
 | `GET /api/v1/{root}/version/{vid}/build/compatible` | Signed `.fap` or `.fal` |
 | `GET /api/v1/animations/version/{vid}/plan` | Files and dolphin manifest entry to install |
 | `GET /api/v1/animations/version/{vid}/file/{name}` | Signed preview / installation file |
 | `GET /api/v1/{root}/version/{vid}/bundle` | Signed source ZIP |
 
-`{root}` is `application`, `menustyles` or `animations`. Animations omit firmware
+`{root}` is `application`, `menustyles`, `animations` or `cli`. Animations omit firmware
 filters. Public downloads serve existing builds; they do not enqueue builds.
 
 Cards keep v0 fields and add `family`, `install_path`, `authors`, `stats` and
@@ -70,9 +74,24 @@ and `apps[].id` (what `app=` takes). Every built file comes with
 well; a server that leaves it out fails the install, as one whose status has
 no `dev_catalog` does.
 
-Signed downloads verify Ed25519 over SHA-256. Release builds supply the trusted
-public keys through `--dart-define=QU_SIGNING_KEYS=kid:public_key_hex,...`, matching
-the server's signing key. Unknown or missing signatures fail installation.
+Signed downloads verify Ed25519 over SHA-256 (`data/artifact_signature.dart`).
+Each carries three headers: `x-qu-sha256`, the hex SHA-256 of the body;
+`x-qu-sign-ed25519`, the hex Ed25519 signature over the raw 32-byte digest; and
+`x-qu-kid`, the id of the key that signed it. The trusted public keys are
+compiled in with `--dart-define=QU_SIGNING_KEYS=kid:public_key_hex,...`, which
+CI passes from the `QU_SIGNING_KEYS` repository secret through
+`.github/scripts/derive_version.sh`; `docs/releasing.md` has the local entry
+and the key rotation. A missing header, a body that does not match its digest
+and a signature that does not verify all fail the installation. A build made
+without keys and a kid the build does not list are refused with different
+messages: the first can install nothing from a v1 catalog, the second is a
+server signing with a key this build was not given.
+
+v0 downloads are not signed, because Archivarius's protocol has no signature,
+and are used unchecked; a build fetched over v0 is a `BuiltFile.unsigned`. The Flibler build server's
+`GET /api/v1/builds/{id}/artifact` is checked like a catalog download
+(`BuiltFile.fromSignedResponse`) and needs the same three headers as well as
+`X-QU-Build-Api`; without them it is refused as unsigned.
 
 `test/fixtures/catalog/v1.json` contains responses exported from this server's
 FastAPI test client with its real views and schema validation. The only rewritten
