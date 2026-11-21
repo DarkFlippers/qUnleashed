@@ -1134,11 +1134,11 @@ class _FliblerSectionState extends State<_FliblerSection> {
       icon: icon,
       tooltip: running ? s.fliblerConsoleTab : '$label · $detail',
       running: running,
-      onPressed: running
-          ? _showConsole
-          : _ctrl.busy
-          ? null
-          : _run(area, action),
+      onPressed: switch ((running, _ctrl.busy)) {
+        (true, _) => _showConsole,
+        (false, true) => null,
+        (false, false) => _run(area, action),
+      },
     );
 
     return [
@@ -1169,32 +1169,35 @@ class _FliblerSectionState extends State<_FliblerSection> {
         _Row(
           icon: Icons.build_outlined,
           title: s.fliblerStatusToolchain,
-          value: toolchain.isUpToDate
-              ? 'v${toolchain.installedVersion}'
-              : toolchain.isDeployed
-              ? 'v${toolchain.installedVersion} → v${toolchain.version}'
-              : s.fliblerNotInstalled,
+          value: switch ((toolchain.isUpToDate, toolchain.isDeployed)) {
+            (true, _) => 'v${toolchain.installedVersion}',
+            (false, true) =>
+              'v${toolchain.installedVersion} → v${toolchain.version}',
+            (false, false) => s.fliblerNotInstalled,
+          },
           valueColor: toolchain.isUpToDate ? colors.success : null,
           trailing: download(
             running: toolchainRunning,
-            icon: toolchain.isUpToDate
-                ? Icons.restart_alt
-                : toolchain.isDeployed
-                ? Icons.sync
-                : Icons.download,
-            label: toolchain.isUpToDate
-                ? s.fliblerReinstallToolchain
-                : toolchain.isDeployed
-                ? s.fliblerUpdateToolchain
-                : s.fliblerDownloadToolchain,
-            detail: toolchain.isUpToDate
-                ? s.fliblerToolchainReinstall('${toolchain.installedVersion}')
-                : toolchain.isDeployed
-                ? s.fliblerToolchainUpdate(
-                    '${toolchain.installedVersion}',
-                    toolchain.version,
-                  )
-                : s.fliblerToolchainDownload(toolchain.version),
+            icon: switch ((toolchain.isUpToDate, toolchain.isDeployed)) {
+              (true, _) => Icons.restart_alt,
+              (false, true) => Icons.sync,
+              (false, false) => Icons.download,
+            },
+            label: switch ((toolchain.isUpToDate, toolchain.isDeployed)) {
+              (true, _) => s.fliblerReinstallToolchain,
+              (false, true) => s.fliblerUpdateToolchain,
+              (false, false) => s.fliblerDownloadToolchain,
+            },
+            detail: switch ((toolchain.isUpToDate, toolchain.isDeployed)) {
+              (true, _) => s.fliblerToolchainReinstall(
+                '${toolchain.installedVersion}',
+              ),
+              (false, true) => s.fliblerToolchainUpdate(
+                '${toolchain.installedVersion}',
+                toolchain.version,
+              ),
+              (false, false) => s.fliblerToolchainDownload(toolchain.version),
+            },
             action: _downloadToolchain,
             area: 'download toolchain',
           ),
@@ -1239,21 +1242,21 @@ class _FliblerSectionState extends State<_FliblerSection> {
         _Row(
           icon: Icons.cloud_outlined,
           title: s.fliblerStatusServer,
-          value: _serverLoading
-              ? s.fliblerChecking
-              : error != null
-              ? '${s.fliblerUnreachable}\n$error'
-              : status != null
-              ? s.fliblerOnlineVersion(status.version)
-              : s.fliblerNotCheckedYet,
+          value: switch ((_serverLoading, error, status)) {
+            (true, _, _) => s.fliblerChecking,
+            (false, final error?, _) => '${s.fliblerUnreachable}\n$error',
+            (false, null, final status?) => s.fliblerOnlineVersion(
+              status.version,
+            ),
+            (false, null, null) => s.fliblerNotCheckedYet,
+          },
           valueMaxLines: 3,
-          valueColor: _serverLoading
-              ? null
-              : error != null
-              ? colors.danger
-              : status != null
-              ? colors.success
-              : null,
+          valueColor: switch ((_serverLoading, error, status)) {
+            (true, _, _) => null,
+            (false, _?, _) => colors.danger,
+            (false, null, _?) => colors.success,
+            (false, null, null) => null,
+          },
           trailing: _iconAction(
             context,
             icon: Icons.refresh,
@@ -1270,11 +1273,11 @@ class _FliblerSectionState extends State<_FliblerSection> {
         _Row(
           icon: Icons.inventory_2_outlined,
           title: s.fliblerStatusDeployedSdk,
-          value: status == null
-              ? '—'
-              : status.sdkVersions.isEmpty
-              ? s.fliblerDeploysOnFirstBuild
-              : status.sdkVersions.join(', '),
+          value: switch (status?.sdkVersions) {
+            null => '—',
+            [] => s.fliblerDeploysOnFirstBuild,
+            final versions => versions.join(', '),
+          },
         ),
         null,
       ),

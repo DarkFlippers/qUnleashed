@@ -118,12 +118,15 @@ class _CatalogTabsState extends State<CatalogTabs>
           fontWeight: FontWeight.w500,
         ),
         overlayColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.pressed)
-              ? colors.accent.withValues(alpha: 0.10)
-              : states.contains(WidgetState.hovered) ||
-                    states.contains(WidgetState.focused)
-              ? colors.accent.withValues(alpha: 0.08)
-              : null,
+          (states) => switch ((
+            states.contains(WidgetState.pressed),
+            states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.focused),
+          )) {
+            (true, _) => colors.accent.withValues(alpha: 0.10),
+            (false, true) => colors.accent.withValues(alpha: 0.08),
+            (false, false) => null,
+          },
         ),
         onTap: (i) => widget.onSelect(CatalogDestination.all[i]),
         tabs: [

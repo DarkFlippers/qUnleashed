@@ -68,11 +68,11 @@ class CatalogGrid extends StatelessWidget {
               crossAxisCount: cross,
               mainAxisSpacing: spacing,
               crossAxisSpacing: spacing,
-              mainAxisExtent: screenCards
-                  ? ScreenCardView.heightFor(tileWidth)
-                  : family.listScreenshots
-                  ? 220
-                  : AppCardView.compactHeight(context),
+              mainAxisExtent: switch ((screenCards, family.listScreenshots)) {
+                (true, _) => ScreenCardView.heightFor(tileWidth),
+                (false, true) => 220,
+                (false, false) => AppCardView.compactHeight(context),
+              },
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final app = apps[index];

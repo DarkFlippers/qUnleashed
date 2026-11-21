@@ -36,11 +36,11 @@ class CategoriesFilter extends StatelessWidget {
     bool isRoot(AppCategory c) =>
         c.parentId == null || !ids.contains(c.parentId);
     final current = this.current;
-    final openRoot = current == null
-        ? null
-        : isRoot(current)
-        ? current.id
-        : current.parentId;
+    final openRoot = switch (current) {
+      null => null,
+      final c when isRoot(c) => c.id,
+      final c => c.parentId,
+    };
     final folders = [
       for (final c in categories)
         if (!isRoot(c) && c.parentId == openRoot) c,

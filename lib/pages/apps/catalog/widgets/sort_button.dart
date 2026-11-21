@@ -198,11 +198,11 @@ class _CatalogSortButtonState extends State<CatalogSortButton> {
             )
           : _SortChip(
               label: current.label(s),
-              icon: !current.dated
-                  ? Icons.swap_vert_rounded
-                  : oldestFirst
-                  ? Icons.arrow_upward_rounded
-                  : Icons.arrow_downward_rounded,
+              icon: switch ((current.dated, oldestFirst)) {
+                (false, _) => Icons.swap_vert_rounded,
+                (true, true) => Icons.arrow_upward_rounded,
+                (true, false) => Icons.arrow_downward_rounded,
+              },
               semanticsLabel:
                   '${s.catalogSortTitle}: ${sortLabel(s, widget.value)}',
               onTap: _open,
