@@ -280,18 +280,52 @@ void main() {
       client.dropWrites = true;
     });
 
-    /// Brings the link back, the way a reconnect does, until [done] settles
-    /// or [times] reconnects have happened.
+    /// Waits, in real time, until [ok] holds. A fixed number of event-queue
+    /// turns is not a wait here: the first attempt saves the frames to the
+    /// dolphin library on disk before it writes to the Flipper, and under a
+    /// loaded suite that file I/O outlasts any count of them.
+    Future<void> until(bool Function() ok, String what) async {
+      final waited = Stopwatch()..start();
+      while (!ok()) {
+        if (waited.elapsed > const Duration(seconds: 10)) {
+          fail('never saw $what');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    }
+
+    /// Until the write in flight has dropped and the engine has put the task
+    /// back in the queue to wait for the link.
+    Future<void> dropped() async {
+      await until(
+        () =>
+            !client.ready &&
+            engine.actions['wave']?.stage == AppActionStage.queued,
+        'the write drop and the task queued again',
+      );
+      // What is left of the requeue is the worker's own microtasks.
+      await pumpEventQueue();
+    }
+
+    /// Brings the link back, the way a reconnect does, after each drop until
+    /// [done] settles or [times] reconnects have happened.
     Future<void> reconnect(Future<bool> done, {int times = 20}) async {
       var settled = false;
       done.whenComplete(() => settled = true).ignore();
       for (var i = 0; i < times && !settled; i++) {
+        await until(
+          () =>
+              settled ||
+              (!client.ready &&
+                  engine.actions['wave']?.stage == AppActionStage.queued),
+          'the install settle or its write drop',
+        );
         await pumpEventQueue();
         if (settled) break;
         client.ready = true;
         engine.handleConnect();
       }
-      await pumpEventQueue();
+      await until(() => settled, 'the install settle');
     }
 
     test('ends the install with a failure that says so', () async {
@@ -306,9 +340,10 @@ void main() {
 
     test('says nothing when the user cancelled it meanwhile', () async {
       final done = engine.installAnimation(card('wave'));
-      await pumpEventQueue();
+      await dropped();
       expect(client.writes, 1);
 
+      // Waiting for the link, so the cancel takes it out of the queue.
       engine.cancel('wave');
       await reconnect(done);
 
