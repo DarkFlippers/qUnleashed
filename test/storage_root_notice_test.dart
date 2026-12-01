@@ -43,6 +43,7 @@ import 'package:qunleashed/components/storage_notice.dart';
 import 'package:qunleashed/services/storage/documents_root.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 import 'picker_fakes.dart';
 
@@ -64,6 +65,22 @@ class _Support extends PathProviderPlatform {
 
   @override
   Future<String?> getApplicationSupportPath() async => support;
+}
+
+/// A store that reads back but refuses every write.
+///
+/// `persistSetting`'s own doc: "a write can fail without throwing" - on
+/// Android the legacy backend returns `Editor.commit()` straight through, and
+/// Windows and Linux answer the same way when the preferences file cannot be
+/// written. There is no other way to reach that branch, and the branch is the
+/// difference between telling the user their choice will outlive the session
+/// and telling them it will not.
+class _RefusingStore extends InMemorySharedPreferencesStore {
+  _RefusingStore() : super.empty();
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async =>
+      false;
 }
 
 void main() {
@@ -371,6 +388,53 @@ void main() {
       reason: 'the app is still in the fallback, so the notice still applies',
     );
     expect((await resolveDocumentsRoot()).directory.path, appFolderIn(support));
+  });
+
+  testWidgets('a choice that will not persist is not promised for ever', (
+    tester,
+  ) async {
+    // The confirmation says "restart the app to use the new folder
+    // everywhere", which is false when the write did not stick: the next
+    // launch resolves somewhere else and the keys written after the pick are
+    // left in a folder the app no longer looks at. `persistSetting` already
+    // says so at `warn`; what this is about is the sentence the user reads.
+    inFallback();
+    final chosen = usable('Chosen');
+    answerFolderPick(path: chosen.path);
+
+    final changed = Completer<void>();
+    await onPlatform(TargetPlatform.android, () async {
+      await pump(
+        tester,
+        onChanged: () {
+          if (!changed.isCompleted) changed.complete();
+        },
+      );
+      // Swapped in after the notice has resolved, so the reads above still
+      // work and only the write refuses.
+      SharedPreferencesStorePlatform.instance = _RefusingStore();
+
+      await tester.tap(find.text(_action));
+      await settleUntil(
+        tester,
+        'the pick never got as far as telling the host',
+        () => changed.isCompleted,
+      );
+      await settleUntil(
+        tester,
+        'nothing was said about the choice not being saved',
+        () => find
+            .textContaining('until you close the app')
+            .evaluate()
+            .isNotEmpty,
+      );
+    });
+
+    expect(
+      find.textContaining('restart the app'),
+      findsNothing,
+      reason: 'which is the sentence that would have been untrue',
+    );
   });
 
   testWidgets('a cancelled pick changes nothing and leaves the notice up', (

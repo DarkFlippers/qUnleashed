@@ -251,6 +251,7 @@ void main() {
       // The next launch, with Documents working again: OneDrive signed back in,
       // or the drive reconnected.
       debugForgetDocumentsRoot();
+      clearKeptLines();
       final documents = usable('DocumentsBack');
       debugUseDocumentsCandidates([documents]);
 
@@ -264,6 +265,17 @@ void main() {
             'would leave the user with half their files in each',
       );
       expect(root.directory.path, appFolderIn(support));
+      expect(
+        keptAbout('[Paths] keeping files in'),
+        isEmpty,
+        reason:
+            'and this launch says nothing. `warn` alerts, and continuing in '
+            'the fallback is a steady state rather than a failed operation - '
+            'one alert per launch for the life of an install is the kind '
+            'nobody can act on. It would also be asserting that no Documents '
+            'folder on the machine would hold one, on a walk that never '
+            'reached Documents at all',
+      );
     },
   );
 
