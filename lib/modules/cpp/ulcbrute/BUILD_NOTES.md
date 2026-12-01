@@ -115,3 +115,17 @@ be cracked without a phone in the loop. That is how this library was first
 checked against a real card: a USCUID-UL's five nonces, recovered here and
 independently by Proxmark3's `tools/mfulc_des_brute`, which agreed on all
 sixteen bytes.
+
+That card's challenge file is committed as `test/0415910A599612.nfc` and
+`.github/scripts/check_ulcbrute_engine.sh` recovers it on every CI run. It is a
+real card rather than a generated fixture on purpose: a synthetic file would
+have to be built from this code's own idea of the byte order and the
+nonce-to-segment pairing, so it would be self-consistent and pass whether or not
+that idea matches the silicon. The whole reason the engine is trustworthy is
+that this file came off a card and two independent implementations agree about
+what is in it.
+
+**It is a real card's key material.** Anyone with the file can compute the key
+to the card with that UID. The card it came from is a test card whose key has
+been overwritten since, which is what makes publishing it reasonable; a fixture
+taken from a card anybody relies on would not be.
