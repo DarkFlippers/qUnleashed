@@ -88,6 +88,11 @@ DynamicLibrary openHardnestedNativeLibrary() =>
 DynamicLibrary openFaaccrackNativeLibrary() =>
     openNativeLibrary('qunleashed_faaccrack');
 
+/// The `qunleashed_ulcbrute` library: Ultralight-C counterfeit 3DES key
+/// recovery (see `lib/modules/cpp/ulcbrute`).
+DynamicLibrary openUlcbruteNativeLibrary() =>
+    openNativeLibrary('qunleashed_ulcbrute');
+
 /// A bundled native library, or a symbol in it, could not be loaded.
 ///
 /// Distinct from a failure while running an engine: this one means the build is

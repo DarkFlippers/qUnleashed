@@ -29,6 +29,7 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} qunleashed_mfkey32)
 add_dependencies(${BINARY_NAME} qunleashed_hardnested)
 add_dependencies(${BINARY_NAME} qunleashed_faaccrack)
+add_dependencies(${BINARY_NAME} qunleashed_ulcbrute)
 
 # Its own variable, not `PLUGIN_BUNDLED_LIBRARIES`, which is what this used to
 # append to. That does not survive: `flutter/generated_plugins.cmake` carries a
@@ -40,7 +41,7 @@ add_dependencies(${BINARY_NAME} qunleashed_faaccrack)
 # fault" its doc comment was written for.
 #
 # Windows never had this because `windows/runner/CMakeLists.txt` copies the
-# three DLLs into the bundle with a POST_BUILD command instead of going through
+# DLLs into the bundle with a POST_BUILD command instead of going through
 # that list. The same trick does not work here: this runner's output goes to
 # `intermediates_do_not_run`, so the install step is the only route into the
 # bundle on Linux.
@@ -48,5 +49,6 @@ set(QUNLEASHED_FFI_LIBRARIES
   $<TARGET_FILE:qunleashed_mfkey32>
   $<TARGET_FILE:qunleashed_hardnested>
   $<TARGET_FILE:qunleashed_faaccrack>
+  $<TARGET_FILE:qunleashed_ulcbrute>
   PARENT_SCOPE
 )
