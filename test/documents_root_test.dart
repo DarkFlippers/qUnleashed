@@ -342,6 +342,46 @@ void main() {
     expect((await resolveDocumentsRoot()).directory.path, appFolderIn(good));
   });
 
+  test('a choice forgets the fallback, so Documents is tried again', () async {
+    // The survivor of a mutation run, and the fix for a review finding that
+    // nothing else holds. Left set, `usedFallback` keeps the support folder
+    // ahead of Documents for ever - so a chosen folder that later fails skips
+    // Documents entirely, lands back on the fallback, and the notice then
+    // reads "qUnleashed could not use the Documents folder" about a Documents
+    // folder that is working. The user goes and diagnoses the wrong thing.
+    //
+    // The sibling case below does not catch this: it never arrives in the
+    // fallback, so the flag is false either way and the chain reaches
+    // Documents whether or not the choice forgets it. Arriving there first is
+    // the whole arrangement.
+    final support = usable('Support');
+    PathProviderPlatform.instance = _Support(support.path);
+    debugUseDocumentsCandidates([blocked('Documents')]);
+    expect((await resolveDocumentsRoot()).kind, DocumentsRootKind.fallback);
+
+    // A folder the picker accepted and the filesystem will not: a read-only
+    // drive, an ACL, a share that dropped in between. And Documents working
+    // again by the time it is tried.
+    await chooseDocumentsRoot(blocked('Picked'));
+    debugUseDocumentsCandidates([usable('DocumentsBack')]);
+
+    final root = await resolveDocumentsRoot();
+
+    expect(
+      root.kind,
+      DocumentsRootKind.documents,
+      reason:
+          'the continuity that flag protects is spent the moment the user '
+          'picks, because choosing moves nothing - so what is left of it is a '
+          'preference for a folder the user has replaced',
+    );
+    expect(
+      root.isUnexpected,
+      isFalse,
+      reason: 'and so nothing is drawn, rather than blaming Documents',
+    );
+  });
+
   test('a folder the user picked losing is reported at warning', () async {
     // Every other candidate losing is how the chain is meant to work, and is
     // `caught`. This one is the user asking for something that did not
