@@ -208,21 +208,9 @@ void main() {
     await show('assets/ic/fileformat/no-such-icon-for-the-swap-case.svg');
 
     // **This is a blind spot, asserted so that it is known rather than
-    // discovered.** `vector_graphics` keeps `_pictureData` when a load fails -
-    // `_handleError` sets `_error` and does not clear the picture - and its
-    // `build` tests `pictureInfo != null` first, so the `errorBuilder` branch
-    // is never reached. The widget goes on painting the previous glyph and the
-    // record never happens.
-    //
-    // It matters for the call sites whose asset is computed rather than
-    // constant: the device body in `flipper_mockup.dart` has four variants in
-    // one element and swaps on theme and connection state, `_assetForPin` in
-    // the archive map picks per pin, and `info_hint.dart` interpolates. Drop
-    // one of those from `pubspec.yaml` and a user toggling the theme sees the
-    // wrong body with nothing said anywhere.
-    //
-    // Not fixable from here: there is no hook between the stored error and the
-    // branch that ignores it. #510 is the follow-up.
+    // discovered.** The mechanism, the sites it affects and the `ValueKey`
+    // lever are in `QSvg`'s doc and in #510; repeating them here is the drift
+    // that doc warns about.
     // The old glyph, which is the half the name claims first. `FittedBox` is
     // wrapped around the child only on the `pictureInfo != null` branch, so
     // finding one is evidence the widget is still painting a picture rather
@@ -248,9 +236,7 @@ void main() {
     );
   });
 
-  testWidgets('QIcon with no size goes through QSvg and is kept once', (
-    tester,
-  ) async {
+  testWidgets('QIcon with no size renders through QSvg', (tester) async {
     const asset = 'assets/icons/unsized-qicon.svg';
 
     await quietlyAsync(() async {
@@ -264,12 +250,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    // The branch this change was filed for. Before #506 it was a bare
-    // `SvgPicture.asset` four lines from the guarded one, so a missing asset
-    // here recorded nothing while the sized branch recorded once.
+    // Delegation is the whole claim. That the delegate then records, once, at
+    // `warning`, naming the asset, is the first two cases in this file; saying
+    // it again through a different parent would be a third copy of them.
     expect(find.byType(QSvg), findsOneWidget);
-    final failures = keptAbout('[QIconCache] load failed');
-    expect(failures, isNotEmpty);
-    expect(failures.first, contains('asset=$asset'));
   });
 }

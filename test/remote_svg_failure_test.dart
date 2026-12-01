@@ -136,6 +136,53 @@ void main() {
     );
   });
 
+  testWidgets('a URL with a query is named and deduped without it', (
+    tester,
+  ) async {
+    // Catalog URLs carry cache-busters and signed tokens, and the bound keys on
+    // the label - so a query left on would make every fetch a distinct key and
+    // turn a say-once ledger into a line per attempt, which is the ADR 0013
+    // section 5 failure arriving through the one label this app does not
+    // choose.
+    //
+    // This case also exists because the first attempt at stripping was wrong in
+    // a way nothing could see: `Uri.replace(query: '', fragment: '')` emits a
+    // trailing `?#` for *every* URL, including ones with no query at all. The
+    // other cases here assert `contains('asset=$url')`, which a suffixed label
+    // satisfies, so only an exact-equality check on a URL that has a query
+    // catches it.
+    const base = 'https://example.invalid/icon.svg';
+    debugPrimeSvgBytes('$base?v=2&sig=abc', utf8.encode('not an svg'));
+    debugPrimeSvgBytes('$base?v=3&sig=def', utf8.encode('not an svg'));
+
+    await _pump(tester, '$base?v=2&sig=abc');
+
+    final first = keptAbout('[QIconCache] load failed');
+    expect(first, hasLength(1));
+    expect(
+      first.first,
+      contains('asset=$base:'),
+      reason:
+          'the query is gone and nothing is left in its place - the colon is '
+          'the start of the describe() text, so this fails on a trailing ?# '
+          'as well as on a surviving query',
+    );
+
+    clearKeptLines();
+
+    // A second, different query on the same icon. One label, so the bound has
+    // already spent it.
+    await _pump(tester, '$base?v=3&sig=def');
+
+    expect(
+      keptAbout('[QIconCache] load failed'),
+      isEmpty,
+      reason:
+          'two cache-busted URLs for one icon are one label, or the ledger '
+          'grows without limit as the catalog rotates its tokens',
+    );
+  });
+
   testWidgets('bytes that do parse render the picture, not the placeholder', (
     tester,
   ) async {

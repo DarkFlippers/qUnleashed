@@ -1,5 +1,7 @@
 // A guard on `SvgPicture` constructions that pass no `errorBuilder`. Budget
-// zero everywhere but the one file that owns the builder.
+// zero everywhere but the one file that owns the builder - and a second budget
+// over `recordSvgLoadFailure`'s own call sites, which the first rule cannot
+// see, because a hand-rolled builder that calls the reporter satisfies it.
 //
 // No ordinal, for the reason `picker_guard_test.dart` gives: the checkable
 // claim is `budget: const <String, int>{}` in `main`, not a number in a
@@ -163,29 +165,13 @@ class _SvgVisitor extends RecursiveAstVisitor<void> {
 /// sites - is not checkable. Budgeted rather than banned because the two that
 /// exist are both legitimate: `QSvg` is the asset door and `SafeNetworkSvg`
 /// renders bytes that cannot use it.
-List<int> svgFailureReportersIn(CompilationUnit unit, String path) {
-  final visitor = _ReporterVisitor(unit);
-  unit.accept(visitor);
-  return visitor.lines..sort();
-}
-
-class _ReporterVisitor extends RecursiveAstVisitor<void> {
-  _ReporterVisitor(this.unit);
-
-  final CompilationUnit unit;
-  final List<int> lines = <int>[];
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    // Unqualified only. The declaration in `icon.dart` is not an invocation,
-    // and nothing calls it through a prefix today; a prefixed call would be
-    // invisible here, which is the same blind spot `isCallOnClass` names.
-    if (node.target == null && node.methodName.name == 'recordSvgLoadFailure') {
-      lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
-    }
-    super.visitMethodInvocation(node);
-  }
-}
+///
+/// No visitor of its own: the question is a plain predicate over call sites,
+/// which is what `linesWhere` and `isUnqualifiedCall` are for, and the
+/// prefixed-call blind spot they document applies here too. `_SvgVisitor`
+/// below keeps its own, because it also visits creation expressions.
+List<int> svgFailureReportersIn(CompilationUnit unit, String path) =>
+    linesWhere(unit, (node) => isUnqualifiedCall(node, 'recordSvgLoadFailure'));
 
 void main() {
   test('the failure reporter keeps to its two call sites', () {

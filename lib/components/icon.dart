@@ -46,10 +46,10 @@ void debugForgetRecordedIconFailures() =>
 /// is why this is a parameter rather than a type read. `_recordLoad`'s doc has
 /// the argument.
 ///
-/// A URL's query is dropped before it reaches the bound. One carrying a
-/// cache-buster or a signed token would make every fetch a distinct key and
-/// turn a say-once ledger into a line per attempt - the ADR 0013 §5 failure,
-/// through the one label this app does not choose.
+/// Anything after a `?` or `#` is dropped from [label] first: `_recorded`'s
+/// doc says why that matters. Unconditional, because an asset path contains
+/// neither, so the scan is a no-op for a bundled caller - which is what lets
+/// [bundled] mean one thing here rather than doubling as "is this a URL".
 ///
 /// The say-once bound wants a home in [LogService] rather than here - #509 is
 /// that, and `flipperlib`'s own `Log.warnOnce` is the shape. It stayed on the
@@ -60,22 +60,36 @@ void recordSvgLoadFailure({
   required bool bundled,
   required Object error,
   required StackTrace stack,
-}) => _RasterIconCache.instance._recordLoad(
-  label: bundled ? label : _withoutQuery(label),
-  bundled: bundled,
-  error: error,
-  stack: stack,
-);
+}) {
+  // Once, and used for both the key and the line: they have to agree, or the
+  // bound dedups on one string while the report names another.
+  final named = _beforeQuery(label);
+  _RasterIconCache.instance._keepOnce(
+    (named, null),
+    '[QIconCache] load failed asset=$named: '
+    '${LogService.describe(error, stack)}',
+    alerts: bundled,
+  );
+}
 
-/// [url] without its query, or [url] unchanged if it will not parse.
+/// [url] up to its first `?` or `#`.
 ///
-/// Unchanged rather than empty on a parse failure: a URL this cannot read is
-/// still the most useful thing to put in the report, and losing it would make
-/// the line name nothing at all.
-String _withoutQuery(String url) {
-  final parsed = Uri.tryParse(url);
-  if (parsed == null) return url;
-  return parsed.replace(query: '', fragment: '').toString();
+/// A scan and not a [Uri] rebuild, which is the spelling
+/// `Telemetry._recordExchange` arrived at for the outbound *URL*. Different
+/// job: this is a dedup key and a log label, so what matters is that it cannot
+/// introduce anything the input did not have. Both `Uri` spellings can -
+/// `replace(queryParameters: null)` keeps the query, and
+/// `replace(query: '', fragment: '')` emits a trailing `?#` even for a URL
+/// that had neither, which is what this used to do to every label. That
+/// comment in `telemetry.dart` records all three spellings being tried; this
+/// is here so nobody derives a fourth.
+///
+/// It also leaves the rest of the URL exactly as written, where a rebuild
+/// lower-cases the host and resolves `..` - fine for a span's target, wrong
+/// for a line somebody has to match against catalog data.
+String _beforeQuery(String url) {
+  final cut = url.indexOf(RegExp(r'[?#]'));
+  return cut < 0 ? url : url.substring(0, cut);
 }
 
 class _RasterIconCache {
@@ -222,8 +236,8 @@ class _RasterIconCache {
     required Object error,
     required StackTrace stack,
   }) {
-    if (!_recorded.add((label, pixelSize))) return;
-    _keep(
+    _keepOnce(
+      (label, pixelSize),
       '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
       '${LogService.describe(error, stack)}',
       // The bundle refusing the asset is the defect; anything else here is
@@ -232,31 +246,25 @@ class _RasterIconCache {
     );
   }
 
-  /// Keeps a failed [SvgPicture] load, once per [label].
+  /// Writes [line] down once per [key], alerting or merely keeping it.
   ///
-  /// The other half of [_record], for the paths that never reach a rasterize:
-  /// [QSvg] renders `flutter_svg`'s own widget, so the bytes are read by
-  /// `vector_graphics` and the failure arrives in an `errorBuilder` rather
-  /// than out of [resolve]. Same two levels and the same bound - it shares
-  /// [_recorded], so something that fails both ways is one line each rather
-  /// than one per rebuild - but *not* the same way of choosing between them,
-  /// which is the paragraph below.
+  /// The one bound and the one emission site for both recorders. It takes
+  /// [alerts] rather than working it out, because the two paths answer "does
+  /// this alert?" differently and neither predicate means anything on the
+  /// other's path: [_record] reads the error's type, while
+  /// [recordSvgLoadFailure] reads provenance.
   ///
-  /// [label] is an asset path when [bundled], and a URL when not - the same
-  /// latitude [_record] already has, whose XBM callers pass `fap:$cacheKey`.
-  ///
-  /// **The level comes from [bundled] and not from the error's type, because
-  /// no type carries the distinction.** `flutter_svg` and `vector_graphics`
-  /// throw no [FlutterError] at all; the parser raises
-  /// `StateError('Invalid SVG data')` whatever the bytes came from, so a type
-  /// read cannot tell a corrupt file in our own bundle from an HTML error page
-  /// a catalog served. Provenance can, and the caller always knows it:
+  /// **Why provenance, for the load path.** `flutter_svg` and
+  /// `vector_graphics` throw no [FlutterError] at all - the parser raises
+  /// `StateError('Invalid SVG data')` whatever the bytes came from - so no
+  /// type read can tell a corrupt file in our own bundle from an HTML error
+  /// page a catalog served. The caller always knows:
   ///
   ///  * **Bundled** - missing or unparseable, it is a packaging defect:
   ///    deterministic, permanent, the same for every user, and somebody here
   ///    owns it. [LogService.warn], the level that alerts, which is what
-  ///    [_record]'s second paragraph asks for and what its type read cannot
-  ///    deliver (#512).
+  ///    [_record]'s second paragraph asks for and what its own type read
+  ///    cannot deliver (#512).
   ///  * **Remote** - a third-party server returning something that is not an
   ///    SVG is not this app's defect, is not permanent, and is not the same for
   ///    every user. [LogService.caught] keeps it for whoever reads the report;
@@ -266,38 +274,19 @@ class _RasterIconCache {
   /// `remote_svg_failure_test.dart` asserts `caught` for the second, so a
   /// change to either is a deliberate one.
   ///
-  /// No `pixelSize` in the key, because these paths have none: the widget
-  /// sizes itself from its constraints, and bytes that will not parse are the
-  /// same news at every size. The null second field is what keeps a load key
-  /// distinct from [_record]'s - structurally, since [_recorded] holds records
-  /// rather than joined strings, so no argument about separators is needed.
-  void _recordLoad({
-    required String label,
-    required bool bundled,
-    required Object error,
-    required StackTrace stack,
-  }) {
-    if (!_recorded.add((label, null))) return;
-    _keep(
-      '[QIconCache] load failed asset=$label: '
-      '${LogService.describe(error, stack)}',
-      alerts: bundled,
-    );
-  }
-
-  /// Writes [line] down, alerting or merely keeping it.
+  /// [key]'s second field is the pixel size for a rasterize and null for a
+  /// load, which is what keeps the two apart - structurally, since [_recorded]
+  /// holds records rather than joined strings, so no argument about separators
+  /// is needed. A load has no size: the widget takes it from its constraints,
+  /// and bytes that will not parse are the same news at every size.
   ///
-  /// The one emission site for both recorders, and it takes the answer rather
-  /// than working it out: the two paths decide "does this alert?" differently -
-  /// [_record] from the error's type, [_recordLoad] from provenance - and
-  /// neither predicate means anything on the other's path.
-  ///
-  /// Shared rather than inlined twice for a reason the suite enforces:
+  /// One emission site rather than two for a reason the suite enforces:
   /// `caught_budget_test.dart` counts `LogService.caught` call sites per area,
   /// and two copies of this `if` raise `components` by one for no new failure
   /// anybody can act on. A budget raised to pay for a duplicated emission is
   /// the ratchet going the wrong way.
-  void _keep(String line, {required bool alerts}) {
+  void _keepOnce((String, int?) key, String line, {required bool alerts}) {
+    if (!_recorded.add(key)) return;
     if (alerts) {
       LogService.warn(line);
     } else {
@@ -589,19 +578,14 @@ class _QIconState extends State<QIcon> {
 /// [resolve]'s caller handles the one it was handed. Still present in 2.3.2,
 /// which is what we ship, and not fixable from here: #513.
 ///
-/// **This paragraph is the only copy of that history.** It was written three
-/// times across this file and two test headers, reworded each time, and the
-/// drift that produced showed up immediately: the comment on [_RasterIconCache]'s
-/// load recorder came to claim the opposite level from the one the code picks.
-/// The test headers point here rather than retelling it.
+/// **This is the only copy of that history, deliberately.** It was told three
+/// times in reworded form and drifted within one change; the test headers
+/// point here rather than retelling it, and a fourth copy should not appear.
 ///
 /// **Why the record goes through [recordSvgLoadFailure]** rather than a line
-/// here: the bound. A failed load is re-asked by every rebuild, every
-/// navigation and every list recycle, and [LogService] folds only a
-/// *consecutive* identical body - so sixteen broken icons are sixteen distinct
-/// bodies, re-emitted forever. ADR 0013 §5 is why that disqualifies a line at
-/// the call site, and it is the same once-per-label set the rasterize path
-/// uses.
+/// here: the once-per-label bound, which `_RasterIconCache._recorded`
+/// documents and which a line at a call site cannot have - this builder runs
+/// on every rebuild of a failed element, forever.
 ///
 /// **Logging from inside `build` is deliberate here** and is not the I/O in
 /// `build` that #135/#136 warns about: `errorBuilder` is called during build
@@ -631,8 +615,8 @@ class _QIconState extends State<QIcon> {
 /// nothing is recorded. It bites the call sites whose asset is computed rather
 /// than constant, which is more of them than a list here would keep straight -
 /// #510 enumerates them, and a second copy beside it would only drift. There is
-/// no hook between the
-/// stored error and the branch that ignores it - but there is one *here*:
+/// no hook between the stored error and the branch that ignores it - but
+/// there is one *here*:
 /// `key: ValueKey(asset)` on the `SvgPicture` below makes a changed asset fail
 /// `Widget.canUpdate`, so the element is replaced, the new state starts with no
 /// picture, and the failure reaches the builder. It is not free, which is why
