@@ -373,7 +373,8 @@ import 'ratchet.dart';
 /// *shape* in words and never the value, one store being a bare JSON string
 /// that can decode to an address. Once per launch, by the same memo. #466
 ///
-/// **`services` is 26.** The three are `storage/picker_memory.dart`, and each
+/// **`services` is 29.** Three of them are `storage/picker_memory.dart`, and
+/// each
 /// is a picker that opened in the wrong folder: the place's remembered folder
 /// could not be read from the store, the system would not name Downloads for
 /// the firmware picker, or `user-dirs.dirs` could not be read for Pictures.
@@ -384,6 +385,32 @@ import 'ratchet.dart';
 /// like a fresh install. A folder that did not *stick* is the other half, and
 /// `persistSetting` already answers that one with a `warn`. Desktop only, and
 /// at most once per pick.
+///
+/// **Three more are `storage/documents_root.dart` (#514)**, where every path
+/// in the app begins, and all three are a failed operation with a different
+/// consequence:
+///
+///  * **a candidate that cannot hold the app folder.** The diagnostic the
+///    issue is about: QUNLEASHED-5 arrived from three Windows installs for
+///    seven weeks and nothing recorded *which* candidate produced the path, so
+///    "the known folder failed and the environment guess is broken" and "the
+///    known folder answered the broken folder" were indistinguishable from a
+///    report. Bounded to one line per candidate path by `_reported`, because
+///    `appDocumentsDirectory` runs on every file operation and the resolution
+///    memo holds a success only - unbounded it is ADR 0013 §5 exactly.
+///  * **no application support folder either.** The last candidate being
+///    unavailable, which changes the diagnosis of the throw that follows: the
+///    chain ends by rethrowing what Documents said, and without this line a
+///    reader cannot tell a machine with no fallback from one that was never
+///    offered it.
+///  * **the chosen folder could not be read.** The user picked a folder and
+///    the app is about to resolve somewhere else. Nothing else says so, and
+///    the fallback notice would then name a folder the user had already
+///    replaced.
+///
+/// The sibling read, `usedFallback`, is deliberately **not** here. The same
+/// broken store fails `chosen` one call earlier in `_candidates`, so a line
+/// there would be a second report of one fault; its comment says so.
 /// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
 /// and neither is commentary.
 ///
@@ -403,7 +430,7 @@ import 'ratchet.dart';
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
 const Map<String, int> kBudget = {
-  'services': 26,
+  'services': 29,
   'pages/archive': 24,
   'pages/tools': 11,
   'pages/flibler': 0,

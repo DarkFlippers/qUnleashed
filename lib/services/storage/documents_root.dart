@@ -560,14 +560,15 @@ class DocumentsRootStore {
     try {
       final prefs = await SharedPreferences.getInstance();
       return _usedFallback = prefs.getBool(_fallbackKey) ?? false;
-    } catch (e, st) {
-      // Not cached. The cost of answering false is that Documents is tried
-      // first on a machine where it already failed once, which costs one
-      // failed `create` and is self-correcting.
-      LogService.caught(
-        '[Paths] could not read whether the fallback folder is in use: '
-        '${LogService.describe(e, st)}',
-      );
+    } catch (_) {
+      // Deliberately silent, and the only read in this file that is. A store
+      // that will not open fails [chosen] too, one call earlier in
+      // [_candidates], and that one already says so with its consequence -
+      // so a line here is a second report of one fault. The cost of answering
+      // false is that Documents is tried first on a machine where it already
+      // failed once, which is one failed `create` and self-correcting.
+      //
+      // Not cached, so a store that opens later is still read.
       return false;
     }
   }
