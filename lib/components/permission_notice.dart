@@ -8,26 +8,9 @@ import '../services/permissions/center.dart';
 import '../services/permissions/permission.dart';
 import '../services/permissions/scope.dart';
 import '../theme/theme.dart';
+import 'notice.dart';
 import 'notification.dart';
 import 'progress_button.dart';
-
-/// The notice surface: a 12 % fill, a 40 % border and radius 8, at padding 12.
-///
-/// One function because this shape appeared three times in new code — the
-/// notice body, the gate's hint box, and the explainer — before it was worth
-/// naming. It is also `_StrandedNotice`'s anatomy, which still builds its own
-/// copy; rebuilding that on this is the follow-up the notice's doc mentions.
-Widget _noticeBox({required Color tone, required Widget child}) {
-  return Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: tone.withValues(alpha: 0.12),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: tone.withValues(alpha: 0.4)),
-    ),
-    child: child,
-  );
-}
 
 /// The round glyph a blocking screen or an explainer leads with.
 Widget permissionBadge({
@@ -232,103 +215,26 @@ class PermissionNotice extends StatelessWidget {
   }
 
   Widget _body(BuildContext context, PermissionCenter center, bool canDismiss) {
-    final colors = context.appColors;
-    final tone = _tone(colors);
-    return _noticeBox(
-      tone: tone,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Every meaning colour carries a glyph as well. `success` and
-              // `danger` are not reliably distinguishable by hue alone, and
-              // two of the three severities here are reds.
-              Icon(icon ?? _glyph, size: 18, color: tone),
-              const SizedBox(width: 10),
-              Expanded(child: _text(context, colors)),
-            ],
-          ),
-          if (onAction != null || canDismiss) ...[
-            const SizedBox(height: 10),
-            _actions(context, center, tone, colors, canDismiss),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _text(BuildContext context, QAppColors colors) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 13,
-            height: 1.2,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 4),
-        // Selectable, like `_StrandedNotice`'s body was: these sentences name
-        // a folder or a settings path the user may want to copy.
-        SelectableText(
-          body,
-          style: TextStyle(
-            color: colors.textSecondary,
-            fontSize: 13,
-            height: 1.35,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _actions(
-    BuildContext context,
-    PermissionCenter center,
-    Color tone,
-    QAppColors colors,
-    bool canDismiss,
-  ) {
+    final tone = _tone(context.appColors);
     final action = onAction;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
+    return NoticeCard(
+      tone: tone,
+      icon: icon ?? _glyph,
+      title: title,
+      body: body,
+      actions: [
         if (action != null)
-          OutlinedButton(
+          noticeAction(
+            context: context,
+            tone: tone,
+            label: actionLabel ?? context.l10n.permissionOpenSettings,
             onPressed: action,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: colors.textPrimary,
-              side: BorderSide(color: tone),
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              visualDensity: VisualDensity.compact,
-            ),
-            child: Text(
-              actionLabel ?? context.l10n.permissionOpenSettings,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
           ),
         if (canDismiss)
-          TextButton(
+          noticeDismiss(
+            context: context,
+            label: context.l10n.permissionDismiss,
             onPressed: () => center.dismiss(permission),
-            style: TextButton.styleFrom(
-              foregroundColor: colors.textSecondary,
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              visualDensity: VisualDensity.compact,
-            ),
-            child: Text(
-              context.l10n.permissionDismiss,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
           ),
       ],
     );
@@ -461,7 +367,7 @@ class PermissionGate extends StatelessWidget {
           const SizedBox(height: 24),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 320),
-            child: _noticeBox(
+            child: noticeBox(
               tone: colors.info,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,

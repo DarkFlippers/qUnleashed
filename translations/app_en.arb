@@ -551,6 +551,41 @@
     "description": "Body of the confirmation dialog before emptying a storage area."
   },
 
+  "storageRootElsewhereTitle": "Your files are not in Documents",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+
+  "storageRootElsewhereBody": "The Documents folder on this computer could not be used, so qUnleashed keeps your keys, dumps and IR library in {folder}. You can choose another folder instead.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Do not mention permissions: there is none to grant here, and sending the user looking for one would strand them.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootChoose": "Choose a folder",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+
+  "storageRootPickTitle": "Choose where qUnleashed keeps its files",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+
+  "storageRootChanged": "qUnleashed will keep its files in {folder}. Files already saved stay where they are; restart the app to use the new folder everywhere.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
   "storageCleared": "{area} cleared",
   "@storageCleared": {
     "description": "Toast shown after a storage area was emptied. {area} is the area name.",
