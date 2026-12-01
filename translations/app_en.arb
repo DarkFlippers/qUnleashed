@@ -556,9 +556,29 @@
     "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
   },
 
-  "storageRootElsewhereBody": "The Documents folder on this computer could not be used, so qUnleashed keeps your keys, dumps and IR library in {folder}. You can choose another folder instead.",
+  "storageRootElsewhereBody": "qUnleashed could not use the Documents folder when it set this up, so it keeps your keys, dumps and IR library in {folder}. You can choose another folder instead.",
   "@storageRootElsewhereBody": {
-    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Do not mention permissions: there is none to grant here, and sending the user looking for one would strand them.",
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootPickRefused": "qUnleashed could not create its folder in {folder}, so your files stay where they are. Try another folder, or one you know can be written to.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootChangedForNow": "qUnleashed will keep its files in {folder} until you close the app - this choice could not be saved. Files already saved stay where they are.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
     "placeholders": {
       "folder": {
         "type": "String"

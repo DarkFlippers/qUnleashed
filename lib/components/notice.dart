@@ -6,9 +6,9 @@ import '../theme/theme.dart';
 ///
 /// `_StrandedNotice`'s anatomy, which was the first of these in the codebase,
 /// and the shape new code kept arriving at — the permission notice's body, the
-/// permission gate's hint box, the explainer, and now the one that says where
-/// the app's folder went (#514). It lived in `permission_notice.dart` while all
-/// of those were about a permission; the fourth is not, and a storage notice
+/// permission gate's hint box, and now the one that says where the app's
+/// folder went (#514). It lived in `permission_notice.dart` while both of
+/// those were about a permission; the third is not, and a storage notice
 /// reaching into a file named after permissions to borrow its fill opacity is
 /// how two copies of these figures get made.
 ///
@@ -35,9 +35,16 @@ Widget noticeBox({required Color tone, required Widget child}) {
 /// nothing in common there — one asks a `PermissionCenter`, the other asks
 /// which folder resolved.
 ///
-/// [actions] is a list and not one callback, because the permission notice
-/// offers two buttons and this one offers one. Build them with
-/// [noticeAction] and [noticeDismiss] so the two surfaces cannot drift.
+/// Two named action slots and not a `List<Widget>`, which is what this took
+/// first. The code it replaced built that list locally and could not violate
+/// the rule — `PermissionNotice._actions` was `[if (action != null) …, if
+/// (canDismiss) …]`, so at most one of each in a fixed order, by
+/// construction. A list admits three primaries, a dismiss before a primary,
+/// or an `ElevatedButton` matching nothing in the design, with "use
+/// [noticeAction] and [noticeDismiss]" as the only thing holding the line —
+/// a sentence, which is the anti-pattern CLAUDE.md names. Both call sites
+/// already have exactly this shape, so the narrower type costs them nothing
+/// and the extraction stops widening the contract it was meant to protect.
 class NoticeCard extends StatelessWidget {
   const NoticeCard({
     super.key,
@@ -45,7 +52,8 @@ class NoticeCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
-    this.actions = const [],
+    this.action,
+    this.dismiss,
   });
 
   /// The meaning colour: the fill, the border and the glyph.
@@ -63,7 +71,13 @@ class NoticeCard extends StatelessWidget {
   /// reading as a broken app.
   final String body;
 
-  final List<Widget> actions;
+  /// The primary button, from [noticeAction]. Omitted where the surface has
+  /// nothing to offer.
+  final Widget? action;
+
+  /// The quiet second button, from [noticeDismiss]. Drawn after [action],
+  /// always, which is the order a list could not promise.
+  final Widget? dismiss;
 
   @override
   Widget build(BuildContext context) {
@@ -82,9 +96,9 @@ class NoticeCard extends StatelessWidget {
               Expanded(child: _text(colors)),
             ],
           ),
-          if (actions.isNotEmpty) ...[
+          if (action != null || dismiss != null) ...[
             const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 4, children: actions),
+            Wrap(spacing: 8, runSpacing: 4, children: [?action, ?dismiss]),
           ],
         ],
       ),

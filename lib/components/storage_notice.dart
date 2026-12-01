@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import 'folder_pick.dart';
 import 'notice.dart';
 import 'notification.dart';
+import 'path.dart';
 
 /// Says where the app's folder went, when it is not where it should be.
 ///
@@ -22,51 +23,72 @@ import 'notification.dart';
 /// they did not put them, every other sentence in the app says
 /// `Documents/qUnleashed`, and nothing would otherwise connect the two.
 ///
-/// Three rules, matching [PermissionNotice]'s so no caller has to hold two
-/// sets:
+/// Three rules of its own, in the same shape as `permission_notice.dart`'s
+/// `PermissionNotice`, with one difference named below:
 ///
 ///  * **It draws nothing unless there is something to say.** The ordinary
 ///    Documents folder draws nothing, and so does a folder the user picked —
 ///    their own choice is not news to them. Only
 ///    [DocumentsRootKind.fallback] is.
 ///  * **It draws nothing when resolution failed.** A throw here is the Android
-///    permission case, which [PermissionNotice] already covers on this screen
+///    permission case, which `PermissionNotice` already covers on this screen
 ///    with the right sentence and a button that grants it. Two notices about
 ///    one folder, one of them wrong, is worse than one.
-///  * **It resolves once.** The future is taken in [initState], not in
-///    `build`: `resolveDocumentsRoot` memoises on success, but I/O reached from
-///    a build method is CLAUDE.md's first anti-pattern and a widget that is
-///    correct only because of a cache somewhere else is one edit from being
-///    the twelve-fetches-a-minute shape again (#135/#136).
+///  * **It resolves once, in [State.initState]**, never in `build`:
+///    `resolveDocumentsRoot` memoises on success, but I/O reached from a build
+///    method is CLAUDE.md's first anti-pattern and a widget that is correct
+///    only because of a cache somewhere else is one edit from being the
+///    twelve-fetches-a-minute shape again (#135/#136).
+///
+/// The difference: `PermissionNotice` **redraws itself** by listening to
+/// `PermissionCenter`, and this does not. There is nothing to listen to — the
+/// folder is resolved once per process and the only thing that changes it is
+/// the button below, which updates its own state.
 class StorageRootNotice extends StatefulWidget {
   const StorageRootNotice({
     super.key,
-    this.root,
+    this.resolve,
     this.onChanged,
     this.padding = const EdgeInsets.only(top: 14),
   });
 
-  /// The resolution to draw, instead of asking [resolveDocumentsRoot].
+  /// How to resolve the folder, instead of calling [resolveDocumentsRoot].
   ///
-  /// Constructor injection rather than a library-level debug hook, which is
-  /// what [ADR 0002](../../docs/adr/0002-dependencies-are-passed-in.md) asks
-  /// of new code — and here it is the only way to reach one branch at all.
-  /// A failed resolution is deliberately **not** memoised, so a test cannot
-  /// pre-warm one the way it can pre-warm a success: the widget would start
-  /// its own, real file I/O would not progress inside `testWidgets`' fake-async
-  /// zone, and the future would sit pending forever. Nothing is drawn for a
-  /// pending future either, so the case would pass without the branch it names
-  /// ever running - which is the failure CLAUDE.md's last anti-pattern is
-  /// about, and which four tests in this repository have already shipped.
-  final Future<DocumentsRoot>? root;
+  /// A function and not a pre-built `Future`, because this widget resolves
+  /// **twice** — once at mount and again after the user picks a folder. A
+  /// value could only stand in for the first, which would leave a test that
+  /// injects a resolution and then taps the button silently exercising the
+  /// real resolver: one dependency with two paths to it, which is the shape
+  /// that makes a seam a liability instead of a seam.
+  ///
+  /// It exists at all because one branch is otherwise unreachable. A failed
+  /// resolution is deliberately not memoised, so a test cannot pre-warm one
+  /// the way it can pre-warm a success: the widget would start its own, real
+  /// file I/O would not progress inside `testWidgets`' fake-async zone, and
+  /// the future would sit pending for ever. Nothing is drawn for a pending
+  /// future either, so the case would pass without the branch it names ever
+  /// running — the failure CLAUDE.md's last anti-pattern is about, and which
+  /// four tests in this repository have already shipped.
+  ///
+  /// Optional, with the default reaching a library function, which is **not**
+  /// what [ADR 0002](../../docs/adr/0002-dependencies-are-passed-in.md) counts
+  /// as injection: its own retrospective says of exactly this shape that "the
+  /// defaults behind them were the whole reach". It is an improvement on a
+  /// library-level debug hook and no more than that.
+  final Future<DocumentsRoot> Function()? resolve;
 
   /// Called after the user picks a folder, so the host can re-read whatever it
   /// had already resolved. Nothing is moved on disk; see [chooseDocumentsRoot].
   final VoidCallback? onChanged;
 
-  /// Space above the notice, so a host that stacks it does not have to wrap
-  /// it — and pays no dead whitespace when nothing is drawn, which is what a
-  /// `Padding` around this widget would cost.
+  /// Space around the notice, so a host that stacks it does not have to wrap
+  /// it.
+  ///
+  /// Owned by the notice rather than the host because of what happens when
+  /// nothing is drawn: this widget returns `SizedBox.shrink()` *inside* the
+  /// padding, so a host that wrapped it in its own `Padding` instead would
+  /// leave that whitespace behind on every install where the folder is fine —
+  /// which is all of them but three.
   final EdgeInsetsGeometry padding;
 
   @override
@@ -80,8 +102,11 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
   @override
   void initState() {
     super.initState();
-    _root = widget.root ?? resolveDocumentsRoot();
+    _root = _resolve();
   }
+
+  Future<DocumentsRoot> _resolve() =>
+      (widget.resolve ?? resolveDocumentsRoot)();
 
   @override
   Widget build(BuildContext context) {
@@ -105,37 +130,32 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
       icon: Icons.folder_off_outlined,
       title: context.l10n.storageRootElsewhereTitle,
       body: context.l10n.storageRootElsewhereBody(root.directory.path),
-      actions: [
-        noticeAction(
-          context: context,
-          tone: tone,
-          label: context.l10n.storageRootChoose,
-          // Disabled while a pick is open. `pickFolder` holds an app-wide
-          // flag and answers null for a second call, which here would read as
-          // a cancel and leave the button looking dead.
-          //
-          // `guarded` and not a bare `unawaited`: a tap cannot be awaited, so
-          // without it a rejection from anything below would arrive in the log
-          // as an unlabelled `[uncaught]` with nothing saying which operation
-          // it was (#23). It also never rejects, which is what makes the
-          // `VoidCallback` honest.
-          onPressed: _picking
-              ? null
-              : () => unawaited(
-                  guarded(
-                    '[Paths] setting the folder for the app files',
-                    _pick,
-                  ),
-                ),
-        ),
-      ],
+      action: noticeAction(
+        context: context,
+        tone: tone,
+        label: context.l10n.storageRootChoose,
+        // Disabled while a pick is open. `pickFolder` holds an app-wide flag
+        // and answers null for a second call, which here would read as a
+        // cancel and leave the button looking dead.
+        //
+        // `guarded` and not a bare `unawaited`: a tap cannot be awaited, so
+        // without it a rejection from anything below would arrive in the log
+        // as an unlabelled `[uncaught]` with nothing saying which operation it
+        // was (#23). It also never rejects, which is what makes the
+        // `VoidCallback` honest.
+        onPressed: _picking
+            ? null
+            : () => unawaited(
+                guarded('[Paths] setting the folder for the app files', _pick),
+              ),
+      ),
     );
   }
 
-  /// Takes no [BuildContext]. It uses `State.context`, so the `mounted`
-  /// checks below are the ones the analyzer will accept as guarding it - a
-  /// context passed in as a parameter is "unrelated" to this State's `mounted`
-  /// and `use_build_context_synchronously` says so, which CI treats as fatal.
+  /// Takes no [BuildContext]. It uses `State.context`, so the `mounted` checks
+  /// below are the ones the analyzer will accept as guarding it - a context
+  /// passed in as a parameter is "unrelated" to this State's `mounted` and
+  /// `use_build_context_synchronously` says so, which CI treats as fatal.
   Future<void> _pick() async {
     setState(() => _picking = true);
     try {
@@ -149,17 +169,10 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
         place: PickerPlace.storageRoot,
       );
       if (picked == null || picked.isEmpty) return;
-      await chooseDocumentsRoot(io.Directory(picked));
+      final persisted = await chooseDocumentsRoot(io.Directory(picked));
       if (!mounted) return;
-      // Re-resolved rather than trusted: the folder the user picked still has
-      // to hold `qUnleashed`, and a read-only drive or a share that
-      // disconnected between the pick and now would otherwise leave this
-      // notice claiming the new folder while the app resolved back to the
-      // fallback. The `FutureBuilder` draws nothing for a rejection, so a
-      // chain that has lost its last candidate takes the notice with it -
-      // every candidate it rejected is in the log, which is as far as this
-      // screen can usefully go.
-      final next = resolveDocumentsRoot();
+
+      final next = _resolve();
       // A block and not an arrow. `() => _root = next` returns the assigned
       // value, which is a `Future`, and `setState` asserts its callback
       // returns none - so the arrow form threw out of the tap and left the
@@ -168,15 +181,65 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
         _root = next;
       });
       widget.onChanged?.call();
-      final root = await next;
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.storageRootChanged(root.directory.path),
-        type: QNotificationType.good,
-        duration: const Duration(seconds: 6),
-      );
+
+      await _confirm(next, picked, persisted: persisted);
     } finally {
       if (mounted) setState(() => _picking = false);
     }
   }
+
+  /// Says what actually happened, which is not always what was asked for.
+  ///
+  /// The pick is **stored**, not proven: `chooseDocumentsRoot` writes the path
+  /// and the chain then has to create `qUnleashed` inside it, which a
+  /// read-only drive, an ACL the picker was happy with, or a share that
+  /// dropped in between will refuse. The chain then moves on to the next
+  /// candidate, which on a machine already showing this notice is the folder
+  /// it was already using.
+  ///
+  /// So this compares the resolution against the pick instead of announcing
+  /// the resolution. Announcing it read "qUnleashed will keep its files in
+  /// …\AppData\Roaming\qUnleashed … restart the app to use the new folder
+  /// everywhere" — in green, naming a folder the user had not chosen, with the
+  /// notice they had just tried to clear still underneath it. The only record
+  /// was a line that never alerts, and the reasonable conclusion was that the
+  /// app had ignored them.
+  Future<void> _confirm(
+    Future<DocumentsRoot> resolution,
+    String picked, {
+    required bool persisted,
+  }) async {
+    final DocumentsRoot root;
+    try {
+      root = await resolution;
+    } catch (_) {
+      // Every candidate failed, the picked one included. Each is in the log
+      // already, with its own cause; what is left to say is that the folder
+      // the user chose is not in use.
+      if (mounted) _say(context.l10n.storageRootPickRefused(picked), false);
+      return;
+    }
+    if (!mounted) return;
+
+    if (root.directory.path != pathJoin([picked, kAppDocumentsFolderName])) {
+      _say(context.l10n.storageRootPickRefused(picked), false);
+      return;
+    }
+    // `persisted` is `persistSetting`'s own answer, which a write can lose
+    // without throwing. False means the choice holds for this process and is
+    // gone at the next launch, and promising "everywhere" would strand the
+    // user's newest keys in a folder the app will have forgotten by morning.
+    _say(
+      persisted
+          ? context.l10n.storageRootChanged(root.directory.path)
+          : context.l10n.storageRootChangedForNow(root.directory.path),
+      persisted,
+    );
+  }
+
+  void _say(String message, bool good) => context.showNotification(
+    message,
+    type: good ? QNotificationType.good : QNotificationType.error,
+    duration: const Duration(seconds: 6),
+  );
 }

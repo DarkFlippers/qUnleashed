@@ -111,7 +111,8 @@ bool guards(CatchClause clause) =>
 /// export paths with nothing in the suite noticing: the `try` is still there,
 /// the budgets do not move, and no test mounts that page.
 ///
-/// `pickFolder` inherited that contract and widened it to five callers, none
+/// `pickFolder` inherited that contract and widened it to every folder-pick
+/// caller, none
 /// of which has a `try` at all now, so a `rethrow` in it is worse than it was
 /// there - and no longer invisible either: `folder_pick_test.dart` asserts the
 /// answer is null for a refusal on both halves of that function, and a
@@ -192,7 +193,7 @@ const Set<String> kFolderPickShim = {'components/folder_pick.dart'};
 /// The second rule in this file, and the one that keeps the first one's
 /// account true. `pickFolder` exists because `getDirectoryPath` catches its
 /// own `PlatformException` on Android and iOS and answers null, so a refusal
-/// read as a cancellation at five surfaces (#353) - and **a sixth surface
+/// read as a cancellation at five surfaces (#353) - and **a new surface
 /// written the old way would pass everything else in this suite**: it would be
 /// awaited inside its own guarding `try` for the rule above, `caught_budget`
 /// does not move for a catch that only shows a sentence, and the refusal would
@@ -228,9 +229,9 @@ bool isPluginFolderPick(MethodInvocation node) {
 
 /// The `what:` tag of every `pickFolder(...)` call in [unit], by line.
 ///
-/// The sentence on screen carries no cause and two of the five surfaces now
+/// The sentence on screen carries no cause and two of the surfaces now
 /// share it, so the tag is what tells one report from another - and
-/// `caught_budget_test.dart` writes that down as the reason the five lines
+/// `caught_budget_test.dart` writes that down as the reason their lines
 /// collapsing into one function is not a loss. Two surfaces sharing a tag
 /// would cost more than the name: `LogService`'s fold drops a *consecutive*
 /// identical body, so a failure at one would hide a failure at the other.
@@ -353,12 +354,13 @@ void main() {
           'the what: argument has to be a plain string literal, or nothing '
           'can hold that the surfaces stay apart in a report',
     );
-    // The vacuity guard. Five sites pick a folder today; this fails on a
+    // The vacuity guard. Several sites pick a folder today, and #514 added
+    // the latest; this fails on a
     // walk that found none rather than passing over an empty lib/.
     expect(
       tags,
       hasLength(greaterThanOrEqualTo(5)),
-      reason: 'expected the five folder picks, found ${tags.length} tags',
+      reason: 'expected every folder pick, found ${tags.length} tags',
     );
     expect(
       {

@@ -317,13 +317,14 @@ import 'ratchet.dart';
 /// comment: the record is once per key, not once per widget, because every
 /// later `QIcon` with that key re-asks and sixteen icons on a cold start are
 /// sixteen bodies that cannot fold. #441.
-/// **`services` is 19.** The nineteenth is `storage/paths.dart`'s, *Windows
-/// would not name Documents*. Asking the OS for `FOLDERID_Documents` is an
-/// operation, and a machine that refuses it gets the old
-/// `%USERPROFILE%\Documents` guess instead - a usable answer, so the user
-/// sees nothing. That is exactly why the refusal has to be on the record:
-/// when the guess fails too, the `PathNotFoundException` that reaches a
-/// report is the *second* failure, and this line is the first. QUNLEASHED-5.
+/// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
+/// which lived in `storage/paths.dart` when it was written and moved to
+/// `storage/documents_root.dart` with the rest of the resolution in #514.
+/// Asking the OS for `FOLDERID_Documents` is an operation, and a machine that
+/// refuses it gets the `%USERPROFILE%\Documents` guess instead - a usable
+/// answer, so the user sees nothing. That is exactly why the refusal has to be
+/// on the record: when the guess fails too, this line is the first failure and
+/// the one that says which branch produced the path. QUNLEASHED-5.
 ///
 /// **`services` is 22.** All three of the new ones are in
 /// `known_devices.dart`, and each is a remembered device being thrown away
@@ -387,30 +388,40 @@ import 'ratchet.dart';
 /// at most once per pick.
 ///
 /// **Three more are `storage/documents_root.dart` (#514)**, where every path
-/// in the app begins, and all three are a failed operation with a different
-/// consequence:
+/// in the app begins. With the moved line above that makes four counted sites
+/// in that one file, which is what a reader auditing the budget per file
+/// finds; these are the three that are new, and each is a failed operation
+/// with a different consequence:
 ///
 ///  * **a candidate that cannot hold the app folder.** The diagnostic the
 ///    issue is about: QUNLEASHED-5 arrived from three Windows installs for
 ///    seven weeks and nothing recorded *which* candidate produced the path, so
 ///    "the known folder failed and the environment guess is broken" and "the
 ///    known folder answered the broken folder" were indistinguishable from a
-///    report. Bounded to one line per candidate path by `_reported`, because
-///    `appDocumentsDirectory` runs on every file operation and the resolution
-///    memo holds a success only - unbounded it is ADR 0013 §5 exactly.
-///  * **no application support folder either.** The last candidate being
-///    unavailable, which changes the diagnosis of the throw that follows: the
-///    chain ends by rethrowing what Documents said, and without this line a
-///    reader cannot tell a machine with no fallback from one that was never
-///    offered it.
-///  * **the chosen folder could not be read.** The user picked a folder and
-///    the app is about to resolve somewhere else. Nothing else says so, and
-///    the fallback notice would then name a folder the user had already
-///    replaced.
+///    report. Bounded by `_reported`, keyed on the candidate and its cause,
+///    because `appDocumentsDirectory` runs on every file operation and the
+///    resolution memo holds a success only - unbounded it is ADR 0013 §5
+///    exactly. The *chosen* folder losing goes to `warn` instead and is not
+///    counted here: the user asked for that one.
+///  * **no application support folder either.** Normally the last candidate
+///    being unavailable, which changes the diagnosis of the throw that
+///    follows. On an install already set up outside Documents it is the
+///    *first* candidate, and losing it means the app no longer knows where the
+///    user's existing files are. Bounded by the same set.
+///  * **a preference the chain could not read**, from `DocumentsRootStore`.
+///    One call site for both reads, which is why three new lines cover four
+///    faults. `chosen` failing means the user picked a folder and the app is
+///    resolving somewhere else; `usedFallback` failing means it may be about
+///    to move *away* from their files, because Documents then goes first and
+///    the notice stops drawing.
 ///
-/// The sibling read, `usedFallback`, is deliberately **not** here. The same
-/// broken store fails `chosen` one call earlier in `_candidates`, so a line
-/// there would be a second report of one fault; its comment says so.
+/// That second half is a reversal, and worth the sentence. `usedFallback`'s
+/// catch was silent at first, on the grounds that the same broken store fails
+/// `chosen` earlier in `_candidates` and that line carries the consequence.
+/// True for a store that will not open, and false for the fault
+/// `shared_preferences` has: `getBool` and `getString` are per-key casts over
+/// an already-open store, so one wrong-typed value throws while the other key
+/// reads fine. A review found it; `documents_root_test.dart` pins it.
 /// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
 /// and neither is commentary.
 ///

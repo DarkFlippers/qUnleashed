@@ -74,7 +74,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // every later case to it.
   //
   // `debugUseDocumentsRoot`'s override is deliberately not among them; its own
-  // doc says why, and eight files install one in `setUpAll`. #514.
+  // doc says why, and most of the files that install one do it in `setUpAll`.
+  // #514.
   setUp(debugForgetDocumentsRoot);
   await testMain();
 }

@@ -23,12 +23,16 @@
 // It is not the *same* refusal. A probe against Dart 3.13.1 on Windows settled
 // what the production fault is and is not: a `Documents` that is merely absent
 // is created by the recursive flag and never fails at all; a file in its place
-// answers `PathExistsException`, errno 183, which is what these cases produce;
-// and only an entry that exists and cannot be entered - a dangling junction, a
-// OneDrive placeholder whose sync root is gone - answers the
-// `PathNotFoundException`, errno 2, that QUNLEASHED-5 reports. That last state
-// cannot be built portably from a test, and the chain does not read the errno,
-// so what is covered is the branch and not the cause.
+// answers `PathExistsException`; and only an entry that exists and cannot be
+// entered - a dangling junction, a OneDrive placeholder whose sync root is
+// gone - answers the `PathNotFoundException` that QUNLEASHED-5 reports. That
+// last state cannot be built portably from a test, and the chain does not read
+// the errno, so what is covered is the branch and not the cause.
+//
+// The cases here assert the exception *type*, never a number: the file-in-the
+// -way refusal is `ERROR_ALREADY_EXISTS` (183) on Windows and `EEXIST` (17) on
+// the ubuntu runner, so a number would be a platform claim dressed up as a
+// portable one.
 //
 // The *candidate list* is a seam, through `debugUseDocumentsCandidates`. The
 // interesting entry is `SHGetKnownFolderPath`'s answer and no test can make
@@ -168,15 +172,41 @@ void main() {
     PathProviderPlatform.instance = _Support(null);
 
     for (var i = 0; i < 3; i++) {
+      if (i > 0) {
+        // A deliberate break in `LogService`'s consecutive-duplicate fold,
+        // and the reason the count below means anything. `_isNewLine` drops a
+        // *consecutive* identical body, so three unbroken copies of the
+        // rejection line would reach the sink as one and `hasLength(1)` would
+        // pass with the `_reported` bound deleted - CLAUDE.md's named trap,
+        // and the shape four tests in this repository have already shipped.
+        //
+        // This used to be done for the case by accident: the support-folder
+        // line was unbounded and interleaved between each pair. Bounding that
+        // line, which it needed for the same ADR 0013 reason, closed the
+        // accident and left the trap - so the break is now explicit.
+        LogService.warn('[Paths] (attempt $i)');
+      }
       await expectLater(resolveDocumentsRoot(), throwsA(isA<Object>()));
     }
 
+    expect(
+      keptAbout('(attempt'),
+      hasLength(2),
+      reason: 'the fold-breakers themselves ran, or the count below is a fold',
+    );
     expect(
       keptAbout('cannot hold the app folder'),
       hasLength(1),
       reason:
           'three failed resolutions, one line - a mutation that drops the '
           '_reported set turns this into three',
+    );
+    expect(
+      keptAbout('no application support folder either'),
+      hasLength(1),
+      reason:
+          'and the same bound covers the support read, which _candidates '
+          're-enters on every one of those resolutions',
     );
   });
 
@@ -298,6 +328,142 @@ void main() {
     debugUseDocumentsCandidates([good]);
 
     expect((await resolveDocumentsRoot()).directory.path, appFolderIn(good));
+  });
+
+  test('a folder the user picked losing is reported at warning', () async {
+    // Every other candidate losing is how the chain is meant to work, and is
+    // `caught`. This one is the user asking for something that did not
+    // happen, with the app about to write somewhere else.
+    final support = usable('Support');
+    PathProviderPlatform.instance = _Support(support.path);
+    debugUseDocumentsCandidates([usable('Documents')]);
+    await chooseDocumentsRoot(blocked('Picked'));
+
+    final root = await resolveDocumentsRoot();
+
+    expect(
+      root.kind,
+      DocumentsRootKind.documents,
+      reason:
+          'the choice is forgotten as a *fallback* preference but not as a '
+          'choice, so the chain carries on past it rather than stopping',
+    );
+    final said = keptAbout('cannot hold the app folder');
+    expect(said, hasLength(1));
+    expect(said.first, contains('chosen folder'));
+    expect(keptLevelOf(said.first), KeptLevel.warning);
+  });
+
+  test('an empty support path is not treated as a folder', () async {
+    // `io.Directory('')` reaches `pathJoin` as a relative path, so the app
+    // would create `qUnleashed` beside its own executable and write the
+    // user's keys there. `_windowsDocumentsDirectory` guards its own answer
+    // for this; the support folder is the other way in.
+    debugUseDocumentsCandidates([blocked('Documents')]);
+    PathProviderPlatform.instance = _Support('');
+
+    await expectLater(resolveDocumentsRoot(), throwsA(isA<Object>()));
+
+    expect(
+      io.Directory(kAppDocumentsFolderName).existsSync(),
+      isFalse,
+      reason: 'relative to the process working directory, which is the repo',
+    );
+  });
+
+  test('a stored choice of the wrong type does not stop the app', () async {
+    // `shared_preferences` reads are per-key casts over an already-open
+    // store, so one wrong-typed value throws from `getString` while every
+    // other key reads fine. The store's contract is that it never throws: a
+    // resolution that rejected here would take out every storage feature in
+    // the app over a single bad preference.
+    SharedPreferences.setMockInitialValues({'storage.documents.root': 7});
+    final documents = usable('Documents');
+    debugUseDocumentsCandidates([documents]);
+
+    final root = await resolveDocumentsRoot();
+
+    expect(root.directory.path, appFolderIn(documents));
+    expect(
+      keptAbout('could not read the chosen folder'),
+      hasLength(1),
+      reason:
+          'the user picked a folder and the app is resolving somewhere else, '
+          'which nothing else would say',
+    );
+  });
+
+  test('an unreadable choice is said once, not once per resolution', () async {
+    // The read is deliberately not cached on failure, so that a store which
+    // opens later still honours the choice - which means `_candidates` calls
+    // it again on every re-resolution, and resolution re-runs per file
+    // operation while it keeps failing. ADR 0013 section 5, in the store this
+    // time rather than in the chain.
+    SharedPreferences.setMockInitialValues({'storage.documents.root': 7});
+    debugUseDocumentsCandidates([blocked('Documents')]);
+    PathProviderPlatform.instance = _Support(null);
+
+    for (var i = 0; i < 3; i++) {
+      // The same deliberate fold break as the case above, for the same
+      // reason. Note the store is *not* reset between attempts: its say-once
+      // flag is per process, and `debugForgetDocumentsRoot` clearing it is
+      // what makes each test a fresh one.
+      if (i > 0) LogService.warn('[Paths] (try $i)');
+      await expectLater(resolveDocumentsRoot(), throwsA(isA<Object>()));
+    }
+
+    expect(keptAbout('(try'), hasLength(2));
+    expect(keptAbout('could not read the chosen folder'), hasLength(1));
+  });
+
+  test(
+    'a fallback flag of the wrong type is reported, not swallowed',
+    () async {
+      // The case that reversed a decision. This read used to be silent, on the
+      // grounds that a broken store fails `chosen()` first and that line
+      // carries the consequence - true for a store that will not open, false
+      // for the per-key cast above. Silent, the consequence was: Documents goes
+      // first, wins, `isUnexpected` is false, the notice vanishes, and the
+      // user's files stay in the fallback. The data split the candidate
+      // ordering exists to prevent, reached without a word anywhere.
+      SharedPreferences.setMockInitialValues({
+        'storage.documents.fallback_used': 'yes',
+      });
+      PathProviderPlatform.instance = _Support(usable('Support').path);
+      debugUseDocumentsCandidates([usable('Documents')]);
+
+      await resolveDocumentsRoot();
+
+      expect(
+        keptAbout('could not read whether the app is set up outside Documents'),
+        hasLength(1),
+      );
+    },
+  );
+
+  test('the override is honoured after a real resolution', () async {
+    // Pins the one ordering `debugUseDocumentsRoot`'s own doc rests on: the
+    // override is read *ahead* of the memo. Swapping those two lines survives
+    // the rest of the suite, because `debugForgetDocumentsRoot` clears the
+    // memo before every test, so nothing else would ever see a filled one.
+    debugUseDocumentsCandidates([usable('Documents')]);
+    expect((await resolveDocumentsRoot()).kind, DocumentsRootKind.documents);
+
+    final scratch = usable('Scratch');
+    debugUseDocumentsRoot(scratch);
+    addTearDown(() => debugUseDocumentsRoot(null));
+
+    final root = await resolveDocumentsRoot();
+
+    expect(root.directory.path, appFolderIn(scratch));
+    expect(
+      root.kind,
+      DocumentsRootKind.documents,
+      reason:
+          'nothing else asserts the override branch\'s kind, and if it ever '
+          'answered fallback then all ten files that install a scratch root '
+          'would start drawing the storage notice on every screen they mount',
+    );
   });
 
   test('re-reads the storage permission on every call, not once per process', () async {

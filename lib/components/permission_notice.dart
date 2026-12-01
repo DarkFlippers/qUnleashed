@@ -63,14 +63,14 @@ Future<void> openPermissionSettings(BuildContext context, String what) async {
 /// How a permission notice is drawn. One of three, and the choice is the
 /// [PermissionTier], not how bad the denial feels.
 ///
-/// The anatomy is `_StrandedNotice`'s, which was the first of these in the
-/// codebase: a 12 % fill, a 40 % border, radius 8, 12 padding and an 18 px
-/// icon. What this adds is a heading line and up to two actions.
+/// The anatomy is `noticeBox`'s, which owns those figures since #514 split
+/// them out; this file no longer carries a copy of them. What this adds to
+/// `NoticeCard` is the decision about *whether* to draw at all.
 ///
-/// Those figures are a second copy, not a shared one - `_StrandedNotice`
-/// still builds its own `Container`. Rebuilding it on this widget is the
-/// obvious follow-up and is deliberately not part of #351; until then a
-/// theme change to either side makes the two drift.
+/// `_StrandedNotice` is still a second copy and still builds its own
+/// `Container`. Rebuilding it on `NoticeCard` is the obvious follow-up and is
+/// deliberately not part of #351 or #514; until then a theme change to either
+/// side makes the two drift.
 enum PermissionNoticeSeverity {
   /// The user asked for something that cannot happen. Accent fill, an action,
   /// and no dismiss — the thing they wanted still does not work, so putting
@@ -222,21 +222,21 @@ class PermissionNotice extends StatelessWidget {
       icon: icon ?? _glyph,
       title: title,
       body: body,
-      actions: [
-        if (action != null)
-          noticeAction(
-            context: context,
-            tone: tone,
-            label: actionLabel ?? context.l10n.permissionOpenSettings,
-            onPressed: action,
-          ),
-        if (canDismiss)
-          noticeDismiss(
-            context: context,
-            label: context.l10n.permissionDismiss,
-            onPressed: () => center.dismiss(permission),
-          ),
-      ],
+      action: action == null
+          ? null
+          : noticeAction(
+              context: context,
+              tone: tone,
+              label: actionLabel ?? context.l10n.permissionOpenSettings,
+              onPressed: action,
+            ),
+      dismiss: canDismiss
+          ? noticeDismiss(
+              context: context,
+              label: context.l10n.permissionDismiss,
+              onPressed: () => center.dismiss(permission),
+            )
+          : null,
     );
   }
 
