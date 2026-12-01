@@ -21,6 +21,13 @@
 #include <pthread.h>
 #endif
 
+// For qunleashed_ulc_cpu_count, and nothing else in this file.
+#if defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
 // Candidates one worker claims at a time.
 //
 // Large enough that the mutex around the counter costs nothing - a slot is tens
@@ -64,6 +71,23 @@ QUNLEASHED_EXPORT int qunleashed_ulc_detect_lfsr(const uint8_t *nonce) {
         return ULCBRUTE_LFSR_MFC;
     }
     return ULCBRUTE_LFSR_NONE;
+}
+
+QUNLEASHED_EXPORT uint32_t qunleashed_ulc_cpu_count(void) {
+#if defined(_WIN32)
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return (uint32_t)info.dwNumberOfProcessors;
+#elif defined(_SC_NPROCESSORS_ONLN)
+    const long count = sysconf(_SC_NPROCESSORS_ONLN);
+    return count > 0 ? (uint32_t)count : 0u;
+#else
+    return 0u;
+#endif
+}
+
+QUNLEASHED_EXPORT uint32_t qunleashed_ulc_progress_size(void) {
+    return (uint32_t)sizeof(struct ulcbrute_progress);
 }
 
 // ---- the work pool ---------------------------------------------------------

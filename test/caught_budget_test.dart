@@ -455,7 +455,21 @@ import 'ratchet.dart';
 const Map<String, int> kBudget = {
   'services': 30,
   'pages/archive': 24,
-  'pages/tools': 11,
+  // The twelfth and thirteenth are Ultralight-C key recovery, one each:
+  //
+  //  * `UlcChallengeFile.parse` naming why a challenge file could not be used.
+  //    One line per call, written at the single exit point rather than at each
+  //    of the seven refusals - the problem enum is what the page turns into a
+  //    sentence, and this carries the value that was wrong, which the enum
+  //    cannot. A damaged file here means a card is sitting with its key erased
+  //    and no way back, so which field it was is the whole diagnosis.
+  //
+  //  * `UlcController._restoreFolderNames` when the restore folder will not
+  //    list. Best-effort by design - it only decides whether a row says a key
+  //    is already waiting - but a listing that fails for a reason other than
+  //    the folder being absent is worth a line, because the row then
+  //    understates what is on the device.
+  'pages/tools': 13,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

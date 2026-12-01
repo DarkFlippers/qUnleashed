@@ -282,6 +282,30 @@ QUNLEASHED_EXPORT int qunleashed_ulc_recover_segment(
 #define ULCBRUTE_SEGMENT_FOR_WIPED \
     { 2, 3, 0, 1 }
 
+// How many hardware threads this machine has, or 0 for "no answer".
+//
+// An export rather than something Dart works out, for the reasons
+// `faaccrack_bridge.c` gives for its own copy: the ABI requires the caller to
+// pass a thread count, so the figure has to come from somewhere, and Dart's
+// `Platform.numberOfProcessors` reports what the VM sees, which on Android is
+// not reliably the count an app may actually use. 0 must be read as "pick a
+// default", never as "no CPUs".
+//
+// Its own copy rather than a call into that library, because a feature should
+// not stop working because a different engine failed to load.
+QUNLEASHED_EXPORT uint32_t qunleashed_ulc_cpu_count(void);
+
+// The size of the progress channel, so the Dart mirror can assert it matches.
+//
+// This closes the one hole the build cannot. The _Static_asserts above pin the
+// layout on the C side, but nothing protects a hand-written Dart `Struct`: add
+// a field there and Dart reads wrong offsets with no compile error and no link
+// error. Here that would mean a progress bar reading `abort` as `permille` and
+// a Stop that writes into `started` - so the search could not be stopped at
+// all, which on a four-minute job is the difference between a button and a
+// locked-up page.
+QUNLEASHED_EXPORT uint32_t qunleashed_ulc_progress_size(void);
+
 // Runs the known-answer tests the library can check about itself: the DES
 // vectors, both LFSR predicates against a generated run, and a one-segment
 // recovery of a planted key.
