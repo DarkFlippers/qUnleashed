@@ -33,14 +33,20 @@
 //    types for the same reason.
 //
 // The exemption is `lib/components/icon.dart` and is deliberately a file and
-// not a pattern: `QSvg` is the one place that supplies the builder, and
-// `QIcon`'s unsized branch goes through it. A second exemption is a design
-// change and should be argued for in a pull request, not added here.
+// not a pattern: `QSvg` is the place every *asset* goes through. It is not the
+// only builder in `lib/` - `remote_image.dart` supplies one for the bytes it
+// downloads, which cannot use `QSvg` - and that site is counted by this rule
+// like any other, because it has one. A second exemption is a design change
+// and should be argued for in a pull request, not added here.
 //
-// **Two things this rule cannot catch, both covered elsewhere, and both found
-// by mutating the code rather than by reading it.** Neither is a gap in the
-// suite, but each is a gap here, and a reader who assumes otherwise will trust
-// a green run further than it goes:
+// `isExempt` matches on the path's tail, so this also spares a future
+// `lib/<anything>/components/icon.dart`. Inherited from `ratchet.dart` rather
+// than chosen, and stated because "a file" above is stricter than what runs.
+//
+// **Three things this rule cannot catch, all covered elsewhere.** The first
+// two were found by mutating the code rather than by reading it, the third by a
+// review. None is a gap in the suite, but each is a gap here, and a reader who
+// assumes otherwise will trust a green run further than it goes:
 //
 //  1. **The builder being deleted from the exempt file.** Removing it from
 //     `QSvg` leaves this rule green by construction - it is the one file not
@@ -118,7 +124,16 @@ class _SvgVisitor extends RecursiveAstVisitor<void> {
   void visitMethodInvocation(MethodInvocation node) {
     final name = node.methodName.name;
     final isNamed = isCallOnClass(node, 'SvgPicture') && _loadsBytes(name);
-    final isUnnamed = node.target == null && name == 'SvgPicture';
+    // The unnamed constructor, bare or behind an import prefix. The prefixed
+    // spelling - `svg.SvgPicture(loader)` - arrives as this node with the
+    // *prefix* as the target, so `isCallOnClass` reads `svg` as the class and
+    // says no, and a `target == null` test says no as well. It slipped a
+    // budget-zero guard until a review found it, and the comment two
+    // paragraphs below claimed `as svg` could not hide a site - which held
+    // for every other spelling and not for this one.
+    final isUnnamed =
+        name == 'SvgPicture' &&
+        (node.target == null || node.target is SimpleIdentifier);
     if ((isNamed || isUnnamed) && _omitsBuilder(node.argumentList)) {
       _record(node.offset);
     }
@@ -139,7 +154,57 @@ class _SvgVisitor extends RecursiveAstVisitor<void> {
   }
 }
 
+/// The lines in [unit] calling `recordSvgLoadFailure`.
+///
+/// A second rule, over the *reporter* rather than over the widget. The rule
+/// below counts `SvgPicture`s with no `errorBuilder`; a hand-rolled builder
+/// that calls the reporter directly passes it, so without this the claim in
+/// `recordSvgLoadFailure`'s own doc - that a guard keeps it to its two call
+/// sites - is not checkable. Budgeted rather than banned because the two that
+/// exist are both legitimate: `QSvg` is the asset door and `SafeNetworkSvg`
+/// renders bytes that cannot use it.
+List<int> svgFailureReportersIn(CompilationUnit unit, String path) {
+  final visitor = _ReporterVisitor(unit);
+  unit.accept(visitor);
+  return visitor.lines..sort();
+}
+
+class _ReporterVisitor extends RecursiveAstVisitor<void> {
+  _ReporterVisitor(this.unit);
+
+  final CompilationUnit unit;
+  final List<int> lines = <int>[];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    // Unqualified only. The declaration in `icon.dart` is not an invocation,
+    // and nothing calls it through a prefix today; a prefixed call would be
+    // invisible here, which is the same blind spot `isCallOnClass` names.
+    if (node.target == null && node.methodName.name == 'recordSvgLoadFailure') {
+      lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
+    }
+    super.visitMethodInvocation(node);
+  }
+}
+
 void main() {
+  test('the failure reporter keeps to its two call sites', () {
+    final found = countAcrossLib(svgFailureReportersIn);
+    expectWithinBudget(
+      counted: found.counted,
+      budget: const <String, int>{'components': 2},
+      sites: found.sites,
+      budgetFile: 'test/svg_error_builder_guard_test.dart',
+      why:
+          'recordSvgLoadFailure is public only because the bound it feeds '
+          'lives on a private cache, and a third caller is the point at which '
+          'that bound should move to LogService instead (#509). Render SVGs '
+          'through QSvg, which reports for you. The two counted sites are '
+          'QSvg itself and SafeNetworkSvg, whose downloaded bytes cannot use '
+          'it.',
+    );
+  });
+
   test('every SvgPicture outside the icon component takes an errorBuilder', () {
     final found = countAcrossLib(unguardedSvgIn);
     expectWithinBudget(
@@ -174,6 +239,21 @@ void main() {
 
     test('counts the unnamed constructor', () {
       expect(linesIn('final w = SvgPicture(loader);'), [1]);
+    });
+
+    test('counts the unnamed constructor behind an import prefix', () {
+      // The hole a review found. Every other case here resolves through
+      // `isCallOnClass`, which reads the target as the class; this one has the
+      // prefix there instead.
+      expect(linesIn('final w = svg.SvgPicture(loader);'), [1]);
+    });
+
+    test('counts the const spelling, which is the creation-expression branch', () {
+      // `SvgPicture`'s unnamed constructor is const, so this is legal and is
+      // the only shape that reaches `visitInstanceCreationExpression`. Without
+      // it that branch is dark and the shared `isCreationOfClass` is unproven
+      // from this file.
+      expect(linesIn('final w = const SvgPicture(loader);'), [1]);
     });
 
     test('counts the other loading constructors', () {

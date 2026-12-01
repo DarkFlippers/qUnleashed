@@ -176,7 +176,15 @@ class _SafeNetworkSvgState extends State<SafeNetworkSvg> {
           // is #511 and not this change. Stated because the old behaviour was
           // the same and nothing said so either.
           errorBuilder: (_, error, stack) {
-            recordSvgLoadFailure(label: widget.url, error: error, stack: stack);
+            recordSvgLoadFailure(
+              label: widget.url,
+              // Not ours: a catalog serving something that is not an SVG is
+              // not a packaging defect here, so this is kept and not alerted
+              // on. The bundled callers in `icon.dart` pass true.
+              bundled: false,
+              error: error,
+              stack: stack,
+            );
             return fallback;
           },
         );

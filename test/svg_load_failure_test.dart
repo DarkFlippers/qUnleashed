@@ -15,12 +15,16 @@
 // being changed into one that renders a fallback and records nothing, which
 // would pass the guard and lose the half that matters.
 //
-// **Why an uncaught rejection fails this file rather than being asserted on.**
-// `testWidgets` reports an error from its zone as a failure, so "does not
-// reach the zone" needs no expectation - with the builder removed the first
-// case fails on the rejection itself. That half is not hypothetical: it is
-// what 0.17.2 did, and `QSvg`'s doc comment carries the history. If a future
-// `vector_graphics` bump brings the leak back, this file says so.
+// **On the zone, and what this file does not currently prove.** An error
+// reaching the zone fails a `testWidgets` case, so if a bump ever brings back
+// the unlistened rejection 0.17.2 shipped, this file says so without needing
+// an expectation. It does not demonstrate that today: on the pinned 1.2.6 the
+// `.ignore()` is in place and `_handleError` swallows into `setState`, so
+// removing the builder makes the first case fail on its own expectation and
+// produces no zone error at all. An earlier version of this header claimed the
+// rejection was the failure mechanism, which was wrong on the pinned
+// version - in the one file whose header invokes CLAUDE.md's four-tests
+// warning.
 //
 // **The level assertions are the point of the file, not decoration.** Both
 // halves were checked against a build with `errorBuilder` removed rather than
@@ -126,6 +130,14 @@ void main() {
     // sized `QIcon` branch does on failure too. What a failed icon *should*
     // show is #441 item 3 and is still open; this asserts today's behaviour so
     // that changing it has to be deliberate.
+    //
+    // **What this case does not cover**, measured rather than assumed: it
+    // passes with the `errorBuilder` removed entirely, because the branch
+    // `vector_graphics` falls to without one renders the same
+    // `SizedBox(width, height)`. So it pins the fallback's *shape* - a
+    // `SizedBox.shrink()` here fails this case and nothing else - and says
+    // nothing about whether the builder runs. The cases above are what cover
+    // that.
     final box = tester.widget<SizedBox>(
       find.descendant(of: find.byType(QSvg), matching: find.byType(SizedBox)),
     );
@@ -133,8 +145,54 @@ void main() {
     expect(box.height, 18);
   });
 
+  testWidgets('the rasterize and load records of one asset do not suppress '
+      'each other', (tester) async {
+    const asset = 'assets/icons/both-paths-for-one-asset.svg';
+
+    // The two paths share `_recorded`, so the keys have to stay distinct: a
+    // sized `QIcon` goes through the rasterize path and a `QSvg` through the
+    // load path, and an asset can appear both ways across the app.
+    //
+    // This is the case a review found missing, by mutation: changing the load
+    // key from `(label, null)` to `(label, 72)` - a collision with a rasterize
+    // at the harness's device pixel ratio - left every other case in the three
+    // failure files green, so nothing was holding the property its own comment
+    // argued for.
+    await quietlyAsync(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Center(
+            child: Column(
+              children: [
+                QIcon(asset: asset, color: Colors.red, size: 24),
+                QSvg(asset, width: 24, height: 24, color: Colors.red),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    });
+
+    expect(
+      keptAbout('[QIconCache] rasterize failed'),
+      isNotEmpty,
+      reason: 'the sized QIcon records through _record',
+    );
+    expect(
+      keptAbout('[QIconCache] load failed'),
+      isNotEmpty,
+      reason:
+          'and the QSvg records through _recordLoad - if one of these is '
+          'empty the two keys have collided and one failure was swallowed',
+    );
+  });
+
   testWidgets('an element that swaps a loaded asset for a broken one keeps '
       'painting the old glyph, and nothing is recorded', (tester) async {
+    // Both halves are asserted below. The first was only in the title until a
+    // review pointed out that a name claiming more than its body is the
+    // failure mode this file's header is about.
     Future<void> show(String asset) async {
       await quietlyAsync(() async {
         await tester.pumpWidget(
@@ -165,6 +223,21 @@ void main() {
     //
     // Not fixable from here: there is no hook between the stored error and the
     // branch that ignores it. #510 is the follow-up.
+    // The old glyph, which is the half the name claims first. `FittedBox` is
+    // wrapped around the child only on the `pictureInfo != null` branch, so
+    // finding one is evidence the widget is still painting a picture rather
+    // than a fallback box - and this is also the assertion that flips if
+    // `vector_graphics` starts clearing its picture on error.
+    expect(
+      find.descendant(of: find.byType(QSvg), matching: find.byType(FittedBox)),
+      findsOneWidget,
+    );
+
+    // **This `isEmpty` is safe for a reason worth stating**, because a negative
+    // assertion usually is not: the first asset is real, so if it ever stops
+    // loading *that* failure is recorded, this list is non-empty, and the case
+    // fails loudly instead of passing vacuously. The arrangement checks
+    // itself.
     expect(
       keptAbout('[QIconCache] load failed'),
       isEmpty,

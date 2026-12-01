@@ -54,19 +54,31 @@ void recordKeptLines() {
 
 /// The kept bodies containing [fragment], oldest first.
 ///
-/// Four files had written this `where(...contains(...)).toList()` out by hand,
-/// and `firmware_fixture.dart` had already extracted it once - unusably,
-/// because reaching it there drags in the theme controller, the push service
-/// and the feed fakes. It belongs next to the list it reads.
+/// Moved here from `firmware_fixture.dart`, where it was unusable for anything
+/// outside the firmware tests: reaching it dragged in the theme controller, the
+/// push service and the feed fakes. It belongs next to the list it reads.
+///
+/// The bare `keptLines.where((l) => l.contains(...))` idiom is in about thirty
+/// test files and four spell this exact `.toList()` form -
+/// `archive_sort_settings_test.dart`, `assembler_failures_kept_test.dart`,
+/// `settings_store_loads_test.dart`, `startup_prefs_test.dart`. None was
+/// migrated: the move was to make the helper reachable, not a sweep, and a
+/// sweep of thirty files is its own change.
 List<String> keptAbout(String fragment) =>
     keptLines.where((line) => line.contains(fragment)).toList();
 
 /// The level [line] was forwarded at.
 ///
-/// The index hop `keptLevels[keptLines.indexOf(line)]`, which four files were
-/// spelling out. Fails the test rather than answering a wrong level if [line]
-/// was never kept, because `indexOf` returns -1 and the lists are parallel:
-/// without this a typo in the fragment reads as `keptLevels.last`.
+/// The index hop `keptLevels[keptLines.indexOf(line)]`, which three other
+/// files spell out - `archive_offline_actions_test.dart` has a local `levelOf`
+/// that is this function character for character, `guarded_replay_test.dart`
+/// and `icon_rasterize_failure_test.dart` inline it.
+///
+/// The `expect` buys a named failure, not a correct answer: `indexOf` returns
+/// -1 for a line that was never kept and `keptLevels[-1]` is a bare
+/// `RangeError` three frames from anything that mentions the fragment. It
+/// cannot silently answer the wrong level, which an earlier version of this
+/// comment claimed.
 KeptLevel keptLevelOf(String line) {
   final at = keptLines.indexOf(line);
   expect(

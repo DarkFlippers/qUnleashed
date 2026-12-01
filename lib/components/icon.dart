@@ -34,8 +34,22 @@ void debugForgetRecordedIconFailures() =>
 /// reach it otherwise.
 ///
 /// [QSvg] is the right thing to reach for and calls this itself.
-/// `svg_error_builder_guard_test.dart` is what stops this becoming the normal
-/// way to render an SVG.
+/// `svg_error_builder_guard_test.dart` holds a second budget over the call
+/// sites of *this* function, which is what keeps it to the two that exist. The
+/// builder-less rule beside it would not: a hand-rolled builder calling this
+/// passes that one.
+///
+/// [bundled] is the provenance, and it picks the level: an asset of ours that
+/// will not load is a packaging defect and alerts, bytes a server sent are
+/// not and are only kept. The caller always knows which it holds, and no
+/// error type does - the parser raises the same `StateError` either way, which
+/// is why this is a parameter rather than a type read. `_recordLoad`'s doc has
+/// the argument.
+///
+/// A URL's query is dropped before it reaches the bound. One carrying a
+/// cache-buster or a signed token would make every fetch a distinct key and
+/// turn a say-once ledger into a line per attempt - the ADR 0013 §5 failure,
+/// through the one label this app does not choose.
 ///
 /// The say-once bound wants a home in [LogService] rather than here - #509 is
 /// that, and `flipperlib`'s own `Log.warnOnce` is the shape. It stayed on the
@@ -43,13 +57,26 @@ void debugForgetRecordedIconFailures() =>
 /// second user, not its first.
 void recordSvgLoadFailure({
   required String label,
+  required bool bundled,
   required Object error,
   required StackTrace stack,
 }) => _RasterIconCache.instance._recordLoad(
-  label: label,
+  label: bundled ? label : _withoutQuery(label),
+  bundled: bundled,
   error: error,
   stack: stack,
 );
+
+/// [url] without its query, or [url] unchanged if it will not parse.
+///
+/// Unchanged rather than empty on a parse failure: a URL this cannot read is
+/// still the most useful thing to put in the report, and losing it would make
+/// the line name nothing at all.
+String _withoutQuery(String url) {
+  final parsed = Uri.tryParse(url);
+  if (parsed == null) return url;
+  return parsed.replace(query: '', fragment: '').toString();
+}
 
 class _RasterIconCache {
   _RasterIconCache._();
@@ -60,7 +87,10 @@ class _RasterIconCache {
   final Map<String, ui.Image> _ready = <String, ui.Image>{};
   final Map<String, Future<ui.Image>> _pending = <String, Future<ui.Image>>{};
 
-  /// What has already been recorded, as `asset|pixelSize`, so each is said once.
+  /// What has already been recorded, so each is said once.
+  ///
+  /// Two shapes share it: `(label, pixelSize)` from [_record] for a rasterize,
+  /// and `(label, null)` from [_recordLoad] for a load.
   ///
   /// The record has to be bounded somewhere other than the call site. A failure
   /// is re-asked by every later [_QIconState] carrying that key - `_ready`
@@ -84,7 +114,21 @@ class _RasterIconCache {
   /// so it is tens of bytes an entry against `pixelSize²×4`, and evicting
   /// would let a permanently broken icon start logging again - the volume this
   /// exists to stop.
-  final Set<String> _recorded = <String>{};
+  ///
+  /// **The label is no longer always ours**, which that paragraph predates:
+  /// `SafeNetworkSvg` passes a URL from catalog data, so the key space is
+  /// partly whatever a server serves. [recordSvgLoadFailure] drops a URL's
+  /// query before it gets here for exactly that reason - a cache-buster or a
+  /// signed token in one would make every fetch a fresh key and defeat the
+  /// bound, which is the volume failure this set exists to stop, arriving
+  /// through the one door that is not under our control.
+  ///
+  /// A record and not a joined string: `(label, pixelSize)` for a rasterize
+  /// and `(label, null)` for a load. Dart records have structural equality, so
+  /// the two shapes cannot alias however odd a label is - a `|` in a URL is
+  /// legal, and the separator argument this replaced was wrong about why it
+  /// was safe.
+  final Set<(String, int?)> _recorded = <(String, int?)>{};
 
   static String keyFor(String asset, Color color, int pixelSize) =>
       '$asset|${color.toARGB32()}|$pixelSize';
@@ -146,9 +190,8 @@ class _RasterIconCache {
   ///
   /// Two causes arrive here and they are not the same news.
   ///
-  /// An asset the bundle does not hold, or an SVG it cannot parse, is a
-  /// packaging defect: deterministic, permanent, every user, and somebody owns
-  /// it. That is a [LogService.warn] - the level that alerts - because before
+  /// An asset the bundle does not hold is a packaging defect: deterministic,
+  /// permanent, every user, and somebody owns it. That is a [LogService.warn] - the level that alerts - because before
   /// #441 it was a crash report, which is the wrong *form* for it but did get
   /// somebody's attention. Dropping it to a level nothing alerts on would have
   /// traded a loud wrong behaviour for a quiet one.
@@ -159,75 +202,103 @@ class _RasterIconCache {
   /// the report afterwards. Either way the icon is already an empty box by the
   /// time this runs, so neither level changes what the user sees.
   ///
+  /// **An SVG the bundle holds and cannot parse lands here too, and should
+  /// not.** It is as much a packaging defect as a missing file - a truncated
+  /// `.svg` after a bad merge is permanent and identical for every user - but
+  /// the parser raises `StateError('Invalid SVG data')`, so the type read
+  /// cannot tell it from the environment case. The paragraph above used to
+  /// claim it alerted; it does not, and no type read can make it: #512. The
+  /// shape of the fix is the provenance flag [_recordLoad] takes.
+  ///
   /// The discriminator is a type read and not a message match, which is what
-  /// ADR 0008 asks for wherever a type exists: the asset bundle and
-  /// `flutter_svg` throw [FlutterError], while `dart:ui`'s `_futurize` throws a
-  /// plain `Exception`.
+  /// ADR 0008 asks for wherever a type exists: the asset bundle throws
+  /// [FlutterError], while `dart:ui`'s `_futurize` throws a plain `Exception`.
+  ///
+  /// `flutter_svg` and `vector_graphics` throw no [FlutterError] anywhere,
+  /// which is why the paragraph above has a case this cannot reach.
   void _record({
     required String label,
     required int pixelSize,
     required Object error,
     required StackTrace stack,
   }) {
-    if (!_recorded.add('$label|$pixelSize')) return;
+    if (!_recorded.add((label, pixelSize))) return;
     _keep(
       '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
       '${LogService.describe(error, stack)}',
-      error,
+      // The bundle refusing the asset is the defect; anything else here is
+      // `dart:ui` refusing a surface, which is the environment.
+      alerts: error is FlutterError,
     );
   }
 
-  /// Keeps a failed [SvgPicture] load, once per [label], at the same two
-  /// levels.
+  /// Keeps a failed [SvgPicture] load, once per [label].
   ///
   /// The other half of [_record], for the paths that never reach a rasterize:
   /// [QSvg] renders `flutter_svg`'s own widget, so the bytes are read by
   /// `vector_graphics` and the failure arrives in an `errorBuilder` rather
-  /// than out of [resolve]. Same causes, same levels, same bound - and it
-  /// shares [_recorded], so something that fails both ways is one line each
-  /// rather than one per rebuild.
+  /// than out of [resolve]. Same two levels and the same bound - it shares
+  /// [_recorded], so something that fails both ways is one line each rather
+  /// than one per rebuild - but *not* the same way of choosing between them,
+  /// which is the paragraph below.
   ///
-  /// [label] is an asset path from [QSvg] and a URL from `SafeNetworkSvg`,
-  /// which is the same latitude [_record] already has - its XBM callers pass
-  /// `fap:$cacheKey`.
+  /// [label] is an asset path when [bundled], and a URL when not - the same
+  /// latitude [_record] already has, whose XBM callers pass `fap:$cacheKey`.
   ///
-  /// **The level split then separates the two on its own, and the answer is
-  /// not the one you would guess.** An asset missing from the bundle throws
-  /// [FlutterError] and alerts, the same as a failed rasterize. A malformed
-  /// *remote* SVG throws `StateError('Invalid SVG data')` out of the parser,
-  /// so it takes the other branch and is only kept - which is right on the
-  /// merits: a third-party server returning an HTML error page is not a
-  /// packaging defect in this app, is not permanent, and is not the same for
-  /// every user, so nobody should be paged for it. Two callers, opposite
-  /// levels, one discriminator that was already there and needed no argument.
-  /// `remote_svg_failure_test.dart` asserts `caught` for that path and
-  /// `svg_load_failure_test.dart` asserts `warning` for this one, so a change
-  /// to either is a deliberate one.
+  /// **The level comes from [bundled] and not from the error's type, because
+  /// no type carries the distinction.** `flutter_svg` and `vector_graphics`
+  /// throw no [FlutterError] at all; the parser raises
+  /// `StateError('Invalid SVG data')` whatever the bytes came from, so a type
+  /// read cannot tell a corrupt file in our own bundle from an HTML error page
+  /// a catalog served. Provenance can, and the caller always knows it:
+  ///
+  ///  * **Bundled** - missing or unparseable, it is a packaging defect:
+  ///    deterministic, permanent, the same for every user, and somebody here
+  ///    owns it. [LogService.warn], the level that alerts, which is what
+  ///    [_record]'s second paragraph asks for and what its type read cannot
+  ///    deliver (#512).
+  ///  * **Remote** - a third-party server returning something that is not an
+  ///    SVG is not this app's defect, is not permanent, and is not the same for
+  ///    every user. [LogService.caught] keeps it for whoever reads the report;
+  ///    nobody should be paged.
+  ///
+  /// `svg_load_failure_test.dart` asserts `warning` for the first and
+  /// `remote_svg_failure_test.dart` asserts `caught` for the second, so a
+  /// change to either is a deliberate one.
   ///
   /// No `pixelSize` in the key, because these paths have none: the widget
   /// sizes itself from its constraints, and bytes that will not parse are the
-  /// same news at every size. `|load` cannot collide with [_record]'s keys,
-  /// whose second field is always an int.
+  /// same news at every size. The null second field is what keeps a load key
+  /// distinct from [_record]'s - structurally, since [_recorded] holds records
+  /// rather than joined strings, so no argument about separators is needed.
   void _recordLoad({
     required String label,
+    required bool bundled,
     required Object error,
     required StackTrace stack,
   }) {
-    if (!_recorded.add('$label|load')) return;
+    if (!_recorded.add((label, null))) return;
     _keep(
       '[QIconCache] load failed asset=$label: '
       '${LogService.describe(error, stack)}',
-      error,
+      alerts: bundled,
     );
   }
 
-  /// Writes [line] down at the level [error]'s type earns.
+  /// Writes [line] down, alerting or merely keeping it.
   ///
-  /// Shared by [_record] and [_recordLoad] so the discriminator lives once;
-  /// [_record]'s comment is why it is a type read and not a message match, and
-  /// why the two levels are the ones they are.
-  void _keep(String line, Object error) {
-    if (error is FlutterError) {
+  /// The one emission site for both recorders, and it takes the answer rather
+  /// than working it out: the two paths decide "does this alert?" differently -
+  /// [_record] from the error's type, [_recordLoad] from provenance - and
+  /// neither predicate means anything on the other's path.
+  ///
+  /// Shared rather than inlined twice for a reason the suite enforces:
+  /// `caught_budget_test.dart` counts `LogService.caught` call sites per area,
+  /// and two copies of this `if` raise `components` by one for no new failure
+  /// anybody can act on. A budget raised to pay for a duplicated emission is
+  /// the ratchet going the wrong way.
+  void _keep(String line, {required bool alerts}) {
+    if (alerts) {
       LogService.warn(line);
     } else {
       LogService.caught(line);
@@ -494,17 +565,29 @@ class _QIconState extends State<QIcon> {
 /// null a failed load is kept and then dropped: `vector_graphics` catches the
 /// error into its state, and its `build` reads that state *only* when a
 /// builder exists. So the icon silently vanishes and nothing is written down,
-/// in any build - the catch that records nothing, which CLAUDE.md names first
-/// among the anti-patterns. Every `SvgPicture.asset` in this app passed null.
+/// in any build - the catch that records nothing, which is second on
+/// CLAUDE.md's anti-pattern list, after I/O in `build`. Every `SvgPicture`
+/// construction in this app passed null.
 ///
-/// It used to fail the other way round, loudly. Up to `vector_graphics` 1.2.2
-/// - the version 0.17.2 shipped - `_loadPicture` left the future its
-/// `whenComplete` returns unlistened, and that future carries the same
-/// rejection. With nobody holding it the error reached the zone as well, so
-/// `PlatformDispatcher.onError` filed a blank icon as a fatal crash: 406 of
-/// them from three Windows machines on one release, QUNLEASHED-2X and -2W.
-/// 1.2.6 added the `.ignore()` that stops it, and #492 brought 1.2.6 in. The
-/// flood was upstream's and is fixed; the silence is ours and is this.
+/// It used to fail the other way round, loudly. Up to `vector_graphics` 1.2.3
+/// - 0.17.2 shipped 1.2.2 - `_loadPicture` left the future its `whenComplete`
+/// returns unlistened, and that future carries the same rejection. With nobody
+/// holding it the error reached the zone as well, so
+/// `PlatformDispatcher.onError` filed a blank icon as a fatal crash: 365 of
+/// them on one release across three distinct Windows builds, QUNLEASHED-2X.
+/// 1.2.4 added the `.ignore()` that stops it - its changelog entry names this
+/// bug - and #492 brought 1.2.6 in. That flood was upstream's and is fixed;
+/// the silence is ours and is this.
+///
+/// **A second flood is still running and this does not touch it.**
+/// QUNLEASHED-2W, 41 events on the same release, was read as the same fault
+/// and is not: its stack runs through `_rasterize` and `vg.loadPicture` with no
+/// `_VectorGraphicWidgetState` frame at all, so it is the sized [QIcon] path,
+/// where no `errorBuilder` exists to add. The leak is `flutter_svg`'s own
+/// `Cache.putIfAbsent`, which calls `pendingResult.then(...)` and discards the
+/// derived future - so a failed load rejects with no listener however carefully
+/// [resolve]'s caller handles the one it was handed. Still present in 2.3.2,
+/// which is what we ship, and not fixable from here: #513.
 ///
 /// **This paragraph is the only copy of that history.** It was written three
 /// times across this file and two test headers, reworded each time, and the
@@ -526,9 +609,18 @@ class _QIconState extends State<QIcon> {
 /// [LogService] once per asset for the life of the process rather than once
 /// per frame.
 ///
-/// **What a failed load renders** is an empty box of the requested size, which
-/// is what the sized [QIcon] branch already does. #441 item 3 - whether that
-/// should become something visible - is still open and is not decided here.
+/// **What a failed load renders** is an empty box of the size it was given,
+/// which is what the sized [QIcon] branch already does. Whether it should
+/// become something visible is the question #441 item 3 raised and that its fix
+/// deliberately left - #441 itself is closed, so the note in [resolve] is the
+/// only durable record of the deferral, and this does not decide it either.
+///
+/// Most call sites give no size, though, because they sit inside a parent that
+/// sets one: for those the box is `SizedBox(width: null, height: null)`, which
+/// fills a tight constraint and collapses to nothing under a loose one. So
+/// "holds its place in the layout" is true where a size is passed and not a
+/// property of this widget. `svg_load_failure_test.dart` passes 32x18 and
+/// asserts exactly that much.
 ///
 /// **One case this cannot see, and it is not a small one.** All of the above
 /// holds for the *first* load of an element. `vector_graphics` keeps its
@@ -536,12 +628,27 @@ class _QIconState extends State<QIcon> {
 /// `pictureInfo != null` before it looks at the error - so an element that has
 /// already drawn one asset and is then given a broken one goes on painting the
 /// old glyph, and this builder never runs. Nothing is rendered differently and
-/// nothing is recorded. It bites exactly the call sites whose asset is
-/// computed: the device body's four variants in one element, `_assetForPin` on
-/// the archive map, the interpolated hint icons. There is no hook between the
-/// stored error and the branch that ignores it, so it is #510 rather than
-/// something this widget can fix;
+/// nothing is recorded. It bites the call sites whose asset is computed rather
+/// than constant, which is more of them than a list here would keep straight -
+/// #510 enumerates them, and a second copy beside it would only drift. There is
+/// no hook between the
+/// stored error and the branch that ignores it - but there is one *here*:
+/// `key: ValueKey(asset)` on the `SvgPicture` below makes a changed asset fail
+/// `Widget.canUpdate`, so the element is replaced, the new state starts with no
+/// picture, and the failure reaches the builder. It is not free, which is why
+/// it is #510 and not this change: a *successful* swap would also drop the old
+/// picture, so the device mockup would render one empty frame on a theme
+/// toggle and `_assetForPin` one per pin. Deferring on that trade is
+/// defensible; saying no mechanism exists was not, and sent the first reader
+/// of #510 looking upstream.
 /// `svg_load_failure_test.dart` asserts the behaviour so it stays known.
+///
+/// **A second case loses the record outright**, and it does not self-heal:
+/// `vector_graphics`' `_handleError` returns without `setState` when the
+/// element is gone, so a tile scrolled off or a dialog closed mid-load reports
+/// nothing. A surface mounted once - a first-run screen, a one-off dialog
+/// glyph - can therefore fail silently for good. "Once per label" is a ceiling,
+/// not a guarantee that it is said at all.
 class QSvg extends StatelessWidget {
   const QSvg(
     this.asset, {
@@ -556,9 +663,10 @@ class QSvg extends StatelessWidget {
   final double? width;
   final double? height;
 
-  /// Tints the whole glyph through `BlendMode.srcIn`, the one mode all 26
-  /// migrated call sites used. Null leaves the artwork's own colours alone,
-  /// which is what the device mockups and the recovery screen want.
+  /// Tints the whole glyph through `BlendMode.srcIn`, the one mode every
+  /// migrated site that tinted at all used - 22 of the 26. Null leaves the
+  /// artwork's own colours alone, which is what the other four want: the device
+  /// body, the recovery screen, and the remote's D-pad and back button.
   final Color? color;
 
   /// Recolours chosen elements instead of the whole glyph, for artwork that
@@ -587,7 +695,12 @@ class QSvg extends StatelessWidget {
           ? null
           : ColorFilter.mode(tint, BlendMode.srcIn),
       errorBuilder: (_, error, stack) {
-        recordSvgLoadFailure(label: asset, error: error, stack: stack);
+        recordSvgLoadFailure(
+          label: asset,
+          bundled: true,
+          error: error,
+          stack: stack,
+        );
         return SizedBox(width: width, height: height);
       },
     );

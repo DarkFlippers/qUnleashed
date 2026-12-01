@@ -44,8 +44,10 @@ import 'quiet_log.dart';
 
 /// Mounts one [SafeNetworkSvg] for [url] and lets the parse settle.
 Future<void> _pump(WidgetTester tester, String url) async {
-  // Silenced, not captured: the record lands at `warning`, which prints a full
-  // stack in a talking build. `keptLines` is the channel under test.
+  // Silenced, not captured: `keptLines` is the channel under test, and a
+  // talking build prints each record to the console as well. (This comment
+  // used to say the record lands at `warning`; the file asserts `caught`
+  // fifty lines down, which is its whole thesis.)
   await quietlyAsync(() async {
     await tester.pumpWidget(
       MaterialApp(
