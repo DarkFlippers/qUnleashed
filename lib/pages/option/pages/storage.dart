@@ -17,6 +17,7 @@ import '../../../theme/theme.dart';
 import '../../../components/dialogs/storage_permission.dart';
 import '../../../components/notification.dart';
 import '../../../components/permission_notice.dart';
+import '../../../components/storage_notice.dart';
 import '../../../services/assembler/controller.dart';
 
 class _StorageArea {
@@ -148,7 +149,13 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
     _refreshSizes();
   }
 
-  Future<void> _refreshSizes() async {
+  /// Re-sizes every area, and returns before any of them has finished.
+  ///
+  /// `void` and not `Future<void>`: it awaits nothing - the whole point is
+  /// that the areas size concurrently - so a future here was one every caller
+  /// could await for no effect, and `StorageRootNotice.onChanged` wanting a
+  /// `VoidCallback` would have had to drop it with a bare `unawaited`.
+  void _refreshSizes() {
     // Started rather than awaited so the areas size concurrently, which is the
     // point of the loop. _areas rebuilds the whole list on every read, so it
     // is read once rather than twice per iteration.
@@ -231,7 +238,7 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
       }
     } finally {
       if (mounted) setState(() => _clearing.remove(index));
-      await _refreshSizes();
+      _refreshSizes();
     }
   }
 
@@ -322,6 +329,23 @@ class _StorageSettingsPageState extends State<StorageSettingsPage> {
             body: context.l10n.permissionStorageDeniedSizes,
             actionLabel: context.l10n.permissionStorageGrant,
             onAction: () => unawaited(promptStorageAccess(context)),
+          ),
+          // The other reason a folder is not where the user expects, and the
+          // one this page is the only place to learn about: #514, where
+          // Documents would not hold the app's folder at all and the files
+          // went to the application support folder instead. The sizes below
+          // are then correct and the paths are not the ones every other
+          // sentence in the app names.
+          //
+          // Below the permission notice on purpose. On Android a refused
+          // `MANAGE_EXTERNAL_STORAGE` is the cause and there is a button that
+          // fixes it; this one draws nothing there, because the fallback is
+          // desktop-only. Only one of the two can ever be on screen.
+          StorageRootNotice(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            // The areas were sized against the old root, so every figure on
+            // the page is about a folder the app no longer writes to.
+            onChanged: _refreshSizes,
           ),
           for (final group in _buildGroups(context.l10n)) ...[
             GroupedCardList<int>(

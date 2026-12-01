@@ -317,13 +317,14 @@ import 'ratchet.dart';
 /// comment: the record is once per key, not once per widget, because every
 /// later `QIcon` with that key re-asks and sixteen icons on a cold start are
 /// sixteen bodies that cannot fold. #441.
-/// **`services` is 19.** The nineteenth is `storage/paths.dart`'s, *Windows
-/// would not name Documents*. Asking the OS for `FOLDERID_Documents` is an
-/// operation, and a machine that refuses it gets the old
-/// `%USERPROFILE%\Documents` guess instead - a usable answer, so the user
-/// sees nothing. That is exactly why the refusal has to be on the record:
-/// when the guess fails too, the `PathNotFoundException` that reaches a
-/// report is the *second* failure, and this line is the first. QUNLEASHED-5.
+/// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
+/// which lived in `storage/paths.dart` when it was written and moved to
+/// `storage/documents_root.dart` with the rest of the resolution in #514.
+/// Asking the OS for `FOLDERID_Documents` is an operation, and a machine that
+/// refuses it gets the `%USERPROFILE%\Documents` guess instead - a usable
+/// answer, so the user sees nothing. That is exactly why the refusal has to be
+/// on the record: when the guess fails too, this line is the first failure and
+/// the one that says which branch produced the path. QUNLEASHED-5.
 ///
 /// **`services` is 22.** All three of the new ones are in
 /// `known_devices.dart`, and each is a remembered device being thrown away
@@ -373,8 +374,8 @@ import 'ratchet.dart';
 /// *shape* in words and never the value, one store being a bare JSON string
 /// that can decode to an address. Once per launch, by the same memo. #466
 ///
-/// **`services` is 26.** The three are `storage/picker_memory.dart`, and each
-/// is a picker that opened in the wrong folder: the place's remembered folder
+/// **`services` is 29.** Three of them are `storage/picker_memory.dart`, and
+/// each is a picker that opened in the wrong folder: the place's remembered folder
 /// could not be read from the store, the system would not name Downloads for
 /// the firmware picker, or `user-dirs.dirs` could not be read for Pictures.
 /// None stops the pick - each falls through to the next candidate and the
@@ -384,6 +385,43 @@ import 'ratchet.dart';
 /// like a fresh install. A folder that did not *stick* is the other half, and
 /// `persistSetting` already answers that one with a `warn`. Desktop only, and
 /// at most once per pick.
+///
+/// **Three more are `storage/documents_root.dart` (#514)**, where every path
+/// in the app begins. With the moved line above that makes four counted sites
+/// in that one file, which is what a reader auditing the budget per file
+/// finds; these are the three that are new, and each is a failed operation
+/// with a different consequence:
+///
+///  * **a candidate that cannot hold the app folder.** The diagnostic the
+///    issue is about: QUNLEASHED-5 arrived from three Windows installs for
+///    seven weeks and nothing recorded *which* candidate produced the path, so
+///    "the known folder failed and the environment guess is broken" and "the
+///    known folder answered the broken folder" were indistinguishable from a
+///    report. Bounded by `_reported`, keyed on the candidate and its cause,
+///    because `appDocumentsDirectory` runs on every file operation and the
+///    resolution memo holds a success only - unbounded it is ADR 0013 §5
+///    exactly. The *chosen* folder losing goes to `warn` instead and is not
+///    counted here: the user asked for that one.
+///  * **no application support folder either.** Normally the last candidate
+///    being unavailable, which changes the diagnosis of the throw that
+///    follows. On an install already set up outside Documents it is the
+///    *first* candidate, and losing it means the app no longer knows where the
+///    user's existing files are. Bounded by the same set.
+///  * **the preference store would not open at all**, so the app resolves as
+///    a fresh install would: the folder the user chose is not applied, and
+///    whether this install is set up outside Documents is not known. One line
+///    for one fault, because both facts are read in one pass.
+///
+/// That last line is the second shape this took. The reads were key by key
+/// first, each with its own catch, its own `caught` line and its own
+/// say-once bound - and `shared_preferences` reads are per-key casts over an
+/// already-open store, so one wrong-typed value throws while the other key
+/// reads fine. A shared bound then meant a failing read of one key silenced
+/// the *different* sentence the other's failure should have printed. They go
+/// through `PrefsReader` now, which reads both in one pass and reports a
+/// wrong-typed value at `warn` under its own tag, so that case is not counted
+/// here at all. `permissions/center.dart` is the precedent, with the same
+/// comment and the same reason.
 /// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
 /// and neither is commentary.
 ///
@@ -403,7 +441,7 @@ import 'ratchet.dart';
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
 const Map<String, int> kBudget = {
-  'services': 26,
+  'services': 29,
   'pages/archive': 24,
   'pages/tools': 11,
   'pages/flibler': 0,

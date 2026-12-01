@@ -1,14 +1,33 @@
 import 'dart:io' as io;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import 'package:path_provider/path_provider.dart';
 
 import '../logging.dart';
 import '../../components/path.dart';
-import 'permissions.dart';
+import 'documents_root.dart';
 
-const String kAppDocumentsFolderName = 'qUnleashed';
+/// Where the root is lives next door, and every caller gets it from here.
+///
+/// Re-exported rather than moved-and-updated across the thirty call sites that
+/// import this file. The split is one-way on purpose: `documents_root.dart`
+/// answers "which folder, and is it the one we wanted", this file answers
+/// "which folder inside it". Before #514 both lived here and the first
+/// question had no second answer.
+///
+/// Narrowed to the five names that are actually reached through this file -
+/// audited across `lib/` and `test/`. Everything else in that library is used
+/// only by files that import it directly, so a wholesale export would leave
+/// the doc above as the only thing stopping the next one from reaching
+/// `resolveDocumentsRoot` through here. This way the compiler holds the
+/// boundary the paragraph asserts.
+export 'documents_root.dart'
+    show
+        appDocumentsDirectory,
+        debugUseDocumentsRoot,
+        debugWindowsDocumentsDirectory,
+        desktopHomeDirectory,
+        userDocumentsDirectory;
+
 const String kDevicesFolderName = 'Devices';
 const String kAppsCatalogFileName = '.catalog.json';
 const String kScreenshotsFolderName = 'Screenshots';
@@ -63,161 +82,6 @@ String? normalizeFlipperDeviceName(String? raw) {
   final prefix = RegExp(r'^flipper[\s_-]+', caseSensitive: false);
   name = name.replaceFirst(prefix, '').trim();
   return name.isEmpty ? null : name;
-}
-
-/// Stands in for the user's Documents folder while a test runs.
-///
-/// Every path in this file hangs off [userDocumentsDirectory]. On macOS and
-/// Linux that reads `HOME` directly rather than going through `path_provider`
-/// - so a test that stubs the platform interface still writes into the real
-/// one. Windows asks the platform interface first and falls back to the
-/// environment, so a stub does reach it there; either way
-/// [debugUseDocumentsRoot] is what a test should set, and nothing else.
-io.Directory? _debugDocumentsRoot;
-
-/// Points every app path at [dir], or back at the user's own folder for null.
-///
-/// For tests. Without it a case that touches storage writes into the
-/// developer's actual `Documents/qUnleashed`, alongside their devices, and
-/// leaves it there.
-@visibleForTesting
-void debugUseDocumentsRoot(io.Directory? dir) => _debugDocumentsRoot = dir;
-
-Future<io.Directory> userDocumentsDirectory() async {
-  final override = _debugDocumentsRoot;
-  if (override != null) return override;
-
-  final sep = io.Platform.pathSeparator;
-
-  if (io.Platform.isWindows) {
-    final known = await _windowsDocumentsDirectory();
-    if (known != null) return known;
-    final userProfile = io.Platform.environment['USERPROFILE'];
-    if (userProfile != null && userProfile.isNotEmpty) {
-      return io.Directory('$userProfile${sep}Documents');
-    }
-  }
-
-  if (io.Platform.isMacOS) {
-    final home = _macosRealHomeDirectory();
-    if (home != null && home.isNotEmpty) {
-      return io.Directory('$home${sep}Documents');
-    }
-  }
-
-  if (io.Platform.isLinux) {
-    final home = io.Platform.environment['HOME'];
-    if (home != null && home.isNotEmpty) {
-      return io.Directory('$home${sep}Documents');
-    }
-  }
-
-  if (io.Platform.isAndroid) {
-    final documents = await _androidPublicDocumentsDirectory();
-    if (documents != null) return documents;
-  }
-
-  // iOS: getApplicationDocumentsDirectory() returns the app sandbox
-  // Documents folder, which is the correct (and only writable) location.
-  return getApplicationDocumentsDirectory();
-}
-
-/// Where Windows says Documents is, or null if it will not say.
-///
-/// `%USERPROFILE%\\Documents` is a guess, and on a lot of machines it is the
-/// wrong one: OneDrive's Known Folder Move redirects Documents into
-/// `%USERPROFILE%\\OneDrive\\Documents` and the old path stops existing, and the
-/// folder can be relocated by hand to another drive entirely. The app then
-/// cannot create `Documents\\qUnleashed`, and because every path in this file
-/// hangs off this one, nothing that keeps a file works -
-/// `PathNotFoundException: Creation failed ... errno = 2`, which is
-/// QUNLEASHED-5, still arriving from Windows 10 builds.
-///
-/// `getApplicationDocumentsPath` on Windows is
-/// `getPath(WindowsKnownFolder.Documents)` - `SHGetKnownFolderPath` for
-/// `FOLDERID_Documents` - which is the only answer that follows a redirect.
-/// Checked in `path_provider_windows` rather than assumed: on macOS the same
-/// call would return the *sandbox* container's Documents, which is why that
-/// platform still reads `HOME` below and why this is Windows-only.
-///
-/// Null rather than a throw for every way it can fail, because the caller has
-/// a usable guess and a startup path that must not break on a platform
-/// channel: `path_provider_windows` is pure Dart over FFI, but the interface
-/// can still be stubbed, missing or throw.
-Future<io.Directory?> _windowsDocumentsDirectory() async {
-  try {
-    final documents = await getApplicationDocumentsDirectory();
-    if (documents.path.isNotEmpty) return documents;
-  } catch (e) {
-    // `caught`: the fallback below is a reasonable answer and the user sees
-    // nothing, but a machine where Windows will not name its own known folder
-    // is worth knowing about if the fallback then fails too.
-    LogService.caught('[Paths] Windows would not name Documents: $e');
-  }
-  return null;
-}
-
-/// [_windowsDocumentsDirectory] under test.
-///
-/// Its call site is Windows-only and CI runs the suite on ubuntu, so the two
-/// branches are reached here rather than through [userDocumentsDirectory].
-/// `Scrub.debugHomePatternCount` is the same arrangement for the same reason.
-@visibleForTesting
-Future<io.Directory?> debugWindowsDocumentsDirectory() =>
-    _windowsDocumentsDirectory();
-
-/// Resolves the shared, user-visible Documents directory on Android
-/// (e.g. /storage/emulated/0/Documents) instead of the app-private
-/// container that [getApplicationDocumentsDirectory] returns there.
-Future<io.Directory?> _androidPublicDocumentsDirectory() async {
-  final sep = io.Platform.pathSeparator;
-
-  // getExternalStorageDirectory() -> /storage/emulated/0/Android/data/<pkg>/files
-  // The external storage root is everything before the "/Android/" segment.
-  final external = await getExternalStorageDirectory();
-  if (external != null) {
-    final marker = '${sep}Android$sep';
-    final index = external.path.indexOf(marker);
-    if (index > 0) {
-      final root = external.path.substring(0, index);
-      return io.Directory('$root${sep}Documents');
-    }
-  }
-
-  // Fallback to the conventional primary external storage path.
-  return io.Directory('${sep}storage${sep}emulated${sep}0${sep}Documents');
-}
-
-/// The app's folder under the user's Documents directory, created if missing.
-///
-/// Still returns the directory when the storage permission was refused, and
-/// still throws if creating it then fails. That is deliberate and it is the
-/// shape every caller already handles: the folder is the right answer to
-/// "where does this go", the OS is what refuses, and the refusal arrives at
-/// the operation the user actually started rather than here.
-///
-/// What changed in #351 is that the refusal is now *also* written down.
-/// `ensureAndroidStoragePermission` reports it to `PermissionCenter`, so the
-/// surfaces that hang off this path can say why they are empty — the IR
-/// library dialog, Archive and Settings → Storage. Before, this bare `await`
-/// was the single place a denied `MANAGE_EXTERNAL_STORAGE` went to die, for
-/// every storage path in the app.
-///
-/// The bool is deliberately not branched on here. Refusing to return a path
-/// would turn one denial into a throw out of every caller, including the
-/// startup recovery pass that #350 had to stop reporting as a failed ambient
-/// service; and `getApplicationDocumentsDirectory()` is not a fallback the
-/// product wants, because users back up their own key dumps with a file
-/// manager and a sandbox folder is invisible to one.
-Future<io.Directory> appDocumentsDirectory() async {
-  // Called, not read. The answer reaches `PermissionCenter` through the sink
-  // the composition root installed; the bool is dropped here deliberately,
-  // and the paragraph above is why.
-  await ensureAndroidStoragePermission();
-  final base = await userDocumentsDirectory();
-  final dir = io.Directory(pathJoin([base.path, kAppDocumentsFolderName]));
-  await dir.create(recursive: true);
-  return dir;
 }
 
 Future<io.Directory> appDevicesDirectory() async {
@@ -387,36 +251,4 @@ const String kIrLibSettingsFileName = '.irlib.settings.json';
 Future<io.File> irLibSettingsFile() async {
   final root = await appResourcesDirectory();
   return io.File(pathJoin([root.path, kIrLibSettingsFileName]));
-}
-
-/// The user's own home folder on a desktop, or null.
-///
-/// On macOS the real one, not the sandbox container's, for the reason
-/// [userDocumentsDirectory] gives. Null on Android and iOS, which have no
-/// home folder a user would recognise.
-String? desktopHomeDirectory() {
-  if (io.Platform.isMacOS) return _macosRealHomeDirectory();
-  final String? home;
-  if (io.Platform.isWindows) {
-    home = io.Platform.environment['USERPROFILE'];
-  } else if (io.Platform.isLinux) {
-    home = io.Platform.environment['HOME'];
-  } else {
-    return null;
-  }
-  return home == null || home.isEmpty ? null : home;
-}
-
-String? _macosRealHomeDirectory() {
-  final home = io.Platform.environment['HOME'];
-  if (home == null || home.isEmpty) return null;
-  final sandboxMarker =
-      '${io.Platform.pathSeparator}Library'
-      '${io.Platform.pathSeparator}Containers'
-      '${io.Platform.pathSeparator}';
-  final markerIndex = home.indexOf(sandboxMarker);
-  if (markerIndex > 0) {
-    return home.substring(0, markerIndex);
-  }
-  return home;
 }

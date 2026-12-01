@@ -19,6 +19,7 @@ import 'package:qunleashed/components/icon.dart';
 import 'package:qunleashed/components/notification.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/logging.dart';
+import 'package:qunleashed/services/storage/documents_root.dart';
 import 'package:qunleashed/services/storage/permissions.dart';
 
 Future<void> testExecutable(FutureOr<void> Function() testMain) async {
@@ -65,5 +66,16 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // files held one case each, and six more cleared the store by hand across
   // seven sites. #452
   setUp(KnownDevicesStore.instance.debugReset);
+  // `documents_root.dart` is the sixth: the resolved app folder, the say-once
+  // set that keeps a failing candidate from logging per file operation, and
+  // the store's cache of the user's chosen folder. All three are library
+  // statics with no owner, and the resolved root is the one that bites - it
+  // memoises on success, so the first case to resolve a real folder would pin
+  // every later case to it.
+  //
+  // `debugUseDocumentsRoot`'s override is deliberately not among them; its own
+  // doc says why, and most of the files that install one do it in `setUpAll`.
+  // #514.
+  setUp(debugForgetDocumentsRoot);
   await testMain();
 }
