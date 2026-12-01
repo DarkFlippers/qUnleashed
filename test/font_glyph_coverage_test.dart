@@ -71,13 +71,21 @@ const String kSourcePath = 'font/src/born2b-sporty-v3.pixelfont';
 /// falls back rather than failing this file.
 ///
 /// Han alone is 20,992 codepoints; nobody is drawing those on a six by nine
-/// grid. If a CJK locale is added, the decision to take is which face
-/// `ProgressButton` uses for it - a `fontFamilyFallback`, or dropping the
-/// pixel face there - and failing this test would not help make it. The list
-/// only ever shrinks.
+/// grid. Korean arrived from Crowdin as the first of these that an ARB file
+/// actually uses, and the decision that was waiting on it - which face
+/// `ProgressButton` takes for a script the pixel font has not got - was
+/// already made: it carries `kPixelFontFallback`, so a Korean label renders
+/// whole in the platform face rather than one character at a time. Failing
+/// this test would not have helped make that call. The list only ever
+/// shrinks.
 const List<(int, int, String)> kFallbackAllowed = [
   (0x3000, 0x303F, 'CJK punctuation'),
   (0x3040, 0x30FF, 'kana'),
+  // The letters Korean names its alphabet's span with: `sortAlphabetical` is
+  // `ㄱ-ㅎ` there, where English has `A-Z`. Drawing these two and nothing
+  // else would split the faces inside one label, since the syllables they
+  // compose are exempt in the `Hangul` entry further down.
+  (0x3130, 0x318F, 'Hangul compatibility jamo'),
   (0x3400, 0x4DBF, 'Han extension A'),
   (0x4E00, 0x9FFF, 'Han'),
   (0xAC00, 0xD7A3, 'Hangul'),

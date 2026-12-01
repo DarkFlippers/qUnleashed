@@ -74,10 +74,26 @@ void main() {
     });
 
     test('a device language the app does not speak renders the fallback', () {
-      binding.platformDispatcher.localesTestValue = const <Locale>[
+      // Checked to be unsupported rather than assumed, the way
+      // `language_name_test.dart` does it. This named `ko` outright until
+      // Korean arrived from Crowdin, and then went red on a resolution that
+      // was correct: `ko` is a language the app speaks now.
+      const candidates = <Locale>[
         Locale('ja'),
-        Locale('ko'),
+        Locale('th'),
+        Locale('pt', 'BR'),
       ];
+      final unspoken = candidates
+          .where((locale) => !L10n.delegate.isSupported(locale))
+          .toList();
+      expect(
+        unspoken,
+        isNotEmpty,
+        reason:
+            'every candidate is a language the app now speaks, so this '
+            'asserted nothing - name one it does not',
+      );
+      binding.platformDispatcher.localesTestValue = unspoken;
       expect(QLocaleController.instance.resolved, QLocaleController.fallback);
     });
 
