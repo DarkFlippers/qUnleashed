@@ -51,6 +51,29 @@ class _SvgBytesCache {
   }
 }
 
+/// Puts [bytes] in the fetched-SVG cache under [url], for the test suite.
+///
+/// [SafeNetworkSvg] fetches in `initState`, and real socket I/O does not
+/// progress inside `testWidgets`' fake-async zone: a case that serves bytes
+/// over a loopback server never settles, and the only ways round it are
+/// `runAsync` with a fixed delay or a poll, both of which make the timing
+/// load-bearing. Priming the cache takes the network out of the case
+/// altogether - `fetch` answers from `_cache` without touching `AppHttp` - so
+/// what is left under test is the parse and the `errorBuilder`, which is the
+/// part worth pinning.
+///
+/// Pair it with [debugForgetSvgBytes], the way
+/// `debugForgetRecordedIconFailures` is paired with the cache it clears: this
+/// writes into a static that nothing resets by itself, so a case that does not
+/// clear up hands its bytes to the next one.
+@visibleForTesting
+void debugPrimeSvgBytes(String url, Uint8List bytes) =>
+    _SvgBytesCache._cache[url] = bytes;
+
+/// Empties the fetched-SVG cache, for the test suite.
+@visibleForTesting
+void debugForgetSvgBytes() => _SvgBytesCache._cache.clear();
+
 /// Fetches an SVG from a URL with proper error handling.
 /// Unlike [SvgPicture.network], exceptions (HandshakeException, ClientException)
 /// are caught and a [placeholder] is shown instead of propagating as unhandled errors.

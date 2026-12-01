@@ -45,6 +45,20 @@
 // not a pattern: `QSvg` is the one place that supplies the builder, and
 // `QIcon`'s unsized branch goes through it. A second exemption is a design
 // change and should be argued for in a pull request, not added here.
+//
+// **Two things this rule cannot catch, both covered elsewhere, and both found
+// by mutating the code rather than by reading it.** Neither is a gap in the
+// suite, but each is a gap here, and a reader who assumes otherwise will trust
+// a green run further than it goes:
+//
+//  1. **The builder being deleted from the exempt file.** Removing it from
+//     `QSvg` leaves this rule green by construction - it is the one file not
+//     counted - and `svg_load_failure_test.dart` fails three cases.
+//  2. **A builder that renders a fallback and records nothing.** That is the
+//     original defect wearing the right shape: `errorBuilder` is present, so
+//     the argument check above is satisfied, and the failure is silent again.
+//     Also three failures in `svg_load_failure_test.dart`, and it is the
+//     reason that file exists rather than this one being thought sufficient.
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
