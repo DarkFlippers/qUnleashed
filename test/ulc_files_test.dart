@@ -205,16 +205,7 @@ void main() {
       // Not damage: the firmware will resume the collection, so the user needs
       // to finish it on the device. The parsed file comes back anyway so a page
       // can name the card and say how far it got.
-      final partial = _realFile
-          .split('\n')
-          .where(
-            (l) =>
-                !l.startsWith('Challenge 25') && !l.startsWith('Challenge 0:'),
-          )
-          .map((l) => l.startsWith('Wiped pages:') ? 'Wiped pages: 2' : l)
-          .join('\n');
-
-      final read = _parse(partial);
+      final read = _parse(ulcPartialFile());
 
       expect(read.problem, UlcChallengeProblem.incomplete);
       expect(read.challenges, isNotNull);

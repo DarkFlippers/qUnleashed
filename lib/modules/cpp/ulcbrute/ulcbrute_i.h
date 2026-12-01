@@ -62,6 +62,11 @@ static inline bool ulc_valid_lfsr_ulcg(uint64_t block) {
 // Does [block] read as a MIFARE Classic run? The other way up: the *least*
 // significant word comes first, and each later word is sixteen steps on, because
 // the card clocks the generator a full word between nonce words.
+//
+// The reference form. Sixteen steps before the first comparison can reject makes
+// this the most expensive predicate in the file, so the sweep uses
+// [ulc_valid_lfsr_mfc_fast] instead and the self-test holds the two to the same
+// answers.
 static inline bool ulc_valid_lfsr_mfc(uint64_t block) {
     uint16_t x = (uint16_t)block;
     for (int shift = 16; shift <= 48; shift += 16) {
@@ -75,12 +80,85 @@ static inline bool ulc_valid_lfsr_mfc(uint64_t block) {
     return true;
 }
 
+// Sixteen MIFARE Classic steps as two byte tables: `lo[x & 0xFF] ^ hi[x >> 8]`.
+//
+// The recurrence is linear over GF(2) in the state - a shift, and an XOR of
+// selected bits - so sixteen of it is too, and a linear map on sixteen bits is
+// the XOR of its action on the bits that are set. Two 256-entry tables index
+// that by byte: 1 KB and two L1 loads, against sixteen dependent iterations.
+struct ulc_mfc_step16 {
+    uint16_t lo[256];
+    uint16_t hi[256];
+};
+
+// Fills [table]. Microseconds, once per worker.
+static inline void ulc_mfc_step16_init(struct ulc_mfc_step16 *table) {
+    uint16_t basis[16];
+    for (int bit = 0; bit < 16; bit++) {
+        uint16_t x = (uint16_t)(1u << bit);
+        for (int i = 0; i < 16; i++) {
+            x = ulc_lfsr_step_mfc(x);
+        }
+        basis[bit] = x;
+    }
+    table->lo[0] = 0;
+    table->hi[0] = 0;
+    for (unsigned i = 1; i < 256; i++) {
+        // The lowest set bit, plus the rest - which is already filled, because
+        // clearing a bit makes a smaller index.
+        const unsigned low = i & (unsigned)(-(int)i);
+        unsigned bit = 0;
+        while ((low >> bit) != 1u) {
+            bit++;
+        }
+        table->lo[i] = (uint16_t)(basis[bit] ^ table->lo[i & (i - 1)]);
+        table->hi[i] = (uint16_t)(basis[bit + 8] ^ table->hi[i & (i - 1)]);
+    }
+}
+
+static inline uint16_t ulc_mfc_step16(
+    const struct ulc_mfc_step16 *table,
+    uint16_t x) {
+    return (uint16_t)(table->lo[x & 0xFF] ^ table->hi[x >> 8]);
+}
+
+// [ulc_valid_lfsr_mfc] with the stepping taken from [table].
+static inline bool ulc_valid_lfsr_mfc_fast(
+    uint64_t block,
+    const struct ulc_mfc_step16 *table) {
+    uint16_t x = (uint16_t)block;
+    for (int shift = 16; shift <= 48; shift += 16) {
+        x = ulc_mfc_step16(table, x);
+        if (x != (uint16_t)(block >> shift)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static inline bool ulc_valid_lfsr(uint64_t block, int lfsr) {
     switch (lfsr) {
         case ULCBRUTE_LFSR_ULCG:
             return ulc_valid_lfsr_ulcg(block);
         case ULCBRUTE_LFSR_MFC:
             return ulc_valid_lfsr_mfc(block);
+        default:
+            return false;
+    }
+}
+
+// [ulc_valid_lfsr] with the MIFARE Classic stepping taken from [table], which
+// is what a sweep calls. [table] may be null when [lfsr] is not
+// ULCBRUTE_LFSR_MFC, since nothing else reads it.
+static inline bool ulc_valid_lfsr_fast(
+    uint64_t block,
+    int lfsr,
+    const struct ulc_mfc_step16 *table) {
+    switch (lfsr) {
+        case ULCBRUTE_LFSR_ULCG:
+            return ulc_valid_lfsr_ulcg(block);
+        case ULCBRUTE_LFSR_MFC:
+            return ulc_valid_lfsr_mfc_fast(block, table);
         default:
             return false;
     }

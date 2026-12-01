@@ -130,13 +130,25 @@ enum UlcChallengeProblem {
 }
 
 /// A card's collected nonces, as read off the device.
+///
+/// Minted only by [UlcChallengeFile.parse], which is what makes the invariants
+/// below properties of the type rather than of one reader: the nonce count
+/// agrees with [wipedPages], and the two lists cannot be written to by anything
+/// that is handed one. The controller was wrapping its own copies in
+/// `List.unmodifiable` at its boundary, which is the tell that the value should
+/// have arrived that way.
 class UlcChallenges {
-  const UlcChallenges({
-    required this.uid,
+  UlcChallenges._({
+    required List<int> uid,
     required this.chip,
     required this.wipedPages,
-    required this.nonces,
-  });
+    required List<List<int>> nonces,
+  }) : uid = List.unmodifiable(uid),
+       nonces = List.unmodifiable(nonces),
+       assert(
+         nonces.length == wipedPages + 1,
+         'one nonce per erase step, plus the one taken with the key gone',
+       );
 
   /// The card's UID, which is also its file name.
   final List<int> uid;
@@ -152,7 +164,10 @@ class UlcChallenges {
   final List<List<int>> nonces;
 
   /// The UID as the file name and the firmware's screens spell it.
-  String get uidHex => hexCompact(uid);
+  ///
+  /// `late final` rather than a getter: it is on the card summary's build path,
+  /// which reruns on every progress report of a search that lasts minutes.
+  late final String uidHex = hexCompact(uid);
 
   /// Whether every nonce a full recovery needs is here.
   bool get isComplete => wipedPages == ulcSegments;
@@ -164,7 +179,19 @@ class UlcChallenges {
   /// Named `Challenge 0` in the file, after the percentage of the key still
   /// intact. Reading that as "the first nonce" is the mistake this getter exists
   /// to make impossible.
-  List<int> get erasedNonce => nonces[ulcSegments];
+  ///
+  /// Throws when the collection is unfinished, which is a reachable value: a
+  /// half-collected card is parsed and published so the page can name it. A
+  /// sentence rather than the `RangeError` an index would raise, because the
+  /// getter reads as safe and the fourth caller will be the one that forgets.
+  List<int> get erasedNonce {
+    if (!isComplete) {
+      throw StateError(
+        'no erased-key nonce: $wipedPages of $ulcSegments pages are erased',
+      );
+    }
+    return nonces[ulcSegments];
+  }
 }
 
 /// Reads `.ulc_recovery/<UID>.nfc`.
@@ -288,7 +315,7 @@ class UlcChallengeFile {
       nonces.add(nonce);
     }
 
-    final challenges = UlcChallenges(
+    final challenges = UlcChallenges._(
       uid: uid,
       chip: UlcChip.fromFile(fields.numbers['Chip'] ?? UlcChip.unknown.inFile),
       wipedPages: wiped,
@@ -422,7 +449,7 @@ _Fields _parseFields(String text) {
 
 /// `04 15 91 0A` to bytes, or null when [value] is not that shape.
 List<int>? _tryHexBytes(String value) {
-  final pieces = value.split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+  final pieces = value.split(_whitespace).where((p) => p.isNotEmpty);
   if (pieces.isEmpty) return null;
   final bytes = <int>[];
   for (final piece in pieces) {
@@ -438,10 +465,16 @@ List<int>? _tryHexBytes(String value) {
 /// the firmware's `keys_dict` holds a key in - so it is also what
 /// `KeyDictStorage` deduplicates on, and the one spelling of a key in this
 /// feature.
-String hexCompact(List<int> bytes) =>
-    bytes.map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0')).join();
+String hexCompact(List<int> bytes) => _hex(bytes, '');
+
+/// The separator in a FlipperFormat hex value, compiled once rather than once
+/// per field of every file read.
+final _whitespace = RegExp(r'\s+');
 
 /// Bytes as space-separated upper-case hex: the form FlipperFormat values use.
-String hexSpaced(List<int> bytes) => bytes
+String hexSpaced(List<int> bytes) => _hex(bytes, ' ');
+
+/// The two above, which differ only in the separator.
+String _hex(List<int> bytes, String separator) => bytes
     .map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0'))
-    .join(' ');
+    .join(separator);

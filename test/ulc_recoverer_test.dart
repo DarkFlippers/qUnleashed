@@ -10,16 +10,19 @@
 // tables retyped out of `ulcbrute.h` into Dart, where a reordering compiles,
 // analyses and ships, and then fails as "nothing matched" with nothing saying
 // why. Each is read back out of the header and compared.
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
 
-const _header = 'lib/modules/cpp/ulcbrute/ulcbrute.h';
+import 'native_sources.dart';
 
-String _headerText() => File(_header).readAsStringSync();
+// The path comes from `native_sources.dart` rather than being spelled here:
+// one fewer place a move of the engine has to find.
+const _header = ulcbruteHeaderPath;
+
+String _headerText() => ulcbruteHeader();
 
 /// The integers in a `#define NAME { a, b, c }` list macro.
 List<int> _listMacro(String text, String name) {
@@ -154,7 +157,11 @@ void main() {
         ulcOutcomeFor(members['ULCBRUTE_NOT_FOUND']!),
         UlcOutcome.nothingMatched,
       );
-      expect(ulcOutcomeFor(members['ULCBRUTE_BUSY']!), UlcOutcome.engineBusy);
+      // The header reserves BUSY and says this engine never returns it, so it
+      // has no outcome of its own: it falls in with every other status this
+      // build has no name for, as "the build is wrong" rather than an answer
+      // about the card.
+      expect(ulcOutcomeFor(members['ULCBRUTE_BUSY']!), UlcOutcome.engineFault);
       expect(
         ulcOutcomeFor(members['ULCBRUTE_BAD_ARGS']!),
         UlcOutcome.engineFault,
@@ -169,7 +176,7 @@ void main() {
       expect(ulcOutcomeFor(0), UlcOutcome.found);
       expect(ulcOutcomeFor(-2), UlcOutcome.engineFault);
       expect(ulcOutcomeFor(-3), UlcOutcome.stopped);
-      expect(ulcOutcomeFor(-4), UlcOutcome.engineBusy);
+      expect(ulcOutcomeFor(-4), UlcOutcome.engineFault);
       expect(ulcOutcomeFor(-10), UlcOutcome.nothingMatched);
     });
 

@@ -140,12 +140,24 @@ class KeyDictStorage {
     // read failure here must abort the run — proceeding with a truncated set
     // would erase the user's saved keys. Only a genuinely missing file counts
     // as "empty".
-    final userDict = await _loadDict(paths.user, abortOnReadError: true);
+    // Both at once: the two files are independent, and the stock MIFARE
+    // dictionary alone is several chunked reads. Only the user read can fail
+    // the run - the system dict is read-only, for duplicate detection, so a
+    // transient failure there degrades dedup rather than failing the whole run,
+    // and `_loadDict` has already turned it into an empty list by the time this
+    // await returns.
+    // Started together, awaited in order. Not `.wait`: that wraps whatever a
+    // future throws in a `ParallelWaitError`, and the user read's exception is
+    // the one the caller classifies - a missing file is an empty dictionary and
+    // anything else must abort the run. Starting both before the first await is
+    // what overlaps them; the second await is already finished by the time it
+    // is reached.
+    final userRead = _loadDict(paths.user, abortOnReadError: true);
+    final systemRead = _loadDict(paths.system, abortOnReadError: false);
+    final userDict = await userRead;
+    final systemDict = await systemRead;
     _userDict.addAll(userDict.keys);
     _userLines.addAll(userDict.lines);
-    // The system dict is read-only (duplicate detection only), so a transient
-    // failure degrades dedup rather than failing the whole run.
-    final systemDict = await _loadDict(paths.system, abortOnReadError: false);
     _flipperKeys.addAll(systemDict.keys);
   }
 
@@ -272,17 +284,23 @@ class KeyDictStorage {
     if (copy.lines.isEmpty) return false;
 
     final seen = _userLines.map(_normalise).toSet();
-    final missing = copy.lines
-        .where((line) => seen.add(_normalise(line)))
-        .toList();
+    // One normalisation per line, kept beside it: the line as written is what
+    // goes back into the file, and the normalised form answers both "already
+    // here" and "is this a key of this dictionary".
+    final missing = <String>[];
+    final missingKeys = <String>[];
+    for (final line in copy.lines) {
+      final normalised = _normalise(line);
+      if (!seen.add(normalised)) continue;
+      missing.add(line);
+      if (normalised.length == paths.keyChars) missingKeys.add(normalised);
+    }
     if (missing.isNotEmpty) {
       _repairedFromBackup = true;
       // In front of what was just read: the copy is the older file, and its
       // lines came before anything a later attempt appended.
       _userLines.insertAll(0, missing);
-      _userDict.addAll(
-        missing.map(_normalise).where((line) => line.length == paths.keyChars),
-      );
+      _userDict.addAll(missingKeys);
       LogService.warn(
         '[KeyDict] ${paths.user}: put back ${missing.length} line(s) from '
         '${paths.backup}, left behind by a write that did not finish',

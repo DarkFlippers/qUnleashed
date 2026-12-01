@@ -23,6 +23,8 @@ import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
 
+import 'fake_device.dart';
+
 /// The challenge file a real USCUID-UL produced, unedited.
 ///
 /// Its nonces really do recover [ulcFixtureKey]; the fixture and the answer
@@ -262,21 +264,9 @@ class UlcFakeClient implements FlipperClient {
 }
 
 /// A device for the binding, so [FlipperSessionBinding.isAlive] can be true.
-class _FakeDiscovered implements DiscoveredDevice {
-  @override
-  String get id => 'fake';
-  @override
-  String get name => 'Flipper';
-  @override
-  DeviceTransport get transport => DeviceTransport.usb;
-}
-
-final _fakeDevice = FlipperDevice(
-  id: 'fake',
-  name: 'Flipper',
-  link: FlipperLink.usb,
-  source: _FakeDiscovered(),
-);
+/// From `fake_device.dart`, which exists so this is not written a third time
+/// against a submodule signature.
+final _fakeDevice = flipperDevice('fake', 'Flipper');
 
 /// An engine that answers [outcome], reporting segments on the way if it found
 /// one.

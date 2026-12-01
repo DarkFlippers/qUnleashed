@@ -34,6 +34,9 @@ enum {
     ULC_SELFTEST_LFSR_CROSS = -7,
     ULC_SELFTEST_DETECT = -8,
     ULC_SELFTEST_RECOVER = -9, // minus the segment, so -9 to -12
+    ULC_SELFTEST_SCHEDULE_LINEAR = -13,
+    ULC_SELFTEST_STEP16 = -14,
+    ULC_SELFTEST_LFSR_FAST = -15,
 };
 
 // A planted key's candidate index. Inside the first slot the search claims, so
@@ -48,10 +51,12 @@ enum {
 // to 0xFFFE under ULCG and 0x7FFF under MFC.
 #define ULC_SELFTEST_SEED 0xA53Cu
 
+// The halves through `ulc_des.h`'s own writer rather than a second shift loop:
+// a nonce assembled here by different arithmetic from the one the engine reads
+// would be a self-test that agrees with itself and not with the engine.
 static void put_be64(uint64_t v, uint8_t out[8]) {
-    for (int i = 0; i < 8; i++) {
-        out[i] = (uint8_t)(v >> (56 - 8 * i));
-    }
+    ulc_put_be32((uint32_t)(v >> 32), out);
+    ulc_put_be32((uint32_t)v, out + 4);
 }
 
 // 2TDEA in the encrypting direction: E_K1(D_K2(E_K1(m))).
@@ -216,6 +221,79 @@ QUNLEASHED_EXPORT int qunleashed_ulc_selftest(void) {
             tdea_encrypt(erased, run, nonce);
             if (qunleashed_ulc_detect_lfsr(nonce) != kinds[i]) {
                 return ULC_SELFTEST_DETECT;
+            }
+        }
+    }
+
+    // The identity the sweep's schedule reuse rests on: the DES key schedule is
+    // linear over GF(2) in the key bits, so flipping one key bit is one XOR into
+    // the schedule rather than a rebuild. If this were false the sweep would
+    // test the wrong candidates and report that a recoverable card is not - and
+    // nothing else here would notice, because every other check builds its
+    // schedules the slow way.
+    {
+        static const uint8_t a[ULC_DES_KEY_SIZE] = {
+            0x3A, 0x7C, 0x10, 0xFE, 0x44, 0x92, 0x08, 0xB6};
+        static const uint8_t b[ULC_DES_KEY_SIZE] = {
+            0x5E, 0x02, 0xCC, 0x31, 0x90, 0x7A, 0xE4, 0x18};
+        static const uint8_t zero[ULC_DES_KEY_SIZE] = {0};
+        uint8_t x[ULC_DES_KEY_SIZE];
+        for (size_t i = 0; i < ULC_DES_KEY_SIZE; i++) {
+            x[i] = (uint8_t)(a[i] ^ b[i]);
+        }
+        for (int decrypting = 0; decrypting < 2; decrypting++) {
+            uint32_t sa[ULC_DES_SUBKEYS];
+            uint32_t sb[ULC_DES_SUBKEYS];
+            uint32_t sx[ULC_DES_SUBKEYS];
+            uint32_t sz[ULC_DES_SUBKEYS];
+            if (decrypting) {
+                ulc_des_setkey_dec(sa, a);
+                ulc_des_setkey_dec(sb, b);
+                ulc_des_setkey_dec(sx, x);
+                ulc_des_setkey_dec(sz, zero);
+            } else {
+                ulc_des_setkey_enc(sa, a);
+                ulc_des_setkey_enc(sb, b);
+                ulc_des_setkey_enc(sx, x);
+                ulc_des_setkey_enc(sz, zero);
+            }
+            for (int w = 0; w < ULC_DES_SUBKEYS; w++) {
+                if ((sa[w] ^ sb[w]) != sx[w] || sz[w] != 0u) {
+                    return ULC_SELFTEST_SCHEDULE_LINEAR;
+                }
+            }
+        }
+    }
+
+    // The sixteen-step table against the sixteen steps, for every state there
+    // is. 65536 iterations of a loop that is sixteen steps long: milliseconds,
+    // and it is total rather than a sample.
+    {
+        struct ulc_mfc_step16 table;
+        ulc_mfc_step16_init(&table);
+        for (uint32_t state = 0; state <= 0xFFFFu; state++) {
+            uint16_t slow = (uint16_t)state;
+            for (int i = 0; i < 16; i++) {
+                slow = ulc_lfsr_step_mfc(slow);
+            }
+            if (ulc_mfc_step16(&table, (uint16_t)state) != slow) {
+                return ULC_SELFTEST_STEP16;
+            }
+        }
+
+        // And the predicate built on it against the reference predicate. Both
+        // over runs that really are the generator's, where the two have to agree
+        // all the way to the end, and over blocks that are not, where they have
+        // to agree about rejecting.
+        for (uint32_t seed = 0; seed < 4096u; seed++) {
+            const uint64_t run = ulc_lfsr_run((uint16_t)seed, ULCBRUTE_LFSR_MFC);
+            if (ulc_valid_lfsr_mfc_fast(run, &table) != ulc_valid_lfsr_mfc(run)) {
+                return ULC_SELFTEST_LFSR_FAST;
+            }
+            const uint64_t spoiled = run ^ ((uint64_t)1u << (seed % 64u));
+            if (ulc_valid_lfsr_mfc_fast(spoiled, &table) !=
+                ulc_valid_lfsr_mfc(spoiled)) {
+                return ULC_SELFTEST_LFSR_FAST;
             }
         }
     }

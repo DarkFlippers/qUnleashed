@@ -97,8 +97,7 @@ QUNLEASHED_EXPORT uint32_t qunleashed_ulc_progress_size(void) {
 // throughput and not coverage.
 struct work_pool {
     pthread_mutex_t lock;
-    uint32_t next_slot;
-    uint32_t claimed; // slots handed out, for `permille`
+    uint32_t next_slot; // slots handed out, which is also what `permille` is
 
     // Latched by the first worker to match. Read without the lock on the hot
     // path, which is why it is volatile: a worker may see it one slot late, but
@@ -130,9 +129,8 @@ static bool claim_slot(struct work_pool *pool, uint32_t *slot) {
     pthread_mutex_lock(&pool->lock);
     if (pool->next_slot < ULCBRUTE_SLOTS) {
         *slot = pool->next_slot++;
-        pool->claimed++;
         if (pool->progress != NULL) {
-            pool->progress->permille = (uint32_t)((uint64_t)pool->claimed * 1000u / ULCBRUTE_SLOTS);
+            pool->progress->permille = (uint32_t)((uint64_t)pool->next_slot * 1000u / ULCBRUTE_SLOTS);
         }
         got = true;
     }
@@ -151,6 +149,82 @@ static void publish_key(struct work_pool *pool, const uint8_t key[ULCBRUTE_KEY_S
         pool->found = 1;
     }
     pthread_mutex_unlock(&pool->lock);
+}
+
+// ---- the candidate schedule, built once per slot ---------------------------
+
+// Candidate bits, i.e. log2(ULCBRUTE_CANDIDATES): seven per key byte, four
+// bytes.
+#define ULCBRUTE_CANDIDATE_BITS 28
+
+_Static_assert(
+    (1u << ULCBRUTE_CANDIDATE_BITS) == ULCBRUTE_CANDIDATES,
+    "candidate bits must match the candidate space");
+
+// Where candidate bit [b] sits in the moving half: a byte index and a mask.
+//
+// Seven bits per byte, one above the bottom - DES's PC-1 does not select the low
+// bit of a key byte, so a candidate never sets it. Must agree with
+// `ulc_candidate_bytes`, and the self-test checks that it does.
+static void ulc_candidate_bit(
+    size_t half_offset,
+    int b,
+    size_t *byte,
+    uint8_t *mask) {
+    *byte = half_offset + (size_t)(b / 7);
+    *mask = (uint8_t)(1u << ((b % 7) + 1));
+}
+
+// The schedule of a key that is zero except for candidate bit [b].
+//
+// The DES key schedule is PC-1, two rotations a round and PC-2 - bit selections,
+// every one of them - so it is linear over GF(2) in the key bits: sk(k ^ d) is
+// sk(k) ^ sk(d), and sk(0) is zero. That is what lets the sweep below flip one
+// key bit and XOR one precomputed word set in, instead of building all
+// ULC_DES_SUBKEYS words again for every candidate. The self-test asserts the
+// identity rather than trusting this comment.
+static void ulc_schedule_deltas(
+    size_t half_offset,
+    bool decrypting,
+    uint32_t deltas[ULCBRUTE_CANDIDATE_BITS][ULC_DES_SUBKEYS]) {
+    for (int b = 0; b < ULCBRUTE_CANDIDATE_BITS; b++) {
+        uint8_t key[ULC_DES_KEY_SIZE];
+        memset(key, 0, sizeof(key));
+        size_t byte;
+        uint8_t mask;
+        ulc_candidate_bit(half_offset, b, &byte, &mask);
+        key[byte] = mask;
+        if (decrypting) {
+            ulc_des_setkey_dec(deltas[b], key);
+        } else {
+            ulc_des_setkey_enc(deltas[b], key);
+        }
+    }
+}
+
+// The Gray code, whose consecutive values differ in exactly one bit: that bit is
+// `ctz(i + 1)`, which is what makes one XOR enough to carry the schedule from
+// one candidate to the next.
+//
+// A slot still covers the same set of indices it always did, and the slots still
+// partition ULCBRUTE_CANDIDATES - the Gray code is a bijection, so every
+// candidate is still visited exactly once. What changes is the order inside a
+// slot, which nothing depends on.
+static inline uint32_t ulc_gray(uint32_t i) {
+    return i ^ (i >> 1);
+}
+
+static inline int ulc_ctz32(uint32_t v) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_ctz(v);
+#else
+    int n = 0;
+    while ((v & 1u) == 0u) {
+        v >>= 1;
+        n++;
+    }
+    return n;
+#endif
 }
 
 static void *worker(void *raw) {
@@ -183,6 +257,17 @@ static void *worker(void *raw) {
     uint8_t candidate_half[ULC_DES_KEY_SIZE];
     memcpy(candidate_half, args->base_key + (in_k1 ? 0 : ULC_DES_KEY_SIZE), ULC_DES_KEY_SIZE);
 
+    // One word set per candidate bit, so a one-bit step costs an XOR rather than
+    // a whole key schedule. 3.5 KB, next to the 2 KB of S-boxes the cipher
+    // already keeps, and independent of the base key.
+    uint32_t cand_delta[ULCBRUTE_CANDIDATE_BITS][ULC_DES_SUBKEYS];
+    ulc_schedule_deltas(half_offset, in_k1, cand_delta);
+
+    // The MIFARE Classic predicate's sixteen steps, as a table. Built whatever
+    // the generator is: 1 KB and microseconds, against a branch in the setup.
+    struct ulc_mfc_step16 step16;
+    ulc_mfc_step16_init(&step16);
+
     // When the candidate is in K2 the innermost application uses the fixed half,
     // so its output does not depend on the candidate at all. Hoisted out of the
     // loop: it turns three DES applications per candidate into two, which is a
@@ -197,43 +282,62 @@ static void *worker(void *raw) {
         const uint32_t start = slot * ULCBRUTE_SLOT_SIZE;
         const uint32_t end = start + ULCBRUTE_SLOT_SIZE;
 
-        for (uint32_t idx = start; idx < end; idx++) {
-            if ((idx % ULCBRUTE_ABORT_STRIDE) == 0) {
+        // One full schedule per slot - 65536 candidates - and then a bit at a
+        // time. This is the only place the candidate bytes are written into the
+        // half; after it, `cand` is the candidate and the schedule is carried.
+        uint32_t cand = ulc_gray(start);
+        uint8_t bytes[ULCBRUTE_SEGMENT_SIZE];
+        ulc_candidate_bytes(cand, bytes);
+        memcpy(candidate_half + half_offset, bytes, ULCBRUTE_SEGMENT_SIZE);
+        uint32_t cand_sched[ULC_DES_SUBKEYS];
+        if (in_k1) {
+            ulc_des_setkey_dec(cand_sched, candidate_half);
+        } else {
+            ulc_des_setkey_enc(cand_sched, candidate_half);
+        }
+
+        for (uint32_t i = start;; i++) {
+            if ((i % ULCBRUTE_ABORT_STRIDE) == 0) {
                 if (pool->found || (abort_flag != NULL && *abort_flag != 0)) {
                     return NULL;
                 }
             }
 
-            uint8_t bytes[ULCBRUTE_SEGMENT_SIZE];
-            ulc_candidate_bytes(idx, bytes);
-            memcpy(candidate_half + half_offset, bytes, ULCBRUTE_SEGMENT_SIZE);
-
             uint8_t plain[ULC_DES_BLOCK_SIZE];
             if (in_k1) {
                 // D_cand(E_fixed(D_cand(nonce))).
-                uint32_t cand_dec[ULC_DES_SUBKEYS];
-                ulc_des_setkey_dec(cand_dec, candidate_half);
-                ulc_des_crypt_block(cand_dec, args->nonce, plain);
+                ulc_des_crypt_block(cand_sched, args->nonce, plain);
                 ulc_des_crypt_block(fixed_enc, plain, plain);
-                ulc_des_crypt_block(cand_dec, plain, plain);
+                ulc_des_crypt_block(cand_sched, plain, plain);
             } else {
                 // D_fixed(E_cand(D_fixed(nonce))), with the inner application
                 // already done above.
-                uint32_t cand_enc[ULC_DES_SUBKEYS];
-                ulc_des_setkey_enc(cand_enc, candidate_half);
-                ulc_des_crypt_block(cand_enc, inner, plain);
+                ulc_des_crypt_block(cand_sched, inner, plain);
                 ulc_des_crypt_block(fixed_dec, plain, plain);
             }
 
-            if (ulc_valid_lfsr(ulc_get_be64(plain), args->lfsr)) {
+            if (ulc_valid_lfsr_fast(ulc_get_be64(plain), args->lfsr, &step16)) {
                 uint8_t key[ULCBRUTE_KEY_SIZE];
                 memcpy(key, args->base_key, ULCBRUTE_KEY_SIZE);
+                // From `cand` rather than from `bytes`, which has not been
+                // rewritten since the slot started.
+                ulc_candidate_bytes(cand, bytes);
                 memcpy(
                     key + (size_t)args->segment * ULCBRUTE_SEGMENT_SIZE,
                     bytes,
                     ULCBRUTE_SEGMENT_SIZE);
                 publish_key(pool, key);
                 return NULL;
+            }
+
+            if (i + 1 == end) {
+                break;
+            }
+            // One bit of the candidate, and the same bit of the schedule.
+            const int b = ulc_ctz32(i + 1);
+            cand ^= 1u << b;
+            for (int w = 0; w < ULC_DES_SUBKEYS; w++) {
+                cand_sched[w] ^= cand_delta[b][w];
             }
         }
     }

@@ -453,8 +453,18 @@ import 'ratchet.dart';
 ///
 /// At most one line per dictionary read, naming the first five, so a file of
 /// the wrong protocol costs two lines and not one per key.
+/// The thirty-first is `spawnAttackIsolate`'s relay, which is not a failure of
+/// its own: it re-emits a line a spawned isolate wrote, at the level that
+/// isolate chose.
+///
+/// Counted here because this is where such a line re-enters `LogService` - the
+/// `caught` arm of a three-way switch over `KeptLevel`. The alternative was
+/// handing the line straight to the sink, which would keep this number down by
+/// skipping the console and the gates the level exists for. One site stands in
+/// for every `caught` an engine writes while it runs in an isolate, so this
+/// number does not grow as engines are added.
 const Map<String, int> kBudget = {
-  'services': 30,
+  'services': 31,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

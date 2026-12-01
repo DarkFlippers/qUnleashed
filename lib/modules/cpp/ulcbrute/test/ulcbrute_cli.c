@@ -135,11 +135,22 @@ static bool load_challenges(const char *path, struct challenges *out) {
 // and process time on others - and a figure that silently multiplies by the
 // thread count is worse than no figure when what it is used for is a wait
 // estimate.
+//
+// Guarded the way faaccrack's probe guards its own: clang-cl and MSVC ship no
+// `clock_gettime`, so the bare call is the one thing in this file that would
+// fail to build there. MinGW has it, hence the `!defined(__MINGW32__)`.
+#if defined(_WIN32) && !defined(__MINGW32__)
+#include <windows.h>
+static double now_seconds(void) {
+    return (double)GetTickCount64() / 1000.0;
+}
+#else
 static double now_seconds(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
 }
+#endif
 
 static void print_key(const uint8_t key[ULCBRUTE_KEY_SIZE]) {
     for (int i = 0; i < ULCBRUTE_KEY_SIZE; i++) {

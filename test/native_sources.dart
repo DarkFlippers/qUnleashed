@@ -75,6 +75,8 @@ const hardnestedProgressHeaderPath = '$hardnestedDir/qunleashed_hn_progress.h';
 const ulcbruteDir = 'lib/modules/cpp/ulcbrute';
 const ulcbruteHeaderPath = '$ulcbruteDir/ulcbrute.h';
 
+String ulcbruteHeader() => File(ulcbruteHeaderPath).readAsStringSync();
+
 /// The engine, the header, the notes and the keep list.
 String faaccrackEngine() => File(faaccrackEnginePath).readAsStringSync();
 String faaccrackHeader() => File(faaccrackHeaderPath).readAsStringSync();

@@ -3,12 +3,13 @@ import 'dart:math';
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../../components/clipboard.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../services/progress_throttle.dart';
 import '../../../services/storage/key_dict_storage.dart';
 import '../../../theme/theme.dart';
 import 'ulc_controller.dart';
@@ -23,7 +24,12 @@ import 'ulc_recoverer.dart';
 /// comes back. Nothing on it deletes a challenge file: the firmware does that
 /// itself, after it has written the key onto the card and proved it.
 class UlcPage extends StatefulWidget {
-  const UlcPage({super.key, required this.client, this.recoverer});
+  const UlcPage({
+    super.key,
+    required this.client,
+    this.recoverer,
+    this.throttle,
+  });
 
   /// The Flipper this run belongs to. Required rather than defaulted: the route
   /// builder is handed a context with a DeviceScope above it, so a default
@@ -36,6 +42,13 @@ class UlcPage extends StatefulWidget {
   /// chain behind it is then unreachable from the page.
   @visibleForTesting
   final UlcRecoverer? recoverer;
+
+  /// The progress gate, for a widget test. The default one has a 150 ms floor
+  /// measured on a real `Stopwatch`, which a test cannot advance by pumping -
+  /// so a test driving a search faster than real time would see every report
+  /// dropped, which is indistinguishable from the bars never moving.
+  @visibleForTesting
+  final ProgressThrottle? throttle;
 
   @override
   State<UlcPage> createState() => _UlcPageState();
@@ -50,6 +63,7 @@ class _UlcPageState extends State<UlcPage> {
     _controller = UlcController(
       client: widget.client,
       recoverer: widget.recoverer,
+      throttle: widget.throttle,
     )..addListener(_onChanged);
     _controller.refresh();
   }
@@ -89,7 +103,7 @@ class _UlcPageState extends State<UlcPage> {
     // pull-to-refresh during a search overwrote its stage, so the progress and
     // the Stop button went away while the sweep ran on, and PopScope let the
     // page be popped without the stop confirmation.
-    if (_cracking || _controller.stage != UlcStage.idle) return;
+    if (_controller.stage != UlcStage.idle) return;
     await _controller.refresh();
     if (!mounted) return;
     context.showNotification(
@@ -100,9 +114,16 @@ class _UlcPageState extends State<UlcPage> {
   Future<void> _copyKey() async {
     final key = _controller.key;
     if (key == null) return;
-    await Clipboard.setData(ClipboardData(text: hexCompact(key)));
-    if (!mounted) return;
-    context.showNotification(context.l10n.ulcCopied);
+    // The shared helper, not a sixth hand-rolled copy-then-confirm: it awaits
+    // the write where a failure can be reported, which a bare
+    // `Clipboard.setData` inside a discarded callback cannot - there a
+    // PlatformException becomes an unhandled async error and the only symptom
+    // is a toast that never appears.
+    await copyTextToClipboard(
+      context,
+      hexCompact(key),
+      message: context.l10n.commonCopied,
+    );
   }
 
   @override
@@ -136,7 +157,7 @@ class _UlcPageState extends State<UlcPage> {
             // back exactly as it went out, so without this the button does its
             // whole job and looks broken.
             IconButton(
-              tooltip: l10n.ulcRefresh,
+              tooltip: l10n.commonRefresh,
               onPressed: _cracking || _controller.stage == UlcStage.listing
                   ? null
                   : _refresh,
@@ -265,7 +286,18 @@ class _KeyBoardState extends State<_KeyBoard> {
   /// cryptographic generator per frame is work for nothing.
   final Random _random = Random(0x5A3C);
   Timer? _scramble;
-  String _noise = '';
+
+  /// The random hex the searching block shows, as a notifier rather than
+  /// `setState`.
+  ///
+  /// `setState` here rebuilt the whole box fourteen times a second for the
+  /// length of a search: the container and its decoration, all four blocks with
+  /// a fresh `TextStyle` each - three of them byte-identical to the last tick -
+  /// and `_Bars` underneath, whose two progress indicators, four `Text`s, plural
+  /// lookup and two mm:ss formats have nothing to do with the noise. Only the
+  /// one block that is scrambling listens now, so a tick rebuilds a `Text` and
+  /// the bars update when progress does.
+  final _noise = ValueNotifier<String>('');
 
   @override
   void initState() {
@@ -287,7 +319,7 @@ class _KeyBoardState extends State<_KeyBoard> {
     final active = widget.controller.keyProgress.active != null;
     if (active && _scramble == null) {
       _scramble = Timer.periodic(_scrambleInterval, (_) {
-        if (mounted) setState(_reroll);
+        if (mounted) _reroll();
       });
     } else if (!active) {
       _scramble?.cancel();
@@ -297,7 +329,7 @@ class _KeyBoardState extends State<_KeyBoard> {
 
   void _reroll() {
     const digits = '0123456789ABCDEF';
-    _noise = String.fromCharCodes([
+    _noise.value = String.fromCharCodes([
       for (var i = 0; i < ulcSegmentBytes * 2; i++)
         digits.codeUnitAt(_random.nextInt(digits.length)),
     ]);
@@ -306,6 +338,7 @@ class _KeyBoardState extends State<_KeyBoard> {
   @override
   void dispose() {
     _scramble?.cancel();
+    _noise.dispose();
     super.dispose();
   }
 
@@ -332,10 +365,19 @@ class _KeyBoardState extends State<_KeyBoard> {
             runSpacing: 8,
             children: [
               for (var segment = 0; segment < ulcSegments; segment++)
-                _Block(
-                  text: _textFor(segment, progress),
-                  state: _stateFor(segment, progress),
-                ),
+                if (segment == progress.active)
+                  // The only block whose text changes between progress
+                  // reports, so the only one that listens to the timer.
+                  ValueListenableBuilder<String>(
+                    valueListenable: _noise,
+                    builder: (context, noise, _) => _Block(
+                      // The first frame arrives before the timer has run.
+                      text: noise.isEmpty ? '--------' : noise,
+                      state: _BlockState.searching,
+                    ),
+                  )
+                else
+                  _blockFor(segment, progress),
             ],
           ),
           if (progress.active != null || progress.overall > 0) ...[
@@ -347,20 +389,15 @@ class _KeyBoardState extends State<_KeyBoard> {
     );
   }
 
-  String _textFor(int segment, UlcKeyProgress progress) {
+  /// One block, built from one dispatch rather than from the same three-way
+  /// question asked twice.
+  ///
+  /// Not for the block being searched for, which the notifier above drives.
+  Widget _blockFor(int segment, UlcKeyProgress progress) {
     final found = progress.segments[segment];
-    if (found != null) return hexCompact(found);
-    if (segment == progress.active) {
-      // Rerolled on the timer; the first frame arrives before it has run.
-      return _noise.isEmpty ? '--------' : _noise;
-    }
-    return '........';
-  }
-
-  _BlockState _stateFor(int segment, UlcKeyProgress progress) {
-    if (progress.segments[segment] != null) return _BlockState.found;
-    if (segment == progress.active) return _BlockState.searching;
-    return _BlockState.pending;
+    return found != null
+        ? _Block(text: hexCompact(found), state: _BlockState.found)
+        : const _Block(text: '........', state: _BlockState.pending);
   }
 }
 
@@ -420,7 +457,7 @@ class _Bars extends StatelessWidget {
       children: [
         if (active != null)
           Text(
-            '${l10n.ulcSearchStep(_stepOf(active) + 1, ulcSegments)} - '
+            '${l10n.ulcSearchStep(progress.step + 1, ulcSegments)} - '
             '${l10n.ulcSearchSegment(active * ulcSegmentBytes, active * ulcSegmentBytes + ulcSegmentBytes - 1)}',
             style: TextStyle(fontSize: 12, color: colors.terminalText),
           ),
@@ -471,8 +508,6 @@ class _Bars extends StatelessWidget {
 
   /// Which of the four searches a segment belongs to. The walk runs from the
   /// most-erased nonce backwards, so this is a lookup and not the segment index.
-  int _stepOf(int segment) =>
-      ulcStepOrder.indexWhere((wiped) => ulcSegmentForWiped[wiped] == segment);
 
   String _figures(BuildContext context) {
     final l10n = context.l10n;
@@ -616,7 +651,7 @@ class _Result extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton(onPressed: onCopy, child: Text(l10n.ulcCopyKey)),
+              TextButton(onPressed: onCopy, child: Text(l10n.commonCopy)),
             ],
           ),
           const SizedBox(height: 4),
@@ -813,7 +848,6 @@ String _failureText(
       (controller.failedStep ?? 0) > 0
           ? l10n.ulcErrNothingMatchedLate
           : l10n.ulcErrNothingMatched,
-    UlcFailure.engineBusy => l10n.ulcErrEngineBusy,
     UlcFailure.engineFault => l10n.ulcErrEngineFault,
     UlcFailure.zeroKey => l10n.ulcErrZeroKey,
     UlcFailure.saveFailed => l10n.ulcErrSave,

@@ -56,9 +56,6 @@ enum UlcFailure {
   /// for why this is not a verdict on the card.
   nothingMatched,
 
-  /// Another search is already running in this process.
-  engineBusy,
-
   /// The engine is missing, or refused its arguments. Nothing the user does
   /// will help.
   engineFault,
@@ -86,11 +83,31 @@ enum UlcFailure {
   dictFailed,
 }
 
+/// What a running sweep publishes about itself, as one value.
+///
+/// Private: the public shape is [UlcKeyProgress], which adds the segments. This
+/// is only the part that moves while one step runs.
+typedef _Sweep = ({
+  int? active,
+  int step,
+  double stepFraction,
+  double overall,
+  int threads,
+});
+
+/// Nothing running, nothing published.
+const _Sweep _idleSweep = (
+  active: null,
+  step: 0,
+  stepFraction: 0,
+  overall: 0,
+  threads: 0,
+);
+
 /// A card the firmware has left nonces for.
 typedef UlcCardFile = ({
   String path,
   String name,
-  int size,
 
   /// Whether a key has already been delivered for this card, i.e. whether
   /// `.ulc_restore` already holds a file for it.
@@ -110,6 +127,13 @@ typedef UlcKeyProgress = ({
 
   /// Which segment is being searched for, or null when nothing is running.
   int? active,
+
+  /// Which step of the walk that is, 0..3.
+  ///
+  /// Carried rather than derived: the engine computes it, and the page used to
+  /// invert both permutation tables to get it back - by hand, in the widget
+  /// layer, for a value that was being thrown away two layers up.
+  int step,
 
   /// How far through the current search, 0..1.
   double stepFraction,
@@ -161,10 +185,13 @@ class UlcController extends ChangeNotifier {
   UlcLfsr _lfsr = UlcLfsr.none;
 
   List<List<int>?> _segments = List.filled(ulcSegments, null);
-  int? _activeSegment;
-  double _stepFraction = 0;
-  double _overall = 0;
-  int _threads = 0;
+
+  /// The figures a running sweep publishes, as one value.
+  ///
+  /// Four fields written only together, read only together, and cleared in
+  /// three places - which is where the fifth one would have been added to two
+  /// of them.
+  _Sweep _sweep = _idleSweep;
   bool _stopping = false;
 
   /// Running while a search is, so the page can show elapsed time and an
@@ -174,9 +201,11 @@ class UlcController extends ChangeNotifier {
   final Stopwatch _clock = Stopwatch();
 
   List<int>? _key;
-  String? _savedTo;
-  bool _keyWasNewToDict = false;
-  Duration? _took;
+
+  /// Where the restore file went, and whether the key was new to the
+  /// dictionary - one value, because the second means nothing until the first
+  /// is set and the page only ever reads it inside that test.
+  ({String path, bool keyWasNew})? _saved;
   int? _failedStep;
   bool _dictBackupKept = false;
   bool _dictBackupFailed = false;
@@ -235,16 +264,20 @@ class UlcController extends ChangeNotifier {
   List<int>? get key => _key;
 
   /// Where the restore file was written, once it has been.
-  String? get savedTo => _savedTo;
+  String? get savedTo => _saved?.path;
 
   /// Whether the saved key was new to the Ultralight-C dictionaries, as of the
   /// save. False means it was already in one of them, which is an answer and
   /// not a failure.
-  bool get keyWasNewToDict => _keyWasNewToDict;
+  bool get keyWasNewToDict => _saved?.keyWasNew ?? false;
 
   /// How long the search took, once it is over. Shown because it is the figure
   /// a user wants before starting the next one.
-  Duration? get took => _took;
+  /// Derived from the clock rather than copied out of it, so the two cannot
+  /// disagree: the clock is stopped exactly when a run is over, and reset when
+  /// a card is closed or another is opened.
+  Duration? get took =>
+      _clock.isRunning || _clock.elapsedTicks == 0 ? null : _clock.elapsed;
 
   /// Which step a sweep ran out of candidates on, when [error] is
   /// [UlcFailure.nothingMatched].
@@ -280,8 +313,8 @@ class UlcController extends ChangeNotifier {
   /// estimate swings by minutes between ticks and a number that jumps is worse
   /// than no number.
   Duration? get remaining {
-    if (!_clock.isRunning || _overall < 0.05) return null;
-    final total = _clock.elapsed.inMilliseconds / _overall;
+    if (!_clock.isRunning || _sweep.overall < 0.05) return null;
+    final total = _clock.elapsed.inMilliseconds / _sweep.overall;
     final left = total - _clock.elapsed.inMilliseconds;
     return left <= 0 ? Duration.zero : Duration(milliseconds: left.round());
   }
@@ -301,10 +334,11 @@ class UlcController extends ChangeNotifier {
   /// The key as it stands, for a page that shows it assembling.
   UlcKeyProgress get keyProgress => (
     segments: List.unmodifiable(_segments),
-    active: _activeSegment,
-    stepFraction: _stepFraction,
-    overall: _overall,
-    threads: _threads,
+    active: _sweep.active,
+    step: _sweep.step,
+    stepFraction: _sweep.stepFraction,
+    overall: _sweep.overall,
+    threads: _sweep.threads,
   );
 
   /// Lists the cards the firmware has left nonces for.
@@ -322,11 +356,23 @@ class UlcController extends ChangeNotifier {
     _error = null;
     _changed();
     try {
-      final waiting = await _restoreFolderNames();
-      final batch = await _client.storageList(
+      // Together, not one after the other: neither answer feeds the other, and
+      // flipperlib pipelines by default - so this is one round trip on the link
+      // instead of two, on every page open and every pull-to-refresh. Over BLE
+      // that is the difference a user can see.
+      // Started together, awaited in order. Not `.wait`: that wraps what a
+      // future throws in a `ParallelWaitError`, and the listing's
+      // `FlipperRpcStorageNotExistException` has to arrive as itself - it is
+      // the one failure that means "no device has ever run this", which is not
+      // a failure at all. Starting both before the first await is what
+      // overlaps them on the link.
+      final waitingRead = _restoreFolderNames();
+      final listing = _client.storageList(
         ListRequest(path: ulcRecoveryDir),
         timeout: const Duration(seconds: 20),
       );
+      final waiting = await waitingRead;
+      final batch = await listing;
       final found = <UlcCardFile>[];
       for (final response in batch.items) {
         for (final file in response.file) {
@@ -335,7 +381,6 @@ class UlcController extends ChangeNotifier {
           found.add((
             path: '$ulcRecoveryDir/${file.name}',
             name: file.name,
-            size: file.size,
             restoreWaiting: waiting.contains(file.name),
           ));
         }
@@ -483,17 +528,13 @@ class UlcController extends ChangeNotifier {
     _stage = UlcStage.cracking;
     _error = null;
     _key = null;
-    _savedTo = null;
-    _took = null;
+    _saved = null;
     _failedStep = null;
     // The segments are deliberately kept: a run stopped at step three has three
     // of the four, each of which cost its own sweep, and the recoverer resumes
     // from them. [_resetRun] clears them, which `open` and `close` both call -
     // so they survive a Stop but not leaving the card.
-    _activeSegment = null;
-    _stepFraction = 0;
-    _overall = 0;
-    _threads = 0;
+    _sweep = _idleSweep;
     _stopping = false;
     _throttle.reset();
     _changed();
@@ -538,8 +579,15 @@ class UlcController extends ChangeNotifier {
             break;
           }
           _key = List.unmodifiable(key);
-          _overall = 1;
-          _stepFraction = 1;
+          // The bars read as finished rather than as wherever the last
+          // thousandth landed.
+          _sweep = (
+            active: null,
+            step: ulcSegments - 1,
+            stepFraction: 1,
+            overall: 1,
+            threads: _sweep.threads,
+          );
         case UlcOutcome.stopped:
           // Not an error: the user asked. What was already found stays on
           // screen and is handed back to the next run as its base key, so the
@@ -559,8 +607,6 @@ class UlcController extends ChangeNotifier {
           }
         case UlcOutcome.noGenerator:
           _error = UlcFailure.noGenerator;
-        case UlcOutcome.engineBusy:
-          _error = UlcFailure.engineBusy;
         case UlcOutcome.engineFault:
           _error = UlcFailure.engineFault;
       }
@@ -577,8 +623,16 @@ class UlcController extends ChangeNotifier {
       // shows a climbing "about N left" next to the error, with the searching
       // segment still scrambling on its timer.
       _clock.stop();
-      _took = _clock.elapsed;
-      _activeSegment = null;
+      // Whatever happened, nothing is searching now - including on the catch
+      // above, where a page left with an active segment keeps a timer rolling
+      // fake hex under an error banner.
+      _sweep = (
+        active: null,
+        step: _sweep.step,
+        stepFraction: _sweep.stepFraction,
+        overall: _sweep.overall,
+        threads: _sweep.threads,
+      );
       _stopping = false;
       _stage = UlcStage.idle;
       _changed();
@@ -594,21 +648,20 @@ class UlcController extends ChangeNotifier {
   }
 
   void _onProgress(UlcProgress progress) {
-    _activeSegment = progress.segment;
-    _threads = progress.threads;
+    // Recorded whether or not it is published, so the next notification - from
+    // the throttle or from a segment landing - carries the current figures
+    // rather than stale ones.
+    _sweep = (
+      active: progress.segment,
+      step: progress.step,
+      stepFraction: progress.stepFraction,
+      overall: progress.overall,
+      threads: progress.threads,
+    );
     // The step's own fraction drives the throttle rather than the overall one:
     // a step that finishes at 3% would otherwise move the overall figure by
     // less than the floor and the bar would sit still through a whole search.
-    if (!_throttle.shouldEmit(progress.stepFraction)) {
-      // Still recorded, so the next notification carries the current figure
-      // rather than a stale one.
-      _stepFraction = progress.stepFraction;
-      _overall = progress.overall;
-      return;
-    }
-    _stepFraction = progress.stepFraction;
-    _overall = progress.overall;
-    _changed();
+    if (_throttle.shouldEmit(progress.stepFraction)) _changed();
   }
 
   void _onSegment(int segment, List<int> bytes) {
@@ -645,7 +698,7 @@ class UlcController extends ChangeNotifier {
           utf8.encode(UlcRestoreFile.render(uid: challenges.uid, key: key)),
         ),
       );
-      _savedTo = path;
+      _saved = (path: path, keyWasNew: false);
       // Inside the same stage as the write above, because it is another device
       // write and the page reads `stage` to know a write is in flight. Setting
       // the stage back between the two showed one frame of a finished save with
@@ -675,7 +728,8 @@ class UlcController extends ChangeNotifier {
     try {
       await _bound(() async {
         await dict.load();
-        _keyWasNewToDict = dict.registerKey(hexCompact(key));
+        final wasNew = dict.registerKey(hexCompact(key));
+        _saved = (path: _saved!.path, keyWasNew: wasNew);
         // Returns the keys it added, which is only ever this one here - and
         // whether it was new was already answered by registerKey. What matters
         // is that a throw from here is a failure: `upload` lets a write error
@@ -710,17 +764,14 @@ class UlcController extends ChangeNotifier {
     _error = null;
     _fileProblem = null;
     _key = null;
-    _savedTo = null;
-    _keyWasNewToDict = false;
-    _took = null;
+    _saved = null;
+    // So `took` reads as "no run yet" rather than as the previous card's.
+    _clock.reset();
     _failedStep = null;
     _dictBackupKept = false;
     _dictBackupFailed = false;
     _segments = List.filled(ulcSegments, null);
-    _activeSegment = null;
-    _stepFraction = 0;
-    _overall = 0;
-    _threads = 0;
+    _sweep = _idleSweep;
     _stopping = false;
   }
 }

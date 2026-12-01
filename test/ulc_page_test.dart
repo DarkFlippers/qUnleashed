@@ -6,99 +6,28 @@
 // ones found readable, the ones to come dotted. A controller test cannot see
 // any of that, and it is exactly the sort of thing that regresses silently into
 // four dotted blocks that never change.
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_page.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/progress_throttle.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'ulc_fakes.dart';
-
-/// An engine that reports two segments and then waits, so the states that only
-/// exist *while* a search runs can be looked at.
-///
-/// Not [FakeUlcRecoverer] with a delay: a test that pumps a fixed duration is a
-/// test that passes or fails on timing. This one hands control back.
-class _PausingRecoverer implements UlcRecoverer {
-  final _gate = Completer<void>();
-  void Function(int segment, List<int> bytes)? _onSegment;
-  void Function(UlcProgress progress)? _onProgress;
-
-  /// Lets the search finish, with the whole key.
-  void release() => _gate.complete();
-
-  @override
-  UlcLfsr detectLfsr(List<int> erasedNonce) => UlcLfsr.mifareClassic;
-
-  @override
-  Future<UlcRecovery> recover({
-    required UlcChallenges challenges,
-    List<List<int>?>? found,
-    void Function(UlcProgress progress)? onProgress,
-    void Function(int segment, List<int> bytes)? onSegment,
-    bool Function()? isCancelled,
-  }) async {
-    _onSegment = onSegment;
-    _onProgress = onProgress;
-
-    // Two steps' worth, then stop reporting and wait: the page is then showing
-    // two found blocks, one being searched for, and one still to come - the
-    // state the display exists for.
-    for (var step = 0; step < 2; step++) {
-      final segment = ulcSegmentForWiped[ulcStepOrder[step]];
-      _onProgress?.call((
-        step: step,
-        segment: segment,
-        stepFraction: 0.4,
-        overall: (step + 0.4) / ulcSegments,
-        threads: 8,
-      ));
-      _onSegment?.call(
-        segment,
-        ulcFixtureKey.sublist(
-          segment * ulcSegmentBytes,
-          segment * ulcSegmentBytes + ulcSegmentBytes,
-        ),
-      );
-    }
-    final searching = ulcSegmentForWiped[ulcStepOrder[2]];
-    _onProgress?.call((
-      step: 2,
-      segment: searching,
-      stepFraction: 0.25,
-      overall: 2.25 / ulcSegments,
-      threads: 8,
-    ));
-
-    await _gate.future;
-    for (var step = 2; step < ulcSegments; step++) {
-      final segment = ulcSegmentForWiped[ulcStepOrder[step]];
-      _onSegment?.call(
-        segment,
-        ulcFixtureKey.sublist(
-          segment * ulcSegmentBytes,
-          segment * ulcSegmentBytes + ulcSegmentBytes,
-        ),
-      );
-    }
-    return (
-      outcome: UlcOutcome.found,
-      key: ulcFixtureKey,
-      lfsr: UlcLfsr.mifareClassic,
-      failedStep: null,
-    );
-  }
-}
 
 Widget _app(UlcFakeClient client, UlcRecoverer engine) => MaterialApp(
   localizationsDelegates: L10n.localizationsDelegates,
   supportedLocales: L10n.supportedLocales,
   theme: _pageTheme,
-  home: UlcPage(client: client, recoverer: engine),
+  home: UlcPage(
+    client: client,
+    recoverer: engine,
+    // No floor: these tests emit progress faster than real time, and
+    // `ProgressThrottle` reads a real `Stopwatch` that pumping cannot advance.
+    throttle: ProgressThrottle(minInterval: Duration.zero),
+  ),
 );
 
 /// Built once: a `ThemeData` per test is one construction per test where one
@@ -129,6 +58,27 @@ List<String> _blocks(WidgetTester tester) {
     reason: 'one block per key segment, and nothing else that looks like one',
   );
   return blocks;
+}
+
+/// Starts a search and drives [engine] to the state the key display exists
+/// for: two segments found, the third being searched for, the fourth to come.
+///
+/// Leaves the search running - the caller finishes it with `finishFound()` or
+/// `finishStopped()`, which is what makes these tests independent of timing.
+Future<void> _runToThirdStep(
+  WidgetTester tester,
+  GatedUlcRecoverer engine,
+) async {
+  await tester.tap(find.text('Recover the key'));
+  await tester.pump();
+  await engine.started;
+
+  for (var step = 0; step < 2; step++) {
+    engine.emitProgress(step, 0.4);
+    engine.emitSegment(step);
+  }
+  engine.emitProgress(2, 0.25);
+  await tester.pump();
 }
 
 Future<UlcFakeClient> _openCard(
@@ -163,11 +113,9 @@ void main() {
   testWidgets('shows found, searching and pending blocks while it runs', (
     tester,
   ) async {
-    final engine = _PausingRecoverer();
+    final engine = GatedUlcRecoverer();
     await _openCard(tester, engine);
-
-    await tester.tap(find.text('Recover the key'));
-    await tester.pump();
+    await _runToThirdStep(tester, engine);
 
     final blocks = _blocks(tester);
     expect(blocks, hasLength(ulcSegments));
@@ -196,17 +144,16 @@ void main() {
     final pending = ulcSegmentForWiped[ulcStepOrder[3]];
     expect(blocks[pending], '........');
 
-    engine.release();
+    engine.finishFound();
     await tester.pumpAndSettle();
   });
 
   testWidgets('the scrambling block keeps changing', (tester) async {
     // The whole point of it. A timer that never fires leaves a static block of
     // hex that reads as a found segment in the wrong colour.
-    final engine = _PausingRecoverer();
+    final engine = GatedUlcRecoverer();
     await _openCard(tester, engine);
-    await tester.tap(find.text('Recover the key'));
-    await tester.pump();
+    await _runToThirdStep(tester, engine);
 
     final searching = ulcSegmentForWiped[ulcStepOrder[2]];
     final seen = <String>{};
@@ -221,7 +168,7 @@ void main() {
       reason: 'the block is rerolled on a timer while a search is running',
     );
 
-    engine.release();
+    engine.finishFound();
     await tester.pumpAndSettle();
   });
 
@@ -232,10 +179,9 @@ void main() {
   testWidgets('the progress bars are determinate and read the figures', (
     tester,
   ) async {
-    final engine = _PausingRecoverer();
+    final engine = GatedUlcRecoverer();
     await _openCard(tester, engine);
-    await tester.tap(find.text('Recover the key'));
-    await tester.pump();
+    await _runToThirdStep(tester, engine);
 
     final bars = tester
         .widgetList<LinearProgressIndicator>(
@@ -250,7 +196,7 @@ void main() {
     expect(bars[0].value, closeTo(0.25, 0.001));
     expect(bars[1].value, closeTo(2.25 / ulcSegments, 0.001));
 
-    engine.release();
+    engine.finishFound();
     await tester.pumpAndSettle();
   });
 

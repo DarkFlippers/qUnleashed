@@ -8705,9 +8705,6 @@
   "ulcTitle": "Recover Ultralight-C Keys",
   "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
 
-  "ulcRefresh": "Refresh",
-  "@ulcRefresh": {"description": "Button that re-reads the list of erased cards from the device."},
-
   "ulcCardsTitle": "Erased cards",
   "@ulcCardsTitle": {"description": "Header above the list of cards the Flipper has collected challenges for."},
 
@@ -8813,12 +8810,6 @@
   "ulcDictAlready": "Already in the Ultralight-C dictionary",
   "@ulcDictAlready": {"description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."},
 
-  "ulcCopyKey": "Copy",
-  "@ulcCopyKey": {"description": "Button that copies the recovered key to the clipboard."},
-
-  "ulcCopied": "Key copied",
-  "@ulcCopied": {"description": "Toast after the key is copied to the clipboard."},
-
   "ulcErrList": "Could not read the folder on the Flipper. Check the SD card and the connection.",
   "@ulcErrList": {"description": "Error when the challenge folder could not be listed."},
 
@@ -8854,9 +8845,6 @@
 
   "ulcErrZeroKey": "Every search agrees on a key of all zeros, which means the card has no key left to recover or two of the challenges carry the same nonce. An erased card accepts a zero key and proves it, so writing it would make the Flipper delete the challenges without restoring anything. Collect them again from the card.",
   "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
-
-  "ulcErrEngineBusy": "Another recovery is already running.",
-  "@ulcErrEngineBusy": {"description": "Error when a second search is started while one is in flight."},
 
   "ulcErrEngineFault": "The recovery engine is not available in this build.",
   "@ulcErrEngineFault": {"description": "Error when the native library is missing, or refused its arguments."},

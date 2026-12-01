@@ -78,9 +78,6 @@ enum UlcOutcome {
   /// test a candidate against.
   noGenerator,
 
-  /// A search is already running in this process.
-  engineBusy,
-
   /// The library is missing, a symbol is not in it, or it refused the arguments.
   /// Nothing the user does will help.
   engineFault,
@@ -226,7 +223,6 @@ typedef _Int32Dart = int Function();
 const _statusOk = 0;
 const _statusBadArgs = -2;
 const _statusStopped = -3;
-const _statusBusy = -4;
 const _statusNotFound = -10;
 
 /// Maps a native status to an outcome. Its own function so the mapping can be
@@ -236,8 +232,9 @@ UlcOutcome ulcOutcomeFor(int status) => switch (status) {
   _statusOk => UlcOutcome.found,
   _statusStopped => UlcOutcome.stopped,
   _statusNotFound => UlcOutcome.nothingMatched,
-  _statusBusy => UlcOutcome.engineBusy,
-  _statusBadArgs => UlcOutcome.engineFault,
+  // Everything else, including ULCBRUTE_BAD_ARGS and the ULCBRUTE_BUSY this
+  // engine never returns, is "the build is wrong" rather than an answer about
+  // the card - which is the safe direction to be wrong in.
   _ => UlcOutcome.engineFault,
 };
 
@@ -271,7 +268,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
     // blames the card and the challenge file, which is the one file the card's
     // key is still recoverable from. Milliseconds, against minutes of sweeping
     // towards an answer that could not be right.
-    final selfTestStatus = _selfTestStatus ??= selfTest();
+    final selfTestStatus = _selfTestStatus;
     if (selfTestStatus != 0) {
       LogService.error(
         '[ULC] the engine failed its own known-answer tests with status '
@@ -289,7 +286,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
     // isolate is blocked inside the engine. Native memory is process-scoped, so
     // only the address crosses.
     final channel = calloc<NativeProgress>();
-    final threads = _threadCount();
+    final threads = _threads;
 
     // The key as far as it is known, which is also what the card itself holds:
     // the recovered segments in place and zeros everywhere else.
@@ -343,9 +340,6 @@ class NativeUlcRecoverer implements UlcRecoverer {
         );
 
         final status = result.status;
-        // Said here because the isolate it was found in cannot say it.
-        final detail = result.detail;
-        if (detail != null) LogService.error(detail);
         final outcome = ulcOutcomeFor(status);
         if (outcome != UlcOutcome.found) {
           if (outcome == UlcOutcome.engineFault) {
@@ -407,7 +401,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
     if (found == null) return 0;
     var step = 0;
     for (; step < ulcStepOrder.length; step++) {
-      final segment = ulcSegmentForWiped[ulcStepOrder[step]];
+      final segment = _segmentOfStep(step);
       final bytes = found.length > segment ? found[segment] : null;
       if (bytes == null || bytes.length != ulcSegmentBytes) break;
       key.setAll(segment * ulcSegmentBytes, bytes);
@@ -419,7 +413,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
     final clamped = stepFraction.clamp(0.0, 1.0);
     return (
       step: step,
-      segment: ulcSegmentForWiped[ulcStepOrder[step]],
+      segment: _segmentOfStep(step),
       stepFraction: clamped,
       // Against the whole four rather than the steps left to do: a resumed run
       // that starts at step 3 should show a bar three quarters along, not one
@@ -472,6 +466,13 @@ class NativeUlcRecoverer implements UlcRecoverer {
   static Future<_SegmentFound> _spawnSearch(_UlcPayload payload) =>
       spawnAttackIsolate(_searchInIsolate, payload);
 
+  /// Which segment the walk's [step] recovers.
+  ///
+  /// The composition of the two permutations, in one place: the walk runs from
+  /// the most-erased nonce backwards, and the segment each nonce constrains is
+  /// not the step's own number.
+  static int _segmentOfStep(int step) => ulcSegmentForWiped[ulcStepOrder[step]];
+
   /// Workers to ask for.
   ///
   /// From the engine rather than `Platform.numberOfProcessors`, for the reason
@@ -482,9 +483,9 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// recovery is minutes rather than hours, it runs in its own isolate so the UI
   /// thread keeps its own core's worth of time, and halving the threads doubles
   /// a wait the user is watching.
-  static int? _threads;
-
-  static int _threadCount() => _threads ??= _askThreadCount();
+  /// `static final` is lazy in Dart, so this is the memo as well as the value:
+  /// one member instead of a nullable field, a getter and a filler.
+  static final int _threads = _askThreadCount();
 
   static int _askThreadCount() {
     try {
@@ -519,9 +520,8 @@ class NativeUlcRecoverer implements UlcRecoverer {
         'qunleashed_ulc_recover_segment',
       ),
     );
-    final problem = _layoutProblem(library);
-    if (problem != null) {
-      return (status: _statusBadArgs, key: null, detail: problem);
+    if (!_layoutMatches(library)) {
+      return (status: _statusBadArgs, key: null);
     }
 
     final nonce = calloc<Uint8>(ulcNonceBytes);
@@ -544,7 +544,6 @@ class NativeUlcRecoverer implements UlcRecoverer {
         key: status == _statusOk
             ? Uint8List.fromList(outKey.asTypedList(ulcKeyBytes))
             : null,
-        detail: null,
       );
     } finally {
       calloc.free(nonce);
@@ -568,21 +567,21 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// cheap against handing a user a key that came out of the wrong offsets, and
   /// the key's destination is a card.
   ///
-  /// Returns the sentence to log, or null when the two agree. Returned rather
-  /// than logged, because the only caller runs in the spawned isolate:
-  /// `LogService`'s sink is a static installed on the main isolate, statics are
-  /// per-isolate, and the console copy is compiled out of release - so a line
-  /// written here would be written to nothing in exactly the builds where this
-  /// check is the only evidence of what went wrong.
-  static String? _layoutProblem(DynamicLibrary library) {
+  /// Logged from the spawned isolate, which `spawnAttackIsolate` forwards to
+  /// the calling one - so this reaches the sink and the console in a release
+  /// build, where it is the only evidence of what went wrong.
+  static bool _layoutMatches(DynamicLibrary library) {
     final native = lookupNativeFunction(
       () => library.lookupFunction<_Uint32Native, _Uint32Dart>(
         'qunleashed_ulc_progress_size',
       ),
     )();
-    if (native == sizeOf<NativeProgress>()) return null;
-    return '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is '
-        '$native bytes natively and ${sizeOf<NativeProgress>()} in Dart';
+    if (native == sizeOf<NativeProgress>()) return true;
+    LogService.error(
+      '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is $native '
+      'bytes natively and ${sizeOf<NativeProgress>()} in Dart',
+    );
+    return false;
   }
 
   /// The engine's own known-answer tests.
@@ -595,7 +594,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// [recover] runs it before its first search and caches the answer here: the
   /// tests are deterministic, so a second run of them can only say what the
   /// first did.
-  static int? _selfTestStatus;
+  static final int _selfTestStatus = selfTest();
 
   static int selfTest() {
     try {
@@ -636,11 +635,6 @@ class _UlcPayload {
   final int channelAddress;
 }
 
-/// What one segment search answers: the raw status, the whole key with that
-/// segment filled in when it found one, and anything the isolate needs said out
-/// loud.
-///
-/// [detail] carries a diagnostic back rather than logging it where it was found:
-/// the search runs in a spawned isolate, where `LogService` has no sink and the
-/// console copy is compiled out of release.
-typedef _SegmentFound = ({int status, Uint8List? key, String? detail});
+/// What one segment search answers: the raw status, and the whole key with that
+/// segment filled in when it found one.
+typedef _SegmentFound = ({int status, Uint8List? key});

@@ -39,24 +39,67 @@ Licence: Mbed TLS is `Apache-2.0 OR GPL-2.0-or-later`, so it travels into this
 GPLv3 app under either arm. The attribution is in the generated file's header
 and the generator reproduces it.
 
+## The inner loop does not rebuild the key schedule
+
+The obvious shape of this search is: make a candidate, build its DES key
+schedule, apply the cipher two or three times, test the result. The schedule is
+not a rounding error against the cipher — it measured at roughly 45% of a
+three-application candidate and 57% of a two-application one — and it does not
+need rebuilding.
+
+The DES key schedule is PC-1, two rotations a round, and PC-2. Bit selections,
+all of them, so it is **linear over GF(2) in the key bits**: `sk(k ^ d)` is
+`sk(k) ^ sk(d)`, and `sk(0)` is zero. So the sweep walks each slot in Gray-code
+order, where consecutive candidates differ in exactly one key bit, and carries
+the schedule with one XOR of a precomputed word set per step instead of building
+all 32 words again. One full schedule per slot — 65536 candidates — and 32 XORs
+each after that.
+
+Three things make that safe rather than clever:
+
+- **Coverage is unchanged.** The Gray code is a bijection on 2^28 and slots still
+  partition the space, so every candidate is still visited exactly once. Only the
+  order inside a slot changes, and nothing depends on it — `permille` comes from
+  the slot counter.
+- **The identity is asserted, not assumed.** `ulcbrute_selftest.c` checks
+  `sk(a ^ b) == sk(a) ^ sk(b)` and `sk(0) == 0` in both directions. Every other
+  check in that file builds its schedules the slow way, so without this one a
+  broken assumption here would show up only as "this card is not recoverable".
+- **The answer is unchanged.** The committed card still recovers to the same
+  sixteen bytes, which is what `.github/scripts/check_ulcbrute_engine.sh` runs.
+
+The MIFARE Classic predicate got the same treatment for the same reason: its
+first comparison is sixteen LFSR steps deep, and sixteen steps of a linear
+recurrence is a linear map on sixteen bits, so it is two byte tables and an XOR
+(`ulc_mfc_step16`). The reference loop stays in the file and the self-test holds
+the two to the same answers, over every one of the 65536 states for the table and
+over real and spoiled runs for the predicate.
+
 ## No SIMD variants
 
 Unlike `hardnested` and `faaccrack`, which compile one object per instruction set
 and pick at runtime, this library is built once.
 
-The inner loop is a DES key schedule plus two or three DES block applications:
-table lookups and 32-bit shifts, with a data dependency between rounds. There is
-no bitslicing to widen and nothing for AVX2 to do that the scalar code does not
-already do. Throughput comes from the thread count, and it scales near-linearly to about
-eight threads and sublinearly past that — measured with `test/ulcbrute_cli bench`
-on a 32-core desktop
-(gcc 14.2, `-O2`), whole-space sweep of 2^28 candidates:
+What is left in the inner loop after the above is two or three DES block
+applications: table lookups and 32-bit shifts, with a data dependency between
+rounds. There is no bitslicing to widen and nothing for AVX2 to do that the
+scalar code does not already do. Throughput comes from the thread count, and it
+scales near-linearly to about eight threads and sublinearly past that — measured
+with `test/ulcbrute_cli bench` on a 32-core desktop (gcc 14.2, `-O2`),
+whole-space sweep of 2^28 candidates:
 
-| threads | time | candidates/s |
-|---|---|---|
-| 1 | 110.9 s | 2.4 M |
-| 8 | 14.2 s | 18.9 M |
-| 32 | 5.6 s | 48.4 M |
+| threads | time | candidates/s | before the schedule reuse |
+|---|---|---|---|
+| 1 | 64.1 s | 4.2 M | 110.9 s, 2.4 M |
+| 8 | 8.5 s | 31.6 M | 14.2 s, 18.9 M |
+| 32 | 2.7 s | 100.4 M | 5.6 s, 48.4 M |
+
+One measured thing is still on the table and not done: the initial and final
+permutations are reapplied per block, so chaining the applications in registers
+would drop one IP per application and all but one FP per candidate — about 19%
+on top of the above. It needs a rounds-only entry point in `ulc_des.c`, which is
+generated, so it is a change to `tool/gen_ulc_des.py` as well, and the generated
+file's job is to be a faithful copy of upstream.
 
 A full recovery is four sweeps, but two of the four segments take the
 two-application branch rather than the three-application one, so the whole job

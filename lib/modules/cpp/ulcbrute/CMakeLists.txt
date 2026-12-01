@@ -32,6 +32,11 @@ target_include_directories(qunleashed_ulcbrute PRIVATE
 
 set_target_properties(qunleashed_ulcbrute PROPERTIES
   C_STANDARD 11
+  # Required, not preferred, for the reason hardnested's build gives: ulcbrute.h
+  # asserts its own progress-struct layout with _Static_assert, so a toolchain
+  # that silently decayed to C99 would turn a layout guard into a compile error
+  # with a misleading message.
+  C_STANDARD_REQUIRED ON
   POSITION_INDEPENDENT_CODE ON
 )
 
