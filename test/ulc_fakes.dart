@@ -6,8 +6,9 @@
 // pull one out.
 //
 // Keyed by full path rather than by basename, unlike `seed_fakes.dart`: this
-// feature touches four folders - the challenges, the restore files and the two
-// key dictionaries - and two of them hold files with the same name. A fake that
+// feature touches three folders - the challenges, the restore files, and the
+// assets folder both key dictionaries live in - and two of them hold files with
+// the same name. A fake that
 // matched on the last path segment would answer a dictionary read with a
 // challenge file.
 import 'dart:async';
@@ -366,4 +367,104 @@ class FakeUlcRecoverer implements UlcRecoverer {
     }
     return (outcome: outcome, key: key, lfsr: lfsr, failedStep: null);
   }
+}
+
+/// A search that hands control back, so a test can act while one is running.
+///
+/// [FakeUlcRecoverer] reports everything and returns before the caller can do
+/// anything, which is why a controller test written against it cannot see the
+/// states that only exist mid-run: progress arriving, Stop being asked for, an
+/// isolate dying. Those three are where the live-run surface actually lives.
+///
+/// Not a delay. A test that pumps a fixed duration passes or fails on timing.
+class GatedUlcRecoverer implements UlcRecoverer {
+  GatedUlcRecoverer({this.lfsr = UlcLfsr.mifareClassic});
+
+  final UlcLfsr lfsr;
+
+  final _running = Completer<UlcRecovery>();
+  final _started = Completer<void>();
+
+  void Function(UlcProgress progress)? _onProgress;
+  void Function(int segment, List<int> bytes)? _onSegment;
+  bool Function()? _isCancelled;
+
+  /// Completes once [recover] has been entered and the callbacks are wired.
+  Future<void> get started => _started.future;
+
+  /// What the caller's `isCancelled` answers right now - the question the real
+  /// engine asks on a 200 ms timer, and the only way a Stop reaches it.
+  bool askCancelled() => _isCancelled?.call() ?? false;
+
+  void emitProgress(int step, double stepFraction, {int threads = 8}) =>
+      _onProgress?.call((
+        step: step,
+        segment: ulcSegmentForWiped[ulcStepOrder[step]],
+        stepFraction: stepFraction,
+        overall: (step + stepFraction) / ulcSegments,
+        threads: threads,
+      ));
+
+  void emitSegment(int step, {List<int> key = ulcFixtureKey}) {
+    final segment = ulcSegmentForWiped[ulcStepOrder[step]];
+    _onSegment?.call(
+      segment,
+      key.sublist(
+        segment * ulcSegmentBytes,
+        segment * ulcSegmentBytes + ulcSegmentBytes,
+      ),
+    );
+  }
+
+  void finish(UlcRecovery recovery) => _running.complete(recovery);
+
+  void finishFound([List<int> key = ulcFixtureKey]) => finish((
+    outcome: UlcOutcome.found,
+    key: key,
+    lfsr: lfsr,
+    failedStep: null,
+  ));
+
+  void finishStopped() => finish((
+    outcome: UlcOutcome.stopped,
+    key: null,
+    lfsr: lfsr,
+    failedStep: null,
+  ));
+
+  void finishNothingMatched(int failedStep) => finish((
+    outcome: UlcOutcome.nothingMatched,
+    key: null,
+    lfsr: lfsr,
+    failedStep: failedStep,
+  ));
+
+  /// Fails the way an isolate that died without a result does, which is the one
+  /// path the controller's `catch` exists for.
+  void throwFromSearch([Object error = 'the isolate died']) =>
+      _running.completeError(error);
+
+  @override
+  UlcLfsr detectLfsr(List<int> erasedNonce) => lfsr;
+
+  @override
+  Future<UlcRecovery> recover({
+    required UlcChallenges challenges,
+    List<List<int>?>? found,
+    void Function(UlcProgress progress)? onProgress,
+    void Function(int segment, List<int> bytes)? onSegment,
+    bool Function()? isCancelled,
+  }) {
+    lastFound = found == null ? null : List.of(found);
+    _onProgress = onProgress;
+    _onSegment = onSegment;
+    _isCancelled = isCancelled;
+    // Not `async`: the callbacks have to be wired before the first await point
+    // the caller reaches, or a test that emits immediately emits into nothing.
+    if (!_started.isCompleted) _started.complete();
+    return _running.future;
+  }
+
+  /// What the last call was handed as already-found.
+  List<List<int>?>? lastFound;
 }

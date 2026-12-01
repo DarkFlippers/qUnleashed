@@ -429,7 +429,7 @@ void main() {
         RecoverErrorType.saveFailed,
         reason: 'told apart from a plain storage error, because work was done',
       );
-      final readsBefore = upload.reads;
+      final readsBefore = upload.readPaths.length;
       final entriesBefore = controller.entries.length;
 
       upload.refuseWrite = null;
@@ -437,9 +437,14 @@ void main() {
 
       expect(controller.state, isA<RecoverSaved>());
       expect(
-        upload.reads,
-        readsBefore,
-        reason: 'the logs and dictionaries must not be fetched a second time',
+        upload.readPaths.skip(readsBefore),
+        [mfClassicKeyDict.backup],
+        reason:
+            'the logs and dictionaries must not be fetched a second time. The '
+            'one read a retry does make is the copy the failed write left '
+            'behind: upload() folds it back in before overwriting, because the '
+            'firmware truncated the dictionary on that first attempt and what '
+            'is on the card may now be shorter than the copy.',
       );
       expect(
         controller.entries,
@@ -522,9 +527,11 @@ class FakeUploadClient extends FakeRecoverClient {
   /// stopped early can be told from one that finished.
   int framesSent = 0;
 
-  /// How many times the logs and dictionaries were read off the device. A retry
-  /// that redid the run would read them again.
-  int reads = 0;
+  /// Every path read off the device, in order. A retry that redid the run would
+  /// read the logs and dictionaries again - and the paths say which, where a
+  /// count only says how many.
+  final List<String> readPaths = [];
+  int get reads => readPaths.length;
 
   /// Runs after each frame, for a test that wants to pull the page away
   /// mid-upload. Not `onFrame`: `callRpcFrames` takes a parameter by that name
@@ -554,7 +561,7 @@ class FakeUploadClient extends FakeRecoverClient {
     bool pipelined = true,
   }) async {
     if (request.hasStorageReadRequest()) {
-      reads++;
+      readPaths.add(request.storageReadRequest.path);
       final body = byPath[request.storageReadRequest.path] ?? log;
       // storageReadChunked is an extension, so its real body runs over this
       // fake and consults its own isCancelled as each frame is delivered -

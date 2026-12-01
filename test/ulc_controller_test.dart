@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_controller.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
+import 'package:qunleashed/services/progress_throttle.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 import 'ulc_fakes.dart';
@@ -47,6 +48,33 @@ Future<UlcController> _opened({
   await built.controller.refresh();
   await built.controller.open(built.controller.files.single);
   return built.controller;
+}
+
+/// A controller over a gated engine, so a test can act while a search runs.
+///
+/// Separate from [_opened] because that one is typed to [FakeUlcRecoverer],
+/// whose whole run is over before `crack()` returns.
+Future<({UlcController controller, UlcFakeClient client})> _openedGated(
+  GatedUlcRecoverer engine, {
+  UlcFakeClient? client,
+}) async {
+  final fake = client ?? UlcFakeClient();
+  fake.files[ulcFixturePath] = ulcFixtureFile;
+  final controller = UlcController(
+    client: fake,
+    recoverer: engine,
+    // No floor: these tests drive a search faster than real time, and the
+    // default 150 ms one would drop every report they make - which looks
+    // exactly like the regression they exist to catch.
+    throttle: ProgressThrottle(minInterval: Duration.zero),
+  );
+  addTearDown(() {
+    controller.dispose();
+    fake.disposeLink();
+  });
+  await controller.refresh();
+  await controller.open(controller.files.single);
+  return (controller: controller, client: fake);
 }
 
 void main() {
@@ -232,8 +260,8 @@ void main() {
           .length;
       expect(kept, 2);
 
-      // The same engine will now finish, because `already` counts what it is
-      // handed.
+      // The same engine will now finish, because its stop limit counts what it
+      // reports in one call, and this call is handed the two it already has.
       await controller.crack();
 
       expect(engine.calls, 2);
@@ -280,6 +308,279 @@ void main() {
     });
   });
 
+  // The surface that only exists while a search runs. Mutation-tested: before
+  // these, stubbing `ProgressThrottle.shouldEmit` to false and replacing
+  // `isCancelled` with `() => false` both left the suite green - a frozen
+  // progress display and a dead Stop button, on a job that sits at one
+  // percentage for a minute at a time.
+  group('while a search runs', () {
+    test('progress reaches the listeners, not just the fields', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      var notifications = 0;
+      controller.addListener(() => notifications++);
+
+      final run = controller.crack();
+      await engine.started;
+      final before = notifications;
+
+      // Several ticks of one step, far enough apart to clear the throttle's
+      // floor. A bar that only moved when a segment landed would pass every
+      // assertion about `overall` and still sit still for a whole sweep.
+      for (final fraction in [0.1, 0.3, 0.6, 0.9]) {
+        engine.emitProgress(0, fraction);
+      }
+
+      expect(
+        notifications - before,
+        greaterThanOrEqualTo(3),
+        reason: 'each tick that moves the figure has to reach the page',
+      );
+      expect(controller.keyProgress.stepFraction, closeTo(0.9, 0.001));
+      expect(controller.keyProgress.threads, 8);
+
+      engine.finishFound();
+      await run;
+    });
+
+    test('the estimate is withheld until the run has got somewhere', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      final run = controller.crack();
+      await engine.started;
+
+      // The engine publishes its first tick at zero, so this is the state at
+      // the start of every real search. Without the floor the estimate is
+      // elapsed/0 - an Infinity that `Duration` refuses, inside the page's
+      // build.
+      engine.emitProgress(0, 0);
+      expect(controller.remaining, isNull);
+      expect(controller.elapsed, isNotNull);
+
+      engine.emitProgress(1, 0.5);
+      expect(
+        controller.remaining,
+        isNotNull,
+        reason: 'and it does appear once there is enough of the run to divide',
+      );
+
+      engine.finishFound();
+      await run;
+    });
+
+    test('Stop is a question the engine gets asked', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      final run = controller.crack();
+      await engine.started;
+
+      expect(engine.askCancelled(), isFalse);
+
+      controller.stop();
+
+      expect(
+        engine.askCancelled(),
+        isTrue,
+        reason:
+            'read through the closure, not captured at the value it had when '
+            'the search started',
+      );
+      expect(controller.stopping, isTrue);
+
+      engine.finishStopped();
+      await run;
+      expect(controller.error, isNull, reason: 'the user asked for it');
+    });
+
+    test('a search that dies leaves nothing running on screen', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      final run = controller.crack();
+      await engine.started;
+      engine.emitProgress(0, 0.4);
+      engine.emitSegment(0);
+
+      // An isolate killed without a result: Android's low-memory killer, or a
+      // throw crossing the boundary. The engine's own failures arrive as a
+      // status instead.
+      engine.throwFromSearch();
+      await run;
+
+      expect(controller.error, UlcFailure.engineFault);
+      expect(
+        controller.keyProgress.active,
+        isNull,
+        reason:
+            'or the page keeps scrambling a segment nothing is searching for, '
+            'on a 70 ms timer that never cancels',
+      );
+      expect(
+        controller.took,
+        isNotNull,
+        reason:
+            'and the clock has to be stopped, or the page shows a climbing '
+            'elapsed time and a countdown beside the error',
+      );
+      expect(controller.remaining, isNull);
+      expect(
+        controller.keyProgress.segments[ulcSegmentForWiped[ulcStepOrder[0]]],
+        isNotNull,
+        reason: 'what it did find is still worth keeping',
+      );
+    });
+  });
+
+  group('answers that are not keys', () {
+    test('an all-zero key is refused where the sweep ends', () async {
+      // Reachable: a card whose key pages are still erased, or a challenge file
+      // in which two erase steps carry the same nonce, makes every sweep
+      // confirm 00 00 00 00 - and the engine honestly reports a key. Writing it
+      // would have the firmware authenticate with zeros, call that a restore,
+      // and delete the challenge file.
+      final controller = await _opened(
+        engine: FakeUlcRecoverer(key: List.filled(ulcKeyBytes, 0)),
+      );
+
+      await controller.crack();
+
+      expect(controller.error, UlcFailure.zeroKey);
+      expect(
+        controller.key,
+        isNull,
+        reason: 'nothing to offer to a card, so nothing on screen to Send',
+      );
+    });
+
+    test('a late failure drops the prefix it was built on', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      final run = controller.crack();
+      await engine.started;
+      engine.emitSegment(0);
+      engine.emitSegment(1);
+      engine.finishNothingMatched(2);
+      await run;
+
+      expect(controller.error, UlcFailure.nothingMatched);
+      expect(controller.failedStep, 2);
+      expect(
+        controller.keyProgress.segments.whereType<List<int>>(),
+        isEmpty,
+        reason:
+            'a sweep is exhaustive, so a later step finding nothing means the '
+            'step before it matched the wrong candidate. Keeping the prefix '
+            'would re-seed the same wrong bytes and fail at the same step for '
+            'as long as the user kept pressing Resume.',
+      );
+    });
+
+    test('a first-step failure keeps the file as the suspect', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+
+      final run = controller.crack();
+      await engine.started;
+      engine.finishNothingMatched(0);
+      await run;
+
+      expect(controller.failedStep, 0);
+      expect(
+        controller.keyProgress.segments.whereType<List<int>>(),
+        isEmpty,
+        reason: 'nothing had been found to throw away',
+      );
+    });
+  });
+
+  group('refusals that must not leave the page lying', () {
+    test('a refused listing leaves no rows standing', () async {
+      final built = _build();
+      await built.controller.refresh();
+      expect(built.controller.files, hasLength(1));
+
+      built.client.listThrows[ulcRecoveryDir] = 'the SD card went away';
+      await built.controller.refresh();
+
+      expect(built.controller.error, UlcFailure.listFailed);
+      expect(
+        built.controller.files,
+        isEmpty,
+        reason:
+            'rows under a refusal to list read as a working list, and tapping '
+            'one only fails again',
+      );
+      expect(built.controller.canAct, isFalse);
+    });
+
+    test(
+      'a refresh during a search is refused, and Stop still works',
+      () async {
+        final engine = GatedUlcRecoverer();
+        final built = await _openedGated(engine);
+        final controller = built.controller;
+
+        final run = controller.crack();
+        await engine.started;
+
+        await controller.refresh();
+
+        expect(
+          controller.stage,
+          UlcStage.cracking,
+          reason:
+              'the listing own finally would otherwise put the stage back to '
+              'idle under a running search',
+        );
+        controller.stop();
+        expect(
+          engine.askCancelled(),
+          isTrue,
+          reason: 'which is what stop() cannot do once the stage has been overwritten',
+        );
+
+        engine.finishStopped();
+        await run;
+      },
+    );
+
+    test('opening another card during a search is refused', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+      final controller = built.controller;
+      final opened = controller.openedFile;
+
+      final run = controller.crack();
+      await engine.started;
+      engine.emitSegment(0);
+
+      await controller.open(controller.files.single);
+
+      expect(controller.openedFile, opened);
+      expect(
+        controller.keyProgress.segments.whereType<List<int>>(),
+        hasLength(1),
+        reason:
+            'a reopen mid-search resets the run while the search still holds '
+            'callbacks into it, and the next segment it reported would land '
+            'in the newly opened card key',
+      );
+
+      engine.finishStopped();
+      await run;
+    });
+  });
+
   group('sending the key back', () {
     test(
       'writes the restore file the firmware reads, in its own folder',
@@ -317,7 +618,17 @@ void main() {
       await built.controller.save();
 
       expect(built.client.files, contains(ulcFixturePath));
-      expect(built.client.calls.where((c) => c.startsWith('delete(')), isEmpty);
+      // Narrowed to the recovery folder rather than asserting no delete at all.
+      // The blanket version also held because this fixture has no user
+      // dictionary, so `upload` made no backup and had none to clean up - add
+      // one and the test would fail on a legitimate `.bak` delete, under a name
+      // that blamed the challenge file.
+      expect(
+        built.client.calls.where(
+          (c) => c.startsWith('delete(') && c.contains(ulcRecoveryDir),
+        ),
+        isEmpty,
+      );
     });
 
     test('adds the key to the Ultralight-C dictionary, after the restore file', () async {

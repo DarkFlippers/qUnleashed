@@ -30,8 +30,20 @@ enum UlcLfsr {
 
   final int code;
 
-  static UlcLfsr fromCode(int code) =>
-      values.firstWhere((l) => l.code == code, orElse: () => UlcLfsr.none);
+  static UlcLfsr fromCode(int code) => values.firstWhere(
+    (l) => l.code == code,
+    orElse: () {
+      // A code this build has no name for is a generator the C side added and
+      // this enum did not, which is a build that disagrees with itself - not
+      // the "nothing recognised" answer it is about to be reported as. There
+      // is no better value to return, so the line is the whole record of it.
+      LogService.caught(
+        '[ULC] the engine named generator $code, which this build has no '
+        'name for; reporting it as unrecognised',
+      );
+      return UlcLfsr.none;
+    },
+  );
 
   /// What to call it on screen.
   String get label => switch (this) {
@@ -253,6 +265,21 @@ class NativeUlcRecoverer implements UlcRecoverer {
       return _recoveryOf(UlcOutcome.engineFault);
     }
 
+    // Once per process, before the first sweep of a session. From here a
+    // packaging fault and a wrong answer arrive identically - as "nothing
+    // matched" after four full sweeps - and the sentence that goes with that
+    // blames the card and the challenge file, which is the one file the card's
+    // key is still recoverable from. Milliseconds, against minutes of sweeping
+    // towards an answer that could not be right.
+    final selfTestStatus = _selfTestStatus ??= selfTest();
+    if (selfTestStatus != 0) {
+      LogService.error(
+        '[ULC] the engine failed its own known-answer tests with status '
+        '$selfTestStatus; refusing to search',
+      );
+      return _recoveryOf(UlcOutcome.engineFault);
+    }
+
     final lfsr = detectLfsr(challenges.erasedNonce);
     if (lfsr == UlcLfsr.none) {
       return _recoveryOf(UlcOutcome.noGenerator);
@@ -267,7 +294,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
     // The key as far as it is known, which is also what the card itself holds:
     // the recovered segments in place and zeros everywhere else.
     final key = Uint8List(ulcKeyBytes);
-    final firstStep = _resume(key, found);
+    final firstStep = resumeStep(key, found);
 
     var step = firstStep;
     var lastPermille = -1;
@@ -304,7 +331,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
           ..threadsStarted = 0;
         lastPermille = -1;
 
-        final found = await _spawnSearch(
+        final result = await _spawnSearch(
           _UlcPayload(
             nonce: Uint8List.fromList(challenges.nonces[wiped]),
             baseKey: Uint8List.fromList(key),
@@ -315,7 +342,10 @@ class NativeUlcRecoverer implements UlcRecoverer {
           ),
         );
 
-        final status = found.status;
+        final status = result.status;
+        // Said here because the isolate it was found in cannot say it.
+        final detail = result.detail;
+        if (detail != null) LogService.error(detail);
         final outcome = ulcOutcomeFor(status);
         if (outcome != UlcOutcome.found) {
           if (outcome == UlcOutcome.engineFault) {
@@ -336,7 +366,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
         // Uint8List crosses as a copy, so the one the search filled is not
         // this one. Each step's answer has to land here before the next step
         // reads it as its base key.
-        key.setAll(0, found.key!);
+        key.setAll(0, result.key!);
 
         onSegment?.call(
           segment,
@@ -361,10 +391,19 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// The steps complete in order, so the segments a caller holds are a prefix of
   /// the walk - and the step to resume at is however many of them there are. A
   /// gap would mean a step reported a segment the step before it had not found,
-  /// which cannot happen; it is treated as "start over" rather than trusted,
-  /// because resuming past a missing segment searches with a wrong base key and
-  /// finds nothing four times.
-  static int _resume(Uint8List key, List<List<int>?>? found) {
+  /// which cannot happen; resuming stops at the first gap and anything past it
+  /// is discarded rather than trusted, because searching with a base key whose
+  /// earlier segment is still zero finds nothing four times.
+  ///
+  /// Visible for testing because it is the one function here that decides which
+  /// searches to *skip*, and the Dart suite cannot reach it through [recover]
+  /// without a native library: a count one too high leaves the unsearched
+  /// segments zero and still returns [UlcOutcome.found], and a key with zeros
+  /// in it passes `UlcRestoreFile.render`'s guard, which only refuses an
+  /// all-zero one. That key would be written onto a card whose own key is
+  /// already erased.
+  @visibleForTesting
+  static int resumeStep(Uint8List key, List<List<int>?>? found) {
     if (found == null) return 0;
     var step = 0;
     for (; step < ulcStepOrder.length; step++) {
@@ -390,12 +429,20 @@ class NativeUlcRecoverer implements UlcRecoverer {
     );
   }
 
-  @override
   /// Synchronous and cheap - one DES block - so it runs on the calling isolate.
   /// The nonce it needs is the one taken with the key already *gone*: a card
   /// with an all-zero key encrypts under 2TDEA with both halves zero, which
   /// collapses to a single DES pass, so this needs no key knowledge at all.
   /// Passing the intact-key nonce instead reports [UlcLfsr.none] for every card.
+  ///
+  /// Throws [NativeEngineUnavailable] when the engine did not load, rather than
+  /// answering [UlcLfsr.none]. Those two are the one pair of states this feature
+  /// must never conflate: "no generator this app knows is behind these
+  /// challenges" is a sentence about the user's card, and printing it over a
+  /// packaging fault tells them a recoverable card cannot be recovered. The
+  /// callers classify it - `UlcController.open` and `crack` both have a failure
+  /// that says the build is wrong.
+  @override
   UlcLfsr detectLfsr(List<int> erasedNonce) {
     final nonce = calloc<Uint8>(ulcNonceBytes);
     try {
@@ -407,12 +454,6 @@ class NativeUlcRecoverer implements UlcRecoverer {
             ),
       );
       return UlcLfsr.fromCode(detect(nonce));
-    } on NativeEngineUnavailable catch (e) {
-      // The earliest and cheapest signal that the library is not loadable. The
-      // search that follows would fail on the same thing; this line is what
-      // says so first.
-      LogService.warn('[ULC] engine unavailable: $e');
-      return UlcLfsr.none;
     } finally {
       calloc.free(nonce);
     }
@@ -478,8 +519,9 @@ class NativeUlcRecoverer implements UlcRecoverer {
         'qunleashed_ulc_recover_segment',
       ),
     );
-    if (!_layoutMatches(library)) {
-      return (status: _statusBadArgs, key: null);
+    final problem = _layoutProblem(library);
+    if (problem != null) {
+      return (status: _statusBadArgs, key: null, detail: problem);
     }
 
     final nonce = calloc<Uint8>(ulcNonceBytes);
@@ -502,6 +544,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
         key: status == _statusOk
             ? Uint8List.fromList(outKey.asTypedList(ulcKeyBytes))
             : null,
+        detail: null,
       );
     } finally {
       calloc.free(nonce);
@@ -524,25 +567,22 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// Checked in release too, deliberately. One FFI call once per isolate is
   /// cheap against handing a user a key that came out of the wrong offsets, and
   /// the key's destination is a card.
-  static bool? _layoutOk;
-
-  static bool _layoutMatches(DynamicLibrary library) =>
-      _layoutOk ??= _checkLayout(library);
-
-  static bool _checkLayout(DynamicLibrary library) {
+  ///
+  /// Returns the sentence to log, or null when the two agree. Returned rather
+  /// than logged, because the only caller runs in the spawned isolate:
+  /// `LogService`'s sink is a static installed on the main isolate, statics are
+  /// per-isolate, and the console copy is compiled out of release - so a line
+  /// written here would be written to nothing in exactly the builds where this
+  /// check is the only evidence of what went wrong.
+  static String? _layoutProblem(DynamicLibrary library) {
     final native = lookupNativeFunction(
       () => library.lookupFunction<_Uint32Native, _Uint32Dart>(
         'qunleashed_ulc_progress_size',
       ),
     )();
-    final ok = native == sizeOf<NativeProgress>();
-    if (!ok) {
-      LogService.error(
-        '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is $native '
-        'bytes natively and ${sizeOf<NativeProgress>()} in Dart',
-      );
-    }
-    return ok;
+    if (native == sizeOf<NativeProgress>()) return null;
+    return '[ULC] ABI mismatch, refusing to search: ulcbrute_progress is '
+        '$native bytes natively and ${sizeOf<NativeProgress>()} in Dart';
   }
 
   /// The engine's own known-answer tests.
@@ -551,6 +591,12 @@ class NativeUlcRecoverer implements UlcRecoverer {
   /// packaging fault and a wrong answer arrive identically, as "nothing
   /// matched", and only this can tell them apart. Returns 0 when every check
   /// passed.
+  ///
+  /// [recover] runs it before its first search and caches the answer here: the
+  /// tests are deterministic, so a second run of them can only say what the
+  /// first did.
+  static int? _selfTestStatus;
+
   static int selfTest() {
     try {
       return lookupNativeFunction(
@@ -590,6 +636,11 @@ class _UlcPayload {
   final int channelAddress;
 }
 
-/// What one segment search answers: the raw status, and the whole key with that
-/// segment filled in when it found one.
-typedef _SegmentFound = ({int status, Uint8List? key});
+/// What one segment search answers: the raw status, the whole key with that
+/// segment filled in when it found one, and anything the isolate needs said out
+/// loud.
+///
+/// [detail] carries a diagnostic back rather than logging it where it was found:
+/// the search runs in a spawned isolate, where `LogService` has no sink and the
+/// console copy is compiled out of release.
+typedef _SegmentFound = ({int status, Uint8List? key, String? detail});

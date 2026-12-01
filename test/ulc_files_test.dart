@@ -13,36 +13,17 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 
-/// The challenge file the Unleashed firmware wrote for a real counterfeit card,
-/// unedited. Nonce keys are named after the percentage of the key still intact,
-/// so they run from `Challenge 100` down - which is the opposite of the order
-/// they are collected in, and the trap this fixture exists to keep honest.
-const _realFile = '''
-Filetype: Flipper Ultralight-C key recovery
-Version: 1
-# Ultralight-C counterfeit key recovery. The card's key is ERASED up to the
-# number of wiped pages below; these nonces are the only way to recover it.
-UID len: 7
-UID: 04 15 91 0A 59 96 12
-Chip: 2
-# USCUID-UL v1
-Wiped pages: 4
-Challenge 100: 64 D6 D0 AB 1F CF 7A 1F
-Challenge 75: AA 10 F8 23 47 58 E0 40
-Challenge 50: FC 57 A9 38 D1 1E 14 A3
-Challenge 25: F0 E7 AB 12 06 A4 3F 95
-Challenge 0: 4E CE 7A A0 52 77 0B B2
-''';
+import 'ulc_fakes.dart';
 
-const _realUid = [0x04, 0x15, 0x91, 0x0A, 0x59, 0x96, 0x12];
-const _realName = '0415910A599612.nfc';
-
-/// The key those nonces actually recover, confirmed against Proxmark3's
-/// `mfulc_des_brute`.
-const _realKey = [
-  0x92, 0x1A, 0xAC, 0x16, 0x54, 0xB8, 0xD8, 0x3A, //
-  0x66, 0x9A, 0x90, 0x12, 0xAE, 0x7C, 0x12, 0x22,
-];
+// The real card's file, UID and key come from `ulc_fakes.dart` rather than
+// being declared again here. They were, byte for byte, and that pair is a
+// correctness claim - these nonces recover this key, confirmed against
+// Proxmark3's `mfulc_des_brute` - so two copies of it can drift apart with
+// nothing noticing which one is right.
+const _realFile = ulcFixtureFile;
+const _realUid = ulcFixtureUid;
+const _realName = ulcFixtureName;
+const _realKey = ulcFixtureKey;
 
 ({UlcChallenges? challenges, UlcChallengeProblem? problem}) _parse(
   String text, {

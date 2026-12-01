@@ -110,8 +110,10 @@ enum ulcbrute_status {
     // The caller set `abort`, either before the call or during the sweep.
     ULCBRUTE_STOPPED = -3,
 
-    // A search is already running in this process. One at a time: the work pool
-    // and the found-key latch are per library, not per call.
+    // Reserved, and never returned by this library: its searches keep no state
+    // outside the call, so concurrent ones are correct. The number is kept
+    // because these statuses share faaccrack's numbering, and a caller that
+    // maps every status has one less special case for it.
     ULCBRUTE_BUSY = -4,
 
     // The whole 2^28 space was swept and no candidate matched.
@@ -261,7 +263,8 @@ QUNLEASHED_EXPORT int qunleashed_ulc_detect_lfsr(const uint8_t* nonce);
 // segment's four bytes replaced, and on every other status it is left alone.
 // Both are the caller's to allocate and outlive the call.
 //
-// One search at a time per process - see ULCBRUTE_BUSY.
+// Re-entrant: all of a search's state lives in this call, so two at once are
+// correct and only share cores. See ULCBRUTE_BUSY for why there is no gate.
 QUNLEASHED_EXPORT int qunleashed_ulc_recover_segment(
     const uint8_t* nonce,
     const uint8_t* base_key,

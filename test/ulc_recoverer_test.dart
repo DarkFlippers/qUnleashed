@@ -11,6 +11,7 @@
 // analyses and ships, and then fails as "nothing matched" with nothing saying
 // why. Each is read back out of the header and compared.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
@@ -178,6 +179,100 @@ void main() {
       // is unrecoverable and letting them wipe the challenge file.
       expect(ulcOutcomeFor(-99), UlcOutcome.engineFault);
       expect(ulcOutcomeFor(7), UlcOutcome.engineFault);
+    });
+  });
+
+  // The function that decides which searches to *skip*, and the one piece of
+  // the recoverer the Dart suite can reach without a loaded engine: `recover`
+  // calls `detectLfsr` first, which needs the library. It is worth reaching,
+  // because a count one too high returns `found` with zeros in the segments
+  // that were never searched - and a key with zeros in it is not all-zero, so
+  // `UlcRestoreFile.render`'s guard passes it, the restore file is written, and
+  // the firmware puts it on a card whose own key is already erased.
+  group('resuming a stopped run', () {
+    List<int> segment(int value) => List.filled(ulcSegmentBytes, value);
+
+    /// The segments in the order the walk finds them, as a controller holds
+    /// them: by segment index, not by step.
+    List<List<int>?> held(int count) {
+      final found = List<List<int>?>.filled(ulcSegments, null);
+      for (var step = 0; step < count; step++) {
+        final index = ulcSegmentForWiped[ulcStepOrder[step]];
+        found[index] = segment(step + 1);
+      }
+      return found;
+    }
+
+    test('nothing held starts at the first step', () {
+      final key = Uint8List(ulcKeyBytes);
+      expect(NativeUlcRecoverer.resumeStep(key, null), 0);
+      expect(NativeUlcRecoverer.resumeStep(key, held(0)), 0);
+      expect(key, everyElement(0));
+    });
+
+    test('a prefix resumes after it, with those bytes in place', () {
+      for (var count = 1; count <= ulcSegments; count++) {
+        final key = Uint8List(ulcKeyBytes);
+        expect(
+          NativeUlcRecoverer.resumeStep(key, held(count)),
+          count,
+          reason: '$count segment(s) held means $count step(s) already done',
+        );
+        for (var step = 0; step < count; step++) {
+          final index = ulcSegmentForWiped[ulcStepOrder[step]];
+          expect(
+            key.sublist(
+              index * ulcSegmentBytes,
+              index * ulcSegmentBytes + ulcSegmentBytes,
+            ),
+            segment(step + 1),
+            reason: 'seeded at the segment it belongs to, not at the step',
+          );
+        }
+      }
+    });
+
+    test('a hole stops the resume there, and what is past it is dropped', () {
+      // Cannot happen - the steps complete in order - but if it did, resuming
+      // past the hole would search with a base key whose earlier segment is
+      // still zero, which finds nothing four times over.
+      final found = held(3);
+      found[ulcSegmentForWiped[ulcStepOrder[1]]] = null;
+      final key = Uint8List(ulcKeyBytes);
+
+      expect(NativeUlcRecoverer.resumeStep(key, found), 1);
+      final dropped = ulcSegmentForWiped[ulcStepOrder[2]];
+      expect(
+        key.sublist(
+          dropped * ulcSegmentBytes,
+          dropped * ulcSegmentBytes + ulcSegmentBytes,
+        ),
+        everyElement(0),
+        reason:
+            'the segment past the hole must not be seeded from, or the '
+            'step that would have found it is skipped and its bytes stay zero',
+      );
+    });
+
+    test('a segment of the wrong width is not trusted', () {
+      final found = held(2);
+      found[ulcSegmentForWiped[ulcStepOrder[0]]] = const [1, 2, 3];
+      expect(NativeUlcRecoverer.resumeStep(Uint8List(ulcKeyBytes), found), 0);
+    });
+
+    test('a short list is not a range error', () {
+      expect(
+        NativeUlcRecoverer.resumeStep(Uint8List(ulcKeyBytes), const []),
+        0,
+      );
+      expect(
+        NativeUlcRecoverer.resumeStep(Uint8List(ulcKeyBytes), [
+          List.filled(ulcSegmentBytes, 9),
+        ]),
+        // Whether that one segment is the first of the walk decides it, so this
+        // asserts the mapping rather than a constant.
+        ulcSegmentForWiped[ulcStepOrder[0]] == 0 ? 1 : 0,
+      );
     });
   });
 

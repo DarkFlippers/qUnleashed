@@ -108,15 +108,28 @@ Widget _app(UlcFakeClient client, UlcRecoverer engine) => MaterialApp(
 final _pageTheme = buildAppTheme(Brightness.dark, const Color(0xFFFF8A00));
 
 /// The hex a key block shows, for each of the four.
-List<String> _blocks(WidgetTester tester) => tester
-    .widgetList<Text>(find.byType(Text))
-    .map((t) => t.data ?? '')
-    .where(
-      (text) =>
-          text.length == ulcSegmentBytes * 2 &&
-          RegExp(r'^[0-9A-F.\-]+$').hasMatch(text),
-    )
-    .toList();
+///
+/// Callers index this by segment number, so the count is checked here rather
+/// than in each of them: a fifth `Text` anywhere on the page that happens to be
+/// eight hex characters would shift every index and the assertions would
+/// compare the wrong block while still passing for some of them.
+List<String> _blocks(WidgetTester tester) {
+  final blocks = tester
+      .widgetList<Text>(find.byType(Text))
+      .map((t) => t.data ?? '')
+      .where(
+        (text) =>
+            text.length == ulcSegmentBytes * 2 &&
+            RegExp(r'^[0-9A-F.\-]+$').hasMatch(text),
+      )
+      .toList();
+  expect(
+    blocks,
+    hasLength(ulcSegments),
+    reason: 'one block per key segment, and nothing else that looks like one',
+  );
+  return blocks;
+}
 
 Future<UlcFakeClient> _openCard(
   WidgetTester tester,
@@ -212,7 +225,13 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the progress bars are determinate and move', (tester) async {
+  // Movement is asserted in `ulc_controller_test.dart`, where the throttle can
+  // be injected without a floor; `ProgressThrottle` reads a real `Stopwatch`,
+  // so a widget test cannot advance it by pumping. What is checked here is that
+  // the bars read the figures rather than spinning.
+  testWidgets('the progress bars are determinate and read the figures', (
+    tester,
+  ) async {
     final engine = _PausingRecoverer();
     await _openCard(tester, engine);
     await tester.tap(find.text('Recover the key'));
@@ -275,6 +294,74 @@ void main() {
     expect(find.text('Added to the Ultralight-C dictionary'), findsOneWidget);
     // And the way back is on the device, not in the app.
     expect(find.textContaining('Restore Key'), findsOneWidget);
+  });
+
+  testWidgets('a dropped link disables everything that writes', (tester) async {
+    // The rows on screen were listed over a link; a path means nothing against
+    // a different device. `canAct` is the only thing between a recovered key
+    // and the wrong Flipper, and until this test the Save button's own
+    // `!controller.canAct` could be deleted with the suite staying green.
+    final client = await _openCard(tester, FakeUlcRecoverer());
+    await tester.tap(find.text('Recover the key'));
+    await tester.pumpAndSettle();
+
+    // The link goes away and the rows are listed again. A binding taken while
+    // connected is alive by construction - `FlipperSessionBinding.to` is
+    // documented as always alive - so a link that went away is the unbound
+    // shape, which is what this client answers with once disconnected. The
+    // key stays on screen across a re-listing, so this is the state worth
+    // looking at: a recovered key with nowhere to send it.
+    client.connected = false;
+    await tester.tap(find.byTooltip('Refresh'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('no longer connected'), findsOneWidget);
+    await tester.ensureVisible(find.text('Send to the Flipper'));
+    await tester.pumpAndSettle();
+    final send = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Send to the Flipper'),
+    );
+    expect(send.onPressed, isNull);
+  });
+
+  testWidgets('a renamed file is reported as renamed, not as unreadable', (
+    tester,
+  ) async {
+    // `_failureText` routes a refused file through the problem enum, whose null
+    // arm falls back to "could not read that file off the Flipper" - a
+    // transient-sounding sentence for a file that will never be usable. A
+    // renamed one is the case where the difference matters: the app is refusing
+    // because cracking it would offer one card's key for another.
+    final client = UlcFakeClient()
+      ..files['$ulcRecoveryDir/04112233445566.nfc'] = ulcFixtureFile;
+    await tester.pumpWidget(_app(client, FakeUlcRecoverer()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('04112233445566'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('renamed or copied'), findsOneWidget);
+    expect(
+      find.textContaining('Could not read that file'),
+      findsNothing,
+      reason: 'which would send the user to check the cable and the SD card',
+    );
+  });
+
+  testWidgets('an all-zero answer is refused with its own sentence', (
+    tester,
+  ) async {
+    // The one answer that is honest and useless: an erased card accepts a zero
+    // key and proves it, so the firmware would delete the challenge file as
+    // though the real key had come home. Before this it was reported as "could
+    // not write the restore file - try again".
+    await _openCard(tester, FakeUlcRecoverer(key: List.filled(ulcKeyBytes, 0)));
+
+    await tester.tap(find.text('Recover the key'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('key of all zeros'), findsOneWidget);
+    expect(find.text('Send to the Flipper'), findsNothing);
+    expect(find.textContaining('try again'), findsNothing);
   });
 
   testWidgets('a card with no known generator says so without blaming it', (

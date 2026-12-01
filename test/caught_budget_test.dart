@@ -440,12 +440,13 @@ import 'ratchet.dart';
 /// says nothing, which makes this line the only thing that answers "I tapped
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
+///
 /// The thirtieth is `KeyDictStorage._loadDict` naming the dictionary lines it
-/// skipped.
+/// did not read as keys.
 ///
 /// A real failure rather than commentary: a line in a key dictionary that is
-/// not a key of that dictionary's width cannot be used, and which line it was
-/// is the whole diagnosis - either a key of another protocol in the wrong file
+/// not a key of that dictionary's width cannot be deduplicated against, and
+/// which line it was is the whole diagnosis - either a key of another protocol in the wrong file
 /// or an edit that lost a character, and a count cannot tell those apart. Two
 /// dictionaries now share that folder and extension, which is what made it
 /// possible to put one in the other.
@@ -455,7 +456,8 @@ import 'ratchet.dart';
 const Map<String, int> kBudget = {
   'services': 30,
   'pages/archive': 24,
-  // The twelfth and thirteenth are Ultralight-C key recovery, one each:
+  // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
+  // each:
   //
   //  * `UlcChallengeFile.parse` naming why a challenge file could not be used.
   //    One line per call, written at the single exit point rather than at each
@@ -469,7 +471,15 @@ const Map<String, int> kBudget = {
   //    is already waiting - but a listing that fails for a reason other than
   //    the folder being absent is worth a line, because the row then
   //    understates what is on the device.
-  'pages/tools': 13,
+  //
+  //  * `UlcLfsr.fromCode` when the engine names a generator this build has no
+  //    name for. The C side and this enum are two lists of the same thing, so
+  //    that is a build disagreeing with itself - and the value it is about to
+  //    be reported as, `none`, is a sentence about the user's card ('no
+  //    generator this app knows is behind these challenges'). There is no
+  //    better value to return, which makes the line the only record that the
+  //    answer was manufactured rather than measured.
+  'pages/tools': 14,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

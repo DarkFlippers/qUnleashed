@@ -47,8 +47,9 @@ and pick at runtime, this library is built once.
 The inner loop is a DES key schedule plus two or three DES block applications:
 table lookups and 32-bit shifts, with a data dependency between rounds. There is
 no bitslicing to widen and nothing for AVX2 to do that the scalar code does not
-already do. Throughput comes from the thread count, and it scales almost
-linearly — measured with `test/ulcbrute_cli bench` on a 32-core desktop
+already do. Throughput comes from the thread count, and it scales near-linearly to about
+eight threads and sublinearly past that — measured with `test/ulcbrute_cli bench`
+on a 32-core desktop
 (gcc 14.2, `-O2`), whole-space sweep of 2^28 candidates:
 
 | threads | time | candidates/s |
@@ -60,7 +61,7 @@ linearly — measured with `test/ulcbrute_cli bench` on a 32-core desktop
 A full recovery is four sweeps, but two of the four segments take the
 two-application branch rather than the three-application one, so the whole job
 costs about 3.5 worst-case sweeps — and it stops at whichever index each answer
-sits at, so the average is about half of that again.
+sits at, so the average is about half of that: roughly 1.75 sweeps.
 
 Nobody has measured this on a phone yet. The figure a caller should reason from
 is the single-thread rate above divided by however much slower one of its cores

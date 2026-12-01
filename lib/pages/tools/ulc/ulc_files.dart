@@ -38,8 +38,9 @@ const ulcRestoreDir = '/ext/nfc/.ulc_restore';
 /// What the firmware names these files, both folders alike.
 const ulcFileExtension = '.nfc';
 
-/// Key pages the attack erases, which is also how many nonces constrain a
-/// segment and how many searches a recovery runs.
+/// Key pages the attack erases, which is also how many of the file's nonces
+/// constrain a segment each - one apiece, the fifth constraining none - and how
+/// many searches a recovery runs.
 const ulcSegments = 4;
 
 /// Nonces a complete challenge file carries: one per erase step, plus the one
@@ -151,7 +152,7 @@ class UlcChallenges {
   final List<List<int>> nonces;
 
   /// The UID as the file name and the firmware's screens spell it.
-  String get uidHex => _hexCompact(uid);
+  String get uidHex => hexCompact(uid);
 
   /// Whether every nonce a full recovery needs is here.
   bool get isComplete => wipedPages == ulcSegments;
@@ -188,7 +189,7 @@ class UlcChallengeFile {
 
   /// Where a card's challenge file lives.
   static String pathFor(List<int> uid) =>
-      '$ulcRecoveryDir/${_hexCompact(uid)}$ulcFileExtension';
+      '$ulcRecoveryDir/${hexCompact(uid)}$ulcFileExtension';
 
   /// Parses [text], which came off the device under the name [fileName].
   ///
@@ -256,10 +257,10 @@ class UlcChallengeFile {
         .replaceAll(ulcFileExtension, '')
         .trim()
         .toUpperCase();
-    if (expected != _hexCompact(uid)) {
+    if (expected != hexCompact(uid)) {
       return fail(
         UlcChallengeProblem.uidMismatch,
-        'holds UID ${_hexCompact(uid)}, so it was renamed or copied from '
+        'holds UID ${hexCompact(uid)}, so it was renamed or copied from '
         'another card',
       );
     }
@@ -316,7 +317,7 @@ class UlcRestoreFile {
   static const version = 1;
 
   static String pathFor(List<int> uid) =>
-      '$ulcRestoreDir/${_hexCompact(uid)}$ulcFileExtension';
+      '$ulcRestoreDir/${hexCompact(uid)}$ulcFileExtension';
 
   /// Renders the file for [key], recovered from the card with [uid].
   ///
@@ -433,8 +434,11 @@ List<int>? _tryHexBytes(String value) {
   return bytes;
 }
 
-/// Bytes as unspaced upper-case hex: the form the file names use.
-String _hexCompact(List<int> bytes) =>
+/// Bytes as unspaced upper-case hex: the form the file names use, and the form
+/// the firmware's `keys_dict` holds a key in - so it is also what
+/// `KeyDictStorage` deduplicates on, and the one spelling of a key in this
+/// feature.
+String hexCompact(List<int> bytes) =>
     bytes.map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0')).join();
 
 /// Bytes as space-separated upper-case hex: the form FlipperFormat values use.

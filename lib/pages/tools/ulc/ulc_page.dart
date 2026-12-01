@@ -9,6 +9,7 @@ import '../../../components/dialogs/confirm.dart';
 import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../services/storage/key_dict_storage.dart';
 import '../../../theme/theme.dart';
 import 'ulc_controller.dart';
 import 'ulc_files.dart';
@@ -66,11 +67,20 @@ class _UlcPageState extends State<UlcPage> {
 
   bool get _cracking => _controller.stage == UlcStage.cracking;
 
-  Future<bool> _confirmStop() => QConfirmDialog.show(
+  /// Asks before a running search is cut short.
+  ///
+  /// [leaving] picks the body, because the two cases are not the same promise:
+  /// stopping and staying keeps the segments already found and the next run
+  /// resumes from them, while leaving the page disposes this controller and
+  /// they go with it. Saying "the parts already found are kept" on the way out
+  /// would be false, and what it would cost is the minutes they took.
+  Future<bool> _confirmStop({required bool leaving}) => QConfirmDialog.show(
     context,
     title: context.l10n.ulcStopTitle,
-    message: context.l10n.ulcStopMessage,
-    confirmLabel: context.l10n.ulcStop,
+    message: leaving
+        ? context.l10n.ulcLeaveMessage
+        : context.l10n.ulcStopMessage,
+    confirmLabel: leaving ? context.l10n.ulcLeave : context.l10n.ulcStop,
     cancelLabel: context.l10n.ulcStopCancel,
   );
 
@@ -90,7 +100,7 @@ class _UlcPageState extends State<UlcPage> {
   Future<void> _copyKey() async {
     final key = _controller.key;
     if (key == null) return;
-    await Clipboard.setData(ClipboardData(text: _hex(key)));
+    await Clipboard.setData(ClipboardData(text: hexCompact(key)));
     if (!mounted) return;
     context.showNotification(context.l10n.ulcCopied);
   }
@@ -101,15 +111,16 @@ class _UlcPageState extends State<UlcPage> {
     final l10n = context.l10n;
 
     // A search outlives the page, and a stop takes a moment to land - so
-    // leaving mid-search asks first, the way the seed page does. Not because
-    // anything is lost: the segments already found are kept, and the confirm
-    // text says so.
+    // leaving mid-search asks first, the way the seed page does. This state
+    // owns the controller and disposes it, so leaving *does* lose the segments
+    // already found, which is why the dialog says something different here
+    // from what the Stop button says.
     return PopScope(
       canPop: !_cracking,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || !_cracking) return;
         final navigator = Navigator.of(context);
-        if (await _confirmStop() && mounted) {
+        if (await _confirmStop(leaving: true) && mounted) {
           _controller.stop();
           navigator.pop();
         }
@@ -175,7 +186,7 @@ class _UlcPageState extends State<UlcPage> {
                 const SizedBox(height: 12),
                 _Actions(
                   controller: _controller,
-                  confirmStop: _confirmStop,
+                  confirmStop: () => _confirmStop(leaving: false),
                   onCopy: _copyKey,
                   onClose: _controller.close,
                 ),
@@ -338,7 +349,7 @@ class _KeyBoardState extends State<_KeyBoard> {
 
   String _textFor(int segment, UlcKeyProgress progress) {
     final found = progress.segments[segment];
-    if (found != null) return _hex(found);
+    if (found != null) return hexCompact(found);
     if (segment == progress.active) {
       // Rerolled on the timer; the first frame arrives before it has run.
       return _noise.isEmpty ? '--------' : _noise;
@@ -389,8 +400,9 @@ class _Block extends StatelessWidget {
 ///
 /// Two, because one cannot answer both questions a four-stage job raises. The
 /// step bar is the one that moves smoothly; the overall bar is the one that says
-/// how much is left. A single bar would have to be the overall one, and it sits
-/// still for a quarter of the job at a time.
+/// how much is left. A single bar would have to be the overall one, which
+/// advances at a quarter of the rate of the search actually running - so it
+/// crawls for a quarter of the job at a time, which reads as stuck.
 class _Bars extends StatelessWidget {
   const _Bars({required this.controller});
 
@@ -594,7 +606,7 @@ class _Result extends StatelessWidget {
             children: [
               Expanded(
                 child: SelectableText(
-                  _hex(key),
+                  hexCompact(key),
                   style: TextStyle(
                     fontFamily: 'monospace',
                     fontFamilyFallback: const ['Courier New', 'monospace'],
@@ -772,11 +784,6 @@ class _Banner extends StatelessWidget {
   }
 }
 
-/// Bytes as unspaced upper-case hex, the way the dictionary and the firmware's
-/// screens spell a key.
-String _hex(List<int> bytes) =>
-    bytes.map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0')).join();
-
 String _mmss(Duration d) =>
     '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
@@ -797,11 +804,32 @@ String _failureText(
     UlcFailure.fileUnusable => _problemText(context, controller.fileProblem),
     UlcFailure.collectionUnfinished => l10n.ulcErrUnfinished,
     UlcFailure.noGenerator => l10n.ulcErrNoGenerator,
-    UlcFailure.nothingMatched => l10n.ulcErrNothingMatched,
+    // Which step ran out of candidates changes what the user should do, so it
+    // changes the sentence: the first step failing means the file is not four
+    // nonces from one card, and a later one means an earlier sweep matched a
+    // candidate that was not the key - which the next run will not repeat,
+    // because the controller drops the prefix it was built on.
+    UlcFailure.nothingMatched =>
+      (controller.failedStep ?? 0) > 0
+          ? l10n.ulcErrNothingMatchedLate
+          : l10n.ulcErrNothingMatched,
     UlcFailure.engineBusy => l10n.ulcErrEngineBusy,
     UlcFailure.engineFault => l10n.ulcErrEngineFault,
+    UlcFailure.zeroKey => l10n.ulcErrZeroKey,
     UlcFailure.saveFailed => l10n.ulcErrSave,
-    UlcFailure.dictFailed => l10n.ulcErrDict,
+    // With what happened to the dictionary it was being written to. The
+    // firmware truncates the file on the write's first frame, so by the time
+    // this is on screen the user's other Ultralight-C keys are either in the
+    // copy beside it or gone - and those are different instructions, not a
+    // detail. Same two sentences the MIFARE page shows, because it is the same
+    // thing that happened to the same kind of file.
+    UlcFailure.dictFailed => [
+      l10n.ulcErrDict,
+      if (controller.dictBackupFailed)
+        l10n.mfBackupLost
+      else if (controller.dictBackupKept)
+        l10n.mfBackupKept(mfUltralightCKeyDict.backup),
+    ].join(' '),
   };
 }
 

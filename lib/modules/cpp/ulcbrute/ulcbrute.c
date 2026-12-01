@@ -43,8 +43,8 @@ _Static_assert(
 
 // How often a worker looks at `abort` inside a slot. A slot is 2^16 candidates
 // and a stop should not wait for one, so it is checked every 4096 - about a
-// millisecond - which is far below what a volatile read costs against the DES
-// in between.
+// millisecond - and a volatile read costs far less than the DES applications in
+// between it.
 #define ULCBRUTE_ABORT_STRIDE 4096
 
 QUNLEASHED_EXPORT int qunleashed_ulc_detect_lfsr(const uint8_t *nonce) {
@@ -242,27 +242,17 @@ static void *worker(void *raw) {
 
 // ---- the search ------------------------------------------------------------
 
-// One search at a time. The gate is here rather than in the bridge because the
-// self-test calls straight into this function.
-static pthread_mutex_t search_gate = PTHREAD_MUTEX_INITIALIZER;
-static bool search_running = false;
-
-static bool take_gate(void) {
-    bool taken = false;
-    pthread_mutex_lock(&search_gate);
-    if (!search_running) {
-        search_running = true;
-        taken = true;
-    }
-    pthread_mutex_unlock(&search_gate);
-    return taken;
-}
-
-static void release_gate(void) {
-    pthread_mutex_lock(&search_gate);
-    search_running = false;
-    pthread_mutex_unlock(&search_gate);
-}
+// There is deliberately no one-search-at-a-time gate here, and ULCBRUTE_BUSY is
+// never returned. Every piece of a search's state - the work pool, the slot
+// counter, the found-key latch, its mutex - is a local of the function below,
+// so two concurrent searches are correct and merely share cores.
+//
+// A process-wide flag was worse than the problem it solved. The caller runs
+// each search in a spawned isolate, and an isolate can die without unwinding:
+// Android's low-memory killer takes one mid-sweep and nothing in this library
+// ever runs the release. The flag then stays set for the life of the process
+// and every later recovery is refused as busy, with no way out of it from the
+// UI and no way for the library to tell a dead search from a running one.
 
 QUNLEASHED_EXPORT int qunleashed_ulc_recover_segment(
     const uint8_t *nonce,
@@ -288,16 +278,11 @@ QUNLEASHED_EXPORT int qunleashed_ulc_recover_segment(
         threads = ULCBRUTE_MAX_THREADS;
     }
 
-    if (!take_gate()) {
-        return ULCBRUTE_BUSY;
-    }
-
-    // Checked after the gate and before anything is started, so a channel left
-    // with `abort` set from a previous stop refuses immediately rather than
-    // sweeping a slot first. The caller is told to zero this per search; this is
-    // what makes forgetting safe rather than silent.
+    // Checked before anything is started, so a channel left with `abort` set
+    // from a previous stop refuses immediately rather than sweeping a slot
+    // first. The caller is told to zero this per search; this is what makes
+    // forgetting safe rather than silent.
     if (progress != NULL && progress->abort != 0) {
-        release_gate();
         return ULCBRUTE_STOPPED;
     }
 
@@ -348,7 +333,6 @@ QUNLEASHED_EXPORT int qunleashed_ulc_recover_segment(
     const bool stopped = progress != NULL && progress->abort != 0;
 
     pthread_mutex_destroy(&pool.lock);
-    release_gate();
 
     // A key that came back before the stop was noticed is still a key, so the
     // order matters: found beats stopped.

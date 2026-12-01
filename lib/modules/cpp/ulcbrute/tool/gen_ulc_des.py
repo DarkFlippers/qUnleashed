@@ -14,7 +14,7 @@ so a transcription error cannot survive this script, and a future upstream that
 has moved the code around fails the assertions instead of writing a plausible
 file.
 
-The known-answer tests in `test/ulc_des_selftest.c` are what prove the result;
+The known-answer tests in `ulcbrute_selftest.c` are what prove the result;
 this only keeps the input honest.
 """
 

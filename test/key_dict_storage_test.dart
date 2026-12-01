@@ -13,6 +13,8 @@ Future<void> _noWrite(String path, List<int> data) async {}
 void main() {
   _backupGroup();
   _normalisationGroup();
+  _widthGroup();
+  _repairGroup();
   group('KeyDictStorage', () {
     test('load rethrows a real user-dict read error (data-loss guard)', () async {
       // A transient (non-missing-file) read failure of the user dict must abort
@@ -230,6 +232,245 @@ void _normalisationGroup() {
       await storage.load();
 
       expect(storage.knownKeys, containsAll(['A0A1A2A3A4A5', 'FFFFFFFFFFFF']));
+    });
+  });
+}
+
+/// A device holding [files], recording every write.
+({
+  Future<List<int>> Function(String) reader,
+  Future<void> Function(String, List<int>) writer,
+  Future<void> Function(String) deleter,
+  Map<String, String> files,
+  List<String> writes,
+})
+_device(Map<String, String> files) {
+  final writes = <String>[];
+  return (
+    reader: (String path) async {
+      final body = files[path];
+      if (body == null) throw FlipperRpcStorageNotExistException(Main());
+      return utf8.encode(body);
+    },
+    writer: (String path, List<int> data) async {
+      writes.add(path);
+      files[path] = utf8.decode(data);
+    },
+    deleter: (String path) async {
+      files.remove(path);
+    },
+    files: files,
+    writes: writes,
+  );
+}
+
+/// The width rule, which is new on this branch and decides what is a key of
+/// this dictionary. It used not to be applied at all, so a 12-character MIFARE
+/// key in the 32-character Ultralight-C file was deduplicated against and
+/// counted as a key that card might accept.
+///
+/// The rule it must not become: deleting the line. A wrong-width line is either
+/// another protocol's key in the wrong file or an edit that lost a character,
+/// and the second is a typo the user has to be able to see to fix.
+void _widthGroup() {
+  group('the width of a key in this dictionary', () {
+    test('a line of the wrong width survives the round trip', () async {
+      final device = _device({
+        mfUltralightCKeyDict.user:
+            '${'A' * 32}\n'
+            'B0B1B2B3B4B5\n'
+            '${'C' * 32}\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfUltralightCKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      expect(storage.registerKey('D' * 32), isTrue);
+      await storage.upload();
+
+      final written = device.files[mfUltralightCKeyDict.user]!.trim().split(
+        '\n',
+      );
+      expect(
+        written,
+        ['A' * 32, 'B0B1B2B3B4B5', 'C' * 32, 'D' * 32],
+        reason:
+            'the write-back replaces the file with the file plus what is new. '
+            'Returning only the lines this class recognised deleted the rest '
+            'from the card, and from the copy beside it, with one caught line '
+            'as the only record.',
+      );
+    });
+
+    test('and is in the copy, which is what the copy is for', () async {
+      final device = _device({
+        mfUltralightCKeyDict.user: '${'A' * 32}\nB0B1B2B3B4B5\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfUltralightCKeyDict,
+        reader: device.reader,
+        // Fails the dictionary write, which is when the copy matters: the
+        // firmware has already truncated the file by then.
+        writer: (path, data) async {
+          if (path == mfUltralightCKeyDict.user) {
+            device.files.remove(path);
+            throw Exception('write died mid-file');
+          }
+          return device.writer(path, data);
+        },
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      storage.registerKey('D' * 32);
+      await expectLater(storage.upload(), throwsA(isA<Exception>()));
+
+      expect(storage.backupKept, isTrue);
+      expect(device.files[mfUltralightCKeyDict.backup]!.trim().split('\n'), [
+        'A' * 32,
+        'B0B1B2B3B4B5',
+      ]);
+    });
+
+    test('a key of the wrong width is refused, not written', () async {
+      final device = _device({mfUltralightCKeyDict.user: '${'A' * 32}\n'});
+      final storage = KeyDictStorage.withSeams(
+        paths: mfUltralightCKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+
+      expect(
+        storage.registerKey('B0B1B2B3B4B5'),
+        isFalse,
+        reason:
+            'the same rule the loader applies, applied on the way out: without '
+            'it the key is written, reported as added, and then skipped by the '
+            'next load - so it is never deduplicated against again',
+      );
+      expect(await storage.upload(), isEmpty);
+      expect(device.writes, isEmpty);
+    });
+
+    test('and a key of the right width still goes in', () async {
+      final device = _device({mfUltralightCKeyDict.user: '${'A' * 32}\n'});
+      final storage = KeyDictStorage.withSeams(
+        paths: mfUltralightCKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      expect(storage.registerKey('B' * 32), isTrue);
+      expect(await storage.upload(), ['B' * 32]);
+    });
+  });
+}
+
+/// The copy a failed write leaves behind, on the next attempt.
+///
+/// The sequence this is about destroyed a dictionary across two attempts and
+/// reported success: attempt one copies N keys and then truncates the file to
+/// M, attempt two reads the truncated file, overwrites the copy with it, writes
+/// it back, and deletes the copy.
+void _repairGroup() {
+  group('a copy left behind by a failed write', () {
+    test('is folded back in rather than overwritten', () async {
+      final device = _device({
+        // What attempt one truncated the dictionary to, and the copy it made
+        // first.
+        mfClassicKeyDict.user: 'A0A1A2A3A4A5\n',
+        mfClassicKeyDict.backup: 'A0A1A2A3A4A5\nB0B1B2B3B4B5\nMY SPARE KEY\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      expect(storage.registerKey('C0C1C2C3C4C5'), isTrue);
+      await storage.upload();
+
+      expect(
+        device.files[mfClassicKeyDict.user]!.trim().split('\n'),
+        ['B0B1B2B3B4B5', 'MY SPARE KEY', 'A0A1A2A3A4A5', 'C0C1C2C3C4C5'],
+        reason:
+            'the keys the failed write dropped are back, and the new one is '
+            'appended. The copy is by construction an earlier copy of this '
+            'same file, so every line in it either is already here or belongs '
+            'here.',
+      );
+      expect(
+        device.writes,
+        [mfClassicKeyDict.user],
+        reason:
+            'and the copy is not overwritten with the truncated file it is '
+            'standing in for',
+      );
+      expect(
+        device.files.containsKey(mfClassicKeyDict.backup),
+        isFalse,
+        reason: 'cleared only once the write that carried its lines landed',
+      );
+    });
+
+    test('is not deleted when the write fails again', () async {
+      final device = _device({
+        mfClassicKeyDict.user: 'A0A1A2A3A4A5\n',
+        mfClassicKeyDict.backup: 'A0A1A2A3A4A5\nB0B1B2B3B4B5\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: (path, data) async =>
+            throw Exception('the card is still unhappy'),
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      storage.registerKey('C0C1C2C3C4C5');
+      await expectLater(storage.upload(), throwsA(isA<Exception>()));
+
+      expect(device.files[mfClassicKeyDict.backup]!.trim().split('\n'), [
+        'A0A1A2A3A4A5',
+        'B0B1B2B3B4B5',
+      ], reason: 'still the only copy of the keys the first attempt dropped');
+      expect(storage.backupKept, isTrue);
+    });
+
+    test('a run that finds nothing new still repairs the dictionary', () async {
+      final device = _device({
+        mfClassicKeyDict.user: 'A0A1A2A3A4A5\n',
+        mfClassicKeyDict.backup: 'A0A1A2A3A4A5\nB0B1B2B3B4B5\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      // Nothing to add: the key was already there. The empty-delta skip would
+      // otherwise return before the repair, leaving the truncation in place
+      // and the copy sitting beside it forever.
+      expect(storage.registerKey('A0A1A2A3A4A5'), isFalse);
+
+      expect(await storage.upload(), isEmpty);
+      expect(device.files[mfClassicKeyDict.user]!.trim().split('\n'), [
+        'B0B1B2B3B4B5',
+        'A0A1A2A3A4A5',
+      ]);
     });
   });
 }

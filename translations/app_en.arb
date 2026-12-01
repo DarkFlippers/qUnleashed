@@ -8751,7 +8751,13 @@
   "@ulcStopTitle": {"description": "Title of the dialog confirming a stop."},
 
   "ulcStopMessage": "The parts of the key already found are kept, so carrying on later does not search for them again.",
-  "@ulcStopMessage": {"description": "Body of the stop dialog, saying that stopping is not destructive."},
+  "@ulcStopMessage": {"description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."},
+
+  "ulcLeave": "Leave",
+  "@ulcLeave": {"description": "Confirm label for leaving the page mid-search."},
+
+  "ulcLeaveMessage": "Leaving stops the search and discards the parts of the key already found, so starting again searches for them from the beginning. Stopping without leaving keeps them.",
+  "@ulcLeaveMessage": {"description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."},
 
   "ulcStopCancel": "Keep searching",
   "@ulcStopCancel": {"description": "Button that dismisses the stop dialog."},
@@ -8785,9 +8791,6 @@
 
   "ulcKeyFound": "Key recovered",
   "@ulcKeyFound": {"description": "Header of the result card once all sixteen bytes are in."},
-
-  "ulcKeyLabel": "Key",
-  "@ulcKeyLabel": {"description": "Label for the recovered key."},
 
   "ulcTook": "Found in {time}",
   "@ulcTook": {"description": "How long the recovery took, as m:ss.", "placeholders": {"time": {"type": "String"}}},
@@ -8845,6 +8848,12 @@
 
   "ulcErrNothingMatched": "Swept the whole space and found nothing. The challenges are not all from this card, or one of them was read while the card was being erased.",
   "@ulcErrNothingMatched": {"description": "Error when an exhaustive search found no key."},
+
+  "ulcErrNothingMatchedLate": "Swept the whole space for this part of the key and found nothing, which means an earlier sweep matched a candidate that was not the key. The parts found so far have been dropped, so starting again searches all four from the beginning.",
+  "@ulcErrNothingMatchedLate": {"description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."},
+
+  "ulcErrZeroKey": "Every search agrees on a key of all zeros, which means the card has no key left to recover or two of the challenges carry the same nonce. An erased card accepts a zero key and proves it, so writing it would make the Flipper delete the challenges without restoring anything. Collect them again from the card.",
+  "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
 
   "ulcErrEngineBusy": "Another recovery is already running.",
   "@ulcErrEngineBusy": {"description": "Error when a second search is started while one is in flight."},

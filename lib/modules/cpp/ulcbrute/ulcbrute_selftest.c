@@ -41,10 +41,11 @@ enum {
 // which would pass even if `ulc_candidate_bytes` returned nothing at all.
 #define ULC_SELFTEST_INDEX 12345u
 
-// The seed the planted nonces are built from. Arbitrary, but not 0 or 0xFFFF:
-// both are fixed points of one of the two recurrences, so a run from either
-// would be a block of identical words and would pass a predicate that had lost
-// its stepping entirely.
+// The seed the planted nonces are built from. Arbitrary, but not 0: zero is a
+// fixed point of both recurrences, so a run from it is a block of identical
+// words and would pass a predicate that had lost its stepping entirely. No
+// other seed needs avoiding - 0xFFFF in particular is an ordinary one, stepping
+// to 0xFFFE under ULCG and 0x7FFF under MFC.
 #define ULC_SELFTEST_SEED 0xA53Cu
 
 static void put_be64(uint64_t v, uint8_t out[8]) {
@@ -219,7 +220,7 @@ QUNLEASHED_EXPORT int qunleashed_ulc_selftest(void) {
         }
     }
 
-    // All four segments, on both generators. Four microsecond sweeps.
+    // All four segments, on both generators. Eight microsecond sweeps.
     for (int segment = 0; segment < ULCBRUTE_SEGMENTS; segment++) {
         if (!recovers_segment(segment, ULCBRUTE_LFSR_ULCG) ||
             !recovers_segment(segment, ULCBRUTE_LFSR_MFC)) {
