@@ -112,8 +112,7 @@ bool guards(CatchClause clause) =>
 /// the budgets do not move, and no test mounts that page.
 ///
 /// `pickFolder` inherited that contract and widened it to every folder-pick
-/// caller, none
-/// of which has a `try` at all now, so a `rethrow` in it is worse than it was
+/// caller, none of which has a `try` at all now, so a `rethrow` in it is worse than it was
 /// there - and no longer invisible either: `folder_pick_test.dart` asserts the
 /// answer is null for a refusal on both halves of that function, and a
 /// rejection from a `VoidCallback` fails those cases through the zone, while

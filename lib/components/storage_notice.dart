@@ -10,7 +10,6 @@ import '../theme/theme.dart';
 import 'folder_pick.dart';
 import 'notice.dart';
 import 'notification.dart';
-import 'path.dart';
 
 /// Says where the app's folder went, when it is not where it should be.
 ///
@@ -216,13 +215,20 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
       // Every candidate failed, the picked one included. Each is in the log
       // already, with its own cause; what is left to say is that the folder
       // the user chose is not in use.
-      if (mounted) _say(context.l10n.storageRootPickRefused(picked), false);
+      if (mounted) {
+        _say(context.l10n.storageRootPickRefused(picked), good: false);
+      }
       return;
     }
     if (!mounted) return;
 
-    if (root.directory.path != pathJoin([picked, kAppDocumentsFolderName])) {
-      _say(context.l10n.storageRootPickRefused(picked), false);
+    // `choiceLost` and not a path comparison. The first version rebuilt
+    // `pathJoin([picked, kAppDocumentsFolderName])` and compared strings,
+    // which is re-deriving on this side an answer the resolver already has -
+    // and it forced the app folder's name to stay publicly exported for one
+    // consumer.
+    if (root.choiceLost) {
+      _say(context.l10n.storageRootPickRefused(picked), good: false);
       return;
     }
     // `persisted` is `persistSetting`'s own answer, which a write can lose
@@ -233,11 +239,13 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
       persisted
           ? context.l10n.storageRootChanged(root.directory.path)
           : context.l10n.storageRootChangedForNow(root.directory.path),
-      persisted,
+      good: persisted,
     );
   }
 
-  void _say(String message, bool good) => context.showNotification(
+  /// Named, because every call but one passes false and `_say(x, false)` read
+  /// as a flag nobody could name at a glance.
+  void _say(String message, {required bool good}) => context.showNotification(
     message,
     type: good ? QNotificationType.good : QNotificationType.error,
     duration: const Duration(seconds: 6),

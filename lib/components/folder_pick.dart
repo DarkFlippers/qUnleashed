@@ -65,8 +65,8 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 /// answering a path whatever `androidSafOptions` says, because while that
 /// argument changes the kind of string that comes back, a copy of the call is
 /// the only way to be sure which kind this app gets. Either in the plugin or
-/// in a fork. Then the sites that use it could
-/// go back to the plugin's own call - with their own `try` each, which is what
+/// in a fork. Then the sites that use it could go back to the plugin's own
+/// call - with their own `try` each, which is what
 /// `picker_guard_test.dart`'s first rule is for. A fork was weighed and not
 /// taken: it removes the two copied constants and costs a repository tracking
 /// five platforms' native code, and it would not subsume this file anyway,

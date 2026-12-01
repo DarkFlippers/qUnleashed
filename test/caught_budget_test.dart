@@ -375,8 +375,7 @@ import 'ratchet.dart';
 /// that can decode to an address. Once per launch, by the same memo. #466
 ///
 /// **`services` is 29.** Three of them are `storage/picker_memory.dart`, and
-/// each
-/// is a picker that opened in the wrong folder: the place's remembered folder
+/// each is a picker that opened in the wrong folder: the place's remembered folder
 /// could not be read from the store, the system would not name Downloads for
 /// the firmware picker, or `user-dirs.dirs` could not be read for Pictures.
 /// None stops the pick - each falls through to the next candidate and the
@@ -408,20 +407,21 @@ import 'ratchet.dart';
 ///    follows. On an install already set up outside Documents it is the
 ///    *first* candidate, and losing it means the app no longer knows where the
 ///    user's existing files are. Bounded by the same set.
-///  * **a preference the chain could not read**, from `DocumentsRootStore`.
-///    One call site for both reads, which is why three new lines cover four
-///    faults. `chosen` failing means the user picked a folder and the app is
-///    resolving somewhere else; `usedFallback` failing means it may be about
-///    to move *away* from their files, because Documents then goes first and
-///    the notice stops drawing.
+///  * **the preference store would not open at all**, so the app resolves as
+///    a fresh install would: the folder the user chose is not applied, and
+///    whether this install is set up outside Documents is not known. One line
+///    for one fault, because both facts are read in one pass.
 ///
-/// That second half is a reversal, and worth the sentence. `usedFallback`'s
-/// catch was silent at first, on the grounds that the same broken store fails
-/// `chosen` earlier in `_candidates` and that line carries the consequence.
-/// True for a store that will not open, and false for the fault
-/// `shared_preferences` has: `getBool` and `getString` are per-key casts over
-/// an already-open store, so one wrong-typed value throws while the other key
-/// reads fine. A review found it; `documents_root_test.dart` pins it.
+/// That last line is the second shape this took. The reads were key by key
+/// first, each with its own catch, its own `caught` line and its own
+/// say-once bound - and `shared_preferences` reads are per-key casts over an
+/// already-open store, so one wrong-typed value throws while the other key
+/// reads fine. A shared bound then meant a failing read of one key silenced
+/// the *different* sentence the other's failure should have printed. They go
+/// through `PrefsReader` now, which reads both in one pass and reports a
+/// wrong-typed value at `warn` under its own tag, so that case is not counted
+/// here at all. `permissions/center.dart` is the precedent, with the same
+/// comment and the same reason.
 /// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
 /// and neither is commentary.
 ///

@@ -6,17 +6,17 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../logging.dart';
+import '../prefs_reader.dart';
 import '../settings/persist.dart';
 import '../../components/path.dart';
 import 'permissions.dart';
 
 const String kAppDocumentsFolderName = 'qUnleashed';
 
-/// Which candidate answered, which is the only thing a surface needs from
-/// [DocumentsRoot].
+/// Which candidate answered.
 ///
-/// Not a severity and not a message. The notice decides what to say; this says
-/// what happened.
+/// Not a severity and not a message. The notice decides what to say; this and
+/// [DocumentsRoot]'s two flags say what happened.
 enum DocumentsRootKind {
   /// A folder the user picked. Nothing to report: it is what they asked for.
   chosen,
@@ -25,21 +25,17 @@ enum DocumentsRootKind {
   /// because people back up their own key dumps with a file manager.
   documents,
 
-  /// The application support folder.
+  /// The application support folder, reached because nothing ahead of it in
+  /// [_candidates] would hold a directory.
   ///
-  /// Reached two ways, and the difference matters to anything that writes a
-  /// sentence about it: because Documents would not hold a directory, or
-  /// because this install already resolved here once and [_candidates] now
-  /// offers it *ahead* of Documents. In the second case Documents was never
-  /// tried and may be perfectly healthy.
-  ///
-  /// Either way the app works and the files are reachable, but they are not
-  /// where the user or this app's own screens say they are, so a surface that
-  /// can say so should.
+  /// Whether Documents was among those tried is [DocumentsRoot.remembered],
+  /// not something to infer from here: on an install that already resolved
+  /// into the fallback once, the fallback is offered *first* and Documents is
+  /// never reached.
   fallback,
 }
 
-/// The folder the app writes into, and whether it is the one it wanted.
+/// The folder the app writes into, and how it compares to the one it wanted.
 ///
 /// A record of a *proven* folder: [resolveDocumentsRoot] only returns one it
 /// has created, which is the difference from every earlier version of this
@@ -55,32 +51,64 @@ enum DocumentsRootKind {
 /// which re-creates the parent, so nothing in the app depends on the
 /// guarantee holding after the first resolution.
 ///
-/// The constructor is private because both of the above are invariants of
-/// [_resolveOnce] and of nothing else. A public one let any of the thirty
-/// importers of `paths.dart` mint a root naming a folder that does not exist,
-/// or a support folder tagged [DocumentsRootKind.documents] — which is the
-/// silent direction: [isUnexpected] goes false and the notice this change
-/// exists for never draws.
+/// The three fields are what every consumer needs and nothing more, and they
+/// are **recorded rather than re-derived**. The first version carried only
+/// `(directory, kind)`, and three places then compensated for the missing
+/// provenance in three different ways: the candidate walk returned a record to
+/// plumb one bool out to a log line, the string the user reads was written in
+/// the past tense so it would not be false, and the notice rebuilt the app
+/// folder's path to string-compare whether the pick had won. It also left a
+/// hole none of them closed — see [isUnexpected].
+///
+/// The constructor is private because all of this is an invariant of
+/// [_resolveOnce] and of nothing else. A public one let any importer of
+/// `paths.dart` mint a root naming a folder that does not exist, or a support
+/// folder tagged [DocumentsRootKind.documents] — the silent direction, where
+/// [isUnexpected] goes false and the notice never draws.
 class DocumentsRoot {
-  DocumentsRoot._(this.directory, this.kind);
+  DocumentsRoot._(
+    this.directory,
+    this.kind, {
+    required this.choiceLost,
+    required this.remembered,
+  });
 
   /// The app's own folder, created and ready to write into.
   final io.Directory directory;
 
   final DocumentsRootKind kind;
 
+  /// Whether a folder the user had picked was tried and would not hold it.
+  ///
+  /// True means the app is **not** where the user asked it to be, whatever
+  /// [kind] says — including the case where it landed somewhere perfectly
+  /// ordinary.
+  final bool choiceLost;
+
+  /// Whether this install was already set up outside Documents before the
+  /// walk began, which is what decides whether Documents was tried at all.
+  final bool remembered;
+
   /// Whether the user should be told where their files went.
   ///
   /// A `switch` and not `kind == fallback`, so a fourth kind fails to compile
   /// here rather than defaulting to "nothing to say" — the house pattern is
   /// `FlipperConnectErrorKind` consumed by an exhaustive switch, for the same
-  /// reason. [DocumentsRootKind.chosen] is deliberately not worth telling: a
-  /// folder the user picked is not news to them.
-  bool get isUnexpected => switch (kind) {
-    DocumentsRootKind.chosen => false,
-    DocumentsRootKind.documents => false,
-    DocumentsRootKind.fallback => true,
-  };
+  /// reason.
+  ///
+  /// [choiceLost] is the other half, and it closes a hole the first version
+  /// had: a user picks a folder, the drive is gone a week later, the chain
+  /// falls through to a healthy Documents — so `kind` is
+  /// [DocumentsRootKind.documents], nothing is drawn, and their choice has
+  /// been dropped with only a log line nobody reads. The app being somewhere
+  /// reasonable is not the same as its being where they said.
+  bool get isUnexpected =>
+      choiceLost ||
+      switch (kind) {
+        DocumentsRootKind.chosen => false,
+        DocumentsRootKind.documents => false,
+        DocumentsRootKind.fallback => true,
+      };
 }
 
 /// Stands in for the user's Documents folder while a test runs.
@@ -116,7 +144,10 @@ List<io.Directory>? _debugCandidates;
 /// which is what the ten files that only want a scratch folder need — and
 /// which means it cannot reach the chain at all. The chain is the whole of
 /// #514: that a candidate which cannot hold a directory is rejected and the
-/// next one tried, in the order [_candidates] builds.
+/// next one tried, in the order [_candidates] builds. Routing those ten files
+/// through the chain instead would also make each of them read the preference
+/// store, which without `setMockInitialValues` either hangs or lands a line in
+/// their log budgets - so the two seams are required rather than indulgent.
 ///
 /// A seam and not a real broken folder because the interesting candidate is
 /// `SHGetKnownFolderPath`'s answer, and no test can make Windows fail on a
@@ -124,10 +155,8 @@ List<io.Directory>? _debugCandidates;
 /// handed in here is one whose parent is a file, so `create(recursive: true)`
 /// fails against a parent the OS will not let a child be created under.
 ///
-/// Not cleared by [debugForgetDocumentsRoot], the same as
-/// [debugUseDocumentsRoot] and for a weaker reason: no file installs one in
-/// `setUpAll` today, but both seams belong to the case that set them and a
-/// reset that owned one and not the other would be the surprising shape.
+/// Not cleared by [debugForgetDocumentsRoot], like [debugUseDocumentsRoot]: a
+/// seam belongs to the case that set it.
 @visibleForTesting
 void debugUseDocumentsCandidates(List<io.Directory>? candidates) =>
     _debugCandidates = candidates;
@@ -162,7 +191,7 @@ void debugUseDocumentsCandidates(List<io.Directory>? candidates) =>
 /// Which of the two failed on the three installs in QUNLEASHED-5 was not
 /// recordable before this, because nothing said which branch produced the
 /// path. [resolveDocumentsRoot] now names every candidate it rejects.
-Future<List<io.Directory>> userDocumentsCandidates() async {
+Future<List<io.Directory>> _userDocumentsCandidates() async {
   final override = _debugCandidates;
   if (override != null) return override;
 
@@ -216,7 +245,7 @@ Future<List<io.Directory>> userDocumentsCandidates() async {
 Future<io.Directory> userDocumentsDirectory() async {
   final override = _debugDocumentsRoot;
   if (override != null) return override;
-  final candidates = await userDocumentsCandidates();
+  final candidates = await _userDocumentsCandidates();
   if (candidates.isNotEmpty) return candidates.first;
   return getApplicationDocumentsDirectory();
 }
@@ -250,7 +279,7 @@ Future<io.Directory?> _windowsDocumentsDirectory() async {
 /// [_windowsDocumentsDirectory] under test.
 ///
 /// Its call site is Windows-only and CI runs the suite on ubuntu, so the two
-/// branches are reached here rather than through [userDocumentsCandidates].
+/// branches are reached here rather than through the candidate list.
 /// `Scrub.debugHomePatternCount` is the same arrangement for the same reason.
 @visibleForTesting
 Future<io.Directory?> debugWindowsDocumentsDirectory() =>
@@ -280,9 +309,9 @@ Future<io.Directory?> _androidPublicDocumentsDirectory() async {
 
 /// The user's own home folder on a desktop, or null.
 ///
-/// On macOS the real one, not the sandbox container's, for the reason
-/// [userDocumentsCandidates] gives. Null on Android and iOS, which have no
-/// home folder a user would recognise.
+/// On macOS the real one, not the sandbox container's, for the reason the
+/// candidate list gives. Null on Android and iOS, which have no home folder a
+/// user would recognise.
 String? desktopHomeDirectory() {
   if (io.Platform.isMacOS) return _macosRealHomeDirectory();
   final String? home;
@@ -327,28 +356,20 @@ bool get _mayFallBack =>
 
 typedef _Candidate = ({io.Directory parent, DocumentsRootKind kind});
 
-/// Everywhere the app's folder could go, best first, with whether this install
-/// had **already** settled outside Documents before the walk began.
-///
-/// That bool is not bookkeeping. When it is true the support folder is offered
-/// *ahead* of Documents, so Documents is never tried - and anything that then
-/// says "no Documents folder on this machine would hold one" is asserting
-/// something the code did not test. Three separate pieces of text said exactly
-/// that, including the sentence the user reads, before a review caught it.
-Future<({List<_Candidate> list, bool settledOutside})> _candidates() async {
+/// Everywhere the app's folder could go, best first.
+Future<List<_Candidate>> _candidates() async {
   final out = <_Candidate>[];
   final seen = <String>{};
 
   void add(io.Directory parent, DocumentsRootKind kind) {
     // An empty-string path reaches `pathJoin` as a relative one and would put
-    // the user's keys beside the executable. The one candidate source with no
-    // check of its own is the iOS branch above; `_applicationSupportDirectory`
-    // is the other, and a platform answering `''` for either lands here.
+    // the user's keys beside the executable. The candidate sources with no
+    // check of their own are the iOS branch above and the support folder.
     if (parent.path.isEmpty) return;
     // Deduplicated because the two Windows candidates are the same folder on a
     // machine whose Documents was never redirected, which would cost a second
     // pointless `create`. It does **not** save a second log line - `_reported`
-    // already bounds that, keyed on the path.
+    // already bounds that.
     //
     // The first tag for a path wins, which is what makes a user picking their
     // own Documents folder come out `chosen` (silent) rather than `documents`,
@@ -359,27 +380,29 @@ Future<({List<_Candidate> list, bool settledOutside})> _candidates() async {
     out.add((parent: parent, kind: kind));
   }
 
-  final chosen = await _documentsRootStore.chosen();
+  await _documentsRootStore.load();
+
+  final chosen = _documentsRootStore.chosen;
   if (chosen != null) add(io.Directory(chosen), DocumentsRootKind.chosen);
 
   final support = _mayFallBack ? await _applicationSupportDirectory() : null;
-  final settledOutside =
-      support != null && await _documentsRootStore.usedFallback();
 
   // Before Documents, deliberately. Once this install has written files into
   // the fallback, Documents coming back - OneDrive signing in again, a drive
   // reconnecting - must not silently move the app to a folder where the user's
   // keys and dumps are not. Data continuity beats the ideal location, and the
   // notice plus the folder picker is how the user gets out of it.
-  if (settledOutside) add(support, DocumentsRootKind.fallback);
+  if (support != null && _documentsRootStore.usedFallback) {
+    add(support, DocumentsRootKind.fallback);
+  }
 
-  for (final documents in await userDocumentsCandidates()) {
+  for (final documents in await _userDocumentsCandidates()) {
     add(documents, DocumentsRootKind.documents);
   }
 
   if (support != null) add(support, DocumentsRootKind.fallback);
 
-  return (list: out, settledOutside: settledOutside);
+  return out;
 }
 
 /// What two candidates have to share to count as one folder.
@@ -396,15 +419,14 @@ Future<io.Directory?> _applicationSupportDirectory() async {
   } catch (e) {
     // Normally the last candidate, and then the chain ends by rethrowing
     // whatever Documents failed with - the error the user would have seen
-    // anyway, and the better one to report. On an install that has already
-    // settled outside Documents it is the *first* candidate, and losing it
-    // means the app no longer knows where the user's existing files are.
+    // anyway, and the better one to report. On an install already set up
+    // outside Documents it is the *first* candidate, and losing it means the
+    // app no longer knows where the user's existing files are.
     //
     // Bounded, because `_candidates` is re-entered on every re-resolution and
     // `resolveDocumentsRoot` deliberately does not memoise a failure - so
     // unbounded this is one line per file operation on the machine where it
-    // keeps failing. That is ADR 0013 §5, one function along from the
-    // per-candidate line that is bounded for the same reason.
+    // keeps failing. ADR 0013 §5.
     if (_saidOnce('support|${e.runtimeType}')) {
       LogService.caught('[Paths] no application support folder either: $e');
     }
@@ -434,7 +456,24 @@ Future<DocumentsRoot>? _resolved;
 /// per diagnosis - rather than once under whichever came first.
 final Set<String> _reported = {};
 
-bool _saidOnce(String key) => _reported.add(key);
+/// Whether [key] has not been said, **and the line will actually go out**.
+///
+/// The second half is the whole reason this is a function. `LogService.caught`
+/// is `console: infoOn`, which folds to false in release, and `_announce`
+/// returns silently while `keptSink` is null — which it is whenever the
+/// diagnostics switch is off. Latching first would therefore spend the key on
+/// a line nobody received, so a user who turns reporting on mid-session would
+/// get permanent silence for every key already burnt.
+///
+/// This is not a hypothetical. flipperlib's `Log.warnOnce` carries the same
+/// guard and its doc records five hand-rolled copies in
+/// `transport/ble/linux.dart` that all had this exact bug. Porting that
+/// mechanism up into `LogService` — and retiring this ledger along with
+/// `_RasterIconCache._recorded` — is #509.
+bool _saidOnce(String key) {
+  if (LogService.keptSink == null) return false;
+  return _reported.add(key);
+}
 
 /// The app's folder, created, with the reason it is where it is.
 ///
@@ -451,6 +490,8 @@ Future<DocumentsRoot> resolveDocumentsRoot() async {
     return DocumentsRoot._(
       await _appFolderIn(override),
       DocumentsRootKind.documents,
+      choiceLost: false,
+      remembered: false,
     );
   }
 
@@ -468,14 +509,20 @@ Future<DocumentsRoot> resolveDocumentsRoot() async {
 
 Future<DocumentsRoot> _resolveOnce() async {
   (Object, StackTrace)? failure;
+  var choiceLost = false;
   final candidates = await _candidates();
+  // Read before the walk, because `markFallbackUsed` below changes it: this is
+  // whether the install was *already* set up outside Documents, which is what
+  // decides whether Documents was tried at all.
+  final remembered = _documentsRootStore.usedFallback;
 
-  for (final candidate in candidates.list) {
+  for (final candidate in candidates) {
     final io.Directory dir;
     try {
       dir = await _appFolderIn(candidate.parent);
     } catch (e, st) {
       failure = (e, st);
+      if (candidate.kind == DocumentsRootKind.chosen) choiceLost = true;
       _reportRejected(candidate, e, st);
       continue;
     }
@@ -488,7 +535,7 @@ Future<DocumentsRoot> _resolveOnce() async {
     // throws today, so this is a trap rather than a bug; the cost of not
     // setting it is one line.
     if (candidate.kind == DocumentsRootKind.fallback) {
-      if (!candidates.settledOutside) {
+      if (!remembered) {
         // The transition, and only the transition. `warn` alerts, and this is
         // the launch that discovered the fault - the one worth looking at.
         //
@@ -504,7 +551,12 @@ Future<DocumentsRoot> _resolveOnce() async {
       }
       await _documentsRootStore.markFallbackUsed();
     }
-    return DocumentsRoot._(dir, candidate.kind);
+    return DocumentsRoot._(
+      dir,
+      candidate.kind,
+      choiceLost: choiceLost,
+      remembered: remembered,
+    );
   }
 
   // Nowhere worked, or there was nowhere to try. The throw is the contract
@@ -527,19 +579,20 @@ Future<DocumentsRoot> _resolveOnce() async {
 /// path, so "the known folder failed and the environment guess is broken" and
 /// "the known folder answered the broken folder" were indistinguishable from a
 /// report. The kind is in the line for the same reason.
+///
+/// `caught` for every kind, including a folder the user picked. One rule, and
+/// it is ADR 0013 §5's: the level is the audience. A losing candidate is the
+/// chain working, and when the loser was the user's own pick they are told at
+/// once by `storageRootPickRefused` - so a `warn` there would alert a
+/// developer about a read-only USB stick the user has already seen and can
+/// retry. The one `warn` in this file is the fallback transition, which is a
+/// state the user is now living in that the app cannot fix by itself.
 void _reportRejected(_Candidate candidate, Object error, StackTrace stack) {
   if (!_saidOnce('${_dedupKey(candidate.parent)}|${error.runtimeType}')) return;
-  final line =
-      '[Paths] ${candidate.kind.name} folder "${candidate.parent.path}" '
-      'cannot hold the app folder: ${LogService.describe(error, stack)}';
-  // `warn` for the folder the *user* picked: they asked for something, it did
-  // not happen, and the app is about to write somewhere else. Every other
-  // candidate losing is how the chain is meant to work, and that is `caught`.
-  if (candidate.kind == DocumentsRootKind.chosen) {
-    LogService.warn(line);
-  } else {
-    LogService.caught(line);
-  }
+  LogService.caught(
+    '[Paths] ${candidate.kind.name} folder "${candidate.parent.path}" '
+    'cannot hold the app folder: ${LogService.describe(error, stack)}',
+  );
 }
 
 /// The app's folder under the user's Documents directory, created if missing.
@@ -589,11 +642,10 @@ Future<io.Directory> appDocumentsDirectory() async {
 /// forgotten by morning, with the user's newest keys left in it.
 ///
 /// **A remembered fallback is forgotten here.** Left set, the support folder
-/// stays ahead of Documents for ever - so a chosen folder that later fails
-/// skips Documents entirely, lands back on the fallback, and the notice then
-/// blames a Documents folder that may be perfectly healthy. The continuity
-/// that flag protects is spent the moment the user picks, because choosing
-/// moves nothing.
+/// stays ahead of Documents for ever, so a chosen folder that later fails
+/// skips Documents entirely and the notice blames a Documents folder that may
+/// be perfectly healthy. The continuity that flag protects is spent the moment
+/// the user picks, because choosing moves nothing.
 ///
 /// **Files already written to a fallback are not moved.** Deliberately out of
 /// scope for #514: a move is a recursive copy with its own failure modes and
@@ -615,10 +667,9 @@ Future<bool> chooseDocumentsRoot(io.Directory parent) async {
 ///
 /// The two debug seams are **not** cleared here, and that is the difference
 /// between this and the other five resets. Ten files install
-/// [debugUseDocumentsRoot] and most do it in `setUpAll`, several of them
-/// through `archive_fakes.dart`'s `useTempArchiveRoot`, so a per-test reset
-/// would pull the folder out from under every case but the first. A seam
-/// belongs to the case that set it.
+/// [debugUseDocumentsRoot] and most do it in `setUpAll`, several through
+/// `archive_fakes.dart`'s `useTempArchiveRoot`, so a per-test reset would pull
+/// the folder out from under every case but the first.
 @visibleForTesting
 void debugForgetDocumentsRoot() {
   _resolved = null;
@@ -630,8 +681,8 @@ void debugForgetDocumentsRoot() {
 ///
 /// Two facts and not one path. The folder the user picked is a choice and is
 /// worth nothing to report; a fallback that was used is not a choice but still
-/// has to outlive the process, or the next launch would prefer Documents again
-/// and split the user's files across two folders.
+/// has to outlive the process, for the reason `_candidates` gives where it
+/// orders them.
 ///
 /// The fallback is a bool rather than its path because there is exactly one
 /// fallback and it is wherever `getApplicationSupportDirectory` says, which is
@@ -639,52 +690,58 @@ void debugForgetDocumentsRoot() {
 ///
 /// Never throws. A store that will not open answers "no choice, no fallback",
 /// which resolves the way a fresh install does rather than refusing to start.
-class DocumentsRootStore {
-  DocumentsRootStore._();
+class _DocumentsRootStore {
+  _DocumentsRootStore._();
 
   static const String _chosenKey = 'storage.documents.root';
   static const String _fallbackKey = 'storage.documents.fallback_used';
 
-  String? _chosen;
-  bool _readChosen = false;
-  bool? _usedFallback;
+  /// The folder the user picked, or null. Valid after [load].
+  String? chosen;
 
-  /// Whether a read has already failed and been reported.
-  ///
-  /// A flag rather than a comment, which is the whole of what a review changed
-  /// here. [usedFallback]'s catch used to be silent on the grounds that the
-  /// same broken store fails [chosen] first and that line carries the
-  /// consequence — true for a store that will not open, and false for the
-  /// fault `shared_preferences` actually has: `getBool` and `getString` are
-  /// per-key casts over an already-open store, so a wrong-typed value under
-  /// one key throws while the other key reads fine. Then nothing was recorded,
-  /// Documents went first, the notice vanished, and the user's files stayed in
-  /// the fallback — the data split the ordering in `_candidates` exists to
-  /// prevent, reached in silence.
-  ///
-  /// It is also the say-once bound both reads need: neither caches a failure,
-  /// so without it a store that keeps refusing logs once per resolution, and
-  /// resolution re-runs per file operation.
-  bool _reportedFailure = false;
+  /// Whether this install has already resolved into the fallback. Valid after
+  /// [load].
+  bool usedFallback = false;
 
-  /// The folder the user picked, or null.
-  Future<String?> chosen() async {
-    if (_readChosen) return _chosen;
+  Future<void>? _loading;
+
+  /// Reads both keys in one pass, once.
+  ///
+  /// `PrefsReader` and not `getString(...)` plus `getBool(...)`, which is the
+  /// shape this file had first: those are per-key casts over an already-open
+  /// store, so one stored value of the wrong type throws and costs every key
+  /// after it — and "after it" here was the flag that decides whether the app
+  /// is set up outside Documents. Read separately, each needed its own catch
+  /// and its own say-once bound, and a single shared bound then meant a
+  /// failing `chosen` silenced the *different* sentence the flag's own failure
+  /// should have printed. `permissions/center.dart` is the precedent, with the
+  /// same comment and the same reason.
+  ///
+  /// Memoised on success and not on failure, like [resolveDocumentsRoot] and
+  /// for the same reason: a store that opens later still honours the choice.
+  Future<void> load() => _loading ??= _loadOnce();
+
+  Future<void> _loadOnce() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString(_chosenKey);
-      // Set after the read, not before: a throwing `getString` leaves the flag
-      // false so a store that opens later still honours the choice.
-      _readChosen = true;
-      return _chosen = (stored == null || stored.isEmpty) ? null : stored;
+      final reader = PrefsReader(await SharedPreferences.getInstance());
+      final stored = reader.orNull<String>(_chosenKey);
+      chosen = (stored == null || stored.isEmpty) ? null : stored;
+      usedFallback = reader.or<bool>(_fallbackKey, false);
+      // Says once, at `warn`, which keys it ignored - including the case that
+      // used to be invisible, a value of the wrong type under one key while
+      // the other reads fine.
+      reader.report('[Paths]');
     } catch (e, st) {
-      // `caught`: the user picked a folder and the app is about to resolve
-      // somewhere else, which nothing else would say.
-      _report(
-        '[Paths] could not read the chosen folder, so resolving without it: '
-        '${LogService.describe(e, st)}',
-      );
-      return null;
+      _loading = null;
+      // Bounded by the same ledger as the rest of this file, because nothing
+      // caches a failure and `_candidates` is re-entered per file operation
+      // while resolution keeps failing.
+      if (_saidOnce('prefs|${e.runtimeType}')) {
+        LogService.caught(
+          '[Paths] preferences unreadable, so the app resolves as a fresh '
+          'install would: ${LogService.describe(e, st)}',
+        );
+      }
     }
   }
 
@@ -697,37 +754,16 @@ class DocumentsRootStore {
   /// somewhere else, leaving the newest keys in a folder the app no longer
   /// looks at.
   Future<bool> choose(String path) async {
-    _chosen = path;
-    _readChosen = true;
+    chosen = path;
     return persistSetting(
       'the folder qUnleashed keeps its files in',
       (prefs) => prefs.setString(_chosenKey, path),
     );
   }
 
-  /// Whether this install has already resolved into the fallback.
-  Future<bool> usedFallback() async {
-    final cached = _usedFallback;
-    if (cached != null) return cached;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return _usedFallback = prefs.getBool(_fallbackKey) ?? false;
-    } catch (e, st) {
-      // Not cached, so a store that opens later is still read. Answering false
-      // costs one failed `create` while Documents is still broken and is
-      // self-correcting - but once Documents works again it silently moves the
-      // app away from the user's files, which is why this is reported at all.
-      _report(
-        '[Paths] could not read whether the app is set up outside Documents: '
-        '${LogService.describe(e, st)}',
-      );
-      return false;
-    }
-  }
-
   /// Records that the fallback is in use. Idempotent.
   Future<void> markFallbackUsed() async {
-    if (_usedFallback == true) return;
+    if (usedFallback) return;
     final persisted = await persistSetting(
       'that qUnleashed is keeping its files outside Documents',
       (prefs) => prefs.setBool(_fallbackKey, true),
@@ -736,33 +772,25 @@ class DocumentsRootStore {
     // this process retrying it, and the next launch would prefer Documents
     // again and split the user's files across two folders - the harm this flag
     // is persisted to prevent. `persistSetting` has already said so at `warn`.
-    if (persisted) _usedFallback = true;
+    if (persisted) usedFallback = true;
   }
 
   /// Forgets that the fallback was used, because a choice supersedes it.
   Future<void> forgetFallback() async {
-    _usedFallback = false;
+    usedFallback = false;
     await persistSetting(
       'that qUnleashed is no longer set up outside Documents',
       (prefs) => prefs.remove(_fallbackKey),
     );
   }
 
-  /// Says [line] once per process, however often a read fails.
-  void _report(String line) {
-    if (_reportedFailure) return;
-    _reportedFailure = true;
-    LogService.caught(line);
-  }
-
   /// Drops the caches, for a test. The stored values are left alone —
   /// `SharedPreferences.setMockInitialValues` is what controls those.
   @visibleForTesting
   void debugReset() {
-    _chosen = null;
-    _readChosen = false;
-    _usedFallback = null;
-    _reportedFailure = false;
+    chosen = null;
+    usedFallback = false;
+    _loading = null;
   }
 }
 
@@ -773,10 +801,10 @@ class DocumentsRootStore {
 /// reached from the home-screen widget's isolate and from dozens of unit
 /// tests, and none of them has a composition root to be handed one by.
 ///
-/// Private, because `paths.dart` re-exports this library wholesale and a
-/// public one let all thirty importers call `choose()` directly — which
-/// persists a folder without clearing [_resolved], so the app would write to
-/// the old one for the life of the process while the setting said otherwise.
+/// Private, with a private type, because `paths.dart` re-exports this library
+/// and a public one let importers call `choose()` directly — which persists a
+/// folder without clearing [_resolved], so the app would write to the old one
+/// for the life of the process while the setting said otherwise.
 /// [chooseDocumentsRoot] is the function that holds that invariant, and
 /// nothing should be able to go around it.
-final DocumentsRootStore _documentsRootStore = DocumentsRootStore._();
+final _DocumentsRootStore _documentsRootStore = _DocumentsRootStore._();

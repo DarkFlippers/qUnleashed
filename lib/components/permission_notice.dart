@@ -67,10 +67,8 @@ Future<void> openPermissionSettings(BuildContext context, String what) async {
 /// them out; this file no longer carries a copy of them. What this adds to
 /// `NoticeCard` is the decision about *whether* to draw at all.
 ///
-/// `_StrandedNotice` is still a second copy and still builds its own
-/// `Container`. Rebuilding it on `NoticeCard` is the obvious follow-up and is
-/// deliberately not part of #351 or #514; until then a theme change to either
-/// side makes the two drift.
+/// `_StrandedNotice` builds on `noticeBox` too since #514, so the figures now
+/// have one home for all three.
 enum PermissionNoticeSeverity {
   /// The user asked for something that cannot happen. Accent fill, an action,
   /// and no dismiss — the thing they wanted still does not work, so putting

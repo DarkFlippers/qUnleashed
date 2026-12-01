@@ -13,7 +13,20 @@ import 'documents_root.dart';
 /// answers "which folder, and is it the one we wanted", this file answers
 /// "which folder inside it". Before #514 both lived here and the first
 /// question had no second answer.
-export 'documents_root.dart';
+///
+/// Narrowed to the five names that are actually reached through this file -
+/// audited across `lib/` and `test/`. Everything else in that library is used
+/// only by files that import it directly, so a wholesale export would leave
+/// the doc above as the only thing stopping the next one from reaching
+/// `resolveDocumentsRoot` through here. This way the compiler holds the
+/// boundary the paragraph asserts.
+export 'documents_root.dart'
+    show
+        appDocumentsDirectory,
+        debugUseDocumentsRoot,
+        debugWindowsDocumentsDirectory,
+        desktopHomeDirectory,
+        userDocumentsDirectory;
 
 const String kDevicesFolderName = 'Devices';
 const String kAppsCatalogFileName = '.catalog.json';
