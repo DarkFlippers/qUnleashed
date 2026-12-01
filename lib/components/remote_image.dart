@@ -62,17 +62,33 @@ class _SvgBytesCache {
 /// what is left under test is the parse and the `errorBuilder`, which is the
 /// part worth pinning.
 ///
-/// Pair it with [debugForgetSvgBytes], the way
-/// `debugForgetRecordedIconFailures` is paired with the cache it clears: this
-/// writes into a static that nothing resets by itself, so a case that does not
-/// clear up hands its bytes to the next one.
+/// Pair it with [debugForgetSvgBytes] in an `addTearDown`: this writes into a
+/// static that nothing resets by itself, so a case that does not clear up
+/// hands its bytes to the next one.
+///
+/// Unlike `debugForgetRecordedIconFailures`, which `flutter_test_config.dart`
+/// runs before every test, this is per-file and has to be asked for. That is
+/// the weaker arrangement of the two and it is deliberate: a global reset
+/// would mean every test paying for a cache almost none of them touch.
 @visibleForTesting
 void debugPrimeSvgBytes(String url, Uint8List bytes) =>
     _SvgBytesCache._cache[url] = bytes;
 
-/// Empties the fetched-SVG cache, for the test suite.
+/// Empties the fetched-SVG caches, for the test suite.
+///
+/// **Both of them**, and the in-flight map is the one that matters. A
+/// `testWidgets` case that mounts [SafeNetworkSvg] on a URL nobody primed
+/// starts a real download, and real socket I/O does not progress inside the
+/// fake-async zone - so `_download`'s `finally` never runs and the entry
+/// stays. A later test on that same URL then joins a future that can never
+/// complete and hangs to the `pumpAndSettle` timeout, which is the ten-minute
+/// failure `remote_svg_failure_test.dart`'s header describes hitting once
+/// already.
 @visibleForTesting
-void debugForgetSvgBytes() => _SvgBytesCache._cache.clear();
+void debugForgetSvgBytes() {
+  _SvgBytesCache._cache.clear();
+  _SvgBytesCache._inFlight.clear();
+}
 
 /// Fetches an SVG from a URL with proper error handling.
 /// Unlike [SvgPicture.network], exceptions (HandshakeException, ClientException)
@@ -147,6 +163,18 @@ class _SafeNetworkSvgState extends State<SafeNetworkSvg> {
           // carries: once per URL for the life of the process. A failed parse
           // is re-asked by every rebuild of every tile showing that icon, and
           // a grid shows many. #506.
+          //
+          // **The bad bytes stay in the cache, so the placeholder is sticky.**
+          // `_download` keeps any 200 body and `fetch` answers from `_cache`
+          // for that URL's whole LRU residency, and this builder is the only
+          // place that learns the body was junk. So one 502 served as
+          // `image/svg+xml` while a grid mounts pins the placeholder for the
+          // life of the process, long after the server recovers - a navigation
+          // away and back does not clear it. Evicting here would fix that and
+          // would trade it for a re-download on every mount of a permanently
+          // broken icon, which is a product call rather than a tidy-up, so it
+          // is #511 and not this change. Stated because the old behaviour was
+          // the same and nothing said so either.
           errorBuilder: (_, error, stack) {
             recordSvgLoadFailure(label: widget.url, error: error, stack: stack);
             return fallback;

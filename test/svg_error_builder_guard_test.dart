@@ -5,25 +5,16 @@
 // claim is `budget: const <String, int>{}` in `main`, not a number in a
 // comment that nothing reads.
 //
-// **What goes wrong without it.** `SvgPicture`'s `errorBuilder` is optional,
-// and with it null a failed load is kept and then dropped. `vector_graphics`
-// catches the error into `_handleError`, which stores it in state, and its
-// `build` reads that state only in the branch guarded by
-// `widget.errorBuilder != null`. So the picture is simply absent: nothing
-// renders, nothing is written down, in any build. That is the catch that
-// records nothing - CLAUDE.md's first anti-pattern - and before #506 every one
-// of the 27 `SvgPicture.asset` calls under `lib/` was one.
-//
-// **It used to fail loudly instead, which is how it was found.** Up to
-// `vector_graphics` 1.2.2 - the version 0.17.2 shipped - `_loadPicture` left
-// the future its `whenComplete` returns unlistened, and that future carries
-// the same rejection. With no listener it reached the zone, so
-// `PlatformDispatcher.onError` filed a missing icon as a fatal crash once per
-// paint: 406 of them on one release from three Windows machines, QUNLEASHED-2X
-// and -2W. 1.2.6 added the `.ignore()` that stops it and #492 brought it in.
-// The flood was upstream's; the silence it left behind is ours, and a
-// dependency bump can take the loud half away again without anybody noticing
-// the quiet half is still there. Hence a guard rather than a fixed test.
+// **What goes wrong without it, and why a guard rather than a fixed test**:
+// `QSvg`'s doc comment in `lib/components/icon.dart` is the single copy of
+// that, deliberately - it was told three times in reworded form and the drift
+// showed up at once. The short version is that a missing `errorBuilder` makes
+// a failed load render nothing and record nothing, that it used to *also*
+// reach the zone as a fatal until `vector_graphics` 1.2.6 stopped it, and that
+// a dependency bump can therefore take the loud half away again without
+// anybody noticing the quiet half is still there. Before #506 all 28
+// loading `SvgPicture` constructions under `lib/` were in that state - 27
+// `.asset` calls and the one `.memory` in `remote_image.dart`.
 //
 // **Why a budget of zero was available.** It is a guard and not a ratchet
 // because there is no legacy to drain: #506 moved all 26 sites outside
@@ -59,6 +50,12 @@
 //     the argument check above is satisfied, and the failure is silent again.
 //     Also three failures in `svg_load_failure_test.dart`, and it is the
 //     reason that file exists rather than this one being thought sufficient.
+//  3. **A builder that is present and correct and still never runs.** An
+//     element that swaps a loaded asset for a broken one keeps painting the
+//     old glyph, because `vector_graphics` holds its picture through the
+//     failure and checks for it first. No rule over the source can see that;
+//     it is pinned as known behaviour in `svg_load_failure_test.dart` and
+//     filed as #510.
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -130,9 +127,10 @@ class _SvgVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    // The `const`/`new` spelling. A prefixed import carries the type's own
-    // name here too, so `as svg` cannot zero out a file.
-    if (node.constructorName.type.name.lexeme == 'SvgPicture' &&
+    // The `const`/`new` spelling. `isCreationOfClass` is the sibling of
+    // `isCallOnClass` above and handles the prefixed import, so `as svg`
+    // cannot zero out a file.
+    if (isCreationOfClass(node, 'SvgPicture') &&
         _loadsBytes(node.constructorName.name?.name ?? 'SvgPicture') &&
         _omitsBuilder(node.argumentList)) {
       _record(node.offset);

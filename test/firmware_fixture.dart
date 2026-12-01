@@ -155,10 +155,6 @@ void resetFirmwareState() {
   feedWorks();
 }
 
-/// The kept log lines mentioning [fragment].
-List<String> keptAbout(String fragment) =>
-    keptLines.where((l) => l.contains(fragment)).toList();
-
 /// The connection half of a client, and - since #413 - a Flipper that can
 /// actually be connected, with storage behind it.
 ///

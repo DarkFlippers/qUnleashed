@@ -200,7 +200,7 @@ class _BackButton extends StatelessWidget {
           child: Container(
             color: colors.accent,
             padding: const EdgeInsets.all(12),
-            child: QSvg('assets/ic/control/back.svg'),
+            child: const QSvg('assets/ic/control/back.svg'),
           ),
         ),
       ),

@@ -151,11 +151,7 @@ class _FlipperScreenShell extends StatelessWidget {
           child: SizedBox(
             width: imageSize.width,
             height: imageSize.height,
-            child: QSvg(
-              imageAssetPath,
-              fit: BoxFit.contain,
-              color: display.foreground,
-            ),
+            child: QSvg(imageAssetPath, color: display.foreground),
           ),
         ),
       ),

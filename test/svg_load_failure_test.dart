@@ -18,12 +18,9 @@
 // **Why an uncaught rejection fails this file rather than being asserted on.**
 // `testWidgets` reports an error from its zone as a failure, so "does not
 // reach the zone" needs no expectation - with the builder removed the first
-// case fails on the rejection itself. That mattered on 0.17.2, which shipped
-// `vector_graphics` 1.2.2: its `_loadPicture` left the future its
-// `whenComplete` returns unlistened, so the same rejection also went to
-// `PlatformDispatcher.onError` and was filed as a fatal crash once per paint
-// (QUNLEASHED-2X and -2W, 406 events, three Windows machines). 1.2.6 added the
-// `.ignore()`; if a future bump takes it away again, this file says so.
+// case fails on the rejection itself. That half is not hypothetical: it is
+// what 0.17.2 did, and `QSvg`'s doc comment carries the history. If a future
+// `vector_graphics` bump brings the leak back, this file says so.
 //
 // **The level assertions are the point of the file, not decoration.** Both
 // halves were checked against a build with `errorBuilder` removed rather than
@@ -62,10 +59,6 @@ Future<void> _pumpSvg(
   });
 }
 
-/// The `[QIconCache] load failed` lines kept so far.
-Iterable<String> get _failures =>
-    keptLines.where((line) => line.contains('[QIconCache] load failed'));
-
 void main() {
   setUp(recordKeptLines);
 
@@ -76,7 +69,7 @@ void main() {
 
     await _pumpSvg(tester, asset);
 
-    final failures = _failures.toList();
+    final failures = keptAbout('[QIconCache] load failed');
     // `isNotEmpty` and not `hasLength(1)`: `LogService` folds a consecutive
     // identical body, so a count here cannot tell "said once" from "said
     // twice". The once-per-label property is pinned by the case below, which
@@ -84,7 +77,7 @@ void main() {
     expect(failures, isNotEmpty);
     expect(failures.first, contains('asset=$asset'));
     expect(
-      keptLevels[keptLines.indexOf(failures.first)],
+      keptLevelOf(failures.first),
       KeptLevel.warning,
       reason:
           'an asset the bundle does not hold is a packaging defect with an '
@@ -100,7 +93,11 @@ void main() {
     const asset = 'assets/icons/recorded-once-on-load.svg';
 
     await _pumpSvg(tester, asset);
-    expect(_failures, isNotEmpty, reason: 'the first one is kept');
+    expect(
+      keptAbout('[QIconCache] load failed'),
+      isNotEmpty,
+      reason: 'the first one is kept',
+    );
 
     clearKeptLines();
 
@@ -110,7 +107,7 @@ void main() {
     await _pumpSvg(tester, asset, key: const ValueKey('second'));
 
     expect(
-      _failures,
+      keptAbout('[QIconCache] load failed'),
       isEmpty,
       reason:
           'a permanent failure costs one line, not one per widget per '
@@ -136,6 +133,48 @@ void main() {
     expect(box.height, 18);
   });
 
+  testWidgets('an element that swaps a loaded asset for a broken one keeps '
+      'painting the old glyph, and nothing is recorded', (tester) async {
+    Future<void> show(String asset) async {
+      await quietlyAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(home: Center(child: QSvg(asset, width: 24, height: 24))),
+        );
+        await tester.pumpAndSettle();
+      });
+    }
+
+    // A real asset first, so the element has a picture, then a missing one at
+    // the same position so the element is updated rather than replaced.
+    await show('assets/ic/fileformat/js.svg');
+    await show('assets/ic/fileformat/no-such-icon-for-the-swap-case.svg');
+
+    // **This is a blind spot, asserted so that it is known rather than
+    // discovered.** `vector_graphics` keeps `_pictureData` when a load fails -
+    // `_handleError` sets `_error` and does not clear the picture - and its
+    // `build` tests `pictureInfo != null` first, so the `errorBuilder` branch
+    // is never reached. The widget goes on painting the previous glyph and the
+    // record never happens.
+    //
+    // It matters for the call sites whose asset is computed rather than
+    // constant: the device body in `flipper_mockup.dart` has four variants in
+    // one element and swaps on theme and connection state, `_assetForPin` in
+    // the archive map picks per pin, and `info_hint.dart` interpolates. Drop
+    // one of those from `pubspec.yaml` and a user toggling the theme sees the
+    // wrong body with nothing said anywhere.
+    //
+    // Not fixable from here: there is no hook between the stored error and the
+    // branch that ignores it. #510 is the follow-up.
+    expect(
+      keptAbout('[QIconCache] load failed'),
+      isEmpty,
+      reason:
+          'if this starts failing, vector_graphics has begun clearing its '
+          'picture on error - which is the fix, and this expectation plus the '
+          'paragraph above should be replaced by the positive assertion',
+    );
+  });
+
   testWidgets('QIcon with no size goes through QSvg and is kept once', (
     tester,
   ) async {
@@ -156,7 +195,7 @@ void main() {
     // `SvgPicture.asset` four lines from the guarded one, so a missing asset
     // here recorded nothing while the sized branch recorded once.
     expect(find.byType(QSvg), findsOneWidget);
-    final failures = _failures.toList();
+    final failures = keptAbout('[QIconCache] load failed');
     expect(failures, isNotEmpty);
     expect(failures.first, contains('asset=$asset'));
   });

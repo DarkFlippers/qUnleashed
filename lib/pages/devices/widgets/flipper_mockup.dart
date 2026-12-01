@@ -294,10 +294,7 @@ class _MockupRecoveryScreen extends StatelessWidget {
       color: _screenColor,
       child: Padding(
         padding: const EdgeInsets.all(3),
-        child: QSvg(
-          'assets/pic/device/screen/recovery.svg',
-          fit: BoxFit.contain,
-        ),
+        child: const QSvg('assets/pic/device/screen/recovery.svg'),
       ),
     );
   }

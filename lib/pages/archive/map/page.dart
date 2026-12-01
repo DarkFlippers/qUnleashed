@@ -903,11 +903,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: QSvg(
-                  _assetForPin(pin),
-                  fit: BoxFit.contain,
-                  color: Colors.white,
-                ),
+                child: QSvg(_assetForPin(pin), color: Colors.white),
               ),
             ),
           ),

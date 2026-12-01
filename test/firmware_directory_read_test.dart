@@ -3,6 +3,7 @@ import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
 
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
 
 /// What survives a directory feed that changed shape — #133.
 ///

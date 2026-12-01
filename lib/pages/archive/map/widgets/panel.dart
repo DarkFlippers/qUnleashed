@@ -540,11 +540,7 @@ class _MapPinGlyph extends StatelessWidget {
         shape: BoxShape.circle,
       ),
       padding: EdgeInsets.all(size * 0.22),
-      child: QSvg(
-        _FlipperMapPageState._assetForPin(pin),
-        fit: BoxFit.contain,
-        color: Colors.white,
-      ),
+      child: QSvg(_FlipperMapPageState._assetForPin(pin), color: Colors.white),
     );
   }
 }

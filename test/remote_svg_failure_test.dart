@@ -42,10 +42,6 @@ import 'package:qunleashed/services/logging.dart';
 import 'kept_lines.dart';
 import 'quiet_log.dart';
 
-/// The `[QIconCache] load failed` lines kept so far.
-Iterable<String> get _failures =>
-    keptLines.where((line) => line.contains('[QIconCache] load failed'));
-
 /// Mounts one [SafeNetworkSvg] for [url] and lets the parse settle.
 Future<void> _pump(WidgetTester tester, String url) async {
   // Silenced, not captured: the record lands at `warning`, which prints a full
@@ -99,7 +95,7 @@ void main() {
 
     await _pump(tester, url);
 
-    final failures = _failures.toList();
+    final failures = keptAbout('[QIconCache] load failed');
     // `isNotEmpty` and not `hasLength(1)`: `LogService` folds a consecutive
     // identical body, so a count cannot tell "said once" from "said twice".
     // The once-per-URL property is the expectation below, which reads an empty
@@ -107,7 +103,7 @@ void main() {
     expect(failures, isNotEmpty);
     expect(failures.first, contains('asset=$url'));
     expect(
-      keptLevels[keptLines.indexOf(failures.first)],
+      keptLevelOf(failures.first),
       KeptLevel.caught,
       reason:
           'caught and not warning, which is the opposite of the level a '
@@ -127,7 +123,7 @@ void main() {
     await _pump(tester, url);
 
     expect(
-      _failures,
+      keptAbout('[QIconCache] load failed'),
       isEmpty,
       reason:
           'once per URL for the life of the process. A grid of catalog tiles '
@@ -157,6 +153,6 @@ void main() {
     // `fallback` unconditionally would be, and it would satisfy every other
     // expectation in this file.
     expect(find.text('fallback'), findsNothing);
-    expect(_failures, isEmpty);
+    expect(keptAbout('[QIconCache] load failed'), isEmpty);
   });
 }

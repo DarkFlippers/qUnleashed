@@ -238,13 +238,7 @@ class FlipperRailIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return QSvg(
-      asset,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      color: color,
-    );
+    return QSvg(asset, width: size, height: size, color: color);
   }
 }
 

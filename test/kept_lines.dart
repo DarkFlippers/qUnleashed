@@ -52,6 +52,31 @@ void recordKeptLines() {
   });
 }
 
+/// The kept bodies containing [fragment], oldest first.
+///
+/// Four files had written this `where(...contains(...)).toList()` out by hand,
+/// and `firmware_fixture.dart` had already extracted it once - unusably,
+/// because reaching it there drags in the theme controller, the push service
+/// and the feed fakes. It belongs next to the list it reads.
+List<String> keptAbout(String fragment) =>
+    keptLines.where((line) => line.contains(fragment)).toList();
+
+/// The level [line] was forwarded at.
+///
+/// The index hop `keptLevels[keptLines.indexOf(line)]`, which four files were
+/// spelling out. Fails the test rather than answering a wrong level if [line]
+/// was never kept, because `indexOf` returns -1 and the lists are parallel:
+/// without this a typo in the fragment reads as `keptLevels.last`.
+KeptLevel keptLevelOf(String line) {
+  final at = keptLines.indexOf(line);
+  expect(
+    at,
+    isNonNegative,
+    reason: 'no kept line equal to:\n  $line\nkept: $keptLines',
+  );
+  return keptLevels[at];
+}
+
 /// Forgets what has been recorded so far, without taking the sink off.
 ///
 /// For a test that logs during its own arrangement and wants to assert only on

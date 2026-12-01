@@ -233,6 +233,31 @@ bool isCallOnClass(MethodInvocation node, String className) {
   return false;
 }
 
+/// Whether [node] constructs [className], however that class was imported.
+///
+/// The sibling of [isCallOnClass], and the other half of one idiom: nothing
+/// here resolves types, so the parser cannot tell `Foo.bar(...)` - a named
+/// constructor - from a static method on a class called `Foo`, and hands back
+/// a [MethodInvocation] for both. Only an explicit `const` or `new` produces
+/// an [InstanceCreationExpression]. A ratchet about a type therefore has to
+/// visit both node kinds and ask one question of each, which is why these two
+/// predicates read better as a pair than either does alone.
+///
+/// Shared at the fourth copy. `capture_exception_budget_test.dart`,
+/// `client_reach_budget_test.dart`, `toolbar_sort_guard_test.dart` and
+/// `svg_error_builder_guard_test.dart` had all written
+/// `node.constructorName.type.name.lexeme == '...'` out by hand, each with its
+/// own note that a prefixed import still carries the type's own name here -
+/// which is the fact this collects along with the line. [isCallOnClass] went
+/// down at its third user and `namedArgument` at its fourth; this file's
+/// charter is the predicates, not the visitors, and those stay with their
+/// tests.
+///
+/// The same blind spot as [isCallOnClass]: `typedef Alias = Foo;` gives the
+/// target another name and nothing here resolves a typedef.
+bool isCreationOfClass(InstanceCreationExpression node, String className) =>
+    node.constructorName.type.name.lexeme == className;
+
 /// Whether [node] is a call on `LogService`, however it was imported.
 ///
 /// Shared because two ratchets ask it and a third would — the log-level budget
