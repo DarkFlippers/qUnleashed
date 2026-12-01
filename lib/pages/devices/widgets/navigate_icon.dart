@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../../components/icon.dart';
 
 class DeviceNavigateIcon extends StatelessWidget {
   const DeviceNavigateIcon({super.key, required this.color});
@@ -13,10 +14,7 @@ class DeviceNavigateIcon extends StatelessWidget {
       child: SizedBox(
         width: 14,
         height: 14,
-        child: SvgPicture.asset(
-          'assets/ic/nav/navigate.svg',
-          colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-        ),
+        child: QSvg('assets/ic/nav/navigate.svg', color: color),
       ),
     );
   }

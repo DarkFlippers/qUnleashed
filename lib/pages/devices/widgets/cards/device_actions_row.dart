@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../../components/icon.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 
@@ -147,10 +147,7 @@ class _DeviceActionButton extends StatelessWidget {
       width: DeviceActionsRow._iconSize,
       height: DeviceActionsRow._iconSize,
       child: iconAsset != null
-          ? SvgPicture.asset(
-              iconAsset!,
-              colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
-            )
+          ? QSvg(iconAsset!, color: iconColor)
           : Icon(icon, size: DeviceActionsRow._iconSize, color: iconColor),
     );
   }

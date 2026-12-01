@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../../../components/icon.dart';
 import '../../../../../theme/colors/display.dart';
 import '../../../../../theme/theme.dart';
 import '../layout.dart';
@@ -155,7 +156,7 @@ class _DPad extends StatelessWidget {
           width: 44,
           height: 44,
           child: Center(
-            child: SvgPicture.asset(
+            child: QSvg(
               'assets/ic/control/$iconName.svg',
               colorMapper: _AccentColorMapper(colors.accent),
             ),
@@ -199,7 +200,7 @@ class _BackButton extends StatelessWidget {
           child: Container(
             color: colors.accent,
             padding: const EdgeInsets.all(12),
-            child: SvgPicture.asset('assets/ic/control/back.svg'),
+            child: QSvg('assets/ic/control/back.svg'),
           ),
         ),
       ),

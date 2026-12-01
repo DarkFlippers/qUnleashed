@@ -8,10 +8,10 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../components/navigation.dart';
 import '../../../components/dialogs/name.dart';
+import '../../../components/icon.dart';
 import '../../../components/name_rule.dart';
 import '../../../theme/theme.dart';
 
@@ -980,14 +980,11 @@ class _FileManagerPageState extends State<FileManagerPage>
               },
             ),
             ListTile(
-              leading: SvgPicture.asset(
+              leading: QSvg(
                 'assets/ic/action/create-folder.svg',
                 width: 22,
                 height: 22,
-                colorFilter: ColorFilter.mode(
-                  colors.textPrimary,
-                  BlendMode.srcIn,
-                ),
+                color: colors.textPrimary,
               ),
               title: Text(
                 context.l10n.fmNewFolder,
@@ -999,14 +996,11 @@ class _FileManagerPageState extends State<FileManagerPage>
               },
             ),
             ListTile(
-              leading: SvgPicture.asset(
+              leading: QSvg(
                 'assets/ic/action/upload.svg',
                 width: 22,
                 height: 22,
-                colorFilter: ColorFilter.mode(
-                  colors.textPrimary,
-                  BlendMode.srcIn,
-                ),
+                color: colors.textPrimary,
               ),
               title: Text(
                 context.l10n.fmUploadFiles,

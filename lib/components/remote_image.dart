@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/http/app_http.dart';
 import '../theme/theme.dart';
+import 'icon.dart';
 
 /// LRU cache of fetched SVG bytes keyed by URL, with in-flight request
 /// deduplication so a grid mounting many tiles with the same icon issues a
@@ -111,6 +112,22 @@ class _SafeNetworkSvgState extends State<SafeNetworkSvg> {
           fit: widget.fit,
           colorFilter: widget.colorFilter,
           semanticsLabel: widget.semanticsLabel,
+          // The other half of this widget's promise. `_SvgBytesCache._download`
+          // catches the *download* - which is what the doc comment above
+          // describes - but bytes that arrive and will not parse fail inside
+          // `vector_graphics`, and with no builder here that was stored in its
+          // state and dropped: no placeholder, nothing recorded, in any build.
+          // These bytes come off the network, so malformed is the likeliest
+          // way this widget fails and was the only one with no fallback.
+          //
+          // `recordSvgLoadFailure` rather than a line here, for the bound it
+          // carries: once per URL for the life of the process. A failed parse
+          // is re-asked by every rebuild of every tile showing that icon, and
+          // a grid shows many. #506.
+          errorBuilder: (_, error, stack) {
+            recordSvgLoadFailure(label: widget.url, error: error, stack: stack);
+            return fallback;
+          },
         );
       },
     );
@@ -178,12 +195,7 @@ class FlipperRemoteImage extends StatelessWidget {
 
   Widget _placeholder(Color tint) {
     return Center(
-      child: SvgPicture.asset(
-        placeholderAsset,
-        colorFilter: ColorFilter.mode(tint, BlendMode.srcIn),
-        width: 28,
-        height: 28,
-      ),
+      child: QSvg(placeholderAsset, color: tint, width: 28, height: 28),
     );
   }
 }

@@ -24,6 +24,27 @@ import '../theme/theme.dart';
 void debugForgetRecordedIconFailures() =>
     _RasterIconCache.instance._forgetRecorded();
 
+/// Keeps a failed SVG load once per [label], for a widget that is not [QSvg].
+///
+/// Top-level for the same reason as [debugForgetRecordedIconFailures]: the
+/// bound lives on a private cache, and the one caller outside this file -
+/// `SafeNetworkSvg`, which renders downloaded bytes through
+/// `SvgPicture.memory` and so cannot use [QSvg] - has no way to reach it
+/// otherwise.
+///
+/// Prefer [QSvg], which calls this for you. This exists for the handful of
+/// loads that are not of an asset; `svg_error_builder_guard_test.dart` is what
+/// stops it becoming the normal way to do this.
+void recordSvgLoadFailure({
+  required String label,
+  required Object error,
+  required StackTrace stack,
+}) => _RasterIconCache.instance.recordLoadFailure(
+  label: label,
+  error: error,
+  stack: stack,
+);
+
 class _RasterIconCache {
   _RasterIconCache._();
   static final _RasterIconCache instance = _RasterIconCache._();
@@ -143,9 +164,52 @@ class _RasterIconCache {
     required StackTrace stack,
   }) {
     if (!_recorded.add('$label|$pixelSize')) return;
-    final line =
-        '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
-        '${LogService.describe(error, stack)}';
+    _keep(
+      '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
+      '${LogService.describe(error, stack)}',
+      error,
+    );
+  }
+
+  /// Keeps a failed [SvgPicture] load, once per [label], at the same two
+  /// levels.
+  ///
+  /// The other half of [_record], for the paths that never reach a rasterize:
+  /// [QSvg] renders `flutter_svg`'s own widget, so the bytes are read by
+  /// `vector_graphics` and the failure arrives in an `errorBuilder` rather
+  /// than out of [resolve]. Same causes, same levels, same bound - and it
+  /// shares [_recorded], so something that fails both ways is one line each
+  /// rather than one per rebuild.
+  ///
+  /// [label] is an asset path from [QSvg] and a URL from `SafeNetworkSvg`,
+  /// which is the same latitude [_record] already has - its XBM callers pass
+  /// `fap:$cacheKey`. The level split then does the right thing for both: a
+  /// malformed remote SVG is a [FlutterError] out of the parser and alerts,
+  /// which is correct, because the app chose the URL.
+  ///
+  /// No `pixelSize` in the key, because these paths have none: the widget
+  /// sizes itself from its constraints, and bytes that will not parse are the
+  /// same news at every size. `|load` cannot collide with [_record]'s keys,
+  /// whose second field is always an int.
+  void recordLoadFailure({
+    required String label,
+    required Object error,
+    required StackTrace stack,
+  }) {
+    if (!_recorded.add('$label|load')) return;
+    _keep(
+      '[QIconCache] load failed asset=$label: '
+      '${LogService.describe(error, stack)}',
+      error,
+    );
+  }
+
+  /// Writes [line] down at the level [error]'s type earns.
+  ///
+  /// Shared by [_record] and [recordLoadFailure] so the discriminator lives
+  /// once; [_record]'s comment is why it is a type read and not a message
+  /// match, and why the two levels are the ones they are.
+  void _keep(String line, Object error) {
     if (error is FlutterError) {
       LogService.warn(line);
     } else {
@@ -312,10 +376,7 @@ class _QIconState extends State<QIcon> {
     final asset = widget.asset;
     final xbm = widget.xbm;
     if (size == null) {
-      return SvgPicture.asset(
-        asset!,
-        colorFilter: ColorFilter.mode(widget.color, BlendMode.srcIn),
-      );
+      return QSvg(asset!, color: widget.color);
     }
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -406,6 +467,97 @@ class _QIconState extends State<QIcon> {
       width: size,
       height: size,
       fit: BoxFit.contain,
+    );
+  }
+}
+
+/// [SvgPicture.asset] that says so when the asset does not load.
+///
+/// **What this exists for.** `SvgPicture` takes an `errorBuilder`, and with it
+/// null a failed load is kept and then dropped: `vector_graphics` catches the
+/// error into its state, and its `build` reads that state *only* when a
+/// builder exists. So the icon silently vanishes and nothing is written down,
+/// in any build - the catch that records nothing, which CLAUDE.md names first
+/// among the anti-patterns. Every `SvgPicture.asset` in this app passed null.
+///
+/// It used to fail the other way round, loudly. Up to `vector_graphics` 1.2.2
+/// - the version 0.17.2 shipped - `_loadPicture` left the future its
+/// `whenComplete` returns unlistened, and that future carries the same
+/// rejection. With nobody holding it the error reached the zone as well, so
+/// `PlatformDispatcher.onError` filed a blank icon as a fatal crash: 406 of
+/// them from three Windows machines on one release, QUNLEASHED-2X and -2W.
+/// 1.2.6 added the `.ignore()` that stops it, and #492 brought 1.2.6 in. The
+/// flood was upstream's and is fixed; the silence is ours and is this.
+///
+/// **Why the record goes through [_RasterIconCache]** rather than a line here:
+/// the bound. A failed load is re-asked by every rebuild, every navigation and
+/// every list recycle, and [LogService] folds only a *consecutive* identical
+/// body - so sixteen broken icons are sixteen distinct bodies, re-emitted
+/// forever. ADR 0013 §5 is why that disqualifies a line at the call site, and
+/// `recordLoadFailure` is the same once-per-asset set the rasterize path uses.
+///
+/// **Logging from inside `build` is deliberate here** and is not the I/O in
+/// `build` that #135/#136 warns about: `errorBuilder` is called during build
+/// by design and there is no later hook, and the set above means it reaches
+/// [LogService] once per asset for the life of the process rather than once
+/// per frame.
+///
+/// **What a failed load renders** is an empty box of the requested size, which
+/// is what the sized [QIcon] branch already does. #441 item 3 - whether that
+/// should become something visible - is still open and is not decided here.
+class QSvg extends StatelessWidget {
+  const QSvg(
+    this.asset, {
+    super.key,
+    this.width,
+    this.height,
+    this.fit = BoxFit.contain,
+    this.color,
+    this.colorMapper,
+  });
+
+  final String asset;
+  final double? width;
+  final double? height;
+
+  /// Defaulted to `SvgPicture`'s own default, so a call site that omitted it
+  /// renders exactly as it did before.
+  final BoxFit fit;
+
+  /// Tints the whole glyph through `BlendMode.srcIn`, the one mode all 26
+  /// migrated call sites used. Null leaves the artwork's own colours alone,
+  /// which is what the device mockups and the recovery screen want.
+  final Color? color;
+
+  /// Recolours chosen elements instead of the whole glyph, for artwork that
+  /// has to keep some of its own colours.
+  ///
+  /// Passed through rather than wrapped: the remote's D-pad substitutes one
+  /// hard-coded orange for the theme accent and leaves the rest alone, which
+  /// [color] cannot express. Its one caller subclasses `ColorMapper`, so that
+  /// file imports `flutter_svg` for the type whatever this widget does.
+  final ColorMapper? colorMapper;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = color;
+    return SvgPicture.asset(
+      asset,
+      width: width,
+      height: height,
+      fit: fit,
+      colorMapper: colorMapper,
+      colorFilter: tint == null
+          ? null
+          : ColorFilter.mode(tint, BlendMode.srcIn),
+      errorBuilder: (_, error, stack) {
+        _RasterIconCache.instance.recordLoadFailure(
+          label: asset,
+          error: error,
+          stack: stack,
+        );
+        return SizedBox(width: width, height: height);
+      },
     );
   }
 }

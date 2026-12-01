@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../components/icon.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/flipper_screen_animation.dart';
 import '../../../theme/theme.dart';
@@ -36,7 +36,7 @@ class FlipperMockupWidget extends StatelessWidget {
           return Stack(
             fit: StackFit.expand,
             children: [
-              SvgPicture.asset(
+              QSvg(
                 colors.isDark
                     ? (active
                           ? 'assets/pic/device/body/black-active.svg'
@@ -294,7 +294,7 @@ class _MockupRecoveryScreen extends StatelessWidget {
       color: _screenColor,
       child: Padding(
         padding: const EdgeInsets.all(3),
-        child: SvgPicture.asset(
+        child: QSvg(
           'assets/pic/device/screen/recovery.svg',
           fit: BoxFit.contain,
         ),

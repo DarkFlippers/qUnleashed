@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../../../../components/icon.dart';
 import '../../../../../theme/theme.dart';
 import '../layout.dart';
 
@@ -51,10 +51,7 @@ class _RemoteInfoHintState extends State<RemoteInfoHint> {
             child: SizedBox(
               width: RemoteLayout.infoIconSize,
               height: RemoteLayout.infoIconSize,
-              child: SvgPicture.asset(
-                'assets/ic/info/lg.svg',
-                colorFilter: ColorFilter.mode(colors.accent, BlendMode.srcIn),
-              ),
+              child: QSvg('assets/ic/info/lg.svg', color: colors.accent),
             ),
           ),
         ),
@@ -92,12 +89,9 @@ class _HintPanel extends StatelessWidget {
                     SizedBox(
                       width: 22,
                       height: 22,
-                      child: SvgPicture.asset(
+                      child: QSvg(
                         'assets/ic/control/hint/$asset.svg',
-                        colorFilter: ColorFilter.mode(
-                          colors.accent,
-                          BlendMode.srcIn,
-                        ),
+                        color: colors.accent,
                       ),
                     ),
                     const SizedBox(width: 12),

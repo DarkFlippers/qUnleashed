@@ -8,7 +8,6 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_map/flutter_map.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../theme/theme.dart';
@@ -16,6 +15,7 @@ import '../../../components/notification.dart';
 import 'controller.dart';
 import 'data/settings.dart';
 import 'tile_http_client.dart';
+import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
 import '../../../components/archive/models/pin.dart';
 import '../../../components/filelist/empty_view.dart';
@@ -903,13 +903,10 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
               ),
               child: Padding(
                 padding: const EdgeInsets.all(8),
-                child: SvgPicture.asset(
+                child: QSvg(
                   _assetForPin(pin),
                   fit: BoxFit.contain,
-                  colorFilter: const ColorFilter.mode(
-                    Colors.white,
-                    BlendMode.srcIn,
-                  ),
+                  color: Colors.white,
                 ),
               ),
             ),
