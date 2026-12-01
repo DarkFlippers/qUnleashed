@@ -355,6 +355,18 @@ class FakeUlcRecoverer implements UlcRecoverer {
       );
       reported++;
     }
+    // The same classification the real one does at the same point: an all-zero
+    // key is not an answer about the card, so it does not come back as `found`.
+    // A fake that skipped this would let the controller be tested against a
+    // shape the engine cannot produce.
+    if (key.every((byte) => byte == 0)) {
+      return (
+        outcome: UlcOutcome.zeroKey,
+        key: null,
+        lfsr: lfsr,
+        failedStep: null,
+      );
+    }
     return (outcome: outcome, key: key, lfsr: lfsr, failedStep: null);
   }
 }

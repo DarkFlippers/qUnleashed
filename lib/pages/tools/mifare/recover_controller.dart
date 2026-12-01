@@ -200,14 +200,10 @@ class RecoverController extends ChangeNotifier {
   /// groups + one for the static-encrypted batch). Drives the "N of M" readout.
   int get totalUnits => _totalUnits;
 
-  /// True when a failed dictionary save left the previous keys in a copy on the
-  /// device. Only meaningful alongside [RecoverErrorType.saveFailed].
-  bool get dictBackupKept => _storage.backupKept;
-
-  /// True when the dictionary was overwritten with no copy behind it, because
-  /// the copy itself failed. Only meaningful alongside
-  /// [RecoverErrorType.saveFailed].
-  bool get dictBackupFailed => _storage.backupFailed;
+  /// Where the copy of the previous dictionary stands. Only meaningful
+  /// alongside [RecoverErrorType.saveFailed], where it is the difference between
+  /// "tap Retry" and "stop and check the card".
+  KeyDictBackup get dictBackup => _storage.backup;
 
   /// Units finished so far. Most units run to completion with no sub-progress,
   /// so the UI pairs this count with an animated bar rather than a percentage

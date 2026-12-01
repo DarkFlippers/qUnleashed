@@ -103,7 +103,7 @@ class _UlcPageState extends State<UlcPage> {
     // pull-to-refresh during a search overwrote its stage, so the progress and
     // the Stop button went away while the sweep ran on, and PopScope let the
     // page be popped without the stop confirmation.
-    if (_controller.stage != UlcStage.idle) return;
+    if (_controller.busy) return;
     await _controller.refresh();
     if (!mounted) return;
     context.showNotification(
@@ -158,9 +158,7 @@ class _UlcPageState extends State<UlcPage> {
             // whole job and looks broken.
             IconButton(
               tooltip: l10n.commonRefresh,
-              onPressed: _cracking || _controller.stage == UlcStage.listing
-                  ? null
-                  : _refresh,
+              onPressed: _controller.busy ? null : _refresh,
               icon: _controller.stage == UlcStage.listing
                   ? SizedBox(
                       width: 18,
@@ -421,7 +419,7 @@ class _Block extends StatelessWidget {
       text,
       style: TextStyle(
         fontFamily: 'monospace',
-        fontFamilyFallback: const ['Courier New', 'monospace'],
+        fontFamilyFallback: _monoFallback,
         fontSize: 16,
         letterSpacing: 1.5,
         color: color,
@@ -432,6 +430,10 @@ class _Block extends StatelessWidget {
     );
   }
 }
+
+/// What to fall back to when the platform has no `monospace` family, which is
+/// every Windows build. Written out at four sizes before this.
+const _monoFallback = ['Courier New', 'monospace'];
 
 /// The two bars and the line of figures under them.
 ///
@@ -644,7 +646,7 @@ class _Result extends StatelessWidget {
                   hexCompact(key),
                   style: TextStyle(
                     fontFamily: 'monospace',
-                    fontFamilyFallback: const ['Courier New', 'monospace'],
+                    fontFamilyFallback: _monoFallback,
                     fontSize: 14,
                     letterSpacing: 1,
                     color: colors.textPrimary,
@@ -737,7 +739,7 @@ class _CardList extends StatelessWidget {
                 file.name.replaceAll(ulcFileExtension, ''),
                 style: TextStyle(
                   fontFamily: 'monospace',
-                  fontFamilyFallback: const ['Courier New', 'monospace'],
+                  fontFamilyFallback: _monoFallback,
                   color: colors.textPrimary,
                 ),
               ),
@@ -787,9 +789,7 @@ class _Row extends StatelessWidget {
                 fontSize: 13,
                 color: colors.textPrimary,
                 fontFamily: monospace ? 'monospace' : null,
-                fontFamilyFallback: monospace
-                    ? const ['Courier New', 'monospace']
-                    : null,
+                fontFamilyFallback: monospace ? _monoFallback : null,
               ),
             ),
           ),
@@ -859,10 +859,11 @@ String _failureText(
     // thing that happened to the same kind of file.
     UlcFailure.dictFailed => [
       l10n.ulcErrDict,
-      if (controller.dictBackupFailed)
-        l10n.mfBackupLost
-      else if (controller.dictBackupKept)
-        l10n.mfBackupKept(mfUltralightCKeyDict.backup),
+      switch (controller.dictBackup) {
+        KeyDictBackup.failed => l10n.mfBackupLost,
+        KeyDictBackup.kept => l10n.mfBackupKept(mfUltralightCKeyDict.backup),
+        KeyDictBackup.none => '',
+      },
     ].join(' '),
   };
 }

@@ -78,6 +78,21 @@ enum UlcOutcome {
   /// test a candidate against.
   noGenerator,
 
+  /// Every sweep confirmed an all-zero key.
+  ///
+  /// Honest and useless: 2TDEA with both halves zero is what a card whose key
+  /// pages are still erased encrypts under, and a challenge file in which two
+  /// erase steps carry the same nonce produces it too. The card accepts that
+  /// key and proves it with a real authentication, so writing it would have the
+  /// firmware delete the challenge file as though the card's own key had come
+  /// home.
+  ///
+  /// Classified here rather than by the caller, because this is the only place
+  /// that knows which segments this run confirmed - and because an answer that
+  /// is not a key should not reach a caller as one. ADR 0008: classify at the
+  /// boundary, then switch exhaustively.
+  zeroKey,
+
   /// The library is missing, a symbol is not in it, or it refused the arguments.
   /// Nothing the user does will help.
   engineFault,
@@ -372,6 +387,13 @@ class NativeUlcRecoverer implements UlcRecoverer {
         // The step is over, so publish its end rather than leaving the bar at
         // whatever thousandth the answer happened to land on.
         onProgress?.call(_progressAt(step, 1, channel.ref.threadsStarted));
+      }
+      if (key.every((byte) => byte == 0)) {
+        LogService.error(
+          '[ULC] ${challenges.uidHex}: every sweep confirmed an all-zero key, '
+          'which an erased card accepts and proves',
+        );
+        return _recoveryOf(UlcOutcome.zeroKey, lfsr: lfsr);
       }
       return _recoveryOf(UlcOutcome.found, key: List.of(key), lfsr: lfsr);
     } finally {

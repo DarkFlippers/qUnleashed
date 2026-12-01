@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import '../../../services/progress_throttle.dart';
+import '../../../services/telemetry/traced.dart';
 import '../../../services/storage/key_dict_storage.dart';
 import 'ulc_files.dart';
 import 'ulc_recoverer.dart';
@@ -207,8 +208,10 @@ class UlcController extends ChangeNotifier {
   /// is set and the page only ever reads it inside that test.
   ({String path, bool keyWasNew})? _saved;
   int? _failedStep;
-  bool _dictBackupKept = false;
-  bool _dictBackupFailed = false;
+  KeyDictBackup _dictBackup = KeyDictBackup.none;
+
+  /// The dictionary read-modify-write for the open card, kept across a retry.
+  KeyDictStorage? _dict;
 
   /// The rows, and the link that named them, as one value.
   ///
@@ -237,6 +240,36 @@ class UlcController extends ChangeNotifier {
   void _changed() {
     if (!_disposed) notifyListeners();
   }
+
+  /// Runs [body] as this controller's one operation at a time, under [stage].
+  ///
+  /// One wrapper rather than four preludes, for the reason `seed_controller`
+  /// gives for its own: the fourth copy was the one that forgot. Here two of the
+  /// four did - and the symptom is not an exception. A second operation's
+  /// `finally` puts the stage back to `idle` under a running search, after which
+  /// `stop()` declines because the stage is no longer `cracking`, and a
+  /// four-minute search cannot be cancelled at all. That is invisible in review
+  /// and invisible in a passing suite, so the guard belongs somewhere an
+  /// operation cannot be added without it.
+  ///
+  /// [body] keeps its own `catch`: what each failure means is its business, and
+  /// the one thing they share is that the stage goes back when it is over.
+  Future<void> _task(UlcStage stage, Future<void> Function() body) async {
+    if (busy) return;
+    _stage = stage;
+    _error = null;
+    _changed();
+    try {
+      await body();
+    } finally {
+      _stage = UlcStage.idle;
+      _changed();
+    }
+  }
+
+  /// Whether an operation is in flight, in one name rather than five spellings
+  /// of a compare - the page had four of them and the controller had two.
+  bool get busy => _stage != UlcStage.idle;
 
   UlcStage get stage => _stage;
   UlcFailure? get error => _error;
@@ -294,8 +327,7 @@ class UlcController extends ChangeNotifier {
   /// The firmware truncates the dictionary on the write's first frame, so when
   /// [UlcFailure.dictFailed] is reported these two are the difference between
   /// "tap Retry" and "stop and check the card".
-  bool get dictBackupKept => _dictBackupKept;
-  bool get dictBackupFailed => _dictBackupFailed;
+  KeyDictBackup get dictBackup => _dictBackup;
 
   /// How long the current search has been running, or zero when none is.
   Duration get elapsed => _clock.elapsed;
@@ -331,9 +363,16 @@ class UlcController extends ChangeNotifier {
   /// to a Flipper that has gone" into a refusal this page can report.
   bool get canAct => _listing?.binding.isAlive ?? false;
 
+  /// The segments as the page sees them, rebuilt when they change rather than
+  /// on every read: [keyProgress] is read several times per build, and a build
+  /// happens on every progress report of a search that lasts minutes.
+  List<List<int>?> _segmentsView = List.unmodifiable(
+    List<List<int>?>.filled(ulcSegments, null),
+  );
+
   /// The key as it stands, for a page that shows it assembling.
   UlcKeyProgress get keyProgress => (
-    segments: List.unmodifiable(_segments),
+    segments: _segmentsView,
     active: _sweep.active,
     step: _sweep.step,
     stepFraction: _sweep.stepFraction,
@@ -342,24 +381,18 @@ class UlcController extends ChangeNotifier {
   );
 
   /// Lists the cards the firmware has left nonces for.
-  Future<void> refresh() async {
-    // Nothing else may be in flight. Without this the `finally` below puts the
-    // stage back to `idle` under a running search, after which `stop()`'s own
-    // guard sees a stage that is not `cracking` and the search cannot be
-    // cancelled at all. The page does not offer it mid-run; this is what makes
-    // that a property of the controller rather than of the widget tree.
-    if (_stage != UlcStage.idle) return;
-    // A stage, so the toolbar can say it is working: the answer is usually
-    // identical to what is already on screen, and without a word of it the
-    // button re-reads the folder and looks dead.
-    _stage = UlcStage.listing;
-    _error = null;
-    _changed();
+  ///
+  /// A stage of its own, so the toolbar can say it is working: the answer is
+  /// usually identical to what is already on screen, and without a word of it
+  /// the button re-reads the folder and looks dead.
+  Future<void> refresh() => _task(UlcStage.listing, _refresh);
+
+  Future<void> _refresh() async {
     try {
-      // Together, not one after the other: neither answer feeds the other, and
-      // flipperlib pipelines by default - so this is one round trip on the link
-      // instead of two, on every page open and every pull-to-refresh. Over BLE
-      // that is the difference a user can see.
+      // Neither answer feeds the other, and flipperlib pipelines by default, so
+      // these are one round trip on the link instead of two - on every page
+      // open and every pull-to-refresh, which over BLE is visible.
+      //
       // Started together, awaited in order. Not `.wait`: that wraps what a
       // future throws in a `ParallelWaitError`, and the listing's
       // `FlipperRpcStorageNotExistException` has to arrive as itself - it is
@@ -405,9 +438,6 @@ class UlcController extends ChangeNotifier {
       // only fails again - while `canAct` would still be answering for a
       // binding that may be exactly what failed.
       _listing = null;
-    } finally {
-      _stage = UlcStage.idle;
-      _changed();
     }
   }
 
@@ -437,16 +467,18 @@ class UlcController extends ChangeNotifier {
   }
 
   /// Reads and parses one card's challenge file, and names its generator.
-  Future<void> open(UlcCardFile file) async {
-    // Nothing else may be in flight, and this one is load-bearing: `_resetRun`
-    // below clears the segments and `_stopping` while a search still holds
-    // callbacks into this controller, so the in-flight `_onSegment` would write
-    // one card's segments into the list the newly opened card is showing - and
-    // `save()` would then write that key under the new card's UID. Which is
-    // what `UlcChallengeProblem.uidMismatch` exists to prevent, arrived at from
-    // inside the app instead of from the file.
-    if (_stage != UlcStage.idle) return;
-    _stage = UlcStage.loading;
+  ///
+  /// The idle guard in [_task] is load-bearing here: `_resetRun` below clears
+  /// the segments and `_stopping` while a search still holds callbacks into this
+  /// controller, so an in-flight `_onSegment` would write one card's segments
+  /// into the list the newly opened card is showing - and `save()` would then
+  /// write that key under the new card's UID. Which is what
+  /// `UlcChallengeProblem.uidMismatch` exists to prevent, arrived at from inside
+  /// the app instead of from the file.
+  Future<void> open(UlcCardFile file) =>
+      _task(UlcStage.loading, () => _open(file));
+
+  Future<void> _open(UlcCardFile file) async {
     _resetRun();
     _openedFile = file;
     _changed();
@@ -495,22 +527,19 @@ class UlcController extends ChangeNotifier {
       LogService.error('[ULC] reading ${file.path} failed: $e');
       _error = UlcFailure.readFailed;
       _challenges = null;
-    } finally {
-      _stage = UlcStage.idle;
-      _changed();
     }
   }
 
   /// Closes the open card and goes back to the list.
   void close() {
-    if (_stage == UlcStage.cracking) return;
+    if (busy) return;
     _openedFile = null;
     _resetRun();
     _changed();
   }
 
   /// Runs the four searches.
-  Future<void> crack() async {
+  Future<void> crack() {
     final challenges = _challenges;
     if (challenges == null || !challenges.isComplete) {
       // The page disables the button for both of these, so reaching here means
@@ -521,12 +550,26 @@ class UlcController extends ChangeNotifier {
         '[ULC] crack() with ${challenges == null ? "no challenges" : "an "
                   "incomplete set"}; the page should not have offered it',
       );
-      return;
+      return Future.value();
     }
-    if (_stage != UlcStage.idle) return;
+    // Traced, like MIFARE recovery: ADR 0013 names "the operations a user waits
+    // on" and four 2^28 sweeps is squarely one. Facts only, per §6 - the thread
+    // count, how many segments came back, and which generator - never the key
+    // or the UID.
+    return _task(
+      UlcStage.cracking,
+      () => traced('ulc.recover', (trace) async {
+        await _crack(challenges);
+        trace.note('threads', _sweep.threads);
+        trace.note('segments', _segments.whereType<List<int>>().length);
+        trace.note('generator', _lfsr.name);
+        final failure = _error;
+        if (failure != null) trace.failed(failure.name);
+      }),
+    );
+  }
 
-    _stage = UlcStage.cracking;
-    _error = null;
+  Future<void> _crack(UlcChallenges challenges) async {
     _key = null;
     _saved = null;
     _failedStep = null;
@@ -559,23 +602,12 @@ class UlcController extends ChangeNotifier {
       switch (recovery.outcome) {
         case UlcOutcome.found:
           final key = recovery.key;
-          // An answer the card cannot refute. The attack leaves all four key
-          // pages zeroed, and 2TDEA with both halves zero encrypts a nonce the
-          // same way the real key would not - so a card whose pages are still
-          // erased, or a challenge file in which two erase steps carry the same
-          // nonce, makes every sweep confirm `00 00 00 00` and the engine
-          // honestly reports a key. Caught here rather than at the write,
-          // because `UlcRestoreFile.render` refuses it and that refusal would
-          // arrive as "could not write the restore file - try again" on a
-          // retry that can never succeed.
-          if (key == null ||
-              key.length != ulcKeyBytes ||
-              key.every((byte) => byte == 0)) {
-            LogService.error(
-              '[ULC] ${challenges.uidHex}: the sweep reported a key that '
-              'cannot be restored (${key?.length ?? 'null'} bytes)',
-            );
-            _error = UlcFailure.zeroKey;
+          if (key == null) {
+            // Not reachable through `UlcRecoverer`'s contract - `found` carries
+            // a key - but the record cannot say so, and a null here would reach
+            // a card.
+            LogService.error('[ULC] ${challenges.uidHex}: found without a key');
+            _error = UlcFailure.engineFault;
             break;
           }
           _key = List.unmodifiable(key);
@@ -604,9 +636,12 @@ class UlcController extends ChangeNotifier {
           _failedStep = recovery.failedStep;
           if ((recovery.failedStep ?? 0) > 0) {
             _segments.fillRange(0, _segments.length, null);
+            _segmentsView = List.unmodifiable(_segments);
           }
         case UlcOutcome.noGenerator:
           _error = UlcFailure.noGenerator;
+        case UlcOutcome.zeroKey:
+          _error = UlcFailure.zeroKey;
         case UlcOutcome.engineFault:
           _error = UlcFailure.engineFault;
       }
@@ -634,8 +669,6 @@ class UlcController extends ChangeNotifier {
         threads: _sweep.threads,
       );
       _stopping = false;
-      _stage = UlcStage.idle;
-      _changed();
     }
   }
 
@@ -666,6 +699,7 @@ class UlcController extends ChangeNotifier {
 
   void _onSegment(int segment, List<int> bytes) {
     _segments[segment] = List.unmodifiable(bytes);
+    _segmentsView = List.unmodifiable(_segments);
     // Always notified, never throttled: this is the event the page is built
     // around, there are four of them in a whole run, and dropping one would
     // leave a segment looking unsolved until the next bar tick.
@@ -679,16 +713,15 @@ class UlcController extends ChangeNotifier {
   /// is the job: it is what lets the firmware put the key back on the card. A
   /// dictionary write that fails afterwards is reported as its own failure with
   /// [savedTo] still set, because the card can be restored either way.
-  Future<void> save() async {
+  Future<void> save() {
     final key = _key;
     final challenges = _challenges;
-    if (key == null || challenges == null) return;
-    if (_stage != UlcStage.idle) return;
+    if (key == null || challenges == null) return Future.value();
+    return _task(UlcStage.saving, () => _save(key, challenges));
+  }
 
-    _stage = UlcStage.saving;
-    _error = null;
-    _dictBackupKept = false;
-    _dictBackupFailed = false;
+  Future<void> _save(List<int> key, UlcChallenges challenges) async {
+    _dictBackup = KeyDictBackup.none;
     _changed();
     try {
       final path = UlcRestoreFile.pathFor(challenges.uid);
@@ -708,9 +741,6 @@ class UlcController extends ChangeNotifier {
     } catch (e) {
       LogService.error('[ULC] writing the restore file failed: $e');
       _error = UlcFailure.saveFailed;
-    } finally {
-      _stage = UlcStage.idle;
-      _changed();
     }
   }
 
@@ -721,13 +751,18 @@ class UlcController extends ChangeNotifier {
   /// app, and it is not what the firmware needs to put the key back. So a
   /// dictionary that will not take it leaves [savedTo] set and the job done.
   Future<void> _addToDictionary(List<int> key) async {
-    // Held outside the try so the two backup flags can be read whether the
-    // write landed or threw - on the failure path they are the whole point of
-    // them, because the firmware has already truncated the file by then.
-    final dict = KeyDictStorage(_client, mfUltralightCKeyDict);
+    // One storage for the open card rather than one per save, which is what the
+    // MIFARE caller does and for the reason its own `retrySave` gives: the
+    // instance still holds every line the dictionary had, so a retry after a
+    // truncated write repairs it from memory with no device read at all. A
+    // fresh instance would re-read the truncated file and depend entirely on
+    // the copy beside it.
+    final dict = _dict ??= KeyDictStorage(_client, mfUltralightCKeyDict);
     try {
       await _bound(() async {
-        await dict.load();
+        // Once: the lines it read are the write-back, and reading them again
+        // after a failed write would read the truncated file.
+        if (!dict.loaded) await dict.load();
         final wasNew = dict.registerKey(hexCompact(key));
         _saved = (path: _saved!.path, keyWasNew: wasNew);
         // Returns the keys it added, which is only ever this one here - and
@@ -740,8 +775,7 @@ class UlcController extends ChangeNotifier {
       LogService.error('[ULC] adding the key to the dictionary failed: $e');
       _error = UlcFailure.dictFailed;
     } finally {
-      _dictBackupKept = dict.backupKept;
-      _dictBackupFailed = dict.backupFailed;
+      _dictBackup = dict.backup;
     }
   }
 
@@ -768,9 +802,10 @@ class UlcController extends ChangeNotifier {
     // So `took` reads as "no run yet" rather than as the previous card's.
     _clock.reset();
     _failedStep = null;
-    _dictBackupKept = false;
-    _dictBackupFailed = false;
+    _dictBackup = KeyDictBackup.none;
+    _dict = null;
     _segments = List.filled(ulcSegments, null);
+    _segmentsView = List.unmodifiable(_segments);
     _sweep = _idleSweep;
     _stopping = false;
   }

@@ -461,9 +461,10 @@ class _StatusBlock extends StatelessWidget {
           // is still on the card, but saying so under an unrelated connection
           // failure attaches it to the wrong thing.
           if (errorType == RecoverErrorType.saveFailed) ...[
-            if (controller.dictBackupKept)
+            if (controller.dictBackup == KeyDictBackup.kept)
               _Footnote(l10n.mfBackupKept(mfClassicKeyDict.backup)),
-            if (controller.dictBackupFailed) _Footnote(l10n.mfBackupLost),
+            if (controller.dictBackup == KeyDictBackup.failed)
+              _Footnote(l10n.mfBackupLost),
           ],
           // A failed save is the one error whose work is still in memory, so
           // it retries the write alone rather than the whole run.

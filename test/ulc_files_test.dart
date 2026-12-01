@@ -25,10 +25,8 @@ const _realUid = ulcFixtureUid;
 const _realName = ulcFixtureName;
 const _realKey = ulcFixtureKey;
 
-({UlcChallenges? challenges, UlcChallengeProblem? problem}) _parse(
-  String text, {
-  String name = _realName,
-}) => UlcChallengeFile.parse(text, fileName: name);
+UlcChallengeRead _parse(String text, {String name = _realName}) =>
+    UlcChallengeFile.parse(text, fileName: name);
 
 String _without(String line) =>
     _realFile.split('\n').where((l) => !l.startsWith(line)).join('\n');

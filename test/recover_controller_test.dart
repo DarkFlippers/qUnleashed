@@ -438,13 +438,13 @@ void main() {
       expect(controller.state, isA<RecoverSaved>());
       expect(
         upload.readPaths.skip(readsBefore),
-        [mfClassicKeyDict.backup],
+        isEmpty,
         reason:
-            'the logs and dictionaries must not be fetched a second time. The '
-            'one read a retry does make is the copy the failed write left '
-            'behind: upload() folds it back in before overwriting, because the '
-            'firmware truncated the dictionary on that first attempt and what '
-            'is on the card may now be shorter than the copy.',
+            'nothing is re-read, not even the copy the failed write left behind.'
+            ' `load` read all three slots and `_userLines` still holds the full '
+            'superset, so the retry repairs the truncated dictionary from '
+            'memory - which is the whole reason this controller keeps one '
+            'storage for its life rather than building one per save.',
       );
       expect(
         controller.entries,
@@ -482,8 +482,7 @@ void main() {
       await controller.start();
 
       expect(errorOf(controller), RecoverErrorType.saveFailed);
-      expect(controller.dictBackupKept, isTrue);
-      expect(controller.dictBackupFailed, isFalse);
+      expect(controller.dictBackup, KeyDictBackup.kept);
     });
   });
 

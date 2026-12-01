@@ -194,6 +194,23 @@ class UlcChallenges {
   }
 }
 
+/// What reading a challenge file answers.
+///
+/// Three of the four combinations are legal and the caller has to test them in
+/// one order: a [problem] of [UlcChallengeProblem.incomplete] comes back *with*
+/// [challenges], so "is there a problem" cannot be the first question. Both
+/// null is the clean read; neither null in any other case means the file is
+/// refused and [challenges] is null.
+///
+/// [detail] is the value that was wrong, for a log line - the enum is what the
+/// page turns into a sentence. Null for `incomplete`, which is the firmware
+/// working as intended.
+typedef UlcChallengeRead = ({
+  UlcChallenges? challenges,
+  UlcChallengeProblem? problem,
+  String? detail,
+});
+
 /// Reads `.ulc_recovery/<UID>.nfc`.
 class UlcChallengeFile {
   const UlcChallengeFile._();
@@ -234,15 +251,14 @@ class UlcChallengeFile {
   /// cannot carry - so each check hands back a detail and this is where the two
   /// are put together. Seven call sites saying the same thing in seven ways is
   /// also seven entries against `caught_budget_test.dart` for one event.
-  static ({UlcChallenges? challenges, UlcChallengeProblem? problem}) parse(
-    String text, {
-    required String fileName,
-  }) {
+  static UlcChallengeRead parse(String text, {required String fileName}) {
     final read = _read(_parseFields(text), fileName);
     if (read.detail != null) {
       LogService.caught('[ULC] $fileName: ${read.detail}');
     }
-    return (challenges: read.challenges, problem: read.problem);
+    // Returned whole rather than rebuilt without `detail`: callers ignore it,
+    // and a second shape for the same answer is a second thing to keep in step.
+    return read;
   }
 
   /// [parse] without the logging, so there is one exit point to log at.
@@ -250,14 +266,8 @@ class UlcChallengeFile {
   /// [detail] is set for everything worth a line, which is every problem except
   /// [UlcChallengeProblem.incomplete]: a card part way through a collection is
   /// the firmware working as intended and says nothing about this file.
-  static ({
-    UlcChallenges? challenges,
-    UlcChallengeProblem? problem,
-    String? detail,
-  })
-  _read(_Fields fields, String fileName) {
-    ({UlcChallenges? challenges, UlcChallengeProblem? problem, String? detail})
-    fail(UlcChallengeProblem problem, String detail) =>
+  static UlcChallengeRead _read(_Fields fields, String fileName) {
+    UlcChallengeRead fail(UlcChallengeProblem problem, String detail) =>
         (challenges: null, problem: problem, detail: detail);
 
     if (fields.header != filetype || fields.version != version) {

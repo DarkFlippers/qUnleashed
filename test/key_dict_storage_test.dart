@@ -148,7 +148,7 @@ void _backupGroup() {
         mfClassicKeyDict.user,
         'deleted ${mfClassicKeyDict.backup}',
       ], reason: 'the copy has to be made first and cleared only on success');
-      expect(storage.backupKept, isFalse);
+      expect(storage.backup, KeyDictBackup.none);
     });
 
     test('leaves the copy behind when the write fails', () async {
@@ -168,7 +168,7 @@ void _backupGroup() {
 
       await expectLater(storage.upload(), throwsA(isA<Exception>()));
 
-      expect(storage.backupKept, isTrue);
+      expect(storage.backup, KeyDictBackup.kept);
       expect(
         utf8.decode(written[mfClassicKeyDict.backup]!),
         contains('AAAAAAAAAAAA'),
@@ -329,7 +329,7 @@ void _widthGroup() {
       storage.registerKey('D' * 32);
       await expectLater(storage.upload(), throwsA(isA<Exception>()));
 
-      expect(storage.backupKept, isTrue);
+      expect(storage.backup, KeyDictBackup.kept);
       expect(device.files[mfUltralightCKeyDict.backup]!.trim().split('\n'), [
         'A' * 32,
         'B0B1B2B3B4B5',
@@ -445,7 +445,7 @@ void _repairGroup() {
         'A0A1A2A3A4A5',
         'B0B1B2B3B4B5',
       ], reason: 'still the only copy of the keys the first attempt dropped');
-      expect(storage.backupKept, isTrue);
+      expect(storage.backup, KeyDictBackup.kept);
     });
 
     test('a run that finds nothing new still repairs the dictionary', () async {

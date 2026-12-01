@@ -90,6 +90,30 @@ const mfUltralightCKeyDict = (
   keyChars: 32,
 );
 
+/// What happened to the copy of the user dictionary a write was replacing.
+///
+/// One value rather than two booleans: they were mutually exclusive by
+/// construction, so between them they spelled three states and a fourth that
+/// could not happen - and both callers already read them as a three-way choice.
+enum KeyDictBackup {
+  /// No copy is on the card: either there was nothing to lose, or the write
+  /// landed and the copy has been cleared.
+  none,
+
+  /// A copy is on the card. Either the write did not finish, or it did and only
+  /// the cleanup delete failed - which are not told apart on purpose, because
+  /// the question this answers is "is there a copy", and a copy nobody needs
+  /// costs nothing to be told about.
+  kept,
+
+  /// The copy could not be made, so the overwrite went ahead with nothing
+  /// standing behind it. The worse state and the one worth saying loudest: if
+  /// the write then fails, the firmware has already truncated the file and there
+  /// is no copy anywhere. "Tap Retry" and "stop and check the card" are
+  /// different instructions.
+  failed,
+}
+
 typedef DictReader = Future<List<int>> Function(String path);
 typedef DictWriter = Future<void> Function(String path, List<int> data);
 typedef DictDeleter = Future<void> Function(String path);
@@ -134,6 +158,12 @@ class KeyDictStorage {
   // preserved.
   final Set<String> _userKeys = {};
 
+  /// Whether [load] has run. For a caller that keeps one of these across a
+  /// retry: loading again would read the file the failed write truncated, and
+  /// what this instance already holds is the superset that repairs it.
+  bool get loaded => _loaded;
+  bool _loaded = false;
+
   Future<void> load() async {
     // The user dict is read-modify-written by upload(): load() keeps its lines
     // and upload() writes them back with the new keys appended. So a *real*
@@ -149,73 +179,67 @@ class KeyDictStorage {
     // Started together, awaited in order. Not `.wait`: that wraps whatever a
     // future throws in a `ParallelWaitError`, and the user read's exception is
     // the one the caller classifies - a missing file is an empty dictionary and
-    // anything else must abort the run. Starting both before the first await is
-    // what overlaps them; the second await is already finished by the time it
-    // is reached.
+    // anything else must abort the run. Starting them before the first await is
+    // what overlaps them; the later awaits are already finished by the time
+    // they are reached.
     final userRead = _loadDict(paths.user, abortOnReadError: true);
     final systemRead = _loadDict(paths.system, abortOnReadError: false);
+    final copyRead = _loadDict(paths.backup, abortOnReadError: false);
     final userDict = await userRead;
     final systemDict = await systemRead;
     _userDict.addAll(userDict.keys);
     _userLines.addAll(userDict.lines);
     _flipperKeys.addAll(systemDict.keys);
+    _absorbBackup(await copyRead);
+    _loaded = true;
   }
 
-  /// True when [upload] left a copy of the user dictionary's previous contents
-  /// behind: either because the write did not finish, or because it did and
-  /// only the cleanup delete failed.
+  /// Where the copy of the previous dictionary stands, as of the last [upload].
   ///
-  /// Those two are not distinguished on purpose - from the user's side the
-  /// question the flag answers is "is there a copy on the card", and a copy
-  /// nobody needs costs nothing to be told about.
-  ///
-  /// Both callers show this ([KeyDictStorage] has two): a dictionary built up
-  /// over months is worth more than one run's keys, and the copy is the only
-  /// way back to it.
-  bool get backupKept => _backupKept;
-  bool _backupKept = false;
+  /// Both callers show this: a dictionary built up over months is worth more
+  /// than one run's keys, and the copy is the only way back to it.
+  KeyDictBackup get backup => _backup;
+  KeyDictBackup _backup = KeyDictBackup.none;
 
-  /// True when the copy could not be made, so the overwrite went ahead with
-  /// nothing standing behind it.
+  /// Whether a copy is on the card that this run did not write, so [upload]
+  /// must not overwrite it and must not delete it.
   ///
-  /// The worse of the two states and the one worth saying loudest: if the write
-  /// then fails, the firmware has already truncated the file and there is no
-  /// copy anywhere. "Tap Retry" and "stop and check the card" are different
-  /// instructions.
-  bool get backupFailed => _backupFailed;
-  bool _backupFailed = false;
+  /// True when [load] read one, and also when it could not tell: a copy it
+  /// failed to *read* is still a copy, and treating that as absence is how the
+  /// sequence `_absorbBackup` exists to stop gets reached through a transient
+  /// error instead.
+  bool _copyStanding = false;
 
-  /// Whether this attempt put back lines that a previous attempt's failed write
-  /// had dropped from the dictionary. See `_absorbBackup`.
+  /// Whether what the copy holds is known, i.e. [load] read it. A copy that
+  /// could not be read is left alone rather than cleaned up, because the write
+  /// below cannot be carrying lines nobody could read.
+  bool _copyKnown = false;
+
+  /// Whether [load] put back lines a previous attempt's failed write had
+  /// dropped. See `_absorbBackup`.
   bool _repairedFromBackup = false;
 
   Future<List<String>> upload() async {
     // Reset per attempt: the Retry button makes a second upload() reachable,
-    // and a flag left true by an earlier run would point the next failure at a
-    // copy this run never made.
-    _backupKept = false;
-    _backupFailed = false;
-
-    // Before deciding there is nothing to do: a copy still on the card is a
-    // previous attempt's truncated write, so what load() read may be short of
-    // what the user had.
-    final standingCopy = await _absorbBackup();
+    // and a value left over from an earlier one would point the next failure at
+    // a copy this attempt never made.
+    _backup = KeyDictBackup.none;
 
     // The write-back is the lines that were read plus the keys that are new, so
     // an empty delta means the file would be rewritten byte for byte - skip it
     // (no pointless device write, and no spurious write error on a run that
-    // found nothing new). Not skipped when the copy above put something back,
-    // because then the file on the card is the thing that is wrong.
+    // found nothing new). Not skipped when `load` put something back from the
+    // copy, because then the file on the card is the thing that is wrong.
     final added = _userKeys.where((key) => !_userDict.contains(key)).toList();
     if (added.isEmpty && !_repairedFromBackup) return added;
 
-    if (standingCopy) {
-      // Already standing behind this write, and it is the older and therefore
-      // richer copy. Overwriting it with what we just read would replace the
-      // only record of the keys the failed attempt dropped with a copy of the
-      // truncated file - which is the way this class used to lose a dictionary
+    if (_copyStanding) {
+      // A copy is already standing behind this write, and it is the older and
+      // therefore richer one. Overwriting it with what was just read would
+      // replace the only record of a failed attempt's keys with a copy of the
+      // truncated file - which is how this class used to lose a dictionary
       // across two attempts.
-      _backupKept = true;
+      _backup = KeyDictBackup.kept;
     } else if (_userLines.isNotEmpty) {
       // Copy what is there before overwriting it. The firmware opens the target
       // with CREATE_ALWAYS, so the write's first frame truncates the file - and
@@ -224,12 +248,13 @@ class KeyDictStorage {
       // worth doing when there is something to lose.
       try {
         await _writer(paths.backup, utf8.encode('${_userLines.join('\n')}\n'));
-        _backupKept = true;
+        _backup = KeyDictBackup.kept;
+        _copyKnown = true;
       } catch (e) {
         // Best-effort: a device that will not take the copy is unlikely to take
         // the write either, and failing here would turn a recoverable run into
         // a lost one for the sake of a precaution.
-        _backupFailed = true;
+        _backup = KeyDictBackup.failed;
         LogService.warn('[KeyDict] ${paths.user} backup failed: $e');
       }
     }
@@ -248,14 +273,17 @@ class KeyDictStorage {
       ..clear()
       ..addAll(lines);
 
-    // The write landed, so the copy is only clutter now - including a copy this
+    // The write landed, so the copy is only clutter now - including one this
     // attempt did not make, because the write above carried its lines too.
-    // Cleared only once the delete returns: a copy still on the card is better
+    // Only when what it held is known: a copy that could not be read is not
+    // one the write can have carried, so it is left where it is. Cleared only
+    // once the delete returns, because a copy still on the card is better
     // described as kept than as gone.
-    if (_backupKept) {
+    if (_backup == KeyDictBackup.kept && _copyKnown) {
       try {
         await _deleter(paths.backup);
-        _backupKept = false;
+        _backup = KeyDictBackup.none;
+        _copyStanding = false;
       } catch (e) {
         LogService.warn('[KeyDict] ${paths.backup} cleanup failed: $e');
       }
@@ -263,25 +291,49 @@ class KeyDictStorage {
     return added;
   }
 
-  /// Reads the copy a previous [upload] left behind, if there is one, and folds
-  /// any lines it holds that the dictionary no longer does into the write-back.
-  /// Returns whether a copy is standing on the card.
+  /// Folds the copy a previous [upload] left behind into the write-back.
   ///
   /// The sequence this exists for: an attempt writes the copy, then its write of
   /// the dictionary fails partway, leaving the dictionary truncated to whichever
-  /// frames landed. The next attempt's [load] reads that truncated file. Without
-  /// this, that truncation is simply what the dictionary now is - and worse, the
-  /// copy holding the missing keys is overwritten with the truncated set and
-  /// then deleted on the way out, so the second attempt reports success and the
-  /// keys are gone with no error shown at any point.
+  /// frames landed. The next [load] reads that truncated file. Without this,
+  /// that truncation is simply what the dictionary now is - and worse, the copy
+  /// holding the missing keys is overwritten with the truncated set and then
+  /// deleted on the way out, so the second attempt reports success and the keys
+  /// are gone with no error shown at any point.
   ///
   /// Merged rather than refused, because the copy is by construction an earlier
   /// copy of this same file: every line in it either is already here or belongs
-  /// here. The cost is one device read on the one path where a dictionary is at
-  /// risk.
-  Future<bool> _absorbBackup() async {
-    final copy = await _loadDict(paths.backup, abortOnReadError: false);
-    if (copy.lines.isEmpty) return false;
+  /// here.
+  ///
+  /// In [load] rather than in [upload], which is the honest statement of the
+  /// invariant: the dictionary is a line list kept in two slots, and loading it
+  /// means reading both and taking the union. It also keeps [upload] a pure
+  /// write, so a read failure cannot be reported to a user as "the dictionary
+  /// write did not land".
+  void _absorbBackup(_DictLines copy) {
+    switch (copy.read) {
+      case _Read.absent:
+        return;
+      case _Read.failed:
+        // A copy that cannot be read is still a copy. Standing, so the write
+        // does not overwrite it, and not known, so the write does not delete
+        // it either - the alternative is replacing the only record of a failed
+        // attempt's keys with a copy of the truncated file, which is the bug
+        // this whole function is about, reached through a transient error.
+        LogService.warn(
+          '[KeyDict] ${paths.backup} exists and could not be read; leaving it '
+          'alone and not deduplicating against it',
+        );
+        _copyStanding = true;
+        return;
+      case _Read.ok:
+        // An empty copy holds nothing, so it is not one: treating it as
+        // standing would stop a real copy being written over it.
+        if (copy.lines.isEmpty) return;
+        break;
+    }
+    _copyStanding = true;
+    _copyKnown = true;
 
     final seen = _userLines.map(_normalise).toSet();
     // One normalisation per line, kept beside it: the line as written is what
@@ -295,18 +347,17 @@ class KeyDictStorage {
       missing.add(line);
       if (normalised.length == paths.keyChars) missingKeys.add(normalised);
     }
-    if (missing.isNotEmpty) {
-      _repairedFromBackup = true;
-      // In front of what was just read: the copy is the older file, and its
-      // lines came before anything a later attempt appended.
-      _userLines.insertAll(0, missing);
-      _userDict.addAll(missingKeys);
-      LogService.warn(
-        '[KeyDict] ${paths.user}: put back ${missing.length} line(s) from '
-        '${paths.backup}, left behind by a write that did not finish',
-      );
-    }
-    return true;
+    if (missing.isEmpty) return;
+
+    _repairedFromBackup = true;
+    // In front of what was just read: the copy is the older file, and its lines
+    // came before anything a later attempt appended.
+    _userLines.insertAll(0, missing);
+    _userDict.addAll(missingKeys);
+    LogService.warn(
+      '[KeyDict] ${paths.user}: put back ${missing.length} line(s) from '
+      '${paths.backup}, left behind by a write that did not finish',
+    );
   }
 
   /// The form two spellings of one key have to share to count as the same key.
@@ -387,20 +438,28 @@ class KeyDictStorage {
           '${skipped.take(5).join(', ')}',
         );
       }
-      return (keys: keys, lines: lines);
+      return (keys: keys, lines: lines, read: _Read.ok);
     } on FlipperRpcStorageNotExistException {
       // No such file yet — a legitimately empty dictionary (e.g. first run).
-      return _noLines;
+      return _absentDict;
     } catch (e) {
       // A real read failure. For the user dict this must abort the run so
       // upload() can't overwrite it with a partial set; the system dict is
       // best-effort and degrades to empty.
       if (abortOnReadError) rethrow;
       LogService.error('[KeyDict] optional dict $path load failed: $e');
-      return _noLines;
+      return _failedDict;
     }
   }
 }
+
+/// Whether a dictionary slot was read, is not there, or could not be read.
+///
+/// Three states, not two: `absent` and `failed` used to share one sentinel, and
+/// for the backup slot that difference decides whether a copy of the user's
+/// keys is overwritten. ADR 0009 - absence is null, and a sentinel standing for
+/// two states is the legacy shape not to imitate.
+enum _Read { ok, absent, failed }
 
 /// One dictionary read: the keys to deduplicate against, and every line to
 /// write back.
@@ -408,6 +467,16 @@ class KeyDictStorage {
 /// Two lists rather than one filtered twice, because the two have different
 /// jobs: [keys] is normalised and holds only what can be a key of this
 /// dictionary, while [lines] is what was in the file, as written, in order.
-typedef _DictLines = ({List<String> keys, List<String> lines});
+typedef _DictLines = ({List<String> keys, List<String> lines, _Read read});
 
-const _DictLines _noLines = (keys: <String>[], lines: <String>[]);
+const _DictLines _absentDict = (
+  keys: <String>[],
+  lines: <String>[],
+  read: _Read.absent,
+);
+
+const _DictLines _failedDict = (
+  keys: <String>[],
+  lines: <String>[],
+  read: _Read.failed,
+);
