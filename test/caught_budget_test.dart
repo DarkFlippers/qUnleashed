@@ -440,8 +440,20 @@ import 'ratchet.dart';
 /// says nothing, which makes this line the only thing that answers "I tapped
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
+/// The thirtieth is `KeyDictStorage._loadDict` naming the dictionary lines it
+/// skipped.
+///
+/// A real failure rather than commentary: a line in a key dictionary that is
+/// not a key of that dictionary's width cannot be used, and which line it was
+/// is the whole diagnosis - either a key of another protocol in the wrong file
+/// or an edit that lost a character, and a count cannot tell those apart. Two
+/// dictionaries now share that folder and extension, which is what made it
+/// possible to put one in the other.
+///
+/// At most one line per dictionary read, naming the first five, so a file of
+/// the wrong protocol costs two lines and not one per key.
 const Map<String, int> kBudget = {
-  'services': 29,
+  'services': 30,
   'pages/archive': 24,
   'pages/tools': 11,
   'pages/flibler': 0,

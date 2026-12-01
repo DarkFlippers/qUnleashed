@@ -10,7 +10,7 @@ import '../../../services/native.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/telemetry/traced.dart';
 import 'cuid_dict_format.dart';
-import 'existed_keys_storage.dart';
+import '../../../services/storage/key_dict_storage.dart';
 import 'hardnested_recoverer.dart';
 import 'known_key_filter.dart';
 import 'key_nonce_parser.dart';
@@ -50,7 +50,7 @@ class RecoverController extends ChangeNotifier {
        _hardnestedRecoverer =
            hardnestedRecoverer ?? NativeHardnestedRecoverer() {
     _state = const RecoverError(RecoverErrorType.flipperConnection);
-    _storage = ExistedKeysStorage(_client);
+    _storage = KeyDictStorage(_client, mfClassicKeyDict);
   }
 
   final FlipperClient _client;
@@ -61,7 +61,7 @@ class RecoverController extends ChangeNotifier {
   final StaticEncryptedRecoverer _staticRecoverer;
   final HardnestedRecoverer _hardnestedRecoverer;
   final KnownKeyFilter Function(Iterable<String> keys) _knownKeyFilter;
-  late final ExistedKeysStorage _storage;
+  late final KeyDictStorage _storage;
 
   late RecoverState _state;
   bool _running = false;

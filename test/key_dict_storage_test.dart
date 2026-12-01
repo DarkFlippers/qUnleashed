@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart'
     show FlipperRpcStorageNotExistException, Main;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/tools/mifare/existed_keys_storage.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 Future<List<int>> _notExist(String path) async =>
     throw FlipperRpcStorageNotExistException(Main());
@@ -13,13 +13,14 @@ Future<void> _noWrite(String path, List<int> data) async {}
 void main() {
   _backupGroup();
   _normalisationGroup();
-  group('ExistedKeysStorage', () {
+  group('KeyDictStorage', () {
     test('load rethrows a real user-dict read error (data-loss guard)', () async {
       // A transient (non-missing-file) read failure of the user dict must abort
       // — otherwise upload() would overwrite it with a truncated set.
-      final storage = ExistedKeysStorage.withSeams(
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
         reader: (path) async {
-          if (path == flipperDictUserPath) throw Exception('transient read');
+          if (path == mfClassicKeyDict.user) throw Exception('transient read');
           return const [];
         },
         writer: _noWrite,
@@ -28,7 +29,8 @@ void main() {
     });
 
     test('load treats a missing file as empty (first run works)', () async {
-      final storage = ExistedKeysStorage.withSeams(
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
         reader: _notExist,
         writer: _noWrite,
       );
@@ -40,9 +42,12 @@ void main() {
     test(
       'optional system-dict read failure degrades to empty (no throw)',
       () async {
-        final storage = ExistedKeysStorage.withSeams(
+        final storage = KeyDictStorage.withSeams(
+          paths: mfClassicKeyDict,
           reader: (path) async {
-            if (path == flipperDictPath) throw Exception('system dict read');
+            if (path == mfClassicKeyDict.system) {
+              throw Exception('system dict read');
+            }
             throw FlipperRpcStorageNotExistException(
               Main(),
             ); // user dict absent
@@ -56,12 +61,15 @@ void main() {
     test(
       'registerKey reports new vs already-known (drives the live tag)',
       () async {
-        final storage = ExistedKeysStorage.withSeams(
+        final storage = KeyDictStorage.withSeams(
+          paths: mfClassicKeyDict,
           reader: (path) async {
-            if (path == flipperDictUserPath) {
+            if (path == mfClassicKeyDict.user) {
               return utf8.encode('A0A1A2A3A4A5\n');
             }
-            if (path == flipperDictPath) return utf8.encode('FFFFFFFFFFFF\n');
+            if (path == mfClassicKeyDict.system) {
+              return utf8.encode('FFFFFFFFFFFF\n');
+            }
             return const <int>[];
           },
           writer: _noWrite,
@@ -77,7 +85,8 @@ void main() {
     );
 
     test('upload propagates a write failure (no false success)', () async {
-      final storage = ExistedKeysStorage.withSeams(
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
         reader: _notExist,
         writer: (path, data) async => throw Exception('disk full'),
       );
@@ -90,8 +99,9 @@ void main() {
       'upload preserves existing keys and returns only the new ones',
       () async {
         final written = <String, String>{};
-        final storage = ExistedKeysStorage.withSeams(
-          reader: (path) async => path == flipperDictUserPath
+        final storage = KeyDictStorage.withSeams(
+          paths: mfClassicKeyDict,
+          reader: (path) async => path == mfClassicKeyDict.user
               ? utf8.encode('A0A1A2A3A4A5\n')
               : const [],
           writer: (path, data) async => written[path] = utf8.decode(data),
@@ -103,8 +113,8 @@ void main() {
         final added = await storage.upload();
         expect(added, ['B0B1B2B3B4B5']); // only the new key is reported
         // The whole set (existing + new) is written back — existing not lost.
-        expect(written[flipperDictUserPath], contains('A0A1A2A3A4A5'));
-        expect(written[flipperDictUserPath], contains('B0B1B2B3B4B5'));
+        expect(written[mfClassicKeyDict.user], contains('A0A1A2A3A4A5'));
+        expect(written[mfClassicKeyDict.user], contains('B0B1B2B3B4B5'));
       },
     );
   });
@@ -118,8 +128,9 @@ void _backupGroup() {
   group('upload keeps what it is about to overwrite', () {
     test('copies the existing dictionary before writing', () async {
       final writes = <String>[];
-      final storage = ExistedKeysStorage.withSeams(
-        reader: (path) async => path == flipperDictUserPath
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async => path == mfClassicKeyDict.user
             ? utf8.encode('AAAAAAAAAAAA\n')
             : const <int>[],
         writer: (path, data) async => writes.add(path),
@@ -131,21 +142,22 @@ void _backupGroup() {
       await storage.upload();
 
       expect(writes, [
-        flipperDictUserBackupPath,
-        flipperDictUserPath,
-        'deleted $flipperDictUserBackupPath',
+        mfClassicKeyDict.backup,
+        mfClassicKeyDict.user,
+        'deleted ${mfClassicKeyDict.backup}',
       ], reason: 'the copy has to be made first and cleared only on success');
       expect(storage.backupKept, isFalse);
     });
 
     test('leaves the copy behind when the write fails', () async {
       final written = <String, List<int>>{};
-      final storage = ExistedKeysStorage.withSeams(
-        reader: (path) async => path == flipperDictUserPath
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async => path == mfClassicKeyDict.user
             ? utf8.encode('AAAAAAAAAAAA\n')
             : const <int>[],
         writer: (path, data) async {
-          if (path == flipperDictUserPath) throw Exception('card full');
+          if (path == mfClassicKeyDict.user) throw Exception('card full');
           written[path] = data;
         },
       );
@@ -156,7 +168,7 @@ void _backupGroup() {
 
       expect(storage.backupKept, isTrue);
       expect(
-        utf8.decode(written[flipperDictUserBackupPath]!),
+        utf8.decode(written[mfClassicKeyDict.backup]!),
         contains('AAAAAAAAAAAA'),
         reason: 'the copy must hold the keys that were there before',
       );
@@ -164,7 +176,8 @@ void _backupGroup() {
 
     test('does not copy when there is nothing to lose', () async {
       final writes = <String>[];
-      final storage = ExistedKeysStorage.withSeams(
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
         reader: _notExist,
         writer: (path, data) async => writes.add(path),
       );
@@ -173,7 +186,7 @@ void _backupGroup() {
 
       await storage.upload();
 
-      expect(writes, [flipperDictUserPath]);
+      expect(writes, [mfClassicKeyDict.user]);
     });
   });
 }
@@ -184,8 +197,9 @@ void _normalisationGroup() {
   group('dictionary lines are normalised', () {
     test('a lowercase entry is not re-added in upper case', () async {
       final written = <String>[];
-      final storage = ExistedKeysStorage.withSeams(
-        reader: (path) async => path == flipperDictUserPath
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async => path == mfClassicKeyDict.user
             ? utf8.encode('a0a1a2a3a4a5\n')
             : const <int>[],
         writer: (path, data) async => written.add(utf8.decode(data)),
@@ -206,8 +220,9 @@ void _normalisationGroup() {
     });
 
     test('a CRLF dictionary is still usable', () async {
-      final storage = ExistedKeysStorage.withSeams(
-        reader: (path) async => path == flipperDictUserPath
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async => path == mfClassicKeyDict.user
             ? utf8.encode('A0A1A2A3A4A5\r\nFFFFFFFFFFFF\r\n')
             : const <int>[],
         writer: (path, data) async {},

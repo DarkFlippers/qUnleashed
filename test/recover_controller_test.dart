@@ -8,7 +8,7 @@ import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_api.dart';
-import 'package:qunleashed/pages/tools/mifare/existed_keys_storage.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/pages/tools/mifare/hardnested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/known_key_filter.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
@@ -410,7 +410,7 @@ void main() {
 
     test('writes again without redoing the run', () async {
       final upload = FakeUploadClient(log)
-        ..refuseWrite = (p) => p == flipperDictUserPath;
+        ..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
         mfApi: FakeReaderApi(),
@@ -451,8 +451,19 @@ void main() {
     // The footnote under that error points at the copy, and it is the
     // difference between "tap Retry" and "stop and check the card".
     test('reports whether the previous keys were copied first', () async {
-      final upload = FakeUploadClient(log)
-        ..refuseWrite = (p) => p == flipperDictUserPath;
+      // The user dictionary has to answer with a *dictionary*, not with the
+      // nonce log every other read here is served. The copy is only made when
+      // there is something to lose, and `KeyDictStorage` skips a line that is
+      // not a key of this dictionary's width - so a fake serving the log leaves
+      // the dictionary empty and no copy is made. That is the right behaviour,
+      // and it is what this test used to pass in spite of. The key in it is
+      // deliberately not the one recovered below: the write-back is skipped
+      // when a run finds nothing new, so a dictionary already holding the
+      // answer would make the refused write unreachable.
+      final upload = FakeUploadClient(
+        log,
+        byPath: {mfClassicKeyDict.user: '112233445566\n'},
+      )..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
         mfApi: FakeReaderApi(),

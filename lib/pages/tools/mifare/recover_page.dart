@@ -5,7 +5,7 @@ import '../../../components/dialogs/confirm.dart';
 import '../../../components/progress_button.dart';
 import '../../../theme/theme.dart';
 import 'cuid_dict_format.dart';
-import 'existed_keys_storage.dart';
+import '../../../services/storage/key_dict_storage.dart';
 import 'recover_controller.dart';
 import 'recover_models.dart';
 
@@ -462,7 +462,7 @@ class _StatusBlock extends StatelessWidget {
           // failure attaches it to the wrong thing.
           if (errorType == RecoverErrorType.saveFailed) ...[
             if (controller.dictBackupKept)
-              _Footnote(l10n.mfBackupKept(flipperDictUserBackupPath)),
+              _Footnote(l10n.mfBackupKept(mfClassicKeyDict.backup)),
             if (controller.dictBackupFailed) _Footnote(l10n.mfBackupLost),
           ],
           // A failed save is the one error whose work is still in memory, so
