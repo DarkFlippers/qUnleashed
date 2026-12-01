@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../theme/theme.dart';
 
@@ -164,14 +163,11 @@ class _IrdbButton extends StatelessWidget {
                     color: badge.background,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: SvgPicture.asset(
+                  child: QSvg(
                     'assets/ic/fileformat/ir.svg',
                     width: 24,
                     height: 24,
-                    colorFilter: ColorFilter.mode(
-                      badge.foreground,
-                      BlendMode.srcIn,
-                    ),
+                    color: badge.foreground,
                   ),
                 ),
                 const SizedBox(width: 14),

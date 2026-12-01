@@ -1,8 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
+import '../components/icon.dart';
 import '../components/sensitive_surface.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
@@ -238,13 +238,7 @@ class FlipperRailIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      asset,
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-    );
+    return QSvg(asset, width: size, height: size, color: color);
   }
 }
 
@@ -574,12 +568,6 @@ class _NavIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      asset,
-      colorFilter: ColorFilter.mode(
-        context.appColors.textMuted,
-        BlendMode.srcIn,
-      ),
-    );
+    return QSvg(asset, color: context.appColors.textMuted);
   }
 }

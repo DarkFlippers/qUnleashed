@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../services/localization/l10n.dart';
 import '../../../../components/cancel_button.dart';
@@ -138,11 +137,11 @@ class _FileIconBadgeState extends State<FileIconBadge> {
         size: glyph,
       );
     } else if (visual.asset != null) {
-      child = SvgPicture.asset(
+      child = QSvg(
         visual.asset!,
         width: glyph,
         height: glyph,
-        colorFilter: ColorFilter.mode(badge.foreground, BlendMode.srcIn),
+        color: badge.foreground,
       );
     } else {
       child = Icon(visual.icon, size: glyph, color: badge.foreground);

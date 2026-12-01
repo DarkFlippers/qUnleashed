@@ -60,7 +60,7 @@ class _ToolbarVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    if (node.constructorName.type.name.lexeme == 'CategoryToolbar' &&
+    if (isCreationOfClass(node, 'CategoryToolbar') &&
         !_hasSort(node.argumentList)) {
       lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
     }

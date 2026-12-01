@@ -102,8 +102,7 @@ class _CaptureVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
-    if (node.constructorName.type.name.lexeme == 'SentryEvent' &&
-        _throws(node.argumentList)) {
+    if (isCreationOfClass(node, 'SentryEvent') && _throws(node.argumentList)) {
       _add(node.offset);
     }
     super.visitInstanceCreationExpression(node);

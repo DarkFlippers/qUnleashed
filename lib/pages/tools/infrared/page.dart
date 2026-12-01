@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../components/dialogs/storage_permission.dart';
 import '../../../components/permission_notice.dart';
@@ -306,14 +305,11 @@ class _IrEntryCard extends StatelessWidget {
                           color: badge.foreground,
                           size: 22,
                         )
-                      : SvgPicture.asset(
+                      : QSvg(
                           _infraredAsset,
                           width: 22,
                           height: 22,
-                          colorFilter: ColorFilter.mode(
-                            badge.foreground,
-                            BlendMode.srcIn,
-                          ),
+                          color: badge.foreground,
                         ),
                 ),
                 const SizedBox(width: 12),

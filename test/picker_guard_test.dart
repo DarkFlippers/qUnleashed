@@ -180,33 +180,9 @@ bool isInsideTryBody(AstNode node) {
 ///
 /// Shared by the two rules in this file, which differ only in the predicate:
 /// one asks whether a picker call is guarded, the other whether a folder pick
-/// went round the shim. The offset-to-line conversion was written twice before
-/// it was written three times.
-class _LineVisitor extends RecursiveAstVisitor<void> {
-  _LineVisitor(this.unit, this.matches);
-
-  final CompilationUnit unit;
-  final bool Function(MethodInvocation) matches;
-  final List<int> lines = [];
-
-  @override
-  void visitMethodInvocation(MethodInvocation node) {
-    if (matches(node)) {
-      lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
-    }
-    super.visitMethodInvocation(node);
-  }
-}
-
-/// The lines in [unit] where [matches] holds.
-List<int> linesWhere(
-  CompilationUnit unit,
-  bool Function(MethodInvocation) matches,
-) {
-  final visitor = _LineVisitor(unit, matches);
-  unit.accept(visitor);
-  return visitor.lines;
-}
+/// went round the shim. `linesWhere` and its visitor now live in
+/// `ratchet.dart`, which is where the generic walk belongs - this file kept
+/// them until a fourth rule wanted one.
 
 /// The one file allowed to ask the plugin for a folder.
 const Set<String> kFolderPickShim = {'components/folder_pick.dart'};

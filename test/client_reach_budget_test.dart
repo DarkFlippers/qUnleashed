@@ -147,7 +147,7 @@ class _ClientReachVisitor extends RecursiveAstVisitor<void> {
   void visitInstanceCreationExpression(InstanceCreationExpression node) {
     // `FlipperOneClient()` and `fl.FlipperOneClient()` both land here as the
     // type's own name; a prefixed import must not zero out a file.
-    if (node.constructorName.type.name.lexeme == _factory) {
+    if (isCreationOfClass(node, _factory)) {
       _record(node.offset);
     }
     super.visitInstanceCreationExpression(node);

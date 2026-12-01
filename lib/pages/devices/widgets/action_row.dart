@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+
+import '../../../components/icon.dart';
 
 class FlipperActionRow extends StatelessWidget {
   const FlipperActionRow({
@@ -26,10 +27,7 @@ class FlipperActionRow extends StatelessWidget {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: SvgPicture.asset(
-              iconAsset,
-              colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-            ),
+            child: QSvg(iconAsset, color: color),
           ),
         ),
         Expanded(

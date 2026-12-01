@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/http/app_http.dart';
 import '../theme/theme.dart';
+import 'icon.dart';
 
 /// LRU cache of fetched SVG bytes keyed by URL, with in-flight request
 /// deduplication so a grid mounting many tiles with the same icon issues a
@@ -48,6 +49,45 @@ class _SvgBytesCache {
       unawaited(_inFlight.remove(url));
     }
   }
+}
+
+/// Puts [bytes] in the fetched-SVG cache under [url], for the test suite.
+///
+/// [SafeNetworkSvg] fetches in `initState`, and real socket I/O does not
+/// progress inside `testWidgets`' fake-async zone: a case that serves bytes
+/// over a loopback server never settles, and the only ways round it are
+/// `runAsync` with a fixed delay or a poll, both of which make the timing
+/// load-bearing. Priming the cache takes the network out of the case
+/// altogether - `fetch` answers from `_cache` without touching `AppHttp` - so
+/// what is left under test is the parse and the `errorBuilder`, which is the
+/// part worth pinning.
+///
+/// Pair it with [debugForgetSvgBytes] in an `addTearDown`: this writes into a
+/// static that nothing resets by itself, so a case that does not clear up
+/// hands its bytes to the next one.
+///
+/// Unlike `debugForgetRecordedIconFailures`, which `flutter_test_config.dart`
+/// runs before every test, this is per-file and has to be asked for. That is
+/// the weaker arrangement of the two and it is deliberate: a global reset
+/// would mean every test paying for a cache almost none of them touch.
+@visibleForTesting
+void debugPrimeSvgBytes(String url, Uint8List bytes) =>
+    _SvgBytesCache._cache[url] = bytes;
+
+/// Empties the fetched-SVG caches, for the test suite.
+///
+/// **Both of them**, and the in-flight map is the one that matters. A
+/// `testWidgets` case that mounts [SafeNetworkSvg] on a URL nobody primed
+/// starts a real download, and real socket I/O does not progress inside the
+/// fake-async zone - so `_download`'s `finally` never runs and the entry
+/// stays. A later test on that same URL then joins a future that can never
+/// complete and hangs to the `pumpAndSettle` timeout, which is the ten-minute
+/// failure `remote_svg_failure_test.dart`'s header describes hitting once
+/// already.
+@visibleForTesting
+void debugForgetSvgBytes() {
+  _SvgBytesCache._cache.clear();
+  _SvgBytesCache._inFlight.clear();
 }
 
 /// Fetches an SVG from a URL with proper error handling.
@@ -111,6 +151,42 @@ class _SafeNetworkSvgState extends State<SafeNetworkSvg> {
           fit: widget.fit,
           colorFilter: widget.colorFilter,
           semanticsLabel: widget.semanticsLabel,
+          // The other half of this widget's promise. `_SvgBytesCache._download`
+          // catches the *download* - which is what the doc comment above
+          // describes - but bytes that arrive and will not parse fail inside
+          // `vector_graphics`, and with no builder here that was stored in its
+          // state and dropped: no placeholder, nothing recorded, in any build.
+          // These bytes come off the network, so malformed is the likeliest
+          // way this widget fails and was the only one with no fallback.
+          //
+          // `recordSvgLoadFailure` rather than a line here, for the bound it
+          // carries: once per URL for the life of the process. A failed parse
+          // is re-asked by every rebuild of every tile showing that icon, and
+          // a grid shows many. #506.
+          //
+          // **The bad bytes stay in the cache, so the placeholder is sticky.**
+          // `_download` keeps any 200 body and `fetch` answers from `_cache`
+          // for that URL's whole LRU residency, and this builder is the only
+          // place that learns the body was junk. So one 502 served as
+          // `image/svg+xml` while a grid mounts pins the placeholder for the
+          // life of the process, long after the server recovers - a navigation
+          // away and back does not clear it. Evicting here would fix that and
+          // would trade it for a re-download on every mount of a permanently
+          // broken icon, which is a product call rather than a tidy-up, so it
+          // is #511 and not this change. Stated because the old behaviour was
+          // the same and nothing said so either.
+          errorBuilder: (_, error, stack) {
+            recordSvgLoadFailure(
+              label: widget.url,
+              // Not ours: a catalog serving something that is not an SVG is
+              // not a packaging defect here, so this is kept and not alerted
+              // on. The bundled callers in `icon.dart` pass true.
+              bundled: false,
+              error: error,
+              stack: stack,
+            );
+            return fallback;
+          },
         );
       },
     );
@@ -178,12 +254,7 @@ class FlipperRemoteImage extends StatelessWidget {
 
   Widget _placeholder(Color tint) {
     return Center(
-      child: SvgPicture.asset(
-        placeholderAsset,
-        colorFilter: ColorFilter.mode(tint, BlendMode.srcIn),
-        width: 28,
-        height: 28,
-      ),
+      child: QSvg(placeholderAsset, color: tint, width: 28, height: 28),
     );
   }
 }

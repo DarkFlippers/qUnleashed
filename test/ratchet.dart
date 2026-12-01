@@ -33,6 +33,7 @@ import 'dart:io';
 
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 // The file list moved to its own library so a test that wants only that does
@@ -232,6 +233,81 @@ bool isCallOnClass(MethodInvocation node, String className) {
   }
   return false;
 }
+
+/// The lines in [unit] where [matches] holds.
+///
+/// The generic walk, as opposed to a rule's own visitor: those stay with their
+/// tests, per this file's header, because each asks a different question.
+/// This asks none - it converts a [MethodInvocation] predicate into line
+/// numbers, which every call-site rule needs and four had hand-rolled.
+/// `picker_guard_test.dart` owned it first and its comment there recorded "the
+/// offset-to-line conversion was written twice before it was written three
+/// times"; the fourth was `svg_error_builder_guard_test.dart`'s reporter
+/// budget, which is what moved it here.
+List<int> linesWhere(
+  CompilationUnit unit,
+  bool Function(MethodInvocation) matches,
+) {
+  final visitor = _LineVisitor(unit, matches);
+  unit.accept(visitor);
+  return visitor.lines;
+}
+
+class _LineVisitor extends RecursiveAstVisitor<void> {
+  _LineVisitor(this.unit, this.matches);
+
+  final CompilationUnit unit;
+  final bool Function(MethodInvocation) matches;
+  final List<int> lines = [];
+
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    if (matches(node)) {
+      lines.add(unit.lineInfo.getLocation(node.offset).lineNumber);
+    }
+    super.visitMethodInvocation(node);
+  }
+}
+
+/// Whether [node] is an unqualified call to a top-level function named [name].
+///
+/// `foo(...)` and not `Thing.foo(...)` or `prefix.foo(...)`. Collected at the
+/// fourth copy, which is this file's stated threshold: `picker_guard_test.dart`
+/// asks it of `pickFolder`, `toolbar_sort_guard_test.dart` of a constructor,
+/// `unawaited_budget_test.dart` of `guarded`, and
+/// `svg_error_builder_guard_test.dart` of `recordSvgLoadFailure`.
+///
+/// The target test is what makes it unqualified, and it is also the blind
+/// spot: a call through an import prefix has the prefix as its target and is
+/// invisible here, the same way it is to [isCallOnClass]. Nothing calls any of
+/// the four that way; a rule that needs to see one has to say so.
+bool isUnqualifiedCall(MethodInvocation node, String name) =>
+    node.target == null && node.methodName.name == name;
+
+/// Whether [node] constructs [className], however that class was imported.
+///
+/// The sibling of [isCallOnClass], and the other half of one idiom: nothing
+/// here resolves types, so the parser cannot tell `Foo.bar(...)` - a named
+/// constructor - from a static method on a class called `Foo`, and hands back
+/// a [MethodInvocation] for both. Only an explicit `const` or `new` produces
+/// an [InstanceCreationExpression]. A ratchet about a type therefore has to
+/// visit both node kinds and ask one question of each, which is why these two
+/// predicates read better as a pair than either does alone.
+///
+/// Shared at the fourth copy. `capture_exception_budget_test.dart`,
+/// `client_reach_budget_test.dart`, `toolbar_sort_guard_test.dart` and
+/// `svg_error_builder_guard_test.dart` had all written
+/// `node.constructorName.type.name.lexeme == '...'` out by hand, each with its
+/// own note that a prefixed import still carries the type's own name here -
+/// which is the fact this collects along with the line. [isCallOnClass] went
+/// down at its third user and `namedArgument` at its fourth; this file's
+/// charter is the predicates, not the visitors, and those stay with their
+/// tests.
+///
+/// The same blind spot as [isCallOnClass]: `typedef Alias = Foo;` gives the
+/// target another name and nothing here resolves a typedef.
+bool isCreationOfClass(InstanceCreationExpression node, String className) =>
+    node.constructorName.type.name.lexeme == className;
 
 /// Whether [node] is a call on `LogService`, however it was imported.
 ///
