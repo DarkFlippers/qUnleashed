@@ -41,9 +41,24 @@ import 'notification.dart';
 class StorageRootNotice extends StatefulWidget {
   const StorageRootNotice({
     super.key,
+    this.root,
     this.onChanged,
     this.padding = const EdgeInsets.only(top: 14),
   });
+
+  /// The resolution to draw, instead of asking [resolveDocumentsRoot].
+  ///
+  /// Constructor injection rather than a library-level debug hook, which is
+  /// what [ADR 0002](../../docs/adr/0002-dependencies-are-passed-in.md) asks
+  /// of new code — and here it is the only way to reach one branch at all.
+  /// A failed resolution is deliberately **not** memoised, so a test cannot
+  /// pre-warm one the way it can pre-warm a success: the widget would start
+  /// its own, real file I/O would not progress inside `testWidgets`' fake-async
+  /// zone, and the future would sit pending forever. Nothing is drawn for a
+  /// pending future either, so the case would pass without the branch it names
+  /// ever running - which is the failure CLAUDE.md's last anti-pattern is
+  /// about, and which four tests in this repository have already shipped.
+  final Future<DocumentsRoot>? root;
 
   /// Called after the user picks a folder, so the host can re-read whatever it
   /// had already resolved. Nothing is moved on disk; see [chooseDocumentsRoot].
@@ -65,7 +80,7 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
   @override
   void initState() {
     super.initState();
-    _root = resolveDocumentsRoot();
+    _root = widget.root ?? resolveDocumentsRoot();
   }
 
   @override
@@ -145,7 +160,13 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
       // every candidate it rejected is in the log, which is as far as this
       // screen can usefully go.
       final next = resolveDocumentsRoot();
-      setState(() => _root = next);
+      // A block and not an arrow. `() => _root = next` returns the assigned
+      // value, which is a `Future`, and `setState` asserts its callback
+      // returns none - so the arrow form threw out of the tap and left the
+      // notice on screen claiming the old folder.
+      setState(() {
+        _root = next;
+      });
       widget.onChanged?.call();
       final root = await next;
       if (!mounted) return;
