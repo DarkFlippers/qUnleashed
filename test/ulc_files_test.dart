@@ -292,16 +292,24 @@ void main() {
       );
     });
 
-    test('a written file reads back as the key that went in', () {
-      // The firmware does this crossing, not this app - but the two formats
-      // share a parser here, so this is the cheapest check that the writer's
-      // hex and the reader's hex are the same hex.
+    test('the key and UID lines are the bytes the firmware will read', () {
+      // Against literals, not against `hexSpaced(_realKey)`. `render` builds
+      // these lines as exactly `'Key: ${hexSpaced(key)}'`, so asserting that
+      // spelling back compared the function with itself: it passed for any
+      // formatting the writer chose, including one the firmware cannot parse.
+      // There is no Dart reader for this format to round-trip through - the
+      // firmware is the reader - so a known answer is the check available.
       final text = UlcRestoreFile.render(uid: _realUid, key: _realKey);
 
       expect(
         text,
-        contains('Key: ${hexSpaced(_realKey)}'),
-        reason: 'one hex spelling, used by both halves',
+        contains('UID: 04 15 91 0A 59 96 12\n'),
+        reason: 'uppercase, space separated, one byte per pair',
+      );
+      expect(
+        text,
+        contains('Key: 92 1A AC 16 54 B8 D8 3A 66 9A 90 12 AE 7C 12 22\n'),
+        reason: 'the same spelling, over all sixteen key bytes',
       );
     });
   });
