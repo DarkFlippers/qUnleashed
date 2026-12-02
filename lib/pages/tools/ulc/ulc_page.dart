@@ -248,8 +248,15 @@ class _CardSummary extends StatelessWidget {
           // and the two can disagree - a chip nobody has catalogued still
           // cracks if its nonces match a known recurrence.
           _Row(l10n.ulcGenerator, controller.lfsr.label),
+          // One fact, not the same one twice: `UlcChallenges` asserts
+          // `nonces.length == wipedPages + 1`, so a page count beside a
+          // challenge count was the same number said in two ways - and the
+          // one that read "key pages erased" is the way that alarms a user
+          // about a card this tool is going to put back. How far collection
+          // got is said once, in the row below, and what it costs the card
+          // is said once, in the empty-list hint.
           _Row(
-            l10n.ulcErasedPages(challenges.wipedPages, ulcSegments),
+            l10n.ulcCollected,
             l10n.ulcChallengesHeld(challenges.nonces.length),
           ),
         ],

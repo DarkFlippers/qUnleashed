@@ -213,7 +213,10 @@ void main() {
     // The parity note has to be next to the number: a user who writes this down
     // as the card's key and compares it with a dump will find it does not
     // match.
-    expect(find.textContaining('lowest bit is clear'), findsOneWidget);
+    expect(
+      find.textContaining('lowest bit of every byte is clear'),
+      findsOneWidget,
+    );
     expect(find.text('Send to the Flipper'), findsOneWidget);
   });
 
@@ -239,7 +242,7 @@ void main() {
     expect(find.textContaining(ulcRestoreDir), findsOneWidget);
     expect(find.text('Added to the Ultralight-C dictionary'), findsOneWidget);
     // And the way back is on the device, not in the app.
-    expect(find.textContaining('Restore Key'), findsOneWidget);
+    expect(find.textContaining('Finish Key Recovery'), findsOneWidget);
   });
 
   testWidgets('a dropped link disables everything that writes', (tester) async {
@@ -317,9 +320,12 @@ void main() {
     // counterfeit nobody has catalogued answers the same way.
     await _openCard(tester, FakeUlcRecoverer(lfsr: UlcLfsr.none));
 
-    expect(find.textContaining('No generator this app knows'), findsOneWidget);
     expect(
-      find.textContaining('not the same as a genuine card'),
+      find.textContaining('do not match any generator this app knows'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('does not prove the card is genuine'),
       findsOneWidget,
     );
   });
@@ -347,7 +353,7 @@ void main() {
     await tester.pumpWidget(_app(UlcFakeClient(), FakeUlcRecoverer()));
     await tester.pumpAndSettle();
 
-    expect(find.text('No erased cards on this Flipper'), findsOneWidget);
+    expect(find.text('No cards waiting on this Flipper'), findsOneWidget);
     expect(find.textContaining('Recover Key'), findsOneWidget);
   });
 }
