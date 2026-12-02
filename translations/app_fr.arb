@@ -24,6 +24,10 @@
   "@languageSystemDefaultSubtitle": {
     "description": "Explanation under the System default entry of the language list."
   },
+  "navDevice": "Appareil",
+  "@navDevice": {
+    "description": "Bottom navigation tab that opens the device screen. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, and in the tab's accessibility label."
+  },
   "navArchive": "Archive",
   "@navArchive": {
     "description": "Bottom navigation tab that opens the file archive."
@@ -437,6 +441,54 @@
   "storageClearBody": "Cela supprime définitivement tout ce qui se trouve dans ce dossier.",
   "@storageClearBody": {
     "description": "Body of the confirmation dialog before emptying a storage area."
+  },
+  "storageRootElsewhereTitle": "Vos fichiers ne sont pas dans Documents",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+  "storageRootElsewhereBody": "qUnleashed n’a pas pu utiliser le dossier Documents lors de sa configuration ; il conserve donc vos clés, vos dumps et votre bibliothèque de télécommandes dans {folder}. Vous pouvez choisir un autre dossier.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootPickRefused": "qUnleashed n’a pas pu créer son dossier dans {folder} ; vos fichiers restent donc où ils sont. Essayez un autre dossier, ou un dossier dans lequel vous savez pouvoir écrire.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChangedForNow": "qUnleashed conservera ses fichiers dans {folder} jusqu’à la fermeture de l’application – ce choix n’a pas pu être enregistré. Les fichiers déjà enregistrés restent où ils sont.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChoose": "Choisir un dossier",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+  "storageRootPickTitle": "Choisissez où qUnleashed conserve ses fichiers",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+  "storageRootChanged": "qUnleashed conservera ses fichiers dans {folder}. Les fichiers déjà enregistrés restent où ils sont ; redémarrez l’application pour utiliser le nouveau dossier partout.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
   },
   "storageCleared": "{area} vidé",
   "@storageCleared": {
@@ -1328,6 +1380,14 @@
   "@connectUnreachableUsbBody": {
     "description": "Body of the unreachable error over USB."
   },
+  "connectServicesMissingTitle": "Services Flipper introuvables",
+  "@connectServicesMissingTitle": {
+    "description": "Title of the connection error when the device connected but offered none of the Flipper Bluetooth services."
+  },
+  "connectServicesMissingBody": "L’appareil s’est connecté mais n’a pas proposé les services Flipper. Désactivez puis réactivez le Bluetooth dans les paramètres du système, puis reconnectez-vous. Si cela ne suffit pas, oubliez l’appareil dans les paramètres Bluetooth du système et appairez-le de nouveau.",
+  "@connectServicesMissingBody": {
+    "description": "Body of the error when no Flipper services were found on a connected device. Usually a stale Bluetooth service cache, so the two remedies are ordered cheapest first."
+  },
   "connectScanFailed": "La recherche d’appareils n’a pas pu aller à son terme",
   "@connectScanFailed": {
     "description": "Toast shown when the device scan in the connection picker fails part-way. The list on screen is short rather than empty, so it needs saying."
@@ -1340,6 +1400,14 @@
         "type": "String"
       }
     }
+  },
+  "connectPlatformFaultTitle": "Votre téléphone a signalé une erreur",
+  "@connectPlatformFaultTitle": {
+    "description": "Title of the connection-failed dialog when the phone's own Bluetooth software failed rather than the Flipper or the link - an internal fault with nothing for the user to change. Keep it short; it is a dialog title."
+  },
+  "connectPlatformFaultBody": "Il s’agit d’une défaillance du logiciel de votre téléphone, pas de votre Flipper ni de la connexion. Réessayez de vous connecter et redémarrez l’application si cela se reproduit.",
+  "@connectPlatformFaultBody": {
+    "description": "Body of the connection-failed dialog for a fault inside the phone's Bluetooth software. Deliberately says nothing about Bluetooth settings, range or the Flipper, because none of those is the cause and every other message in this dialog already covers them. 'Flipper' is the product name and stays in Latin script."
   },
   "connectFailedTitle": "Échec de la connexion",
   "@connectFailedTitle": {
@@ -1356,6 +1424,10 @@
   "pickerSelectUsbDevice": "Sélectionner un appareil USB",
   "@pickerSelectUsbDevice": {
     "description": "Title of the dialog listing Flippers reachable over USB."
+  },
+  "pickerUsbOnlyReason": "Les appareils Bluetooth ne sont pas listés : cet écran nécessite une connexion USB",
+  "@pickerUsbOnlyReason": {
+    "description": "Line under the title of the USB-only device picker, saying why no Bluetooth device is in the list. Shown whenever the picker is narrowed to USB; today the command line is the only screen that narrows it, because a Bluetooth link cannot carry a terminal session."
   },
   "pickerSelectDevice": "Sélectionner un appareil",
   "@pickerSelectDevice": {
@@ -1798,6 +1870,10 @@
   "connectSearch": "Rechercher",
   "@connectSearch": {
     "description": "Button that starts scanning for Flippers."
+  },
+  "connectSearchSubtitle": "Recherche aussi les appareils Bluetooth",
+  "@connectSearchSubtitle": {
+    "description": "Subtitle of the Search row. The rows under it are plugged-in Flippers plus Bluetooth ones already connected once, so until then nothing on the page says Bluetooth is available at all."
   },
   "connectActive": "Actif",
   "@connectActive": {
@@ -6335,6 +6411,34 @@
   "@archiveDeleteFailed": {
     "description": "Toast shown when deleting one or more archive keys failed. Followed by the reason, joined with fmFailedBecause."
   },
+  "archiveDeleteStoppedEarly": "appareil déconnecté après la suppression de {deleted} sur {total}",
+  "@archiveDeleteStoppedEarly": {
+    "description": "Reason shown under archiveDeleteFailed when the link to the device was down, or dropped and did not come back, so part of the selection was never attempted. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. {deleted} is what actually went, {total} the files the delete had something to do for - the remainder was either refused, in which case its cause is appended in brackets, or never asked for, so a user who sees this should try again. The appended causes are untranslated error text from the device or the operating system.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveDeleteSummary": "{failed} sur {total} pas entièrement supprimés",
+  "@archiveDeleteSummary": {
+    "description": "Reason shown under archiveDeleteFailed when the link held but some files could not be deleted - the device refused them, or the copy on this phone could not be removed after the device copy already went, which is why it says 'not fully'. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. Bracketed causes follow it, untranslated error text with a count each, e.g. 'Delete failed: 2 of 5 not fully deleted (Bad state: ERROR_STORAGE_DENIED x1, FileSystemException: Deletion failed (errno 13) x1)'.",
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveNoLocalCopy": "la copie sur ce téléphone n’existe plus",
+  "@archiveNoLocalCopy": {
+    "description": "Reason shown under archiveRestoreFailed when a deleted entry cannot be restored to the device because the file it kept on the phone is no longer there. Lowercase: it is appended to 'Restore failed' with fmFailedBecause."
+  },
   "archiveRenameFailed": "Échec du renommage",
   "@archiveRenameFailed": {
     "description": "Toast shown when renaming an archive key failed. Followed by the reason, joined with fmFailedBecause."
@@ -7144,5 +7248,276 @@
   "permissionSettingsOpenFailed": "Impossible d’ouvrir les réglages du système. Ouvrez Réglages, trouvez qUnleashed et modifiez-le là.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
+  },
+  "toolUlcRecovery": "Récupération des clés Ultralight-C",
+  "@toolUlcRecovery": {
+    "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
+  },
+  "toolUlcRecoverySubtitle": "Trouver la clé d’une carte contrefaite lue par le Flipper",
+  "@toolUlcRecoverySubtitle": {
+    "description": "One-line description of the Ultralight-C key recovery tool."
+  },
+  "ulcTitle": "Récupération des clés Ultralight-C",
+  "@ulcTitle": {
+    "description": "Title of the Ultralight-C key recovery page."
+  },
+  "ulcCardsTitle": "Cartes en attente",
+  "@ulcCardsTitle": {
+    "description": "Header above the list of cards the Flipper has collected challenges for."
+  },
+  "ulcNoCards": "Aucune carte en attente sur ce Flipper",
+  "@ulcNoCards": {
+    "description": "Shown when the device holds no Ultralight-C challenge files."
+  },
+  "ulcNoCardsHint": "Lisez une carte Ultralight-C dans l’application NFC, puis choisissez « Recover Key ». Tant que vous n’avez pas renvoyé la clé, la carte n’en a aucune ; mieux vaut donc tout terminer d’une traite.",
+  "@ulcNoCardsHint": {
+    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+  },
+  "ulcRefreshed": "{count, plural, =0{Aucune carte en attente} one{1 carte en attente} other{{count} cartes en attente}}",
+  "@ulcRefreshed": {
+    "description": "Toast after a manual refresh, counting the cards found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcRestoreWaiting": "Clé prête à restaurer",
+  "@ulcRestoreWaiting": {
+    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+  },
+  "ulcCard": "Carte",
+  "@ulcCard": {
+    "description": "Label for the card''s UID."
+  },
+  "ulcChip": "Puce",
+  "@ulcChip": {
+    "description": "Label for the counterfeit chip the firmware identified."
+  },
+  "ulcGenerator": "Générateur",
+  "@ulcGenerator": {
+    "description": "Label for which nonce generator the card''s challenges come from."
+  },
+  "ulcCollected": "Collectés",
+  "@ulcCollected": {
+    "description": "Row label for how many challenges the file carries."
+  },
+  "ulcChallengesHeld": "{count, plural, one{{count} défi} other{{count} défis}}",
+  "@ulcChallengesHeld": {
+    "description": "How many nonces the challenge file carries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcStart": "Récupérer la clé",
+  "@ulcStart": {
+    "description": "Button that starts the four searches."
+  },
+  "ulcResume": "Reprendre",
+  "@ulcResume": {
+    "description": "Button that continues a search that was stopped part way, keeping the segments already found."
+  },
+  "ulcStop": "Arrêter",
+  "@ulcStop": {
+    "description": "Button that stops the running search."
+  },
+  "ulcStopTitle": "Arrêter la recherche ?",
+  "@ulcStopTitle": {
+    "description": "Title of the dialog confirming a stop."
+  },
+  "ulcStopMessage": "Les parties de la clé déjà trouvées sont conservées : en reprenant plus tard, elles ne seront pas recherchées de nouveau.",
+  "@ulcStopMessage": {
+    "description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."
+  },
+  "ulcLeave": "Quitter",
+  "@ulcLeave": {
+    "description": "Confirm label for leaving the page mid-search."
+  },
+  "ulcLeaveMessage": "Quitter arrête la recherche et abandonne les parties de la clé déjà trouvées : une nouvelle recherche repartira donc de zéro. Arrêter sans quitter les conserve.",
+  "@ulcLeaveMessage": {
+    "description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."
+  },
+  "ulcStopCancel": "Continuer la recherche",
+  "@ulcStopCancel": {
+    "description": "Button that dismisses the stop dialog."
+  },
+  "ulcBack": "Retour à la liste",
+  "@ulcBack": {
+    "description": "Button that closes the open card."
+  },
+  "ulcLoading": "Lecture des défis de la carte...",
+  "@ulcLoading": {
+    "description": "Shown while a challenge file is being read off the device."
+  },
+  "ulcSearchStep": "Recherche {step} sur {total}",
+  "@ulcSearchStep": {
+    "description": "Which of the four segment searches is running.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcSearchSegment": "remplissage des octets {first}-{last} de la clé",
+  "@ulcSearchSegment": {
+    "description": "Which bytes of the key the running search is recovering.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcOverall": "Global",
+  "@ulcOverall": {
+    "description": "Label for the whole-recovery progress bar."
+  },
+  "ulcThreads": "{count, plural, one{{count} thread} other{{count} threads}}",
+  "@ulcThreads": {
+    "description": "How many worker threads the engine started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcElapsed": "écoulé : {time}",
+  "@ulcElapsed": {
+    "description": "How long the search has been running, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcRemaining": "encore environ {time}",
+  "@ulcRemaining": {
+    "description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcStopping": "Arrêt...",
+  "@ulcStopping": {
+    "description": "Shown between a stop being asked for and the engine returning."
+  },
+  "ulcKeyFound": "Clé récupérée",
+  "@ulcKeyFound": {
+    "description": "Header of the result card once all sixteen bytes are in."
+  },
+  "ulcTook": "Trouvée en {time}",
+  "@ulcTook": {
+    "description": "How long the recovery took, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcParityNote": "Le bit de poids faible de chaque octet est à zéro. La carte ignore ces bits, donc cette clé fonctionne sur elle – elle n’est simplement pas écrite exactement comme la clé propre de la carte.",
+  "@ulcParityNote": {
+    "description": "Explains why the recovered key is not literally the original."
+  },
+  "ulcRetryDict": "L’ajouter de nouveau au dictionnaire",
+  "@ulcRetryDict": {
+    "description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."
+  },
+  "ulcSave": "Envoyer au Flipper",
+  "@ulcSave": {
+    "description": "Button that writes the restore file and adds the key to the dictionary."
+  },
+  "ulcSaved": "Écrit dans {path}",
+  "@ulcSaved": {
+    "description": "Confirms where the restore file was written.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcSavedHint": "Lisez la carte dans l’application NFC et choisissez « Finish Key Recovery ». Le Flipper écrit la clé sur la carte, la vérifie, puis efface les deux fichiers.",
+  "@ulcSavedHint": {
+    "description": "Tells the user what to do on the device once the key has been sent."
+  },
+  "ulcDictAdded": "Ajoutée au dictionnaire Ultralight-C",
+  "@ulcDictAdded": {
+    "description": "Shown when the recovered key was new to the device''s key dictionaries."
+  },
+  "ulcDictAlready": "Déjà dans le dictionnaire Ultralight-C",
+  "@ulcDictAlready": {
+    "description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."
+  },
+  "ulcErrList": "Impossible de lire le dossier sur le Flipper. Vérifiez la carte SD et la connexion.",
+  "@ulcErrList": {
+    "description": "Error when the challenge folder could not be listed."
+  },
+  "ulcErrRead": "Impossible de lire ce fichier depuis le Flipper.",
+  "@ulcErrRead": {
+    "description": "Error when a challenge file could not be downloaded."
+  },
+  "ulcErrHeader": "Ce n’est pas un fichier de défis que cette application sait lire. Un firmware plus récent écrit peut-être une version que cette build ne connaît pas.",
+  "@ulcErrHeader": {
+    "description": "Error for a challenge file with an unknown type or version."
+  },
+  "ulcErrUid": "L’UID de ce fichier est absent ou mal formé.",
+  "@ulcErrUid": {
+    "description": "Error for a challenge file whose UID field is unusable."
+  },
+  "ulcErrUidMismatch": "Ce fichier contient l’UID d’une autre carte ; il a donc été renommé ou copié. La clé obtenue appartiendrait à une autre carte.",
+  "@ulcErrUidMismatch": {
+    "description": "Error for a challenge file whose contents do not match its name."
+  },
+  "ulcErrWiped": "Ce fichier n’indique pas quelle part de la clé a été collectée.",
+  "@ulcErrWiped": {
+    "description": "Error for a challenge file with a missing or impossible page count."
+  },
+  "ulcErrNonce": "L’un des défis de la carte est absent ou endommagé. Collectez-les de nouveau – un défi endommagé donne une mauvaise clé plutôt qu’aucune clé.",
+  "@ulcErrNonce": {
+    "description": "Error for a challenge file with a missing, short or all-zero nonce."
+  },
+  "ulcErrUnfinished": "Cette carte n’est traitée qu’en partie. Lisez-la dans l’application NFC et choisissez de nouveau « Recover Key » pour terminer la collecte.",
+  "@ulcErrUnfinished": {
+    "description": "Error for a card whose challenge collection was interrupted."
+  },
+  "ulcErrNoGenerator": "Ces défis ne correspondent à aucun générateur connu de cette application. Cela ne prouve pas que la carte est authentique : une contrefaçon non répertoriée, ou des défis mal collectés, se présentent de la même façon. Essayez de les collecter de nouveau.",
+  "@ulcErrNoGenerator": {
+    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+  },
+  "ulcErrNothingMatched": "Tout a été parcouru sans rien trouver : les défis ne viennent probablement pas tous de la même carte. Collectez-les de nouveau.",
+  "@ulcErrNothingMatched": {
+    "description": "Error when an exhaustive search found no key."
+  },
+  "ulcErrNothingMatchedLate": "Tout a été parcouru pour cette partie de la clé sans rien trouver, ce qui signifie qu’une partie précédente était fausse. Les quatre parties ont été abandonnées ; une nouvelle recherche repartira donc de zéro.",
+  "@ulcErrNothingMatchedLate": {
+    "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
+  },
+  "ulcErrZeroKey": "Chaque recherche a renvoyé une clé entièrement nulle : il ne reste donc aucune clé à récupérer sur cette carte. Lisez-la dans l’application NFC et choisissez de nouveau « Recover Key ».",
+  "@ulcErrZeroKey": {
+    "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
+  },
+  "ulcErrEngineFault": "Le moteur de récupération n’est pas disponible dans cette build.",
+  "@ulcErrEngineFault": {
+    "description": "Error when the native library is missing, or refused its arguments."
+  },
+  "ulcErrSave": "Impossible d’écrire le fichier de restauration. La clé est toujours là – réessayez.",
+  "@ulcErrSave": {
+    "description": "Error when the restore file could not be written to the device."
+  },
+  "ulcErrDict": "La clé est sur le Flipper, mais elle n’a pas pu être ajoutée au dictionnaire.",
+  "@ulcErrDict": {
+    "description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."
+  },
+  "ulcNotConnected": "Ce Flipper n’est plus connecté. Reconnectez-vous pour envoyer la clé.",
+  "@ulcNotConnected": {
+    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
   }
 }

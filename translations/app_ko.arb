@@ -442,6 +442,54 @@
   "@storageClearBody": {
     "description": "Body of the confirmation dialog before emptying a storage area."
   },
+  "storageRootElsewhereTitle": "파일이 Documents 폴더에 있지 않습니다",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+  "storageRootElsewhereBody": "qUnleashed는 설정할 때 Documents 폴더를 사용할 수 없었기 때문에 키, 덤프, IR 라이브러리를 {folder}에 보관합니다. 대신 다른 폴더를 선택할 수 있습니다.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootPickRefused": "qUnleashed가 {folder}에 폴더를 만들 수 없어서 파일은 원래 위치에 그대로 있습니다. 다른 폴더나 쓰기가 가능한 것이 확실한 폴더를 선택해 보세요.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChangedForNow": "앱을 닫을 때까지 qUnleashed는 파일을 {folder}에 보관합니다. 이 선택은 저장하지 못했습니다. 이미 저장된 파일은 그대로 있습니다.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChoose": "폴더 선택",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+  "storageRootPickTitle": "qUnleashed가 파일을 보관할 위치 선택",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+  "storageRootChanged": "qUnleashed는 이제 파일을 {folder}에 보관합니다. 이미 저장된 파일은 그대로 있으며, 새 폴더를 모든 곳에서 사용하려면 앱을 다시 시작하세요.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "storageCleared": "{area}을(를) 지웠습니다",
   "@storageCleared": {
     "description": "Toast shown after a storage area was emptied. {area} is the area name.",
@@ -7200,5 +7248,276 @@
   "permissionSettingsOpenFailed": "시스템 설정을 열 수 없었습니다. 설정에서 qUnleashed를 찾아 직접 변경하세요.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
+  },
+  "toolUlcRecovery": "Ultralight-C 키 복구",
+  "@toolUlcRecovery": {
+    "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
+  },
+  "toolUlcRecoverySubtitle": "Flipper가 읽은 위조 카드의 키를 찾습니다",
+  "@toolUlcRecoverySubtitle": {
+    "description": "One-line description of the Ultralight-C key recovery tool."
+  },
+  "ulcTitle": "Ultralight-C 키 복구",
+  "@ulcTitle": {
+    "description": "Title of the Ultralight-C key recovery page."
+  },
+  "ulcCardsTitle": "대기 중인 카드",
+  "@ulcCardsTitle": {
+    "description": "Header above the list of cards the Flipper has collected challenges for."
+  },
+  "ulcNoCards": "이 Flipper에 대기 중인 카드가 없습니다",
+  "@ulcNoCards": {
+    "description": "Shown when the device holds no Ultralight-C challenge files."
+  },
+  "ulcNoCardsHint": "NFC 앱에서 Ultralight-C 카드를 읽은 뒤 \"Recover Key\"를 선택하세요. 키를 다시 보내기 전까지 카드에는 키가 없으므로 한 번에 끝내는 것이 좋습니다.",
+  "@ulcNoCardsHint": {
+    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+  },
+  "ulcRefreshed": "{count, plural, =0{대기 중인 카드가 없습니다} other{대기 중인 카드 {count}개}}",
+  "@ulcRefreshed": {
+    "description": "Toast after a manual refresh, counting the cards found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcRestoreWaiting": "복원할 키 준비됨",
+  "@ulcRestoreWaiting": {
+    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+  },
+  "ulcCard": "카드",
+  "@ulcCard": {
+    "description": "Label for the card''s UID."
+  },
+  "ulcChip": "칩",
+  "@ulcChip": {
+    "description": "Label for the counterfeit chip the firmware identified."
+  },
+  "ulcGenerator": "생성기",
+  "@ulcGenerator": {
+    "description": "Label for which nonce generator the card''s challenges come from."
+  },
+  "ulcCollected": "수집됨",
+  "@ulcCollected": {
+    "description": "Row label for how many challenges the file carries."
+  },
+  "ulcChallengesHeld": "{count, plural, other{챌린지 {count}개}}",
+  "@ulcChallengesHeld": {
+    "description": "How many nonces the challenge file carries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcStart": "키 복구",
+  "@ulcStart": {
+    "description": "Button that starts the four searches."
+  },
+  "ulcResume": "재개",
+  "@ulcResume": {
+    "description": "Button that continues a search that was stopped part way, keeping the segments already found."
+  },
+  "ulcStop": "중지",
+  "@ulcStop": {
+    "description": "Button that stops the running search."
+  },
+  "ulcStopTitle": "검색을 중지할까요?",
+  "@ulcStopTitle": {
+    "description": "Title of the dialog confirming a stop."
+  },
+  "ulcStopMessage": "이미 찾은 키 조각은 유지되므로 나중에 계속할 때 다시 검색하지 않습니다.",
+  "@ulcStopMessage": {
+    "description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."
+  },
+  "ulcLeave": "나가기",
+  "@ulcLeave": {
+    "description": "Confirm label for leaving the page mid-search."
+  },
+  "ulcLeaveMessage": "나가면 검색이 중지되고 이미 찾은 키 조각이 삭제되므로, 다시 시작하면 처음부터 검색합니다. 나가지 않고 중지하면 유지됩니다.",
+  "@ulcLeaveMessage": {
+    "description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."
+  },
+  "ulcStopCancel": "계속 검색",
+  "@ulcStopCancel": {
+    "description": "Button that dismisses the stop dialog."
+  },
+  "ulcBack": "목록으로",
+  "@ulcBack": {
+    "description": "Button that closes the open card."
+  },
+  "ulcLoading": "카드의 챌린지를 읽는 중...",
+  "@ulcLoading": {
+    "description": "Shown while a challenge file is being read off the device."
+  },
+  "ulcSearchStep": "검색 {step}/{total}",
+  "@ulcSearchStep": {
+    "description": "Which of the four segment searches is running.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcSearchSegment": "키의 {first}-{last}번째 바이트를 채우는 중",
+  "@ulcSearchSegment": {
+    "description": "Which bytes of the key the running search is recovering.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcOverall": "전체",
+  "@ulcOverall": {
+    "description": "Label for the whole-recovery progress bar."
+  },
+  "ulcThreads": "{count, plural, other{스레드 {count}개}}",
+  "@ulcThreads": {
+    "description": "How many worker threads the engine started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcElapsed": "{time} 경과",
+  "@ulcElapsed": {
+    "description": "How long the search has been running, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcRemaining": "약 {time} 남음",
+  "@ulcRemaining": {
+    "description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcStopping": "중지하는 중...",
+  "@ulcStopping": {
+    "description": "Shown between a stop being asked for and the engine returning."
+  },
+  "ulcKeyFound": "키 복구됨",
+  "@ulcKeyFound": {
+    "description": "Header of the result card once all sixteen bytes are in."
+  },
+  "ulcTook": "{time} 만에 찾음",
+  "@ulcTook": {
+    "description": "How long the recovery took, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcParityNote": "모든 바이트의 최하위 비트가 0입니다. 카드는 이 비트를 무시하므로 이 키는 카드에서 작동합니다. 다만 카드 자체의 키와 정확히 같은 형태로 기록된 것은 아닙니다.",
+  "@ulcParityNote": {
+    "description": "Explains why the recovered key is not literally the original."
+  },
+  "ulcRetryDict": "사전에 다시 추가",
+  "@ulcRetryDict": {
+    "description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."
+  },
+  "ulcSave": "Flipper로 보내기",
+  "@ulcSave": {
+    "description": "Button that writes the restore file and adds the key to the dictionary."
+  },
+  "ulcSaved": "{path}에 기록했습니다",
+  "@ulcSaved": {
+    "description": "Confirms where the restore file was written.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcSavedHint": "NFC 앱에서 카드를 읽고 \"Finish Key Recovery\"를 선택하세요. Flipper가 키를 카드에 기록하고 확인한 뒤 두 파일을 모두 지웁니다.",
+  "@ulcSavedHint": {
+    "description": "Tells the user what to do on the device once the key has been sent."
+  },
+  "ulcDictAdded": "Ultralight-C 사전에 추가했습니다",
+  "@ulcDictAdded": {
+    "description": "Shown when the recovered key was new to the device''s key dictionaries."
+  },
+  "ulcDictAlready": "이미 Ultralight-C 사전에 있습니다",
+  "@ulcDictAlready": {
+    "description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."
+  },
+  "ulcErrList": "Flipper의 폴더를 읽을 수 없습니다. SD 카드와 연결을 확인하세요.",
+  "@ulcErrList": {
+    "description": "Error when the challenge folder could not be listed."
+  },
+  "ulcErrRead": "Flipper에서 해당 파일을 읽을 수 없습니다.",
+  "@ulcErrRead": {
+    "description": "Error when a challenge file could not be downloaded."
+  },
+  "ulcErrHeader": "이 앱이 읽을 수 있는 챌린지 파일이 아닙니다. 최신 펌웨어가 이 빌드가 모르는 버전으로 기록했을 수 있습니다.",
+  "@ulcErrHeader": {
+    "description": "Error for a challenge file with an unknown type or version."
+  },
+  "ulcErrUid": "해당 파일의 UID가 없거나 형식이 잘못되었습니다.",
+  "@ulcErrUid": {
+    "description": "Error for a challenge file whose UID field is unusable."
+  },
+  "ulcErrUidMismatch": "해당 파일에는 다른 카드의 UID가 들어 있으므로 이름이 바뀌었거나 복사된 파일입니다. 이 파일로 얻은 키는 다른 카드의 것입니다.",
+  "@ulcErrUidMismatch": {
+    "description": "Error for a challenge file whose contents do not match its name."
+  },
+  "ulcErrWiped": "해당 파일에 키를 얼마나 수집했는지 나와 있지 않습니다.",
+  "@ulcErrWiped": {
+    "description": "Error for a challenge file with a missing or impossible page count."
+  },
+  "ulcErrNonce": "카드의 챌린지 중 하나가 없거나 손상되었습니다. 다시 수집하세요. 손상된 챌린지는 키를 못 찾는 대신 잘못된 키를 만듭니다.",
+  "@ulcErrNonce": {
+    "description": "Error for a challenge file with a missing, short or all-zero nonce."
+  },
+  "ulcErrUnfinished": "이 카드는 아직 수집이 끝나지 않았습니다. NFC 앱에서 카드를 읽고 \"Recover Key\"를 다시 선택해 수집을 마치세요.",
+  "@ulcErrUnfinished": {
+    "description": "Error for a card whose challenge collection was interrupted."
+  },
+  "ulcErrNoGenerator": "이 챌린지는 이 앱이 아는 어떤 생성기와도 일치하지 않습니다. 그렇다고 카드가 정품이라는 뜻은 아닙니다. 아직 알려지지 않은 위조 카드나 잘못 수집된 챌린지도 똑같이 보입니다. 다시 수집해 보세요.",
+  "@ulcErrNoGenerator": {
+    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+  },
+  "ulcErrNothingMatched": "모든 범위를 검색했지만 아무것도 찾지 못했습니다. 챌린지가 모두 같은 카드에서 나온 것이 아닐 가능성이 높습니다. 다시 수집하세요.",
+  "@ulcErrNothingMatched": {
+    "description": "Error when an exhaustive search found no key."
+  },
+  "ulcErrNothingMatchedLate": "키의 이 부분에 대해 모든 범위를 검색했지만 아무것도 찾지 못했습니다. 앞 부분이 잘못되었다는 뜻입니다. 네 조각을 모두 버렸으므로 다시 시작하면 처음부터 검색합니다.",
+  "@ulcErrNothingMatchedLate": {
+    "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
+  },
+  "ulcErrZeroKey": "모든 검색이 0으로만 된 키를 반환했으므로 이 카드에는 복구할 키가 남아 있지 않습니다. NFC 앱에서 카드를 읽고 \"Recover Key\"를 다시 선택하세요.",
+  "@ulcErrZeroKey": {
+    "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
+  },
+  "ulcErrEngineFault": "이 빌드에서는 복구 엔진을 사용할 수 없습니다.",
+  "@ulcErrEngineFault": {
+    "description": "Error when the native library is missing, or refused its arguments."
+  },
+  "ulcErrSave": "복원 파일을 기록할 수 없습니다. 키는 아직 여기 있으니 다시 시도하세요.",
+  "@ulcErrSave": {
+    "description": "Error when the restore file could not be written to the device."
+  },
+  "ulcErrDict": "키는 Flipper에 있지만 사전에 추가하지 못했습니다.",
+  "@ulcErrDict": {
+    "description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."
+  },
+  "ulcNotConnected": "이 Flipper는 더 이상 연결되어 있지 않습니다. 키를 보내려면 다시 연결하세요.",
+  "@ulcNotConnected": {
+    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
   }
 }
