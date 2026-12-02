@@ -8,7 +8,7 @@ import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_api.dart';
-import 'package:qunleashed/pages/tools/mifare/existed_keys_storage.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/pages/tools/mifare/hardnested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/known_key_filter.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
@@ -410,7 +410,7 @@ void main() {
 
     test('writes again without redoing the run', () async {
       final upload = FakeUploadClient(log)
-        ..refuseWrite = (p) => p == flipperDictUserPath;
+        ..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
         mfApi: FakeReaderApi(),
@@ -429,7 +429,7 @@ void main() {
         RecoverErrorType.saveFailed,
         reason: 'told apart from a plain storage error, because work was done',
       );
-      final readsBefore = upload.reads;
+      final readsBefore = upload.readPaths.length;
       final entriesBefore = controller.entries.length;
 
       upload.refuseWrite = null;
@@ -437,9 +437,14 @@ void main() {
 
       expect(controller.state, isA<RecoverSaved>());
       expect(
-        upload.reads,
-        readsBefore,
-        reason: 'the logs and dictionaries must not be fetched a second time',
+        upload.readPaths.skip(readsBefore),
+        isEmpty,
+        reason:
+            'nothing is re-read, not even the copy the failed write left behind.'
+            ' `load` read all three slots and `_userLines` still holds the full '
+            'superset, so the retry repairs the truncated dictionary from '
+            'memory - which is the whole reason this controller keeps one '
+            'storage for its life rather than building one per save.',
       );
       expect(
         controller.entries,
@@ -451,8 +456,19 @@ void main() {
     // The footnote under that error points at the copy, and it is the
     // difference between "tap Retry" and "stop and check the card".
     test('reports whether the previous keys were copied first', () async {
-      final upload = FakeUploadClient(log)
-        ..refuseWrite = (p) => p == flipperDictUserPath;
+      // The user dictionary has to answer with a *dictionary*, not with the
+      // nonce log every other read here is served. The copy is only made when
+      // there is something to lose, and `KeyDictStorage` skips a line that is
+      // not a key of this dictionary's width - so a fake serving the log leaves
+      // the dictionary empty and no copy is made. That is the right behaviour,
+      // and it is what this test used to pass in spite of. The key in it is
+      // deliberately not the one recovered below: the write-back is skipped
+      // when a run finds nothing new, so a dictionary already holding the
+      // answer would make the refused write unreachable.
+      final upload = FakeUploadClient(
+        log,
+        byPath: {mfClassicKeyDict.user: '112233445566\n'},
+      )..refuseWrite = (p) => p == mfClassicKeyDict.user;
       final controller = RecoverController(
         client: upload,
         mfApi: FakeReaderApi(),
@@ -466,8 +482,7 @@ void main() {
       await controller.start();
 
       expect(errorOf(controller), RecoverErrorType.saveFailed);
-      expect(controller.dictBackupKept, isTrue);
-      expect(controller.dictBackupFailed, isFalse);
+      expect(controller.dictBackup, KeyDictBackup.kept);
     });
   });
 
@@ -511,9 +526,11 @@ class FakeUploadClient extends FakeRecoverClient {
   /// stopped early can be told from one that finished.
   int framesSent = 0;
 
-  /// How many times the logs and dictionaries were read off the device. A retry
-  /// that redid the run would read them again.
-  int reads = 0;
+  /// Every path read off the device, in order. A retry that redid the run would
+  /// read the logs and dictionaries again - and the paths say which, where a
+  /// count only says how many.
+  final List<String> readPaths = [];
+  int get reads => readPaths.length;
 
   /// Runs after each frame, for a test that wants to pull the page away
   /// mid-upload. Not `onFrame`: `callRpcFrames` takes a parameter by that name
@@ -543,7 +560,7 @@ class FakeUploadClient extends FakeRecoverClient {
     bool pipelined = true,
   }) async {
     if (request.hasStorageReadRequest()) {
-      reads++;
+      readPaths.add(request.storageReadRequest.path);
       final body = byPath[request.storageReadRequest.path] ?? log;
       // storageReadChunked is an extension, so its real body runs over this
       // fake and consults its own isCancelled as each frame is delivered -

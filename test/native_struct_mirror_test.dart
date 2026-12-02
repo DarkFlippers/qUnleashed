@@ -90,6 +90,16 @@ const _mirrors = <_Mirror>[
     extraDartFields: [],
   ),
   (
+    cName: 'ulcbrute_progress',
+    header: ulcbruteHeaderPath,
+    dartName: 'NativeProgress',
+    binding: nativeBindingPath,
+    // None: this struct is field for field faaccrack's, which is what lets one
+    // Dart mirror serve three engines. Its header says so in a comment, and
+    // this entry is what holds the comment to the code.
+    extraDartFields: [],
+  ),
+  (
     cName: 'qunleashed_hn_progress',
     header: hardnestedProgressHeaderPath,
     dartName: 'NativeProgress',

@@ -440,10 +440,63 @@ import 'ratchet.dart';
 /// says nothing, which makes this line the only thing that answers "I tapped
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
+///
+/// The thirtieth is `KeyDictStorage._loadDict` naming the dictionary lines it
+/// did not read as keys.
+///
+/// A real failure rather than commentary: a line in a key dictionary that is
+/// not a key of that dictionary's width cannot be deduplicated against, and
+/// which line it was is the whole diagnosis - either a key of another protocol in the wrong file
+/// or an edit that lost a character, and a count cannot tell those apart. Two
+/// dictionaries now share that folder and extension, which is what made it
+/// possible to put one in the other.
+///
+/// At most one line per dictionary read, naming the first five, so a file of
+/// the wrong protocol costs two lines and not one per key.
+/// The thirty-first is `spawnAttackIsolate`'s relay, which is not a failure of
+/// its own: it re-emits a line a spawned isolate wrote, at the level that
+/// isolate chose.
+///
+/// Counted here because this is where such a line re-enters `LogService` - the
+/// `caught` arm of a three-way switch over `KeptLevel`. The alternative was
+/// handing the line straight to the sink, which would keep this number down by
+/// skipping the console and the gates the level exists for. One site stands in
+/// for every `caught` an engine writes while it runs in an isolate, so this
+/// number does not grow as engines are added.
 const Map<String, int> kBudget = {
-  'services': 29,
+  'services': 31,
   'pages/archive': 24,
-  'pages/tools': 11,
+  // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
+  // each:
+  //
+  //  * `UlcChallengeFile.parse` naming why a challenge file could not be used.
+  //    One line per call, written at the single exit point rather than at each
+  //    of the seven refusals - the problem enum is what the page turns into a
+  //    sentence, and this carries the value that was wrong, which the enum
+  //    cannot. A damaged file here means a card is sitting with its key erased
+  //    and no way back, so which field it was is the whole diagnosis.
+  //
+  //  * `UlcController._restoreFolderNames` when the restore folder will not
+  //    list. Best-effort by design - it only decides whether a row says a key
+  //    is already waiting - but a listing that fails for a reason other than
+  //    the folder being absent is worth a line, because the row then
+  //    understates what is on the device.
+  //
+  //  * `UlcLfsr.fromCode` when the engine names a generator this build has no
+  //    name for. The C side and this enum are two lists of the same thing, so
+  //    that is a build disagreeing with itself - and the value it is about to
+  //    be reported as, `none`, is a sentence about the user's card ('no
+  //    generator this app knows is behind these challenges'). There is no
+  //    better value to return, which makes the line the only record that the
+  //    answer was manufactured rather than measured.
+  //
+  // 15. `ulc_controller._save` mkdir of `/ext/nfc/.ulc_restore`. Best-effort by
+  //    design - CLAUDE.md's own example of a catch that stays - and the write
+  //    that follows reports anything that actually matters. It is recorded
+  //    rather than dropped because it was the absence of this mkdir that made
+  //    the app's key hand-back land nothing on a card whose folder had never
+  //    been created, with the card's key already erased.
+  'pages/tools': 15,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

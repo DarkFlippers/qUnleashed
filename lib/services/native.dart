@@ -11,6 +11,8 @@ import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'logging.dart';
+
 /// Opens a bundled qUnleashed native FFI library by its base name (without the
 /// `lib` prefix / platform extension).
 ///
@@ -87,6 +89,11 @@ DynamicLibrary openHardnestedNativeLibrary() =>
 /// (see `lib/modules/cpp/faaccrack`).
 DynamicLibrary openFaaccrackNativeLibrary() =>
     openNativeLibrary('qunleashed_faaccrack');
+
+/// The `qunleashed_ulcbrute` library: Ultralight-C counterfeit 3DES key
+/// recovery (see `lib/modules/cpp/ulcbrute`).
+DynamicLibrary openUlcbruteNativeLibrary() =>
+    openNativeLibrary('qunleashed_ulcbrute');
 
 /// A bundled native library, or a symbol in it, could not be loaded.
 ///
@@ -202,5 +209,56 @@ final class NativeProgress extends Struct {
 /// first one to gain an `onProgress` does not have to rediscover it. The one
 /// native caller that does not appear here is `known_key_filter.dart`, which
 /// runs its engine on the calling isolate and spawns nothing.
-Future<R> spawnAttackIsolate<P, R>(R Function(P) body, P payload) =>
-    Isolate.run(() => body(payload));
+Future<R> spawnAttackIsolate<P, R>(R Function(P) body, P payload) async {
+  // A port for the lines the spawned isolate cannot deliver itself, and the
+  // reason this function is no longer a one-liner.
+  //
+  // `LogService.keptSink` is a static, statics are per-isolate, and the console
+  // copy is a compile-time const that is false in release - so a line written
+  // in the child goes nowhere at all in the builds where it is the only
+  // evidence of what happened. Each engine had invented its own answer to that:
+  // one threaded a diagnostic string back through its result record, one called
+  // `LogService.error` in the child and lost it, one had no diagnostic. Solving
+  // it here means the next engine writes `LogService.error` like anything else
+  // and it arrives.
+  final port = ReceivePort();
+  final send = port.sendPort;
+  final replay = port.listen((message) {
+    // Re-emitted at its own level rather than handed straight to the sink, so a
+    // forwarded line goes through the same gates, the same console and the same
+    // telemetry as one written here. The level survives the trip as its index,
+    // because an enum is not sendable.
+    final (int level, String body) = message as (int, String);
+    switch (KeptLevel.values[level]) {
+      case KeptLevel.error:
+        LogService.error(body);
+      case KeptLevel.warning:
+        LogService.warn(body);
+      case KeptLevel.caught:
+        LogService.caught(body);
+    }
+  });
+
+  try {
+    // Captured by the sent closure: [body] (a static tear-off), [payload]
+    // (sendable, by this function's contract) and [send], which is a `SendPort`
+    // and so sendable too. Nothing else, which is the property the rest of this
+    // doc comment is about.
+    return await Isolate.run(() {
+      LogService.keptSink = (level, line) => send.send((level.index, line));
+      try {
+        return body(payload);
+      } finally {
+        // The isolate is about to end, but an engine that calls back into Dart
+        // after returning would otherwise be writing to a closed port.
+        LogService.keptSink = null;
+      }
+    });
+  } finally {
+    // After the await, so a line written in the child's own `finally` is still
+    // delivered. `Isolate.run` has already waited for the body, and the port is
+    // drained in order, so this cannot cut a pending line off.
+    await replay.cancel();
+    port.close();
+  }
+}

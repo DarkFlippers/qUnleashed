@@ -14,6 +14,7 @@ import '../remote/desktop/page.dart';
 import '../remote/cli/page.dart';
 import '../infrared/categories_page.dart';
 import '../mifare/recover_page.dart';
+import '../ulc/ulc_page.dart';
 import '../subghz/seed/seed_page.dart';
 import '../plotter/page.dart';
 import 'models/tool.dart';
@@ -104,6 +105,14 @@ class ToolsPage extends StatelessWidget {
           title: s.toolSeedRecovery,
           description: s.toolSeedRecoverySubtitle,
           routeBuilder: _buildSeedPage,
+          badge: s.toolBadgeBeta,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/fileformat/nfc.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolUlcRecovery,
+          description: s.toolUlcRecoverySubtitle,
+          routeBuilder: _buildUlcPage,
           badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
@@ -275,6 +284,9 @@ class ToolsPage extends StatelessWidget {
 
 Widget _buildRecoverPage(BuildContext context) =>
     RecoverPage(client: DeviceScope.clientOf(context));
+
+Widget _buildUlcPage(BuildContext context) =>
+    UlcPage(client: DeviceScope.clientOf(context));
 
 Widget _buildSeedPage(BuildContext context) =>
     SeedPage(client: DeviceScope.clientOf(context));

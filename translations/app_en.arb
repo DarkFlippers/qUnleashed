@@ -8694,5 +8694,169 @@
   "permissionSettingsOpenFailed": "Could not open system settings. Open Settings, find qUnleashed, and change it there.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
-  }
+  },
+
+  "toolUlcRecovery": "Recover Ultralight-C Keys",
+  "@toolUlcRecovery": {"description": "Title of the Ultralight-C key recovery tool on the tools overview page."},
+
+  "toolUlcRecoverySubtitle": "Find the key of a counterfeit card the Flipper read",
+  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool."},
+
+  "ulcTitle": "Recover Ultralight-C Keys",
+  "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
+
+  "ulcCardsTitle": "Cards waiting",
+  "@ulcCardsTitle": {"description": "Header above the list of cards the Flipper has collected challenges for."},
+
+  "ulcNoCards": "No cards waiting on this Flipper",
+  "@ulcNoCards": {"description": "Shown when the device holds no Ultralight-C challenge files."},
+
+  "ulcNoCardsHint": "Read an Ultralight-C card in the NFC app, then choose Recover Key. Until you send the key back, the card has no key on it - so it is best to finish in one sitting.",
+  "@ulcNoCardsHint": {"description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."},
+
+  "ulcRefreshed": "{count, plural, =0{No cards waiting} one{1 card waiting} other{{count} cards waiting}}",
+  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the cards found.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcRestoreWaiting": "Key ready to restore",
+  "@ulcRestoreWaiting": {"description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."},
+
+  "ulcCard": "Card",
+  "@ulcCard": {"description": "Label for the card''s UID."},
+
+  "ulcChip": "Chip",
+  "@ulcChip": {"description": "Label for the counterfeit chip the firmware identified."},
+
+  "ulcGenerator": "Generator",
+  "@ulcGenerator": {"description": "Label for which nonce generator the card''s challenges come from."},
+
+  "ulcCollected": "Collected",
+  "@ulcCollected": {"description": "Row label for how many challenges the file carries."},
+
+  "ulcChallengesHeld": "{count, plural, one{{count} challenge} other{{count} challenges}}",
+  "@ulcChallengesHeld": {"description": "How many nonces the challenge file carries.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcStart": "Recover the key",
+  "@ulcStart": {"description": "Button that starts the four searches."},
+
+  "ulcResume": "Resume",
+  "@ulcResume": {"description": "Button that continues a search that was stopped part way, keeping the segments already found."},
+
+  "ulcStop": "Stop",
+  "@ulcStop": {"description": "Button that stops the running search."},
+
+  "ulcStopTitle": "Stop the search?",
+  "@ulcStopTitle": {"description": "Title of the dialog confirming a stop."},
+
+  "ulcStopMessage": "The parts of the key already found are kept, so carrying on later does not search for them again.",
+  "@ulcStopMessage": {"description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."},
+
+  "ulcLeave": "Leave",
+  "@ulcLeave": {"description": "Confirm label for leaving the page mid-search."},
+
+  "ulcLeaveMessage": "Leaving stops the search and discards the parts of the key already found, so starting again searches for them from the beginning. Stopping without leaving keeps them.",
+  "@ulcLeaveMessage": {"description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."},
+
+  "ulcStopCancel": "Keep searching",
+  "@ulcStopCancel": {"description": "Button that dismisses the stop dialog."},
+
+  "ulcBack": "Back to the list",
+  "@ulcBack": {"description": "Button that closes the open card."},
+
+  "ulcLoading": "Reading the card''s challenges...",
+  "@ulcLoading": {"description": "Shown while a challenge file is being read off the device."},
+
+  "ulcSearchStep": "Search {step} of {total}",
+  "@ulcSearchStep": {"description": "Which of the four segment searches is running.", "placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
+
+  "ulcSearchSegment": "filling bytes {first}-{last} of the key",
+  "@ulcSearchSegment": {"description": "Which bytes of the key the running search is recovering.", "placeholders": {"first": {"type": "int"}, "last": {"type": "int"}}},
+
+  "ulcOverall": "Overall",
+  "@ulcOverall": {"description": "Label for the whole-recovery progress bar."},
+
+  "ulcThreads": "{count, plural, one{{count} thread} other{{count} threads}}",
+  "@ulcThreads": {"description": "How many worker threads the engine started.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcElapsed": "{time} elapsed",
+  "@ulcElapsed": {"description": "How long the search has been running, as m:ss.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcRemaining": "about {time} left",
+  "@ulcRemaining": {"description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcStopping": "Stopping...",
+  "@ulcStopping": {"description": "Shown between a stop being asked for and the engine returning."},
+
+  "ulcKeyFound": "Key recovered",
+  "@ulcKeyFound": {"description": "Header of the result card once all sixteen bytes are in."},
+
+  "ulcTook": "Found in {time}",
+  "@ulcTook": {"description": "How long the recovery took, as m:ss.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcParityNote": "The lowest bit of every byte is clear. The card ignores those bits, so this key works on it - it is just not written exactly the way the card''s own key is.",
+  "@ulcParityNote": {"description": "Explains why the recovered key is not literally the original."},
+
+  "ulcRetryDict": "Add it to the dictionary again",
+  "@ulcRetryDict": {"description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."},
+  "ulcSave": "Send to the Flipper",
+  "@ulcSave": {"description": "Button that writes the restore file and adds the key to the dictionary."},
+
+  "ulcSaved": "Written to {path}",
+  "@ulcSaved": {"description": "Confirms where the restore file was written.", "placeholders": {"path": {"type": "String"}}},
+
+  "ulcSavedHint": "Read the card in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the card, proves it, and then clears both files.",
+  "@ulcSavedHint": {"description": "Tells the user what to do on the device once the key has been sent."},
+
+  "ulcDictAdded": "Added to the Ultralight-C dictionary",
+  "@ulcDictAdded": {"description": "Shown when the recovered key was new to the device''s key dictionaries."},
+
+  "ulcDictAlready": "Already in the Ultralight-C dictionary",
+  "@ulcDictAlready": {"description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."},
+
+  "ulcErrList": "Could not read the folder on the Flipper. Check the SD card and the connection.",
+  "@ulcErrList": {"description": "Error when the challenge folder could not be listed."},
+
+  "ulcErrRead": "Could not read that file off the Flipper.",
+  "@ulcErrRead": {"description": "Error when a challenge file could not be downloaded."},
+
+  "ulcErrHeader": "Not a challenge file this app can read. A newer firmware may write a version this build does not know.",
+  "@ulcErrHeader": {"description": "Error for a challenge file with an unknown type or version."},
+
+  "ulcErrUid": "The UID in that file is missing or malformed.",
+  "@ulcErrUid": {"description": "Error for a challenge file whose UID field is unusable."},
+
+  "ulcErrUidMismatch": "That file holds a different card''s UID, so it was renamed or copied. The key it produced would belong to another card.",
+  "@ulcErrUidMismatch": {"description": "Error for a challenge file whose contents do not match its name."},
+
+  "ulcErrWiped": "That file does not say how much of the key was collected.",
+  "@ulcErrWiped": {"description": "Error for a challenge file with a missing or impossible page count."},
+
+  "ulcErrNonce": "One of the card''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
+  "@ulcErrNonce": {"description": "Error for a challenge file with a missing, short or all-zero nonce."},
+
+  "ulcErrUnfinished": "This card is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
+  "@ulcErrUnfinished": {"description": "Error for a card whose challenge collection was interrupted."},
+
+  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the card is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
+  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."},
+
+  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same card. Collect them again.",
+  "@ulcErrNothingMatched": {"description": "Error when an exhaustive search found no key."},
+
+  "ulcErrNothingMatchedLate": "Searched everything for this part of the key and found nothing, which means an earlier part was wrong. All four parts have been dropped, so starting again searches from the beginning.",
+  "@ulcErrNothingMatchedLate": {"description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."},
+
+  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this card to recover. Read it in the NFC app and choose Recover Key again.",
+  "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
+
+  "ulcErrEngineFault": "The recovery engine is not available in this build.",
+  "@ulcErrEngineFault": {"description": "Error when the native library is missing, or refused its arguments."},
+
+  "ulcErrSave": "Could not write the restore file. The key is still here - try again.",
+  "@ulcErrSave": {"description": "Error when the restore file could not be written to the device."},
+
+  "ulcErrDict": "The key is on the Flipper, but it could not be added to the dictionary.",
+  "@ulcErrDict": {"description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."},
+
+  "ulcNotConnected": "This Flipper is no longer connected. Reconnect to send the key.",
+  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."}
 }

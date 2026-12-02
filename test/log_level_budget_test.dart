@@ -80,7 +80,7 @@ const Map<String, int> kBudget = {
   //
   // The two that would otherwise qualify are the per-node `list` of a
   // whole-SD walk and the per-file `md5 check`; §5 excludes both by name.
-  'services': 9,
+  'services': 8,
   'pages/archive': 2,
   'pages/apps': 6,
   'pages/tools': 2,
