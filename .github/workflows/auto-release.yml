@@ -23,10 +23,11 @@ on:
     # might reach the app - translations among them, since they are compiled in
     # - is left out of this list.
     #
-    # This key also carries `tags`, so the filter may be in scope for a release
-    # tag as well - and a filtered push produces no run, which
-    # `assert-published` cannot catch. #291 is settling it; `docs/releasing.md`
-    # warns against tagging a docs-only commit in the meantime.
+    # This key also carries `tags`, and the filter does not reach them: GitHub
+    # does not evaluate path filters for a tag push. 0.18.1 was tagged on a
+    # commit that changed only CHANGELOG.md, and the tag built while the same
+    # commit's push to `main` did not (#291). A release can be tagged on its
+    # own notes.
     paths-ignore:
       - "docs/**"
       - "**/*.md"

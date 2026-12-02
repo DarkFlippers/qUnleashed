@@ -73,12 +73,11 @@ Four steps. The version is the only decision.
    `0.16.0`. **No `dev-` prefix** (see the refusals below). A `v` prefix or any
    other letter prefix is accepted.
 
-   **Do not tag a commit whose changes are all docs.** `paths-ignore` sits on
-   the same `on.push` key as `tags`, so it may be in scope for a tag push too -
-   and a filtered push produces no run at all, which `assert-published` cannot
-   catch because there is nothing for it to check. #291 is settling whether
-   this actually fires; until it does, tag a commit that touches something
-   buildable.
+   **A commit whose changes are all docs can be tagged** - the release notes,
+   pushed and then tagged, is the usual one. `paths-ignore` sits on the same
+   `on.push` key as `tags`, but GitHub does not evaluate path filters for a tag
+   push: 0.18.1 was tagged on a commit that changed only `CHANGELOG.md`, and
+   the tag built while that commit's push to `main` did not (#291).
 3. **CI builds and publishes it.** All five platforms, a real release rather
    than a prerelease, marked latest, with **`CHANGELOG.md` as the release
    notes** (its `- Version:` line dropped, since the body's first line already
