@@ -775,9 +775,10 @@ class UlcController extends ChangeNotifier {
     final dict = _dict ??= KeyDictStorage(_client, mfUltralightCKeyDict);
     try {
       await _bound(() async {
-        // Once: the lines it read are the write-back, and reading them again
-        // after a failed write would read the truncated file.
-        if (!dict.loaded) await dict.load();
+        // `load` is idempotent, so a retry re-enters this without re-reading
+        // the file the failed write truncated - what the instance already holds
+        // is the superset that repairs it.
+        await dict.load();
         dict.registerKey(hexCompact(key));
         // The keys it actually wrote, which here is this one or none. Recorded
         // from the return rather than from `registerKey`, and only once the

@@ -50,7 +50,6 @@ class RecoverController extends ChangeNotifier {
        _hardnestedRecoverer =
            hardnestedRecoverer ?? NativeHardnestedRecoverer() {
     _state = const RecoverError(RecoverErrorType.flipperConnection);
-    _storage = KeyDictStorage(_client, mfClassicKeyDict);
   }
 
   final FlipperClient _client;
@@ -61,7 +60,16 @@ class RecoverController extends ChangeNotifier {
   final StaticEncryptedRecoverer _staticRecoverer;
   final HardnestedRecoverer _hardnestedRecoverer;
   final KnownKeyFilter Function(Iterable<String> keys) _knownKeyFilter;
-  late final KeyDictStorage _storage;
+
+  /// The dictionary read-modify-write for the run in flight, built when the
+  /// run starts.
+  ///
+  /// One per run, not one per controller: `load` is idempotent because an
+  /// instance is one snapshot of one file, so reusing it across runs would hand
+  /// the second run the first run's view of a dictionary the user may have
+  /// edited in between. `retrySave` deliberately keeps the run's own instance -
+  /// the keys it holds are what repair a truncated write with no device read.
+  KeyDictStorage? _storage;
 
   late RecoverState _state;
   bool _running = false;
@@ -203,7 +211,7 @@ class RecoverController extends ChangeNotifier {
   /// Where the copy of the previous dictionary stands. Only meaningful
   /// alongside [RecoverErrorType.saveFailed], where it is the difference between
   /// "tap Retry" and "stop and check the card".
-  KeyDictBackup get dictBackup => _storage.backup;
+  KeyDictBackup get dictBackup => _storage?.backup ?? KeyDictBackup.none;
 
   /// Units finished so far. Most units run to completion with no sub-progress,
   /// so the UI pairs this count with an animated bar rather than a percentage
@@ -361,7 +369,8 @@ class RecoverController extends ChangeNotifier {
     }
 
     try {
-      await _storage.load();
+      final storage = _storage = KeyDictStorage(_client, mfClassicKeyDict);
+      await storage.load();
     } catch (e, st) {
       LogService.error('[Recover] load keys failed: $e\n$st');
       _emit(const RecoverError(RecoverErrorType.readWrite));
@@ -374,7 +383,7 @@ class RecoverController extends ChangeNotifier {
     if (_disposed) return;
     _known.dispose();
     try {
-      _known = _knownKeyFilter(_storage.knownKeys);
+      _known = _knownKeyFilter(_storage!.knownKeys);
     } catch (e, st) {
       // A build without the engine still runs; it just does the work it could
       // have skipped. Degrading here must never cost a key.
@@ -459,7 +468,7 @@ class RecoverController extends ChangeNotifier {
     _emit(const RecoverUploading());
     final List<String> added;
     try {
-      added = await _storage.upload();
+      added = await _storage!.upload();
     } catch (e, st) {
       LogService.error('[Recover] save keys failed: $e\n$st');
       _emit(const RecoverError(RecoverErrorType.saveFailed));
@@ -898,7 +907,7 @@ class RecoverController extends ChangeNotifier {
     bool counted = true,
   }) {
     final keyHex = key == null ? null : formatMifareKey(key.toInt());
-    final isNew = keyHex == null ? null : _storage.registerKey(keyHex);
+    final isNew = keyHex == null ? null : _storage!.registerKey(keyHex);
     _addEntry(
       RecoverEntry(
         source: source,

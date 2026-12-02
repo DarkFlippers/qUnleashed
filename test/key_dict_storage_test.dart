@@ -31,6 +31,38 @@ void main() {
       await expectLater(storage.load(), throwsA(isA<Exception>()));
     });
 
+    test('load twice reads once and writes the file back unchanged', () async {
+      // One instance is one snapshot. Appending on a second load was how the
+      // write-back came to carry every line twice - 1000 keys, then 2001, then
+      // 4003 - and the caller that reached it did so on every "Run again".
+      final device = _device({
+        mfClassicKeyDict.user: 'A0A1A2A3A4A5\nB0B1B2B3B4B5\n',
+      });
+      var reads = 0;
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async {
+          if (path == mfClassicKeyDict.user) reads++;
+          return device.reader(path);
+        },
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      await storage.load();
+      expect(reads, 1, reason: 'the second load touches no device');
+
+      expect(storage.registerKey('C0C1C2C3C4C5'), isTrue);
+      await storage.upload();
+
+      expect(device.files[mfClassicKeyDict.user]!.trim().split('\n'), [
+        'A0A1A2A3A4A5',
+        'B0B1B2B3B4B5',
+        'C0C1C2C3C4C5',
+      ], reason: 'each line once, with the new key appended');
+    });
+
     test('load treats a missing file as empty (first run works)', () async {
       final storage = KeyDictStorage.withSeams(
         paths: mfClassicKeyDict,

@@ -136,18 +136,8 @@ static inline bool ulc_valid_lfsr_mfc_fast(
     return true;
 }
 
-static inline bool ulc_valid_lfsr(uint64_t block, int lfsr) {
-    switch (lfsr) {
-        case ULCBRUTE_LFSR_ULCG:
-            return ulc_valid_lfsr_ulcg(block);
-        case ULCBRUTE_LFSR_MFC:
-            return ulc_valid_lfsr_mfc(block);
-        default:
-            return false;
-    }
-}
-
-// [ulc_valid_lfsr] with the MIFARE Classic stepping taken from [table], which
+// Whether [block] decrypts to a run this generator could have produced, with
+// the MIFARE Classic stepping taken from [table], which
 // is what a sweep calls. [table] may be null when [lfsr] is not
 // ULCBRUTE_LFSR_MFC, since nothing else reads it.
 static inline bool ulc_valid_lfsr_fast(

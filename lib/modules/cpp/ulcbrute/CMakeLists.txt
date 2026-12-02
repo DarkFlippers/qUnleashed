@@ -40,6 +40,16 @@ set_target_properties(qunleashed_ulcbrute PROPERTIES
   POSITION_INDEPENDENT_CODE ON
 )
 
+# Perf: -O3 on GCC/Clang, as both sibling engines pin and as this library's own
+# Apple podspec already does. Pinned rather than inherited because a build that
+# takes whatever CMAKE_BUILD_TYPE offers measures 2.16x slower at -O0 - 27.8M
+# candidates/s against 60.0M - which turns a 16-second recovery into 34. Release
+# builds get it from the ambient config either way; this is about the Debug and
+# Profile builds a maintainer measures in. MSVC uses its own default.
+if(NOT MSVC)
+  target_compile_options(qunleashed_ulcbrute PRIVATE -O3)
+endif()
+
 # Threads: real pthreads on Linux/Android/macOS/iOS and MinGW (winpthreads);
 # clang-cl/MSVC use the shim, which needs no extra library.
 if(NOT (WIN32 AND NOT MINGW))

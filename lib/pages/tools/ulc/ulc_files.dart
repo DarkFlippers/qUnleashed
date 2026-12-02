@@ -141,14 +141,13 @@ class UlcChallenges {
   UlcChallenges._({
     required List<int> uid,
     required this.chip,
-    required this.wipedPages,
     required List<List<int>> nonces,
   }) : uid = List.unmodifiable(uid),
-       nonces = List.unmodifiable(nonces),
-       assert(
-         nonces.length == wipedPages + 1,
-         'one nonce per erase step, plus the one taken with the key gone',
-       );
+       // Deeply: the outer `unmodifiable` froze the list of nonces and left
+       // every nonce inside it the growable list the parser built, so a holder
+       // could still rewrite the bytes a key is searched against. The
+       // controller gets this right for its own segments one file over.
+       nonces = List.unmodifiable(nonces.map(List<int>.unmodifiable));
 
   /// The card's UID, which is also its file name.
   final List<int> uid;
@@ -156,11 +155,18 @@ class UlcChallenges {
   final UlcChip chip;
 
   /// Key pages zeroed when the file was last written, 0..[ulcSegments].
-  final int wipedPages;
+  ///
+  /// Derived, not stored. The file carries one nonce per state, from the key
+  /// intact to the last page erased, so this count *is* the list length less
+  /// one - and keeping both meant the only thing holding them in step was an
+  /// `assert`, which a release build strips. This value decides which key page
+  /// a resume erases next, so it does not get to be approximately right in the
+  /// build that ships.
+  int get wipedPages => nonces.length - 1;
 
-  /// One nonce per erase step, indexed by how many pages were zeroed when it was
-  /// taken - the same indexing the file's own keys use. Length is
-  /// [wipedPages] + 1.
+  /// One nonce per erase step, indexed by how many pages were zeroed when it
+  /// was taken - the same indexing the file's own keys use, and what
+  /// [wipedPages] is counted from.
   final List<List<int>> nonces;
 
   /// The UID as the file name and the firmware's screens spell it.
@@ -328,7 +334,9 @@ class UlcChallengeFile {
     final challenges = UlcChallenges._(
       uid: uid,
       chip: UlcChip.fromFile(fields.numbers['Chip'] ?? UlcChip.unknown.inFile),
-      wipedPages: wiped,
+      // `wiped` is not passed: the loop above appended exactly one nonce per
+      // state from 0 to `wiped`, so the list length carries it. The range check
+      // on `wiped` stays - it is what classifies a damaged file.
       nonces: nonces,
     );
 

@@ -158,13 +158,22 @@ class KeyDictStorage {
   // preserved.
   final Set<String> _userKeys = {};
 
-  /// Whether [load] has run. For a caller that keeps one of these across a
-  /// retry: loading again would read the file the failed write truncated, and
-  /// what this instance already holds is the superset that repairs it.
-  bool get loaded => _loaded;
+  /// Whether [load] has run.
+  ///
+  /// Private, because "read the file once" is this class's invariant and not a
+  /// rule for its callers to remember. One of the two was branching on a public
+  /// getter and the other was not, which is how a second `load()` came to
+  /// double the lines it wrote back.
   bool _loaded = false;
 
+  /// Reads the dictionary, the system dictionary and any copy beside them.
+  ///
+  /// Idempotent: a second call returns without touching the device. An instance
+  /// is one snapshot of one file, and what it holds after a failed write is the
+  /// superset that repairs it - re-reading would replace that with the
+  /// truncation. A caller that wants a fresh snapshot builds a fresh instance.
   Future<void> load() async {
+    if (_loaded) return;
     // The user dict is read-modify-written by upload(): load() keeps its lines
     // and upload() writes them back with the new keys appended. So a *real*
     // read failure here must abort the run — proceeding with a truncated set
@@ -187,18 +196,20 @@ class KeyDictStorage {
     final copyRead = _loadDict(paths.backup, abortOnReadError: false);
     final userDict = await userRead;
     final systemDict = await systemRead;
-    // Replaced, not appended. `_userLines` is a list and `upload` writes
-    // `[..._userLines, ...added]`, so a second `load()` on the same instance
-    // used to write every line twice - and the MIFARE caller reaches this on
-    // every "Run again" and every "Retry", which doubled the user's dictionary
-    // geometrically: 1000 keys, then 2001, then 4003. The sets were always
-    // idempotent; the list this class gained to stop losing comment lines was
-    // not, and nothing noticed because no test loaded twice.
+    // Assigned, not appended. The early return above is what makes this safe
+    // to write as an assignment, and together they are the invariant: one
+    // instance, one snapshot. Appending was how a second `load()` wrote every
+    // line twice and doubled the user's dictionary geometrically - 1000 keys,
+    // then 2001, then 4003.
     _userLines
       ..clear()
       ..addAll(userDict.lines);
-    _userDict.addAll(userDict.keys);
-    _flipperKeys.addAll(systemDict.keys);
+    _userDict
+      ..clear()
+      ..addAll(userDict.keys);
+    _flipperKeys
+      ..clear()
+      ..addAll(systemDict.keys);
     _absorbBackup(await copyRead);
     _loaded = true;
   }
@@ -287,6 +298,10 @@ class KeyDictStorage {
     _userLines
       ..clear()
       ..addAll(lines);
+    // The repair is on the card now, so the next write has nothing to force.
+    // Left set, it made a later retry that adds nothing rewrite the whole
+    // dictionary - the opposite of what the empty-delta skip above is for.
+    _repairedFromBackup = false;
 
     // The write landed, so the copy is only clutter now - including one this
     // attempt did not make, because the write above carried its lines too.
