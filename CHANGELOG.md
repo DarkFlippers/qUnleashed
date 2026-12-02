@@ -1,3 +1,3 @@
 ## Main changes
-- Version: 0.19.0
+- Version: 0.18.1
 ## Other changes
