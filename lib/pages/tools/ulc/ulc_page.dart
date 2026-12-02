@@ -515,9 +515,6 @@ class _Bars extends StatelessWidget {
     );
   }
 
-  /// Which of the four searches a segment belongs to. The walk runs from the
-  /// most-erased nonce backwards, so this is a lookup and not the segment index.
-
   String _figures(BuildContext context) {
     final l10n = context.l10n;
     final progress = controller.keyProgress;
@@ -591,10 +588,24 @@ class _Actions extends StatelessWidget {
           const SizedBox(height: 4),
           _Result(controller: controller, onCopy: onCopy),
           const SizedBox(height: 10),
+          // Send until the restore file is written, then Retry while only the
+          // dictionary is outstanding. Gating on `savedTo == null` alone hid
+          // the button in exactly the state that needs pressing again: `_save`
+          // sets `savedTo` before the dictionary write, so a `dictFailed` run
+          // has the file on the card and no control to finish the job. The
+          // controller builds the retry for this and documents it - it keeps
+          // one `KeyDictStorage` per card so a second attempt repairs the
+          // dictionary from memory rather than from the truncated file - and
+          // the MIFARE page has had the same button all along.
           if (controller.savedTo == null)
             FilledButton(
               onPressed: saving || !controller.canAct ? null : controller.save,
               child: Text(l10n.ulcSave),
+            )
+          else if (controller.error == UlcFailure.dictFailed)
+            FilledButton(
+              onPressed: saving || !controller.canAct ? null : controller.save,
+              child: Text(l10n.ulcRetryDict),
             ),
         ],
         const SizedBox(height: 8),

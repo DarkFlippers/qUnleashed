@@ -5,10 +5,14 @@
 // random RndB, so its 2TDEA key costs 2^112 to find. The widespread
 // counterfeits - USCUID-UL, Feiju FJ8010, Giantec GT23SC4489/ULCG - derive RndB
 // from a 16-bit LFSR whose state is seeded from the key, and their key pages are
-// writable without authenticating. Zero four bytes of the key, read the nonce
-// the card then produces, and those four bytes fall to a 2^28 search: a
-// candidate is right when the 2TDEA decryption of that nonce is a valid LFSR
-// run. Four such searches, one per four-byte segment, recover all 16 bytes.
+// writable without authenticating. Zeroing a key page therefore makes those four
+// bytes *known*, and the nonce the card answers with afterwards is a function of
+// one unknown segment only - which falls to a 2^28 search, because a candidate is
+// right when the 2TDEA decryption of that nonce is a valid LFSR run. Erase the
+// pages one at a time, keeping the nonce from each state, and each nonce in turn
+// yields the one segment still intact when it was drawn. Four searches recover
+// all 16 bytes. The pairing of nonce to segment is NOT the obvious one; see
+// ULCBRUTE_SEGMENT_FOR_WIPED and the table above it, which is the authority.
 //
 // So this library does not talk to a card, and cannot. The Flipper collects the
 // five nonces and writes them to its SD card; this searches; the Flipper writes

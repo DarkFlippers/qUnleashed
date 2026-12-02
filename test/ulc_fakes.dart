@@ -151,7 +151,17 @@ class UlcFakeClient implements FlipperClient {
       final request = frame.storageWriteRequest;
       calls.add('write(${request.path})');
       final boom = writeThrows[request.path];
-      if (boom != null) throw boom;
+      if (boom != null) {
+        // The file goes first. The firmware opens the target with
+        // CREATE_ALWAYS, so the write's first frame truncates it and a failure
+        // after that leaves nothing behind - which is the premise the backup
+        // copy exists for. Throwing with the old contents still in place let a
+        // test "prove" a dictionary was repaired from a file that had never
+        // been damaged.
+        writes.remove(request.path);
+        files.remove(request.path);
+        throw boom;
+      }
       (writes[request.path] ??= <int>[]).addAll(request.file.data);
       files[request.path] = utf8.decode(writes[request.path]!);
     });

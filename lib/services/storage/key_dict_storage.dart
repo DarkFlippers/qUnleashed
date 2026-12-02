@@ -170,7 +170,7 @@ class KeyDictStorage {
     // read failure here must abort the run — proceeding with a truncated set
     // would erase the user's saved keys. Only a genuinely missing file counts
     // as "empty".
-    // Both at once: the two files are independent, and the stock MIFARE
+    // All three at once: the files are independent, and the stock MIFARE
     // dictionary alone is several chunked reads. Only the user read can fail
     // the run - the system dict is read-only, for duplicate detection, so a
     // transient failure there degrades dedup rather than failing the whole run,
@@ -187,8 +187,17 @@ class KeyDictStorage {
     final copyRead = _loadDict(paths.backup, abortOnReadError: false);
     final userDict = await userRead;
     final systemDict = await systemRead;
+    // Replaced, not appended. `_userLines` is a list and `upload` writes
+    // `[..._userLines, ...added]`, so a second `load()` on the same instance
+    // used to write every line twice - and the MIFARE caller reaches this on
+    // every "Run again" and every "Retry", which doubled the user's dictionary
+    // geometrically: 1000 keys, then 2001, then 4003. The sets were always
+    // idempotent; the list this class gained to stop losing comment lines was
+    // not, and nothing noticed because no test loaded twice.
+    _userLines
+      ..clear()
+      ..addAll(userDict.lines);
     _userDict.addAll(userDict.keys);
-    _userLines.addAll(userDict.lines);
     _flipperKeys.addAll(systemDict.keys);
     _absorbBackup(await copyRead);
     _loaded = true;
@@ -202,7 +211,12 @@ class KeyDictStorage {
   KeyDictBackup _backup = KeyDictBackup.none;
 
   /// Whether a copy is on the card that this run did not write, so [upload]
-  /// must not overwrite it and must not delete it.
+  /// must not overwrite it.
+  ///
+  /// It may still be deleted: once the write lands, the lines it held went to
+  /// the card with it, so [upload] clears it like any other - but only when
+  /// [_copyKnown], because a copy nothing could read is not one the write can
+  /// have carried.
   ///
   /// True when [load] read one, and also when it could not tell: a copy it
   /// failed to *read* is still a copy, and treating that as absence is how the
@@ -210,7 +224,8 @@ class KeyDictStorage {
   /// error instead.
   bool _copyStanding = false;
 
-  /// Whether what the copy holds is known, i.e. [load] read it. A copy that
+  /// Whether what the copy holds is known: [load] read it, or [upload] wrote
+  /// it, which is the common path. A copy that
   /// could not be read is left alone rather than cleaned up, because the write
   /// below cannot be carrying lines nobody could read.
   bool _copyKnown = false;
@@ -413,7 +428,15 @@ class KeyDictStorage {
         // Kept as written, so the write-back replaces the file with the file
         // rather than with a re-rendering of the keys in it.
         lines.add(line);
-        if (line.startsWith('/')) continue;
+        // '#' is the comment character the firmware's own reader uses
+        // (lib/toolbox/keys_dict.c) and the one every shipped dictionary is
+        // written with - the stock MIFARE Classic file opens with 415 of them.
+        // Only '/' was skipped here, which matches nothing in any real
+        // dictionary, so all 415 fell through to the width check below and a
+        // healthy stock file was reported as 415 lines that are not keys, on
+        // every run. '/' is kept as well: it costs one comparison and a user
+        // who has hand-commented a line that way should not lose it.
+        if (line.startsWith('#') || line.startsWith('/')) continue;
         // Upper-cased to match what the caller's formatter produces: a
         // lowercase entry left as read would be matched as known by nothing,
         // while registerKey's exact-string compare called the same key new -

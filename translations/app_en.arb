@@ -8795,6 +8795,8 @@
   "ulcParityNote": "The lowest bit of every byte is clear. The card ignores those bits, so this key works on it - it is just not written exactly the way the card''s own key is.",
   "@ulcParityNote": {"description": "Explains why the recovered key is not literally the original."},
 
+  "ulcRetryDict": "Add it to the dictionary again",
+  "@ulcRetryDict": {"description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."},
   "ulcSave": "Send to the Flipper",
   "@ulcSave": {"description": "Button that writes the restore file and adds the key to the dictionary."},
 

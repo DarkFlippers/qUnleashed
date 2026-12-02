@@ -489,7 +489,14 @@ const Map<String, int> kBudget = {
   //    generator this app knows is behind these challenges'). There is no
   //    better value to return, which makes the line the only record that the
   //    answer was manufactured rather than measured.
-  'pages/tools': 14,
+  //
+  // 15. `ulc_controller._save` mkdir of `/ext/nfc/.ulc_restore`. Best-effort by
+  //    design - CLAUDE.md's own example of a catch that stays - and the write
+  //    that follows reports anything that actually matters. It is recorded
+  //    rather than dropped because it was the absence of this mkdir that made
+  //    the app's key hand-back land nothing on a card whose folder had never
+  //    been created, with the card's key already erased.
+  'pages/tools': 15,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

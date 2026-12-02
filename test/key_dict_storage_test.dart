@@ -15,6 +15,7 @@ void main() {
   _normalisationGroup();
   _widthGroup();
   _repairGroup();
+  _unreadableCopyGroup();
   group('KeyDictStorage', () {
     test('load rethrows a real user-dict read error (data-loss guard)', () async {
       // A transient (non-missing-file) read failure of the user dict must abort
@@ -243,9 +244,11 @@ void _normalisationGroup() {
   Future<void> Function(String) deleter,
   Map<String, String> files,
   List<String> writes,
+  List<String> deletes,
 })
 _device(Map<String, String> files) {
   final writes = <String>[];
+  final deletes = <String>[];
   return (
     reader: (String path) async {
       final body = files[path];
@@ -257,11 +260,87 @@ _device(Map<String, String> files) {
       files[path] = utf8.decode(data);
     },
     deleter: (String path) async {
+      deletes.add(path);
       files.remove(path);
     },
     files: files,
     writes: writes,
+    deletes: deletes,
   );
+}
+
+/// The two copy states that are not "a readable copy is sitting there", both of
+/// which used to be indistinguishable from "there is no copy" and both of which
+/// end with the user's keys gone and the run reporting success.
+void _unreadableCopyGroup() {
+  group('a copy that could not be read', () {
+    test('is not overwritten with the file that replaced it', () async {
+      // The destruction sequence _repairGroup covers, reached through a
+      // transient read error rather than through a readable copy. Treating
+      // "could not read" as "not there" overwrites the copy with the truncated
+      // file and then deletes it, and nothing on screen says so.
+      final device = _device({
+        mfClassicKeyDict.user: 'A0A1A2A3A4A5\n',
+        mfClassicKeyDict.backup: 'A0A1A2A3A4A5\nB0B1B2B3B4B5\nMY SPARE KEY\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async {
+          if (path == mfClassicKeyDict.backup) {
+            throw Exception('copy unreadable this time');
+          }
+          return device.reader(path);
+        },
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      expect(storage.registerKey('C0C1C2C3C4C5'), isTrue);
+      await storage.upload();
+
+      expect(
+        device.files[mfClassicKeyDict.backup],
+        'A0A1A2A3A4A5\nB0B1B2B3B4B5\nMY SPARE KEY\n',
+        reason: 'it still holds the keys the truncated dictionary lost',
+      );
+      expect(device.writes, [
+        mfClassicKeyDict.user,
+      ], reason: 'the copy is not rewritten from what was just read');
+      expect(
+        device.deletes,
+        isEmpty,
+        reason: 'a copy nothing could read is not one this write carried',
+      );
+    });
+  });
+
+  group('a copy that could not be written', () {
+    test('reports failed, not kept', () async {
+      // The dictionary is overwritten with nothing behind it. Reporting `kept`
+      // here puts "none of them are lost" on screen over a file that does not
+      // exist.
+      final device = _device({mfClassicKeyDict.user: 'A0A1A2A3A4A5\n'});
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: (path, data) async {
+          if (path == mfClassicKeyDict.backup) {
+            throw Exception('the card will not take the copy');
+          }
+          return device.writer(path, data);
+        },
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+      expect(storage.registerKey('C0C1C2C3C4C5'), isTrue);
+      await storage.upload();
+
+      expect(storage.backup, KeyDictBackup.failed);
+      expect(device.files.containsKey(mfClassicKeyDict.backup), isFalse);
+    });
+  });
 }
 
 /// The width rule, which is new on this branch and decides what is a key of

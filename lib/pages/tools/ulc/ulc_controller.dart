@@ -321,12 +321,15 @@ class UlcController extends ChangeNotifier {
   /// collect the challenges again.
   int? get failedStep => _failedStep;
 
-  /// Whether a copy of the previous dictionary is sitting on the card, and
-  /// whether one could not be made, as of the last dictionary write.
+  /// Where the copy of the previous dictionary stands, as of the last write.
+  ///
+  /// One value, not the pair of booleans this used to return: they were
+  /// mutually exclusive, so between them they spelled three states and a fourth
+  /// that could not happen.
   ///
   /// The firmware truncates the dictionary on the write's first frame, so when
-  /// [UlcFailure.dictFailed] is reported these two are the difference between
-  /// "tap Retry" and "stop and check the card".
+  /// [UlcFailure.dictFailed] is reported this is the difference between "tap
+  /// Retry" and "stop and check the card".
   KeyDictBackup get dictBackup => _dictBackup;
 
   /// How long the current search has been running, or zero when none is.
@@ -606,7 +609,7 @@ class UlcController extends ChangeNotifier {
             // Not reachable through `UlcRecoverer`'s contract - `found` carries
             // a key - but the record cannot say so, and a null here would reach
             // a card.
-            LogService.error('[ULC] ${challenges.uidHex}: found without a key');
+            LogService.error('[ULC] search reported found with no key');
             _error = UlcFailure.engineFault;
             break;
           }
@@ -649,7 +652,7 @@ class UlcController extends ChangeNotifier {
       // The engine's own failures come back as a status; this is for the
       // isolate refusing to start, which has shipped before and arrived as a
       // search that never began.
-      LogService.error('[ULC] search for ${challenges.uidHex} threw: $e');
+      LogService.error('[ULC] search threw: $e');
       _error = UlcFailure.engineFault;
     } finally {
       // In the `finally` and not after the await: an isolate that dies without
@@ -725,12 +728,24 @@ class UlcController extends ChangeNotifier {
     _changed();
     try {
       final path = UlcRestoreFile.pathFor(challenges.uid);
-      await _bound(
-        () => _client.storageWriteChunked(
+      await _bound(() async {
+        // The folder first, best-effort. The firmware creates it when a
+        // recovery starts, but a card whose challenges were collected on an
+        // older build will not have it - and the RPC write opens with
+        // CREATE_ALWAYS, which refuses a missing parent instead of making one.
+        // The write then reported success and landed nothing, with the card's
+        // key already erased. An "already there" is the mkdir case CLAUDE.md
+        // blesses; anything that actually matters still surfaces from the write.
+        try {
+          await _client.storageMkdir(MkdirRequest(path: ulcRestoreDir));
+        } catch (e) {
+          LogService.caught('[ULC] mkdir $ulcRestoreDir: $e');
+        }
+        await _client.storageWriteChunked(
           path,
           utf8.encode(UlcRestoreFile.render(uid: challenges.uid, key: key)),
-        ),
-      );
+        );
+      });
       _saved = (path: path, keyWasNew: false);
       // Inside the same stage as the write above, because it is another device
       // write and the page reads `stage` to know a write is in flight. Setting
@@ -763,13 +778,17 @@ class UlcController extends ChangeNotifier {
         // Once: the lines it read are the write-back, and reading them again
         // after a failed write would read the truncated file.
         if (!dict.loaded) await dict.load();
-        final wasNew = dict.registerKey(hexCompact(key));
-        _saved = (path: _saved!.path, keyWasNew: wasNew);
-        // Returns the keys it added, which is only ever this one here - and
-        // whether it was new was already answered by registerKey. What matters
-        // is that a throw from here is a failure: `upload` lets a write error
-        // propagate rather than reporting a false success.
-        await dict.upload();
+        dict.registerKey(hexCompact(key));
+        // The keys it actually wrote, which here is this one or none. Recorded
+        // from the return rather than from `registerKey`, and only once the
+        // write has landed: `registerKey` answers what this run intended, and
+        // taking `keyWasNew` from it meant a failed upload printed "Added to
+        // the Ultralight-C dictionary" directly above "it could not be added to
+        // the dictionary", for a file the write had truncated. A throw from
+        // here is a failure - `upload` lets a write error propagate rather than
+        // reporting a false success - and leaves `keyWasNew` false.
+        final added = await dict.upload();
+        _saved = (path: _saved!.path, keyWasNew: added.isNotEmpty);
       });
     } catch (e) {
       LogService.error('[ULC] adding the key to the dictionary failed: $e');

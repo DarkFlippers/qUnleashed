@@ -49,6 +49,10 @@ enum UlcLfsr {
   String get label => switch (this) {
     UlcLfsr.ulcg => 'ULCG',
     UlcLfsr.mifareClassic => 'MIFARE Classic',
+    // No l10n key: the page never renders this arm - a card with no
+    // generator fails to `UlcFailure.noGenerator`, whose sentence is
+    // localized and says the same thing at length. Kept as a label
+    // for the log and for a switch that must stay exhaustive.
     UlcLfsr.none => 'unrecognised',
   };
 }
@@ -271,7 +275,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
       // card has no segment with a single unknown - so reaching here is a bug
       // rather than a card's situation.
       LogService.error(
-        '[ULC] asked to recover ${challenges.uidHex} with only '
+        '[ULC] asked to recover a card with only '
         '${challenges.wipedPages} page(s) erased',
       );
       return _recoveryOf(UlcOutcome.engineFault);
@@ -390,7 +394,7 @@ class NativeUlcRecoverer implements UlcRecoverer {
       }
       if (key.every((byte) => byte == 0)) {
         LogService.error(
-          '[ULC] ${challenges.uidHex}: every sweep confirmed an all-zero key, '
+          '[ULC] every sweep confirmed an all-zero key, '
           'which an erased card accepts and proves',
         );
         return _recoveryOf(UlcOutcome.zeroKey, lfsr: lfsr);
