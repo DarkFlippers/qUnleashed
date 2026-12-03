@@ -851,10 +851,14 @@ class Telemetry {
     // `platformFault` joins `unknown` here rather than falling to the counter
     // below, and that is the whole point of classifying it. A classification
     // whose only effect was to stop a live plugin bug being reported would be
-    // worse than the wrong sentence it replaced: qUnleashed#436's fault is
-    // upstream in `universal_ble` and unfixed, so the issue is how anyone
-    // knows it is still happening. It takes `unknown`'s path exactly - an
-    // issue, no counter - because the issue is what is wanted.
+    // worse than the wrong sentence it replaced. #436's NPE is upstream in
+    // `universal_ble` - a null `connectGatt` handed to a non-null parameter -
+    // and unfixed there. flipperlib now refuses a direct connect to an adapter
+    // still off, which was the trigger seen, and that arrives here as
+    // `bluetoothUnavailable`; what still arrives as `platformFault` is the
+    // rest, and the issue is how anyone knows it is still happening. It takes
+    // `unknown`'s path exactly - an issue, no counter - because the issue is
+    // what is wanted.
     if (isBle &&
         (kind == FlipperConnectErrorKind.unknown ||
             kind == FlipperConnectErrorKind.platformFault)) {
@@ -904,7 +908,8 @@ class Telemetry {
   /// the classifier has not learned, each one a sentence shown to a user that
   /// was wrong. `platformFault` is a string it *has* learned and still wants
   /// an issue for, because the fault behind it is upstream and unfixed -
-  /// qUnleashed#436, and [_reportConnectFailure]'s gate says why.
+  /// qUnleashed#436, whose observed trigger is now refused before it reaches
+  /// the plugin, and [_reportConnectFailure]'s gate says why.
   ///
   /// **The fingerprint is deliberately unchanged by that second kind.** It is
   /// `['device.connect', runtimeType, signature]` and the kind is not in it,
