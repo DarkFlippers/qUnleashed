@@ -198,6 +198,33 @@ class FakeDialClient implements FlipperClient {
     return ble(address);
   }
 
+  /// How many of the next waits find their Flipper at once. One by default,
+  /// which is the launch every case written before the wait existed assumed:
+  /// the remembered Flipper is in range, and is dialled once. A wait past
+  /// these is parked until a case answers it through [waits].
+  int waitsInRange = 1;
+
+  /// Every wait asked for, in order.
+  final waits = <FakeWait>[];
+
+  @override
+  FlipperBleWait waitForBleAddress(
+    String address, {
+    Duration rearm = FlipperClient.bleWaitRearm,
+    Duration attempt = FlipperClient.bleWaitAttempt,
+    Duration gap = FlipperClient.bleWaitGap,
+  }) {
+    final wait = FakeWait(address);
+    waits.add(wait);
+    if (waitsInRange > 0) {
+      waitsInRange--;
+      // A turn later, as a real one answers: never inside the reconcile that
+      // asked for it.
+      unawaited(Future<void>(() => wait.answer(true)));
+    }
+    return wait;
+  }
+
   @override
   Future<void> switchToRpcMode() async {}
 
@@ -222,6 +249,40 @@ class FakeDialClient implements FlipperClient {
       dial.completeError(StateError('BLE connect aborted'));
     }
     await Future<void>.delayed(Duration.zero);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A wait the case answers. `implements` rather than the real class, whose
+/// constructor is flipperlib's own; the service reads only what is here.
+class FakeWait implements FlipperBleWait {
+  FakeWait(this.id);
+
+  @override
+  final String id;
+
+  final _found = Completer<bool>();
+  var _cancelled = false;
+
+  @override
+  Future<bool> get found => _found.future;
+
+  @override
+  bool get isCancelled => _cancelled;
+
+  /// Whether it is still waiting: neither answered nor called off.
+  bool get open => !_found.isCompleted;
+
+  void answer(bool inRange) {
+    if (!_found.isCompleted) _found.complete(inRange);
+  }
+
+  @override
+  Future<void> cancel() async {
+    _cancelled = true;
+    answer(false);
   }
 
   @override
@@ -708,6 +769,9 @@ void main() {
     // off was cut short, not tried.
     test('gives the remembered Flipper back when the cable fails', () async {
       await dialling();
+      // Still in range: the wait the reconcile starts after the cable failed
+      // finds it again, the way the first one did.
+      client.waitsInRange = 1;
 
       client.present = [usb('A')];
       client.connectThrows = StateError(
@@ -1335,6 +1399,209 @@ void main() {
       await settle();
 
       expect(client.dialled, isEmpty);
+    });
+  });
+
+  // #529: one 30 s attempt at launch, and a Flipper switched on a minute later
+  // was never connected for the rest of the run. The service now asks
+  // flipperlib to wait for it and dials when the wait answers.
+  group('the remembered Flipper out of range', () {
+    /// Launched with the remembered Flipper out of range: the wait is asked
+    /// for and nothing answers it.
+    Future<FakeWait> waiting({bool usbAuto = false}) async {
+      links = await serviceWith(usbAuto: usbAuto, bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 0;
+      client.plugged();
+      await settle();
+      return client.waits.single;
+    }
+
+    LinkEntry row() => links.entries.singleWhere((e) => e.key == 'ble:b1');
+
+    test('is waited for, not dialled', () async {
+      final wait = await waiting();
+
+      expect(client.dialled, isEmpty);
+      expect(wait.id, 'b1');
+      expect(row().waiting, isTrue);
+      expect(
+        row().busy,
+        isFalse,
+        reason: 'nothing holds the radio, so a tap must still dial it',
+      );
+    });
+
+    test('is dialled when it comes in range', () async {
+      final wait = await waiting();
+
+      wait.answer(true);
+      // Under the 250 ms debounce: the answer runs the reconcile itself.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(client.dialled, ['ble:b1']);
+      expect(row().waiting, isFalse);
+    });
+
+    test('is waited for again after the dial failed', () async {
+      final wait = await waiting();
+      client.connectThrows = StateError('GATT 133');
+
+      wait.answer(true);
+      await settle();
+      await settle();
+
+      expect(client.dialled, ['ble:b1']);
+      expect(client.waits, hasLength(2));
+      expect(client.waits.last.open, isTrue);
+      expect(row().waiting, isTrue);
+      expect(
+        links.autoConnectFailure?.name,
+        'b1',
+        reason: 'the refusal is still said, under the waiting row',
+      );
+    });
+
+    // A Flipper in range that refuses is a bond or a firmware, not distance,
+    // and each dial can raise the pairing prompt again.
+    test('is given up on after three refusals in a row', () async {
+      links = await serviceWith(bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 10;
+      client.connectThrows = StateError('GATT 133');
+
+      client.plugged();
+      for (var i = 0; i < 6; i++) {
+        await settle();
+      }
+
+      expect(client.dialled, ['ble:b1', 'ble:b1', 'ble:b1']);
+      expect(client.waits, hasLength(3));
+      expect(row().waiting, isFalse);
+      expect(links.autoConnectFailure?.name, 'b1');
+    });
+
+    test('is waited for again once the user dials it by hand', () async {
+      links = await serviceWith(bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 3;
+      client.connectThrows = StateError('GATT 133');
+      client.plugged();
+      for (var i = 0; i < 6; i++) {
+        await settle();
+      }
+      expect(client.waits, hasLength(3), reason: 'premise: it gave up');
+
+      await expectLater(links.connect(row()), throwsStateError);
+      client.plugged();
+      await settle();
+
+      expect(client.waits, hasLength(4));
+    });
+
+    test('a wait that ends unanswered puts the row back', () async {
+      // flipperlib's own reasons: a connect to the same Flipper, no adapter,
+      // a link it stopped reconnecting. None asks for another wait at once.
+      final wait = await waiting();
+
+      wait.answer(false);
+      await settle();
+
+      expect(client.dialled, isEmpty);
+      expect(client.waits, hasLength(1));
+      expect(row().waiting, isFalse);
+    });
+
+    group('stops', () {
+      test('when the user stops it, and stays stopped', () async {
+        final wait = await waiting();
+
+        await links.disconnect(row());
+        client.plugged();
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(client.waits, hasLength(1));
+        expect(row().waiting, isFalse);
+        expect(client.dialled, isEmpty);
+      });
+
+      // The Flipper the user just took off the cable is often this one, and
+      // the wait would take it straight back over the radio.
+      test('when the user lets go of a cable', () async {
+        final wait = await waiting();
+
+        await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
+        client.plugged();
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(client.waits, hasLength(1));
+      });
+
+      test('until the user connects by hand', () async {
+        await waiting();
+        await links.disconnect(row());
+
+        await links.connect(row());
+        client.plugged();
+        await settle();
+
+        expect(client.waits, hasLength(2));
+      });
+
+      test('when a cable is dialled', () async {
+        final wait = await waiting(usbAuto: true);
+
+        client.present = [usb('A')];
+        client.plugged();
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(client.dialled.first, 'usb:A');
+      });
+
+      test('while a Flipper is connected', () async {
+        final wait = await waiting();
+
+        client.reportSessions([connected(usb('A'))]);
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(client.waits, hasLength(1));
+      });
+
+      test('when the setting is turned off', () async {
+        final wait = await waiting();
+
+        await DeviceSettings.instance.setAutoConnectBle(false);
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(row().waiting, isFalse);
+      });
+
+      test('while auto-connect is suspended, and starts again after', () async {
+        final wait = await waiting();
+
+        links.suspended = true;
+        expect(wait.isCancelled, isTrue);
+        expect(row().waiting, isFalse);
+
+        links.suspended = false;
+        await settle();
+        expect(client.waits, hasLength(2));
+      });
+
+      test('when its Flipper is forgotten', () async {
+        final wait = await waiting();
+
+        await links.forget(row());
+        await settle();
+
+        expect(wait.isCancelled, isTrue);
+        expect(client.waits, hasLength(1));
+      });
     });
   });
 

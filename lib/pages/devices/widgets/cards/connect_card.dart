@@ -138,6 +138,7 @@ class _DeviceRow extends StatelessWidget {
   String _subtitle(BuildContext context) {
     final strings = context.l10n;
     if (entry.busy) return strings.pickerConnecting;
+    if (entry.waiting) return strings.connectWaiting;
     switch (entry.session) {
       case LinkSession.active:
         return strings.connectActive;
@@ -175,6 +176,8 @@ class _DeviceRow extends StatelessWidget {
                     ? (entry.held ? Icons.cable : Icons.usb)
                     : entry.held
                     ? Icons.bluetooth_connected
+                    : entry.waiting
+                    ? Icons.bluetooth_searching
                     : Icons.bluetooth,
                 size: 24,
                 color: _iconColor(colors),
@@ -210,6 +213,22 @@ class _DeviceRow extends StatelessWidget {
                 // Before this the only way out was the search dialog, which
                 // holds the same session behind a second cancel button.
                 QCancelSpinner(onCancel: onDisconnect, size: 20)
+              else if (entry.waiting)
+                // Not the spinner: nothing is in flight, and a row that spins
+                // for an hour reads as stuck. Stopping is the user's
+                // Disconnect, which is also what keeps it stopped (#529).
+                Tooltip(
+                  message: context.l10n.connectStopWaiting,
+                  child: InkResponse(
+                    onTap: onDisconnect,
+                    radius: 18,
+                    child: Icon(
+                      Icons.stop_circle_outlined,
+                      size: 18,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                )
               else if (entry.held)
                 Tooltip(
                   message: context.l10n.pickerDisconnect,

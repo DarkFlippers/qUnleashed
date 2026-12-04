@@ -21,15 +21,17 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/cancel_spinner.dart';
 import 'package:qunleashed/components/dialogs/connection.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/connect_card.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
+import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient, ble, usb;
 
 /// [FakeDialClient] with the four members the picker touches and the service
 /// does not: it watches the device list, asks for Bluetooth access, scans, and
@@ -150,6 +152,47 @@ void main() {
       expect(usbRows, 1, reason: 'the Flipper on the cable');
       expect(bleRows, 0, reason: 'no Bluetooth row of any kind');
       expect(bluetooth, 1);
+    });
+
+    // #529. The row says the app is waiting, not connecting - nothing is in
+    // flight for as long as the Flipper is away - and its one button stops it.
+    testWidgets('says it is waiting, and stops when asked', (tester) async {
+      late LinkService links;
+      await tester.runAsync(() async {
+        SharedPreferences.setMockInitialValues(const {});
+        final settings = DeviceSettings.instance..reset();
+        await settings.load();
+        await settings.setAutoConnectUsb(false);
+        await settings.setAutoConnectBle(true);
+        await KnownDevicesStore.instance.remember(ble('b1'));
+        client.waitsInRange = 0;
+        links = LinkService.forTest(client);
+        client.plugged();
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      });
+
+      await tester.pumpWidget(wrap(ConnectCard(links: links)));
+      final waitingRows = shown(l10n.connectWaiting);
+      final searchingIcons = rows(Icons.bluetooth_searching);
+      final spinners = find.byType(QCancelSpinner).evaluate().length;
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip(l10n.connectStopWaiting));
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+      final afterStop = shown(l10n.connectWaiting);
+      final stopped = client.waits.single.isCancelled;
+      await closeCard(tester, links);
+
+      expect(waitingRows, 1);
+      expect(searchingIcons, 1);
+      expect(
+        spinners,
+        0,
+        reason: 'a row that spins for an hour reads as stuck',
+      );
+      expect(stopped, isTrue);
+      expect(afterStop, 0);
     });
   });
 
