@@ -50,6 +50,7 @@ void bootstrapAmbientServices(PermissionCenter permissions) {
   });
 
   LinkService.instance.start(client);
+  listenForUsbHandOver(LinkService.instance);
 
   _start(
     'connection notifier',
