@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
@@ -138,8 +139,12 @@ class FakeDialClient implements FlipperClient {
   @override
   List<FlipperDevice> get devices => present;
 
+  /// What [isConnecting] answers: a connect in flight that the service did
+  /// not start, which makes the reconcile stand back.
+  bool connecting = false;
+
   @override
-  bool get isConnecting => false;
+  bool get isConnecting => connecting;
 
   @override
   bool get isConnected => sessions.any((s) => s.connected);
@@ -271,6 +276,9 @@ class FakeWait implements FlipperBleWait {
 
   @override
   bool get isCancelled => _cancelled;
+
+  @override
+  final ValueNotifier<bool> radioOn = ValueNotifier<bool>(true);
 
   /// Whether it is still waiting: neither answered nor called off.
   bool get open => !_found.isCompleted;
@@ -666,13 +674,15 @@ void main() {
   });
 
   // The remembered dial is awaited inside the reconcile, so a cable plugged in
-  // meanwhile was not seen until it ended - and with the Flipper's Bluetooth
-  // off that is the 30 s `connectBleAddress` bound, with a Flipper on the
-  // cable doing nothing for all of it. Found on a phone: plug in with the app
-  // just opened, confirm Android's dialog, and nothing for 30 s.
+  // meanwhile was not seen until it ended - up to the 30 s
+  // `connectBleAddress` bound, with a Flipper on the cable doing nothing for
+  // all of it. Found on a phone: plug in with the app just opened, confirm
+  // Android's dialog, and nothing for 30 s. The dial now runs only once the
+  // wait has found the Flipper (#529), and stalls when it leaves range again
+  // or its PIN prompt is up; these cases park it there.
   group('a cable plugged in during the remembered dial', () {
-    /// The remembered dial that [start] sets off, parked where a Flipper out
-    /// of reach keeps it, and - unless [underWay] is false - reported
+    /// The remembered dial that [start] sets off, parked where a stalled dial
+    /// keeps it, and - unless [underWay] is false - reported
     /// `connecting`, as flipperlib does once the platform connect has started.
     /// Returns the park, for the cases that end the dial themselves.
     Future<Completer<FlipperDevice>> parkRemembered(
@@ -772,7 +782,7 @@ void main() {
 
     // On Android the cable is dialled before anyone answers its permission
     // dialog, so the cable that won can still be refused. The dial it called
-    // off was cut short, not tried.
+    // off was not refused: it adds nothing to the refusal count.
     test('gives the remembered Flipper back when the cable fails', () async {
       await dialling();
       // Still in range: the wait the reconcile starts after the cable failed
@@ -1561,6 +1571,51 @@ void main() {
       expect(client.waits, hasLength(4));
     });
 
+    test('says when it is waiting for Bluetooth rather than the Flipper', () async {
+      final wait = await waiting();
+
+      wait.radioOn.value = false;
+      expect(row().activity, LinkActivity.waitingForBluetooth);
+      expect(row().waiting, isTrue, reason: 'still waiting, and still stops');
+
+      wait.radioOn.value = true;
+      expect(row().activity, LinkActivity.waiting);
+    });
+
+    // The tap the radio-off row invites. A connect refused before it made a
+    // session emits nothing, so without a reconcile of its own the wait it
+    // stopped would not start again until something unrelated happened.
+    test('is waited for again after a tap that came to nothing', () async {
+      final wait = await waiting();
+      client.connectThrows = StateError('Bluetooth is off');
+
+      await expectLater(links.connect(row()), throwsStateError);
+      await settle();
+
+      expect(wait.isCancelled, isTrue);
+      expect(client.waits, hasLength(2));
+      expect(row().waiting, isTrue);
+    });
+
+    // Found, but the reconcile stood back for a connect in flight; then
+    // auto-connect was suspended. What was found before is not a reason to
+    // dial after: the Flipper may be long gone.
+    test('is not dialled on an old answer after a suspend', () async {
+      final wait = await waiting();
+      client.connecting = true;
+      wait.answer(true);
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'premise: it stood back');
+
+      links.suspended = true;
+      client.connecting = false;
+      links.suspended = false;
+      await settle();
+
+      expect(client.dialled, isEmpty);
+      expect(client.waits, hasLength(2));
+    });
+
     test('a wait that ends unanswered puts the row back', () async {
       // flipperlib's own reasons: a connect to the same Flipper, no adapter,
       // a link it stopped reconnecting. None asks for another wait at once.
@@ -1607,6 +1662,16 @@ void main() {
 
         await links.connect(row());
         client.plugged();
+        await settle();
+
+        expect(client.waits, hasLength(2));
+      });
+
+      test('until the user connects through the search, too', () async {
+        await waiting();
+        await links.disconnect(row());
+
+        await links.connectDevice(usb('A'));
         await settle();
 
         expect(client.waits, hasLength(2));

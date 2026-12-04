@@ -138,6 +138,9 @@ class _DeviceRow extends StatelessWidget {
   String _subtitle(BuildContext context) {
     final strings = context.l10n;
     if (entry.busy) return strings.pickerConnecting;
+    if (entry.activity == LinkActivity.waitingForBluetooth) {
+      return strings.connectBluetoothUnavailableTitle;
+    }
     if (entry.waiting) return strings.connectWaiting;
     switch (entry.session) {
       case LinkSession.active:
@@ -162,6 +165,16 @@ class _DeviceRow extends StatelessWidget {
     final colors = context.appColors;
     final active = entry.session == LinkSession.active;
     final busy = entry.busy;
+    final forget = onForget == null
+        ? null
+        : Tooltip(
+            message: context.l10n.connectForget,
+            child: InkResponse(
+              onTap: onForget,
+              radius: 18,
+              child: Icon(Icons.close, size: 18, color: colors.textMuted),
+            ),
+          );
 
     return Material(
       color: Colors.transparent,
@@ -213,9 +226,9 @@ class _DeviceRow extends StatelessWidget {
                 // Before this the only way out was the search dialog, which
                 // holds the same session behind a second cancel button.
                 QCancelSpinner(onCancel: onDisconnect, size: 20)
-              else if (entry.waiting)
-                // Not the spinner: nothing is in flight, and a row that spins
-                // for an hour reads as stuck. Stopping is the user's
+              else if (entry.waiting) ...[
+                // Not the spinner: no dial is in flight, and a row that spins
+                // indefinitely reads as stuck. Stopping is the user's
                 // Disconnect, which is also what keeps it stopped (#529).
                 Tooltip(
                   message: context.l10n.connectStopWaiting,
@@ -228,8 +241,13 @@ class _DeviceRow extends StatelessWidget {
                       color: colors.textMuted,
                     ),
                   ),
-                )
-              else if (entry.held)
+                ),
+                // The last Flipper is the one waited for whenever nothing is
+                // connected, so without this beside Stop it could only be
+                // forgotten by stopping first - which also stops the wait for
+                // the Flipper remembered after it.
+                if (forget != null) ...[const SizedBox(width: 12), forget],
+              ] else if (entry.held)
                 Tooltip(
                   message: context.l10n.pickerDisconnect,
                   child: InkResponse(
@@ -238,15 +256,8 @@ class _DeviceRow extends StatelessWidget {
                     child: Icon(Icons.link_off, size: 18, color: colors.danger),
                   ),
                 )
-              else if (onForget != null)
-                Tooltip(
-                  message: context.l10n.connectForget,
-                  child: InkResponse(
-                    onTap: onForget,
-                    radius: 18,
-                    child: Icon(Icons.close, size: 18, color: colors.textMuted),
-                  ),
-                ),
+              else
+                ?forget,
             ],
           ),
         ),

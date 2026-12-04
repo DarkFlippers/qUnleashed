@@ -175,6 +175,12 @@ void main() {
       final waitingRows = shown(l10n.connectWaiting);
       final searchingIcons = rows(Icons.bluetooth_searching);
       final spinners = find.byType(QCancelSpinner).evaluate().length;
+      final forgets = find.byTooltip(l10n.connectForget).evaluate().length;
+      client.waits.single.radioOn.value = false;
+      await tester.pump();
+      final radioOff = shown(l10n.connectBluetoothUnavailableTitle);
+      client.waits.single.radioOn.value = true;
+      await tester.pump();
       await tester.runAsync(() async {
         await tester.tap(find.byTooltip(l10n.connectStopWaiting));
         await Future<void>.delayed(Duration.zero);
@@ -189,8 +195,10 @@ void main() {
       expect(
         spinners,
         0,
-        reason: 'a row that spins for an hour reads as stuck',
+        reason: 'a row that spins indefinitely reads as stuck',
       );
+      expect(forgets, 1, reason: 'Forget stays beside Stop');
+      expect(radioOff, 1, reason: 'the radio off is said, not hidden');
       expect(stopped, isTrue);
       expect(afterStop, 0);
     });
