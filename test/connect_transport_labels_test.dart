@@ -187,6 +187,11 @@ void main() {
       });
       await tester.pump();
       final afterStop = shown(l10n.connectWaiting);
+      final idleForgets = find.byTooltip(l10n.connectForget).evaluate().length;
+      final idleStops = find
+          .byTooltip(l10n.connectStopWaiting)
+          .evaluate()
+          .length;
       final stopped = client.waits.single.isCancelled;
       await closeCard(tester, links);
 
@@ -201,6 +206,8 @@ void main() {
       expect(radioOff, 1, reason: 'the radio off is said, not hidden');
       expect(stopped, isTrue);
       expect(afterStop, 0);
+      expect(idleForgets, 1, reason: 'the idle row keeps Forget');
+      expect(idleStops, 0);
     });
   });
 

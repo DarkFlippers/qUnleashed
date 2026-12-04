@@ -31,9 +31,9 @@ enum LinkActivity {
   idle,
   connecting,
 
-  /// The remembered Flipper is out of range, and the platform is listening
-  /// for it (#529). Not busy: the radio is not held, so a tap still dials it
-  /// by hand, and that calls the wait off.
+  /// The remembered Flipper is out of range, and the app is waiting for it
+  /// to come back (#529). Not busy: the radio is not held, so a tap still
+  /// dials it by hand, and that calls the wait off.
   waiting,
 
   /// [waiting], with the adapter off or not allowed to this app. The row
@@ -76,9 +76,13 @@ class LinkEntry {
   bool get held => session != LinkSession.none;
   bool get busy =>
       activity == LinkActivity.connecting || session == LinkSession.connecting;
+
+  /// Never beside [busy]: a session flipperlib is already connecting is
+  /// what the row is about, even in the moment before the wait is stopped.
   bool get waiting =>
-      activity == LinkActivity.waiting ||
-      activity == LinkActivity.waitingForBluetooth;
+      !busy &&
+      (activity == LinkActivity.waiting ||
+          activity == LinkActivity.waitingForBluetooth);
 
   String get key => '${link.name}:$id';
 }
@@ -122,8 +126,8 @@ class AutoConnectFailure {
 /// report re-enumerates the ports. BLE presence is evidence only: a device
 /// starts offline and is shown online once the radio has heard it, through a
 /// search or a live link. It is never scanned for on its own: the remembered
-/// Flipper is waited for by its address ([_armWait]), and dialled when the
-/// wait answers.
+/// Flipper is waited for by its address (`LinkService._armWait`), and
+/// dialled when the wait answers.
 /// What is known about one USB cable, and when each answer stops being true.
 ///
 /// The three per-cable questions `LinkService` used to keep as three sets
@@ -476,7 +480,7 @@ class LinkService extends ChangeNotifier {
   /// dial sets no activity, so a Disconnect cannot put it in [_cancelled], and
   /// a dial the user called off reaches [_autoDial]'s catch carrying
   /// flipperlib's own `BLE connect aborted`, a string no needle matches, which
-  /// over BLE is an issue. One user cancelling the opening dial would have
+  /// over BLE is an issue. One user cancelling the remembered dial would have
   /// filed one, in the list §2 keeps for strings the classifier can learn
   /// from. (One [_yieldToCable] called off is in [_cancelled] and is swallowed
   /// inside the dial, so it never gets here.) [_restoreCli] had the same hole from the
@@ -998,7 +1002,9 @@ class LinkService extends ChangeNotifier {
   /// picker, so that hint has nothing left to say - and the wait, which may
   /// run again ([_waitStopped]), with the refusals starting over. A running
   /// wait gives way too: for the same Flipper flipperlib would call it off
-  /// anyway, and for another two connects at once over one radio help neither.
+  /// anyway, for another over Bluetooth two connects at once over one radio
+  /// help neither, and over a cable the link it makes stands the wait down
+  /// in any case.
   ///
   /// After it, whatever came of it, a reconcile, which waits again if the
   /// connect came to nothing. One refused before it made a session -
@@ -1180,9 +1186,10 @@ class LinkService extends ChangeNotifier {
         if (!identical(_bleWait, wait)) return;
         _stopWaiting();
         // Not found is a wait flipperlib ended: a connect to this Flipper
-        // called it off, there is no adapter, or the client stopped
-        // reconnecting a link that kept dropping. None is a reason to start
-        // another one now; the next reconcile decides.
+        // called it off, there is no adapter, the client stopped reconnecting
+        // a link that kept dropping, or the wait itself failed, which
+        // flipperlib reports as an error. None is a reason to start another
+        // one now; the next reconcile decides.
         if (!found) return;
         // The wait is its own number and not part of the connect's span:
         // `device.connect.auto` times the dial from here, which is the part

@@ -1046,7 +1046,7 @@ void main() {
     // that ends the Disconnect by itself and would hide whether the connect
     // did.
     test('is taken back after the user connects it again', () async {
-      links = await serviceWith(usbAuto: true);
+      links = await serviceWith(usbAuto: false);
       client.present = [usb('A')];
       client.reportSessions([connected(usb('A'))]);
       await settle();
@@ -1497,9 +1497,18 @@ void main() {
       expect(heard, isFalse);
     });
 
+    // Its own row, and not every Bluetooth row: another remembered Flipper
+    // is not the one waited for.
     test('says waiting on its own row only', () async {
+      links = await serviceWith(bleAuto: true);
       client.present = [usb('A')];
-      await waiting();
+      await KnownDevicesStore.instance.remember(ble('b2'));
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 0;
+      client.plugged();
+      await settle();
+      expect(client.waits.single.id, 'b1', reason: 'premise: the last one');
+      expect(links.entries.map((e) => e.key), contains('ble:b2'));
 
       expect(
         [
@@ -1599,6 +1608,18 @@ void main() {
     // queue. A reconcile in that window - here a cable event - must not arm
     // the wait the tap just stopped: on Android it would be a pending connect
     // beside the dial.
+    // flipperlib reports the session connecting before the reconcile that
+    // stands the wait down runs: the row is connecting in that moment, not
+    // both.
+    test('is not shown waiting while its session connects', () async {
+      await waiting();
+
+      client.reportSessions([connecting(ble('b1'))]);
+
+      expect(row().busy, isTrue);
+      expect(row().waiting, isFalse);
+    });
+
     test('is not waited for while a tap dials it', () async {
       await waiting();
       final park = client.parkConnect = Completer<FlipperDevice>();
@@ -1705,7 +1726,8 @@ void main() {
 
     test('a wait that ends unanswered puts the row back', () async {
       // flipperlib's own reasons: a connect to the same Flipper, no adapter,
-      // a link it stopped reconnecting. None asks for another wait at once.
+      // a link it stopped reconnecting, a wait that failed. None asks for
+      // another wait at once.
       final wait = await waiting();
 
       wait.answer(false);
