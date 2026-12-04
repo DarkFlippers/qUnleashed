@@ -1682,6 +1682,28 @@ void main() {
         expect(wait.isCancelled, isTrue);
         expect(client.waits, hasLength(1));
       });
+
+      // Still the last-connected Flipper, of the ones the app remembers.
+      test('and waits for the next one, when one is remembered', () async {
+        links = await serviceWith(bleAuto: true);
+        await KnownDevicesStore.instance.remember(ble('b2'));
+        await KnownDevicesStore.instance.remember(ble('b1'));
+        client.waitsInRange = 0;
+        client.plugged();
+        await settle();
+        final first = client.waits.single;
+        expect(first.id, 'b1', reason: 'premise: the last one is waited for');
+
+        await links.forget(row());
+        await settle();
+
+        expect(first.isCancelled, isTrue);
+        expect(client.waits.map((w) => w.id), ['b1', 'b2']);
+        expect(
+          links.entries.singleWhere((e) => e.key == 'ble:b2').waiting,
+          isTrue,
+        );
+      });
     });
   });
 

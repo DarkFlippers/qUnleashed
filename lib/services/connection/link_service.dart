@@ -777,10 +777,9 @@ class LinkService extends ChangeNotifier {
     final known = entry.known;
     if (known == null) return;
     _heardBle.remove(entry.id);
-    if (_bleWaitFor == entry.id) _stopWaiting();
     await _known.forget(known);
-    // The remembered Flipper may be another one now, and the store's own
-    // notification only redraws.
+    // A wait for it stops, and the remembered Flipper may be another one now:
+    // both are the reconcile's, and the store's own notification only redraws.
     _scheduleReconcile();
   }
 
@@ -1269,10 +1268,11 @@ class LinkService extends ChangeNotifier {
   /// after it. The sessions event that reports the dial connecting asks for a
   /// reconcile, which runs this again.
   ///
-  /// A dial called off was cut short, not refused, so it does not count
-  /// towards [_maxRefusedDials]: once there is no cable to dial - here, if
-  /// this one fails, as it does on Android when its permission is refused -
-  /// the reconcile waits for the remembered Flipper again.
+  /// A dial called off was cut short, not refused, so it ends a run of
+  /// refusals rather than adding to it ([_maxRefusedDials]): once there is no
+  /// cable to dial - here, if this one fails, as it does on Android when its
+  /// permission is refused - the reconcile waits for the remembered Flipper
+  /// again.
   ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
@@ -1386,7 +1386,8 @@ class LinkService extends ChangeNotifier {
   /// [_recordAutoFailure] still runs.
   ///
   /// Answers whether the dial went through, for the remembered dial's count of
-  /// refusals. A dial called off answers true: nothing refused it.
+  /// refusals. A dial called off answers true: nothing refused it, and the
+  /// count starts over.
   Future<bool> _autoDial({
     required String key,
     required String name,
