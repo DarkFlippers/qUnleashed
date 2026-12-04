@@ -409,6 +409,42 @@ void main() {
       // should not have to wonder whether it is the bug.
     });
 
+    // Android handing the app the cable - the user confirmed "Open
+    // qUnleashed?" for it - is a fresh question for auto-connect, and it has
+    // to be one for the restore as well. Cleared for auto-connect alone, the
+    // restore still skipped the cable as tried and the USB branch dialled it
+    // into RPC underneath the terminal, which is #461 by another door.
+    test(
+      'is tried again, as a terminal, when Android hands the cable over',
+      () async {
+        final links = await serviceWith();
+        final hold = await heldCliOnDialledCable(links);
+
+        client.cliThrows = StateError('no transport');
+        hold.channel.die();
+        client.plugged();
+        await settle();
+        await settle();
+        expect(
+          hold.failures,
+          hasLength(1),
+          reason: 'premise: it tried, and failed',
+        );
+
+        client.cliThrows = null;
+        links.usbHandedOver('A');
+        await settle();
+
+        expect(hold.handed, hasLength(1));
+        expect(hold.handed.single.device.id, 'A');
+        expect(
+          client.dialled.where((d) => d.startsWith('usb:')),
+          isEmpty,
+          reason: 'and the cable is not dialled into RPC instead',
+        );
+      },
+    );
+
     // And the other side of that: holding on to the failure would mean a hold
     // survived exactly one fault. A restore that worked clears the cable, so
     // the next death of the channel it handed over is a new question.

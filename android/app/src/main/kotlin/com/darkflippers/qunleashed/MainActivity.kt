@@ -3,6 +3,8 @@ package com.darkflippers.qunleashed
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
 import android.location.GnssStatus
 import android.location.LocationManager
 import android.os.Build
@@ -16,6 +18,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val gnssChannel = "qunleashed/gnss"
     private var gnssMethodChannel: MethodChannel? = null
+    private var usbMethodChannel: MethodChannel? = null
     private var locationManager: LocationManager? = null
     private var gnssCallback: GnssStatus.Callback? = null
     private var satellitesInUse: Int = -1
@@ -33,6 +36,8 @@ class MainActivity : FlutterActivity() {
         HomeWidgetChannel.activity = this
         HomeWidgetChannel.promote(flutterEngine)
         handleWidgetIntent(intent)
+        usbMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qunleashed/usb")
+        handleUsbIntent(intent)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, gnssChannel)
         gnssMethodChannel = channel
         channel.setMethodCallHandler { call, result ->
@@ -56,7 +61,35 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleWidgetIntent(intent)
+        handleUsbIntent(intent)
     }
+
+    // Android starts the activity with this intent once the user confirms its
+    // "Open qUnleashed?" dialog for a cable, or straight away if they made the
+    // app the default for it; either way the app now holds the USB permission.
+    // A dial still waiting on its own request sees that grant (flipperlib's
+    // permission gate). One that already ended left the port claimed, so
+    // `LinkService.usbHandedOver` lets auto-connect try that cable again.
+    //
+    // Consumed once forwarded, like the widget extra below: a recreated
+    // activity reads the same intent again, and a relaunch from Recents carries
+    // the one the task started with, and neither is the user confirming
+    // anything.
+    private fun handleUsbIntent(intent: Intent?) {
+        if (intent?.action != UsbManager.ACTION_USB_DEVICE_ATTACHED) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val device = usbDeviceExtra(intent) ?: return
+        intent.removeExtra(UsbManager.EXTRA_DEVICE)
+        usbMethodChannel?.invokeMethod("attached", device.deviceName)
+    }
+
+    private fun usbDeviceExtra(intent: Intent): UsbDevice? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+        }
 
     private fun handleWidgetIntent(intent: Intent?) {
         if (intent == null) return
@@ -73,6 +106,7 @@ class MainActivity : FlutterActivity() {
         if (HomeWidgetChannel.activity === this) HomeWidgetChannel.activity = null
         gnssMethodChannel?.setMethodCallHandler(null)
         gnssMethodChannel = null
+        usbMethodChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

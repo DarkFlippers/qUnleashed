@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
@@ -67,6 +68,16 @@ FlipperSessionInfo connected(FlipperDevice device) => FlipperSessionInfo(
   active: true,
 );
 
+/// A dial in flight, as flipperlib reports it before the link is up: the
+/// session opens `connecting` and `_emitConnecting` emits it, so a real
+/// connect is always this and then [connected].
+FlipperSessionInfo connecting(FlipperDevice device) => FlipperSessionInfo(
+  device: device,
+  connected: false,
+  connecting: true,
+  active: true,
+);
+
 class FakeDialClient implements FlipperClient {
   final _usbEvents = StreamController<void>.broadcast();
   final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
@@ -90,8 +101,11 @@ class FakeDialClient implements FlipperClient {
 
   /// When set, `connect` hands this back instead of answering - so a case can
   /// press Disconnect while the dial is still in flight, which is the only way
-  /// to reach the cancel path.
+  /// to reach the cancel path, or plug a cable in that calls it off.
   Completer<FlipperDevice>? parkConnect;
+
+  /// The parked Bluetooth dial, which `disconnectDevice` aborts.
+  Completer<FlipperDevice>? _bleInFlight;
 
   Future<void> close() async {
     await _usbEvents.close();
@@ -176,7 +190,10 @@ class FakeDialClient implements FlipperClient {
     // dial is the one path that reaches `_autoDial`'s catch on a cancel, so a
     // case cannot press Disconnect mid-dial without it.
     final park = parkConnect;
-    if (park != null) return park.future;
+    if (park != null) {
+      _bleInFlight = park;
+      return park.future;
+    }
     if (connectThrows != null) throw connectThrows!;
     return ble(address);
   }
@@ -187,8 +204,25 @@ class FakeDialClient implements FlipperClient {
   @override
   Future<void> disconnect() async {}
 
+  /// Every `disconnectDevice`, as `link:id`.
+  final disconnects = <String>[];
+
+  /// Ends a parked Bluetooth dial the way flipperlib's abort does - its
+  /// session dropped, its connect failed - and then waits a turn, as the
+  /// serialized teardown does.
   @override
-  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {}
+  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {
+    disconnects.add('${link?.name}:$id');
+    final dial = _bleInFlight;
+    if (link == FlipperLink.ble && dial != null && !dial.isCompleted) {
+      reportSessions([
+        for (final s in sessions)
+          if (s.device.id != id) s,
+      ]);
+      dial.completeError(StateError('BLE connect aborted'));
+    }
+    await Future<void>.delayed(Duration.zero);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -246,6 +280,19 @@ void main() {
   /// Lets the debounce and the reconcile behind it run.
   Future<void> settle() =>
       Future<void>.delayed(const Duration(milliseconds: 400));
+
+  // A case that listens for the hand-over leaves a handler on a channel every
+  // case shares.
+  tearDown(() => usbHandOverChannel.setMethodCallHandler(null));
+
+  /// What MainActivity sends when Android hands the app the cable on [node].
+  Future<void> handOver(String node) async {
+    final message = const StandardMethodCodec().encodeMethodCall(
+      MethodCall('attached', node),
+    );
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(usbHandOverChannel.name, message, (_) {});
+  }
 
   // What a reconnect reports, which for a while was nothing.
   //
@@ -414,17 +461,12 @@ void main() {
       // mechanism and ADR 0013 the decision.
       links = await serviceWith(bleAuto: true);
       await KnownDevicesStore.instance.remember(ble('b1'));
-      final park = client.parkConnect = Completer<FlipperDevice>();
+      client.parkConnect = Completer<FlipperDevice>();
 
       client.plugged();
       await settle();
-      final pressed = links.disconnectDevice(
-        ble('b1'),
-        id: 'b1',
-        link: FlipperLink.ble,
-      );
-      park.completeError(StateError('BLE connect aborted'));
-      await pressed;
+      // The fake aborts the parked dial, with flipperlib's own words.
+      await links.disconnectDevice(ble('b1'), id: 'b1', link: FlipperLink.ble);
       await settle();
 
       expect(counted, isEmpty);
@@ -484,6 +526,265 @@ void main() {
       await settle();
 
       expect(client.dialled, ['usb:A', 'usb:A']);
+    });
+  });
+
+  // Android with the app running: the attach broadcast starts a dial, which
+  // asks for the USB permission itself, while Android asks "Open
+  // qUnleashed?". Confirming grants the permission without answering the
+  // dial's own request. flipperlib's gate notices the grant while the dial is
+  // still waiting; this covers a dial that had already ended, after which the
+  // cable, still in, was never tried again. `MainActivity` now reports the
+  // confirmation, naming the device node - which off Android, and so for
+  // these fakes, is the id.
+  group('a cable Android hands over', () {
+    // What a dial that waited out the session's deadline throws.
+    const unanswered = FlipperUsbOpenUnansweredError(
+      'A',
+      Duration(seconds: 90),
+    );
+
+    // The dial on attach, failed. Settled twice: the failed dial reports
+    // sessions, which schedules one more reconcile, and left pending that
+    // reconcile would do a redial without the hand-over scheduling one.
+    Future<void> failedOnAttach() async {
+      links = await serviceWith(usbAuto: true);
+      listenForUsbHandOver(links);
+      client.present = [usb('A')];
+      client.connectThrows = unanswered;
+      client.plugged();
+      await settle();
+      await settle();
+      expect(client.dialled, [
+        'usb:A',
+      ], reason: 'premise: the dial failed and nothing dials it again alone');
+      client.connectThrows = null;
+    }
+
+    test('is dialled again after the dial on attach gave up', () async {
+      await failedOnAttach();
+
+      await handOver('A');
+      await settle();
+
+      expect(client.dialled, ['usb:A', 'usb:A']);
+    });
+
+    // Android's dialog is not only for a Flipper's serial port: the device
+    // filter also matches the DFU bootloader and other USB devices, and
+    // confirming one of those says nothing about a cable that failed.
+    test('leaves a cable it did not name alone', () async {
+      await failedOnAttach();
+
+      await handOver('B');
+      await settle();
+
+      expect(client.dialled, ['usb:A']);
+    });
+
+    test('is not dialled twice while it is already up', () async {
+      links = await serviceWith(usbAuto: true);
+      listenForUsbHandOver(links);
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      client.reportSessions([connected(usb('A'))]);
+      await settle();
+
+      await handOver('A');
+      await settle();
+
+      expect(client.dialled, ['usb:A']);
+    });
+  });
+
+  // The remembered dial is awaited inside the reconcile, so a cable plugged in
+  // meanwhile was not seen until it ended - and with the Flipper's Bluetooth
+  // off that is the 30 s `connectBleAddress` bound, with a Flipper on the
+  // cable doing nothing for all of it. Found on a phone: plug in with the app
+  // just opened, confirm Android's dialog, and nothing for 30 s.
+  group('a cable plugged in during the remembered dial', () {
+    /// The remembered dial that [start] sets off, parked where a Flipper out
+    /// of reach keeps it, and - unless [underWay] is false - reported
+    /// `connecting`, as flipperlib does once the platform connect has started.
+    /// Returns the park, for the cases that end the dial themselves.
+    Future<Completer<FlipperDevice>> parkRemembered(
+      Future<void> Function() start, {
+      bool underWay = true,
+    }) async {
+      final park = client.parkConnect = Completer<FlipperDevice>();
+      await start();
+      await settle();
+      expect(
+        client.dialled.last,
+        'ble:b1',
+        reason: 'premise: the remembered dial is under way',
+      );
+      client.parkConnect = null;
+      if (underWay) {
+        client.reportSessions([connecting(ble('b1'))]);
+        // Settled, so the yield this report sets off is over before the case
+        // plugs anything in. Left running, it read the cable the case adds
+        // next, and every case passed on that yield whatever trigger it
+        // named - which is how a mutation removing the USB event's trigger
+        // once survived.
+        await settle();
+      }
+      return park;
+    }
+
+    /// The remembered dial at launch, with no cable in.
+    Future<Completer<FlipperDevice>> dialling({
+      bool usbAuto = true,
+      bool underWay = true,
+    }) async {
+      links = await serviceWith(usbAuto: usbAuto, bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      return parkRemembered(() async => client.plugged(), underWay: underWay);
+    }
+
+    /// Ends a dial nothing called off, the way its 30 s bound does.
+    Future<void> timedOut(Completer<FlipperDevice> park) async {
+      client.reportSessions(const []);
+      park.completeError(StateError('BLE connect timed out'));
+      await settle();
+    }
+
+    test('calls the dial off, and the cable is dialled', () async {
+      await dialling();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      await settle();
+
+      expect(client.disconnects, ['ble:b1']);
+      expect(client.dialled, ['ble:b1', 'usb:A']);
+      expect(
+        links.autoConnectFailure,
+        isNull,
+        reason: 'a cable took its place; nothing failed to connect',
+      );
+      // And the cancel was this dial's only: the user's next try at the same
+      // Flipper fails out loud.
+      client.connectThrows = StateError('out of range');
+      final entry = links.entries.firstWhere((e) => e.key == 'ble:b1');
+      await expectLater(links.connect(entry), throwsStateError);
+    });
+
+    test('calls the dial off when Android hands the cable over', () async {
+      await dialling();
+      listenForUsbHandOver(links);
+
+      client.present = [usb('A')];
+      await handOver('A');
+      await settle();
+
+      expect(client.disconnects, ['ble:b1']);
+      await settle();
+    });
+
+    // flipperlib aborts only a platform connect that has started. Before that
+    // - waiting for the phone's radio, settling it after a scan - the abort
+    // does nothing, and the dial would go on with its failure taken for a
+    // cancel, or connect and keep the cable out.
+    test('waits for the dial to reach the radio', () async {
+      await dialling(underWay: false);
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, isEmpty, reason: 'nothing to abort yet');
+
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+
+      expect(client.disconnects, ['ble:b1']);
+      await settle();
+    });
+
+    // On Android the cable is dialled before anyone answers its permission
+    // dialog, so the cable that won can still be refused. The dial it called
+    // off was cut short, not tried.
+    test('gives the remembered Flipper back when the cable fails', () async {
+      await dialling();
+
+      client.present = [usb('A')];
+      client.connectThrows = StateError(
+        'USB permission denied or port unavailable',
+      );
+      client.plugged();
+      await settle();
+      await settle();
+      await settle();
+
+      expect(client.dialled, ['ble:b1', 'usb:A', 'ble:b1']);
+    });
+
+    test('leaves the dial alone with the setting off', () async {
+      final park = await dialling(usbAuto: false);
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, isEmpty);
+
+      await timedOut(park);
+      expect(links.autoConnectFailure?.key, 'ble:b1');
+    });
+
+    test('leaves the dial alone while auto-connect is suspended', () async {
+      final park = await dialling();
+      links.suspended = true;
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+      await timedOut(park);
+    });
+
+    // Calling Bluetooth off for a cable the USB tier will not dial again
+    // leaves no way in at all.
+    test('leaves the dial alone for a cable that already failed', () async {
+      links = await serviceWith(usbAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.present = [usb('A')];
+      client.connectThrows = StateError('port busy');
+      client.plugged();
+      await settle();
+      await settle();
+      expect(client.dialled, ['usb:A'], reason: 'premise: the cable failed');
+      // Bluetooth, the way in that is left.
+      final park = await parkRemembered(
+        () => DeviceSettings.instance.setAutoConnectBle(true),
+      );
+
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+      await timedOut(park);
+      expect(links.autoConnectFailure?.key, 'ble:b1');
+    });
+
+    // The rule `a Bluetooth link the app is holding` states for a cable
+    // plugged in to charge, here for a link the remembered dial formed.
+    test('leaves a Bluetooth link that came up alone', () async {
+      links = await serviceWith(usbAuto: true, bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.plugged();
+      await settle();
+      client.reportSessions([connected(ble('b1'))]);
+      await settle();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+      expect(client.dialled, ['ble:b1']);
     });
   });
 
@@ -1062,6 +1363,94 @@ void main() {
       await settle();
 
       expect(client.dialled, isEmpty);
+    });
+  });
+
+  // The remembered Flipper is the Bluetooth auto-connect's only target, and
+  // `_onSessions` is the only thing that writes it. Every case above seeds the
+  // store by hand, so none of them could see the write not happening.
+  group('a Bluetooth Flipper that comes up', () {
+    List<String> remembered() => [
+      for (final known in KnownDevicesStore.instance.devices) known.id,
+    ];
+
+    test('is remembered after it reported connecting first', () async {
+      links = await serviceWith();
+      await settle();
+
+      // The sequence every real connect produces. Remembering only an id the
+      // previous emission did not hold read `connecting` as already known,
+      // so the `connected` that followed was never new and nothing was
+      // written: the store kept whatever it had, and the Bluetooth
+      // auto-connect had no target.
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+      client.reportSessions([connected(ble('b1'))]);
+      await settle();
+
+      expect(remembered(), ['b1']);
+    });
+
+    // Remembering writes the whole preferences file and puts the Flipper
+    // first for the next launch. An in-place reconnect is `connected`,
+    // `connecting`, `connected` again, and it is not a link coming up; nor is
+    // any other event while it stays up.
+    test('is remembered once, not again when it reconnects', () async {
+      links = await serviceWith();
+      await settle();
+      var writes = 0;
+      void count() => writes++;
+      KnownDevicesStore.instance.addListener(count);
+      addTearDown(() => KnownDevicesStore.instance.removeListener(count));
+
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+      client.reportSessions([connected(ble('b1'))]);
+      await settle();
+      final afterUp = writes;
+      expect(afterUp, greaterThan(0), reason: 'premise: it was remembered');
+
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+      client.reportSessions([connected(ble('b1'))]);
+      await settle();
+      client.reportSessions([connected(ble('b1')), connected(usb('A'))]);
+      await settle();
+
+      expect(writes, afterUp);
+    });
+
+    test('is not remembered while it is only connecting', () async {
+      links = await serviceWith();
+      await settle();
+
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+
+      expect(remembered(), isEmpty);
+    });
+
+    test('becomes the Flipper the next launch dials', () async {
+      links = await serviceWith();
+      await settle();
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+      client.reportSessions([connected(ble('b1'))]);
+      await settle();
+
+      // A second launch over the same disk: the store re-reads it, and a
+      // fresh service has not tried the radio yet. The first one is left to
+      // its teardown; its client still holds the link, so it dials nothing.
+      KnownDevicesStore.instance.debugReset();
+      final next = FakeDialClient();
+      addTearDown(next.close);
+      final relaunched = LinkService.forTest(next);
+      addTearDown(relaunched.dispose);
+      await DeviceSettings.instance.setAutoConnectBle(true);
+      next.plugged();
+      await settle();
+
+      expect(next.dialled, ['ble:b1']);
     });
   });
 
