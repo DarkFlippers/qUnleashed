@@ -868,6 +868,98 @@ void main() {
     });
   });
 
+  // flipperlib brings a dropped Bluetooth session back by itself, and while it
+  // does the client is connecting, which a reconcile stands back for: a
+  // cable plugged in after a drop waited out the whole attempt before it was
+  // looked at. It calls the reconnect off instead, as it does the remembered
+  // dial above. Bluetooth auto-connect off throughout: the reconnect is
+  // flipperlib's, whatever the setting says.
+  group('a cable plugged in while flipperlib reconnects', () {
+    /// A Bluetooth link that dropped and that flipperlib is bringing back: its
+    /// session `connecting`, the client connecting, and no dial of the app's
+    /// behind it.
+    Future<void> reconnecting({bool usbAuto = true}) async {
+      links = await serviceWith(usbAuto: usbAuto);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.connecting = true;
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+      expect(client.disconnects, isEmpty, reason: 'premise: no cable yet');
+    }
+
+    /// flipperlib ending the session the abort called off: it drops and
+    /// emits, which is what asks for the reconcile that dials the cable.
+    Future<void> dropped() async {
+      client.connecting = false;
+      client.reportSessions(const []);
+      await settle();
+    }
+
+    test('calls the reconnect off, and the cable is dialled', () async {
+      await reconnecting();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, ['ble:b1']);
+      await dropped();
+
+      expect(client.dialled, ['usb:A']);
+      expect(links.autoConnectFailure, isNull);
+      // Nothing of the app's was cancelled: the user's next try at the same
+      // Flipper fails out loud.
+      client.connectThrows = StateError('out of range');
+      final entry = links.entries.firstWhere((e) => e.key == 'ble:b1');
+      await expectLater(links.connect(entry), throwsStateError);
+    });
+
+    test('leaves a Bluetooth connect the user asked for', () async {
+      links = await serviceWith(usbAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      final park = client.parkConnect = Completer<FlipperDevice>();
+      final tap = links.connect(
+        links.entries.firstWhere((e) => e.key == 'ble:b1'),
+      );
+      client.connecting = true;
+      client.reportSessions([connecting(ble('b1'))]);
+      await settle();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      final disconnects = List.of(client.disconnects);
+      client.parkConnect = null;
+      client.connecting = false;
+      park.complete(ble('b1'));
+      await tap;
+
+      expect(disconnects, isEmpty);
+    });
+
+    test('is left alone beside a link that is up', () async {
+      // A second cable the USB tier would dial, so only the link that is up
+      // can be what keeps the reconnect.
+      await reconnecting();
+
+      client.present = [usb('A'), usb('B')];
+      client.reportSessions([connected(usb('A')), connecting(ble('b1'))]);
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+    });
+
+    test('is left alone for a cable the USB tier would not dial', () async {
+      await reconnecting(usbAuto: false);
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+    });
+  });
+
   group('a link the app is holding', () {
     // The rule this file exists for. `_holdUsbIds` is set by the session
     // report, not by the setting, and it outlives the link: a Flipper that
