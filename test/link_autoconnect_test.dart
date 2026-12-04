@@ -1448,6 +1448,44 @@ void main() {
       );
     });
 
+    // The row's waiting is read off the wait as the entries are built, so the
+    // card redraws only if something says so: what it shows is what the last
+    // notification said, which is what this reads.
+    test('tells listeners when it starts and stops waiting', () async {
+      links = await serviceWith(bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 0;
+      bool? heard;
+      links.addListener(
+        () => heard = links.entries
+            .where((e) => e.key == 'ble:b1')
+            .firstOrNull
+            ?.waiting,
+      );
+      client.plugged();
+      await settle();
+      final armed = heard;
+
+      client.waits.single.answer(false);
+      await settle();
+
+      expect(armed, isTrue);
+      expect(heard, isFalse);
+    });
+
+    test('says waiting on its own row only', () async {
+      client.present = [usb('A')];
+      await waiting();
+
+      expect(
+        [
+          for (final e in links.entries)
+            if (e.waiting) e.key,
+        ],
+        ['ble:b1'],
+      );
+    });
+
     test('is dialled when it comes in range', () async {
       final wait = await waiting();
 
@@ -1530,6 +1568,28 @@ void main() {
 
       expect(wait.isCancelled, isTrue);
       expect(client.dialled, ['ble:b1']);
+    });
+
+    // The client says nothing is connecting until flipperlib makes the
+    // session, which is after the connect has waited for the radio and its
+    // queue. A reconcile in that window - here a cable event - must not arm
+    // the wait the tap just stopped: on Android it would be a pending connect
+    // beside the dial.
+    test('is not waited for while a tap dials it', () async {
+      await waiting();
+      final park = client.parkConnect = Completer<FlipperDevice>();
+
+      final tap = links.connect(row());
+      await Future<void>.delayed(Duration.zero);
+      client.plugged();
+      await settle();
+      final waits = client.waits.length;
+      final busy = row().busy;
+      park.complete(ble('b1'));
+      await tap;
+
+      expect(waits, 1, reason: 'not armed again mid-dial');
+      expect(busy, isTrue);
     });
 
     test(

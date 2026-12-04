@@ -275,6 +275,9 @@ class LinkService extends ChangeNotifier {
   bool _suspended = false;
   List<FlipperDevice> _usbPresent = const [];
   final Set<String> _heardBle = {};
+
+  /// The dials in flight, by row key. Only dials: a row's wait is read off
+  /// [_bleWait] instead, in [_activityOf].
   final Map<String, LinkActivity> _activity = {};
 
   /// The Bluetooth links that were up at the last sessions event, so that
@@ -642,19 +645,13 @@ class LinkService extends ChangeNotifier {
   /// real one.
   Future<void> connect(LinkEntry entry) async {
     if (entry.busy || entry.session == LinkSession.active) return;
-    try {
-      await _connect(entry);
-    } finally {
-      _afterAskedByHand();
-    }
+    await _byHand(entry.key, () => _connect(entry));
   }
 
   Future<void> _connect(LinkEntry entry) {
     return traced('device.connect', (trace) async {
       trace.note('link', entry.link.name);
       trace.note('held', entry.held);
-      _forgiveUserDisconnect(entry.key);
-      _askedByHand();
       if (entry.isUsb) _usbLinkAskedFor(entry.id, entry.device);
       if (entry.held) {
         await _c.activateById(entry.id, link: entry.link);
@@ -690,20 +687,17 @@ class LinkService extends ChangeNotifier {
   /// found is a different thing from dialling a remembered one, and lumping
   /// them under one name would hide which of the two is slow.
   Future<void> connectDevice(FlipperDevice device) async {
-    try {
-      await traced('device.connect.discovered', (trace) async {
+    final key = '${device.link.name}:${device.id}';
+    await _byHand(
+      key,
+      () => traced('device.connect.discovered', (trace) async {
         trace.note('link', device.link.name);
-        final key = '${device.link.name}:${device.id}';
-        _forgiveUserDisconnect(key);
-        _askedByHand();
         if (device.isUsb) _usbLinkAskedFor(device.id, device);
         await _open(device, key, trace: trace);
         if (device.isBle) _heardBle.add(device.id);
         notifyListeners();
-      });
-    } finally {
-      _afterAskedByHand();
-    }
+      }),
+    );
   }
 
   /// Whether [key] was cancelled, and if so says so on [trace].
@@ -996,29 +990,30 @@ class LinkService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The user asked for a link by hand: auto-connect may wait again
-  /// ([_waitStopped]) and the refusals start over. A running wait gives way.
-  /// For the same Flipper, flipperlib calls it off too, but its answer then
-  /// arrives mid-dial and would put the connecting row back to idle; for
-  /// another, the link that comes up stands it down anyway, and two connects
-  /// at once over one radio help neither. [_afterAskedByHand] starts it again
-  /// if the connect came to nothing.
-  void _askedByHand() {
+  /// Runs [connect], a link the user asked for by hand on [key].
+  ///
+  /// Before it, everything that stood auto-connect down on the user's word
+  /// stands aside: their Disconnect of [key], the hint about an automatic
+  /// dial that failed - a hand-dialled connect reports its own outcome in the
+  /// picker, so that hint has nothing left to say - and the wait, which may
+  /// run again ([_waitStopped]), with the refusals starting over. A running
+  /// wait gives way too: for the same Flipper flipperlib would call it off
+  /// anyway, and for another two connects at once over one radio help neither.
+  ///
+  /// After it, whatever came of it, a reconcile, which waits again if the
+  /// connect came to nothing. One refused before it made a session -
+  /// Bluetooth off, a permission - emits nothing, so nothing else would ask.
+  Future<void> _byHand(String key, Future<void> Function() connect) async {
+    if (_userDisconnectedKey == key) _userDisconnectedKey = null;
+    _clearAutoFailure(key);
     _waitStopped = false;
     _refusedDials = 0;
     _stopWaiting();
-  }
-
-  /// After a connect the user asked for, whatever came of it. One refused
-  /// before it made a session - Bluetooth off, a permission - emits nothing,
-  /// so nothing else would ask for the reconcile that waits again.
-  void _afterAskedByHand() => _scheduleReconcile();
-
-  void _forgiveUserDisconnect(String key) {
-    if (_userDisconnectedKey == key) _userDisconnectedKey = null;
-    // A hand-dialled connect reports its own outcome in the picker, so the
-    // hint about the automatic one has nothing left to say either way.
-    _clearAutoFailure(key);
+    try {
+      await connect();
+    } finally {
+      _scheduleReconcile();
+    }
   }
 
   // ── Auto-connect ─────────────────────────────────────────────────────────
@@ -1136,8 +1131,14 @@ class LinkService extends ChangeNotifier {
     // below connects it, bounded as it was. The wait runs for as long as
     // nothing is held, the setting is on, the user has not said stop, and
     // the Flipper has not refused [_maxRefusedDials] dials in a row.
+    //
+    // Nor beside a dial this service has in flight. [held] does not see one
+    // until flipperlib makes its session, which is after the connect has
+    // waited for the radio and its queue: a reconcile in between would arm
+    // the wait the dial just stopped, a pending connect beside it.
     final last = _known.lastDevice;
     if (held ||
+        _activity.containsValue(LinkActivity.connecting) ||
         !_settings.autoConnectBle ||
         last == null ||
         _waitStopped ||
@@ -1168,8 +1169,7 @@ class LinkService extends ChangeNotifier {
     _bleWait = wait;
     // Read by [_activityOf] as the row is built; this only redraws it.
     wait.radioOn.addListener(notifyListeners);
-    final key = 'ble:${target.id}';
-    _setActivity(key, LinkActivity.waiting);
+    notifyListeners();
     LogService.info('[Link] waiting for ${target.name} to come in range');
     final waited = Stopwatch()..start();
     unawaited(
@@ -1178,9 +1178,7 @@ class LinkService extends ChangeNotifier {
         // Stopped or replaced meanwhile, by something that has already put
         // the row back.
         if (!identical(_bleWait, wait)) return;
-        _bleWait = null;
-        wait.radioOn.removeListener(notifyListeners);
-        _setActivity(key, LinkActivity.idle);
+        _stopWaiting();
         // Not found is a wait flipperlib ended: a connect to this Flipper
         // called it off, there is no adapter, or the client stopped
         // reconnecting a link that kept dropping. None is a reason to start
@@ -1207,19 +1205,23 @@ class LinkService extends ChangeNotifier {
     if (wait == null) return;
     _bleWait = null;
     wait.radioOn.removeListener(notifyListeners);
-    _setActivity('ble:${wait.id}', LinkActivity.idle);
+    notifyListeners();
+    // Nothing for one that has answered already.
     unawaited(guarded('[Link] stop waiting', wait.cancel));
   }
 
-  /// [_activity], with a wait whose adapter is not on told apart from one
-  /// listening for the Flipper.
+  /// A dial in flight from [_activity], or else the wait if it is this row's,
+  /// with one whose adapter is not on told apart from one listening for the
+  /// Flipper. Read off [_bleWait] rather than stored beside the dial, so a
+  /// wait that ends late cannot put a row that is dialling back to idle.
   LinkActivity _activityOf(String key) {
-    final activity = _activity[key] ?? LinkActivity.idle;
-    if (activity == LinkActivity.waiting &&
-        !(_bleWait?.radioOn.value ?? true)) {
-      return LinkActivity.waitingForBluetooth;
-    }
-    return activity;
+    final dial = _activity[key];
+    if (dial != null) return dial;
+    final wait = _bleWait;
+    if (wait == null || key != 'ble:${wait.id}') return LinkActivity.idle;
+    return wait.radioOn.value
+        ? LinkActivity.waiting
+        : LinkActivity.waitingForBluetooth;
   }
 
   /// Dials the remembered Flipper the wait found. The dial this tier used to
