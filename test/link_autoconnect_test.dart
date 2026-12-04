@@ -275,14 +275,20 @@ class FakeWait implements FlipperBleWait {
   /// Whether it is still waiting: neither answered nor called off.
   bool get open => !_found.isCompleted;
 
+  /// Called off, but still letting go of the address, the way a real one is
+  /// until the platform's disconnect returns: [found] stays open until the
+  /// case answers it.
+  bool letsGoSlowly = false;
+
   void answer(bool inRange) {
     if (!_found.isCompleted) _found.complete(inRange);
   }
 
   @override
-  Future<void> cancel() async {
+  Future<void> cancel() {
     _cancelled = true;
-    answer(false);
+    if (!letsGoSlowly) answer(false);
+    return found;
   }
 
   @override
@@ -1481,6 +1487,62 @@ void main() {
       expect(links.autoConnectFailure?.name, 'b1');
     });
 
+    test('counts refusals in a row, not in all', () async {
+      links = await serviceWith(bleAuto: true);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.waitsInRange = 0;
+      client.connectThrows = StateError('GATT 133');
+      client.plugged();
+      await settle();
+
+      // Refused, connected, refused, refused: two in a row, not four.
+      for (final refuses in [true, false, true, true]) {
+        client.connectThrows = refuses ? StateError('GATT 133') : null;
+        client.waits.last.answer(true);
+        await settle();
+        // The link that came up drops again; the sessions emitted are what
+        // asks for the next wait, as they do on a phone.
+        if (!refuses) client.reportSessions(const []);
+        await settle();
+      }
+
+      expect(client.dialled, hasLength(4));
+      expect(client.waits, hasLength(5));
+      expect(client.waits.last.open, isTrue);
+    });
+
+    test('a tap on it dials it, and the wait is stopped first', () async {
+      // flipperlib calls the wait off for the connect too, but its answer
+      // arriving mid-dial would put a connecting row back to idle.
+      final wait = await waiting();
+
+      await links.connect(row());
+
+      expect(wait.isCancelled, isTrue);
+      expect(client.dialled, ['ble:b1']);
+    });
+
+    test(
+      'a wait still letting go does not take the next one with it',
+      () async {
+        final first = await waiting();
+        first.letsGoSlowly = true;
+
+        links.suspended = true;
+        links.suspended = false;
+        await settle();
+        expect(client.waits, hasLength(2), reason: 'premise: waiting again');
+
+        first.answer(false);
+        await settle();
+        expect(row().waiting, isTrue);
+
+        client.waits.last.answer(true);
+        await settle();
+        expect(client.dialled, ['ble:b1']);
+      },
+    );
+
     test('is waited for again once the user dials it by hand', () async {
       links = await serviceWith(bleAuto: true);
       await KnownDevicesStore.instance.remember(ble('b1'));
@@ -1591,6 +1653,24 @@ void main() {
         links.suspended = false;
         await settle();
         expect(client.waits, hasLength(2));
+      });
+
+      test('when the service is disposed', () async {
+        // Built by hand: `serviceWith` disposes in its tear-down, and a second
+        // dispose asserts.
+        SharedPreferences.setMockInitialValues(const {});
+        final settings = DeviceSettings.instance..reset();
+        await settings.load();
+        await settings.setAutoConnectBle(true);
+        await KnownDevicesStore.instance.remember(ble('b1'));
+        client.waitsInRange = 0;
+        final service = LinkService.forTest(client);
+        client.plugged();
+        await settle();
+
+        service.dispose();
+
+        expect(client.waits.single.isCancelled, isTrue);
       });
 
       test('when its Flipper is forgotten', () async {
