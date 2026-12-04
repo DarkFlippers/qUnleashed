@@ -1040,6 +1040,30 @@ void main() {
       expect(client.dialled, isEmpty);
     });
 
+    // The user's own connect of the same link withdraws their Disconnect: a
+    // cable they let go of and then took back is theirs again, so a drop
+    // afterwards is taken back like any other. Never unplugged here, because
+    // that ends the Disconnect by itself and would hide whether the connect
+    // did.
+    test('is taken back after the user connects it again', () async {
+      links = await serviceWith(usbAuto: true);
+      client.present = [usb('A')];
+      client.reportSessions([connected(usb('A'))]);
+      await settle();
+      await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
+      client.reportSessions(const []);
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'premise: let go');
+
+      await links.connect(links.entries.firstWhere((e) => e.key == 'usb:A'));
+      client.reportSessions([connected(usb('A'))]);
+      await settle();
+      client.reportSessions(const []);
+      await settle();
+
+      expect(client.dialled, ['usb:A', 'usb:A']);
+    });
+
     // The suppression is about this device while it is here. Unplugging it
     // ends the statement, so plugging it in again is a fresh question.
     test('is dialled again after it has been away', () async {
