@@ -1571,16 +1571,19 @@ void main() {
       expect(client.waits, hasLength(4));
     });
 
-    test('says when it is waiting for Bluetooth rather than the Flipper', () async {
-      final wait = await waiting();
+    test(
+      'says when it is waiting for Bluetooth rather than the Flipper',
+      () async {
+        final wait = await waiting();
 
-      wait.radioOn.value = false;
-      expect(row().activity, LinkActivity.waitingForBluetooth);
-      expect(row().waiting, isTrue, reason: 'still waiting, and still stops');
+        wait.radioOn.value = false;
+        expect(row().activity, LinkActivity.waitingForBluetooth);
+        expect(row().waiting, isTrue, reason: 'still waiting, and still stops');
 
-      wait.radioOn.value = true;
-      expect(row().activity, LinkActivity.waiting);
-    });
+        wait.radioOn.value = true;
+        expect(row().activity, LinkActivity.waiting);
+      },
+    );
 
     // The tap the radio-off row invites. A connect refused before it made a
     // session emits nothing, so without a reconcile of its own the wait it
