@@ -1887,6 +1887,14 @@
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
   },
+  "connectWaiting": "Очікування Flipper…",
+  "@connectWaiting": {
+    "description": "Subtitle of a remembered Bluetooth device that is out of range: the app connects to it by itself when it comes back in range."
+  },
+  "connectStopWaiting": "Припинити очікування",
+  "@connectStopWaiting": {
+    "description": "Tooltip of the button on a device row that stops the app waiting for that device to come back in range."
+  },
   "deviceActionRemote": "Пульт",
   "@deviceActionRemote": {
     "description": "Button that opens the remote control screen. Kept short, it sits under a small icon."
