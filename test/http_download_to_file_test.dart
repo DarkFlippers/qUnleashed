@@ -56,9 +56,9 @@ void main() {
     path = inDir('fw.tgz');
     addTearDown(() async {
       await server.stop();
-      // Not best-effort, unlike `useTempRoot`: on Windows a delete fails
-      // while a handle is open, so this is what notices a download that left
-      // its file open.
+      // Not best-effort, unlike `useTempRoot`: run on Windows, where a delete
+      // fails while a handle is open, this notices a download that left its
+      // file open. CI runs on Linux, where it cannot.
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     });
   });
@@ -129,6 +129,10 @@ void main() {
   // refuses with ENOENT, so the removal is logged as failed and the link is
   // left to the teardown. The refused-request test above covers the removal,
   // which runs the same way whatever the failure was.
+  //
+  // That refusal is useful all the same: it pins that a cleanup which fails
+  // is swallowed. Were it to throw, the caller would get errno 2 from the
+  // delete instead of the disk's errno 28.
   test(
     'a full disk fails the call instead of hanging it',
     () async {

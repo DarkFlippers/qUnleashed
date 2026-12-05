@@ -524,7 +524,8 @@ class AppHttp {
   /// never removed. QUNLEASHED-47.
   ///
   /// Opened before the request goes out, so a destination that cannot be
-  /// written fails without fetching anything.
+  /// opened for writing - a missing folder, no permission - fails without
+  /// fetching anything.
   static Future<void> downloadToFile(
     Uri uri,
     String savePath, {
@@ -553,17 +554,18 @@ class AppHttp {
           onProgress?.call(received, total);
         }
       });
+      // Inside the try: a close that fails leaves a body nobody can trust.
+      await file.close();
     } catch (_) {
       await _discardDownload(file, savePath);
       rethrow;
     }
-    await file.close();
   }
 
   /// Closes and deletes a download that failed.
   ///
   /// Never throws: the failure that brought it here is the one the caller has
-  /// to see, and a `close` thrown from a `finally` would replace it. Deleted
+  /// to see, and a throw here, before the rethrow, would replace it. Deleted
   /// here rather than left to the caller because not every caller cleaned up
   /// after a failure - the infrared library download did not - and on a full
   /// disk the partial file is exactly the space that ran out.
@@ -571,8 +573,14 @@ class AppHttp {
     io.RandomAccessFile file,
     String path,
   ) async {
+    // Apart from the delete: a close that fails, or one already attempted,
+    // must not keep the partial file on disk.
     try {
       await file.close();
+    } catch (e) {
+      LogService.warn('[Http] could not close the failed download $path: $e');
+    }
+    try {
       await io.File(path).delete();
     } catch (e) {
       LogService.warn('[Http] could not remove the failed download $path: $e');

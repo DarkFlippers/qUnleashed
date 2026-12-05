@@ -1,16 +1,18 @@
 // What the file manager says after a drop that it could only partly read.
 // QUNLEASHED-48.
 //
-// `QNotification.show` closes whatever card is up before it opens the next,
-// so two messages about one drop leave only the second on screen. The drop
-// region used to announce unreadable files on its own, after handing the rest
-// to the page: with the Flipper disconnected, "Not connected" was replaced at
-// once by "A dropped file could not be read, so it was not uploaded" - which
-// reads as though the other files went up. The count now travels with the
-// paths, and the page says it once, inside its own outcome.
+// On main, a dropped item that could not be read vanished without a word, and
+// a drop with nothing readable did nothing at all. The drop region now counts
+// those items and hands the count over with the paths, and the page reports it
+// in its one card: `QNotification.show` closes whatever card is up before it
+// opens the next, so a second card about the same drop would replace the
+// first.
 //
 // Reached through `FileDropRegion.onFiles` rather than a platform drop:
 // `file_drop_region_test.dart` covers how the region gets to that call.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
@@ -56,6 +58,16 @@ void main() {
     expect(find.text(l10nGlobal.fmDropUnreadable(2)), findsOneWidget);
   });
 
+  // Not "Not connected": connecting would not make any of it readable.
+  testWidgets('a drop with nothing readable says so while disconnected too', (
+    tester,
+  ) async {
+    await openPage(tester, _OfflineFlipper());
+    await drop(tester, const [], 1);
+
+    expect(find.text(l10nGlobal.fmDropUnreadable(1)), findsOneWidget);
+  });
+
   testWidgets('a drop while disconnected says that, and only that', (
     tester,
   ) async {
@@ -68,9 +80,10 @@ void main() {
     expect(find.textContaining(l10nGlobal.fmDropUnreadable(1)), findsNothing);
   });
 
-  // A path that does not exist on this side is the one upload outcome that
-  // needs no device traffic: it fails before anything is written.
-  testWidgets('the unreadable count is a line under the upload outcome', (
+  // A path that does not exist on this side fails before anything is written
+  // to the Flipper; the folder listing the upload makes first is one
+  // `ListingFlipper` answers.
+  testWidgets('the unreadable count is a line under a failed outcome', (
     tester,
   ) async {
     const missing = '/dropped/gone.sub';
@@ -85,5 +98,30 @@ void main() {
       () => find.text(expected).evaluate().isNotEmpty,
       reason: 'the upload outcome, with the unreadable line under it',
     );
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+  });
+
+  // Uploaded, but not everything that was dropped: a warning, never the
+  // success card.
+  testWidgets('an upload that left some of the drop behind is a warning', (
+    tester,
+  ) async {
+    final file = (await tester.runAsync(() async {
+      final dir = await Directory.systemTemp.createTemp('drop_outcome');
+      addTearDown(() => dir.delete(recursive: true));
+      return File('${dir.path}${Platform.pathSeparator}a.sub')
+        ..writeAsStringSync('Filetype: Flipper SubGhz Key File\n');
+    }))!;
+    await openPage(tester, ListingFlipper());
+    await drop(tester, [file.path], 1);
+
+    final expected =
+        '${l10nGlobal.fmUploaded(1)}\n${l10nGlobal.fmDropUnreadable(1)}';
+    await runUntil(
+      tester,
+      () => find.text(expected).evaluate().isNotEmpty,
+      reason: 'the upload outcome, with the unreadable line under it',
+    );
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
 }

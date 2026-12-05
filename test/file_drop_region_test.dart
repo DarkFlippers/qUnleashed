@@ -5,6 +5,11 @@
 // now answers that read as a failure, and this is where a failure lands: the
 // readable files go on, and the rest are counted for the page to report -
 // `file_manager_drop_outcome_test.dart` covers what it says.
+//
+// Android's failure arrives through `getFile`: a dropped `content://` item
+// offers its MIME type, not a URI list, so the region copies it to the
+// scratch folder (`_materialize`) rather than taking a path (`_droppedPath`).
+// Both are here.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,16 +19,40 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
-/// A dropped item offering a file URI, and what reading it produces.
+/// A dropped item, and what reading it produces.
 class _Reader implements DataReader {
-  _Reader.uri(this._uri) : _error = null;
-  _Reader.failing(Object error) : _uri = null, _error = error;
+  /// Offers a file URI, read as [_uri].
+  _Reader.uri(this._uri) : _error = null, _asFile = false, _starts = true;
+
+  /// Offers a file URI whose read fails with [error].
+  _Reader.failing(Object error)
+    : _uri = null,
+      _error = error,
+      _asFile = false,
+      _starts = true;
+
+  /// Offers file content but no URI - an Android drop - whose read fails
+  /// with [error], as the fork now answers one too large to load.
+  _Reader.contentFailing(Object error)
+    : _uri = null,
+      _error = error,
+      _asFile = true,
+      _starts = true;
+
+  /// Offers a file URI, then starts no read when asked for it.
+  _Reader.startsNothing()
+    : _uri = null,
+      _error = null,
+      _asFile = false,
+      _starts = false;
 
   final Uri? _uri;
   final Object? _error;
+  final bool _asFile;
+  final bool _starts;
 
   @override
-  bool canProvide(DataFormat format) => format == Formats.fileUri;
+  bool canProvide(DataFormat format) => !_asFile && format == Formats.fileUri;
 
   @override
   ReadProgress? getValue<T extends Object>(
@@ -31,6 +60,7 @@ class _Reader implements DataReader {
     AsyncValueChanged<T?> onValue, {
     ValueChanged<Object>? onError,
   }) {
+    if (!_starts) return null;
     // Answered after this returns, as the platform readers do. A throw from
     // onValue has nowhere to go but the zone, which is the shape of the hang
     // a `file:` URI with a query used to cause.
@@ -41,6 +71,18 @@ class _Reader implements DataReader {
         onValue(_uri as T?);
       }
     });
+    return _Progress();
+  }
+
+  @override
+  ReadProgress? getFile(
+    FileFormat? format,
+    AsyncValueChanged<DataReaderFile> onFile, {
+    ValueChanged<Object>? onError,
+    bool allowVirtualFiles = true,
+    bool synthesizeFilesFromURIs = true,
+  }) {
+    scheduleMicrotask(() => onError?.call(_error!));
     return _Progress();
   }
 
@@ -115,22 +157,26 @@ void main() {
       // What the reader answers for a URI that is not a file - a link
       // dragged from a browser.
       _Reader.uri(null),
-      _Reader.failing(StateError('No data for application/octet-stream')),
+      _Reader.failing(StateError('No data for text/uri-list')),
       // toFilePath throws for a query. Uncaught, it left the drop waiting
-      // for this item for good, and nothing was handed on at all.
+      // for this item for good, and nothing was handed on at all. The fork's
+      // decoder now rejects one; this is the region's own guard.
       _Reader.uri(Uri.parse('file:///tmp/notes.txt?x=1')),
+      // A reader that starts nothing is counted at once, not waited on.
+      _Reader.startsNothing(),
     ]);
 
     expect(handed, hasLength(1));
     expect(handed.single.$1, [readable.toFilePath()]);
-    expect(handed.single.$2, 3);
+    expect(handed.single.$2, 4);
   });
 
   testWidgets('a drop with nothing readable is still handed on', (
     tester,
   ) async {
     final handed = await drop(tester, [
-      _Reader.failing(StateError('too large')),
+      // The Android case: content, no URI, and a read the fork failed.
+      _Reader.contentFailing(StateError('No data for application/zip')),
     ]);
 
     // Not dropped silently: the page is what says it could not be read.

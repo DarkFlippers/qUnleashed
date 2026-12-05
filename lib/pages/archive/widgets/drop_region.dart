@@ -65,7 +65,10 @@ class _FileDropRegionState extends State<FileDropRegion> {
           if (reader.canProvide(Formats.fileUri))
             _droppedPath(reader)
           else
-            _materialize(reader, scratch ??= droppedFilesDirectory()),
+            // `ignore`, because nothing awaits the folder until a read
+            // succeeds, and a failure with no listener reaches Sentry as an
+            // unlabelled crash. `_materialize` still sees it, and counts it.
+            _materialize(reader, scratch ??= droppedFilesDirectory()..ignore()),
     ];
     if (paths.isEmpty) return;
     unawaited(
@@ -99,16 +102,19 @@ class _FileDropRegionState extends State<FileDropRegion> {
   /// Never throws: a throw from the read callback never completes the read,
   /// and the whole drop then waits on it for good.
   static String? _localPath(Uri? uri) {
-    // Null for a URI that is not a file: the reader decodes a link dragged
-    // from a browser to nothing.
+    // Null where the format is read from a URI list (Android, Linux) and the
+    // URI is not a file with a local path: a link dragged from a browser, or
+    // a file URI the reader rejects.
     if (uri == null) {
       LogService.warn('[FileManager] dropped item had no file URI');
       return null;
     }
+    // A guard: the readers' decoders already reject what toFilePath cannot
+    // convert - a query, a fragment, an escaped slash, a host off Windows,
+    // a percent-escape that is not UTF-8.
     try {
       return uri.toFilePath();
-    } on UnsupportedError catch (e) {
-      // A file URI with a query, or off Windows one with a host.
+    } on Object catch (e) {
       LogService.warn('[FileManager] dropped URI has no local path: $e');
       return null;
     }
