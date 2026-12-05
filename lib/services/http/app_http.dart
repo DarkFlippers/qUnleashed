@@ -509,22 +509,22 @@ class AppHttp {
     return out.takeBytes();
   });
 
-  /// Streams [uri] into [savePath], replacing whatever is there.
+  /// Streams [uri] into [savePath], replacing whatever is there. A download
+  /// that fails removes what it wrote: the caller is left with the whole body
+  /// or with nothing.
   ///
   /// Every write is awaited, so a disk that refuses the bytes - a full one,
   /// most of all - fails this call at the chunk it refused. It used to `add`
-  /// each chunk to a `File.openWrite()` sink and `flush` at the end, and an
-  /// `IOSink` reports a failed write through `done` and nowhere else: nothing
-  /// listened there, so the error reached the zone as uncaught, and the
-  /// `flush` then waited for the failed write forever. A firmware install on
-  /// a full disk sat on "Downloading" until the app was closed, with its
-  /// temporary directory never cleaned up. QUNLEASHED-47.
+  /// each chunk to a `File.openWrite()` sink and `flush` at the end. An
+  /// `IOSink` reports a write that fails while no flush is pending through
+  /// `done` alone, and nothing listened there: the error reached the zone as
+  /// uncaught, and the `flush` that followed waited on a future that was never
+  /// going to complete. A firmware install on a full disk sat on
+  /// "Downloading" until the app was closed, and its temporary directory was
+  /// never removed. QUNLEASHED-47.
   ///
-  /// Opened before the request goes out: a destination that cannot be written
-  /// fails without fetching anything, and once there is a response the loop
-  /// below is what reads or cancels it. Every caller writes to a scratch path
-  /// it deletes afterwards, so an empty file left by a failed request costs
-  /// nothing.
+  /// Opened before the request goes out, so a destination that cannot be
+  /// written fails without fetching anything.
   static Future<void> downloadToFile(
     Uri uri,
     String savePath, {
@@ -537,6 +537,11 @@ class AppHttp {
         final res = await get(uri, headers: headers);
         noteStatus(res.statusCode);
         if (res.statusCode < 200 || res.statusCode >= 300) {
+          // Cancelled rather than left unread: an unread body keeps its
+          // connection open and out of the pool. Not read into the exception
+          // either - the firmware screen shows this error's text, and an
+          // error page's HTML is no message.
+          await res.listen(null).cancel();
           throw AppHttpException(res.statusCode, uri.toString());
         }
         final total = res.contentLength > 0 ? res.contentLength : null;
@@ -548,8 +553,29 @@ class AppHttp {
           onProgress?.call(received, total);
         }
       });
-    } finally {
+    } catch (_) {
+      await _discardDownload(file, savePath);
+      rethrow;
+    }
+    await file.close();
+  }
+
+  /// Closes and deletes a download that failed.
+  ///
+  /// Never throws: the failure that brought it here is the one the caller has
+  /// to see, and a `close` thrown from a `finally` would replace it. Deleted
+  /// here rather than left to the caller because not every caller cleaned up
+  /// after a failure - the infrared library download did not - and on a full
+  /// disk the partial file is exactly the space that ran out.
+  static Future<void> _discardDownload(
+    io.RandomAccessFile file,
+    String path,
+  ) async {
+    try {
       await file.close();
+      await io.File(path).delete();
+    } catch (e) {
+      LogService.warn('[Http] could not remove the failed download $path: $e');
     }
   }
 }
