@@ -6407,7 +6407,7 @@
 
   "fmDropUnreadable": "{count, plural, one{A dropped file could not be read, so it was not uploaded.} other{{count} dropped files could not be read, so they were not uploaded.}}",
   "@fmDropUnreadable": {
-    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read - on Android, for example, a file too large to load. The rest of the drop is still uploaded.",
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
     "placeholders": {
       "count": {
         "type": "int"

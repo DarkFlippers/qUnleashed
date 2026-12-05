@@ -1,0 +1,137 @@
+// What a drop from another app hands the file manager when some of it cannot
+// be read. QUNLEASHED-48.
+//
+// On Android a dropped file too large to load used to close the app. The fork
+// now answers that read as a failure, and this is where a failure lands: the
+// readable files go on, and the rest are counted for the page to report. The
+// page shows one notification at a time, which is why the count travels with
+// the paths instead of being announced here.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
+import 'package:qunleashed/theme/theme.dart';
+import 'package:super_clipboard/super_clipboard.dart';
+import 'package:super_drag_and_drop/super_drag_and_drop.dart';
+
+/// A dropped item offering a file URI, and what reading it produces.
+class _Reader implements DataReader {
+  _Reader.uri(this._uri) : _error = null;
+  _Reader.failing(Object error) : _uri = null, _error = error;
+
+  final Uri? _uri;
+  final Object? _error;
+
+  @override
+  bool canProvide(DataFormat format) => format == Formats.fileUri;
+
+  @override
+  ReadProgress? getValue<T extends Object>(
+    ValueFormat<T> format,
+    AsyncValueChanged<T?> onValue, {
+    ValueChanged<Object>? onError,
+  }) {
+    // Answered after this returns, as the platform readers do. A throw from
+    // onValue has nowhere to go but the zone, which is the shape of the hang
+    // a `file:` URI with a query used to cause.
+    scheduleMicrotask(() {
+      if (_error case final error?) {
+        onError?.call(error);
+      } else {
+        onValue(_uri as T?);
+      }
+    });
+    return _Progress();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Progress implements ReadProgress {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Item extends DropItem {
+  _Item(this.dataReader);
+
+  @override
+  final DataReader dataReader;
+
+  @override
+  Object? get localData => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Session extends DropSession {
+  _Session(this.items);
+
+  @override
+  final List<DropItem> items;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  late List<(List<String>, int)> handed;
+
+  Future<void> drop(WidgetTester tester, List<DataReader> readers) async {
+    handed = [];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        home: FileDropRegion(
+          label: 'Drop here',
+          onFiles: (paths, unreadable) => handed.add((paths, unreadable)),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+    final region = tester.widget<DropRegion>(find.byType(DropRegion));
+    await region.onPerformDrop(
+      PerformDropEvent(
+        session: _Session([for (final r in readers) _Item(r)]),
+        position: DropPosition(local: Offset.zero, global: Offset.zero),
+        acceptedOperation: DropOperation.copy,
+      ),
+    );
+    await tester.pump();
+  }
+
+  final readable = Uri.file('/tmp/notes.txt', windows: false);
+
+  testWidgets('hands on what it read and counts what it could not', (
+    tester,
+  ) async {
+    await drop(tester, [
+      _Reader.uri(readable),
+      // What the reader answers for a URI that is not a file - a link
+      // dragged from a browser.
+      _Reader.uri(null),
+      _Reader.failing(StateError('No data for application/octet-stream')),
+      // toFilePath throws for a query. Uncaught, it left the drop waiting
+      // for this item for good, and nothing was handed on at all.
+      _Reader.uri(Uri.parse('file:///tmp/notes.txt?x=1')),
+    ]);
+
+    expect(handed, hasLength(1));
+    expect(handed.single.$1, [readable.toFilePath()]);
+    expect(handed.single.$2, 3);
+  });
+
+  testWidgets('a drop with nothing readable is still handed on', (
+    tester,
+  ) async {
+    await drop(tester, [_Reader.failing(StateError('too large'))]);
+
+    // Not dropped silently: the page is what says it could not be read.
+    expect(handed, hasLength(1));
+    expect(handed.single.$1, isEmpty);
+    expect(handed.single.$2, 1);
+  });
+}

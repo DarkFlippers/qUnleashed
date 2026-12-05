@@ -5,10 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
-import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
-import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/paths.dart';
 import '../../../theme/theme.dart';
@@ -26,7 +24,10 @@ class FileDropRegion extends StatefulWidget {
   });
 
   final String label;
-  final void Function(List<String> localPaths) onFiles;
+
+  /// The dropped files that could be read, and how many could not - read,
+  /// or saved to the scratch folder. Called whenever either is non-zero.
+  final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
 
   @override
@@ -71,18 +72,12 @@ class _FileDropRegionState extends State<FileDropRegion> {
       guarded('[FileManager] receive drop', () async {
         final results = await Future.wait(paths);
         final local = results.nonNulls.toList();
-        if (!mounted) return;
-        if (local.isNotEmpty) widget.onFiles(local);
-        // A read that failed with an error has logged it. The user is told as
-        // well: a drop that uploads nothing and says nothing reads as one that
-        // never landed. On Android that includes a file too large to load into
-        // memory, which used to take the whole app down. QUNLEASHED-48.
+        // Counted and handed on rather than announced here: the page shows
+        // one notification at a time, and its own outcome for the upload is
+        // what the count belongs in. QUNLEASHED-48.
         final unreadable = results.length - local.length;
-        if (unreadable > 0) {
-          context.showNotification(
-            context.l10n.fmDropUnreadable(unreadable),
-            type: QNotificationType.error,
-          );
+        if (mounted && (local.isNotEmpty || unreadable > 0)) {
+          widget.onFiles(local, unreadable);
         }
       }),
     );
@@ -93,14 +88,34 @@ class _FileDropRegionState extends State<FileDropRegion> {
     final progress = reader.getValue<Uri>(
       Formats.fileUri,
       (uri) {
-        if (!done.isCompleted) done.complete(uri?.toFilePath());
+        if (done.isCompleted) return;
+        // Null for a URI that is not a file: the reader decodes a link
+        // dragged from a browser to nothing.
+        if (uri == null) {
+          LogService.warn('[FileManager] dropped item had no file URI');
+          done.complete(null);
+          return;
+        }
+        try {
+          done.complete(uri.toFilePath());
+        } on UnsupportedError catch (e) {
+          // A file URI with a query, or off Windows one with a host, has no
+          // local path. Caught because a throw from this callback never
+          // completes [done], and the whole drop then waits on it for good.
+          LogService.warn('[FileManager] dropped URI has no local path: $e');
+          done.complete(null);
+        }
       },
       onError: (e) {
         LogService.warn('[FileManager] dropped item unreadable: $e');
         if (!done.isCompleted) done.complete(null);
       },
     );
-    return progress == null ? Future.value() : done.future;
+    if (progress == null) {
+      LogService.warn('[FileManager] dropped item offered nothing to read');
+      return Future.value();
+    }
+    return done.future;
   }
 
   Future<String?> _materialize(
@@ -134,7 +149,11 @@ class _FileDropRegionState extends State<FileDropRegion> {
         if (!done.isCompleted) done.complete(null);
       },
     );
-    return progress == null ? Future.value() : done.future;
+    if (progress == null) {
+      LogService.warn('[FileManager] dropped item offered nothing to read');
+      return Future.value();
+    }
+    return done.future;
   }
 
   @override
