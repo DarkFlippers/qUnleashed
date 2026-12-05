@@ -5322,6 +5322,15 @@
       }
     }
   },
+  "fmDropUnreadable": "{count, plural, one{{count} ispuštena datoteka nije se mogla pročitati pa nije poslana.} few{{count} ispuštene datoteke nisu se mogle pročitati pa nisu poslane.} other{{count} ispuštenih datoteka nije se moglo pročitati pa nisu poslane.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{1 datoteka} few{{count} datoteke} other{{count} datoteka}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",
