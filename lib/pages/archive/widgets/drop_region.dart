@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
+import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
+import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/paths.dart';
 import '../../../theme/theme.dart';
@@ -67,8 +69,21 @@ class _FileDropRegionState extends State<FileDropRegion> {
     if (paths.isEmpty) return;
     unawaited(
       guarded('[FileManager] receive drop', () async {
-        final local = (await Future.wait(paths)).nonNulls.toList();
-        if (local.isNotEmpty && mounted) widget.onFiles(local);
+        final results = await Future.wait(paths);
+        final local = results.nonNulls.toList();
+        if (!mounted) return;
+        if (local.isNotEmpty) widget.onFiles(local);
+        // A read that failed with an error has logged it. The user is told as
+        // well: a drop that uploads nothing and says nothing reads as one that
+        // never landed. On Android that includes a file too large to load into
+        // memory, which used to take the whole app down. QUNLEASHED-48.
+        final unreadable = results.length - local.length;
+        if (unreadable > 0) {
+          context.showNotification(
+            context.l10n.fmDropUnreadable(unreadable),
+            type: QNotificationType.error,
+          );
+        }
       }),
     );
   }
