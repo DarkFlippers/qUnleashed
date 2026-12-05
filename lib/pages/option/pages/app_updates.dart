@@ -49,16 +49,16 @@ class _ChannelList extends StatelessWidget {
 
   final AppUpdateController updates;
 
-  static String _title(L10n l10n, AppUpdateChannel channel) =>
+  static (String, String) _text(L10n l10n, AppUpdateChannel channel) =>
       switch (channel) {
-        AppUpdateChannel.stable => l10n.appUpdateChannelStable,
-        AppUpdateChannel.dev => l10n.appUpdateChannelDev,
-      };
-
-  static String _subtitle(L10n l10n, AppUpdateChannel channel) =>
-      switch (channel) {
-        AppUpdateChannel.stable => l10n.appUpdateChannelStableSubtitle,
-        AppUpdateChannel.dev => l10n.appUpdateChannelDevSubtitle,
+        AppUpdateChannel.stable => (
+          l10n.appUpdateChannelStable,
+          l10n.appUpdateChannelStableSubtitle,
+        ),
+        AppUpdateChannel.dev => (
+          l10n.appUpdateChannelDev,
+          l10n.appUpdateChannelDevSubtitle,
+        ),
       };
 
   @override
@@ -80,6 +80,7 @@ class _ChannelList extends StatelessWidget {
             ),
       itemBuilder: (context, channel) {
         final selected = updates.channel == channel;
+        final (title, subtitle) = _text(l10n, channel);
         return Row(
           children: [
             Expanded(
@@ -88,7 +89,7 @@ class _ChannelList extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    _title(l10n, channel),
+                    title,
                     style: TextStyle(
                       color: colors.textPrimary,
                       fontSize: 14,
@@ -98,7 +99,7 @@ class _ChannelList extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _subtitle(l10n, channel),
+                    subtitle,
                     style: TextStyle(
                       color: colors.textMuted,
                       fontSize: 12,
@@ -182,8 +183,7 @@ class _StatusCard extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-          if (status == AppUpdateStatus.downloading ||
-              status == AppUpdateStatus.installing) ...[
+          if (updates.busy) ...[
             const SizedBox(height: 10),
             LinearProgressIndicator(
               value: status == AppUpdateStatus.downloading

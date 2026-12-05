@@ -4,6 +4,8 @@ import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
+import 'app_update_fakes.dart';
+
 final _a = 'a' * 64;
 final _b = 'B' * 64;
 final _c = 'c' * 64;
@@ -17,16 +19,6 @@ String _sums(String version, {bool setup = true, bool portable = true}) => [
   if (setup) '$_b *qunleashed_${version}_windows_x64_setup.exe',
   '$_c *qunleashed_${version}_macos_universal.dmg',
 ].join('\n');
-
-BuildStamp _stamp(String version, String build, BuildChannel channel) =>
-    BuildStamp(
-      version: version,
-      build: build,
-      channel: channel,
-      commit: '',
-      flipperlibCommit: '',
-      dartufbtCommit: '',
-    );
 
 void main() {
   group('AppVersion', () {
@@ -80,25 +72,25 @@ void main() {
 
     test('the running build: a release, a dev build, and none for local', () {
       expect(
-        AppVersion.ofBuild(_stamp('0.18.2', '109790', BuildChannel.release)),
+        AppVersion.ofBuild(fakeStamp('0.18.2', '109790', BuildChannel.release)),
         const AppVersion(0, 18, 2),
       );
       expect(
-        AppVersion.ofBuild(_stamp('0.18.2', '109780', BuildChannel.dev)),
+        AppVersion.ofBuild(fakeStamp('0.18.2', '109780', BuildChannel.dev)),
         const AppVersion(0, 18, 2, devBuild: 109780),
       );
       expect(
-        AppVersion.ofBuild(_stamp('0.18.2', '109780', BuildChannel.local)),
+        AppVersion.ofBuild(fakeStamp('0.18.2', '109780', BuildChannel.local)),
         isNull,
       );
-      expect(AppVersion.ofBuild(_stamp('', '', BuildChannel.dev)), isNull);
+      expect(AppVersion.ofBuild(fakeStamp('', '', BuildChannel.dev)), isNull);
     });
 
     test('a dev build with no number is not compared at all', () {
       // CI always stamps one. Inventing one - 0, say - would be compared, and
       // shown on the update screen, as if it were real.
       expect(
-        AppVersion.ofBuild(_stamp('0.18.2', '', BuildChannel.dev)),
+        AppVersion.ofBuild(fakeStamp('0.18.2', '', BuildChannel.dev)),
         isNull,
       );
     });

@@ -149,10 +149,7 @@ class ReleaseCandidate {
     required this.track,
     required this.version,
     required this.setup,
-    required this.portable,
-  }) : assert(setup != null || portable != null, 'a release with no file'),
-       assert(setup == null || setup.version == version),
-       assert(portable == null || portable.version == version);
+  }) : assert(setup == null || setup.version == version);
 
   final ReleaseTrack track;
   final AppVersion version;
@@ -160,9 +157,6 @@ class ReleaseCandidate {
   /// The installer, which an installed copy runs to update itself. Absent from
   /// every release made before the installer existed.
   final ReleaseAsset? setup;
-
-  /// The self-extracting copy, for a portable copy to download by hand.
-  final ReleaseAsset? portable;
 
   /// Where the release is described, for a copy that cannot update itself.
   Uri get pageUrl => switch (track) {
@@ -173,17 +167,34 @@ class ReleaseCandidate {
   /// Where [asset] downloads from.
   ///
   /// Through the track rather than the tag, so this never has to know how a
-  /// release is tagged. A release published between the check and the
-  /// download makes this a 404, which `AppUpdateController.install` answers
-  /// by checking again.
-  Uri downloadUrl(ReleaseAsset asset) => switch (track) {
-    ReleaseTrack.stable => Uri.parse(
-      '${ReleaseFeed.releasesUrl}/latest/download/${asset.name}',
-    ),
-    ReleaseTrack.dev => Uri.parse(
-      '${ReleaseFeed.releasesUrl}/download/dev/${asset.name}',
-    ),
-  };
+  /// release is tagged. A release replaced between the check and the
+  /// download makes this a 404, which the installer reports as
+  /// [ReleaseGoneException].
+  Uri downloadUrl(ReleaseAsset asset) =>
+      Uri.parse('${ReleaseFeed.downloadBase(track)}/${asset.name}');
+}
+
+/// A file the feed named is no longer published: its release was replaced -
+/// the `dev` one is, on every push to `main` - or, on the stable track, a
+/// newer release took `latest` between the check and the download.
+///
+/// One type for every 404 on a release URL, so what a 404 means there is
+/// decided once, here, and not by each caller reading a status code.
+class ReleaseGoneException implements Exception {
+  ReleaseGoneException(this.track, this.url);
+
+  final ReleaseTrack track;
+  final String url;
+
+  /// Turns [error] into this when it is a 404 from [track]'s release, and
+  /// gives it back unchanged otherwise.
+  static Object classify(Object error, ReleaseTrack track) =>
+      error is AppHttpException && error.statusCode == 404
+      ? ReleaseGoneException(track, error.url)
+      : error;
+
+  @override
+  String toString() => 'ReleaseGoneException: ${track.name}: $url is a 404';
 }
 
 /// Fetches a URL's body as text. Throws [AppHttpException] on a status other
@@ -198,16 +209,20 @@ typedef ReleaseRead = ({ReleaseCandidate? candidate, List<String> problems});
 class ReleaseFeed {
   ReleaseFeed({FetchText? fetchText}) : _fetchText = fetchText ?? _fetch;
 
-  static const String repository = 'DarkFlippers/qUnleashed';
-  static const String releasesUrl = 'https://github.com/$repository/releases';
+  static const String releasesUrl =
+      'https://github.com/DarkFlippers/qUnleashed/releases';
 
   final FetchText _fetchText;
 
-  /// Where [track]'s `SHA256SUMS` is.
-  static Uri manifestUrl(ReleaseTrack track) => switch (track) {
-    ReleaseTrack.stable => Uri.parse('$releasesUrl/latest/download/SHA256SUMS'),
-    ReleaseTrack.dev => Uri.parse('$releasesUrl/download/dev/SHA256SUMS'),
+  /// Where [track]'s files download from, without the file name.
+  static String downloadBase(ReleaseTrack track) => switch (track) {
+    ReleaseTrack.stable => '$releasesUrl/latest/download',
+    ReleaseTrack.dev => '$releasesUrl/download/dev',
   };
+
+  /// Where [track]'s `SHA256SUMS` is.
+  static Uri manifestUrl(ReleaseTrack track) =>
+      Uri.parse('${downloadBase(track)}/SHA256SUMS');
 
   static Future<String> _fetch(Uri uri) async =>
       utf8.decode(await AppHttp.getBytes(uri), allowMalformed: true);
@@ -225,9 +240,10 @@ class ReleaseFeed {
     final String text;
     try {
       text = await _fetchText(manifestUrl(track));
-    } on AppHttpException catch (e) {
-      if (e.statusCode != 404 || track != ReleaseTrack.dev) rethrow;
-      return (candidate: null, problems: ['no dev release: ${e.url} is a 404']);
+    } catch (e) {
+      final gone = ReleaseGoneException.classify(e, track);
+      if (gone is! ReleaseGoneException || track != ReleaseTrack.dev) rethrow;
+      return (candidate: null, problems: ['no dev release: ${gone.url}']);
     }
     final manifest = ReleaseManifest.parse(text);
     final version = manifest.version;
@@ -238,7 +254,6 @@ class ReleaseFeed {
               track: track,
               version: version,
               setup: manifest.setup,
-              portable: manifest.portable,
             ),
       problems: [
         for (final line in manifest.skipped) '${track.name}: skipped "$line"',

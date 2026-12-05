@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 
 import '../build_identity.dart';
 import '../guarded.dart';
-import '../http/app_http.dart';
 import '../logging.dart';
 import '../progress_throttle.dart';
 import 'app_version.dart';
@@ -98,7 +97,6 @@ class AppUpdateController extends ChangeNotifier {
   int _generation = 0;
 
   AppVersion? _current;
-  bool _supported = false;
   bool _installed = false;
   AppUpdateChannel _channel = AppUpdateChannel.stable;
   AppUpdateStatus _status = AppUpdateStatus.idle;
@@ -108,7 +106,7 @@ class AppUpdateController extends ChangeNotifier {
   /// Whether this build checks at all: Windows, and a build CI made. A `local`
   /// build has nothing a published one is newer than. False until [start]
   /// has read the build.
-  bool get supported => _supported;
+  bool get supported => _current != null;
 
   /// This build, or null when [supported] is false.
   AppVersion? get current => _current;
@@ -132,8 +130,9 @@ class AppUpdateController extends ChangeNotifier {
   bool get installed => _installed;
 
   /// How far the installer's download is, from 0 to 1; null before the size
-  /// is known.
-  double? get progress => _progress;
+  /// is known, and whenever nothing is downloading.
+  double? get progress =>
+      _status == AppUpdateStatus.downloading ? _progress : null;
 
   /// Whether this copy can replace itself: it was installed by the setup,
   /// and the newer release has one. Otherwise the release page is where the
@@ -163,7 +162,6 @@ class AppUpdateController extends ChangeNotifier {
     _channel =
         _settings.channel ??
         (current.isDev ? AppUpdateChannel.dev : AppUpdateChannel.stable);
-    _supported = true;
     notifyListeners();
     var unfinished = false;
     if (_installed) {
@@ -212,7 +210,7 @@ class AppUpdateController extends ChangeNotifier {
 
   /// Switches channel, remembers it, and checks the new one.
   Future<void> setChannel(AppUpdateChannel channel) async {
-    if (!_supported || channel == _channel || busy) return;
+    if (!supported || channel == _channel || busy) return;
     _channel = channel;
     _latest = null;
     _status = AppUpdateStatus.idle;
@@ -223,7 +221,7 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   Future<void> _check(bool quiet) async {
-    if (!_supported || busy || _disposed) return;
+    if (!supported || busy || _disposed) return;
     final generation = ++_generation;
     final channel = _channel;
     if (!quiet) {
@@ -288,17 +286,23 @@ class AppUpdateController extends ChangeNotifier {
         onProgress: (received, total) {
           if (total == null || total <= 0) return;
           final fraction = (received / total).clamp(0.0, 1.0);
-          if (!throttle.shouldEmit(fraction) || _disposed) return;
+          if (!throttle.shouldEmit(fraction)) return;
           _progress = fraction;
           notifyListeners();
         },
         onLaunching: () {
-          if (_disposed) return;
           _status = AppUpdateStatus.installing;
-          _progress = null;
           notifyListeners();
         },
       );
+    } on ReleaseGoneException catch (e) {
+      LogService.caught(
+        '[AppUpdate] ${release.version} is no longer published '
+        '(${e.url}); checking again',
+      );
+      _status = AppUpdateStatus.idle;
+      _latest = null;
+      await _check(false);
     } on UpdateHandoffException catch (e) {
       // The setup is running and waits for this process; past its minute the
       // Restart Manager closes the app and the update goes ahead. So the
@@ -306,18 +310,6 @@ class AppUpdateController extends ChangeNotifier {
       // the record of why the app did not close by itself.
       LogService.warn('[AppUpdate] ${release.version}: $e');
     } catch (e, st) {
-      if (e is AppHttpException && e.statusCode == 404) {
-        LogService.caught(
-          '[AppUpdate] ${release.version} is no longer published '
-          '(${e.url}); checking again',
-        );
-        if (_disposed) return;
-        _status = AppUpdateStatus.idle;
-        _progress = null;
-        _latest = null;
-        await _check(false);
-        return;
-      }
       // Warn rather than caught: the user asked for this and it did not
       // happen, and an installer that will not download, verify or start is
       // a fault in a release somebody should look at.
@@ -325,9 +317,7 @@ class AppUpdateController extends ChangeNotifier {
         '[AppUpdate] installing ${release.version} failed: '
         '${LogService.describe(e, st)}',
       );
-      if (_disposed) return;
       _status = AppUpdateStatus.installFailed;
-      _progress = null;
       notifyListeners();
     }
   }

@@ -107,11 +107,10 @@ class SettingsPage extends StatelessWidget {
     BuildContext context,
     AppUpdateController updates,
   ) {
-    final latest = updates.latest;
-    if (latest != null && updates.status == AppUpdateStatus.available) {
-      return context.l10n.settingsAppUpdatesAvailable(latest.version.label);
-    }
-    return context.l10n.settingsAppUpdatesSubtitle;
+    final offer = updates.offer;
+    return offer == null
+        ? context.l10n.settingsAppUpdatesSubtitle
+        : context.l10n.settingsAppUpdatesAvailable(offer.version.label);
   }
 
   @override

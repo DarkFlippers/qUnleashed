@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 
 final _payload = utf8.encode('pretend this is an installer');
 final _payloadSha = sha256.convert(_payload).toString();
@@ -19,23 +20,15 @@ ReleaseCandidate _release({String? sha}) {
       'qunleashed_0.18.3_windows_x64_setup.exe',
       sha ?? _payloadSha,
     ),
-    portable: null,
   );
 }
 
-/// A release with only the portable copy, as every one before the installer.
-ReleaseCandidate _portableOnly() {
-  const version = AppVersion(0, 18, 3);
-  return ReleaseCandidate(
-    track: ReleaseTrack.stable,
-    version: version,
-    setup: null,
-    portable: ReleaseAsset.tryParse(
-      'qunleashed_0.18.3_windows_x64.exe',
-      _payloadSha,
-    ),
-  );
-}
+/// A release with no setup, as every one before the installer.
+ReleaseCandidate _portableOnly() => ReleaseCandidate(
+  track: ReleaseTrack.stable,
+  version: const AppVersion(0, 18, 3),
+  setup: null,
+);
 
 void main() {
   late Directory root;
@@ -60,6 +53,7 @@ void main() {
 
   WindowsInstaller installer({
     List<int>? bytes,
+    Object? downloadError,
     Object? startError,
     Object? quitError,
     String? exe,
@@ -71,6 +65,7 @@ void main() {
     download: (uri, path, {onProgress}) async {
       events.add('download');
       downloaded = uri;
+      if (downloadError != null) throw downloadError;
       await File(path).writeAsBytes(bytes ?? _payload);
     },
     startDetached: (exe, args) async {
@@ -163,6 +158,31 @@ void main() {
         expect(events, isEmpty);
       },
     );
+  });
+
+  group('a download that fails', () {
+    test('as a 404 is a release that is no longer published', () async {
+      final subject = installer(
+        downloadError: AppHttpException(404, 'https://example/gone.exe'),
+      );
+      await expectLater(
+        subject.install(_release()),
+        throwsA(
+          isA<ReleaseGoneException>()
+              .having((e) => e.track, 'track', ReleaseTrack.stable)
+              .having((e) => e.url, 'url', 'https://example/gone.exe'),
+        ),
+      );
+      expect(events, ['download']);
+    });
+
+    test('any other way is passed on as it is', () async {
+      final subject = installer(downloadError: AppHttpException(503, 'x'));
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<AppHttpException>()),
+      );
+    });
   });
 
   group('the note of what an update was for', () {

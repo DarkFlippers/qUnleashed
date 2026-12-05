@@ -14,6 +14,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_update_fakes.dart';
 import 'kept_lines.dart';
 
+/// Exactly one kept line containing [fragment], kept at [level].
+///
+/// Safe from `LogService`'s fold of a repeated line: every line asserted on
+/// here is logged once by a fresh controller, and `flutter_test_config.dart`
+/// forgets the last line between tests.
+void expectKeptOnce(String fragment, KeptLevel level) {
+  final lines = keptAbout(fragment);
+  expect(lines, hasLength(1), reason: 'kept: $keptLines');
+  expect(keptLevelOf(lines.single), level);
+}
+
 void main() {
   late FakeReleaseServer feed;
   late FakeInstaller installer;
@@ -171,9 +182,10 @@ void main() {
         expect(c.status, AppUpdateStatus.checkFailed);
         expect(c.offer, isNotNull);
         expect(c.canInstall, isTrue);
-        final lines = keptAbout('[AppUpdate] checking the dev channel failed');
-        expect(lines, hasLength(1));
-        expect(keptLevelOf(lines.single), KeptLevel.caught);
+        expectKeptOnce(
+          '[AppUpdate] checking the dev channel failed',
+          KeptLevel.caught,
+        );
       },
     );
 
@@ -336,11 +348,10 @@ void main() {
       expect(c.status, AppUpdateStatus.installFailed);
       expect(c.latest, isNotNull, reason: 'so it can be tried again');
       expect(c.busy, isFalse);
-      final lines = keptAbout(
+      expectKeptOnce(
         '[AppUpdate] installing 0.18.2-dev.109780 failed',
+        KeptLevel.warning,
       );
-      expect(lines, hasLength(1));
-      expect(keptLevelOf(lines.single), KeptLevel.warning);
     });
 
     test('a release replaced since the check is checked again', () async {
@@ -348,14 +359,12 @@ void main() {
       final c = controller();
       await c.start();
       // A push to main replaced the dev release the check found.
-      installer.failure = AppHttpException(404, 'gone');
+      installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
       feed.dev = fakeSums('0.18.2-dev.109790');
       await c.install();
       expect(c.status, AppUpdateStatus.available);
       expect(c.latest!.version, AppVersion.tryParse('0.18.2-dev.109790'));
-      final lines = keptAbout('is no longer published');
-      expect(lines, hasLength(1));
-      expect(keptLevelOf(lines.single), KeptLevel.caught);
+      expectKeptOnce('is no longer published', KeptLevel.caught);
       expect(keptAbout('failed'), isEmpty);
     });
 
@@ -368,9 +377,7 @@ void main() {
         await c.start();
         await c.install();
         expect(c.status, AppUpdateStatus.installing);
-        final lines = keptAbout('closing the app failed');
-        expect(lines, hasLength(1));
-        expect(keptLevelOf(lines.single), KeptLevel.warning);
+        expectKeptOnce('closing the app failed', KeptLevel.warning);
       },
     );
 
@@ -429,9 +436,10 @@ void main() {
       await c.start();
       expect(c.status, AppUpdateStatus.installFailed);
       expect(c.offer, isNotNull, reason: 'so it can be tried again');
-      final lines = keptAbout('[AppUpdate] an update did not install');
-      expect(lines, hasLength(1));
-      expect(keptLevelOf(lines.single), KeptLevel.warning);
+      expectKeptOnce(
+        '[AppUpdate] an update did not install',
+        KeptLevel.warning,
+      );
     });
 
     test('is not read for a portable copy', () async {

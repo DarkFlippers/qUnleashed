@@ -418,10 +418,7 @@ if ([string]::IsNullOrWhiteSpace($Iscc)) {
 # in the fourth part - each is capped at 65535 and 0014 §6 floors the number at
 # 100000 - so the full version goes in AppVersion, which is what the uninstall
 # entry and winget read.
-$NumericName = $env:QUNLEASHED_VERSION_NAME
-if ([string]::IsNullOrWhiteSpace($NumericName)) {
-    $NumericName = ($VersionName -split '[-+]')[0]
-}
+$NumericName = ($VersionName -split '[-+]')[0]
 if ($NumericName -notmatch '^\d+\.\d+\.\d+$') {
     throw "Cannot derive a numeric version from '$NumericName' for the installer."
 }

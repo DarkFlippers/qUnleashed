@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
+import '../../components/path.dart';
 import '../http/app_http.dart';
+import '../storage/paths.dart';
 import 'app_version.dart';
 import 'release_feed.dart';
 
@@ -77,7 +78,7 @@ class WindowsInstaller {
     Future<void> Function()? quit,
     int? processId,
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
-       _workDirectory = workDirectory ?? _defaultWorkDirectory,
+       _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
        _startDetached = startDetached ?? _defaultStart,
        _quit = quit ?? windowManager.close,
@@ -106,11 +107,6 @@ class WindowsInstaller {
   final Future<void> Function() _quit;
   final int _processId;
 
-  static Future<Directory> _defaultWorkDirectory() async {
-    final temp = await getTemporaryDirectory();
-    return Directory('${temp.path}${Platform.pathSeparator}qunleashed-update');
-  }
-
   static Future<void> _defaultDownload(
     Uri uri,
     String path, {
@@ -133,15 +129,17 @@ class WindowsInstaller {
   /// the user starting the old one.
   Future<bool> isInstalled() async {
     final dir = File(_executablePath).parent.path;
-    return File('$dir${Platform.pathSeparator}$markerName').exists();
+    return File(pathJoin([dir, markerName])).exists();
   }
 
   /// Downloads, verifies and starts [release]'s installer, then closes the
   /// app. [onLaunching] runs between the check and the start.
   ///
-  /// Throws when the release has no installer, the download fails, the bytes
+  /// Throws when the release has no installer, the download fails - as
+  /// [ReleaseGoneException] when the file is no longer published - the bytes
   /// do not match, or the setup cannot be started; the app stays open in each
-  /// case.
+  /// case. Throws [UpdateHandoffException] when the setup started and only
+  /// closing the app failed.
   Future<void> install(
     ReleaseCandidate release, {
     void Function(int received, int? total)? onProgress,
@@ -153,9 +151,14 @@ class WindowsInstaller {
     }
     final dir = await _workDirectory();
     await dir.create(recursive: true);
-    final sep = Platform.pathSeparator;
-    final path = '${dir.path}$sep${asset.name}';
-    await _download(release.downloadUrl(asset), path, onProgress: onProgress);
+    final path = pathJoin([dir.path, asset.name]);
+    try {
+      await _download(release.downloadUrl(asset), path, onProgress: onProgress);
+    } catch (e) {
+      final gone = ReleaseGoneException.classify(e, release.track);
+      if (gone is ReleaseGoneException) throw gone;
+      rethrow;
+    }
 
     final file = File(path);
     final actual = (await sha256.bind(file.openRead()).first).toString();
@@ -167,7 +170,7 @@ class WindowsInstaller {
     }
 
     onLaunching?.call();
-    final pending = File('${dir.path}$sep$pendingName');
+    final pending = File(pathJoin([dir.path, pendingName]));
     await pending.writeAsString(release.version.toString(), flush: true);
     try {
       await _startDetached(path, [
@@ -177,7 +180,7 @@ class WindowsInstaller {
         '/CLOSEAPPLICATIONS',
         '/WAITPID=$_processId',
         '/RELAUNCH=1',
-        '/LOG=${dir.path}$sep$setupLogName',
+        '/LOG=${pathJoin([dir.path, setupLogName])}',
       ]);
     } catch (_) {
       await pending.delete();
@@ -198,21 +201,23 @@ class WindowsInstaller {
   /// the result says which version it was for and how its log ends.
   Future<String?> takeUnfinishedUpdate(AppVersion current) async {
     final dir = await _workDirectory();
-    final sep = Platform.pathSeparator;
-    final pending = File('${dir.path}$sep$pendingName');
+    final pending = File(pathJoin([dir.path, pendingName]));
     if (!await pending.exists()) return null;
     final target = (await pending.readAsString()).trim();
     await pending.delete();
     final version = AppVersion.tryParse(target);
     if (version != null && version.compareTo(current) <= 0) return null;
-    final log = File('${dir.path}$sep$setupLogName');
-    final tail = await log.exists()
-        ? (await log.readAsLines()).reversed
-              .take(setupLogTailLines)
-              .toList()
-              .reversed
-              .join('\n')
-        : 'no $setupLogName';
+    final log = File(pathJoin([dir.path, setupLogName]));
+    final lines = await log.exists() ? await log.readAsLines() : <String>[];
+    final tail = lines.isEmpty
+        ? 'no $setupLogName'
+        : lines
+              .sublist(
+                lines.length > setupLogTailLines
+                    ? lines.length - setupLogTailLines
+                    : 0,
+              )
+              .join('\n');
     return 'the setup for $target left $current installed; '
         '$setupLogName ends:\n$tail';
   }
