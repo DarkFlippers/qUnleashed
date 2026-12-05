@@ -1,0 +1,181 @@
+; qUnleashed for Windows, installed for the current user.
+;
+; Built by .github/scripts/build/windows.ps1, which passes every define below.
+; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
+; short version of the ones a later edit could break:
+;
+; - AppId never changes. It names the uninstall entry Windows keeps
+;   (`{AppId}_is1`), which is how an install over an older version finds it,
+;   and how winget recognises the installed package. A new AppId is a second,
+;   unrelated app.
+; - Per-user (PrivilegesRequired=lowest), so the app can update itself
+;   silently with no elevation prompt. {autopf} resolves to
+;   %LOCALAPPDATA%\Programs for such an install.
+; - The app updates itself by running this setup with
+;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
+;   /WAITPID=<its pid> /RELAUNCH=1 /LOG=<file> and then closing.
+;   lib/services/app_update/windows_installer.dart is the other half of that
+;   contract, and reads the log back when an update did not take.
+
+#ifndef AppVersion
+  #error Pass /DAppVersion=<the asset version, e.g. 0.18.2-dev.109780>
+#endif
+#ifndef NumericVersion
+  #error Pass /DNumericVersion=<four numeric parts, e.g. 0.18.2.0>
+#endif
+#ifndef SourceDir
+  #error Pass /DSourceDir=<the flutter build output, runner\Release>
+#endif
+#ifndef OutputDir
+  #error Pass /DOutputDir=<where the setup is written>
+#endif
+#ifndef OutputBaseFilename
+  #error Pass /DOutputBaseFilename=<the setup's file name without .exe>
+#endif
+#ifndef RepoRoot
+  #error Pass /DRepoRoot=<the repository root>
+#endif
+
+; The marker the app looks for beside its executable to tell an installed copy
+; from a portable one. Only an installed copy can update itself in place; a
+; portable one is sent to the download page instead. Keep the name in step with
+; `WindowsInstaller.markerName`.
+#define MarkerName ".qunleashed-installation"
+
+[Setup]
+AppId={{99F01904-4626-4F6C-8C8B-59D47FD05AF7}
+AppName=qUnleashed
+AppVersion={#AppVersion}
+AppVerName=qUnleashed {#AppVersion}
+AppPublisher=DarkFlippers
+AppPublisherURL=https://github.com/DarkFlippers/qUnleashed
+AppSupportURL=https://github.com/DarkFlippers/qUnleashed/issues
+AppUpdatesURL=https://github.com/DarkFlippers/qUnleashed/releases
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductName=qUnleashed
+VersionInfoDescription=qUnleashed Setup
+DefaultDirName={autopf}\qUnleashed
+DefaultGroupName=qUnleashed
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir={#OutputDir}
+OutputBaseFilename={#OutputBaseFilename}
+SetupIconFile={#RepoRoot}\windows\runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\qunleashed.exe
+UninstallDisplayName=qUnleashed
+LicenseFile={#RepoRoot}\LICENSE
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+; A copy still running when files are replaced is closed through the Restart
+; Manager: asked for in an interactive install, done without asking in a silent
+; one unless /NOCLOSEAPPLICATIONS says otherwise. The app's own update closes
+; itself first and passes /WAITPID, so this is the fallback - for a copy that
+; did not close in time, and for a silent install by winget or a script.
+CloseApplications=yes
+RestartApplications=no
+
+; Only the languages the app itself ships and Inno Setup has an official
+; translation for. Guarded per file, so a runner whose Inno Setup predates one
+; of them builds with English for it rather than failing the release.
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+#if FileExists(CompilerPath + "Languages\German.isl")
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\Spanish.isl")
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\French.isl")
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\Korean.isl")
+Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\Russian.isl")
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\Ukrainian.isl")
+Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
+#endif
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; `data\` is rebuilt whole by every build - the AOT snapshot and the asset
+; bundle - so it is replaced rather than merged. An asset a newer version
+; dropped would otherwise stay on disk for good.
+Type: filesandordirs; Name: "{app}\data"
+
+[Files]
+; The whole bundle, never the executable alone: flutter_windows.dll, the plugin
+; and FFI libraries, the MSVC runtime and data\ all have to sit beside it. The
+; PDBs are for Sentry and stay out, as they do in the ZIP.
+Source: "{#SourceDir}\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoRoot}\windows\packaging\installation-marker.txt"; DestDir: "{app}"; DestName: "{#MarkerName}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\qUnleashed"; Filename: "{app}\qunleashed.exe"
+Name: "{autodesktop}\qUnleashed"; Filename: "{app}\qunleashed.exe"; Tasks: desktopicon
+
+[Run]
+; The checkbox at the end of an interactive install.
+Filename: "{app}\qunleashed.exe"; Description: "{cm:LaunchProgram,qUnleashed}"; Flags: nowait postinstall skipifsilent
+; The app's own update: silent, and asked to start the new version. A silent
+; install by anyone else - winget, a script - passes no /RELAUNCH and gets no
+; window it did not ask for.
+Filename: "{app}\qunleashed.exe"; Flags: nowait; Check: RelaunchRequested
+
+[Code]
+const
+  SYNCHRONIZE = $00100000;
+  // How long an update waits for the copy that started it to close. The app
+  // releases the Flipper link and flushes its reports first, which is bounded
+  // at about ten seconds; past this the Restart Manager takes over.
+  WaitForAppMs = 60000;
+
+function OpenProcess(dwDesiredAccess: Cardinal; bInheritHandle: Boolean; dwProcessId: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(hObject: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+// /WAITPID=<pid>: the app that started this update, which closes itself right
+// after. Waiting here rather than relying on /CLOSEAPPLICATIONS alone lets it
+// release the Flipper connection and flush its reports on its own terms
+// instead of being shut down mid-way. A process that is already gone, or one
+// that cannot be opened, is not waited on; a pid reused by another process in
+// the meantime is, for at most WaitForAppMs. Each outcome goes to /LOG, which
+// is where the app looks when an update did not take.
+function InitializeSetup(): Boolean;
+var
+  Pid: Integer;
+  Process: THandle;
+begin
+  Result := True;
+  Pid := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
+  if Pid <= 0 then Exit;
+  Process := OpenProcess(SYNCHRONIZE, False, Pid);
+  if Process = 0 then
+  begin
+    Log(Format('WAITPID %d: not open (error %d), not waiting', [Pid, DLLGetLastError]));
+    Exit;
+  end;
+  try
+    if WaitForSingleObject(Process, WaitForAppMs) = 0 then
+      Log(Format('WAITPID %d: exited', [Pid]))
+    else
+      Log(Format('WAITPID %d: still running after %d ms, going on', [Pid, WaitForAppMs]));
+  finally
+    CloseHandle(Process);
+  end;
+end;
+
+function RelaunchRequested(): Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

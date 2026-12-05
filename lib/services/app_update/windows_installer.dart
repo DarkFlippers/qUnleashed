@@ -1,0 +1,249 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../../components/path.dart';
+import '../http/app_http.dart';
+import '../storage/paths.dart';
+import 'app_version.dart';
+import 'release_feed.dart';
+
+/// Streams [uri] into [path]. Leaves nothing behind when it fails.
+typedef DownloadToFile = Future<void> Function(
+  Uri uri,
+  String path, {
+  void Function(int received, int? total)? onProgress,
+});
+
+/// Starts [executable] so that it outlives this process.
+typedef StartDetached = Future<void> Function(
+  String executable,
+  List<String> arguments,
+);
+
+/// A downloaded installer whose bytes are not the ones the release lists.
+class UpdateIntegrityException implements Exception {
+  UpdateIntegrityException(this.name, this.expected, this.actual);
+
+  final String name;
+  final String expected;
+  final String actual;
+
+  @override
+  String toString() =>
+      'UpdateIntegrityException: $name has SHA-256 $actual, the release lists '
+      '$expected';
+}
+
+/// The setup started, but the app could not close itself for it.
+///
+/// Not a failed update: the setup waits a minute for this process and then
+/// has the Restart Manager close it, installs, and starts the new version.
+class UpdateHandoffException implements Exception {
+  UpdateHandoffException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() =>
+      'UpdateHandoffException: the setup started, but closing the app failed: '
+      '$cause';
+}
+
+/// Runs a newer installer over the installed copy of the app.
+///
+/// The other half of `windows/packaging/qunleashed.iss`, which documents the
+/// switches this passes. The sequence is: download the setup into
+/// `%TEMP%\qunleashed-update`, check it against the release's `SHA256SUMS`,
+/// note which version it is for, start it detached, and close the app the
+/// normal way so the Flipper link is released and reports are flushed
+/// (`AppShutdown`). The setup waits for this process to exit (`/WAITPID`),
+/// installs silently, and starts the new version (`/RELAUNCH`).
+///
+/// A setup that fails after the app has closed has nobody to tell: it runs
+/// with no window, and the app is not running. The note is how the next start
+/// finds out - [takeUnfinishedUpdate].
+///
+/// The app is closed only once the setup has started. A setup that cannot be
+/// started - Smart App Control refusing an unsigned file, a missing temp
+/// folder - leaves the app running with the failure on screen.
+class WindowsInstaller {
+  WindowsInstaller({
+    String? executablePath,
+    Future<Directory> Function()? workDirectory,
+    DownloadToFile? download,
+    StartDetached? startDetached,
+    Future<void> Function()? quit,
+    int? processId,
+  }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
+       _workDirectory = workDirectory ?? appUpdateDirectory,
+       _download = download ?? _defaultDownload,
+       _startDetached = startDetached ?? _defaultStart,
+       _quit = quit ?? windowManager.close,
+       _processId = processId ?? pid;
+
+  /// The file the installer puts beside the executable. Its name is
+  /// `MarkerName` in `qunleashed.iss`; the two must agree.
+  static const String markerName = '.qunleashed-installation';
+
+  /// The setup's own log, beside the download. The setup runs with no window,
+  /// so after a failed update this file is the only account of what it did.
+  static const String setupLogName = 'setup.log';
+
+  /// The version an update was started for, written just before the setup
+  /// starts and read back by [takeUnfinishedUpdate].
+  static const String pendingName = 'pending-update.txt';
+
+  /// How much of [setupLogName] a failed update reports: the end, where Inno
+  /// Setup writes why it stopped.
+  static const int setupLogTailLines = 20;
+
+  final String _executablePath;
+  final Future<Directory> Function() _workDirectory;
+  final DownloadToFile _download;
+  final StartDetached _startDetached;
+  final Future<void> Function() _quit;
+  final int _processId;
+
+  static Future<void> _defaultDownload(
+    Uri uri,
+    String path, {
+    void Function(int received, int? total)? onProgress,
+  }) => AppHttp.downloadToFile(uri, path, onProgress: onProgress);
+
+  static Future<void> _defaultStart(
+    String executable,
+    List<String> arguments,
+  ) async {
+    await Process.start(executable, arguments, mode: ProcessStartMode.detached);
+  }
+
+  /// Whether this copy was put here by the installer, and so may replace
+  /// itself by running the next one.
+  ///
+  /// A portable copy - the self-extracting EXE, which unpacks to a temporary
+  /// folder per version, or an unpacked ZIP - has no such file. Running the
+  /// installer from one would install a second copy somewhere else and leave
+  /// the user starting the old one.
+  Future<bool> isInstalled() async {
+    final dir = File(_executablePath).parent.path;
+    return File(pathJoin([dir, markerName])).exists();
+  }
+
+  /// Downloads, verifies and starts [release]'s installer, then closes the
+  /// app. [onLaunching] runs between the check and the start.
+  ///
+  /// Throws when the release has no installer, the download fails - as
+  /// [ReleaseGoneException] when the file is no longer published - the bytes
+  /// do not match, or the setup cannot be started; the app stays open in each
+  /// case. Throws [UpdateHandoffException] when the setup started and only
+  /// closing the app failed.
+  Future<void> install(
+    ReleaseCandidate release, {
+    void Function(int received, int? total)? onProgress,
+    void Function()? onLaunching,
+  }) async {
+    final asset = release.setup;
+    if (asset == null) {
+      throw StateError('${release.version} has no Windows installer');
+    }
+    final dir = await _workDirectory();
+    await dir.create(recursive: true);
+    final path = pathJoin([dir.path, asset.name]);
+    try {
+      await _download(release.downloadUrl(asset), path, onProgress: onProgress);
+    } catch (e) {
+      final gone = ReleaseGoneException.classify(e, release.track);
+      if (gone is ReleaseGoneException) throw gone;
+      rethrow;
+    }
+
+    final file = File(path);
+    final actual = (await sha256.bind(file.openRead()).first).toString();
+    if (actual != asset.sha256) {
+      // Not left for a later run to find: a file that failed its check is not
+      // one anything should start.
+      await file.delete();
+      throw UpdateIntegrityException(asset.name, asset.sha256, actual);
+    }
+
+    onLaunching?.call();
+    final pending = File(pathJoin([dir.path, pendingName]));
+    await pending.writeAsString(release.version.toString(), flush: true);
+    try {
+      await _startDetached(path, [
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/CLOSEAPPLICATIONS',
+        '/WAITPID=$_processId',
+        '/RELAUNCH=1',
+        '/LOG=${pathJoin([dir.path, setupLogName])}',
+      ]);
+    } catch (_) {
+      await pending.delete();
+      rethrow;
+    }
+    try {
+      await _quit();
+    } catch (e) {
+      throw UpdateHandoffException(e);
+    }
+  }
+
+  /// What became of the last update this copy started, read once: the note is
+  /// removed whatever it says.
+  ///
+  /// Null when there was none, or when this copy is that version or newer -
+  /// the update took. Otherwise the setup ran and left [current] in place, and
+  /// the result says which version it was for and how its log ends.
+  Future<String?> takeUnfinishedUpdate(AppVersion current) async {
+    final dir = await _workDirectory();
+    final pending = File(pathJoin([dir.path, pendingName]));
+    if (!await pending.exists()) return null;
+    final target = (await pending.readAsString()).trim();
+    await pending.delete();
+    final version = AppVersion.tryParse(target);
+    if (version != null && version.compareTo(current) <= 0) return null;
+    final log = File(pathJoin([dir.path, setupLogName]));
+    final lines = await log.exists() ? await log.readAsLines() : <String>[];
+    final tail = lines.isEmpty
+        ? 'no $setupLogName'
+        : lines
+              .sublist(
+                lines.length > setupLogTailLines
+                    ? lines.length - setupLogTailLines
+                    : 0,
+              )
+              .join('\n');
+    return 'the setup for $target left $current installed; '
+        '$setupLogName ends:\n$tail';
+  }
+
+  /// Removes installers left by an earlier update, keeping the setup's log.
+  ///
+  /// Each is tens of megabytes, and the new version starts from inside the
+  /// setup that installed it, so nothing else would ever remove them. The log
+  /// is kept: it is the record of the last update, and a few kilobytes.
+  ///
+  /// Best effort, file by file. A setup still finishing its own exit holds
+  /// its file open for a moment after the new version starts, so a file that
+  /// will not go is expected now and then; it costs only disk, and the next
+  /// start tries again. Throws only when the folder cannot be listed.
+  Future<void> removeOldDownloads() async {
+    final dir = await _workDirectory();
+    if (!await dir.exists()) return;
+    await for (final entry in dir.list()) {
+      if (entry is File && entry.path.toLowerCase().endsWith('.exe')) {
+        try {
+          await entry.delete();
+        } on FileSystemException {
+          // Still held, as above. A temp-file cleanup: CLAUDE.md's example of
+          // a catch that is fine to leave empty.
+        }
+      }
+    }
+  }
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
@@ -5,9 +7,11 @@ import 'app/app.dart';
 import 'app/bootstrap.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
+import 'services/app_update/controller.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
+import 'services/guarded.dart';
 import 'services/permissions/center.dart';
 import 'services/permissions/permission.dart';
 import 'services/permissions/probes.dart';
@@ -126,6 +130,11 @@ Future<void> _runApp(AppCore core) async {
   if (_appRunning) return;
   _appRunning = true;
   final client = core.client;
+  // Here and not in `_initCore`: it is for the UI alone, and `widgetMain()` -
+  // which never reaches this - runs only on Android, where the check does
+  // nothing anyway. Built unconditionally and asked whether it applies, so
+  // the platform rule lives in one place (`AppUpdateController.start`).
+  final appUpdate = AppUpdateController();
   // Wrapped rather than wrapping inside `app.dart`, so the file that builds
   // the UI still names no Sentry type - §2's import rule - and so the recorder
   // has one stable mount point above every route.
@@ -147,10 +156,14 @@ Future<void> _runApp(AppCore core) async {
         diagnostics: core.telemetry.settings,
         permissions: core.permissions,
         navigatorObservers: core.telemetry.navigatorObservers,
+        appUpdate: appUpdate,
       ),
     ),
   );
   bootstrapAmbientServices(core.permissions);
+  // After the first frame is queued, so a slow network is never in front of
+  // the window appearing. `start` never throws; `guarded` is for the label.
+  unawaited(guarded('[AppUpdate] first check', appUpdate.start));
   // Here and not in _initCore: widgetMain() never reaches _runApp and has no
   // window to hook, and _initCore must never throw. See AppShutdown.
   await AppShutdown(client, core.telemetry).install();

@@ -110,6 +110,18 @@ if ($MissingDlls) {
     throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
 }
 
+# The MSVC runtime, which `include(InstallRequiredSystemLibraries)` in
+# `windows/CMakeLists.txt` copies beside the executable. That module only warns
+# when it cannot find the redistributable folder, and a bundle without these
+# starts on a developer's machine and on the build runner - both have Visual
+# Studio - and on nobody else's where the redistributable was never installed.
+# These three are the ones Flutter's Windows release guide names.
+$ExpectedRuntime = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll")
+$MissingRuntime = $ExpectedRuntime | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
+if ($MissingRuntime) {
+    throw "No $($MissingRuntime -join ', ') in $BuildDir, so the app cannot start on a machine without the Visual C++ redistributable. Check include(InstallRequiredSystemLibraries) in windows/CMakeLists.txt and that the toolchain has its Redist folder."
+}
+
 $MissingPdbs = $ExpectedPdbs | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingPdbs) {
     throw "No $($MissingPdbs -join ', ') in $BuildDir, so Sentry cannot symbolicate a Windows crash. Release must compile with /Zi and link with /DEBUG, and C must be enabled before the append - see the debug information block in windows/CMakeLists.txt. (#310)"
@@ -373,3 +385,59 @@ finally {
 
 Write-Host "Built single-file executable:"
 Write-Host $OutFile
+
+# The installer, from the same bundle. Per-user and silent-capable, so the app
+# can update itself by running the next one, and winget can install it - see
+# `windows/packaging/qunleashed.iss` and ADR 0018.
+#
+# Required in CI, where `QUNLEASHED_REQUIRE_SETUP` is set: a release that
+# quietly lost its installer could not be installed in place - the app finds
+# its update by this file's name, and without it every installed copy is sent
+# to the release page to download by hand. Optional on a
+# developer's machine, where Inno Setup may not be installed and the ZIP and
+# the EXE are what is being tried.
+$SetupFile = Join-Path $DistDir "$AppName`_$VersionName`_windows_x64_setup.exe"
+$IsccCandidates = @(
+    $env:ISCC_PATH,
+    (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
+    (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")
+)
+$Iscc = $IsccCandidates | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) } | Select-Object -First 1
+if ([string]::IsNullOrWhiteSpace($Iscc)) {
+    if ($env:QUNLEASHED_REQUIRE_SETUP -eq "1") {
+        throw "Inno Setup's ISCC.exe was not found, and this build must produce the installer. Install Inno Setup 6 or set ISCC_PATH."
+    }
+    Write-Warning "Inno Setup not found; skipping the installer. Install Inno Setup 6 or set ISCC_PATH to build it."
+    return
+}
+
+# Four numeric parts for the file's version resource, which allows nothing
+# else: `0.18.2-dev.109780` becomes `0.18.2.0`. The build number cannot ride
+# in the fourth part - each is capped at 65535 and 0014 §6 floors the number at
+# 100000 - so the full version goes in AppVersion, which is what the uninstall
+# entry and winget read.
+$NumericName = ($VersionName -split '[-+]')[0]
+if ($NumericName -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Cannot derive a numeric version from '$NumericName' for the installer."
+}
+
+Write-Host "Using Inno Setup: $Iscc"
+& $Iscc /Qp `
+    "/DAppVersion=$VersionName" `
+    "/DNumericVersion=$NumericName.0" `
+    "/DSourceDir=$BuildDir" `
+    "/DOutputDir=$DistDir" `
+    "/DOutputBaseFilename=$([System.IO.Path]::GetFileNameWithoutExtension($SetupFile))" `
+    "/DRepoRoot=$RootDir" `
+    (Join-Path $RootDir "windows\packaging\qunleashed.iss")
+if ($LASTEXITCODE -ne 0) {
+    throw "Inno Setup failed with exit code $LASTEXITCODE."
+}
+if (-not (Test-Path $SetupFile)) {
+    throw "Inno Setup reported success but wrote no $SetupFile."
+}
+
+Write-Host "Built installer:"
+Write-Host $SetupFile

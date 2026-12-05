@@ -115,6 +115,13 @@ Future<io.File> atpIndexFile() async {
   return io.File(pathJoin([root.path, kAtpIndexFileName]));
 }
 
+/// Where the Windows app update downloads its setup, and where that setup
+/// writes its log. Not created here: only an update needs it.
+Future<io.Directory> appUpdateDirectory() async {
+  final base = await getTemporaryDirectory();
+  return io.Directory(pathJoin([base.path, 'qunleashed-update']));
+}
+
 Future<io.Directory> shareCacheDirectory() async {
   final base = await getTemporaryDirectory();
   final dir = io.Directory(pathJoin([base.path, 'qunleashed_share']));
