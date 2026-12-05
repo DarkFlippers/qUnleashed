@@ -131,7 +131,7 @@ class _StatusCard extends StatelessWidget {
   final AppUpdateController updates;
 
   String _status(L10n l10n) {
-    final latest = updates.latest?.version.label ?? '';
+    final latest = updates.offer?.version.label ?? '';
     return switch (updates.status) {
       AppUpdateStatus.idle => l10n.appUpdateNotChecked,
       AppUpdateStatus.checking => l10n.appUpdateChecking,
@@ -209,7 +209,7 @@ class _StatusCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (offer != null && updates.canInstall)
+              if (updates.canInstall)
                 _button(
                   context,
                   label: l10n.appUpdateInstall,

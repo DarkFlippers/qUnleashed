@@ -108,10 +108,15 @@ never checks.
 
 1. Download the setup to `%TEMP%\qunleashed-update\`. A 404 here means the
    release was replaced since the check - `dev` is, on every push - so the app
-   checks again and offers the build that replaced it.
+   checks again and offers the build that replaced it. When checking again
+   finds the same file, the release lists a setup that is not there - an
+   upload still running, or one that failed after `SHA256SUMS` went up - and
+   the update fails with a warning.
 2. Compute its SHA-256 and compare it with the line in `SHA256SUMS`. A
    mismatch deletes the file and fails the update.
-3. Write `pending-update.txt` beside it, naming the version.
+3. Remove the last update's `setup.log`, so a setup that dies before it
+   opens its own is not reported with an old one, and write
+   `pending-update.txt` beside the setup, naming the version.
 4. Start it detached, with
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /WAITPID=<pid> /RELAUNCH=1 /LOG=<file>`.
 5. Close through `windowManager.close()`, the same graceful path as the
@@ -124,10 +129,14 @@ The installer waits up to 60 seconds for the process to exit before it
 touches a file, and relaunches only when asked *and* silent. A winget install
 passes neither, so it waits for nothing and launches nothing.
 
-A setup that fails after the app has closed has nobody to tell. The next start
-reads `pending-update.txt`: if this copy is older than the version it names, the
-update did not take, and the app warns with the end of the setup's log and
-shows the update as failed. The note is removed either way.
+A setup that fails after the app has closed has nobody to tell. When the app
+asked for a relaunch, the setup's `DeinitializeSetup` starts the copy already
+installed, since the new version will not be starting. That start, or the
+next one, reads `pending-update.txt`: if this copy is older than the version
+it names, or the note cannot be read, the update did not take, and the app
+warns with the end of the setup's log. If the check that follows still offers
+that release, the screen shows it as failed. The note is removed once the
+report is made.
 
 A portable copy, one without the marker, is never replaced in place. It is
 offered the release page instead.
@@ -170,9 +179,11 @@ its files, so a manifest pointing at one would be a 404 within hours.
 
 ### 8. Windows only, for now
 
-The check on its own would serve macOS and Linux too, and nothing in
-`lib/services/app_update/` but `WindowsInstaller` is Windows-specific. It
-stops at Windows because only there does it finish the job: elsewhere it
+The check would carry to macOS and Linux with one change: `ReleaseAsset` and
+`ReleaseManifest` read only the `_windows_x64` file names, so the feed would
+have to learn each platform's. Apart from that and `WindowsInstaller`,
+nothing in `lib/services/app_update/` is Windows-specific. It stops at
+Windows because only there does it finish the job: elsewhere it
 could only send the user to a release page. A macOS update in place needs a
 signed and notarized app to hand over to, which this project does not ship,
 and Linux has an AppImage, a tarball and distribution packages, each updated
@@ -214,8 +225,9 @@ someone wants it.
   hand, and from then on the app updates itself.
 - **The installer is unsigned.** SmartScreen warns on a manual first install
   of a download it has not seen often. An in-app update downloads without the
-  browser's mark-of-the-web, so it is not prompted. Whether Smart App Control
-  on Windows 11 blocks an unsigned setup has not been tested.
+  browser's mark-of-the-web, so it should not be prompted; that is untested
+  until the first dev build with a setup can update to the next. Whether Smart
+  App Control on Windows 11 blocks an unsigned setup has not been tested.
 - **The app's data is not in the install folder.** Settings and documents
   live under the user's profile (`path_provider`), so replacing
   `%LOCALAPPDATA%\Programs\qUnleashed` wholesale loses nothing. Anything that

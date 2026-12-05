@@ -472,10 +472,11 @@ import 'ratchet.dart';
 ///  * `AppUpdateController._isInstalled` - the marker beside the executable
 ///    could not be checked, so an installed copy is treated as portable and
 ///    sent to the release page instead of updating in place.
-///  * `_check` naming what went wrong without stopping it: a `SHA256SUMS`
-///    line that is not the shape this build expects, or one of the two tracks
-///    the Development channel reads failing. Either would otherwise show up
-///    only as an update nobody was offered.
+///  * `_check` naming what went wrong without stopping it: no dev release at
+///    the moment (logged on each Development check until one is published), a
+///    `SHA256SUMS` line that is not the shape this build expects, or one of
+///    the two tracks the Development channel reads failing. The last two
+///    would otherwise show up only as an update nobody was offered.
 ///  * `_check` failing outright. The timer adds at most four a day on an
 ///    offline machine, plus one per launch, Check now or channel switch.
 ///

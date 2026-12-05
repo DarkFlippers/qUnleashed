@@ -132,6 +132,8 @@ Filename: "{app}\qunleashed.exe"; Flags: nowait; Check: RelaunchRequested
 [Code]
 const
   SYNCHRONIZE = $00100000;
+  WAIT_OBJECT_0 = 0;
+  WAIT_TIMEOUT = $102;
   // How long an update waits for the copy that started it to close. The app
   // releases the Flipper link and flushes its reports first, which is bounded
   // at about ten seconds; past this the Restart Manager takes over.
@@ -143,6 +145,10 @@ function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardin
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(hObject: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+
+var
+  // Set once the install has gone through, for DeinitializeSetup.
+  InstallDone: Boolean;
 
 // /WAITPID=<pid>: the app that started this update, which closes itself right
 // after. Waiting here rather than relying on /CLOSEAPPLICATIONS alone lets it
@@ -166,10 +172,12 @@ begin
     Exit;
   end;
   try
-    if WaitForSingleObject(Process, WaitForAppMs) = 0 then
-      Log(Format('WAITPID %d: exited', [Pid]))
+    case WaitForSingleObject(Process, WaitForAppMs) of
+      WAIT_OBJECT_0: Log(Format('WAITPID %d: exited', [Pid]));
+      WAIT_TIMEOUT: Log(Format('WAITPID %d: still running after %d ms, going on', [Pid, WaitForAppMs]));
     else
-      Log(Format('WAITPID %d: still running after %d ms, going on', [Pid, WaitForAppMs]));
+      Log(Format('WAITPID %d: the wait failed (error %d), going on', [Pid, DLLGetLastError]));
+    end;
   finally
     CloseHandle(Process);
   end;
@@ -178,4 +186,33 @@ end;
 function RelaunchRequested(): Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssDone then InstallDone := True;
+end;
+
+// An update the app started that did not go through: the app has closed, and
+// the [Run] entry that starts the new version runs only on success, so
+// without this the user is left with no window and no word of why. Starting
+// the copy already installed brings the app back, and it reads the note it
+// left and says the update failed. Nothing else is tried: a setup that failed
+// may have left that copy unable to start, and then the log says so.
+procedure DeinitializeSetup();
+var
+  App: String;
+  ResultCode: Integer;
+begin
+  if InstallDone or not RelaunchRequested then Exit;
+  try
+    App := ExpandConstant('{app}\qunleashed.exe');
+  except
+    Log('Update did not finish, before an install folder was chosen');
+    Exit;
+  end;
+  if FileExists(App) and Exec(App, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    Log('Update did not finish; started the copy already installed')
+  else
+    Log(Format('Update did not finish; could not start %s (%d)', [App, ResultCode]));
 end;

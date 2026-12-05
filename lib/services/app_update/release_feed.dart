@@ -92,7 +92,7 @@ class ReleaseAsset {
 /// also carries the version (in the file names) and the checksum the download
 /// is verified against, so nothing else has to be fetched.
 class ReleaseManifest {
-  const ReleaseManifest({this.setup, this.portable, this.skipped = const []});
+  const ReleaseManifest._({this.setup, this.portable, this.skipped = const []});
 
   final ReleaseAsset? setup;
   final ReleaseAsset? portable;
@@ -130,16 +130,20 @@ class ReleaseManifest {
       }
     }
     // Both come from one build job, so they always agree. If they ever do
-    // not, the installer is the one an update runs, so its version is the one
-    // this release is taken to be - and the portable file is set aside rather
-    // than offered under a version it does not carry.
+    // not, the installer is the one an update runs, so its version is the
+    // release's, and the portable line that disagrees is named in [skipped]
+    // so the mismatch reaches the log.
     if (setup != null &&
         portable != null &&
         portable.version != setup.version) {
       skipped.add(portable.name);
       portable = null;
     }
-    return ReleaseManifest(setup: setup, portable: portable, skipped: skipped);
+    return ReleaseManifest._(
+      setup: setup,
+      portable: portable,
+      skipped: skipped,
+    );
   }
 }
 
@@ -149,7 +153,10 @@ class ReleaseCandidate {
     required this.track,
     required this.version,
     required this.setup,
-  }) : assert(setup == null || setup.version == version);
+  }) : assert(
+         setup == null ||
+             (setup.kind == WindowsAssetKind.setup && setup.version == version),
+       );
 
   final ReleaseTrack track;
   final AppVersion version;
@@ -174,24 +181,27 @@ class ReleaseCandidate {
       Uri.parse('${ReleaseFeed.downloadBase(track)}/${asset.name}');
 }
 
-/// A file the feed named is no longer published: its release was replaced -
-/// the `dev` one is, on every push to `main` - or, on the stable track, a
-/// newer release took `latest` between the check and the download.
+/// A file the feed named is not there: its release was replaced - the `dev`
+/// one is, on every push to `main` - or a newer release took `latest` between
+/// the check and the download, or the release lists a file whose upload has
+/// not finished or never did.
 ///
-/// One type for every 404 on a release URL, so what a 404 means there is
-/// decided once, here, and not by each caller reading a status code.
+/// What a 404 on a file the feed named becomes, so a caller tests a type and
+/// not a status code. What it means stays with the caller: [ReleaseFeed.read]
+/// takes it as "no dev release" on the `dev` track and a failure on the
+/// stable one, and `AppUpdateController.install` checks again.
 class ReleaseGoneException implements Exception {
   ReleaseGoneException(this.track, this.url);
 
   final ReleaseTrack track;
   final String url;
 
-  /// Turns [error] into this when it is a 404 from [track]'s release, and
-  /// gives it back unchanged otherwise.
-  static Object classify(Object error, ReleaseTrack track) =>
+  /// [error] as one of these when it is a 404 from [track]'s release, or null
+  /// when it is anything else.
+  static ReleaseGoneException? of(Object error, ReleaseTrack track) =>
       error is AppHttpException && error.statusCode == 404
       ? ReleaseGoneException(track, error.url)
-      : error;
+      : null;
 
   @override
   String toString() => 'ReleaseGoneException: ${track.name}: $url is a 404';
@@ -241,8 +251,8 @@ class ReleaseFeed {
     try {
       text = await _fetchText(manifestUrl(track));
     } catch (e) {
-      final gone = ReleaseGoneException.classify(e, track);
-      if (gone is! ReleaseGoneException || track != ReleaseTrack.dev) rethrow;
+      final gone = ReleaseGoneException.of(e, track);
+      if (gone == null || track != ReleaseTrack.dev) rethrow;
       return (candidate: null, problems: ['no dev release: ${gone.url}']);
     }
     final manifest = ReleaseManifest.parse(text);

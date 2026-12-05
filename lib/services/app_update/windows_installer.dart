@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
@@ -67,8 +68,8 @@ class UpdateHandoffException implements Exception {
 /// finds out - [takeUnfinishedUpdate].
 ///
 /// The app is closed only once the setup has started. A setup that cannot be
-/// started - Smart App Control refusing an unsigned file, a missing temp
-/// folder - leaves the app running with the failure on screen.
+/// started - an antivirus or Smart App Control refusing an unsigned file -
+/// leaves the app running with the failure on screen.
 class WindowsInstaller {
   WindowsInstaller({
     String? executablePath,
@@ -154,22 +155,26 @@ class WindowsInstaller {
     final path = pathJoin([dir.path, asset.name]);
     try {
       await _download(release.downloadUrl(asset), path, onProgress: onProgress);
-    } catch (e) {
-      final gone = ReleaseGoneException.classify(e, release.track);
-      if (gone is ReleaseGoneException) throw gone;
-      rethrow;
+    } catch (e, st) {
+      final gone = ReleaseGoneException.of(e, release.track);
+      if (gone == null) rethrow;
+      Error.throwWithStackTrace(gone, st);
     }
 
     final file = File(path);
     final actual = (await sha256.bind(file.openRead()).first).toString();
     if (actual != asset.sha256) {
       // Not left for a later run to find: a file that failed its check is not
-      // one anything should start.
-      await file.delete();
+      // one anything should start. Best effort, because a scanner may still
+      // hold a file this fresh, and the mismatch is the news, not the delete.
+      await _deleteIfPossible(file);
       throw UpdateIntegrityException(asset.name, asset.sha256, actual);
     }
 
     onLaunching?.call();
+    // The last update's log would otherwise be quoted for a setup that died
+    // before it opened its own.
+    await _deleteIfPossible(File(pathJoin([dir.path, setupLogName])));
     final pending = File(pathJoin([dir.path, pendingName]));
     await pending.writeAsString(release.version.toString(), flush: true);
     try {
@@ -183,7 +188,10 @@ class WindowsInstaller {
         '/LOG=${pathJoin([dir.path, setupLogName])}',
       ]);
     } catch (_) {
-      await pending.delete();
+      // Best effort, so the start's own error is the one thrown. A note left
+      // behind reports at the next start an update to this version that did
+      // not take - which is true.
+      await _deleteIfPossible(pending);
       rethrow;
     }
     try {
@@ -204,22 +212,45 @@ class WindowsInstaller {
     final pending = File(pathJoin([dir.path, pendingName]));
     if (!await pending.exists()) return null;
     final target = (await pending.readAsString()).trim();
-    await pending.delete();
     final version = AppVersion.tryParse(target);
-    if (version != null && version.compareTo(current) <= 0) return null;
+    final report = version != null && version.compareTo(current) <= 0
+        ? null
+        : 'the setup for $target left $current installed; '
+              '$setupLogName ends:\n${await _setupLogTail(dir)}';
+    // Last, so a report that could not be put together is found again by the
+    // next start rather than lost with the note.
+    await pending.delete();
+    return report;
+  }
+
+  Future<String> _setupLogTail(Directory dir) async {
     final log = File(pathJoin([dir.path, setupLogName]));
-    final lines = await log.exists() ? await log.readAsLines() : <String>[];
-    final tail = lines.isEmpty
-        ? 'no $setupLogName'
-        : lines
-              .sublist(
-                lines.length > setupLogTailLines
-                    ? lines.length - setupLogTailLines
-                    : 0,
-              )
-              .join('\n');
-    return 'the setup for $target left $current installed; '
-        '$setupLogName ends:\n$tail';
+    final List<String> lines;
+    try {
+      if (!await log.exists()) return 'no $setupLogName';
+      // Tolerant: a setup killed mid-write can leave half a character.
+      lines = await log.readAsLines(
+        encoding: const Utf8Codec(allowMalformed: true),
+      );
+    } on FileSystemException catch (e) {
+      return 'unreadable ($e)';
+    }
+    if (lines.isEmpty) return 'empty';
+    final from = lines.length > setupLogTailLines
+        ? lines.length - setupLogTailLines
+        : 0;
+    return lines.sublist(from).join('\n');
+  }
+
+  /// Deletes [file] when it can: a temp file whose staying costs only disk.
+  static Future<void> _deleteIfPossible(FileSystemEntity file) async {
+    try {
+      await file.delete();
+    } on FileSystemException {
+      // Absent already, or held: a setup finishing its own exit, a scanner
+      // reading a fresh download. A temp-file cleanup - CLAUDE.md's example
+      // of a catch that is fine to leave empty.
+    }
   }
 
   /// Removes installers left by an earlier update, keeping the setup's log.
@@ -237,12 +268,7 @@ class WindowsInstaller {
     if (!await dir.exists()) return;
     await for (final entry in dir.list()) {
       if (entry is File && entry.path.toLowerCase().endsWith('.exe')) {
-        try {
-          await entry.delete();
-        } on FileSystemException {
-          // Still held, as above. A temp-file cleanup: CLAUDE.md's example of
-          // a catch that is fine to leave empty.
-        }
+        await _deleteIfPossible(entry);
       }
     }
   }

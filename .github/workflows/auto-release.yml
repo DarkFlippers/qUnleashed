@@ -428,9 +428,10 @@ jobs:
         run: .github/scripts/derive_version.sh -- "$RELEASE_TAG"
 
       # The installer's compiler. Taken from the runner image when it has one,
-      # installed otherwise: an image default is not something a build should
-      # rest on, which is the JDK step's argument above. The script that builds
-      # the setup refuses to skip it here (QUNLEASHED_REQUIRE_SETUP below).
+      # installed otherwise, so an image without it cannot break the release.
+      # The version is not pinned: a setup script this plain compiles the same
+      # on any Inno Setup 6. The script that builds the setup refuses to skip
+      # it here (QUNLEASHED_REQUIRE_SETUP below).
       - name: Set up Inno Setup
         shell: pwsh
         run: |

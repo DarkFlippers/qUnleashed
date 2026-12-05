@@ -215,6 +215,48 @@ void main() {
       expect(await pending().exists(), isFalse);
     });
 
+    test(
+      'a note that will not go does not hide why the setup did not start',
+      () async {
+        final subject = WindowsInstaller(
+          executablePath: '${root.path}${sep}qunleashed.exe',
+          workDirectory: () async => work,
+          processId: 1,
+          download: (uri, path, {onProgress}) =>
+              File(path).writeAsBytes(_payload),
+          startDetached: (exe, args) async {
+            // Something holds the note: a folder in its place cannot be
+            // deleted as a file.
+            await pending().delete();
+            await File('${pending().path}${sep}held').create(recursive: true);
+            throw const ProcessException('setup.exe', [], 'blocked', 5);
+          },
+          quit: () async {},
+        );
+        await expectLater(
+          subject.install(_release()),
+          throwsA(isA<ProcessException>()),
+        );
+      },
+    );
+
+    test("the last update's log is gone before the setup starts", () async {
+      await work.create(recursive: true);
+      await log().writeAsString('Log closed.');
+      bool? logAtStart;
+      final subject = WindowsInstaller(
+        executablePath: '${root.path}${sep}qunleashed.exe',
+        workDirectory: () async => work,
+        processId: 1,
+        download: (uri, path, {onProgress}) =>
+            File(path).writeAsBytes(_payload),
+        startDetached: (exe, args) async => logAtStart = await log().exists(),
+        quit: () async {},
+      );
+      await subject.install(_release());
+      expect(logAtStart, isFalse);
+    });
+
     test('a setup that started but could not close the app says so', () async {
       final subject = installer(quitError: StateError('no window'));
       await expectLater(
@@ -255,11 +297,77 @@ void main() {
       );
     });
 
+    test('a short log is quoted whole, and a missing one is named', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      await log().writeAsString('one\ntwo\nthree');
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        endsWith('ends:\none\ntwo\nthree'),
+      );
+
+      await pending().writeAsString('0.18.3');
+      await log().delete();
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        endsWith('ends:\nno setup.log'),
+      );
+    });
+
+    test('a log cut off mid-character is still quoted', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      // The first two bytes of a three-byte character: a setup killed while
+      // it wrote one.
+      await log().writeAsBytes([...utf8.encode('Copying files\n'), 0xE2, 0x80]);
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 2),
+      );
+      expect(report, contains('Copying files'));
+      expect(await pending().exists(), isFalse);
+    });
+
     test('with no note there is nothing to report', () async {
       expect(
         await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
         isNull,
       );
+    });
+  });
+
+  group('the setup script', () {
+    // windows/packaging/qunleashed.iss runs in no test and no PR job, so what
+    // the two halves must agree on is checked here, from the Dart side.
+    final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
+
+    test('puts down the marker the app looks for', () {
+      expect(
+        iss,
+        contains('#define MarkerName "${WindowsInstaller.markerName}"'),
+      );
+    });
+
+    test('reads every switch of its own the app passes', () async {
+      await installer().install(_release());
+      // Inno Setup's own switches; the rest are the script's, read in [Code].
+      const builtIn = {
+        'VERYSILENT',
+        'SUPPRESSMSGBOXES',
+        'NORESTART',
+        'CLOSEAPPLICATIONS',
+        'LOG',
+      };
+      final own = [
+        for (final arg in startedArgs)
+          if (!builtIn.contains(arg.substring(1).split('=').first))
+            arg.substring(1).split('=').first,
+      ];
+      expect(own, ['WAITPID', 'RELAUNCH']);
+      for (final name in own) {
+        expect(iss, contains('{param:$name|'), reason: name);
+      }
+      expect(startedArgs, contains('/RELAUNCH=1'));
+      expect(iss, contains("ExpandConstant('{param:RELAUNCH|0}') = '1'"));
     });
   });
 

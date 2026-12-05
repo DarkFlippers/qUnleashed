@@ -230,6 +230,23 @@ void main() {
       },
     );
 
+    test('a background check waits for one the user is watching', () async {
+      final c = controller(interval: const Duration(milliseconds: 1));
+      await c.start();
+      final hold = feed.holdNext = Completer<void>();
+      final checking = c.checkNow();
+      await pumpEventQueue();
+      expect(c.status, AppUpdateStatus.checking);
+
+      final asked = feed.asked.length;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(feed.asked.length, asked, reason: 'no background check ran');
+
+      hold.complete();
+      await checking;
+      expect(c.status, AppUpdateStatus.available);
+    });
+
     test('a background check that finds something newer says so', () async {
       feed.dev = fakeSums('0.18.2-dev.109000');
       final c = controller(interval: const Duration(milliseconds: 1));
@@ -367,6 +384,22 @@ void main() {
       expectKeptOnce('is no longer published', KeptLevel.caught);
       expect(keptAbout('failed'), isEmpty);
     });
+
+    test(
+      'a release that still lists the missing setup is a failed install',
+      () async {
+        recordKeptLines();
+        final c = controller();
+        await c.start();
+        // SHA256SUMS is up and the setup it names is not, yet: checking again
+        // finds the same file.
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        await c.install();
+        expect(c.status, AppUpdateStatus.installFailed);
+        expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109780'));
+        expectKeptOnce('still lists', KeptLevel.warning);
+      },
+    );
 
     test(
       'an app that cannot close for the setup still reads as installing',

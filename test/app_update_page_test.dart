@@ -10,16 +10,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/update_badge.dart';
 import 'package:qunleashed/pages/option/app_update_scope.dart';
+import 'package:qunleashed/pages/option/page.dart';
 import 'package:qunleashed/pages/option/pages/app_updates.dart';
 import 'package:qunleashed/services/app_update/controller.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
+import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update_fakes.dart';
+import 'view_size.dart';
 
 void main() {
   late FakeReleaseServer server;
@@ -31,13 +34,16 @@ void main() {
     installer = FakeInstaller();
   });
 
-  Future<AppUpdateController> started(WidgetTester tester) async {
+  Future<AppUpdateController> started(
+    WidgetTester tester, {
+    bool platform = true,
+  }) async {
     final c = AppUpdateController(
       readStamp: () async => fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: server.fetch),
       settings: AppUpdateSettings(),
       installer: installer,
-      platformSupported: true,
+      platformSupported: platform,
     );
     addTearDown(c.dispose);
     await tester.runAsync(c.start);
@@ -88,6 +94,7 @@ void main() {
       await tester.pump();
       expect(installer.runs, hasLength(1));
       expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
+      expect(find.text(l10n.appUpdateInstall), findsNothing);
     });
 
     testWidgets('a portable copy is sent to the release page instead', (
@@ -151,6 +158,48 @@ void main() {
       );
       expect(check.onPressed, isNull);
       installer.gate!.complete();
+    });
+  });
+
+  group('the Settings tile', () {
+    // Tall enough that the tile, the last of the list, is laid out: off
+    // screen, `find.text` would miss it, and "no tile" would pass for that.
+    const tall = Size(900, 2400);
+    final ready = l10n.settingsAppUpdatesAvailable('0.18.2-dev · 109780');
+
+    testWidgets('is not there where the app does not update itself', (
+      tester,
+    ) async {
+      sizeView(tester, tall);
+      final c = await started(tester);
+      await show(tester, c, const SettingsPage());
+      expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
+
+      final off = await started(tester, platform: false);
+      await show(tester, off, const SettingsPage());
+      expect(find.text(l10n.settingsAppUpdatesTitle), findsNothing);
+    });
+
+    testWidgets('keeps naming the update after a failed install', (
+      tester,
+    ) async {
+      sizeView(tester, tall);
+      installer.failure = UpdateIntegrityException('x.exe', 'a', 'b');
+      final c = await started(tester);
+      await tester.runAsync(c.install);
+      expect(c.status, AppUpdateStatus.installFailed);
+      await show(tester, c, const SettingsPage());
+      expect(find.text(ready), findsOneWidget);
+    });
+
+    testWidgets('keeps naming the update after a failed check', (tester) async {
+      sizeView(tester, tall);
+      final c = await started(tester);
+      server.error = StateError('offline');
+      await tester.runAsync(c.checkNow);
+      expect(c.status, AppUpdateStatus.checkFailed);
+      await show(tester, c, const SettingsPage());
+      expect(find.text(ready), findsOneWidget);
     });
   });
 
