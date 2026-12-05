@@ -9,11 +9,13 @@
 //
 // Reached through `FileDropRegion.onFiles` rather than a platform drop:
 // `file_drop_region_test.dart` covers how the region gets to that call.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flipperlib/flipperlib.dart'
     show FlipperRequestPriority, FlipperWriteCancelledException;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
@@ -51,7 +53,21 @@ class _RefusingFlipper extends ListingFlipper {
 void main() {
   late DeviceController device;
 
-  setUp(() => (device, _) = mountedDevice());
+  setUp(() {
+    (device, _) = mountedDevice();
+    // The page's drop region starts the drag and drop plugin, which first
+    // asks the engine for a handle. Every other page test leaves that call
+    // unanswered for good, because none of them runs real async. This file
+    // does (`runUntil`), and there the call fails instead, the plugin goes on
+    // to a channel the test has no handler for, and the throw lands in
+    // whichever test is running - on Linux CI, every test here. Held
+    // unanswered here too.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('dev.irondash.engine_context'),
+          (_) => Completer<Object?>().future,
+        );
+  });
 
   Future<void> openPage(WidgetTester tester, ListingFlipper client) async {
     await tester.pumpWidget(
