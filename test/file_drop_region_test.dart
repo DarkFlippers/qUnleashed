@@ -3,9 +3,8 @@
 //
 // On Android a dropped file too large to load used to close the app. The fork
 // now answers that read as a failure, and this is where a failure lands: the
-// readable files go on, and the rest are counted for the page to report. The
-// page shows one notification at a time, which is why the count travels with
-// the paths instead of being announced here.
+// readable files go on, and the rest are counted for the page to report -
+// `file_manager_drop_outcome_test.dart` covers what it says.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -78,10 +77,12 @@ class _Session extends DropSession {
 }
 
 void main() {
-  late List<(List<String>, int)> handed;
-
-  Future<void> drop(WidgetTester tester, List<DataReader> readers) async {
-    handed = [];
+  /// Drops [readers] on a fresh region and returns every `onFiles` call.
+  Future<List<(List<String>, int)>> drop(
+    WidgetTester tester,
+    List<DataReader> readers,
+  ) async {
+    final handed = <(List<String>, int)>[];
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
@@ -101,6 +102,7 @@ void main() {
       ),
     );
     await tester.pump();
+    return handed;
   }
 
   final readable = Uri.file('/tmp/notes.txt', windows: false);
@@ -108,7 +110,7 @@ void main() {
   testWidgets('hands on what it read and counts what it could not', (
     tester,
   ) async {
-    await drop(tester, [
+    final handed = await drop(tester, [
       _Reader.uri(readable),
       // What the reader answers for a URI that is not a file - a link
       // dragged from a browser.
@@ -127,7 +129,9 @@ void main() {
   testWidgets('a drop with nothing readable is still handed on', (
     tester,
   ) async {
-    await drop(tester, [_Reader.failing(StateError('too large'))]);
+    final handed = await drop(tester, [
+      _Reader.failing(StateError('too large')),
+    ]);
 
     // Not dropped silently: the page is what says it could not be read.
     expect(handed, hasLength(1));

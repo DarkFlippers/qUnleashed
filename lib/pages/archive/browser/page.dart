@@ -853,28 +853,25 @@ class _FileManagerPageState extends State<FileManagerPage>
     await _ctrl.refresh();
     if (!mounted) return;
     final failures = result.failed + skipped;
-    final unreadableLine = unreadable > 0
-        ? '\n${context.l10n.fmDropUnreadable(unreadable)}'
-        : '';
-    if (failures > 0) {
-      // `lastFailure` rather than `error`, which the refresh above has just
-      // nulled - this line rendered "Upload failed for 1 file(s): " with an
-      // empty slot for as long as the two were in that order. Reading the
-      // reason after the refresh is now simply safe, rather than something
-      // every call site has to remember. #110.
-      context.showNotification(
-        context.l10n.fmUploadFailedCount(failures, _ctrl.lastFailure ?? '') +
-            unreadableLine,
-        type: QNotificationType.error,
-      );
-    } else {
-      context.showNotification(
-        context.l10n.fmUploaded(result.files) + unreadableLine,
-        type: unreadable > 0
-            ? QNotificationType.warning
-            : QNotificationType.good,
-      );
-    }
+    // `lastFailure` rather than `error`, which the refresh above has just
+    // nulled - this line rendered "Upload failed for 1 file(s): " with an
+    // empty slot for as long as the two were in that order. Reading the
+    // reason after the refresh is now simply safe, rather than something
+    // every call site has to remember. #110.
+    final outcome = failures > 0
+        ? context.l10n.fmUploadFailedCount(failures, _ctrl.lastFailure ?? '')
+        : context.l10n.fmUploaded(result.files);
+    context.showNotification(
+      [
+        outcome,
+        if (unreadable > 0) context.l10n.fmDropUnreadable(unreadable),
+      ].join('\n'),
+      type: failures > 0
+          ? QNotificationType.error
+          : unreadable > 0
+          ? QNotificationType.warning
+          : QNotificationType.good,
+    );
   }
 
   // ─── Dialogs ───────────────────────────────────────────────────────────────

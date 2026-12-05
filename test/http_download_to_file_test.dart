@@ -3,13 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 
-// What a download to disk does when the disk will not take the bytes.
-//
-// It used to `add` every chunk to a `File.openWrite()` sink and `flush` at
-// the end. An `IOSink` reports a write that fails while no flush is pending
-// through `done` alone: the error reached the zone as uncaught, and the
-// `flush` then waited on a future that never completed. A firmware install on
-// a full disk sat on "Downloading" until the app was closed. QUNLEASHED-47.
+// What a download to disk does when the disk will not take the bytes, and
+// what it leaves behind when it fails. QUNLEASHED-47; `AppHttp.downloadToFile`
+// says how the old sink hung.
 
 class _Server {
   _Server(this._server)
@@ -49,19 +45,25 @@ void main() {
   late _Server server;
   late Directory dir;
 
+  String inDir(String name) => '${dir.path}${Platform.pathSeparator}$name';
+
+  /// Where each test downloads to.
+  late String path;
+
   setUp(() async {
     server = await _Server.start();
     dir = Directory.systemTemp.createTempSync('download_to_file');
+    path = inDir('fw.tgz');
     addTearDown(() async {
       await server.stop();
+      // Not best-effort, unlike `useTempRoot`: on Windows a delete fails
+      // while a handle is open, so this is what notices a download that left
+      // its file open.
       if (dir.existsSync()) dir.deleteSync(recursive: true);
     });
   });
 
-  String inDir(String name) => '${dir.path}${Platform.pathSeparator}$name';
-
   test('writes the whole body and reports it all as received', () async {
-    final path = inDir('fw.tgz');
     final progress = <int>[];
 
     await AppHttp.downloadToFile(
@@ -81,7 +83,6 @@ void main() {
   // A longer file already at the path must not leave its tail behind the new
   // body - the app-pack zip can survive a cleanup that failed.
   test('replaces a longer file that is already there', () async {
-    final path = inDir('fw.tgz');
     File(path).writeAsBytesSync(List<int>.filled(server.body.length * 2, 7));
 
     await AppHttp.downloadToFile(server.uri, path);
@@ -91,7 +92,6 @@ void main() {
 
   test('a refused request fails the call and leaves no file', () async {
     server.status = HttpStatus.notFound;
-    final path = inDir('fw.tgz');
 
     await expectLater(
       AppHttp.downloadToFile(server.uri, path),
@@ -108,10 +108,10 @@ void main() {
   test(
     'a destination that cannot be opened fails the call, and fetches nothing',
     () async {
-      final path = inDir('missing${Platform.pathSeparator}fw.tgz');
+      final missing = inDir('missing${Platform.pathSeparator}fw.tgz');
 
       await expectLater(
-        AppHttp.downloadToFile(server.uri, path),
+        AppHttp.downloadToFile(server.uri, missing),
         throwsA(isA<FileSystemException>()),
       );
       expect(server.requests, 0);
@@ -127,7 +127,6 @@ void main() {
   test(
     'a full disk fails the call instead of hanging it, and leaves no file',
     () async {
-      final path = inDir('fw.tgz');
       Link(path).createSync('/dev/full');
 
       await expectLater(

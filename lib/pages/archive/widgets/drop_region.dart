@@ -26,7 +26,7 @@ class FileDropRegion extends StatefulWidget {
   final String label;
 
   /// The dropped files that could be read, and how many could not - read,
-  /// or saved to the scratch folder. Called whenever either is non-zero.
+  /// or saved to the scratch folder.
   final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
 
@@ -72,13 +72,9 @@ class _FileDropRegionState extends State<FileDropRegion> {
       guarded('[FileManager] receive drop', () async {
         final results = await Future.wait(paths);
         final local = results.nonNulls.toList();
-        // Counted and handed on rather than announced here: the page shows
-        // one notification at a time, and its own outcome for the upload is
-        // what the count belongs in. QUNLEASHED-48.
-        final unreadable = results.length - local.length;
-        if (mounted && (local.isNotEmpty || unreadable > 0)) {
-          widget.onFiles(local, unreadable);
-        }
+        // Counted and handed on, for the page to report with the upload's
+        // outcome - see `_upload`. QUNLEASHED-48.
+        if (mounted) widget.onFiles(local, results.length - local.length);
       }),
     );
   }
@@ -88,34 +84,44 @@ class _FileDropRegionState extends State<FileDropRegion> {
     final progress = reader.getValue<Uri>(
       Formats.fileUri,
       (uri) {
-        if (done.isCompleted) return;
-        // Null for a URI that is not a file: the reader decodes a link
-        // dragged from a browser to nothing.
-        if (uri == null) {
-          LogService.warn('[FileManager] dropped item had no file URI');
-          done.complete(null);
-          return;
-        }
-        try {
-          done.complete(uri.toFilePath());
-        } on UnsupportedError catch (e) {
-          // A file URI with a query, or off Windows one with a host, has no
-          // local path. Caught because a throw from this callback never
-          // completes [done], and the whole drop then waits on it for good.
-          LogService.warn('[FileManager] dropped URI has no local path: $e');
-          done.complete(null);
-        }
+        if (!done.isCompleted) done.complete(_localPath(uri));
       },
       onError: (e) {
         LogService.warn('[FileManager] dropped item unreadable: $e');
         if (!done.isCompleted) done.complete(null);
       },
     );
-    if (progress == null) {
-      LogService.warn('[FileManager] dropped item offered nothing to read');
-      return Future.value();
+    return _settled(progress, done);
+  }
+
+  /// The local path of a dropped [uri], or null when it has none.
+  ///
+  /// Never throws: a throw from the read callback never completes the read,
+  /// and the whole drop then waits on it for good.
+  static String? _localPath(Uri? uri) {
+    // Null for a URI that is not a file: the reader decodes a link dragged
+    // from a browser to nothing.
+    if (uri == null) {
+      LogService.warn('[FileManager] dropped item had no file URI');
+      return null;
     }
-    return done.future;
+    try {
+      return uri.toFilePath();
+    } on UnsupportedError catch (e) {
+      // A file URI with a query, or off Windows one with a host.
+      LogService.warn('[FileManager] dropped URI has no local path: $e');
+      return null;
+    }
+  }
+
+  /// [done]'s future, or an immediate null when the reader started no read.
+  static Future<String?> _settled(
+    ReadProgress? progress,
+    Completer<String?> done,
+  ) {
+    if (progress != null) return done.future;
+    LogService.warn('[FileManager] dropped item offered nothing to read');
+    return Future.value();
   }
 
   Future<String?> _materialize(
@@ -149,11 +155,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
         if (!done.isCompleted) done.complete(null);
       },
     );
-    if (progress == null) {
-      LogService.warn('[FileManager] dropped item offered nothing to read');
-      return Future.value();
-    }
-    return done.future;
+    return _settled(progress, done);
   }
 
   @override
