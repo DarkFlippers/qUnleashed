@@ -66,6 +66,7 @@ class FlipperRootScaffold extends StatelessWidget {
     required this.deviceLabel,
     required this.deviceStatus,
     required this.railGroups,
+    this.railFooter,
   });
 
   final Widget child;
@@ -83,6 +84,11 @@ class FlipperRootScaffold extends StatelessWidget {
   /// Rail destinations, split into groups drawn with a divider between them.
   final List<List<FlipperRailItem>> railGroups;
 
+  /// Drawn under the last group, for something that is not a destination of
+  /// its own - the update badge, which comes and goes with what a check found.
+  /// The mobile bar has no equivalent and draws nothing for it.
+  final Widget? railFooter;
+
   static bool isWide(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     return size.width > size.height;
@@ -97,7 +103,7 @@ class FlipperRootScaffold extends StatelessWidget {
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _SideRail(groups: railGroups),
+            _SideRail(groups: railGroups, footer: railFooter),
             Expanded(child: child),
           ],
         ),
@@ -149,9 +155,10 @@ class FlipperRootScaffold extends StatelessWidget {
 }
 
 class _SideRail extends StatelessWidget {
-  const _SideRail({required this.groups});
+  const _SideRail({required this.groups, this.footer});
 
   final List<List<FlipperRailItem>> groups;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -182,8 +189,9 @@ class _SideRail extends StatelessWidget {
                       ),
                       child: Divider(height: 1, color: colors.divider),
                     ),
-                  for (final item in groups[g]) _RailButton(item: item),
+                  for (final item in groups[g]) FlipperRailButton(item: item),
                 ],
+                ?footer,
                 const SizedBox(height: 8),
               ],
             ),
@@ -194,8 +202,10 @@ class _SideRail extends StatelessWidget {
   }
 }
 
-class _RailButton extends StatelessWidget {
-  const _RailButton({required this.item});
+/// One rail destination's button. Public so a widget drawn in the rail's
+/// footer looks like the destinations above it.
+class FlipperRailButton extends StatelessWidget {
+  const FlipperRailButton({super.key, required this.item});
 
   final FlipperRailItem item;
 

@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../components/cardlist.dart';
 import '../../components/icon.dart';
 import '../../components/navigation.dart';
+import '../../services/app_update/controller.dart';
 import '../../services/home_widget/service.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
+import 'app_update_scope.dart';
+import 'pages/app_updates.dart';
 import 'pages/apps.dart';
 import 'pages/device.dart';
 import 'pages/diagnostics.dart';
@@ -98,9 +101,26 @@ class SettingsPage extends StatelessWidget {
     return () => pushPage(context, page);
   }
 
+  /// Says a newer build is waiting, so the tile is where a user who never
+  /// opens the screen behind it still sees one.
+  static String _updatesSubtitle(
+    BuildContext context,
+    AppUpdateController updates,
+  ) {
+    final latest = updates.latest;
+    if (latest != null && updates.status == AppUpdateStatus.available) {
+      return context.l10n.settingsAppUpdatesAvailable(latest.version.label);
+    }
+    return context.l10n.settingsAppUpdatesSubtitle;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    // Windows only, and only in a build CI made - `supported` is false
+    // everywhere else, and there is no scope at all in a test that built no
+    // controller.
+    final updates = AppUpdateScope.maybeOf(context);
     return Scaffold(
       backgroundColor: colors.background,
       appBar: AppBar(
@@ -198,6 +218,14 @@ class SettingsPage extends StatelessWidget {
                 color: const Color(0xFF90A4AE),
                 page: (_) => const DiagnosticsSettingsPage(),
               ),
+              if (updates != null && updates.supported)
+                _Category(
+                  title: context.l10n.settingsAppUpdatesTitle,
+                  subtitle: _updatesSubtitle(context, updates),
+                  asset: 'assets/ic/device/syncing.svg',
+                  color: const Color(0xFF7986CB),
+                  page: (_) => const AppUpdatesSettingsPage(),
+                ),
             ],
             onTap: (c) => _open(context, c),
             itemBuilder: _tile,

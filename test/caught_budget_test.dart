@@ -463,8 +463,23 @@ import 'ratchet.dart';
 /// skipping the console and the gates the level exists for. One site stands in
 /// for every `caught` an engine writes while it runs in an isolate, so this
 /// number does not grow as engines are added.
+///
+/// The thirty-second to thirty-fifth are the Windows app update (ADR 0018),
+/// each a fallback that changes what the user is offered:
+///
+///  * `AppUpdateSettings.onLoadFailed` - the stored channel could not be
+///    read, so the channel falls back to the build's own.
+///  * `AppUpdateController._isInstalled` - the marker beside the executable
+///    could not be checked, so an installed copy is treated as portable and
+///    sent to the release page instead of updating in place.
+///  * `_check` naming the `SHA256SUMS` lines it skipped. The check still
+///    answers, from the lines it could read; a release whose list is not the
+///    shape this build expects otherwise shows up only as an update nobody
+///    was offered.
+///  * `_check` failing outright. A background check runs every six hours, so
+///    an offline machine adds at most four lines a day.
 const Map<String, int> kBudget = {
-  'services': 31,
+  'services': 35,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

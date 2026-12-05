@@ -8878,5 +8878,145 @@
   "@ulcErrDict": {"description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."},
 
   "ulcNotConnected": "This Flipper is no longer connected. Reconnect to send the key.",
-  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."}
+  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."},
+
+  "settingsAppUpdatesTitle": "App updates",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen. Windows only."
+  },
+
+  "settingsAppUpdatesSubtitle": "Version and update channel",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+
+  "settingsAppUpdatesAvailable": "Version {version} is ready to install",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateInstalledVersion": "Installed: {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateChannelGroup": "Update channel",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+
+  "appUpdateChannelStable": "Stable",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+
+  "appUpdateChannelStableSubtitle": "Releases only.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+
+  "appUpdateChannelDev": "Development",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+
+  "appUpdateChannelDevSubtitle": "Every build between releases too. Newer, and less tested.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+
+  "appUpdateNotChecked": "Not checked yet.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+
+  "appUpdateChecking": "Checking for updates…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen while a check the user asked for runs."
+  },
+
+  "appUpdateUpToDate": "You have the newest version on this channel.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen when nothing newer was found."
+  },
+
+  "appUpdateAvailable": "Version {version} is available.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateCheckFailed": "Could not check for updates. Check the internet connection and try again.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen when the check failed."
+  },
+
+  "appUpdateDownloading": "Downloading the update…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen while the installer downloads, before its size is known."
+  },
+
+  "appUpdateDownloadingPercent": "Downloading the update: {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+
+  "appUpdateInstalling": "Installing. qUnleashed will close and open again by itself.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen once the installer has started and the app is about to close for it."
+  },
+
+  "appUpdateInstallFailed": "The update could not be installed. Try again, or download it from the release page.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen when downloading, checking or starting the installer failed."
+  },
+
+  "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page, or install qUnleashed with its setup to update in one step from now on.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
+  },
+
+  "appUpdateCheckNow": "Check now",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+
+  "appUpdateInstall": "Update and restart",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen that downloads and installs the newer build, then restarts the app."
+  },
+
+  "appUpdateOpenReleasePage": "Open the release page",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen that opens the newer build's page on GitHub in the browser."
+  },
+
+  "appUpdateRailTooltip": "Update available: {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Tooltip and screen-reader label of the badge in the desktop side bar that appears when a newer build was found. {version} is a version like '0.19.0' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }
