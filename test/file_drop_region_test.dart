@@ -21,30 +21,25 @@ import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
 /// A dropped item, and what reading it produces.
 class _Reader implements DataReader {
-  /// Offers a file URI, read as [_uri].
-  _Reader.uri(this._uri) : _error = null, _asFile = false, _starts = true;
+  _Reader._({
+    this._uri,
+    this._error,
+    this._asFile = false,
+    this._starts = true,
+  });
+
+  /// Offers a file URI, read as [uri].
+  _Reader.uri(Uri? uri) : this._(uri: uri);
 
   /// Offers a file URI whose read fails with [error].
-  _Reader.failing(Object error)
-    : _uri = null,
-      _error = error,
-      _asFile = false,
-      _starts = true;
+  _Reader.failing(Object error) : this._(error: error);
 
   /// Offers file content but no URI - an Android drop - whose read fails
   /// with [error], as the fork now answers one too large to load.
-  _Reader.contentFailing(Object error)
-    : _uri = null,
-      _error = error,
-      _asFile = true,
-      _starts = true;
+  _Reader.contentFailing(Object error) : this._(error: error, asFile: true);
 
   /// Offers a file URI, then starts no read when asked for it.
-  _Reader.startsNothing()
-    : _uri = null,
-      _error = null,
-      _asFile = false,
-      _starts = false;
+  _Reader.startsNothing() : this._(starts: false);
 
   final Uri? _uri;
   final Object? _error;

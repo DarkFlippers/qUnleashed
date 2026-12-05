@@ -394,9 +394,9 @@ class _FileManagerPageState extends State<FileManagerPage>
     return false;
   }
 
-  void _notifyCancelled(FlipperCancelledException e) {
-    final message = _cancelledMessage(e);
-    if (message == null) return;
+  void _notifyCancelled(FlipperCancelledException e, {int unreadable = 0}) {
+    final message = _withUnreadable(_cancelledMessage(e), unreadable);
+    if (message.isEmpty) return;
     context.showNotification(message, type: QNotificationType.warning);
   }
 
@@ -820,7 +820,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     // Before the connection check: connecting would not make these readable.
     if (paths.isEmpty) {
       context.showNotification(
-        _withUnreadable(null, unreadable),
+        context.l10n.fmDropUnreadable(unreadable),
         type: QNotificationType.error,
       );
       return;
@@ -833,18 +833,6 @@ class _FileManagerPageState extends State<FileManagerPage>
       return;
     }
     await _upload(paths, unreadable: unreadable);
-  }
-
-  /// What a dropped upload that threw says, in place of its outcome.
-  void _notifyDropFailed(int files, int unreadable, Object error) {
-    if (!mounted) return;
-    context.showNotification(
-      _withUnreadable(
-        context.l10n.fmUploadFailedCount(files, '$error'),
-        unreadable,
-      ),
-      type: QNotificationType.error,
-    );
   }
 
   /// [message], and under it a line counting the [unreadable] dropped files:
@@ -866,16 +854,22 @@ class _FileManagerPageState extends State<FileManagerPage>
       result = await _ctrl.uploadLocal(paths, resolve: _askReplace);
     } on FlipperCancelledException catch (e) {
       await _ctrl.refresh();
-      if (!mounted) return;
-      if (unreadable == 0) {
-        _notifyCancelled(e);
-      } else {
+      if (mounted) _notifyCancelled(e, unreadable: unreadable);
+      return;
+    } catch (e) {
+      // Thrown rather than counted - a local folder that cannot be listed,
+      // for one. Said here for every caller; the caller's `guarded` records
+      // it.
+      if (mounted) {
         context.showNotification(
-          _withUnreadable(_cancelledMessage(e), unreadable),
-          type: QNotificationType.warning,
+          _withUnreadable(
+            context.l10n.fmUploadFailedCount(paths.length + skipped, '$e'),
+            unreadable,
+          ),
+          type: QNotificationType.error,
         );
       }
-      return;
+      rethrow;
     }
     await _ctrl.refresh();
     if (!mounted) return;
@@ -1214,10 +1208,6 @@ class _FileManagerPageState extends State<FileManagerPage>
                 guarded(
                   '[FileManager] upload dropped',
                   () => _uploadDropped(paths, unreadable),
-                  // A local folder that cannot be listed, for one, throws
-                  // out of the upload rather than counting as a failure.
-                  onFailure: (e) =>
-                      _notifyDropFailed(paths.length, unreadable, e),
                 ),
               ),
               child: Column(

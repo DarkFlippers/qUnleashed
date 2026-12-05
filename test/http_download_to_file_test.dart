@@ -124,15 +124,10 @@ void main() {
   // Linux only; CI runs it there, and a Linux runner without the device fails
   // rather than skipping.
   //
-  // What a failed download leaves behind is not checked here, and cannot be:
-  // `File.delete` follows the link, finds a device rather than a file, and
-  // refuses with ENOENT, so the removal is logged as failed and the link is
-  // left to the teardown. The refused-request test above covers the removal,
-  // which runs the same way whatever the failure was.
-  //
-  // That refusal is useful all the same: it pins that a cleanup which fails
-  // is swallowed. Were it to throw, the caller would get errno 2 from the
-  // delete instead of the disk's errno 28.
+  // The removal is not checked: `File.delete` follows the link to a device
+  // and refuses with ENOENT. That pins instead that a failed cleanup is
+  // swallowed - a throw would reach the caller as errno 2, not 28. The
+  // refused-request test above covers the removal.
   test(
     'a full disk fails the call instead of hanging it',
     () async {

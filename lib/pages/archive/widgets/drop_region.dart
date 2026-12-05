@@ -58,17 +58,17 @@ class _FileDropRegionState extends State<FileDropRegion> {
   Future<void> _performDrop(PerformDropEvent event) async {
     _setOver(false);
     if (_fromHere(event.session)) return;
+    // Made when the first copy needs it, so its future is awaited from the
+    // start: one made up front would fail with no listener if every read did.
     Future<io.Directory>? scratch;
+    Future<io.Directory> scratchDir() => scratch ??= droppedFilesDirectory();
     final paths = <Future<String?>>[
       for (final item in event.session.items)
         if (item.dataReader case final reader?)
           if (reader.canProvide(Formats.fileUri))
             _droppedPath(reader)
           else
-            // `ignore`, because nothing awaits the folder until a read
-            // succeeds, and a failure with no listener reaches Sentry as an
-            // unlabelled crash. `_materialize` still sees it, and counts it.
-            _materialize(reader, scratch ??= droppedFilesDirectory()..ignore()),
+            _materialize(reader, scratchDir),
     ];
     if (paths.isEmpty) return;
     unawaited(
@@ -110,11 +110,10 @@ class _FileDropRegionState extends State<FileDropRegion> {
       return null;
     }
     // A guard: the readers' decoders already reject what toFilePath cannot
-    // convert - a query, a fragment, an escaped slash, a host off Windows,
-    // a percent-escape that is not UTF-8.
+    // convert (`_hasFilePath` in super_clipboard).
     try {
       return uri.toFilePath();
-    } on Object catch (e) {
+    } catch (e) {
       LogService.warn('[FileManager] dropped URI has no local path: $e');
       return null;
     }
@@ -132,7 +131,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
 
   Future<String?> _materialize(
     DataReader reader,
-    Future<io.Directory> scratch,
+    Future<io.Directory> Function() scratch,
   ) {
     final done = Completer<String?>();
     final progress = reader.getFile(
@@ -143,7 +142,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
               file.fileName ?? await reader.getSuggestedName() ?? 'file';
           final target = io.File(
             pathJoin([
-              (await scratch).path,
+              (await scratch()).path,
               sanitizePathSegment(basename(name)),
             ]),
           );

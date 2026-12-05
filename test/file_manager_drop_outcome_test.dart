@@ -1,17 +1,18 @@
 // What the file manager says after a drop that it could only partly read.
 // QUNLEASHED-48.
 //
-// On main, a dropped item that could not be read vanished without a word, and
-// a drop with nothing readable did nothing at all. The drop region now counts
-// those items and hands the count over with the paths, and the page reports it
-// in its one card: `QNotification.show` closes whatever card is up before it
-// opens the next, so a second card about the same drop would replace the
-// first.
+// The drop region counts the items it could not read and hands the count over
+// with the paths, and the page reports it in its one card: `QNotification.show`
+// closes whatever card is up before it opens the next, so a second card about
+// the same drop would replace the first. Before #534 those items vanished
+// without a word, and a drop with nothing readable did nothing at all.
 //
 // Reached through `FileDropRegion.onFiles` rather than a platform drop:
 // `file_drop_region_test.dart` covers how the region gets to that call.
 import 'dart:io';
 
+import 'package:flipperlib/flipperlib.dart'
+    show FlipperRequestPriority, FlipperWriteCancelledException;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
@@ -20,12 +21,31 @@ import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'archive_fakes.dart';
+import 'documents_root_fakes.dart';
 import 'firmware_fixture.dart';
 
 /// [ListingFlipper] with the link down.
 class _OfflineFlipper extends ListingFlipper {
   @override
   bool get isConnected => false;
+}
+
+/// [ListingFlipper] whose next task throws [refusal] once it is set: a
+/// transfer that ends by throwing, rather than by counting a file as failed.
+/// Once only, so the refresh that follows still lists.
+class _RefusingFlipper extends ListingFlipper {
+  Object? refusal;
+
+  @override
+  Future<T> runTask<T>(
+    FlipperRequestPriority priority,
+    Future<T> Function() body,
+  ) {
+    final error = refusal;
+    if (error == null) return body();
+    refusal = null;
+    return Future.error(error);
+  }
 }
 
 void main() {
@@ -106,12 +126,8 @@ void main() {
   testWidgets('an upload that left some of the drop behind is a warning', (
     tester,
   ) async {
-    final file = (await tester.runAsync(() async {
-      final dir = await Directory.systemTemp.createTemp('drop_outcome');
-      addTearDown(() => dir.delete(recursive: true));
-      return File('${dir.path}${Platform.pathSeparator}a.sub')
-        ..writeAsStringSync('Filetype: Flipper SubGhz Key File\n');
-    }))!;
+    final file = File('${useTempRoot().path}${Platform.pathSeparator}a.sub')
+      ..writeAsStringSync('Filetype: Flipper SubGhz Key File\n');
     await openPage(tester, ListingFlipper());
     await drop(tester, [file.path], 1);
 
@@ -121,6 +137,44 @@ void main() {
       tester,
       () => find.text(expected).evaluate().isNotEmpty,
       reason: 'the upload outcome, with the unreadable line under it',
+    );
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+  });
+
+  // `_upload`'s own catch, which picked files and folders share. Before it,
+  // an upload that threw was logged and the user was told nothing.
+  testWidgets('an upload that throws says so, with the unreadable line', (
+    tester,
+  ) async {
+    final client = _RefusingFlipper();
+    await openPage(tester, client);
+    final refusal = StateError('task refused');
+    client.refusal = refusal;
+    await drop(tester, const ['/dropped/a.sub'], 1);
+
+    final expected =
+        '${l10nGlobal.fmUploadFailedCount(1, '$refusal')}'
+        '\n${l10nGlobal.fmDropUnreadable(1)}';
+    await runUntil(
+      tester,
+      () => find.text(expected).evaluate().isNotEmpty,
+      reason: 'the failure, with the unreadable line under it',
+    );
+  });
+
+  testWidgets('a cancelled upload keeps the unreadable line', (tester) async {
+    final client = _RefusingFlipper();
+    await openPage(tester, client);
+    client.refusal = FlipperWriteCancelledException('/ext/a.sub');
+    await drop(tester, const ['/dropped/a.sub'], 1);
+
+    final expected =
+        '${l10nGlobal.fmTransferCancelled}'
+        '\n${l10nGlobal.fmDropUnreadable(1)}';
+    await runUntil(
+      tester,
+      () => find.text(expected).evaluate().isNotEmpty,
+      reason: 'the cancel, with the unreadable line under it',
     );
     expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
