@@ -509,32 +509,49 @@ class AppHttp {
     return out.takeBytes();
   });
 
+  /// Streams [uri] into [savePath], replacing whatever is there.
+  ///
+  /// Every write is awaited, so a disk that refuses the bytes - a full one,
+  /// most of all - fails this call at the chunk it refused. It used to `add`
+  /// each chunk to a `File.openWrite()` sink and `flush` at the end, and an
+  /// `IOSink` reports a failed write through `done` and nowhere else: nothing
+  /// listened there, so the error reached the zone as uncaught, and the
+  /// `flush` then waited for the failed write forever. A firmware install on
+  /// a full disk sat on "Downloading" until the app was closed, with its
+  /// temporary directory never cleaned up. QUNLEASHED-47.
+  ///
+  /// Opened before the request goes out: a destination that cannot be written
+  /// fails without fetching anything, and once there is a response the loop
+  /// below is what reads or cancels it. Every caller writes to a scratch path
+  /// it deletes afterwards, so an empty file left by a failed request costs
+  /// nothing.
   static Future<void> downloadToFile(
     Uri uri,
     String savePath, {
     Map<String, String> headers = const {},
     void Function(int received, int? total)? onProgress,
-  }) => _observed('GET', uri, (noteStatus) async {
-    final res = await get(uri, headers: headers);
-    noteStatus(res.statusCode);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw AppHttpException(res.statusCode, uri.toString());
-    }
-    final total = res.contentLength > 0 ? res.contentLength : null;
-    final sink = io.File(savePath).openWrite();
-    var received = 0;
+  }) async {
+    final file = await io.File(savePath).open(mode: io.FileMode.write);
     try {
-      onProgress?.call(0, total);
-      await for (final chunk in _untilStalled(res, uri)) {
-        sink.add(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
-      }
-      await sink.flush();
+      await _observed('GET', uri, (noteStatus) async {
+        final res = await get(uri, headers: headers);
+        noteStatus(res.statusCode);
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw AppHttpException(res.statusCode, uri.toString());
+        }
+        final total = res.contentLength > 0 ? res.contentLength : null;
+        var received = 0;
+        onProgress?.call(0, total);
+        await for (final chunk in _untilStalled(res, uri)) {
+          await file.writeFrom(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+      });
     } finally {
-      await sink.close();
+      await file.close();
     }
-  });
+  }
 }
 
 /// Reads and parses a JSON file. Runs inside a [compute] isolate, so it must
