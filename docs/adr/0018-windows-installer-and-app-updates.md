@@ -1,0 +1,198 @@
+# 0018. Windows gets a per-user installer, and the app updates itself from the release's checksum list
+
+Status: Accepted (2026-12-06).
+
+Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
+built by `.github/scripts/build/windows.ps1` in the Windows job of
+`auto-release.yml`; the check and the update are `lib/services/app_update/`.
+The winget submission and the job that keeps it current wait on two things only
+a maintainer can do, listed in §7.
+
+## Context
+
+A Windows user gets two downloads today: a self-extracting EXE and a raw ZIP.
+Neither installs anything - no Start menu entry, no uninstall entry, nothing a
+package manager can see - and nothing tells the user a newer build exists. The
+`app_dev` push that announces a dev build reaches only the platforms where
+`PushService.isSupported` is true, and Windows is not one of them.
+
+The sibling .NET project ChameLab solved the same problem and is the model
+here: an Inno Setup installer, a quiet periodic check against the release
+feed, a Stable/Development channel, a hash check before anything runs, and an
+installer started with "wait for me to exit" that relaunches the app.
+
+The longer-term goal is winget. That shapes the installer choice more than
+anything else: winget installs a given installer type with switches it already
+knows, and only some types make an unattended per-user install possible.
+
+## Decision
+
+### 1. Inno Setup, installed per user
+
+`windows/packaging/qunleashed.iss`, compiled by `ISCC` in the Windows release
+job, ships beside the existing EXE and ZIP as
+`qunleashed_<version>_windows_x64_setup.exe`.
+
+- **Per user** (`PrivilegesRequired=lowest`, `{autopf}` resolves to
+  `%LOCALAPPDATA%\Programs\qUnleashed`). No UAC prompt to install, and none
+  to update, which is what lets the app replace itself without asking for
+  elevation every few days on the dev channel.
+- **A fixed `AppId`.** It is how Windows, Inno and winget recognise the same
+  product across versions. See Consequences.
+- **`CloseApplications=yes`.** The Restart Manager closes a running copy
+  rather than failing on a locked file.
+- **`[InstallDelete]` removes `{app}\data` first.** Flutter's assets live
+  there, and an asset a newer build no longer ships would otherwise stay
+  behind, read by nothing but taking up space and confusing a bug report.
+- **A marker file beside the executable**, `.qunleashed-installation`. The
+  app reads it to tell an installed copy, which it can replace, from a
+  portable one, which it must not.
+
+Inno Setup is free, including for commercial use; the author asks commercial
+users to buy a license but does not require it, and this project is free
+software.
+
+### 2. The MSVC runtime ships beside the executable
+
+`windows/CMakeLists.txt` includes `InstallRequiredSystemLibraries`, so
+`vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll` are copied into the
+bundle. This is Microsoft's documented app-local deployment. It makes the raw
+ZIP and the portable EXE run on a machine with no Visual C++ Redistributable,
+not just the installer. `windows.ps1` refuses a bundle without those three
+files, because a missing runtime only shows up on a clean machine and none of
+ours is one.
+
+### 3. The feed is the release's `SHA256SUMS`, not the GitHub API
+
+Each track is one fixed-name asset:
+
+| Track | URL |
+|---|---|
+| Stable | `releases/latest/download/SHA256SUMS` |
+| Development | `releases/download/dev/SHA256SUMS` |
+
+That file already exists - `checksums.sh` writes it for every release - and it
+carries everything the check needs: each asset's name, which spells its
+version, and its digest. Reading it costs no API quota. The unauthenticated
+GitHub API allows 60 requests an hour per IP address, which an office behind
+one NAT would share.
+
+Parsing is tolerant ([0005](0005-tolerant-decoding.md)): a line it cannot read
+is skipped and named in the log, and the check answers from the rest. A 404
+means "no release on this track". It is not a failure, because the `dev` release
+is deleted and recreated on every push to `main` and is briefly absent.
+
+### 4. Two channels, and the default follows the build
+
+- **Stable** reads the latest release.
+- **Development** reads both tracks and offers the newer. Just after a
+  release, the release is newer than every dev build of its version until the
+  next push to `main` replaces `dev`.
+
+A user who never chooses gets the channel of the build they installed. Choosing
+is stored under `app_update.channel`.
+
+Ordering is by version, then a release above every dev build of the same
+version, then dev builds by build number. That is the order CI produces them
+in ([0014](0014-build-identity.md)): a dev build of `0.18.2` is a build *toward*
+`0.18.2`. A `local` build has nothing a published one is newer than, so it
+never checks.
+
+### 5. The handoff: verify, start the installer, close
+
+1. Download the setup to `%TEMP%\qunleashed-update\`.
+2. Compute its SHA-256 and compare it with the line in `SHA256SUMS`. A
+   mismatch deletes the file and fails the update.
+3. Start it detached, with
+   `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /WAITPID=<pid> /RELAUNCH=1 /LOG=<file>`.
+4. Close through `windowManager.close()`, the same graceful path as the
+   window's close button: the Flipper is disconnected and telemetry flushed.
+
+`/WAITPID` and `/RELAUNCH` are this installer's own parameters (`[Code]`).
+The installer waits up to 60 seconds for the process to exit before it
+touches a file, and relaunches only when asked *and* silent. A winget install
+passes neither, so it waits for nothing and launches nothing.
+
+A portable copy, one without the marker, is never replaced in place. It is
+offered the release page instead.
+
+What the hash check protects against is a truncated or corrupted download, not
+a compromised release. `SHA256SUMS` is published by the same job as the setup
+it describes, so anyone who could replace one could replace both. Signing is
+what closes that, and is not part of this decision.
+
+### 6. Where the user sees it
+
+Settings → App updates: the installed version, the status, the channel, and
+the update button (or the release page for a portable copy). On the desktop
+rail, an icon appears under the last destination while a newer build is
+waiting. A background check never shows "checking", and a background failure
+never replaces an update already found with an error.
+
+### 7. winget (not yet done)
+
+Two steps need a maintainer, and a third follows from them:
+
+1. **The first submission is manual.** A pull request to
+   `microsoft/winget-pkgs` adding `DarkFlippers.qUnleashed`, made with
+   `wingetcreate new` or `komac new` from the stable setup's URL. Manifest
+   points: `InstallerType: inno`, `Scope: user`, and a `Custom` switch of
+   `/CLOSEAPPLICATIONS`. A moderator reviews the first one by hand.
+2. **A token.** Komac opens its pull requests from a fork of `winget-pkgs`
+   under the token's account. That means a classic personal access token with
+   `public_repo` and a fork of `winget-pkgs` on that account, stored as a
+   repository secret.
+3. **Then the job.** A `komac update` step in `auto-release.yml`, run for
+   stable releases only. It has to be *in* that workflow. The release is
+   published with `GITHUB_TOKEN`, and events caused by `GITHUB_TOKEN` do not
+   start other workflows, so a separate `on: release` workflow would never run.
+
+Dev builds stay off winget. The `dev` release keeps the same asset names under
+the same URL while the bytes change with every push, so any manifest pointing
+at it would fail winget's hash check within hours.
+
+## Rejected alternatives (and why)
+
+- **MSIX.** Installing one outside the Store requires a code-signing
+  certificate the machine trusts, and this project has none. Its package
+  identity also redirects some of the app's own writes into a per-package
+  location, which would move where existing users' data is.
+- **WiX / MSI.** Per-user MSI is awkward to get right, the toolchain is
+  heavier, and winget gains nothing over an Inno installer.
+- **NSIS.** Free, and winget knows it too. Inno has the Restart Manager
+  built in, and its Pascal `[Code]` section made `/WAITPID` a few lines.
+  ChameLab already uses it, so one pattern serves both projects.
+- **Squirrel / Velopack.** Each brings its own update runtime into the
+  process and its own release layout. Both are worth having for delta
+  updates, which an app this size, updated a few times a week, does not need.
+- **The GitHub releases API for the feed.** See §3: a rate limit shared per
+  address, for information the checksum list already has.
+- **A helper copy of the app that waits and then runs the installer**
+  (ChameLab's approach). The installer can wait for the PID itself, so there
+  is no second process of ours to get wrong.
+
+## Consequences
+
+- **The `AppId` GUID in `qunleashed.iss` is permanent.** A different one is a
+  second product: it installs beside the first, keeps its own uninstall entry,
+  and to winget is a package nobody has.
+- **Every Windows build from now on ships a setup.** The release job sets
+  `QUNLEASHED_REQUIRE_SETUP`, so a runner without `ISCC` fails the job instead
+  of publishing a release the in-app update cannot use. Locally the setup is
+  skipped with a warning.
+- **Releases before this one have no setup.** Someone running an older
+  portable EXE is pointed at the release page. They have to install once by
+  hand, and from then on the app updates itself.
+- **The installer is unsigned.** SmartScreen warns on a manual first install
+  of a download it has not seen often. An in-app update downloads without the
+  browser's mark-of-the-web, so it is not prompted. Whether Smart App Control
+  on Windows 11 blocks an unsigned setup has not been tested.
+- **The app's data is not in the install folder.** Settings and documents
+  live under the user's profile (`path_provider`), so replacing
+  `%LOCALAPPDATA%\Programs\qUnleashed` wholesale loses nothing. Anything that
+  starts writing next to the executable breaks this.
+
+## Migration: what happens to legacy code
+
+Nothing is replaced. The self-extracting EXE and the raw ZIP stay, for people
+who want a portable copy, and the update screen treats them as such.
