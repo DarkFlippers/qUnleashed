@@ -394,9 +394,9 @@ class _FileManagerPageState extends State<FileManagerPage>
     return false;
   }
 
-  void _notifyCancelled(FlipperCancelledException e) {
-    final message = _cancelledMessage(e);
-    if (message == null) return;
+  void _notifyCancelled(FlipperCancelledException e, {int unreadable = 0}) {
+    final message = _withUnreadable(_cancelledMessage(e), unreadable);
+    if (message.isEmpty) return;
     context.showNotification(message, type: QNotificationType.warning);
   }
 
@@ -813,7 +813,18 @@ class _FileManagerPageState extends State<FileManagerPage>
     await _upload([dir]);
   }
 
-  Future<void> _uploadDropped(List<String> paths) async {
+  /// [unreadable] dropped files never reached [paths]: on Android, for one,
+  /// a file too large to load into memory, which used to close the app.
+  /// QUNLEASHED-48.
+  Future<void> _uploadDropped(List<String> paths, int unreadable) async {
+    // Before the connection check: connecting would not make these readable.
+    if (paths.isEmpty) {
+      context.showNotification(
+        context.l10n.fmDropUnreadable(unreadable),
+        type: QNotificationType.error,
+      );
+      return;
+    }
     if (!_ctrl.client.isConnected) {
       context.showNotification(
         context.l10n.fmNotConnected,
@@ -821,37 +832,64 @@ class _FileManagerPageState extends State<FileManagerPage>
       );
       return;
     }
-    await _upload(paths);
+    await _upload(paths, unreadable: unreadable);
   }
 
-  Future<void> _upload(List<String> paths, {int skipped = 0}) async {
+  /// [message], and under it a line counting the [unreadable] dropped files:
+  /// one notification shows at a time, so a second would close the first.
+  String _withUnreadable(String? message, int unreadable) => [
+    ?message,
+    if (unreadable > 0) context.l10n.fmDropUnreadable(unreadable),
+  ].join('\n');
+
+  /// [skipped] picked files are counted as failed uploads, and [unreadable]
+  /// dropped files are counted on a line of their own.
+  Future<void> _upload(
+    List<String> paths, {
+    int skipped = 0,
+    int unreadable = 0,
+  }) async {
     final ({int files, int failed}) result;
     try {
       result = await _ctrl.uploadLocal(paths, resolve: _askReplace);
     } on FlipperCancelledException catch (e) {
       await _ctrl.refresh();
-      if (mounted) _notifyCancelled(e);
+      if (mounted) _notifyCancelled(e, unreadable: unreadable);
       return;
+    } catch (e) {
+      // Thrown rather than counted - a local folder that cannot be listed,
+      // for one. Said here for every caller; the caller's `guarded` records
+      // it.
+      if (mounted) {
+        context.showNotification(
+          _withUnreadable(
+            context.l10n.fmUploadFailedCount(paths.length + skipped, '$e'),
+            unreadable,
+          ),
+          type: QNotificationType.error,
+        );
+      }
+      rethrow;
     }
     await _ctrl.refresh();
     if (!mounted) return;
     final failures = result.failed + skipped;
-    if (failures > 0) {
-      // `lastFailure` rather than `error`, which the refresh above has just
-      // nulled - this line rendered "Upload failed for 1 file(s): " with an
-      // empty slot for as long as the two were in that order. Reading the
-      // reason after the refresh is now simply safe, rather than something
-      // every call site has to remember. #110.
-      context.showNotification(
-        context.l10n.fmUploadFailedCount(failures, _ctrl.lastFailure ?? ''),
-        type: QNotificationType.error,
-      );
-    } else {
-      context.showNotification(
-        context.l10n.fmUploaded(result.files),
-        type: QNotificationType.good,
-      );
-    }
+    // `lastFailure` rather than `error`, which the refresh above has just
+    // nulled - this line rendered "Upload failed for 1 file(s): " with an
+    // empty slot for as long as the two were in that order. Reading the
+    // reason after the refresh is now simply safe, rather than something
+    // every call site has to remember. #110.
+    final outcome = failures > 0
+        ? context.l10n.fmUploadFailedCount(failures, _ctrl.lastFailure ?? '')
+        : context.l10n.fmUploaded(result.files);
+    context.showNotification(
+      _withUnreadable(outcome, unreadable),
+      type: failures > 0
+          ? QNotificationType.error
+          : unreadable > 0
+          ? QNotificationType.warning
+          : QNotificationType.good,
+    );
   }
 
   // ─── Dialogs ───────────────────────────────────────────────────────────────
@@ -1166,10 +1204,10 @@ class _FileManagerPageState extends State<FileManagerPage>
             ),
             body: FileDropRegion(
               label: context.l10n.fmDropToUpload(_ctrl.path),
-              onFiles: (paths) => unawaited(
+              onFiles: (paths, unreadable) => unawaited(
                 guarded(
                   '[FileManager] upload dropped',
-                  () => _uploadDropped(paths),
+                  () => _uploadDropped(paths, unreadable),
                 ),
               ),
               child: Column(

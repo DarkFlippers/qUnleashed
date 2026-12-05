@@ -509,32 +509,83 @@ class AppHttp {
     return out.takeBytes();
   });
 
+  /// Streams [uri] into [savePath], replacing whatever is there. A download
+  /// that fails removes what it wrote: the caller is left with the whole body
+  /// or with nothing.
+  ///
+  /// Every write is awaited, so a disk that refuses the bytes - a full one,
+  /// most of all - fails this call at the chunk it refused. It used to `add`
+  /// each chunk to a `File.openWrite()` sink and `flush` at the end. An
+  /// `IOSink` reports a write that fails while no flush is pending through
+  /// `done` alone, and nothing listened there: the error reached the zone as
+  /// uncaught, and the `flush` that followed waited on a future that was never
+  /// going to complete. A firmware install on a full disk sat on
+  /// "Downloading" until the app was closed, and its temporary directory was
+  /// never removed. QUNLEASHED-47.
+  ///
+  /// Opened before the request goes out, so a destination that cannot be
+  /// opened for writing - a missing folder, no permission - fails without
+  /// fetching anything.
   static Future<void> downloadToFile(
     Uri uri,
     String savePath, {
     Map<String, String> headers = const {},
     void Function(int received, int? total)? onProgress,
-  }) => _observed('GET', uri, (noteStatus) async {
-    final res = await get(uri, headers: headers);
-    noteStatus(res.statusCode);
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw AppHttpException(res.statusCode, uri.toString());
-    }
-    final total = res.contentLength > 0 ? res.contentLength : null;
-    final sink = io.File(savePath).openWrite();
-    var received = 0;
+  }) async {
+    final file = await io.File(savePath).open(mode: io.FileMode.write);
     try {
-      onProgress?.call(0, total);
-      await for (final chunk in _untilStalled(res, uri)) {
-        sink.add(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
-      }
-      await sink.flush();
-    } finally {
-      await sink.close();
+      await _observed('GET', uri, (noteStatus) async {
+        final res = await get(uri, headers: headers);
+        noteStatus(res.statusCode);
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          // Cancelled rather than left unread: an unread body keeps its
+          // connection open and out of the pool. Not read into the exception
+          // either - the firmware screen shows this error's text, and an
+          // error page's HTML is no message.
+          await res.listen(null).cancel();
+          throw AppHttpException(res.statusCode, uri.toString());
+        }
+        final total = res.contentLength > 0 ? res.contentLength : null;
+        var received = 0;
+        onProgress?.call(0, total);
+        await for (final chunk in _untilStalled(res, uri)) {
+          await file.writeFrom(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+      });
+      // Inside the try: a close that fails leaves a body nobody can trust.
+      await file.close();
+    } catch (_) {
+      await _discardDownload(file, savePath);
+      rethrow;
     }
-  });
+  }
+
+  /// Closes and deletes a download that failed.
+  ///
+  /// Never throws: the failure that brought it here is the one the caller has
+  /// to see, and a throw here, before the rethrow, would replace it. Deleted
+  /// here rather than left to the caller because not every caller cleaned up
+  /// after a failure - the infrared library download did not - and on a full
+  /// disk the partial file is exactly the space that ran out.
+  static Future<void> _discardDownload(
+    io.RandomAccessFile file,
+    String path,
+  ) async {
+    // Apart from the delete: a close that fails, or one already attempted,
+    // must not keep the partial file on disk.
+    try {
+      await file.close();
+    } catch (e) {
+      LogService.warn('[Http] could not close the failed download $path: $e');
+    }
+    try {
+      await io.File(path).delete();
+    } catch (e) {
+      LogService.warn('[Http] could not remove the failed download $path: $e');
+    }
+  }
 }
 
 /// Reads and parses a JSON file. Runs inside a [compute] isolate, so it must
