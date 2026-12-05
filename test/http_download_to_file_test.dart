@@ -121,11 +121,16 @@ void main() {
 
   // /dev/full refuses every write with ENOSPC, errno 28 - QUNLEASHED-47's
   // error, though there the disk filled after some writes had gone through.
-  // Reached through a link so that removing the failed download removes the
-  // link and never the device. Linux only; CI runs it there, and a Linux
-  // runner without the device fails rather than skipping.
+  // Linux only; CI runs it there, and a Linux runner without the device fails
+  // rather than skipping.
+  //
+  // What a failed download leaves behind is not checked here, and cannot be:
+  // `File.delete` follows the link, finds a device rather than a file, and
+  // refuses with ENOENT, so the removal is logged as failed and the link is
+  // left to the teardown. The refused-request test above covers the removal,
+  // which runs the same way whatever the failure was.
   test(
-    'a full disk fails the call instead of hanging it, and leaves no file',
+    'a full disk fails the call instead of hanging it',
     () async {
       Link(path).createSync('/dev/full');
 
@@ -139,7 +144,6 @@ void main() {
           ),
         ),
       );
-      expect(Link(path).existsSync(), isFalse);
     },
     timeout: const Timeout(Duration(seconds: 20)),
     skip: Platform.isLinux ? false : 'needs /dev/full, which only Linux has',
