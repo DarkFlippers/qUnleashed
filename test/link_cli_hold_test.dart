@@ -401,7 +401,8 @@ void main() {
 
       // Measured, and left unasserted on purpose: the reconcile after the
       // failed restore falls through to the remembered Bluetooth Flipper and
-      // dials it, once, because `_bleAutoTried` latches. That is not #461's
+      // waits for it - the fake's first wait finds it at once, so it is
+      // dialled once, and later ones are left waiting. That is not #461's
       // symptom - the restore was attempted and the cable refused - and it is
       // the same thing any cable that cannot be opened does. Pinning it here
       // would make this case fail for a reason it is not about; it is written

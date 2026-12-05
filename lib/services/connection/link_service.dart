@@ -27,7 +27,21 @@ void listenForUsbHandOver(LinkService links) {
   });
 }
 
-enum LinkActivity { idle, connecting }
+enum LinkActivity {
+  idle,
+  connecting,
+
+  /// The remembered Flipper is out of range, and the app is waiting for it
+  /// to come back (#529). Not busy: the radio is not held, so a tap still
+  /// dials it by hand, and that calls the wait off.
+  waiting,
+
+  /// [waiting], with the adapter off or not allowed to this app. The row
+  /// says so rather than only that it waits - #526 made a dial in that state
+  /// ask for Bluetooth, and a wait that hid it would undo that - and the wait
+  /// goes on, listening again once the adapter is on.
+  waitingForBluetooth,
+}
 
 /// One row of the connection list: a Flipper the app can reach right now or
 /// remembers, with everything the row shows folded in.
@@ -61,7 +75,14 @@ class LinkEntry {
   bool get isBle => link == FlipperLink.ble;
   bool get held => session != LinkSession.none;
   bool get busy =>
-      activity != LinkActivity.idle || session == LinkSession.connecting;
+      activity == LinkActivity.connecting || session == LinkSession.connecting;
+
+  /// Never beside [busy]: a session flipperlib is already connecting is
+  /// what the row is about, even in the moment before the wait is stopped.
+  bool get waiting =>
+      !busy &&
+      (activity == LinkActivity.waiting ||
+          activity == LinkActivity.waitingForBluetooth);
 
   String get key => '${link.name}:$id';
 }
@@ -104,9 +125,9 @@ class AutoConnectFailure {
 /// USB presence is event-driven: the OS reports attach and detach, and each
 /// report re-enumerates the ports. BLE presence is evidence only: a device
 /// starts offline and is shown online once the radio has heard it, through a
-/// search or a live link. It is never asked for on its own — a remembered
-/// device is dialled by its address, which is both the question and the
-/// answer.
+/// search or a live link. It is never scanned for on its own: the remembered
+/// Flipper is waited for by its address (`LinkService._armWait`), and
+/// dialled when the wait answers.
 /// What is known about one USB cable, and when each answer stops being true.
 ///
 /// The three per-cable questions `LinkService` used to keep as three sets
@@ -258,6 +279,9 @@ class LinkService extends ChangeNotifier {
   bool _suspended = false;
   List<FlipperDevice> _usbPresent = const [];
   final Set<String> _heardBle = {};
+
+  /// The dials in flight, by row key. Only dials: a row's wait is read off
+  /// [_bleWait] instead, in [_activityOf].
   final Map<String, LinkActivity> _activity = {};
 
   /// The Bluetooth links that were up at the last sessions event, so that
@@ -371,7 +395,32 @@ class LinkService extends ChangeNotifier {
   // what it was just told to stop doing - or, for the yield, blame a Flipper
   // nobody failed to reach.
   final Set<String> _cancelled = {};
-  bool _bleAutoTried = false;
+
+  /// The wait for the remembered Flipper while one runs. See [_armWait].
+  FlipperBleWait? _bleWait;
+
+  /// The remembered Flipper the wait found, until the reconcile dials it.
+  /// Cleared by anything that stops the wait ([_stopWaiting]): found means
+  /// nothing has stood the Bluetooth tier down since, and a found Flipper
+  /// left over from before a suspend would be dialled hours later without
+  /// being seen.
+  String? _bleFound;
+
+  /// Set by a Disconnect the user pressed - on any link, and "Stop waiting" is
+  /// one - and cleared by a connect they ask for. Any link and not only the
+  /// remembered one, because the Flipper on a cable they just let go of is
+  /// often the same Flipper, and the wait would take it straight back.
+  bool _waitStopped = false;
+
+  /// Dials in a row that the wait found the Flipper for and that then failed.
+  /// A found Flipper is in range, so a failure here is most often a bond or a
+  /// firmware that refuses, and each attempt can raise the PIN prompt again:
+  /// after [_maxRefusedDials] the app stops waiting until the user connects
+  /// by hand. A Flipper at the edge of range counts too, on purpose - telling
+  /// it apart by the error would let one that answers the probe and fails
+  /// every dial loop, and a tap retries it.
+  int _refusedDials = 0;
+  static const int _maxRefusedDials = 3;
 
   /// The remembered Flipper whose Bluetooth dial is in flight, while it is and
   /// no cable has called it off. [_yieldToCable] is the one thing that reads
@@ -407,7 +456,9 @@ class LinkService extends ChangeNotifier {
   AutoConnectFailure? get autoConnectFailure => _autoFailure;
 
   /// Puts the hint away. The condition may well still hold; the user has read
-  /// it, and auto-connect does not try again on its own either way.
+  /// it. A cable is not dialled again until it is plugged in again, and the
+  /// remembered Flipper is tried no more than [_maxRefusedDials] times in a
+  /// row, so the hint is not raised again behind their back for long.
   void dismissAutoConnectFailure() {
     if (_autoFailure == null) return;
     _autoFailure = null;
@@ -429,16 +480,17 @@ class LinkService extends ChangeNotifier {
   /// dial sets no activity, so a Disconnect cannot put it in [_cancelled], and
   /// a dial the user called off reaches [_autoDial]'s catch carrying
   /// flipperlib's own `BLE connect aborted`, a string no needle matches, which
-  /// over BLE is an issue. One user cancelling the opening dial would have
+  /// over BLE is an issue. One user cancelling the remembered dial would have
   /// filed one, in the list §2 keeps for strings the classifier can learn
   /// from. (One [_yieldToCable] called off is in [_cancelled] and is swallowed
   /// inside the dial, so it never gets here.) [_restoreCli] had the same hole from the
   /// other side: it *does* set an activity, and its catch does not consult it.
   ///
   /// [_userDisconnectedKey] and not [_cancelled], because
-  /// `disconnectDevice` sets it unconditionally and it is the same signal
-  /// [_reconcileOnce] refuses to re-dial on - so one condition covers all
-  /// three paths.
+  /// `disconnectDevice` sets it unconditionally - so one condition covers all
+  /// three paths. It is also what [_reconcileOnce] refuses to dial a cable
+  /// again on; the Bluetooth tier stops on [_waitStopped], which the same
+  /// Disconnect sets.
   ///
   /// The hint still goes up for a cancel, and says "auto-connect failed" when
   /// the user is the one who called it off. That is wrong, predates this, and
@@ -477,7 +529,11 @@ class LinkService extends ChangeNotifier {
   set suspended(bool value) {
     if (_suspended == value) return;
     _suspended = value;
-    if (!value) _scheduleReconcile();
+    if (value) {
+      _stopWaiting();
+    } else {
+      _scheduleReconcile();
+    }
   }
 
   void start(FlipperClient client) {
@@ -534,7 +590,7 @@ class LinkService extends ChangeNotifier {
       device: device,
       session: _sessionOf(session),
       heard: true,
-      activity: _activity[key] ?? LinkActivity.idle,
+      activity: _activityOf(key),
     );
   }
 
@@ -562,7 +618,7 @@ class LinkService extends ChangeNotifier {
       known: known,
       session: state,
       heard: state != LinkSession.none || _heardBle.contains(known.id),
-      activity: _activity[key] ?? LinkActivity.idle,
+      activity: _activityOf(key),
     );
   }
 
@@ -593,10 +649,13 @@ class LinkService extends ChangeNotifier {
   /// real one.
   Future<void> connect(LinkEntry entry) async {
     if (entry.busy || entry.session == LinkSession.active) return;
+    await _byHand(entry.key, () => _connect(entry));
+  }
+
+  Future<void> _connect(LinkEntry entry) {
     return traced('device.connect', (trace) async {
       trace.note('link', entry.link.name);
       trace.note('held', entry.held);
-      _forgiveUserDisconnect(entry.key);
       if (entry.isUsb) _usbLinkAskedFor(entry.id, entry.device);
       if (entry.held) {
         await _c.activateById(entry.id, link: entry.link);
@@ -632,15 +691,17 @@ class LinkService extends ChangeNotifier {
   /// found is a different thing from dialling a remembered one, and lumping
   /// them under one name would hide which of the two is slow.
   Future<void> connectDevice(FlipperDevice device) async {
-    return traced('device.connect.discovered', (trace) async {
-      trace.note('link', device.link.name);
-      final key = '${device.link.name}:${device.id}';
-      _forgiveUserDisconnect(key);
-      if (device.isUsb) _usbLinkAskedFor(device.id, device);
-      await _open(device, key, trace: trace);
-      if (device.isBle) _heardBle.add(device.id);
-      notifyListeners();
-    });
+    final key = '${device.link.name}:${device.id}';
+    await _byHand(
+      key,
+      () => traced('device.connect.discovered', (trace) async {
+        trace.note('link', device.link.name);
+        if (device.isUsb) _usbLinkAskedFor(device.id, device);
+        await _open(device, key, trace: trace);
+        if (device.isBle) _heardBle.add(device.id);
+        notifyListeners();
+      }),
+    );
   }
 
   /// Whether [key] was cancelled, and if so says so on [trace].
@@ -701,6 +762,10 @@ class LinkService extends ChangeNotifier {
   }) async {
     final key = '${link.name}:$id';
     _userDisconnectedKey = key;
+    // Disconnect means stop connecting by itself, and "Stop waiting" is this
+    // same call: see [_waitStopped].
+    _waitStopped = true;
+    _stopWaiting();
     // Pressed while the attempt is still running, this is a cancel: the
     // teardown below aborts it and the attempt's own failure is swallowed.
     if (_activity[key] == LinkActivity.connecting) _cancelled.add(key);
@@ -738,6 +803,9 @@ class LinkService extends ChangeNotifier {
     if (known == null) return;
     _heardBle.remove(entry.id);
     await _known.forget(known);
+    // A wait for it stops, and the remembered Flipper may be another one now:
+    // both are the reconcile's, and the store's own notification only redraws.
+    _scheduleReconcile();
   }
 
   /// Waits for [device] to hold a USB link again after the one it had went
@@ -926,11 +994,32 @@ class LinkService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _forgiveUserDisconnect(String key) {
+  /// Runs [connect], a link the user asked for by hand on [key].
+  ///
+  /// Before it, everything that stood auto-connect down on the user's word
+  /// stands aside: their Disconnect of [key], the hint about an automatic
+  /// dial that failed - a hand-dialled connect reports its own outcome in the
+  /// picker, so that hint has nothing left to say - and the wait, which may
+  /// run again ([_waitStopped]), with the refusals starting over. A running
+  /// wait gives way too: for the same Flipper flipperlib would call it off
+  /// anyway, for another over Bluetooth two connects at once over one radio
+  /// help neither, and over a cable the link it makes stands the wait down
+  /// in any case.
+  ///
+  /// After it, whatever came of it, a reconcile, which waits again if the
+  /// connect came to nothing. One refused before it made a session -
+  /// Bluetooth off, a permission - emits nothing, so nothing else would ask.
+  Future<void> _byHand(String key, Future<void> Function() connect) async {
     if (_userDisconnectedKey == key) _userDisconnectedKey = null;
-    // A hand-dialled connect reports its own outcome in the picker, so the
-    // hint about the automatic one has nothing left to say either way.
     _clearAutoFailure(key);
+    _waitStopped = false;
+    _refusedDials = 0;
+    _stopWaiting();
+    try {
+      await connect();
+    } finally {
+      _scheduleReconcile();
+    }
   }
 
   // ── Auto-connect ─────────────────────────────────────────────────────────
@@ -946,8 +1035,8 @@ class LinkService extends ChangeNotifier {
   Future<void> _reconcile() async {
     if (_reconciling) {
       _reconcileAgain = true;
-      // Busy, and if what it is busy with is the remembered dial, whatever
-      // asked may be a cable that should take its place.
+      // Busy, and if what it is busy with is a Bluetooth connect nobody
+      // asked for, whatever asked may be a cable that should take its place.
       unawaited(guarded('[Link] yield to a cable', _yieldToCable));
       return;
     }
@@ -967,7 +1056,14 @@ class LinkService extends ChangeNotifier {
     if (_client == null) return;
     await _settings.load();
     await _refreshUsb();
-    if (_suspended || _c.isConnecting) return;
+    if (_suspended) return;
+    // A connect in flight is left alone, but for one a cable takes the place
+    // of: see [_yieldToCable]. The session it calls off emits as it goes, and
+    // that asks for the reconcile that dials the cable.
+    if (_c.isConnecting) {
+      await _yieldToCable();
+      return;
+    }
 
     final presentIds = {for (final d in _usbPresent) d.id};
     // One pass for the answers that do not survive absence, and then the
@@ -1034,21 +1130,126 @@ class LinkService extends ChangeNotifier {
         // that writes the origin. `_restoreCli` forms a link too and leaves
         // this alone on purpose - see the field.
         if (!holding) _cable(device).appFormed = true;
+        // The cable wins, so the radio stops listening for a Flipper that may
+        // well be this one. The next reconcile waits again if the cable fails.
+        _stopWaiting();
         await _autoConnect(device, holding ? 'holding this one' : 'plugged in');
         return;
       }
     }
 
-    if (held || _bleAutoTried || !_settings.autoConnectBle) return;
+    // The Bluetooth tier waits for the remembered Flipper rather than dialling
+    // it: one attempt bounded at 30 s gave up on a Flipper that was off at
+    // launch for the rest of the run (#529). The wait finds it and the dial
+    // below connects it, bounded as it was. The wait runs for as long as
+    // nothing is held, the setting is on, the user has not said stop, and
+    // the Flipper has not refused [_maxRefusedDials] dials in a row.
+    //
+    // Nor beside a dial this service has in flight. [held] does not see one
+    // until flipperlib makes its session, which is after the connect has
+    // waited for the radio and its queue: a reconcile in between would arm
+    // the wait the dial just stopped, a pending connect beside it.
     final last = _known.lastDevice;
-    if (last == null || _userDisconnectedKey == 'ble:${last.id}') return;
-    _bleAutoTried = true;
+    if (held ||
+        _activity.containsValue(LinkActivity.connecting) ||
+        !_settings.autoConnectBle ||
+        last == null ||
+        _waitStopped ||
+        _refusedDials >= _maxRefusedDials) {
+      _stopWaiting();
+      return;
+    }
+    final found = _bleFound;
+    _bleFound = null;
+    if (found == last.id) {
+      await _dialRemembered(last);
+      return;
+    }
+    _armWait(last);
+  }
+
+  /// Starts the wait for [target], unless it is already the one waited for.
+  ///
+  /// The wait holds nothing: flipperlib's lifecycle chain is not taken until
+  /// the Flipper is in range, so a cable plugged in meanwhile opens at once.
+  /// When it answers, the reconcile runs straight away rather than after the
+  /// debounce - nothing is bursting, and the Flipper has just come back into
+  /// fast advertising for the dial to find.
+  void _armWait(KnownDevice target) {
+    if (_bleWait?.id == target.id) return;
+    _stopWaiting();
+    final wait = _c.waitForBleAddress(target.id);
+    _bleWait = wait;
+    // Read by [_activityOf] as the row is built; this only redraws it.
+    wait.radioOn.addListener(notifyListeners);
+    notifyListeners();
+    LogService.info('[Link] waiting for ${target.name} to come in range');
+    final waited = Stopwatch()..start();
+    unawaited(
+      guarded('[Link] wait for the remembered Flipper', () async {
+        final found = await wait.found;
+        // Stopped or replaced meanwhile, by something that has already put
+        // the row back.
+        if (!identical(_bleWait, wait)) return;
+        _stopWaiting();
+        // Not found is a wait flipperlib ended: a connect to this Flipper
+        // called it off, there is no adapter, the client stopped reconnecting
+        // a link that kept dropping, or the wait itself failed, which
+        // flipperlib reports as an error. None is a reason to start another
+        // one now; the next reconcile decides.
+        if (!found) return;
+        // The wait is its own number and not part of the connect's span:
+        // `device.connect.auto` times the dial from here, which is the part
+        // that can be slow for a reason worth fixing.
+        LogService.info(
+          '[Link] ${target.name} came in range after '
+          '${waited.elapsed.inSeconds} s',
+        );
+        _bleFound = target.id;
+        await _reconcile();
+      }),
+    );
+  }
+
+  /// Ends the wait, if one runs, and puts its row back. Forgets a Flipper
+  /// one found and the reconcile has not dialled yet: see [_bleFound].
+  void _stopWaiting() {
+    _bleFound = null;
+    final wait = _bleWait;
+    if (wait == null) return;
+    _bleWait = null;
+    wait.radioOn.removeListener(notifyListeners);
+    notifyListeners();
+    // Nothing for one that has answered already.
+    unawaited(guarded('[Link] stop waiting', wait.cancel));
+  }
+
+  /// A dial in flight from [_activity], or else the wait if it is this row's,
+  /// with one whose adapter is not on told apart from one listening for the
+  /// Flipper. Read off [_bleWait] rather than stored beside the dial, so a
+  /// wait that ends late cannot put a row that is dialling back to idle.
+  LinkActivity _activityOf(String key) {
+    final dial = _activity[key];
+    if (dial != null) return dial;
+    final wait = _bleWait;
+    if (wait == null || key != 'ble:${wait.id}') return LinkActivity.idle;
+    return wait.radioOn.value
+        ? LinkActivity.waiting
+        : LinkActivity.waitingForBluetooth;
+  }
+
+  /// Dials the remembered Flipper the wait found. The dial this tier used to
+  /// make at launch, unchanged except that it learns whether it went through:
+  /// a failure counts towards [_maxRefusedDials] and asks for the reconcile
+  /// that waits again.
+  Future<void> _dialRemembered(KnownDevice last) async {
     final key = 'ble:${last.id}';
     _rememberedDial = last.id;
+    final bool connected;
     try {
       // `last` is a [KnownDevice] and carries no link of its own, hence the
       // enum.
-      await _autoDial(
+      connected = await _autoDial(
         key: key,
         name: last.name,
         link: FlipperLink.ble,
@@ -1069,6 +1270,20 @@ class LinkService extends ChangeNotifier {
       _rememberedDial = null;
       _cancelled.remove(key);
     }
+    if (connected) {
+      _refusedDials = 0;
+      return;
+    }
+    _refusedDials++;
+    if (_refusedDials >= _maxRefusedDials) {
+      LogService.warn(
+        '[Link] ${last.name} was in range and refused $_refusedDials dials '
+        'in a row; not waiting for it until the user connects it by hand',
+      );
+    }
+    // Waiting again is the next reconcile's to decide, and nothing else is
+    // sure to ask for one: the failed dial may have emitted no sessions.
+    _scheduleReconcile();
   }
 
   /// The cables the USB tier would dial now, in the order it tries them: the
@@ -1090,19 +1305,29 @@ class LinkService extends ChangeNotifier {
         return !(_cableOf(device)?.autoTried.contains(device.id) ?? false);
       }).toList();
 
-  /// Calls off the remembered Bluetooth dial when a Flipper on a cable would
-  /// be dialled in its place.
+  /// Calls off a Bluetooth connect nobody asked for - the remembered dial, or
+  /// flipperlib reconnecting a session it lost - when a Flipper on a cable
+  /// would be dialled in its place ([_yieldableBle]).
   ///
-  /// A cable wins at launch because [_reconcileOnce] looks at it first. One
-  /// plugged in while the remembered dial is already under way waited for that
-  /// dial to end - and with the remembered Flipper out of reach, its Bluetooth
-  /// off for one, that is `FlipperClient.bleAddressConnectTimeout`, 30 s of a
-  /// Flipper on the cable doing nothing. The reconcile cannot see the cable
+  /// A cable wins at launch because [_reconcileOnce] looks at it first, and a
+  /// wait for the remembered Flipper is stopped before the cable is dialled.
+  /// The dial is another matter: it runs once the wait has found the
+  /// Flipper, and one that stalls - the Flipper left range again, or its PIN
+  /// prompt is up - holds the reconcile for up to
+  /// `FlipperClient.bleAddressConnectTimeout`, 30 s of a Flipper on the cable
+  /// doing nothing. The reconcile cannot see the cable
   /// meanwhile, because it is the one awaiting the dial. So a reconcile asked
   /// for while it is - by a USB event, by [usbHandedOver], by the sessions
   /// event of the dial reaching the radio, by a setting turned on - runs this
   /// instead, and it aborts the platform connect as a Disconnect does; the
   /// reconcile then dials the cable.
+  ///
+  /// flipperlib's reconnect is the same wait from the other side. It brings a
+  /// dropped session back by itself - which keeps a transfer alive across a
+  /// short drop, so it is not the app's to replace - and while it runs the
+  /// client is connecting, which is a reconcile's cue to stand back: a cable
+  /// plugged in after a drop waited out the whole attempt, up to 30 s, before
+  /// it was looked at. The reconcile that stands back runs this first.
   ///
   /// Only for a cable the USB tier would dial now, [_usbCandidates].
   /// Otherwise - the setting off and no hold to take back, the cable the user
@@ -1118,31 +1343,54 @@ class LinkService extends ChangeNotifier {
   /// after it. The sessions event that reports the dial connecting asks for a
   /// reconcile, which runs this again.
   ///
-  /// A dial called off was cut short, not tried, so [_bleAutoTried] goes back
-  /// to false: the state of a launch with the cable already in, where the
-  /// remembered Flipper is dialled once there is no cable to dial - here, if
-  /// this one fails, as it does on Android when its permission is refused.
+  /// A dial called off was cut short, not refused, so it ends a run of
+  /// refusals rather than adding to it ([_maxRefusedDials]): once there is no
+  /// cable to dial - here, if this one fails, as it does on Android when its
+  /// permission is refused - the reconcile waits for the remembered Flipper
+  /// again.
   ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
   /// [_userDisconnectedKey] holds one key - so it would let go of a cable the
   /// user had disconnected - and it fires [activeReleased] at the device page.
   Future<void> _yieldToCable() async {
-    final id = _rememberedDial;
-    if (id == null || _suspended || !_bleDialling(id)) return;
+    final id = _yieldableBle();
+    if (id == null || _suspended) return;
     await _refreshUsb();
-    if (_rememberedDial != id || !_bleDialling(id)) return;
+    if (_yieldableBle() != id) return;
     final cable = _usbCandidates().firstOrNull;
     if (cable == null) return;
+    final dial = _rememberedDial == id;
     // Taken, so a yield still waiting on its own refresh stands down rather
     // than aborting the same dial twice.
     _rememberedDial = null;
     LogService.info(
-      '[Link] ${cable.name} came in on a cable; calling off the Bluetooth dial',
+      '[Link] ${cable.name} came in on a cable; calling off the Bluetooth '
+      '${dial ? 'dial' : 'reconnect'}',
     );
-    _cancelled.add('ble:$id');
-    _bleAutoTried = false;
+    // The dial's own catch reads this and clears it. flipperlib's reconnect
+    // has no catch of ours, and a key left here would swallow the next real
+    // failure on this row.
+    if (dial) _cancelled.add('ble:$id');
     await _c.disconnectDevice(id, link: FlipperLink.ble);
+  }
+
+  /// The Bluetooth connect a cable may call off, if one is in flight: the
+  /// remembered dial, or else a session flipperlib is reconnecting. Never a
+  /// connect the user asked for, which marks its row ([_activity]) - the
+  /// remembered dial is the one dial of the app's that does not - and not a
+  /// reconnect beside a link that is up, which a cable would not replace.
+  String? _yieldableBle() {
+    final dial = _rememberedDial;
+    if (dial != null) return _bleDialling(dial) ? dial : null;
+    if (_c.sessions.any((s) => s.connected)) return null;
+    for (final s in _c.sessions) {
+      final id = s.device.id;
+      if (s.device.isBle && s.connecting && !_activity.containsKey('ble:$id')) {
+        return id;
+      }
+    }
+    return null;
   }
 
   /// Whether the Bluetooth session for [id] is `connecting`: the one phase in
@@ -1234,7 +1482,13 @@ class LinkService extends ChangeNotifier {
   /// that swallowed would break the thing it reports on - and marks the
   /// operation failed on the way past, so the span carries the error status and
   /// [_recordAutoFailure] still runs.
-  Future<void> _autoDial({
+  ///
+  /// Answers whether the dial went through, for the remembered dial's count of
+  /// refusals. One [_yieldToCable] called off answers true: nothing refused
+  /// it, and the count starts over. One the user's Disconnect cut short
+  /// answers false and counts, which does no harm: that Disconnect also sets
+  /// [_waitStopped], and the connect by hand that clears it resets the count.
+  Future<bool> _autoDial({
     required String key,
     required String name,
     required FlipperLink link,
@@ -1250,9 +1504,11 @@ class LinkService extends ChangeNotifier {
         await dial(trace);
       });
       _clearAutoFailure(key);
+      return true;
     } catch (e, st) {
       LogService.warn('[Link] auto-connect to $name failed: $e');
       _recordAutoFailure(key, name, e, st);
+      return false;
     }
   }
 
@@ -1303,6 +1559,7 @@ class LinkService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopWaiting();
     _usbTimer?.cancel();
     _usbSub?.cancel();
     _sessionsSub?.cancel();
