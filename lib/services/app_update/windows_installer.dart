@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../http/app_http.dart';
+import 'app_version.dart';
 import 'release_feed.dart';
 
 /// Streams [uri] into [path]. Leaves nothing behind when it fails.
@@ -35,14 +36,34 @@ class UpdateIntegrityException implements Exception {
       '$expected';
 }
 
+/// The setup started, but the app could not close itself for it.
+///
+/// Not a failed update: the setup waits a minute for this process and then
+/// has the Restart Manager close it, installs, and starts the new version.
+class UpdateHandoffException implements Exception {
+  UpdateHandoffException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() =>
+      'UpdateHandoffException: the setup started, but closing the app failed: '
+      '$cause';
+}
+
 /// Runs a newer installer over the installed copy of the app.
 ///
 /// The other half of `windows/packaging/qunleashed.iss`, which documents the
-/// switches this passes. The sequence is: download the setup beside the last
-/// one, check it against the release's `SHA256SUMS`, start it detached, and
-/// close the app the normal way so the Flipper link is released and reports
-/// are flushed (`AppShutdown`). The setup waits for this process to exit
-/// (`/WAITPID`), installs silently, and starts the new version (`/RELAUNCH`).
+/// switches this passes. The sequence is: download the setup into
+/// `%TEMP%\qunleashed-update`, check it against the release's `SHA256SUMS`,
+/// note which version it is for, start it detached, and close the app the
+/// normal way so the Flipper link is released and reports are flushed
+/// (`AppShutdown`). The setup waits for this process to exit (`/WAITPID`),
+/// installs silently, and starts the new version (`/RELAUNCH`).
+///
+/// A setup that fails after the app has closed has nobody to tell: it runs
+/// with no window, and the app is not running. The note is how the next start
+/// finds out - [takeUnfinishedUpdate].
 ///
 /// The app is closed only once the setup has started. A setup that cannot be
 /// started - Smart App Control refusing an unsigned file, a missing temp
@@ -69,6 +90,14 @@ class WindowsInstaller {
   /// The setup's own log, beside the download. The setup runs with no window,
   /// so after a failed update this file is the only account of what it did.
   static const String setupLogName = 'setup.log';
+
+  /// The version an update was started for, written just before the setup
+  /// starts and read back by [takeUnfinishedUpdate].
+  static const String pendingName = 'pending-update.txt';
+
+  /// How much of [setupLogName] a failed update reports: the end, where Inno
+  /// Setup writes why it stopped.
+  static const int setupLogTailLines = 20;
 
   final String _executablePath;
   final Future<Directory> Function() _workDirectory;
@@ -138,16 +167,54 @@ class WindowsInstaller {
     }
 
     onLaunching?.call();
-    await _startDetached(path, [
-      '/VERYSILENT',
-      '/SUPPRESSMSGBOXES',
-      '/NORESTART',
-      '/CLOSEAPPLICATIONS',
-      '/WAITPID=$_processId',
-      '/RELAUNCH=1',
-      '/LOG=${dir.path}$sep$setupLogName',
-    ]);
-    await _quit();
+    final pending = File('${dir.path}$sep$pendingName');
+    await pending.writeAsString(release.version.toString(), flush: true);
+    try {
+      await _startDetached(path, [
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/CLOSEAPPLICATIONS',
+        '/WAITPID=$_processId',
+        '/RELAUNCH=1',
+        '/LOG=${dir.path}$sep$setupLogName',
+      ]);
+    } catch (_) {
+      await pending.delete();
+      rethrow;
+    }
+    try {
+      await _quit();
+    } catch (e) {
+      throw UpdateHandoffException(e);
+    }
+  }
+
+  /// What became of the last update this copy started, read once: the note is
+  /// removed whatever it says.
+  ///
+  /// Null when there was none, or when this copy is that version or newer -
+  /// the update took. Otherwise the setup ran and left [current] in place, and
+  /// the result says which version it was for and how its log ends.
+  Future<String?> takeUnfinishedUpdate(AppVersion current) async {
+    final dir = await _workDirectory();
+    final sep = Platform.pathSeparator;
+    final pending = File('${dir.path}$sep$pendingName');
+    if (!await pending.exists()) return null;
+    final target = (await pending.readAsString()).trim();
+    await pending.delete();
+    final version = AppVersion.tryParse(target);
+    if (version != null && version.compareTo(current) <= 0) return null;
+    final log = File('${dir.path}$sep$setupLogName');
+    final tail = await log.exists()
+        ? (await log.readAsLines()).reversed
+              .take(setupLogTailLines)
+              .toList()
+              .reversed
+              .join('\n')
+        : 'no $setupLogName';
+    return 'the setup for $target left $current installed; '
+        '$setupLogName ends:\n$tail';
   }
 
   /// Removes installers left by an earlier update, keeping the setup's log.
@@ -156,17 +223,21 @@ class WindowsInstaller {
   /// setup that installed it, so nothing else would ever remove them. The log
   /// is kept: it is the record of the last update, and a few kilobytes.
   ///
-  /// Throws when the folder cannot be listed or a file cannot be removed; the
-  /// caller decides what that is worth. A setup still finishing its own exit
-  /// holds its file open for a moment after the new version starts, so a
-  /// failure here is expected now and then and costs only disk until the next
-  /// start.
+  /// Best effort, file by file. A setup still finishing its own exit holds
+  /// its file open for a moment after the new version starts, so a file that
+  /// will not go is expected now and then; it costs only disk, and the next
+  /// start tries again. Throws only when the folder cannot be listed.
   Future<void> removeOldDownloads() async {
     final dir = await _workDirectory();
     if (!await dir.exists()) return;
     await for (final entry in dir.list()) {
       if (entry is File && entry.path.toLowerCase().endsWith('.exe')) {
-        await entry.delete();
+        try {
+          await entry.delete();
+        } on FileSystemException {
+          // Still held, as above. A temp-file cleanup: CLAUDE.md's example of
+          // a catch that is fine to leave empty.
+        }
       }
     }
   }

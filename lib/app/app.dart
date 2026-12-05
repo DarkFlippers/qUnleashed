@@ -62,9 +62,10 @@ class QUnleashedApp extends StatefulWidget {
   /// The app's own update check, on its way to Settings and the desktop rail
   /// through [AppUpdateScope].
   ///
-  /// Not built here when absent, unlike [device]: a controller built by
-  /// default would check GitHub from every widget test that pumps the app.
-  /// `main()` builds it; without one, nothing about updates is drawn.
+  /// Not built here when absent, unlike [device]: `main()` builds it and calls
+  /// `start()`, which reads preferences and starts a timer, and a widget test
+  /// pumping the app has no use for either. Without one, nothing about updates
+  /// is drawn.
   final AppUpdateController? appUpdate;
 
   @override

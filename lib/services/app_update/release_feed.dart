@@ -37,8 +37,12 @@ enum WindowsAssetKind {
 }
 
 /// One Windows file of a release, with the checksum its `SHA256SUMS` gives.
+///
+/// Made only by [tryParse], so [version] and [kind] are always the ones
+/// [name] spells and [sha256] is always lower case - the installer compares
+/// it with a computed digest as plain text.
 class ReleaseAsset {
-  const ReleaseAsset({
+  const ReleaseAsset._({
     required this.name,
     required this.sha256,
     required this.version,
@@ -63,7 +67,7 @@ class ReleaseAsset {
     if (match == null) return null;
     final version = AppVersion.tryParse(match.group(1)!);
     if (version == null) return null;
-    return ReleaseAsset(
+    return ReleaseAsset._(
       name: name,
       sha256: sha256.toLowerCase(),
       version: version,
@@ -141,12 +145,14 @@ class ReleaseManifest {
 
 /// A published release the app could move to.
 class ReleaseCandidate {
-  const ReleaseCandidate({
+  ReleaseCandidate({
     required this.track,
     required this.version,
     required this.setup,
     required this.portable,
-  });
+  }) : assert(setup != null || portable != null, 'a release with no file'),
+       assert(setup == null || setup.version == version),
+       assert(portable == null || portable.version == version);
 
   final ReleaseTrack track;
   final AppVersion version;
@@ -168,8 +174,8 @@ class ReleaseCandidate {
   ///
   /// Through the track rather than the tag, so this never has to know how a
   /// release is tagged. A release published between the check and the
-  /// download makes this a 404, which reads as a failed download and is
-  /// answered by checking again.
+  /// download makes this a 404, which `AppUpdateController.install` answers
+  /// by checking again.
   Uri downloadUrl(ReleaseAsset asset) => switch (track) {
     ReleaseTrack.stable => Uri.parse(
       '${ReleaseFeed.releasesUrl}/latest/download/${asset.name}',
@@ -183,6 +189,10 @@ class ReleaseCandidate {
 /// Fetches a URL's body as text. Throws [AppHttpException] on a status other
 /// than 2xx.
 typedef FetchText = Future<String> Function(Uri uri);
+
+/// What a read of the feed found: the release on offer, if any, and what went
+/// wrong on the way without stopping it, one sentence each, for the log.
+typedef ReleaseRead = ({ReleaseCandidate? candidate, List<String> problems});
 
 /// Reads the published releases.
 class ReleaseFeed {
@@ -202,21 +212,22 @@ class ReleaseFeed {
   static Future<String> _fetch(Uri uri) async =>
       utf8.decode(await AppHttp.getBytes(uri), allowMalformed: true);
 
-  /// What [track] offers on Windows, or null when it has no release or no
-  /// Windows files.
+  /// What [track] offers on Windows, or null when it has no Windows files.
   ///
-  /// A 404 is "no such release", not a failure: the `dev` prerelease is
-  /// deleted and published again on every push to `main`, so for a few
-  /// seconds in each build there is none. Any other failure throws.
-  Future<({ReleaseCandidate? candidate, List<String> skipped})> read(
-    ReleaseTrack track,
-  ) async {
+  /// A 404 on the `dev` track is "no dev release right now", noted in
+  /// [ReleaseRead.problems] rather than thrown: that prerelease is deleted and
+  /// published again on every push to `main`, so there is none while the
+  /// release job uploads, and none at all after a job that failed between the
+  /// two. `releases/latest` always exists, so a 404 there means the latest
+  /// release has no `SHA256SUMS` - a release made by hand - and throws like any
+  /// other failure.
+  Future<ReleaseRead> read(ReleaseTrack track) async {
     final String text;
     try {
       text = await _fetchText(manifestUrl(track));
     } on AppHttpException catch (e) {
-      if (e.statusCode == 404) return (candidate: null, skipped: <String>[]);
-      rethrow;
+      if (e.statusCode != 404 || track != ReleaseTrack.dev) rethrow;
+      return (candidate: null, problems: ['no dev release: ${e.url} is a 404']);
     }
     final manifest = ReleaseManifest.parse(text);
     final version = manifest.version;
@@ -229,24 +240,52 @@ class ReleaseFeed {
               setup: manifest.setup,
               portable: manifest.portable,
             ),
-      skipped: manifest.skipped,
+      problems: [
+        for (final line in manifest.skipped) '${track.name}: skipped "$line"',
+      ],
     );
   }
 
-  /// The newest release [channel] offers, read from both tracks it covers.
-  Future<({ReleaseCandidate? candidate, List<String> skipped})> newest(
-    AppUpdateChannel channel,
-  ) async {
+  /// The newest release [channel] offers, read from every track it covers.
+  ///
+  /// One track failing does not hide the other: Development still offers a
+  /// dev build while the latest release cannot be read, and the failure is
+  /// one of the [ReleaseRead.problems]. Throws only when every track failed.
+  Future<ReleaseRead> newest(AppUpdateChannel channel) async {
     final tracks = switch (channel) {
       AppUpdateChannel.stable => const [ReleaseTrack.stable],
       AppUpdateChannel.dev => const [ReleaseTrack.stable, ReleaseTrack.dev],
     };
-    final reads = await Future.wait(tracks.map(read));
+    final outcomes = await Future.wait([
+      for (final track in tracks) _settle(track),
+    ]);
+    if (outcomes.every((o) => o.read == null)) {
+      final first = outcomes.first;
+      Error.throwWithStackTrace(first.error!, first.stack!);
+    }
     ReleaseCandidate? best;
-    for (final r in reads) {
-      final c = r.candidate;
+    final problems = <String>[];
+    for (final o in outcomes) {
+      final read = o.read;
+      if (read == null) {
+        problems.add('${o.track.name}: ${o.error}');
+        continue;
+      }
+      problems.addAll(read.problems);
+      final c = read.candidate;
       if (c != null && (best == null || c.version > best.version)) best = c;
     }
-    return (candidate: best, skipped: [for (final r in reads) ...r.skipped]);
+    return (candidate: best, problems: problems);
+  }
+
+  Future<
+    ({ReleaseTrack track, ReleaseRead? read, Object? error, StackTrace? stack})
+  >
+  _settle(ReleaseTrack track) async {
+    try {
+      return (track: track, read: await read(track), error: null, stack: null);
+    } catch (e, st) {
+      return (track: track, read: null, error: e, stack: st);
+    }
   }
 }

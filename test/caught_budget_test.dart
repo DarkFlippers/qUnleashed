@@ -472,14 +472,20 @@ import 'ratchet.dart';
 ///  * `AppUpdateController._isInstalled` - the marker beside the executable
 ///    could not be checked, so an installed copy is treated as portable and
 ///    sent to the release page instead of updating in place.
-///  * `_check` naming the `SHA256SUMS` lines it skipped. The check still
-///    answers, from the lines it could read; a release whose list is not the
-///    shape this build expects otherwise shows up only as an update nobody
-///    was offered.
-///  * `_check` failing outright. A background check runs every six hours, so
-///    an offline machine adds at most four lines a day.
+///  * `_check` naming what went wrong without stopping it: a `SHA256SUMS`
+///    line that is not the shape this build expects, or one of the two tracks
+///    the Development channel reads failing. Either would otherwise show up
+///    only as an update nobody was offered.
+///  * `_check` failing outright. The timer adds at most four a day on an
+///    offline machine, plus one per launch, Check now or channel switch.
+///
+/// The thirty-sixth is `install` finding the release it was about to
+/// download gone - the `dev` one is replaced on every push to `main`, so an
+/// update found hours ago can be a 404 now. It checks again, which offers
+/// the replacement; the line is the record that the first attempt went
+/// nowhere.
 const Map<String, int> kBudget = {
-  'services': 35,
+  'services': 36,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

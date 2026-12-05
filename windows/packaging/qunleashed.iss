@@ -13,8 +13,9 @@
 ;   %LOCALAPPDATA%\Programs for such an install.
 ; - The app updates itself by running this setup with
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
-;   /WAITPID=<its pid> /RELAUNCH=1 and then closing. lib/services/app_update/
-;   windows_installer.dart is the other half of that contract.
+;   /WAITPID=<its pid> /RELAUNCH=1 /LOG=<file> and then closing.
+;   lib/services/app_update/windows_installer.dart is the other half of that
+;   contract, and reads the log back when an update did not take.
 
 #ifndef AppVersion
   #error Pass /DAppVersion=<the asset version, e.g. 0.18.2-dev.109780>
@@ -68,10 +69,11 @@ LicenseFile={#RepoRoot}\LICENSE
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-; Closes a running copy through the Restart Manager when /CLOSEAPPLICATIONS is
-; passed. The app's own update closes itself first and passes /WAITPID; this is
-; the fallback for a copy that is still running anyway, and for winget, whose
-; manifest passes /CLOSEAPPLICATIONS too.
+; A copy still running when files are replaced is closed through the Restart
+; Manager: asked for in an interactive install, done without asking in a silent
+; one unless /NOCLOSEAPPLICATIONS says otherwise. The app's own update closes
+; itself first and passes /WAITPID, so this is the fallback - for a copy that
+; did not close in time, and for a silent install by winget or a script.
 CloseApplications=yes
 RestartApplications=no
 
@@ -145,8 +147,10 @@ function CloseHandle(hObject: THandle): Boolean;
 // /WAITPID=<pid>: the app that started this update, which closes itself right
 // after. Waiting here rather than relying on /CLOSEAPPLICATIONS alone lets it
 // release the Flipper connection and flush its reports on its own terms
-// instead of being shut down mid-way. A process that is already gone - or a
-// pid that was never ours - is not waited on.
+// instead of being shut down mid-way. A process that is already gone, or one
+// that cannot be opened, is not waited on; a pid reused by another process in
+// the meantime is, for at most WaitForAppMs. Each outcome goes to /LOG, which
+// is where the app looks when an update did not take.
 function InitializeSetup(): Boolean;
 var
   Pid: Integer;
@@ -156,9 +160,16 @@ begin
   Pid := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
   if Pid <= 0 then Exit;
   Process := OpenProcess(SYNCHRONIZE, False, Pid);
-  if Process = 0 then Exit;
+  if Process = 0 then
+  begin
+    Log(Format('WAITPID %d: not open (error %d), not waiting', [Pid, DLLGetLastError]));
+    Exit;
+  end;
   try
-    WaitForSingleObject(Process, WaitForAppMs);
+    if WaitForSingleObject(Process, WaitForAppMs) = 0 then
+      Log(Format('WAITPID %d: exited', [Pid]))
+    else
+      Log(Format('WAITPID %d: still running after %d ms, going on', [Pid, WaitForAppMs]));
   finally
     CloseHandle(Process);
   end;

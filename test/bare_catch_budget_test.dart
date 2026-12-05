@@ -93,7 +93,13 @@ const Map<String, int> kBudget = {
   // so a throw there lands in `_run` rather than in `_record`'s sink-catch.
   // `_run` is `async` and `_guard` drops its future, so an unguarded throw
   // becomes the unlabelled `[uncaught]` that `_guard` exists to prevent.
-  'services': 10,
+  //
+  // The eleventh is the temp-file cleanup this header calls fine:
+  // `WindowsInstaller.removeOldDownloads` passing over an old setup it cannot
+  // delete. The setup that installed this version holds its own file for a
+  // moment after starting it, so the failure is expected; nothing waits on the
+  // cleanup, and the next start tries again.
+  'services': 11,
   // Was 12. Five went: a display that would not come up and said nothing
   // while the screen sat blank, a preview that failed the same way, a draft
   // folder left behind by "save as" and listed beside its own copy, and a

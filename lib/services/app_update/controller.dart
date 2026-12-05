@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../build_identity.dart';
 import '../guarded.dart';
+import '../http/app_http.dart';
 import '../logging.dart';
 import '../progress_throttle.dart';
 import 'app_version.dart';
@@ -26,7 +27,10 @@ enum AppUpdateStatus {
   /// The channel has a newer build: [AppUpdateController.latest].
   available,
 
-  /// The last check failed, and nothing newer was known before it.
+  /// The last check failed. A newer build found before it is still
+  /// [AppUpdateController.latest] and still offered: a check the user asked
+  /// for says it failed, and a background one changes nothing when a newer
+  /// build is known.
   checkFailed,
 
   /// The installer is downloading.
@@ -35,8 +39,9 @@ enum AppUpdateStatus {
   /// The installer has started and the app is closing for it.
   installing,
 
-  /// The download, its check or the installer's start failed. The release
-  /// is still [AppUpdateController.latest], so it can be tried again.
+  /// The download, its check or the installer's start failed - this time,
+  /// or, found at the next start, after the app had closed for it. The
+  /// release is still [AppUpdateController.latest], so it can be tried again.
   installFailed,
 }
 
@@ -45,7 +50,7 @@ enum AppUpdateStatus {
 /// Windows only: the one target with an installer that can replace the
 /// running copy, and one where `PushService.isSupported` is false, so the
 /// `app_dev` push never arrives either. The check alone would serve macOS and
-/// Linux as well; ADR 0018 says why it stops at Windows for now.
+/// Linux as well; ADR 0018 §8 says why it stops at Windows for now.
 ///
 /// Checks once at [start] and every [interval] after, quietly: a background
 /// check that fails keeps a newer build already found, and says so only in
@@ -113,7 +118,18 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateStatus get status => _status;
 
   /// The newer build the channel offers, or null with none found.
+  ///
+  /// Kept through a failed check and a failed install: it is what is known
+  /// about the channel, and [status] is how the last attempt went.
   ReleaseCandidate? get latest => _latest;
+
+  /// [latest], while it can be acted on: not while an install of it runs.
+  /// What the screen's buttons and the rail badge show.
+  ReleaseCandidate? get offer => busy ? null : _latest;
+
+  /// Whether this copy was put here by the setup, as opposed to a portable
+  /// one. Meaningful once [supported].
+  bool get installed => _installed;
 
   /// How far the installer's download is, from 0 to 1; null before the size
   /// is known.
@@ -128,8 +144,9 @@ class AppUpdateController extends ChangeNotifier {
       _status == AppUpdateStatus.downloading ||
       _status == AppUpdateStatus.installing;
 
-  /// Reads the build and the stored channel, removes the last update's
-  /// download, checks once and starts the timer.
+  /// Reads the build and the stored channel, reports an update that did not
+  /// take, removes the last update's download, checks once and starts the
+  /// timer.
   ///
   /// Never throws: it runs unattended after `runApp`, and every step below
   /// either catches its own or is one that cannot fail.
@@ -148,7 +165,17 @@ class AppUpdateController extends ChangeNotifier {
         (current.isDev ? AppUpdateChannel.dev : AppUpdateChannel.stable);
     _supported = true;
     notifyListeners();
+    var unfinished = false;
     if (_installed) {
+      await guarded('[AppUpdate] reading how the last update went', () async {
+        final report = await _installer.takeUnfinishedUpdate(current);
+        if (report == null) return;
+        unfinished = true;
+        // Warn: the app closed for an update and came back as it was, or did
+        // not come back by itself at all. The setup's own log is the only
+        // account of why.
+        LogService.warn('[AppUpdate] an update did not install: $report');
+      });
       unawaited(
         guarded(
           '[AppUpdate] removing the last update download',
@@ -160,6 +187,10 @@ class AppUpdateController extends ChangeNotifier {
       unawaited(guarded('[AppUpdate] background check', () => _check(true)));
     });
     await _check(true);
+    if (unfinished && _status == AppUpdateStatus.available) {
+      _status = AppUpdateStatus.installFailed;
+      notifyListeners();
+    }
   }
 
   Future<bool> _isInstalled() async {
@@ -202,14 +233,13 @@ class AppUpdateController extends ChangeNotifier {
     try {
       final read = await _feed.newest(channel);
       if (generation != _generation || _disposed) return;
-      if (read.skipped.isNotEmpty) {
-        // The check still answered from the lines it could read; this is the
-        // record that a release's checksum list was not the shape this build
-        // expects, which would otherwise surface only as an update nobody saw.
+      if (read.problems.isNotEmpty) {
+        // The check still answered, from what it could read: a checksum line
+        // that was not the shape this build expects, or one track of two that
+        // failed. Otherwise either would surface only as an update nobody saw.
         LogService.caught(
-          '[AppUpdate] ${channel.name} channel: skipped '
-          '${read.skipped.length} unreadable line(s): '
-          '${read.skipped.take(3).join(' | ')}',
+          '[AppUpdate] ${channel.name} channel, ${read.problems.length} '
+          'problem(s): ${read.problems.take(3).join(' | ')}',
         );
       }
       final found = read.candidate;
@@ -228,7 +258,7 @@ class AppUpdateController extends ChangeNotifier {
       );
       // Offline for an afternoon is not a reason to forget a newer build
       // already found, nor to say so in red where nobody asked.
-      if (!quiet || _status != AppUpdateStatus.available) {
+      if (!quiet || _latest == null) {
         _status = AppUpdateStatus.checkFailed;
       }
     }
@@ -237,8 +267,13 @@ class AppUpdateController extends ChangeNotifier {
 
   /// Downloads and runs [latest]'s installer; the app closes once it starts.
   ///
-  /// Only when [canInstall]. Never throws: a failure is [AppUpdateStatus.installFailed]
-  /// on screen and a warning in the log.
+  /// Only when [canInstall]. Never throws: a failure is
+  /// [AppUpdateStatus.installFailed] on screen and a warning in the log.
+  ///
+  /// A release replaced since the check - the `dev` one is, on every push to
+  /// `main` - no longer has the file it named, and the download is a 404.
+  /// That is answered by checking again, which offers the build that replaced
+  /// it.
   Future<void> install() async {
     final release = _latest;
     if (release == null || !canInstall || busy || _disposed) return;
@@ -264,7 +299,25 @@ class AppUpdateController extends ChangeNotifier {
           notifyListeners();
         },
       );
+    } on UpdateHandoffException catch (e) {
+      // The setup is running and waits for this process; past its minute the
+      // Restart Manager closes the app and the update goes ahead. So the
+      // screen keeps saying it is installing - which it is - and this is
+      // the record of why the app did not close by itself.
+      LogService.warn('[AppUpdate] ${release.version}: $e');
     } catch (e, st) {
+      if (e is AppHttpException && e.statusCode == 404) {
+        LogService.caught(
+          '[AppUpdate] ${release.version} is no longer published '
+          '(${e.url}); checking again',
+        );
+        if (_disposed) return;
+        _status = AppUpdateStatus.idle;
+        _progress = null;
+        _latest = null;
+        await _check(false);
+        return;
+      }
       // Warn rather than caught: the user asked for this and it did not
       // happen, and an installer that will not download, verify or start is
       // a fault in a release somebody should look at.

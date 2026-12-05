@@ -10,20 +10,30 @@ import 'package:qunleashed/services/app_update/windows_installer.dart';
 final _payload = utf8.encode('pretend this is an installer');
 final _payloadSha = sha256.convert(_payload).toString();
 
-ReleaseCandidate _release({String? sha, bool setup = true}) {
+ReleaseCandidate _release({String? sha}) {
   const version = AppVersion(0, 18, 3);
   return ReleaseCandidate(
     track: ReleaseTrack.stable,
     version: version,
-    setup: setup
-        ? ReleaseAsset(
-            name: 'qunleashed_0.18.3_windows_x64_setup.exe',
-            sha256: sha ?? _payloadSha,
-            version: version,
-            kind: WindowsAssetKind.setup,
-          )
-        : null,
+    setup: ReleaseAsset.tryParse(
+      'qunleashed_0.18.3_windows_x64_setup.exe',
+      sha ?? _payloadSha,
+    ),
     portable: null,
+  );
+}
+
+/// A release with only the portable copy, as every one before the installer.
+ReleaseCandidate _portableOnly() {
+  const version = AppVersion(0, 18, 3);
+  return ReleaseCandidate(
+    track: ReleaseTrack.stable,
+    version: version,
+    setup: null,
+    portable: ReleaseAsset.tryParse(
+      'qunleashed_0.18.3_windows_x64.exe',
+      _payloadSha,
+    ),
   );
 }
 
@@ -51,6 +61,7 @@ void main() {
   WindowsInstaller installer({
     List<int>? bytes,
     Object? startError,
+    Object? quitError,
     String? exe,
   }) => WindowsInstaller(
     executablePath:
@@ -68,7 +79,10 @@ void main() {
       startedExe = exe;
       startedArgs = args;
     },
-    quit: () async => events.add('quit'),
+    quit: () async {
+      events.add('quit');
+      if (quitError != null) throw quitError;
+    },
   );
 
   group('isInstalled', () {
@@ -143,12 +157,90 @@ void main() {
       'a release with no installer is refused before any download',
       () async {
         await expectLater(
-          installer().install(_release(setup: false)),
+          installer().install(_portableOnly()),
           throwsStateError,
         );
         expect(events, isEmpty);
       },
     );
+  });
+
+  group('the note of what an update was for', () {
+    final sep = Platform.pathSeparator;
+    File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
+    File log() => File('${work.path}$sep${WindowsInstaller.setupLogName}');
+
+    test('is written before the setup starts', () async {
+      bool? existedAtStart;
+      final subject = WindowsInstaller(
+        executablePath: '${root.path}${sep}qunleashed.exe',
+        workDirectory: () async => work,
+        processId: 1,
+        download: (uri, path, {onProgress}) =>
+            File(path).writeAsBytes(_payload),
+        startDetached: (exe, args) async =>
+            existedAtStart = await pending().exists(),
+        quit: () async {},
+      );
+      await subject.install(_release());
+      expect(existedAtStart, isTrue);
+      expect(await pending().readAsString(), '0.18.3');
+    });
+
+    test('is removed when the setup cannot start', () async {
+      final subject = installer(
+        startError: const ProcessException('setup.exe', [], 'blocked', 5),
+      );
+      await expectLater(subject.install(_release()), throwsA(anything));
+      expect(await pending().exists(), isFalse);
+    });
+
+    test('a setup that started but could not close the app says so', () async {
+      final subject = installer(quitError: StateError('no window'));
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<UpdateHandoffException>()),
+      );
+      expect(events, ['download', 'start', 'quit']);
+    });
+
+    test('an update that took reports nothing, and the note goes', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 3),
+      );
+      expect(report, isNull);
+      expect(await pending().exists(), isFalse);
+    });
+
+    test('an update that did not take reports how the log ends', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      await log().writeAsString(
+        [for (var i = 0; i < 30; i++) 'line $i'].join('\n'),
+      );
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 2),
+      );
+      expect(report, contains('the setup for 0.18.3 left 0.18.2 installed'));
+      expect(report, contains('line 29'));
+      expect(report, contains('line 10'));
+      expect(report, isNot(contains('line 9\n')));
+      expect(await pending().exists(), isFalse);
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        isNull,
+        reason: 'read once',
+      );
+    });
+
+    test('with no note there is nothing to report', () async {
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        isNull,
+      );
+    });
   });
 
   group('removeOldDownloads', () {

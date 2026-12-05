@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
@@ -28,8 +29,17 @@ BuildStamp fakeStamp(String version, String build, BuildChannel channel) =>
 class FakeReleaseServer {
   String? stable = fakeSums('0.18.1');
   String? dev = fakeSums('0.18.2-dev.109780');
+
+  /// Thrown for every request.
   Object? error;
-  Completer<void>? gate;
+
+  /// Thrown for the stable track's requests only.
+  Object? stableError;
+
+  /// Holds the next request - that one only - until completed, so a test can
+  /// let a later request overtake it.
+  Completer<void>? holdNext;
+
   final List<Uri> asked = [];
   final _asked = StreamController<int>.broadcast();
 
@@ -42,24 +52,34 @@ class FakeReleaseServer {
   Future<String> fetch(Uri uri) async {
     asked.add(uri);
     _asked.add(asked.length);
-    final wait = gate;
-    if (wait != null) await wait.future;
-    final failure = error;
+    final hold = holdNext;
+    holdNext = null;
+    if (hold != null) await hold.future;
+    final isDev = uri == ReleaseFeed.manifestUrl(ReleaseTrack.dev);
+    final failure = error ?? (isDev ? null : stableError);
     if (failure != null) throw failure;
-    final body = uri == ReleaseFeed.manifestUrl(ReleaseTrack.dev)
-        ? dev
-        : stable;
+    final body = isDev ? dev : stable;
     if (body == null) throw AppHttpException(404, uri.toString());
     return body;
   }
 }
 
-/// Records what it was asked to run. [gate], when set, holds an install
-/// open until completed, for the states in between.
+/// Records what it was asked to run, and plays out an install the way the
+/// real one does: progress, then [failure] or the launch, then
+/// [handoffFailure] if set. [gate], when set, holds an install open before
+/// the launch, for the states in between.
 class FakeInstaller implements WindowsInstaller {
   bool installed = true;
   Object? failure;
+  Object? handoffFailure;
   Completer<void>? gate;
+
+  /// What the installer reports for each install, in order.
+  List<(int, int?)> progress = [(100, 100)];
+
+  /// What [takeUnfinishedUpdate] reports, once.
+  String? unfinished;
+
   final List<ReleaseCandidate> runs = [];
   int cleanups = 0;
 
@@ -73,12 +93,23 @@ class FakeInstaller implements WindowsInstaller {
     void Function()? onLaunching,
   }) async {
     runs.add(release);
-    onProgress?.call(50, 100);
+    for (final (received, total) in progress) {
+      onProgress?.call(received, total);
+    }
     final wait = gate;
     if (wait != null) await wait.future;
     final error = failure;
     if (error != null) throw error;
     onLaunching?.call();
+    final handoff = handoffFailure;
+    if (handoff != null) throw UpdateHandoffException(handoff);
+  }
+
+  @override
+  Future<String?> takeUnfinishedUpdate(AppVersion current) async {
+    final report = unfinished;
+    unfinished = null;
+    return report;
   }
 
   @override

@@ -33,14 +33,16 @@ knows, and only some types make an unattended per-user install possible.
 job, ships beside the existing EXE and ZIP as
 `qunleashed_<version>_windows_x64_setup.exe`.
 
-- **Per user** (`PrivilegesRequired=lowest`, `{autopf}` resolves to
-  `%LOCALAPPDATA%\Programs\qUnleashed`). No UAC prompt to install, and none
+- **Per user** (`PrivilegesRequired=lowest`, so `{autopf}` is
+  `%LOCALAPPDATA%\Programs` and `DefaultDirName={autopf}\qUnleashed` puts
+  the app in `%LOCALAPPDATA%\Programs\qUnleashed`). No UAC prompt to install, and none
   to update, which is what lets the app replace itself without asking for
   elevation every few days on the dev channel.
 - **A fixed `AppId`.** It is how Windows, Inno and winget recognise the same
   product across versions. See Consequences.
 - **`CloseApplications=yes`.** The Restart Manager closes a running copy
-  rather than failing on a locked file.
+  rather than failing on a locked file: an interactive install asks first, a
+  silent one does it unless told `/NOCLOSEAPPLICATIONS`.
 - **`[InstallDelete]` removes `{app}\data` first.** Flutter's assets live
   there, and an asset a newer build no longer ships would otherwise stay
   behind, read by nothing but taking up space and confusing a bug report.
@@ -78,16 +80,20 @@ GitHub API allows 60 requests an hour per IP address, which an office behind
 one NAT would share.
 
 Parsing is tolerant ([0005](0005-tolerant-decoding.md)): a line it cannot read
-is skipped and named in the log, and the check answers from the rest. A 404
-means "no release on this track". It is not a failure, because the `dev` release
-is deleted and recreated on every push to `main` and is briefly absent.
+is skipped and named in the log, and the check answers from the rest. A 404 on
+the `dev` track means "no dev release right now" and is logged, not failed:
+that release is deleted and recreated on every push to `main`, so it is absent
+while the release job uploads, and stays absent after a job that failed in
+between. `releases/latest` always exists, so a 404 there means the latest
+release has no `SHA256SUMS` - one made by hand - and is a failure.
 
 ### 4. Two channels, and the default follows the build
 
 - **Stable** reads the latest release.
 - **Development** reads both tracks and offers the newer. Just after a
   release, the release is newer than every dev build of its version until the
-  next push to `main` replaces `dev`.
+  next push to `main` replaces `dev`. One track failing does not hide the
+  other; the check fails only when both do.
 
 A user who never chooses gets the channel of the build they installed. Choosing
 is stored under `app_update.channel`.
@@ -100,18 +106,28 @@ never checks.
 
 ### 5. The handoff: verify, start the installer, close
 
-1. Download the setup to `%TEMP%\qunleashed-update\`.
+1. Download the setup to `%TEMP%\qunleashed-update\`. A 404 here means the
+   release was replaced since the check - `dev` is, on every push - so the app
+   checks again and offers the build that replaced it.
 2. Compute its SHA-256 and compare it with the line in `SHA256SUMS`. A
    mismatch deletes the file and fails the update.
-3. Start it detached, with
+3. Write `pending-update.txt` beside it, naming the version.
+4. Start it detached, with
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /WAITPID=<pid> /RELAUNCH=1 /LOG=<file>`.
-4. Close through `windowManager.close()`, the same graceful path as the
+5. Close through `windowManager.close()`, the same graceful path as the
    window's close button: the Flipper is disconnected and telemetry flushed.
+   If closing fails, the setup's own wait runs out and the Restart Manager
+   closes the app instead, so the screen stays on "installing".
 
 `/WAITPID` and `/RELAUNCH` are this installer's own parameters (`[Code]`).
 The installer waits up to 60 seconds for the process to exit before it
 touches a file, and relaunches only when asked *and* silent. A winget install
 passes neither, so it waits for nothing and launches nothing.
+
+A setup that fails after the app has closed has nobody to tell. The next start
+reads `pending-update.txt`: if this copy is older than the version it names, the
+update did not take, and the app warns with the end of the setup's log and
+shows the update as failed. The note is removed either way.
 
 A portable copy, one without the marker, is never replaced in place. It is
 offered the release page instead.
@@ -124,10 +140,11 @@ what closes that, and is not part of this decision.
 ### 6. Where the user sees it
 
 Settings → App updates: the installed version, the status, the channel, and
-the update button (or the release page for a portable copy). On the desktop
-rail, an icon appears under the last destination while a newer build is
-waiting. A background check never shows "checking", and a background failure
-never replaces an update already found with an error.
+the update button (or the release page for a portable copy, or for a release
+with no setup). On the desktop rail, an icon appears under the last
+destination while a newer build is known. A background check never shows
+"checking", and a background failure never replaces an update already found
+with an error.
 
 ### 7. winget (not yet done)
 
@@ -136,8 +153,9 @@ Two steps need a maintainer, and a third follows from them:
 1. **The first submission is manual.** A pull request to
    `microsoft/winget-pkgs` adding `DarkFlippers.qUnleashed`, made with
    `wingetcreate new` or `komac new` from the stable setup's URL. Manifest
-   points: `InstallerType: inno`, `Scope: user`, and a `Custom` switch of
-   `/CLOSEAPPLICATIONS`. A moderator reviews the first one by hand.
+   points: `InstallerType: inno` and `Scope: user`. No custom switches: winget
+   runs an Inno setup silently, and a silent one closes a running copy by
+   itself. A moderator reviews the first one by hand.
 2. **A token.** Komac opens its pull requests from a fork of `winget-pkgs`
    under the token's account. That means a classic personal access token with
    `public_repo` and a fork of `winget-pkgs` on that account, stored as a
@@ -147,9 +165,20 @@ Two steps need a maintainer, and a third follows from them:
    published with `GITHUB_TOKEN`, and events caused by `GITHUB_TOKEN` do not
    start other workflows, so a separate `on: release` workflow would never run.
 
-Dev builds stay off winget. The `dev` release keeps the same asset names under
-the same URL while the bytes change with every push, so any manifest pointing
-at it would fail winget's hash check within hours.
+Dev builds stay off winget. Every push to `main` deletes the `dev` release and
+its files, so a manifest pointing at one would be a 404 within hours.
+
+### 8. Windows only, for now
+
+The check on its own would serve macOS and Linux too, and nothing in
+`lib/services/app_update/` but `WindowsInstaller` is Windows-specific. It
+stops at Windows because only there does it finish the job: elsewhere it
+could only send the user to a release page. A macOS update in place needs a
+signed and notarized app to hand over to, which this project does not ship,
+and Linux has an AppImage, a tarball and distribution packages, each updated
+its own way. Turning the check on for them, with the release page as the only
+action, is a one-line change to `AppUpdateController`'s platform test when
+someone wants it.
 
 ## Rejected alternatives (and why)
 

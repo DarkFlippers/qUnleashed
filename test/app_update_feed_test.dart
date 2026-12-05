@@ -94,12 +94,13 @@ void main() {
       expect(AppVersion.ofBuild(_stamp('', '', BuildChannel.dev)), isNull);
     });
 
-    test('a dev build with no number is the first of its cycle', () {
-      final current = AppVersion.ofBuild(
-        _stamp('0.18.2', '', BuildChannel.dev),
-      )!;
-      expect(current, const AppVersion(0, 18, 2, devBuild: 0));
-      expect(AppVersion.tryParse('0.18.2-dev.1')! > current, isTrue);
+    test('a dev build with no number is not compared at all', () {
+      // CI always stamps one. Inventing one - 0, say - would be compared, and
+      // shown on the update screen, as if it were real.
+      expect(
+        AppVersion.ofBuild(_stamp('0.18.2', '', BuildChannel.dev)),
+        isNull,
+      );
     });
 
     test('label matches the build line at the foot of the Tools screen', () {
@@ -214,25 +215,44 @@ void main() {
       },
     );
 
-    test(
-      'a 404 is no release - the dev one between delete and publish',
-      () async {
-        final feed = ReleaseFeed(
-          fetchText: (uri) async => throw AppHttpException(404, uri.toString()),
-        );
-        final read = await feed.read(ReleaseTrack.dev);
-        expect(read.candidate, isNull);
-      },
-    );
+    test('a 404 on the dev track is no dev release, and says so', () async {
+      final feed = ReleaseFeed(
+        fetchText: (uri) async => throw AppHttpException(404, uri.toString()),
+      );
+      final read = await feed.read(ReleaseTrack.dev);
+      expect(read.candidate, isNull);
+      expect(read.problems.single, startsWith('no dev release'));
+    });
+
+    test('a 404 on the latest release is a failure', () async {
+      // `releases/latest` always exists, so the 404 is its SHA256SUMS: a
+      // release made by hand, which this check cannot read.
+      final feed = ReleaseFeed(
+        fetchText: (uri) async => throw AppHttpException(404, uri.toString()),
+      );
+      await expectLater(
+        feed.read(ReleaseTrack.stable),
+        throwsA(isA<AppHttpException>()),
+      );
+    });
 
     test('any other failure is a failure', () async {
       final feed = ReleaseFeed(
         fetchText: (uri) async => throw AppHttpException(503, uri.toString()),
       );
       await expectLater(
-        feed.read(ReleaseTrack.stable),
+        feed.read(ReleaseTrack.dev),
         throwsA(isA<AppHttpException>()),
       );
+    });
+
+    test('lines it could not read are problems, named by track', () async {
+      final feed = ReleaseFeed(
+        fetchText: (uri) async => 'junk\n${_sums('0.18.2')}',
+      );
+      final read = await feed.read(ReleaseTrack.stable);
+      expect(read.candidate!.version, const AppVersion(0, 18, 2));
+      expect(read.problems, ['stable: skipped "junk"']);
     });
 
     test('Stable reads the release alone', () async {
@@ -280,8 +300,31 @@ void main() {
             ? throw AppHttpException(404, uri.toString())
             : _sums('0.18.1'),
       );
-      final best = (await feed.newest(AppUpdateChannel.dev)).candidate!;
-      expect(best.track, ReleaseTrack.stable);
+      final read = await feed.newest(AppUpdateChannel.dev);
+      expect(read.candidate!.track, ReleaseTrack.stable);
+      expect(read.problems.single, startsWith('no dev release'));
+    });
+
+    test('Development still reads one track when the other fails', () async {
+      final feed = ReleaseFeed(
+        fetchText: (uri) async =>
+            uri == ReleaseFeed.manifestUrl(ReleaseTrack.stable)
+            ? throw AppHttpException(503, uri.toString())
+            : _sums('0.18.2-dev.109780'),
+      );
+      final read = await feed.newest(AppUpdateChannel.dev);
+      expect(read.candidate!.track, ReleaseTrack.dev);
+      expect(read.problems.single, startsWith('stable: AppHttpException(503'));
+    });
+
+    test('Development fails only when both tracks do', () async {
+      final feed = ReleaseFeed(
+        fetchText: (uri) async => throw AppHttpException(503, uri.toString()),
+      );
+      await expectLater(
+        feed.newest(AppUpdateChannel.dev),
+        throwsA(isA<AppHttpException>()),
+      );
     });
   });
 }

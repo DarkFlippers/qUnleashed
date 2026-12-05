@@ -52,10 +52,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        home: AppUpdateScope(
-          notifier: c,
-          child: Scaffold(body: child),
-        ),
+        // Above the Navigator, as `QUnleashedApp` mounts it, so a pushed
+        // route is inside the scope too.
+        builder: (context, navigator) =>
+            AppUpdateScope(notifier: c, child: navigator!),
+        home: Scaffold(body: child),
       ),
     );
     await tester.pumpAndSettle();
@@ -100,6 +101,19 @@ void main() {
       expect(find.text(l10n.appUpdateOpenReleasePage), findsOneWidget);
       expect(find.text(l10n.appUpdatePortableNote), findsOneWidget);
     });
+
+    testWidgets(
+      'an installed copy offered a release with no setup is told so',
+      (tester) async {
+        server.dev = fakeSums('0.18.2-dev.109780', setup: false);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        expect(find.text(l10n.appUpdateInstall), findsNothing);
+        expect(find.text(l10n.appUpdateNoInstallerNote), findsOneWidget);
+        expect(find.text(l10n.appUpdatePortableNote), findsNothing);
+      },
+    );
 
     testWidgets('picking a channel switches to it', (tester) async {
       final c = await started(tester);
@@ -157,13 +171,19 @@ void main() {
       );
     });
 
-    testWidgets('opens the App updates screen', (tester) async {
+    testWidgets('opens the App updates screen, with the update on it', (
+      tester,
+    ) async {
       final c = await started(tester);
       await show(tester, c, const AppUpdateRailBadge());
 
       await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
       await tester.pumpAndSettle();
-      expect(find.byType(AppUpdatesSettingsPage), findsOneWidget);
+      expect(
+        find.text(l10n.appUpdateAvailable('0.18.2-dev · 109780')),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.appUpdateInstall), findsOneWidget);
     });
   });
 }

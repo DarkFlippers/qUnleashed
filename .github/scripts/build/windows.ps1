@@ -391,8 +391,9 @@ Write-Host $OutFile
 # `windows/packaging/qunleashed.iss` and ADR 0018.
 #
 # Required in CI, where `QUNLEASHED_REQUIRE_SETUP` is set: a release that
-# quietly lost its installer would strand every installed copy on the version
-# it has, because the app finds its update by this file's name. Optional on a
+# quietly lost its installer could not be installed in place - the app finds
+# its update by this file's name, and without it every installed copy is sent
+# to the release page to download by hand. Optional on a
 # developer's machine, where Inno Setup may not be installed and the ZIP and
 # the EXE are what is being tried.
 $SetupFile = Join-Path $DistDir "$AppName`_$VersionName`_windows_x64_setup.exe"

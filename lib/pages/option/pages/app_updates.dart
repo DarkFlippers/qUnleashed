@@ -151,12 +151,14 @@ class _StatusCard extends StatelessWidget {
     final colors = context.appColors;
     final l10n = context.l10n;
     final status = updates.status;
-    final latest = updates.latest;
-    final offered =
-        latest != null &&
-        (status == AppUpdateStatus.available ||
-            status == AppUpdateStatus.installFailed);
-    final showPortableNote = offered && !updates.canInstall;
+    final offer = updates.offer;
+    // Why the update cannot run in place, when it cannot: this copy was not
+    // installed, or the release has no setup to run.
+    final note = offer == null || updates.canInstall
+        ? null
+        : updates.installed
+        ? l10n.appUpdateNoInstallerNote
+        : l10n.appUpdatePortableNote;
     return GroupedCardList<int>(
       items: const [0],
       itemBuilder: (context, _) => Column(
@@ -191,10 +193,10 @@ class _StatusCard extends StatelessWidget {
               backgroundColor: colors.divider,
             ),
           ],
-          if (showPortableNote) ...[
+          if (note != null) ...[
             const SizedBox(height: 8),
             Text(
-              l10n.appUpdatePortableNote,
+              note,
               style: TextStyle(
                 color: colors.textMuted,
                 fontSize: 12,
@@ -207,7 +209,7 @@ class _StatusCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (offered && updates.canInstall)
+              if (offer != null && updates.canInstall)
                 _button(
                   context,
                   label: l10n.appUpdateInstall,
@@ -215,7 +217,7 @@ class _StatusCard extends StatelessWidget {
                   onPressed: () =>
                       guarded('[AppUpdate] installing', updates.install),
                 ),
-              if (offered)
+              if (offer != null)
                 _button(
                   context,
                   label: l10n.appUpdateOpenReleasePage,
@@ -224,7 +226,7 @@ class _StatusCard extends StatelessWidget {
                     '[AppUpdate] opening the release page',
                     () => openUrl(
                       context,
-                      latest.pageUrl.toString(),
+                      offer.pageUrl.toString(),
                       inApp: false,
                     ),
                   ),

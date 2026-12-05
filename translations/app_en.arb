@@ -8995,6 +8995,10 @@
     "description": "Note on the App updates screen when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
   },
 
+  "appUpdateNoInstallerNote": "This release has no installer to update with. Download it from the release page.",
+  "@appUpdateNoInstallerNote": {
+    "description": "Under the update status on the App updates screen, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+  },
   "appUpdateCheckNow": "Check now",
   "@appUpdateCheckNow": {
     "description": "Button on the App updates screen that checks for a newer build."

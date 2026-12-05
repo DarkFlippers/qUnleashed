@@ -48,9 +48,9 @@ class AppVersion implements Comparable<AppVersion> {
   ///
   /// Null for a `local` build - a tree nobody else has, which no published
   /// build is newer or older than in any sense worth acting on - and for a
-  /// version the platform would not report. A dev build with no build number
-  /// counts as the first of its cycle, so any dev build of the same version
-  /// that does carry one is newer.
+  /// version the platform would not report, and for a dev build with no
+  /// build number: CI always stamps one, and a made-up number would be
+  /// compared and shown as if it were real (ADR 0009).
   static AppVersion? ofBuild(BuildStamp stamp) {
     final release = switch (stamp.channel) {
       BuildChannel.local => null,
@@ -60,11 +60,13 @@ class AppVersion implements Comparable<AppVersion> {
     // back; refusing it keeps a malformed define from reading as a dev build.
     if (release == null || release.isDev) return null;
     if (stamp.channel == BuildChannel.release) return release;
+    final build = int.tryParse(stamp.build);
+    if (build == null) return null;
     return AppVersion(
       release.major,
       release.minor,
       release.patch,
-      devBuild: int.tryParse(stamp.build) ?? 0,
+      devBuild: build,
     );
   }
 

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../components/navigation.dart';
 import '../pages/option/app_update_scope.dart';
 import '../pages/option/pages/app_updates.dart';
-import '../services/app_update/controller.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
 import 'nav_bar.dart';
@@ -23,16 +22,10 @@ class AppUpdateRailBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final updates = AppUpdateScope.maybeOf(context);
-    final latest = updates?.latest;
-    final waiting =
-        updates != null &&
-        latest != null &&
-        (updates.status == AppUpdateStatus.available ||
-            updates.status == AppUpdateStatus.installFailed);
-    if (!waiting) return const SizedBox.shrink();
+    final offer = AppUpdateScope.maybeOf(context)?.offer;
+    if (offer == null) return const SizedBox.shrink();
     final colors = context.appColors;
-    final label = context.l10n.appUpdateRailTooltip(latest.version.label);
+    final label = context.l10n.appUpdateRailTooltip(offer.version.label);
     return Tooltip(
       message: label,
       child: Semantics(
