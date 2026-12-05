@@ -5322,6 +5322,15 @@
       }
     }
   },
+  "fmDropUnreadable": "{count, plural, one{Не вдалося прочитати {count} перетягнутий файл, тому його не вивантажено.} few{Не вдалося прочитати {count} перетягнуті файли, тому їх не вивантажено.} many{Не вдалося прочитати {count} перетягнутих файлів, тому їх не вивантажено.} other{Не вдалося прочитати {count} перетягнутого файлу, тому їх не вивантажено.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{{count} файл} few{{count} файли} many{{count} файлів} other{{count} файла}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",

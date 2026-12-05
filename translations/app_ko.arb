@@ -5322,6 +5322,15 @@
       }
     }
   },
+  "fmDropUnreadable": "{count, plural, other{끌어다 놓은 파일 {count}개를 읽을 수 없어 업로드하지 않았습니다.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, other{파일 {count}개}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",

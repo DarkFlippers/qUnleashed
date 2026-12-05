@@ -5322,6 +5322,15 @@
       }
     }
   },
+  "fmDropUnreadable": "{count, plural, one{Eine abgelegte Datei konnte nicht gelesen werden und wurde daher nicht hochgeladen.} other{{count} abgelegte Dateien konnten nicht gelesen werden und wurden daher nicht hochgeladen.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "fmDragFiles": "{count, plural, one{1 Datei} other{{count} Dateien}}",
   "@fmDragFiles": {
     "description": "Label under the icons while several selected files are dragged out of the app.",
