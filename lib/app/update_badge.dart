@@ -15,7 +15,7 @@ import 'nav_bar.dart';
 /// Windows user, who gets no push notification, hears about a new build at
 /// all. Tapping it opens the update prompt. While an update runs, the icon is
 /// a progress ring: the download's fraction once its size is known, and an
-/// open-ended spinner before that and once the setup has started.
+/// open-ended spinner before that and once it is installing.
 ///
 /// Listens to [AppUpdateScope] itself, so a check finishing rebuilds this
 /// button and not the shell around it.

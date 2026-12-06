@@ -54,23 +54,32 @@ Future<void> main(List<String> args) async {
 /// come up for a process that may only install or uninstall. `widgetMain()`
 /// never reaches it. Never throws: what the download's half cannot read falls
 /// through to the app, which is what the download started before this
-/// existed.
+/// existed - except for the app's own update, which it ends instead: the app
+/// is still open and waiting for this window, and the download tells it that
+/// none is coming.
 Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   if (!Platform.isWindows) return false;
   if (args.contains(WindowsUninstallController.uninstallSwitch)) {
     await _openUninstallWindow(core, args);
     return true;
   }
+  final updating = args.contains(AppUpdateRequest.updateSwitch);
   var resized = false;
   try {
     final executable = Platform.resolvedExecutable;
-    if (!await WindowsSetupController.offersSetup(executable)) return false;
+    if (!await WindowsSetupController.offersSetup(executable)) {
+      if (updating) throw StateError('there is no setup beside $executable');
+      return false;
+    }
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final update = AppUpdateRequest.tryParse(args);
+    if (updating && update == null) {
+      throw FormatException('an update request without all it needs', args);
+    }
     // The update opens at "Updating…": what is installed is the setup's to
-    // find, and one more thing that could fail here would start the app in
-    // place of the update, with the old version already on its way out.
+    // find, and every step here that can fail is one more way for it not to
+    // open at all.
     final installed = update == null ? await InstalledCopy.read() : null;
     String? willNotStart;
     if (installed != null &&
@@ -125,8 +134,8 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       closeButton,
     );
     if (update != null) {
-      // Not awaited: what goes wrong from here is the window's to show, not
-      // the catch below's, which would start the app beside it.
+      // Not awaited: this returns once the window is up, and the update runs
+      // on from there; `guarded` names whatever escapes it.
       unawaited(
         guarded('[Setup] updating', () async {
           await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
@@ -136,6 +145,16 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     }
     return true;
   } catch (e, st) {
+    if (updating) {
+      // Warn: the update did not start. The app is told so by the download,
+      // and says it failed; this is the record of why.
+      LogService.warn(
+        '[Setup] the update window did not open: '
+        '${LogService.describe(e, st)}',
+      );
+      await _flushReports(core, '[Setup]');
+      exit(1);
+    }
     LogService.caught(
       '[Setup] could not tell what the download should do, running the '
       'app: ${LogService.describe(e, st)}',

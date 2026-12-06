@@ -2,9 +2,9 @@
 ;
 ; Built by .github/scripts/build/windows.ps1, which passes every define below
 ; and ships the result inside the one Windows download as setup.exe. Started
-; with any switch, that download runs this setup with the same switches and
-; returns its exit code - windows/packaging/launcher.cs - so everything below
-; about switches holds for the download too.
+; with any argument that begins with `/`, that download runs this setup with
+; the same arguments and returns its exit code - windows/packaging/launcher.cs
+; - so everything below about switches holds for the download too.
 ; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
 ; short version of the ones a later edit could break:
 ;
@@ -202,8 +202,9 @@ var
   // Set once the install has gone through, for DeinitializeSetup.
   InstallDone: Boolean;
 
-// /WAITPID=<pid>: the app that started this update or uninstall, which closes
-// itself right after. Waiting here rather than relying on /CLOSEAPPLICATIONS
+// /WAITPID=<pid>: the app that asked for this update or uninstall, which
+// closes itself right after - for an update, once the window that runs this
+// setup is up. Waiting here rather than relying on /CLOSEAPPLICATIONS
 // alone lets it release the Flipper connection and flush its reports on its
 // own terms instead of being shut down mid-way; an uninstall has no
 // /CLOSEAPPLICATIONS at all, and cannot remove a file the app still holds. A

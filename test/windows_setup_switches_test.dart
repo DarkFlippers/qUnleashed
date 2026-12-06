@@ -19,6 +19,23 @@ void main() {
       expect(read.ready, request.ready);
     });
 
+    test('is spelled the same in every version', () {
+      // The old version writes it and the new one reads it, so a renamed
+      // switch is an update the new download cannot read - which both ends'
+      // own constants agreeing would never show.
+      const args = [
+        '--update',
+        '--app-pid=7',
+        r'--log=C:\t\setup.log',
+        r'--ready=C:\t\update-window.ready',
+      ];
+      final read = AppUpdateRequest.tryParse(args)!;
+      expect(read.appPid, 7);
+      expect(read.log, r'C:\t\setup.log');
+      expect(read.ready, r'C:\t\update-window.ready');
+      expect(read.toArgs(), args);
+    });
+
     test('starts no argument with a slash', () {
       // Which would have the download run the setup with no window.
       expect(request.toArgs().where((a) => a.startsWith('/')), isEmpty);

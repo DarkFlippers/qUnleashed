@@ -143,8 +143,8 @@ $Marker = [System.Text.Encoding]::ASCII.GetBytes("`r`n__QUNLEASHED_PAYLOAD_BELOW
 
 # Required, on a developer's machine too: without the setup the download can
 # neither install nor update anything. An installed copy would still find it
-# by name, download it, close itself for the update, and be left with the
-# launcher's "could not start its setup" box and no app running.
+# by name and download it, and its update window would not open: the copy
+# says the update failed, and stays as it was.
 $IsccCandidates = @(
     $env:ISCC_PATH,
     (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),

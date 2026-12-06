@@ -55,6 +55,9 @@ void main() {
     // The download's window: deletes the ready file this long after the
     // start, or never when null.
     Duration? windowOpensAfter = Duration.zero,
+    // The download saying there is no window: written into the ready file
+    // this long after the start.
+    (Duration, String)? downloadSays,
     Duration windowWait = const Duration(seconds: 5),
   }) => WindowsInstaller(
     executablePath:
@@ -74,12 +77,15 @@ void main() {
       if (startError != null) throw startError;
       startedExe = exe;
       startedArgs = args;
+      final ready = File(AppUpdateRequest.tryParse(args)!.ready);
       if (windowOpensAfter case final after?) {
-        final ready = File(AppUpdateRequest.tryParse(args)!.ready);
         Timer(after, () {
           events.add('window');
           ready.deleteSync();
         });
+      }
+      if (downloadSays case (final after, final why)) {
+        Timer(after, () => ready.writeAsStringSync(why));
       }
     },
     quit: () async {
@@ -102,10 +108,14 @@ void main() {
   group('install', () {
     test('downloads, verifies, starts the setup, then closes the app', () async {
       final launching = <String>[];
-      await installer().install(
-        _release(),
-        onLaunching: () => launching.add('launching'),
-      );
+      bool? readyAtStart;
+      await installer(
+        atStart: () async => readyAtStart = await File(
+          '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyName}',
+        ).exists(),
+      ).install(_release(), onLaunching: () => launching.add('launching'));
+      // There for the window to delete before the download can start it.
+      expect(readyAtStart, isTrue);
       expect(events, ['download', 'start', 'window', 'quit']);
       expect(launching, ['launching']);
       expect(
@@ -132,29 +142,82 @@ void main() {
       expect(startedArgs, request.toArgs());
     });
 
-    test(
-      'stays open until the window is up, saying it is installing',
-      () async {
-        await installer(windowOpensAfter: const Duration(milliseconds: 300))
-            .install(_release());
-        expect(events, ['download', 'start', 'window', 'quit']);
-        expect(keptLines, isEmpty);
-      },
-    );
+    test('closes only once the window is up', () async {
+      await installer(windowOpensAfter: const Duration(milliseconds: 300))
+          .install(_release());
+      expect(events, ['download', 'start', 'window', 'quit']);
+      expect(keptLines, isEmpty);
+    });
 
-    test('closes all the same when the window is not up in time', () async {
-      await installer(
-        windowOpensAfter: null,
-        windowWait: const Duration(milliseconds: 300),
-      ).install(_release());
-      expect(events, ['download', 'start', 'quit']);
+    test('waits a minute for the window by default', () {
+      // Unpacking the whole app under an antivirus can come near it.
       expect(
-        await File(
-          '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyName}',
-        ).exists(),
-        isFalse,
+        WindowsInstaller(quit: () async {}).windowWait,
+        const Duration(seconds: 60),
       );
-      expect(keptLines.single, contains('did not open within'));
+    });
+
+    group('a window that does not come', () {
+      final sep = Platform.pathSeparator;
+      File ready() => File('${work.path}$sep${WindowsInstaller.readyName}');
+      File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
+
+      test('is given up on in time: the app stays, and says so', () async {
+        await expectLater(
+          installer(
+            windowOpensAfter: null,
+            windowWait: const Duration(milliseconds: 300),
+          ).install(_release()),
+          throwsA(
+            isA<UpdateWindowException>().having(
+              (e) => e.why,
+              'why',
+              contains('did not open within'),
+            ),
+          ),
+        );
+        expect(events, ['download', 'start']);
+        // Taken back, so a window that comes later closes without
+        // installing; and nothing was installed for the note to report.
+        expect(await ready().exists(), isFalse);
+        expect(await pending().exists(), isFalse);
+      });
+
+      test('is given up on at once when the download says so', () async {
+        final clock = Stopwatch()..start();
+        await expectLater(
+          installer(
+            windowOpensAfter: null,
+            downloadSays: (
+              const Duration(milliseconds: 200),
+              'The update window ended with code 1 before it opened.',
+            ),
+            windowWait: const Duration(seconds: 30),
+          ).install(_release()),
+          throwsA(
+            isA<UpdateWindowException>().having(
+              (e) => e.why,
+              'why',
+              'The update window ended with code 1 before it opened.',
+            ),
+          ),
+        );
+        expect(clock.elapsed, lessThan(const Duration(seconds: 10)));
+        expect(events, ['download', 'start']);
+        expect(await ready().exists(), isFalse);
+        expect(await pending().exists(), isFalse);
+      });
+
+      test('cannot be waited on, and leaves no note', () async {
+        // Something in the way of the file the window would delete.
+        await Directory(ready().path).create(recursive: true);
+        await expectLater(
+          installer().install(_release()),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(events, ['download']);
+        expect(await pending().exists(), isFalse);
+      });
     });
 
     test('bytes that do not match the release are deleted and never run', () async {
@@ -360,7 +423,7 @@ void main() {
     });
 
     test('reads every switch of its own the update passes', () {
-      final startedArgs = const AppUpdateRequest(
+      final switches = const AppUpdateRequest(
         appPid: 4242,
         log: 'setup.log',
         ready: 'update-window.ready',
@@ -374,7 +437,7 @@ void main() {
         'LOG',
       };
       final own = [
-        for (final arg in startedArgs)
+        for (final arg in switches)
           if (arg.substring(1).split('=').first case final name
               when !builtIn.contains(name))
             name,

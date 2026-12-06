@@ -8,13 +8,14 @@
 // - With the setup's switches - any argument that starts with `/`, such as
 //   /VERYSILENT - it runs setup.exe with the same arguments and exits with its
 //   exit code, showing nothing of its own. That is how winget installs it,
-//   and how the app updated itself before it had a window for it. The app
-//   takes no argument of that shape.
+//   and how 0.19.0 dev builds from before the update window update
+//   themselves. The app takes no argument of that shape.
 // - With UpdateSwitch, the app's own update
 //   (lib/services/app_update/windows_installer.dart), it unpacks the app into
-//   a folder of its own and runs it there, with the same arguments: the app
-//   opens its window at "Updating qUnleashed…" and runs setup.exe from beside
-//   itself. The folder is removed once the app has exited.
+//   a folder of its own and runs it, with the same arguments and %TEMP% as
+//   its working folder: the app opens its window at "Updating qUnleashed..."
+//   and runs setup.exe from beside itself. The folder is removed once the app
+//   has exited.
 // - With anything else, it unpacks the app into %TEMP% once per download and
 //   runs it there.
 //
@@ -38,9 +39,10 @@ internal static class Launcher
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private const string PayloadFile = "payload.zip";
 
-    // AppUpdateRequest.updateSwitch in lib/services/windows_setup/switches.dart,
-    // which a test holds.
+    // AppUpdateRequest.updateSwitch and readySwitch in
+    // lib/services/windows_setup/switches.dart, which a test holds.
     private const string UpdateSwitch = "--update";
+    private const string ReadySwitch = "--ready";
 
     // Folders in %TEMP%: kDownloadAppTempPrefix and kDownloadSetupTempPrefix
     // in lib/services/storage/paths.dart, so "delete settings and cache"
@@ -105,17 +107,27 @@ internal static class Launcher
         return Path.Combine(Path.GetTempPath(), SetupTempPrefix + Guid.NewGuid().ToString("N"));
     }
 
-    // Best effort: a scanner may still hold a file this fresh, and %TEMP% is
-    // the user's to clear.
+    // Best effort, tried again for a few seconds: what ran from the folder can
+    // hold a file in it for a moment after it exits - the crash handler the
+    // app starts, a scanner reading a file this fresh. %TEMP% is the user's
+    // to clear, and "delete settings and cache" takes what is left.
     private static void RemoveWorkDir(string workDir)
     {
-        try
+        for (int tries = 0; ; tries++)
         {
-            Directory.Delete(workDir, true);
-        }
-        catch (Exception)
-        {
-            // Left for "delete settings and cache", or the user.
+            try
+            {
+                Directory.Delete(workDir, true);
+                return;
+            }
+            catch (Exception)
+            {
+                if (tries >= 20 || !Directory.Exists(workDir))
+                {
+                    return;
+                }
+            }
+            Thread.Sleep(250);
         }
     }
 
@@ -165,11 +177,17 @@ internal static class Launcher
     }
 
     // The app's own update: the whole app unpacked into a folder of its own,
-    // run there with [args], and the folder removed once it has exited. Not
+    // run with [args], and the folder removed once it has exited. Not
     // RunApp's folder, which stays for the next double-click: this download
     // runs once, and the copy is a hundred megabytes nothing else would clear.
     // The app starts in %TEMP% rather than in the folder, so nothing it starts
     // - the setup, and the app the setup starts again - holds the folder.
+    //
+    // The app that asked waits for its window, and gives up after a minute.
+    // When there will be none - the app here ended before it opened one, or
+    // could not be unpacked or started - this says so at once, through the
+    // file it waits on (TellUpdatingApp), and the app shows the update as
+    // failed. Only when it has stopped waiting does a box say it instead.
     private static int RunUpdate(string selfPath, string[] args)
     {
         string workDir = NewWorkDir();
@@ -180,10 +198,16 @@ internal static class Launcher
             WritePayload(selfPath, payloadPath);
             ZipFile.ExtractToDirectory(payloadPath, workDir);
             File.Delete(payloadPath);
-            return RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
+            int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
+            TellUpdatingApp(args, "The update window ended with code " + code + " before it opened.");
+            return code;
         }
         catch (Exception ex)
         {
+            if (TellUpdatingApp(args, "The download could not start the update window: " + ex))
+            {
+                return 1;
+            }
             return ReportAppFailure(ex);
         }
         finally
@@ -192,12 +216,43 @@ internal static class Launcher
         }
     }
 
+    // Writes [why] into the file the updating app waits on (ReadySwitch),
+    // which it reads as "no window is coming". Only into a file still there:
+    // the window deletes it once it is up, and the app once it gives up, and
+    // either way there is nobody left to tell. Whether it was written.
+    private static bool TellUpdatingApp(string[] args, string why)
+    {
+        string prefix = ReadySwitch + "=";
+        foreach (string arg in args)
+        {
+            if (!arg.StartsWith(prefix, StringComparison.Ordinal) || arg.Length == prefix.Length)
+            {
+                continue;
+            }
+            try
+            {
+                using (FileStream stream = new FileStream(arg.Substring(prefix.Length), FileMode.Truncate, FileAccess.Write))
+                using (StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                {
+                    writer.Write(why);
+                }
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
     // Silent by contract: winget and scripts wait on the exit code, and a box
     // would keep them waiting. So the reason goes where the setup's own would:
     // the /LOG= file, which the app reads back after an update that did not
-    // take. The exception is the app's own update (/RELAUNCH=1): the app has
-    // closed for it, nothing will start it again, and a box is the only way
-    // left to tell the user - the setup's [Code] makes the same call.
+    // take. The exception is the update of a 0.19.0 dev build from before the
+    // update window (/RELAUNCH=1): the app has closed for it, nothing will
+    // start it again, and a box is the only way left to tell the user - the
+    // setup's [Code] makes the same call.
     private static void ReportSetupFailure(string[] args, Exception ex)
     {
         string text = "The qUnleashed download could not start its setup: " + ex;

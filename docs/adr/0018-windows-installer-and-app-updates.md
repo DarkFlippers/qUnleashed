@@ -2,7 +2,9 @@
 
 Status: Accepted (2026-12-06). Amended the same day for #538: one Windows
 download in place of three, with the setup inside it, and the app's own setup
-and uninstall windows - §9.
+and uninstall windows - §9. Amended again the same day: the app's own update
+runs in that window, "Updating qUnleashed…", rather than with nothing on
+screen - §5.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -37,8 +39,8 @@ job, ships beside the existing EXE and ZIP as
 
 **Amended 2026-12-06 (#538): the setup is no longer an asset of its own.** It
 ships inside the one Windows download as `setup.exe`, and the download hands it
-any switch it is started with (§9). Everything below about the setup holds for
-the download.
+the arguments it is started with when any of them starts with `/` (§9).
+Everything below about the setup holds for the download.
 
 - **Per user** (`PrivilegesRequired=lowest`, so `{autopf}` is
   `%LOCALAPPDATA%\Programs` and `DefaultDirName={autopf}\qUnleashed` puts
@@ -137,29 +139,40 @@ never checks.
    window's first frame is drawn it deletes the file, and runs the setup
    beside it with
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /WAITPID=<pid> /RELAUNCH=1 /LOG=<file>`.
-   When the setup exits, however it went, the window closes: the setup has
-   started the app again. A setup that does not run at all is shown in the
-   window, with Retry.
-5. Wait for the file to go - for at most 30 seconds, past which the window
-   is slow or not coming and the setup is waiting either way - then close
-   through `windowManager.close()`, the same graceful path as the window's
-   close button: the Flipper is disconnected and telemetry flushed. Until
-   then the app says it is installing, so the screen is never empty. If
-   closing fails, the setup's own wait runs out and the Restart Manager
-   closes the app instead, so the screen stays on "installing".
+   When the setup went through, the window closes: the setup has started
+   the new version. A setup that failed, or did not run, is shown in the
+   window with Close and Retry - there may be nothing else on screen, since
+   a setup that fails before its own code runs starts nothing again.
+5. Wait for the file to go, then close through `windowManager.close()`, the
+   same graceful path as the window's close button: the Flipper is
+   disconnected and telemetry flushed. Until then the app says it is
+   installing, so the screen is never empty. If closing fails, the setup's
+   own wait runs out and the Restart Manager closes the app instead, so the
+   screen stays on "installing".
 
-Until 0.19.0 the app passed the setup's switches to the download itself, and
-the setup ran with nothing on screen until the app came back; the download
-still takes them, for winget and for builds from before the window.
+The file is a claim, the same as the uninstall's (§9): whichever side deletes
+it first has the update. The app gives up by deleting it itself - after 60
+seconds, which the unpacking of the whole app under an antivirus can come
+near, or at once when the download writes into it that the window ended
+before it opened, or could not be unpacked or started. It then stays open,
+shows the update as failed, and removes the note, since nothing was
+installed. A window that comes later finds the file gone and closes without
+installing. The window never falls back to running the app it unpacked,
+which would put a copy that disappears when it exits beside the old one.
+
+From #551 until this window, 0.19.0 dev builds passed the setup's switches
+to the download itself, and the setup ran with nothing on screen until the
+app came back; the download still takes them, for winget and for those
+builds.
 
 `/WAITPID` and `/RELAUNCH` are this installer's own parameters (`[Code]`).
 The installer waits up to 60 seconds for the process to exit before it
 touches a file, and relaunches only when asked *and* silent. A winget install
 passes neither, so it waits for nothing and launches nothing.
 
-A setup that fails after the app has closed has nobody to tell. When the app
-asked for a relaunch, the setup's `DeinitializeSetup` starts the app either
-way: the new version after an install that went through, the copy already
+A setup that fails after the app has closed has only the window to tell,
+and that only while it is open. When the app asked for a relaunch, the
+setup's `DeinitializeSetup` starts the app either way: the new version after an install that went through, the copy already
 installed after one that did not. When there is no whole copy to start - or,
 after a failed update, the setup stopped before it knew the install folder -
 or Windows will not start it, a message box says whether the install went
@@ -244,11 +257,19 @@ beside the app, as `setup.exe`.
 
 - **Started with a switch** - any argument that begins with `/` - it
   unpacks only the setup, runs it with the same arguments, waits, and exits
-  with its exit code. That is how the in-app update (§5), winget (§7) and the
-  release job's smoke test drive it, so to all three the download *is* the
-  Inno setup. It shows nothing, unless it cannot run the setup at all and
-  `/RELAUNCH=1` says the app has already closed: then a message box is the
-  only one left to say so.
+  with its exit code. That is how winget (§7) and the release job's smoke
+  test drive it, so to both the download *is* the Inno setup. It shows
+  nothing, unless it cannot run the setup at all and `/RELAUNCH=1` says the
+  app has already closed - the update of a dev build from before the update
+  window: then a message box is the only one left to say so.
+- **Started with `--update`** - the in-app update (§5) - it unpacks the whole
+  app into `%TEMP%\qunleashed-setup-<guid>`, starts it with `%TEMP%` as its
+  working folder and the same arguments, waits, and removes the folder. The
+  app opens its window at "Updating qUnleashed…". When the window ends
+  before it opened, or the app cannot be unpacked or started, the download
+  writes why into the file the updating app waits on, which then shows the
+  update as failed; only when that app has stopped waiting does a box say
+  it instead.
 - **Started any other way**, it unpacks the app to
   `%TEMP%\qunleashed-self-<hash>` and starts it, as before. The app finds
   `setup.exe` beside itself - nothing else puts one there - and, between
@@ -326,7 +347,8 @@ beside the app, as `setup.exe`.
   folder whole. That the app's own list never names the user's files is a unit
   test (`test/windows_uninstall_test.dart`). By hand only: the windows, which
   widget tests cover but no job clicks through; the hand-over from an
-  uninstall started from Windows; and `/RELAUNCH`.
+  uninstall started from Windows; the app's own update through its window;
+  and `/RELAUNCH`.
 
 The cost is size: the download carries the app twice, loose and inside the
 setup, which roughly doubles it. Fetching the setup when Install is pressed
@@ -349,11 +371,13 @@ would keep it small, at the price of an install that needs a network.
 - **The GitHub releases API for the feed.** See §3: a rate limit shared per
   address, for information the checksum list already has.
 - **A helper copy of the app that waits and then runs the installer**
-  (ChameLab's approach). The installer can wait for the PID itself, so there
-  is no second process of ours to get wrong. The same holds for ChameLab's
-  uninstall helper, a copy of the app in `%TEMP%` that stays to show the
-  result: the uninstaller waits for the app's PID (§9), and its own progress
-  window shows the rest.
+  (ChameLab's approach). The installer can wait for the PID itself, so the
+  waiting stays out of any process of ours. The update window (§5) is such a
+  copy all the same, and it was taken for what the installer cannot do -
+  show that an update is under way - not for the waiting, which is still
+  `/WAITPID`'s. The same holds for ChameLab's uninstall helper, a copy of
+  the app in `%TEMP%` that stays to show the result: the uninstaller waits
+  for the app's PID (§9), and its own progress window shows the rest.
 - **An uninstaller that waits for the app's window and acts on its answer.**
   The hand-off would then leave two uninstallers alive over one
   `unins*.dat`, which Inno Setup does not provide for. The first waits only

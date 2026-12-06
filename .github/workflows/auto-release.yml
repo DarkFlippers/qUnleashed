@@ -470,9 +470,10 @@ jobs:
           _CL_: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./.github/scripts/build/windows.ps1
 
-      # Installs, reinstalls and uninstalls the download silently, the way the
-      # app's own update and winget run it, before anything is uploaded: every
-      # installed copy updates itself by running this file.
+      # Installs, reinstalls and uninstalls the download silently, the way
+      # winget runs it and with the switches the app's own update window
+      # passes its setup, before anything is uploaded: every installed copy
+      # updates itself by running this file.
       - name: Smoke-test the Windows download
         shell: pwsh
         run: ./.github/scripts/build/windows_smoke_test.ps1

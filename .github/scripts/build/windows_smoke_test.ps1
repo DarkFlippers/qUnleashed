@@ -96,7 +96,7 @@ function Assert-Logged([string]$Step, [string]$Log) {
 }
 
 # The pid of a process that has exited, for a /WAITPID with nothing to wait
-# for: the app's own update always names one, and it is often gone already.
+# for: the app's own update always names one, and it may be gone already.
 function Get-GonePid {
     $gone = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "exit" -WindowStyle Hidden -PassThru
     $gone.WaitForExit()

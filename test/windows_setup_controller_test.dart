@@ -94,6 +94,11 @@ void main() {
           '"${AppUpdateRequest.updateSwitch}";',
         ),
       );
+      // And where it tells the app that no window is coming.
+      expect(
+        launcher,
+        contains('private const string ReadySwitch = "$readySwitch";'),
+      );
     });
 
     test('the setup is where the download unpacks it', () {
@@ -563,14 +568,21 @@ void main() {
         },
       );
 
-      test('closes when its setup fails too, which the app reports', () async {
+      test('a setup that fails is shown, as for a double-click', () async {
+        // It may have started nothing again - not when it failed before its
+        // own code ran - and this window is then all the user has.
         exitCode = 5;
+        await File(request.log).writeAsString('Aborted: no space left');
         final c = controller(update: request);
         await c.startUpdate();
-        expect(quits, 1);
-        expect(c.step, SetupStep.installing);
-        // Reported once, by the copy the setup started again.
-        expect(keptLines, isEmpty);
+        expect(c.step, SetupStep.failed);
+        expect(c.exitCode, 5);
+        expect(c.logTail, 'Aborted: no space left');
+        expect(keptAbout('[Setup] installing failed'), hasLength(1));
+        expect(quits, 0);
+        // Not for an update: its copy goes when this window closes.
+        await c.justRun();
+        expect(justRuns, 0);
       });
 
       test('a setup that does not run is shown, and Retry updates', () async {
@@ -599,19 +611,37 @@ void main() {
         expect(quits, 1);
       });
 
-      test('a ready file already gone does not stop it', () async {
-        // The app stopped waiting first and took it.
+      test('too late for the app, it closes without installing', () async {
+        // The app gave up waiting, took the file back, and says the update
+        // failed: a setup run now would replace the copy under it.
         await ready.delete();
         final c = controller(update: request);
         await c.startUpdate();
+        expect(ran, isEmpty);
+        expect(quits, 1);
+        final line = keptAbout('could not take the update').single;
+        expect(keptLevelOf(line), KeptLevel.caught);
+      });
+
+      test('a ready file held for a moment is taken all the same', () async {
+        // The app reading it can hold it, and Windows will not delete a file
+        // that is open; elsewhere the delete goes through at once.
+        final held = await ready.open(mode: FileMode.append);
+        Timer(const Duration(milliseconds: 300), held.closeSync);
+        final c = controller(update: request);
+        await c.startUpdate();
+        expect(await ready.exists(), isFalse);
         expect(ran, hasLength(1));
         expect(quits, 1);
-        expect(keptAbout('could not tell the app'), hasLength(1));
+        expect(keptLines, isEmpty);
       });
 
       test(
-        'closed once while it runs, it closes when the setup ends',
+        'closed once while it runs, it waits for the setup, then closes once',
         () async {
+          // The setup closes the window anyway once it went through: what
+          // this holds is that the press does not close it mid-setup, and
+          // that the two do not close it twice.
           holdRun = Completer<void>();
           final c = controller(update: request);
           final updating = c.startUpdate();

@@ -185,6 +185,30 @@ void main() {
     expect(find.byType(ButtonStyleButton), findsNothing);
   });
 
+  testWidgets("a failed update offers Retry and Close, and not Just run", (
+    tester,
+  ) async {
+    exitCode = 5;
+    final c = controller(
+      update: AppUpdateRequest(
+        appPid: 4242,
+        log: '${dir.path}${Platform.pathSeparator}setup.log',
+        ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
+      ),
+    );
+    // The ready file and the log are real I/O, which the fake clock never
+    // finishes.
+    await tester.runAsync(() async {
+      await File(c.update!.ready).create();
+      await c.startUpdate();
+    });
+    await show(tester, c);
+    expect(find.text(l10n.windowsSetupFailedTitle), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.commonClose), findsOneWidget);
+    expect(find.text(l10n.windowsSetupJustRun), findsNothing);
+  });
+
   testWidgets('a copy missing a file fails the install, for Retry', (
     tester,
   ) async {

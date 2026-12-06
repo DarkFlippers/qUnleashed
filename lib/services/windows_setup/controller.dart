@@ -62,9 +62,10 @@ typedef RunToExit = Future<int> Function(
 /// so the result is the copy an update or winget would have made.
 ///
 /// The app's own update starts the download with an [update]: the window
-/// then opens at [SetupStep.installing], [startUpdate] runs the setup as the
-/// app asked, and the window closes when it ends - the setup starts the app
-/// again, whichever way it went.
+/// then opens at [SetupStep.installing], [startUpdate] takes the update from
+/// the app and runs the setup as the app asked, and the window closes once
+/// the setup has installed and started the new version. A setup that fails
+/// is shown, with Retry, as for a double-click.
 class WindowsSetupController extends ChangeNotifier {
   WindowsSetupController({
     required String executablePath,
@@ -200,9 +201,11 @@ class WindowsSetupController extends ChangeNotifier {
   /// `/CLOSEAPPLICATIONS` because an update has to replace files an installed
   /// copy may hold open: the Restart Manager closes it, which the window says
   /// beforehand. No `/WAITPID` and no `/RELAUNCH` - those are for the app's
-  /// own update, where the app is the one being replaced: with an [update],
-  /// this is Retry after its setup did not run, and runs it as [startUpdate]
-  /// does.
+  /// own update, where the app is the one being replaced.
+  ///
+  /// With an [update] this is Retry, after its setup failed: it runs
+  /// [AppUpdateRequest.setupSwitches] again, and closes once that went
+  /// through.
   Future<void> install() async {
     if (!_choosing) return;
     final request = update;
@@ -210,25 +213,48 @@ class WindowsSetupController extends ChangeNotifier {
     if (_closeWhenInstalled) await cancel();
   }
 
-  /// The app's own update, once this window is on screen: tells the app,
-  /// which waits for that before it closes, and runs the setup. Once, and
-  /// only with an [update].
+  /// The app's own update, once this window is on screen: takes it from the
+  /// app, which then closes, and runs the setup. Once, and only with an
+  /// [update].
+  ///
+  /// Taking it is deleting [AppUpdateRequest.ready]'s file, which the app
+  /// deletes itself when it gives up waiting. Whichever is first has the
+  /// update, so when the file is gone - or cannot be deleted, and the app may
+  /// yet - this window closes without installing: the app is still open, and
+  /// says the update failed.
   Future<void> startUpdate() async {
     final request = update;
     if (request == null || _updateStarted) return;
     _updateStarted = true;
-    try {
-      await File(request.ready).delete();
-    } on FileSystemException catch (e) {
-      // Caught: the app closes all the same once its wait is over, and the
-      // setup waits for it. Usually the app stopped waiting first, which is
-      // worth knowing of: this window took that long to open.
+    final notTaken = await _take(File(request.ready));
+    if (notTaken != null) {
+      // Caught: the app reports the failed update, on screen and in the log;
+      // this is the record that the window came, and too late.
       LogService.caught(
-        '[Setup] could not tell the app the update window is open: $e',
+        '[Setup] the update window could not take the update from the app, '
+        'so it closes without installing: $notTaken',
       );
+      _leaving = true;
+      await _quit();
+      return;
     }
     await _runUpdate(request);
     if (_closeWhenInstalled) await cancel();
+  }
+
+  /// Deletes [ready]: null once this did, otherwise why not. Tried again for
+  /// a moment while it is there but held, as the app reading its size can.
+  static Future<String?> _take(File ready) async {
+    for (var tries = 0; ; tries++) {
+      try {
+        await ready.delete();
+        return null;
+      } on FileSystemException catch (e) {
+        if (!await ready.exists()) return 'the app had stopped waiting';
+        if (tries >= 20) return '$e';
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
   }
 
   /// Runs the setup with [switches] and waits: its exit code, or null when it
@@ -251,13 +277,18 @@ class WindowsSetupController extends ChangeNotifier {
     }
   }
 
-  /// The setup starts the app again however it ends - the new version, or
-  /// the copy still installed, which finds the app's note and says the
-  /// update did not take - so this window only has to close. A setup that
-  /// failed goes unreported here: that copy reports it, with the end of the
-  /// setup's log, and once is enough.
+  /// Closes once the setup went through: it has started the new version.
+  /// One that failed is shown, as for a double-click. It may also have
+  /// started the copy still installed, which then says the update did not
+  /// take - but not when it failed before its own code ran, and this window
+  /// is then all the user has.
   Future<void> _runUpdate(AppUpdateRequest request) async {
-    if (await _setupExitCode(request.setupSwitches) == null) return;
+    final code = await _setupExitCode(request.setupSwitches);
+    if (code == null) return;
+    if (code != 0) {
+      await _fail('the setup exited with $code', exitCode: code);
+      return;
+    }
     if (_leaving) return;
     _leaving = true;
     await _quit();
@@ -361,8 +392,11 @@ class WindowsSetupController extends ChangeNotifier {
   }
 
   /// Remembers the choice for this download, then hands over to the app.
+  ///
+  /// Not for the app's own update, whose download is unpacked for that once
+  /// and removed when this process ends.
   Future<void> justRun() async {
-    if (!_choosing) return;
+    if (!_choosing || update != null) return;
     _leaving = true;
     try {
       await File(pathJoin([_directory, justRunMarkerName])).writeAsString('');

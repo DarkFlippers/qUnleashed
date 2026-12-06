@@ -7,7 +7,6 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../components/path.dart';
 import '../http/app_http.dart';
-import '../logging.dart';
 import '../storage/paths.dart';
 import '../windows_setup/switches.dart';
 import 'app_version.dart';
@@ -45,7 +44,8 @@ class UpdateIntegrityException implements Exception {
       '$expected';
 }
 
-/// The setup started, but the app could not close itself for it.
+/// The update window is up and runs the setup, but the app could not close
+/// itself for it.
 ///
 /// Not a failed update: the setup waits a minute for this process and then
 /// has the Restart Manager close it, installs, and starts the new version.
@@ -56,8 +56,20 @@ class UpdateHandoffException implements Exception {
 
   @override
   String toString() =>
-      'UpdateHandoffException: the setup started, but closing the app failed: '
-      '$cause';
+      'UpdateHandoffException: the update window is up, but closing the app '
+      'failed: $cause';
+}
+
+/// The download started, but its update window did not come up: [why] is
+/// what the download said, or how long the app waited. Nothing was
+/// installed, and the app stays open.
+class UpdateWindowException implements Exception {
+  UpdateWindowException(this.why);
+
+  final String why;
+
+  @override
+  String toString() => 'UpdateWindowException: $why';
 }
 
 /// Runs a newer installer over the installed copy of the app.
@@ -72,13 +84,15 @@ class UpdateHandoffException implements Exception {
 /// documents: the setup waits for this process to exit (`/WAITPID`),
 /// installs silently, and starts the new version (`/RELAUNCH`).
 ///
-/// A setup that fails starts the copy still installed instead, which finds
-/// the note and says so - [takeUnfinishedUpdate]. The note is also how a
-/// window that never opened is found out.
+/// The window says it is up by deleting [readyName]'s file, and that delete
+/// is a claim: the app gives up by deleting it first, past [windowWait] or
+/// when the download writes into it that the window ended or never started,
+/// and a window that finds it gone closes without installing. So exactly one
+/// of the two goes on - the window with the update, or the app with the
+/// failure on screen - and the user is never left with neither.
 ///
-/// The app is closed only once the download has started. One that cannot be
-/// started - an antivirus or Smart App Control refusing an unsigned file -
-/// leaves the app running with the failure on screen.
+/// A setup that fails starts the copy still installed instead, which finds
+/// the note and says so - [takeUnfinishedUpdate].
 class WindowsInstaller {
   WindowsInstaller({
     String? executablePath,
@@ -87,7 +101,7 @@ class WindowsInstaller {
     StartDetached? startDetached,
     Future<void> Function()? quit,
     int? processId,
-    this.windowWait = const Duration(seconds: 30),
+    this.windowWait = const Duration(seconds: 60),
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
        _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
@@ -100,22 +114,23 @@ class WindowsInstaller {
   static const String markerName = '.qunleashed-installation';
 
   /// The setup's own log, beside the download. The setup shows nothing of its
-  /// own, and the window over it closes when it ends, so after a failed
-  /// update this file is the only account of what it did.
+  /// own, so after a failed update this file is the only account of what it
+  /// did.
   static const String setupLogName = 'setup.log';
 
-  /// The version an update was started for, written just before the setup
-  /// starts and read back by [takeUnfinishedUpdate].
+  /// The version an update was started for, written just before the
+  /// download starts and read back by [takeUnfinishedUpdate].
   static const String pendingName = 'pending-update.txt';
 
   /// [AppUpdateRequest.ready]'s file, which the download's window deletes once
-  /// it is on screen.
+  /// it is on screen. Empty, unless the download writes into it why there is
+  /// no window.
   static const String readyName = 'update-window.ready';
 
-  /// How long the app stays open for the download's window. Past it the app
-  /// closes all the same: the window is slow - an antivirus scanning what
-  /// it unpacked - or not coming, and either way the setup is waiting for
-  /// this process.
+  /// How long the app waits for the download's window before it gives up on
+  /// the update. Long, because the download unpacks the whole app first and
+  /// an antivirus may scan every file of it; a window that ends or will not
+  /// start is reported by the download at once.
   final Duration windowWait;
 
   /// How much of [setupLogName] a failed update reports: the end, where Inno
@@ -156,9 +171,10 @@ class WindowsInstaller {
   /// start.
   ///
   /// Throws when the download fails - as [ReleaseGoneException] when the file
-  /// is no longer published - the bytes do not match, or the download cannot
-  /// be started; the app stays open in each case. Throws
-  /// [UpdateHandoffException] when it started and only closing the app
+  /// is no longer published - the bytes do not match, the download cannot be
+  /// started, or its window does not come up ([UpdateWindowException]); the
+  /// app stays open in each case, and nothing was installed. Throws
+  /// [UpdateHandoffException] when the window is up and only closing the app
   /// failed.
   Future<void> install(
     ReleaseCandidate release, {
@@ -193,25 +209,27 @@ class WindowsInstaller {
     // before it opened its own.
     await _deleteIfPossible(File(log));
     final pending = File(pathJoin([dir.path, pendingName]));
-    await pending.writeAsString(release.version.toString(), flush: true);
     final ready = File(pathJoin([dir.path, readyName]));
-    await ready.writeAsString('', flush: true);
-    final request = AppUpdateRequest(
-      appPid: _processId,
-      log: log,
-      ready: ready.path,
-    );
     try {
-      await _startDetached(path, request.toArgs());
+      await ready.writeAsString('', flush: true);
+      await pending.writeAsString(release.version.toString(), flush: true);
+      await _startDetached(
+        path,
+        AppUpdateRequest(
+          appPid: _processId,
+          log: log,
+          ready: ready.path,
+        ).toArgs(),
+      );
+      await _waitForWindow(ready);
     } catch (_) {
-      // Best effort, so the start's own error is the one thrown. A note left
-      // behind reports at the next start an update to this version that did
-      // not take - which is true.
+      // Nothing was installed, and the screen says so: a note left behind
+      // would report it a second time at the next start. Best effort, so the
+      // error that matters is the one thrown.
       await _deleteIfPossible(pending);
       await _deleteIfPossible(ready);
       rethrow;
     }
-    await _waitForWindow(ready);
     try {
       await _quit();
     } catch (e) {
@@ -219,24 +237,62 @@ class WindowsInstaller {
     }
   }
 
-  /// Waits for the download's window to delete [ready], for at most
-  /// [windowWait]: the app stays on screen, saying it is installing, until
-  /// the window that goes on from there is.
+  /// Returns once the download's window has deleted [ready]: the app stays
+  /// on screen, saying it is installing, until the window that goes on from
+  /// there is.
+  ///
+  /// Throws [UpdateWindowException] once it has deleted [ready] itself, which
+  /// a window opening later finds and closes without installing: when the
+  /// download wrote into it why there is no window, or past [windowWait].
+  /// Also when it can delete it neither way - there is then no telling
+  /// whether a window will take it, and an app that stays is the one outcome
+  /// that never leaves the user with nothing.
   Future<void> _waitForWindow(File ready) async {
     final clock = Stopwatch()..start();
-    while (await ready.exists()) {
-      if (clock.elapsed >= windowWait) {
-        // Caught: the setup is waiting for this process either way, and an
-        // update that does not take is reported from the note at the next
-        // start. A window this slow is still worth knowing of.
-        LogService.caught(
-          '[AppUpdate] the update window did not open within '
-          '${windowWait.inSeconds} s; closing for the setup all the same',
-        );
-        await _deleteIfPossible(ready);
+    while (true) {
+      // The size, not the text: reading would open the file, and an open
+      // file is one the window cannot delete.
+      var size = 0;
+      try {
+        size = await ready.length();
+      } on FileSystemException {
+        if (!await ready.exists()) return;
+      }
+      final String? why;
+      if (size > 0) {
+        why = await _readIfPossible(ready) ?? 'the download gave no reason';
+      } else if (clock.elapsed >= windowWait) {
+        why = 'it did not open within ${windowWait.inSeconds} s';
+      } else {
+        why = null;
+      }
+      if (why != null) {
+        if (await _deleted(ready) || await ready.exists()) {
+          throw UpdateWindowException(why);
+        }
+        // Gone after all: the window took it a moment before.
         return;
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  static Future<String?> _readIfPossible(File file) async {
+    try {
+      final text = (await file.readAsString()).trim();
+      return text.isEmpty ? null : text;
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// Whether this deleted [file]. False when it was gone already, or held.
+  static Future<bool> _deleted(File file) async {
+    try {
+      await file.delete();
+      return true;
+    } on FileSystemException {
+      return false;
     }
   }
 
@@ -293,7 +349,7 @@ class WindowsInstaller {
     try {
       await file.delete();
     } on FileSystemException {
-      // Absent already, or held: a setup finishing its own exit, a scanner
+      // Absent already, or held: the download still running, a scanner
       // reading a fresh download. A temp-file cleanup - CLAUDE.md's example
       // of a catch that is fine to leave empty.
     }

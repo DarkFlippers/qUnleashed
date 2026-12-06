@@ -1,11 +1,13 @@
-/// What the app's Windows windows are started with: the uninstaller's
-/// (`uninstall.dart`) and the app's own update's ([AppUpdateRequest]).
+/// What the app's own update starts its window with ([AppUpdateRequest]),
+/// and the two parts of it the uninstall window shares ([readySwitch],
+/// [switchValue]); the uninstall's own switches are in `uninstall.dart`.
 library;
 
 /// `--ready=<file>`: the file to delete once the window is up. Whoever
 /// started it made the file and waits for it to go: the uninstaller, which
 /// then ends rather than uninstalling by itself, and the app, which then
-/// closes for its update.
+/// closes for its update. Either gives up by deleting it first, so a window
+/// that finds it gone closes again.
 const String readySwitch = '--ready';
 
 /// The value of `<name>=<value>` in [args], or null when there is none.
@@ -59,7 +61,7 @@ class AppUpdateRequest {
   ];
 
   /// The request in [args]; null without [updateSwitch], or with a value
-  /// missing - the window then offers the choice, as for a double-click.
+  /// missing or a pid that is not a positive number.
   static AppUpdateRequest? tryParse(List<String> args) {
     if (!args.contains(updateSwitch)) return null;
     final appPid = int.tryParse(switchValue(args, appPidSwitch) ?? '');
@@ -74,7 +76,8 @@ class AppUpdateRequest {
   /// What the setup is run with: silent, waiting for the app to close, and
   /// starting the app again whichever way it ends - the new version, or the
   /// copy still installed, which finds the app's note and says the update
-  /// did not take. `windows/packaging/qunleashed.iss` reads the last three.
+  /// did not take. `/WAITPID` and `/RELAUNCH` are the setup script's own,
+  /// read in its `[Code]`.
   List<String> get setupSwitches => [
     '/VERYSILENT',
     '/SUPPRESSMSGBOXES',

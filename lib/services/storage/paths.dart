@@ -133,9 +133,10 @@ const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
 /// `LaunchErrorFile` in `windows/packaging/launcher.cs`.
 const String kLaunchErrorTempName = 'qunleashed-launch-error.txt';
 
-/// Where the one Windows download unpacks the app to run it, and its setup to
-/// hand switches to - `windows/packaging/launcher.cs`, which a test holds to
-/// these.
+/// Where the one Windows download unpacks the app to run it, and - in a
+/// folder per run, removed after - its setup to hand switches to or the app
+/// for an update's window: `windows/packaging/launcher.cs`, which a test
+/// holds to these.
 const String kDownloadAppTempPrefix = 'qunleashed-self-';
 const String kDownloadSetupTempPrefix = 'qunleashed-setup-';
 

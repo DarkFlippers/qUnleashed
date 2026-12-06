@@ -369,8 +369,8 @@ class _SetupStep extends StatelessWidget {
                 ),
               ),
             ),
-            // The app's own update: the app has closed, and opening again is
-            // the setup's, not a button's.
+            // The app's own update: the app is closing for it, and opening
+            // again is the setup's, not a button's.
             if (c.update != null)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
@@ -409,7 +409,8 @@ class _SetupStep extends StatelessWidget {
         _Failure(controller: c),
         [
           closeButton(l10n.commonClose),
-          justRunButton,
+          // Not for the app's own update: its copy goes when this closes.
+          if (c.update == null) justRunButton,
           installButton(l10n.commonRetry),
         ],
       ),

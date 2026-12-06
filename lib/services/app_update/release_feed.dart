@@ -30,7 +30,7 @@ enum ReleaseTrack {
 /// with the checksum its `SHA256SUMS` gives.
 ///
 /// The same file is what a user downloads and what an installed copy runs to
-/// update itself: it carries the setup, and hands the setup's switches to it.
+/// update itself: it carries the setup, and the app's window that runs it.
 ///
 /// Made only by [tryParse], so [version] is always the one [name] spells and
 /// [sha256] is always lower case - the installer compares it with a computed
