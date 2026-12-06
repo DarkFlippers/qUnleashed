@@ -32,7 +32,7 @@
 | iOS | 15.0 or later |
 | macOS | 12.0 or later |
 | Windows | 10 or later, 64-bit |
-| Linux | GLib 2.72 and glibc 2.35 or later — Ubuntu 22.04, Debian 12, Mint 21 and anything newer |
+| Linux | x64 or arm64; GLib 2.72 and glibc 2.35 or later — Ubuntu 22.04, Debian 12, Mint 21 (which is x64 only) and anything newer |
 
 The Linux build links against the system's GTK 3 and GLib rather than bundling
 them, so the versions above are a hard floor: an older system cannot start the

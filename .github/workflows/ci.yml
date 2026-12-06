@@ -75,6 +75,12 @@ jobs:
       - name: Check the Linux build image is pinned
         run: .github/scripts/check_linux_abi.sh --check-runner
 
+      # The launcher is the first thing a Linux user runs, and nothing else
+      # runs it before they do. Until #542 it left a whole unpacked app in /tmp
+      # on every launch, and every launch still worked, so nothing reported it.
+      - name: Test the Linux launcher
+        run: .github/scripts/linux_launcher_test.sh
+
       # The guard itself only ever runs on a tagged release, on macOS. This runs
       # its logic here so it is not first trusted at the moment it matters.
       - name: Test the Apple FFI export guard

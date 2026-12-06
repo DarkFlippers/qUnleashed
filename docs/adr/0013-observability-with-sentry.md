@@ -1031,7 +1031,7 @@ most of them are expected.
   `.sentry-native/` - an installation id and any unsent crash - into the
   repository root. On Linux that default loses the data rather than merely
   misplacing it, because the self-extracting launcher deletes
-  `/tmp/qunleashed-self-$$` when the process ends, taking with it exactly the
+  its unpacked copy in `/tmp` when the process ends, taking with it exactly the
   crash that had not been sent on a platform with no offline cache.
   `nativeDatabasePath` now points at the application support directory, with
   the SDK's default as the fallback when `path_provider` will not answer: a

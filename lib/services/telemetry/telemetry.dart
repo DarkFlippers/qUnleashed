@@ -508,8 +508,8 @@ class Telemetry {
   /// may not be writable.
   ///
   /// Linux is the one where the default loses data rather than merely being
-  /// untidy. The launcher is self-extracting and deletes
-  /// `/tmp/qunleashed-self-$$` when the process ends, so a database beside the
+  /// untidy. The launcher is self-extracting and deletes its unpacked copy in
+  /// `/tmp` when the process ends, so a database beside the
   /// executable goes with it - taking any crash that had not been sent yet,
   /// which on a platform with no offline cache is exactly the crash that
   /// mattered. 0013's Consequences asked where this lived; here is the answer
