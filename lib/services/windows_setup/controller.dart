@@ -54,10 +54,11 @@ enum SetupStep {
   /// The setup finished and the installed copy is there to open.
   ready,
 
-  /// The setup failed: [WindowsSetupController.exitCode] and
-  /// [WindowsSetupController.logTail] say how when it ran, and
+  /// The install failed: [WindowsSetupController.exitCode] and
+  /// [WindowsSetupController.logTail] say how when the setup ran,
   /// [WindowsSetupController.error] when it did not run or what it did could
-  /// not be read.
+  /// not be read, and [WindowsSetupController.missingFile] when it reported
+  /// success but Open found the copy missing a file.
   failed,
 }
 
@@ -153,6 +154,9 @@ class WindowsSetupController extends ChangeNotifier {
   /// Closed while the setup ran: the window closes once it has reported.
   bool _closeWhenInstalled = false;
 
+  /// How long the setup has run, for a close that would not wait for it.
+  final Stopwatch _setupClock = Stopwatch();
+
   /// The installed copy: the one found at the start, then the one the setup
   /// made.
   InstalledCopy? get installed => _installed;
@@ -160,10 +164,11 @@ class WindowsSetupController extends ChangeNotifier {
   SetupStep get step => _step;
 
   /// The setup's exit code when it failed with one; null when it did not
-  /// start, or finished and no installed copy could be found.
+  /// start, finished and no installed copy could be found, or finished and
+  /// left a copy missing a file ([missingFile]).
   int? get exitCode => _exitCode;
 
-  /// The end of the setup's log, after it failed.
+  /// The end of the setup's log, after the setup itself failed.
   String? get logTail => _logTail;
 
   /// Why the last step failed, as the system put it: a setup that did not
@@ -174,8 +179,9 @@ class WindowsSetupController extends ChangeNotifier {
   /// its log says more.
   String? get error => _error;
 
-  /// What the installed copy is missing, when Open found it not whole
-  /// ([InstalledCopy.whyNotWhole]): the step is then [SetupStep.failed], for
+  /// [InstalledCopy.whyNotWhole]'s line naming what the installed copy is
+  /// missing, when Open found it not whole: the step is then
+  /// [SetupStep.failed], for
   /// Retry to install it again - Open, or its Start menu entry, would find
   /// the same.
   String? get missingFile => _missingFile;
@@ -204,6 +210,9 @@ class WindowsSetupController extends ChangeNotifier {
   }
 
   Future<void> _runSetup() async {
+    _setupClock
+      ..reset()
+      ..start();
     _step = SetupStep.installing;
     _exitCode = null;
     _logTail = null;
@@ -282,7 +291,8 @@ class WindowsSetupController extends ChangeNotifier {
     final copy = _installed;
     if (_step != SetupStep.ready || copy == null || _leaving) return;
     // Before the start, so a second click while it is under way starts no
-    // second copy; given back when it fails, so Open can be tried again.
+    // second copy; given back when it fails, so the window works again: Open
+    // on Ready, or Retry on the failed step a missing file moves it to.
     _leaving = true;
     _error = null;
     notifyListeners();
@@ -349,19 +359,22 @@ class WindowsSetupController extends ChangeNotifier {
   /// never ends must not hold the window with it.
   Future<void> cancel() async {
     if (_leaving) return;
-    if (_step == SetupStep.installing) {
-      if (!_closeWhenInstalled) {
-        _closeWhenInstalled = true;
-        notifyListeners();
-        return;
-      }
-      // Warn: the user gave up on a setup still running, likely one that
-      // hung, and how it ends goes unreported.
-      LogService.warn(
-        '[Setup] closed while the setup was still running; asked twice',
-      );
+    if (_step == SetupStep.installing && !_closeWhenInstalled) {
+      _closeWhenInstalled = true;
+      notifyListeners();
+      return;
     }
     _leaving = true;
+    if (_step == SetupStep.installing) {
+      // Warn: the user gave up on a setup still running, likely one that
+      // hung, and how it ends goes unreported - so where it had got to, from
+      // its log, and for how long, which tells a hang from a double click.
+      final tail = await WindowsInstaller.logTail(File(_logPath));
+      LogService.warn(
+        '[Setup] closed while the setup was still running, '
+        '${_setupClock.elapsed.inSeconds} s in; $logName ends:\n$tail',
+      );
+    }
     await _quit();
   }
 }

@@ -405,6 +405,7 @@ void main() {
         final c = controller();
         final installing = c.install();
         await c.cancel();
+        expect(quits, 0);
         holdRun!.complete();
         await installing;
         expect(c.step, SetupStep.ready);
@@ -421,10 +422,13 @@ void main() {
       await c.cancel();
       await c.cancel();
       expect(quits, 1);
-      expect(
-        keptAbout('[Setup] closed while the setup was still running'),
-        hasLength(1),
+      final warned = keptAbout(
+        '[Setup] closed while the setup was still running',
       );
+      // With where the setup had got to, and before the window went, which
+      // would take the report with it.
+      expect(warned.single, contains(WindowsSetupController.logName));
+      expect(keptAtQuit, [1]);
 
       holdRun!.complete();
       await installing;

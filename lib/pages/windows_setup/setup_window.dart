@@ -54,7 +54,8 @@ class CloseThrough with WindowListener {
   /// The reverse of [install], prevent-close off first: a reply lost after
   /// it took effect leaves the X closing natively, and otherwise
   /// `AppShutdown` answers it once `_runApp` installs it. A listener left
-  /// behind does nothing, since Just run has set the controller leaving.
+  /// behind does nothing while the app holds the window, since Just run has
+  /// set the controller leaving.
   Future<void> release() async {
     await windowManager.setPreventClose(false);
     windowManager.removeListener(this);
@@ -596,8 +597,10 @@ class _Text extends StatelessWidget {
   );
 }
 
-/// Why the setup failed: its exit code and the end of its log when it ran,
-/// the error when it did not run or its result could not be read.
+/// Why the install failed: the file the installed copy is missing, when Open
+/// found one; the setup's exit code and the end of its log when it ran; the
+/// error when it did not run or its result could not be read; the log alone
+/// when it finished and left no copy.
 class _Failure extends StatelessWidget {
   const _Failure({required this.controller});
 

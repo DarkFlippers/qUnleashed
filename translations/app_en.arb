@@ -9104,7 +9104,7 @@
   },
   "windowsSetupFailedTitle": "Installing did not finish",
   "@windowsSetupFailedTitle": {
-    "description": "Title of the Windows download's window when installing or updating failed. Windows only."
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
   },
   "windowsSetupFailedCode": "The setup stopped with code {code}. Its log ends:",
   "@windowsSetupFailedCode": {
@@ -9127,9 +9127,9 @@
   "@windowsSetupOpenFailed": {
     "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
   },
-  "windowsSetupFailedMissingFile": "qUnleashed was installed, but a file it needs is missing - antivirus software may have removed it. Retry installs it again. What is missing:",
+  "windowsSetupFailedMissingFile": "qUnleashed was installed, but a file it needs is missing - antivirus software may have removed it. Retry installs it again.",
   "@windowsSetupFailedMissingFile": {
-    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. The file's path follows below. Windows only."
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
   },
   "windowsUninstallTitle": "Uninstall qUnleashed",
   "@windowsUninstallTitle": {

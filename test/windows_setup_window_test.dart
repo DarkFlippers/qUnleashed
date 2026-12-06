@@ -239,7 +239,8 @@ void main() {
     expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     // Nothing to press while the setup runs: it cannot be stopped from here,
-    // and the title bar's X waits for it ([WindowsSetupController.cancel]).
+    // and the title bar's X waits for it - unless pressed again
+    // ([WindowsSetupController.cancel]).
     expect(find.bySubtype<ButtonStyleButton>(), findsNothing);
 
     holdSetup!.complete();
