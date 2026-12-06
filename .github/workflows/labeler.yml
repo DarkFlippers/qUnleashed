@@ -2,12 +2,17 @@ name: Labeler
 
 # pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
 # pull_request_target in a public repository unless an Actions event policy
-# allows it, and every run here ended in startup_failure before any job began.
+# allows it, and from 2026-12-03 every run here ended in startup_failure
+# before any job began. Going back needs such a policy, and would read the
+# label config from main again rather than from the pull request.
 #
 # On pull_request the token below gets its write scope only for a pull request
 # from a branch of this repository. One from a fork gets a read-only token
 # whatever this file asks for, so the labeler could not write a label; the job
-# is skipped for those instead of failing.
+# is skipped for those instead of failing, and a fork's pull request is
+# labelled by hand. pull_request also does not run while the pull request has
+# a merge conflict, so one opened in conflict is labelled by the push that
+# resolves it.
 #
 # The labeler reads changed paths through the API and fetches the label config
 # at the pull request's merge commit, so a change to .github/labeler.yml is
