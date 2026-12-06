@@ -202,7 +202,8 @@ class WindowsInstaller {
   }
 
   /// What became of the last update this copy started, read once: the note is
-  /// removed whatever it says.
+  /// removed whatever it says, as far as it can be. One that cannot be read
+  /// throws and stays, for the next start.
   ///
   /// Null when there was none, or when this copy is that version or newer -
   /// the update took. Otherwise the setup ran and left [current] in place, and
@@ -217,9 +218,9 @@ class WindowsInstaller {
         ? null
         : 'the setup for $target left $current installed; '
               '$setupLogName ends:\n${await _setupLogTail(dir)}';
-    // Last, so a report that could not be put together is found again by the
-    // next start rather than lost with the note.
-    await pending.delete();
+    // Best effort, and after the report is made: a note that will not go is
+    // read again at the next start, and says the same true thing.
+    await _deleteIfPossible(pending);
     return report;
   }
 

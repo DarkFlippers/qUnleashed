@@ -9,9 +9,10 @@ import 'nav_bar.dart';
 
 /// The desktop rail's sign that a newer build is waiting.
 ///
-/// Drawn only while one is: ChameLab's top-bar icon, at the foot of the
-/// navigation rail, which every screen shares while the window is wider than
-/// it is tall. Without it the only sign was a subtitle two screens deep, and the point of the check is that a Windows user, who gets no push
+/// Drawn only while one is: ChameLab's top-bar icon, under the destinations of
+/// the navigation rail, which the shell's screens show while the window is
+/// wider than it is tall. Without it the only sign was a subtitle two screens
+/// deep, and the point of the check is that a Windows user, who gets no push
 /// notification, hears about a new build at all. Tapping it opens the screen
 /// that installs it.
 ///

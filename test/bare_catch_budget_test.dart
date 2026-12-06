@@ -95,10 +95,12 @@ const Map<String, int> kBudget = {
   // becomes the unlabelled `[uncaught]` that `_guard` exists to prevent.
   //
   // The eleventh is the temp-file cleanup this header calls fine:
-  // `WindowsInstaller.removeOldDownloads` passing over an old setup it cannot
-  // delete. The setup that installed this version holds its own file for a
-  // moment after starting it, so the failure is expected; nothing waits on the
-  // cleanup, and the next start tries again.
+  // `WindowsInstaller._deleteIfPossible`, for the update's files in %TEMP% -
+  // old setups, one that failed its checksum, the last update's log, the note
+  // of an update. Each is a file something may still hold for a moment (the
+  // setup that installed this version, a scanner reading a fresh download),
+  // nothing waits on the delete, and a file left behind costs disk or, for
+  // the note, repeats a report that is still true.
   'services': 11,
   // Was 12. Five went: a display that would not come up and said nothing
   // while the screen sat blank, a preview that failed the same way, a draft

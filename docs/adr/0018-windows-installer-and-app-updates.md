@@ -43,9 +43,11 @@ job, ships beside the existing EXE and ZIP as
 - **`CloseApplications=yes`.** The Restart Manager closes a running copy
   rather than failing on a locked file: an interactive install asks first, a
   silent one does it unless told `/NOCLOSEAPPLICATIONS`.
-- **`[InstallDelete]` removes `{app}\data` first.** Flutter's assets live
-  there, and an asset a newer build no longer ships would otherwise stay
-  behind, read by nothing but taking up space and confusing a bug report.
+- **`{app}\data` is overwritten, not cleared first.** An `[InstallDelete]`
+  would keep a dropped asset from lingering, but Inno Setup does not undo
+  one: an update that failed after clearing `data\` left a copy that could
+  not start. A file a newer build no longer ships stays until uninstall,
+  which removes every file any version installed.
 - **A marker file beside the executable**, `.qunleashed-installation`. The
   app reads it to tell an installed copy, which it can replace, from a
   portable one, which it must not.
@@ -131,12 +133,14 @@ passes neither, so it waits for nothing and launches nothing.
 
 A setup that fails after the app has closed has nobody to tell. When the app
 asked for a relaunch, the setup's `DeinitializeSetup` starts the copy already
-installed, since the new version will not be starting. That start, or the
-next one, reads `pending-update.txt`: if this copy is older than the version
-it names, or the note cannot be read, the update did not take, and the app
-warns with the end of the setup's log. If the check that follows still offers
-that release, the screen shows it as failed. The note is removed once the
-report is made.
+installed, since the new version will not be starting; with no whole copy to
+start, or one Windows will not start, it shows a message box naming its log
+and the release page. The copy that starts reads `pending-update.txt`: if it
+is older than the version the note names, or the note names no version, the
+update did not take, and the app warns with the end of the setup's log. If
+the check that follows offers any newer build, the screen shows the update as
+failed. The note is removed once read, as far as it can be; one that cannot
+be read stays for the next start.
 
 A portable copy, one without the marker, is never replaced in place. It is
 offered the release page instead.

@@ -171,9 +171,13 @@ void main() {
       tester,
     ) async {
       sizeView(tester, tall);
+      // Up to date on both sides, so only `supported` differs: a tile shown
+      // only with an update on offer would fail here.
+      server.dev = fakeSums('0.18.2-dev.109000');
       final c = await started(tester);
       await show(tester, c, const SettingsPage());
       expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
+      expect(find.text(l10n.settingsAppUpdatesSubtitle), findsOneWidget);
 
       final off = await started(tester, platform: false);
       await show(tester, off, const SettingsPage());

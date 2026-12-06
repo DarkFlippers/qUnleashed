@@ -13,8 +13,8 @@ import 'settings.dart';
 import 'windows_installer.dart';
 
 enum AppUpdateStatus {
-  /// No check has finished yet, or what the last one found no longer
-  /// applies: the channel changed, or a release went away under an install.
+  /// No check has finished yet, or the channel just changed and the new one
+  /// has not been read.
   idle,
 
   /// A check the user asked for is running. A background check does not
@@ -29,7 +29,7 @@ enum AppUpdateStatus {
   available,
 
   /// The last check failed. A newer build found before it is still
-  /// [AppUpdateController.latest] and still offered: a check the user asked
+  /// [AppUpdateController.offer]: a check the user asked
   /// for says it failed, and a background one changes nothing when a newer
   /// build is known.
   checkFailed,
@@ -42,8 +42,10 @@ enum AppUpdateStatus {
 
   /// The download, its check or the installer's start failed; or the
   /// release lists a setup that is not there; or, found at the next start,
-  /// the setup ran after the app closed and left this build in place. The
-  /// release is still [AppUpdateController.offer], so it can be tried again.
+  /// the setup ran after the app closed and left this build in place.
+  /// [AppUpdateController.offer] is the newest build the last check found,
+  /// to try again - though a release that lists a missing setup fails the
+  /// same way until it is fixed.
   installFailed,
 }
 

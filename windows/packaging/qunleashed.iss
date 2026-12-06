@@ -104,11 +104,10 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
-[InstallDelete]
-; `data\` is rebuilt whole by every build - the AOT snapshot and the asset
-; bundle - so it is replaced rather than merged. An asset a newer version
-; dropped would otherwise stay on disk for good.
-Type: filesandordirs; Name: "{app}\data"
+; No [InstallDelete] for `data\`, though every build rebuilds it whole. Inno
+; Setup does not undo one, so an update that failed after clearing it left a
+; copy that could not start. A file a newer version no longer ships stays until
+; uninstall, which removes every file any version installed.
 
 [Files]
 ; The whole bundle, never the executable alone: flutter_windows.dll, the plugin
@@ -128,6 +127,9 @@ Filename: "{app}\qunleashed.exe"; Description: "{cm:LaunchProgram,qUnleashed}"; 
 ; install by anyone else - winget, a script - passes no /RELAUNCH and gets no
 ; window it did not ask for.
 Filename: "{app}\qunleashed.exe"; Flags: nowait; Check: RelaunchRequested
+
+[CustomMessages]
+UpdateDidNotFinish=The qUnleashed update did not finish, and qUnleashed could not be started again.%n%nWhat the setup did is in:%n%1%n%nThe latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
 
 [Code]
 const
@@ -193,12 +195,14 @@ begin
   if CurStep = ssDone then InstallDone := True;
 end;
 
-// An update the app started that did not go through: the app has closed, and
-// the [Run] entry that starts the new version runs only on success, so
-// without this the user is left with no window and no word of why. Starting
-// the copy already installed brings the app back, and it reads the note it
-// left and says the update failed. Nothing else is tried: a setup that failed
-// may have left that copy unable to start, and then the log says so.
+// An update the app started that did not go through. The app has closed, and
+// the [Run] entry that starts the new version runs only on success, so without
+// this the user is left with no window. The copy already installed is started
+// instead, and finds the note the app left; its log line names the update that
+// did not take. When there is no whole copy to start, or Windows will not start
+// it, a message box says so - MsgBox, which /SUPPRESSMSGBOXES does not silence,
+// because nothing else is left to tell the user. A copy that starts and then
+// dies, a file of it replaced and another not, is past what this can see.
 procedure DeinitializeSetup();
 var
   App: String;
@@ -206,13 +210,20 @@ var
 begin
   if InstallDone or not RelaunchRequested then Exit;
   try
-    App := ExpandConstant('{app}\qunleashed.exe');
+    App := ExpandConstant('{app}');
   except
-    Log('Update did not finish, before an install folder was chosen');
-    Exit;
+    App := '';
   end;
-  if FileExists(App) and Exec(App, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
-    Log('Update did not finish; started the copy already installed')
+  if (App <> '') and FileExists(App + '\qunleashed.exe') and FileExists(App + '\data\app.so') then
+  begin
+    if Exec(App + '\qunleashed.exe', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    begin
+      Log('Update did not finish; started the copy already installed');
+      Exit;
+    end;
+    Log(Format('Update did not finish; starting the copy already installed failed: %s', [SysErrorMessage(ResultCode)]));
+  end
   else
-    Log(Format('Update did not finish; could not start %s (%d)', [App, ResultCode]));
+    Log(Format('Update did not finish, and no whole copy is left to start in "%s"', [App]));
+  MsgBox(FmtMessage(CustomMessage('UpdateDidNotFinish'), [ExpandConstant('{log}')]), mbError, MB_OK);
 end;
