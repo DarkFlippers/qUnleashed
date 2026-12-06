@@ -146,6 +146,7 @@ String appUpdateStatusText(L10n l10n, AppUpdateController updates) =>
       },
       AppUpdateStatus.installing => l10n.appUpdateInstalling,
       AppUpdateStatus.installFailed => l10n.appUpdateInstallFailed,
+      AppUpdateStatus.withdrawn => l10n.appUpdateWithdrawn,
     };
 
 /// Why the update on offer cannot run in place, when it cannot: this copy was
@@ -160,7 +161,7 @@ bool _failed(AppUpdateStatus status) =>
     status == AppUpdateStatus.checkFailed ||
     status == AppUpdateStatus.installFailed;
 
-/// Starts [updates]' install - after asking, while the app is busy with the
+/// Starts [updates]' install, first asking when the app is busy with the
 /// Flipper: it closes for the setup, and what is running ends with it.
 Future<void> _install(BuildContext context, AppUpdateController updates) =>
     guarded('[AppUpdate] installing', () async {

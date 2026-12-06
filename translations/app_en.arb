@@ -8989,6 +8989,10 @@
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
+  "appUpdateWithdrawn": "This update is no longer published, and the build replacing it is not up yet. Check again in a few minutes.",
+  "@appUpdateWithdrawn": {
+    "description": "Status on the App updates screen and in the update prompt when Update found that the build on offer had been taken down, and its replacement is not published yet. Development builds are replaced on every change, which takes a few minutes."
+  },
 
   "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",
   "@appUpdatePortableNote": {
@@ -9021,7 +9025,7 @@
 
   "appUpdateStopsFileTransfer": "A file transfer",
   "@appUpdateStopsFileTransfer": {
-    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler or a tool saving to the Flipper."
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
   },
 
   "appUpdateStopsFirmwareUpdate": "The firmware update",

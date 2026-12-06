@@ -200,4 +200,23 @@ void main() {
     await pumpEventQueue();
     expect(client.activity.running, isEmpty);
   });
+
+  test('the pause between two tasks counts too', () async {
+    final first = uninstall();
+    final second = engine.deleteInstalled(
+      alias: 'other',
+      fapPath: '/ext/apps/Tools/other.fap',
+    );
+
+    expect(await first, isTrue);
+    await pumpEventQueue();
+    // The second waits out the cooldown, which the update would cut short as
+    // surely as the task itself.
+    expect(client.deleted, hasLength(2), reason: 'the second has not started');
+    expect(client.activity.running, [FlipperWork.appInstall]);
+
+    expect(await second, isTrue);
+    await pumpEventQueue();
+    expect(client.activity.running, isEmpty);
+  });
 }

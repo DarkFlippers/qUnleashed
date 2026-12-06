@@ -563,6 +563,61 @@ void main() {
       expect(client.activity.running, isEmpty);
     });
 
+    test(
+      'a single restore counts as a file transfer while it writes',
+      () async {
+        storage.localBytes['b.sub'] = const [1, 2, 3];
+        final gate = client.writeGate = Completer<void>();
+
+        final restoring = ctrl.restoreKey(key('b', deleted: true));
+        await pumpEventQueue();
+
+        expect(
+          client.writeStarted,
+          isTrue,
+          reason: 'the restore never reached the write, so nothing is held',
+        );
+        expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+        gate.complete();
+        await restoring;
+        expect(client.activity.running, isEmpty);
+      },
+    );
+
+    test('a duplicate counts as a file transfer while it writes', () async {
+      final dir = io.Directory.systemTemp.createTempSync('archive_duplicate');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final original = io.File('${dir.path}${io.Platform.pathSeparator}a.sub')
+        ..writeAsBytesSync(const [1, 2, 3]);
+      final gate = client.writeGate = Completer<void>();
+
+      final duplicating = ctrl.duplicateKey(
+        ArchiveKey(
+          name: 'a',
+          category: ArchiveCategory.subghz,
+          state: ArchiveKeyState.synced,
+          localPath: original.path,
+        ),
+      );
+      // The copy on the phone comes first, and it is real file I/O, which a
+      // microtask pump does not wait out.
+      for (var i = 0; i < 400 && !client.writeStarted; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(
+        client.writeStarted,
+        isTrue,
+        reason: 'the duplicate never reached the write, so nothing is held',
+      );
+      expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+      gate.complete();
+      await duplicating;
+      expect(client.activity.running, isEmpty);
+    });
+
     test('a saved key counts as a file transfer while it writes', () async {
       final gate = client.writeGate = Completer<void>();
 

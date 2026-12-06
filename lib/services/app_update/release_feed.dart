@@ -213,13 +213,12 @@ class ReleaseFeed {
   /// What [track] offers on Windows, or null when it has no Windows files.
   ///
   /// A 404 on the `dev` track is "no dev release right now", noted in
-  /// [ReleaseRead.problems] and [ReleaseRead.unread] rather than thrown:
-  /// that prerelease is deleted and
-  /// published again on every push to `main`, so there is none while the
-  /// release job uploads, and none at all after a job that failed between the
-  /// two. `releases/latest` always exists, so a 404 there means the latest
-  /// release has no `SHA256SUMS` - a release made by hand - and throws like any
-  /// other failure.
+  /// [ReleaseRead.problems] and [ReleaseRead.unread] rather than thrown: that
+  /// prerelease is deleted and published again on every push to `main`, so
+  /// there is none while the release job uploads, and none at all after a job
+  /// that failed between the two. `releases/latest` always exists, so a 404
+  /// there means the latest release has no `SHA256SUMS` - a release made by
+  /// hand - and throws like any other failure.
   Future<ReleaseRead> read(ReleaseTrack track) async {
     final String text;
     try {

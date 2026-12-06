@@ -833,7 +833,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
           '/$newName',
         );
         try {
-          await _client.storageWriteChunked(newRemotePath, bytes);
+          await _client.activity.run(
+            FlipperWork.fileTransfer,
+            () => _client.storageWriteChunked(newRemotePath, bytes),
+          );
         } catch (e) {
           // The local copy is already made, and the key built below copies
           // the original's state - so a duplicate of a synced key reports
@@ -1808,7 +1811,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> restoreKey(ArchiveKey key) => _task(() => _restoreKey(key));
+  Future<void> restoreKey(ArchiveKey key) => _task(
+    () =>
+        _client.activity.run(FlipperWork.fileTransfer, () => _restoreKey(key)),
+  );
 
   Future<void> _restoreKey(ArchiveKey key) async {
     _lastFailure = null;

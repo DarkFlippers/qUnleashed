@@ -128,8 +128,10 @@ void main() {
       testWidgets('Update asks first, naming what it would stop', (
         tester,
       ) async {
-        busyWith(FlipperWork.fileTransfer);
         busyWith(FlipperWork.keyRecovery);
+        busyWith(FlipperWork.appInstall);
+        busyWith(FlipperWork.firmwareUpdate);
+        busyWith(FlipperWork.fileTransfer);
         final c = await started(tester);
         await show(tester, c, const AppUpdatesSettingsPage());
 
@@ -140,6 +142,8 @@ void main() {
           find.text(
             '${l10n.appUpdateStopsBody}\n'
             '•  ${l10n.appUpdateStopsFileTransfer}\n'
+            '•  ${l10n.appUpdateStopsFirmwareUpdate}\n'
+            '•  ${l10n.appUpdateStopsAppInstall}\n'
             '•  ${l10n.appUpdateStopsKeyRecovery}',
           ),
           findsOneWidget,
@@ -474,14 +478,19 @@ void main() {
       expect(install(tester).onPressed, isNotNull);
     });
 
-    // The 404 sends it to check again. Whether that finds nothing newer - no
-    // dev release at all for the moment, and the stable one older than this
-    // build - or fails, the release that went away must not stay on offer, or
-    // Update would only 404 again.
+    // The 404 sends it to check again. Whether that finds no dev release at
+    // all for the moment, one with nothing newer, or fails, the release that
+    // went away must not stay on offer, or Update would only 404 again.
     for (final (situation, arrange, status, says) in [
       (
-        'nothing replaces it',
+        'nothing replaces it yet',
         () => server.dev = null,
+        AppUpdateStatus.withdrawn,
+        l10n.appUpdateWithdrawn,
+      ),
+      (
+        'what replaces it is not newer',
+        () => server.dev = fakeSums('0.18.2-dev.109000'),
         AppUpdateStatus.upToDate,
         l10n.appUpdateUpToDate,
       ),

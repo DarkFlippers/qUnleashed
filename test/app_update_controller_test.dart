@@ -345,7 +345,18 @@ void main() {
         expect(c.offer, isNull);
       });
 
-      test('lets go of a build Update finds gone', () async {
+      test('says so in the log, with the build it still offers', () async {
+        recordKeptLines();
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+        expect(keptAbout('still offering'), isNotEmpty);
+      });
+
+      test('lets go of a build Update finds gone, and says what replaces it '
+          'is not up yet', () async {
         final c = controller();
         await c.start();
         feed.dev = null;
@@ -353,6 +364,27 @@ void main() {
         expect(c.offer!.version, found);
 
         installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        await c.install();
+        expect(c.status, AppUpdateStatus.withdrawn);
+        expect(c.offer, isNull);
+
+        // Up, it is found like any other.
+        feed.dev = fakeSums('0.18.2-dev.109900');
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.available);
+        expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109900'));
+      });
+
+      test('lets go of a build Update finds gone, and says nothing is newer '
+          'when its track has nothing newer', () async {
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        feed.dev = fakeSums('0.18.2-dev.109000');
         await c.install();
         expect(c.status, AppUpdateStatus.upToDate);
         expect(c.offer, isNull);

@@ -5,22 +5,24 @@ import 'package:flipperlib/flipperlib.dart';
 /// user, who is asked before the app's own update closes the app.
 ///
 /// Not every request. A listing, a refresh, or the archive's sync - which
-/// only reads, and picks up where it stopped on the next connect - ends with
-/// the app and costs nothing.
+/// only reads from the Flipper, and skips what it already has when it runs
+/// again - ends with the app and costs nothing.
 enum FlipperWork {
   /// Files sent to or from the Flipper: the file manager's transfers, a key
-  /// the archive restores or saves, a project Flibler sends, a recovered
-  /// seed's capture saved.
+  /// the archive restores, saves or duplicates, a project Flibler sends, a
+  /// recovered seed's capture saved.
   fileTransfer,
 
-  /// Firmware uploaded and installed, until the Flipper is back.
+  /// A firmware update, from its start until the Flipper begins installing
+  /// it - over USB, until it is back on the cable.
   firmwareUpdate,
 
   /// Apps installed, updated, removed or restored, the whole queue of them.
   appInstall,
 
   /// Keys recovered from what the Flipper captured - MIFARE, Ultralight C, a
-  /// SubGHz seed - which takes minutes, and the save that ends it.
+  /// SubGHz seed - which takes minutes, and for MIFARE and Ultralight C the
+  /// save that ends it.
   keyRecovery,
 }
 
@@ -29,10 +31,11 @@ enum FlipperWork {
 ///
 /// One per [FlipperClient] ([FlipperClientActivity.activity]), so the work is
 /// counted where it starts without a new parameter on every class that
-/// starts it: each holds the client already, and several are built where no
-/// caller could hand them anything - `AppsBackend` and
-/// `FliblerProjectController` are singletons, `FirmwareInstaller` is static.
-/// The app has one client for its whole life, so its activity is the app's.
+/// starts it: each holds the client already; `AppsBackend` and
+/// `FliblerProjectController` are singletons, built where no caller could
+/// hand them anything; and `FirmwareInstaller.install` is static, called
+/// from a widget a new parameter would have to be threaded through. The app
+/// has one client for its whole life, so its activity is the app's.
 class FlipperActivity {
   final Map<FlipperWork, int> _running = {};
 

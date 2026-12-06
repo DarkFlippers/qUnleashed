@@ -26,6 +26,11 @@ void main() {
       throwsStateError,
     );
     expect(activity.running, isEmpty);
+    await expectLater(
+      activity.run<void>(FlipperWork.appInstall, () => throw StateError('y')),
+      throwsStateError,
+    );
+    expect(activity.running, isEmpty, reason: 'a body that throws at once');
   });
 
   test('two of one kind are named once, until both have ended', () async {

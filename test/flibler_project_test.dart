@@ -175,7 +175,7 @@ void main() {
   // being sent (#549). Read while the send is held, because a count read only
   // once it has ended is empty with the counting gone too.
   test(
-    'sending to the device counts as a file transfer while it runs',
+    'sending to the device counts as a file transfer from when it is queued',
     () async {
       final client = _QueuedFlipper();
       final controller = FliblerProjectController(client: client);
