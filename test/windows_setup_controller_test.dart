@@ -428,8 +428,9 @@ void main() {
       final warned = keptAbout(
         '[Setup] closed while the setup was still running',
       );
-      // With where the setup had got to and for how long, and before the
-      // window went, which would take the report with it.
+      // With where the setup had got to, a field for how long (0 s here: the
+      // clock itself is not pinned), and before the window went, which would
+      // take the report with it.
       expect(warned.single, contains('Closing applications: qunleashed.exe'));
       expect(warned.single, contains(' s in;'));
       expect(keptAtQuit, [1]);
@@ -449,6 +450,12 @@ void main() {
       final second = c.cancel();
       holdRun!.complete();
       await installing;
+      // The setup did finish first - fakes are microtasks, the log read is
+      // real I/O - or this would prove nothing about the order.
+      expect(
+        keptAbout('[Setup] closed while the setup was still running'),
+        isEmpty,
+      );
       await second;
       expect(quits, 1);
     });
