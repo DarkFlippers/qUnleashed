@@ -7536,5 +7536,126 @@
   "ulcNotConnected": "Ce Flipper n’est plus connecté. Reconnectez-vous pour envoyer la clé.",
   "@ulcNotConnected": {
     "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+  },
+  "settingsAppUpdatesTitle": "Mises à jour de l’application",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen. Windows only."
+  },
+  "settingsAppUpdatesSubtitle": "Version et canal de mise à jour",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+  "settingsAppUpdatesAvailable": "La version {version} est prête à être installée",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateInstalledVersion": "Installée : {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChannelGroup": "Canal de mise à jour",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+  "appUpdateChannelStable": "Stable",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+  "appUpdateChannelStableSubtitle": "Versions publiées uniquement.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+  "appUpdateChannelDev": "Développement",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+  "appUpdateChannelDevSubtitle": "Aussi chaque build entre les versions. Plus récente, mais moins testée.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+  "appUpdateNotChecked": "Pas encore vérifié.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+  "appUpdateChecking": "Recherche de mises à jour…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen while a check the user asked for runs."
+  },
+  "appUpdateUpToDate": "Vous avez la version la plus récente de ce canal.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen when nothing newer was found."
+  },
+  "appUpdateAvailable": "La version {version} est disponible.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateCheckFailed": "Impossible de rechercher les mises à jour. Vérifiez la connexion Internet et réessayez.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen when the check failed."
+  },
+  "appUpdateDownloading": "Téléchargement de la mise à jour…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen while the installer downloads, before its size is known."
+  },
+  "appUpdateDownloadingPercent": "Téléchargement de la mise à jour : {percent} %",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateInstalling": "Installation en cours. qUnleashed va se fermer puis se rouvrir tout seul.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen once the installer has started and the app is about to close for it."
+  },
+  "appUpdateInstallFailed": "La mise à jour n’a pas pu être installée. Réessayez, ou téléchargez-la depuis la page de la version.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdatePortableNote": "Cette copie fonctionne sans être installée, elle ne peut donc pas se mettre à jour elle-même. Téléchargez la nouvelle version depuis la page de la version, ou installez qUnleashed avec son programme d’installation pour le mettre à jour en une seule étape à l’avenir.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
+  },
+  "appUpdateNoInstallerNote": "Cette version n’a pas de programme d’installation pour la mise à jour. Téléchargez-la depuis la page de la version.",
+  "@appUpdateNoInstallerNote": {
+    "description": "Under the update status on the App updates screen, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+  },
+  "appUpdateCheckNow": "Vérifier maintenant",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+  "appUpdateInstall": "Mettre à jour et redémarrer",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen that downloads and installs the newer build, then restarts the app."
+  },
+  "appUpdateOpenReleasePage": "Ouvrir la page de la version",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen that opens the newer build's page on GitHub in the browser."
+  },
+  "appUpdateRailTooltip": "Mise à jour disponible : {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Tooltip and screen-reader label of the badge in the desktop side bar that appears when a newer build was found. {version} is a version like '0.19.0' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
   }
 }
