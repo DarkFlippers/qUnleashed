@@ -162,7 +162,7 @@ void main() {
         final running = c.checkNow();
         await pumpEventQueue();
         expect(c.status, AppUpdateStatus.checking);
-        expect(c.offer, isNotNull, reason: 'the badge stays while it checks');
+        expect(c.offer, isNotNull, reason: 'still on offer while it checks');
         hold.complete();
         await running;
       },
@@ -317,7 +317,7 @@ void main() {
       );
       expect(seen, contains(AppUpdateStatus.downloading));
       expect(c.status, AppUpdateStatus.installing);
-      expect(c.offer, isNull, reason: 'nothing to tap while it installs');
+      expect(c.offer, isNull, reason: 'no update button while it installs');
     });
 
     test(
@@ -415,6 +415,30 @@ void main() {
         await c.install();
         expect(c.status, AppUpdateStatus.installing);
         expectKeptOnce('closing the app failed', KeptLevel.warning);
+      },
+    );
+
+    test(
+      'names the newer build through its install, which offer does not',
+      () async {
+        final gate = installer.gate = Completer<void>();
+        final c = controller();
+        await c.start();
+        final offered = c.offer;
+        expect(offered, isNotNull);
+        expect(c.latest, same(offered));
+
+        final running = c.install();
+        await pumpEventQueue();
+        expect(c.offer, isNull);
+        expect(c.latest, same(offered));
+
+        installer.failure = StateError('no setup');
+        gate.complete();
+        await running;
+        expect(c.status, AppUpdateStatus.installFailed);
+        expect(c.offer, same(offered));
+        expect(c.latest, same(offered));
       },
     );
 

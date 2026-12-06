@@ -122,12 +122,18 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateStatus get status => _status;
 
   /// The newer build, while it can be acted on: not while an install of it
-  /// runs. The one thing every screen asks - the update button, the rail
-  /// badge, the Settings tile - so that they cannot disagree.
+  /// runs. What the update buttons and the Settings tile ask, so that they
+  /// cannot disagree; [latest] still names it while it installs.
   ///
   /// Kept through a failed check and a failed install: it is what is known
   /// about the channel, and [status] is how the last attempt went.
   ReleaseCandidate? get offer => busy ? null : _latest;
+
+  /// The newer build, also while it installs: what the rail badge and the
+  /// update prompt are about. No check or channel change replaces it while
+  /// [busy]. Null when nothing newer is known - including after a release
+  /// went away mid-download, until a check finds the build that replaced it.
+  ReleaseCandidate? get latest => _latest;
 
   /// Whether this copy was put here by the setup, as opposed to a portable
   /// one. Meaningful once [supported].

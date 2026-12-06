@@ -38,25 +38,38 @@ enum DeviceTabStatus {
   attention,
 }
 
-/// One icon-only destination of the desktop side rail. [color] tints both the
-/// icon and the selected pill behind it.
+/// One icon-only button of the desktop side rail: a destination, or, with
+/// [filled], the update badge. [color] is the selected pill's tint, or the
+/// solid fill when [filled]; the caller colours [icon].
 class FlipperRailItem {
   const FlipperRailItem({
     required this.icon,
     required this.color,
-    required this.selected,
     required this.onTap,
-  });
+    this.selected = false,
+    this.filled = false,
+    this.label,
+  }) : assert(!(filled && selected), 'a filled item is not a destination');
 
   final Widget icon;
   final Color color;
   final bool selected;
   final VoidCallback onTap;
+
+  /// The button's tooltip, and what a screen reader says for it, in place of
+  /// anything [icon] says. Null draws neither and leaves [icon]'s own
+  /// semantics in place - as the destinations are drawn.
+  final String? label;
+
+  /// Drawn on solid [color] rather than a tint of it: for the one button in
+  /// the rail that is there to be noticed, not navigated to - the update
+  /// badge. A tint would read as a second selected tab.
+  final bool filled;
 }
 
 /// Root chrome around the tab bodies. A window wider than it is tall gets the
-/// desktop side rail (icons only, no labels); anything else keeps the mobile
-/// bottom bar with its four labelled tabs.
+/// desktop side rail (icons only, no text under them); anything else keeps the
+/// mobile bottom bar with its four labelled tabs.
 class FlipperRootScaffold extends StatelessWidget {
   const FlipperRootScaffold({
     super.key,
@@ -84,9 +97,11 @@ class FlipperRootScaffold extends StatelessWidget {
   /// Rail destinations, split into groups drawn with a divider between them.
   final List<List<FlipperRailItem>> railGroups;
 
-  /// Drawn under the last group, for something that is not a destination of
-  /// its own - the update badge, which comes and goes with what a check found.
-  /// The mobile bar has no equivalent and draws nothing for it.
+  /// Pinned to the foot of the rail, outside the destinations' scroll, for
+  /// something that is not a destination of its own - the update badge, which
+  /// comes and goes with what a check found, and has to be in view without
+  /// scrolling to be seen at all. The mobile bar has no equivalent and draws
+  /// nothing for it.
   final Widget? railFooter;
 
   static bool isWide(BuildContext context) {
@@ -163,6 +178,7 @@ class _SideRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final footer = this.footer;
     return Container(
       width: 58,
       decoration: BoxDecoration(
@@ -171,39 +187,50 @@ class _SideRail extends StatelessWidget {
       ),
       child: SafeArea(
         right: false,
-        // Scrolls when the destinations outgrow a short window, but the bar is
-        // too narrow to give a scrollbar its own lane.
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                for (var g = 0; g < groups.length; g++) ...[
-                  if (g > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      child: Divider(height: 1, color: colors.divider),
-                    ),
-                  for (final item in groups[g]) FlipperRailButton(item: item),
-                ],
-                ?footer,
-                const SizedBox(height: 8),
-              ],
+        child: Column(
+          children: [
+            // Scrolls when the destinations outgrow a short window, but the
+            // bar is too narrow to give a scrollbar its own lane.
+            Expanded(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      for (var g = 0; g < groups.length; g++) ...[
+                        if (g > 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: Divider(height: 1, color: colors.divider),
+                          ),
+                        for (final item in groups[g])
+                          FlipperRailButton(item: item),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+            // Its own layer: the update badge's ring repaints every frame
+            // while it spins, and nothing around it needs to.
+            if (footer != null) RepaintBoundary(child: footer),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
   }
 }
 
-/// One rail destination's button. Public so a widget drawn in the rail's
-/// footer looks like the destinations above it.
+/// One rail button: a destination's, or, filled, the update badge's. Public so
+/// a widget drawn in the rail's footer is the same size and shape as the
+/// destinations above it.
 class FlipperRailButton extends StatelessWidget {
   const FlipperRailButton({super.key, required this.item});
 
@@ -212,10 +239,13 @@ class FlipperRailButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Padding(
+    final label = item.label;
+    final button = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       child: Material(
-        color: item.selected
+        color: item.filled
+            ? item.color
+            : item.selected
             ? item.color.withValues(alpha: colors.isDark ? 0.20 : 0.14)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
@@ -225,9 +255,28 @@ class FlipperRailButton extends StatelessWidget {
           child: SizedBox(
             width: 44,
             height: 40,
-            child: Center(child: item.icon),
+            child: Center(
+              child: label == null
+                  ? item.icon
+                  : ExcludeSemantics(child: item.icon),
+            ),
           ),
         ),
+      ),
+    );
+    if (label == null) return button;
+    // One node for a screen reader, the way Material's own buttons make it:
+    // the label, with the button's tap and keyboard focus merged in. Not the
+    // tooltip, which says the same, nor what the icon says - a progress
+    // ring's percentage - which the label gives already.
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        child: button,
       ),
     );
   }

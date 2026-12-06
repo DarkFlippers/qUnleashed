@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/open_url.dart';
+import 'package:qunleashed/services/logging.dart';
 
 import 'kept_lines.dart';
 
@@ -23,13 +24,15 @@ void main() {
 
   /// Answers the launcher channel. [fails] is a platform that cannot open a
   /// browser at all - no handler, no default app, a locked-down device.
-  void launcher({required bool fails}) {
+  /// [opens] false is one that says so by answering false instead, as Windows
+  /// does when no program is registered for the link.
+  void launcher({required bool fails, bool opens = true}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
           if (fails) {
             throw PlatformException(code: 'no browser');
           }
-          return true;
+          return opens;
         });
   }
 
@@ -96,6 +99,19 @@ void main() {
       expect(lines(_url), hasLength(1));
     });
 
+    // `launchUrl` answering false is a failure too, though nothing throws.
+    testWidgets('is reported when the launcher says no without throwing', (
+      tester,
+    ) async {
+      launcher(fails: false, opens: false);
+
+      await tap(tester, TargetPlatform.windows);
+
+      final said = lines('no application opened $_url');
+      expect(said, hasLength(1));
+      expect(keptLevelOf(said.single), KeptLevel.warning);
+    });
+
     // The fallback is the point: reporting the in-app attempt as well would
     // put two lines up for one tap, on every platform that has one.
     testWidgets('is reported once, not once per attempt', (tester) async {
@@ -111,6 +127,16 @@ void main() {
     launcher(fails: false);
 
     await tap(tester, TargetPlatform.android);
+
+    expect(lines('[OpenUrl]'), isEmpty);
+  });
+
+  // Desktop opens through the external launcher alone, which is where the
+  // answer is read: one that says yes must not be reported either.
+  testWidgets('a link that opens on desktop says nothing', (tester) async {
+    launcher(fails: false);
+
+    await tap(tester, TargetPlatform.windows);
 
     expect(lines('[OpenUrl]'), isEmpty);
   });

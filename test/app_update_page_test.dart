@@ -1,5 +1,5 @@
-// The App updates screen and the rail badge: what each shows for the state
-// the controller is in, and that their taps reach it.
+// The App updates screen, the rail badge and the prompt it opens: what each
+// shows for the state the controller is in, and that their taps reach it.
 //
 // The controller is started under `runAsync`, so its six-hour timer belongs to
 // the real zone and not to the test's fake clock, which would otherwise fail
@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/app/update_badge.dart';
 import 'package:qunleashed/pages/option/app_update_scope.dart';
 import 'package:qunleashed/pages/option/page.dart';
@@ -24,6 +25,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_update_fakes.dart';
 import 'view_size.dart';
 
+/// Where the release-page links lead for a release on the dev track, which is
+/// what these tests offer. Tests run as Android, where a link opened with
+/// `inApp: false` is offered as a menu naming it.
+const _releasePage =
+    'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev';
+
 void main() {
   late FakeReleaseServer server;
   late FakeInstaller installer;
@@ -34,10 +41,7 @@ void main() {
     installer = FakeInstaller();
   });
 
-  Future<AppUpdateController> started(
-    WidgetTester tester, {
-    bool platform = true,
-  }) async {
+  AppUpdateController unstarted({bool platform = true}) {
     final c = AppUpdateController(
       readStamp: () async => fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: server.fetch),
@@ -46,6 +50,14 @@ void main() {
       platformSupported: platform,
     );
     addTearDown(c.dispose);
+    return c;
+  }
+
+  Future<AppUpdateController> started(
+    WidgetTester tester, {
+    bool platform = true,
+  }) async {
+    final c = unstarted(platform: platform);
     await tester.runAsync(c.start);
     return c;
   }
@@ -208,31 +220,333 @@ void main() {
       server.dev = fakeSums('0.18.2-dev.109000');
       final c = await started(tester);
       await show(tester, c, const AppUpdateRailBadge());
-      expect(find.byIcon(Icons.system_update_alt_rounded), findsNothing);
+      // The whole button, not only its icon: while busy it draws a ring
+      // instead, and that must not show while up to date either.
+      expect(find.byType(FlipperRailButton), findsNothing);
 
       server.dev = fakeSums('0.18.2-dev.109780');
       await tester.runAsync(c.checkNow);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
+      // Nothing opens by itself, here after a check the user asked for: the
+      // prompt waits for the badge to be pressed.
+      expect(find.byType(AlertDialog), findsNothing);
       expect(
         find.byTooltip(l10n.appUpdateRailTooltip('0.18.2-dev · 109780')),
         findsOneWidget,
       );
+      // Filled, not tinted: a tint is what a selected destination looks like.
+      // The icon is drawn on the fill, so in the colour made for it.
+      final fill = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.byIcon(Icons.system_update_alt_rounded),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final colors = tester.element(find.byType(AppUpdateRailBadge)).appColors;
+      expect(fill.color, colors.accent);
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.system_update_alt_rounded)).color,
+        colors.onAccent,
+      );
     });
 
-    testWidgets('opens the App updates screen, with the update on it', (
+    testWidgets('opens nothing when a background check finds an update', (
       tester,
     ) async {
+      final c = unstarted();
+      await show(tester, c, const AppUpdateRailBadge());
+      expect(find.byType(FlipperRailButton), findsNothing);
+      // The check at start is a quiet one, the kind that runs unattended.
+      await tester.runAsync(c.start);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+    });
+
+    testWidgets('while the update installs, is its progress', (tester) async {
+      final semantics = tester.ensureSemantics();
+      installer.gate = Completer<void>();
       final c = await started(tester);
       await show(tester, c, const AppUpdateRailBadge());
 
+      unawaited(c.install());
+      await tester.pump();
+      expect(find.byIcon(Icons.system_update_alt_rounded), findsNothing);
+      CircularProgressIndicator ring() =>
+          tester.widget(find.byType(CircularProgressIndicator));
+      final colors = tester.element(find.byType(AppUpdateRailBadge)).appColors;
+      expect(ring().value, 1.0);
+      expect(ring().color, colors.onAccent);
+      expect(find.byTooltip(l10n.appUpdateDownloadingPercent(100)), findsOne);
+      // The label says the percentage already; the ring does not say it again.
+      expect(
+        tester.getSemantics(find.byType(InkWell)),
+        isSemantics(
+          label: l10n.appUpdateDownloadingPercent(100),
+          value: '',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
+      // The tooltip says what the label says, and is left out rather than
+      // read a second time from a node above.
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip.isNotEmpty),
+        findsNothing,
+      );
+
+      // Nothing on screen is animating, so the first pump only runs the
+      // install on to its launch, which asks for a frame; the second draws it.
+      installer.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(c.status, AppUpdateStatus.installing);
+      expect(find.byTooltip(l10n.appUpdateInstalling), findsOneWidget);
+      expect(ring().value, isNull);
+      semantics.dispose();
+    });
+  });
+
+  group('the prompt the badge opens', () {
+    Future<AppUpdateController> openPrompt(WidgetTester tester) async {
+      final c = await started(tester);
+      await show(tester, c, const AppUpdateRailBadge());
       await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
       await tester.pumpAndSettle();
+      // The type the tests that say no prompt opened look for.
+      expect(find.byType(AlertDialog), findsOneWidget);
+      return c;
+    }
+
+    final title = l10n.appUpdateRailTooltip('0.18.2-dev · 109780');
+
+    FilledButton install(WidgetTester tester) => tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, l10n.appUpdateInstall),
+    );
+
+    testWidgets('names the update and installs it, showing how it goes', (
+      tester,
+    ) async {
+      installer.gate = Completer<void>();
+      await openPrompt(tester);
+      double? bar() => tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value;
+      expect(find.text(title), findsOneWidget);
       expect(
-        find.text(l10n.appUpdateAvailable('0.18.2-dev · 109780')),
+        find.text(l10n.appUpdateInstalledVersion('0.18.2-dev · 109000')),
         findsOneWidget,
       );
-      expect(find.text(l10n.appUpdateInstall), findsOneWidget);
+      // The title says it is available; the body does not say it twice. And
+      // with nothing failed, the release page is not offered beside Update.
+      expect(
+        find.text(l10n.appUpdateAvailable('0.18.2-dev · 109780')),
+        findsNothing,
+      );
+      expect(find.text(l10n.appUpdateOpenReleasePage), findsNothing);
+
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pump();
+      expect(installer.runs, hasLength(1));
+      // Still open, still naming the release while the controller, busy,
+      // offers nothing - and the button pressed stays, disabled.
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(l10n.appUpdateDownloadingPercent(100)), findsOne);
+      expect(bar(), 1.0);
+      expect(install(tester).onPressed, isNull);
+
+      // The tap's ink and the button's fade to disabled are still running, so
+      // the first pump draws as well; the second is there so that this does
+      // not depend on them.
+      installer.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
+      expect(bar(), isNull);
+      expect(install(tester).onPressed, isNull);
+    });
+
+    testWidgets('closing it cancels nothing, and reopened it names the '
+        'release still installing', (tester) async {
+      installer.gate = Completer<void>();
+      final c = await openPrompt(tester);
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.appUpdatePromptLater));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsNothing);
+      expect(c.status, AppUpdateStatus.downloading);
+
+      // The badge is the download's ring now, and opens the prompt as well.
+      await tester.tap(find.byType(CircularProgressIndicator));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      expect(install(tester).onPressed, isNull);
+
+      // Closed again, the install still goes on to launch, and only once.
+      await tester.tap(find.text(l10n.appUpdatePromptLater));
+      await tester.pumpAndSettle();
+      installer.gate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(c.status, AppUpdateStatus.installing);
+      expect(installer.runs, hasLength(1));
+    });
+
+    testWidgets('a release gone mid-download gives way to the one that '
+        'replaced it', (tester) async {
+      server.dev = fakeSums('0.18.2-dev.109780');
+      final c = await openPrompt(tester);
+      // The dev release is replaced on every push: the download is a 404,
+      // and the check after it finds the build that replaced it.
+      installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+      server.dev = fakeSums('0.18.2-dev.109790');
+      // The fake server answers without a timer, so settling runs the
+      // download, the 404 and the check after it to the end.
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pumpAndSettle();
+
+      expect(c.offer!.version.label, '0.18.2-dev · 109790');
+      expect(find.text(title), findsNothing);
+      expect(
+        find.text(l10n.appUpdateRailTooltip('0.18.2-dev · 109790')),
+        findsOneWidget,
+      );
+      expect(install(tester).onPressed, isNotNull);
+    });
+
+    // The 404 sends it to check again. Whether that finds nothing newer - no
+    // dev release at all for the moment, and the stable one older than this
+    // build - or fails, the release that went away must not stay on offer, or
+    // Update would only 404 again.
+    for (final (situation, arrange, status, says) in [
+      (
+        'nothing replaces it',
+        () => server.dev = null,
+        AppUpdateStatus.upToDate,
+        l10n.appUpdateUpToDate,
+      ),
+      (
+        'the check after it fails',
+        () => server.error = StateError('offline'),
+        AppUpdateStatus.checkFailed,
+        l10n.appUpdateCheckFailed,
+      ),
+    ]) {
+      testWidgets('a release gone, when $situation, stops being named', (
+        tester,
+      ) async {
+        final c = await openPrompt(tester);
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        arrange();
+        // The fake server answers without a timer, so settling runs the
+        // download, the 404 and the check after it to the end.
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+
+        expect(c.status, status);
+        expect(c.offer, isNull);
+        expect(find.text(title), findsNothing);
+        expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
+        expect(find.text(says), findsOneWidget);
+        expect(find.byType(FilledButton), findsNothing);
+        expect(find.text(l10n.commonClose), findsOneWidget);
+        expect(find.text(l10n.appUpdatePromptLater), findsNothing);
+      });
+    }
+
+    testWidgets('a failed install says so, can be tried again, and links the '
+        'release page', (tester) async {
+      installer.failure = StateError('no setup');
+      await openPrompt(tester);
+
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pumpAndSettle();
+      final failed = tester.widget<Text>(
+        find.text(l10n.appUpdateInstallFailed),
+      );
+      final colors = tester.element(find.text(title)).appColors;
+      expect(failed.style!.color, colors.danger);
+      expect(find.text(title), findsOneWidget);
+      expect(install(tester).onPressed, isNotNull);
+      // What the failure says to do, one tap away.
+      await tester.tap(
+        find.widgetWithText(TextButton, l10n.appUpdateOpenReleasePage),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsNothing);
+      expect(find.text(_releasePage), findsOneWidget);
+    });
+
+    testWidgets('opens from a screen reader too', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final c = await started(tester);
+      // Inside a labelled group: the badge's node is its own, and is not
+      // merged into the group's.
+      await show(
+        tester,
+        c,
+        Semantics(label: 'rail', child: const AppUpdateRailBadge()),
+      );
+      // One node, which a keyboard user's focus lands on as well.
+      expect(
+        tester.getSemantics(find.byType(InkWell)),
+        isSemantics(
+          label: title,
+          isButton: true,
+          hasTapAction: true,
+          isFocusable: true,
+        ),
+      );
+      // The tooltip says what the label says, and is left out rather than
+      // read a second time from a node above.
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip.isNotEmpty),
+        findsNothing,
+      );
+      tester.semantics.tap(find.semantics.byLabel(title));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('sends a portable copy to the release page', (tester) async {
+      installer.installed = false;
+      await openPrompt(tester);
+      expect(find.text(l10n.appUpdateInstall), findsNothing);
+      expect(find.text(l10n.appUpdatePortableNote), findsOneWidget);
+
+      // The address shows without a launcher mock: see [_releasePage].
+      await tester.tap(find.text(l10n.appUpdateOpenReleasePage));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsNothing);
+      expect(find.text(_releasePage), findsOneWidget);
+    });
+
+    testWidgets('Settings opens the App updates screen in its place', (
+      tester,
+    ) async {
+      await openPrompt(tester);
+      await tester.tap(find.text(l10n.appUpdatePromptSettings));
+      await tester.pumpAndSettle();
+      // Gone, not hidden under the page: back from Settings is not back to
+      // the prompt.
+      expect(find.text(title, skipOffstage: false), findsNothing);
+      expect(find.byType(AppUpdatesSettingsPage), findsOneWidget);
+      expect(find.text(l10n.appUpdateChannelGroup), findsOneWidget);
+    });
+
+    testWidgets('Later closes it, and the badge stays', (tester) async {
+      await openPrompt(tester);
+      await tester.tap(find.text(l10n.appUpdatePromptLater));
+      await tester.pumpAndSettle();
+      expect(find.text(title, skipOffstage: false), findsNothing);
+      expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
+      expect(installer.runs, isEmpty);
     });
   });
 }
