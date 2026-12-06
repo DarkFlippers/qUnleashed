@@ -1210,7 +1210,7 @@
   },
   "commonClose": "Закрыць",
   "@commonClose": {
-    "description": "Tooltip of the button that dismisses a toast or panel."
+    "description": "Label or tooltip of a button that closes a panel, sheet, card, dialog or screen."
   },
   "openInApp": "Адкрыць у праграме",
   "@openInApp": {
@@ -7539,7 +7539,7 @@
   },
   "settingsAppUpdatesTitle": "Абнаўленні праграмы",
   "@settingsAppUpdatesTitle": {
-    "description": "Title of the app update settings screen, and of its tile on the Settings screen. Windows only."
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen; also the title of the update prompt opened from the side bar when it names no version. Windows only."
   },
   "settingsAppUpdatesSubtitle": "Версія і канал абнаўленняў",
   "@settingsAppUpdatesSubtitle": {
@@ -7556,7 +7556,7 @@
   },
   "appUpdateInstalledVersion": "Устаноўленая версія: {version}",
   "@appUpdateInstalledVersion": {
-    "description": "First line of the App updates screen. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "description": "First line of the App updates screen and of the update prompt opened from the side bar. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
@@ -7589,15 +7589,15 @@
   },
   "appUpdateChecking": "Праверка абнаўленняў…",
   "@appUpdateChecking": {
-    "description": "Status on the App updates screen while a check the user asked for runs."
+    "description": "Status on the App updates screen and in the update prompt while a check the user asked for runs."
   },
   "appUpdateUpToDate": "У вас найноўшая версія ў гэтым канале.",
   "@appUpdateUpToDate": {
-    "description": "Status on the App updates screen when nothing newer was found."
+    "description": "Status on the App updates screen and in the update prompt when nothing newer was found."
   },
   "appUpdateAvailable": "Даступная версія {version}.",
   "@appUpdateAvailable": {
-    "description": "Status on the App updates screen when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Status on the App updates screen when a newer build was found. The update prompt says the same in its title instead. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
@@ -7606,15 +7606,15 @@
   },
   "appUpdateCheckFailed": "Не ўдалося праверыць абнаўленні. Праверце падлучэнне да інтэрнэту і паспрабуйце зноў.",
   "@appUpdateCheckFailed": {
-    "description": "Status on the App updates screen when the check failed."
+    "description": "Status on the App updates screen and in the update prompt when the check failed."
   },
   "appUpdateDownloading": "Спампоўванне абнаўлення…",
   "@appUpdateDownloading": {
-    "description": "Status on the App updates screen while the installer downloads, before its size is known."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads, before its size is known."
   },
   "appUpdateDownloadingPercent": "Спампоўванне абнаўлення: {percent}%",
   "@appUpdateDownloadingPercent": {
-    "description": "Status on the App updates screen while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
     "placeholders": {
       "percent": {
         "type": "int"
@@ -7623,19 +7623,19 @@
   },
   "appUpdateInstalling": "Устаноўка. qUnleashed закрыецца і адкрыецца зноў сам.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen once the installer has started and the app is about to close for it."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the installer has started and the app is about to close for it."
   },
   "appUpdateInstallFailed": "Не ўдалося ўстанавіць абнаўленне. Паспрабуйце зноў або спампуйце яго са старонкі рэлізу.",
   "@appUpdateInstallFailed": {
-    "description": "Status on the App updates screen when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
   "appUpdatePortableNote": "Гэтая копія працуе без устаноўкі, таму не можа абнавіцца сама. Спампуйце новую версію са старонкі рэлізу або ўстанавіце qUnleashed з дапамогай устаноўшчыка, каб далей абнаўляцца за адзін крок.",
   "@appUpdatePortableNote": {
-    "description": "Note on the App updates screen when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
   },
   "appUpdateNoInstallerNote": "У гэтым рэлізе няма ўстаноўшчыка для абнаўлення. Спампуйце яго са старонкі рэлізу.",
   "@appUpdateNoInstallerNote": {
-    "description": "Under the update status on the App updates screen, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+    "description": "Note on the App updates screen and in the update prompt when this copy was installed but the newer release has no setup file - a release made before the installer existed."
   },
   "appUpdateCheckNow": "Праверыць зараз",
   "@appUpdateCheckNow": {
@@ -7643,19 +7643,27 @@
   },
   "appUpdateInstall": "Абнавіць і перазапусціць",
   "@appUpdateInstall": {
-    "description": "Button on the App updates screen that downloads and installs the newer build, then restarts the app."
+    "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
   },
   "appUpdateOpenReleasePage": "Адкрыць старонку рэлізу",
   "@appUpdateOpenReleasePage": {
-    "description": "Button on the App updates screen that opens the newer build's page on GitHub in the browser."
+    "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
   },
   "appUpdateRailTooltip": "Даступна абнаўленне: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the badge in the desktop side bar that appears when a newer build was found. {version} is a version like '0.19.0' and is not translated.",
+    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
       }
     }
+  },
+  "appUpdatePromptLater": "Пазней",
+  "@appUpdatePromptLater": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt. Before an update starts it leaves the update for later, and the side bar keeps offering it; while an update downloads it only hides the prompt and cancels nothing."
+  },
+  "appUpdatePromptSettings": "Налады",
+  "@appUpdatePromptSettings": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
   }
 }
