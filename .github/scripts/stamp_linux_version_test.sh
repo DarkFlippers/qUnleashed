@@ -110,10 +110,14 @@ else
   fail "the missing-file refusal does not name the file" "$out"
 fi
 
+# By its usage line, not by `set -u` tripping over `$3`, which also exits
+# non-zero and says nothing about what was missing.
 if out="$(run "$TMP/flutter" 0.18.2)"; then
   fail "two arguments exited zero" "$out"
+elif grep -q "^Usage: " <<<"$out"; then
+  pass "refuses a missing argument with its usage"
 else
-  pass "refuses a missing argument"
+  fail "a missing argument is not answered with the usage" "$out"
 fi
 
 if (( failures )); then
