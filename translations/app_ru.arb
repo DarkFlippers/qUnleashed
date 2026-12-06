@@ -7536,5 +7536,126 @@
   "ulcNotConnected": "Этот Flipper больше не подключён. Подключитесь снова, чтобы отправить ключ.",
   "@ulcNotConnected": {
     "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+  },
+  "settingsAppUpdatesTitle": "Обновления приложения",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen. Windows only."
+  },
+  "settingsAppUpdatesSubtitle": "Версия и канал обновлений",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+  "settingsAppUpdatesAvailable": "Версия {version} готова к установке",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateInstalledVersion": "Установленная версия: {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChannelGroup": "Канал обновлений",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+  "appUpdateChannelStable": "Стабильный",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+  "appUpdateChannelStableSubtitle": "Только релизы.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+  "appUpdateChannelDev": "Разработка",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+  "appUpdateChannelDevSubtitle": "Также все сборки между релизами. Новее, но меньше проверены.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+  "appUpdateNotChecked": "Ещё не проверялось.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+  "appUpdateChecking": "Проверка обновлений…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen while a check the user asked for runs."
+  },
+  "appUpdateUpToDate": "У вас самая новая версия в этом канале.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen when nothing newer was found."
+  },
+  "appUpdateAvailable": "Доступна версия {version}.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateCheckFailed": "Не удалось проверить обновления. Проверьте подключение к интернету и повторите попытку.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen when the check failed."
+  },
+  "appUpdateDownloading": "Скачивание обновления…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen while the installer downloads, before its size is known."
+  },
+  "appUpdateDownloadingPercent": "Скачивание обновления: {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateInstalling": "Установка. qUnleashed закроется и откроется снова сам.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen once the installer has started and the app is about to close for it."
+  },
+  "appUpdateInstallFailed": "Не удалось установить обновление. Повторите попытку или скачайте его со страницы релиза.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdatePortableNote": "Эта копия работает без установки, поэтому не может обновиться сама. Скачайте новую версию со страницы релиза или установите qUnleashed с помощью установщика, чтобы дальше обновляться в один шаг.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
+  },
+  "appUpdateNoInstallerNote": "В этом релизе нет установщика для обновления. Скачайте его со страницы релиза.",
+  "@appUpdateNoInstallerNote": {
+    "description": "Under the update status on the App updates screen, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+  },
+  "appUpdateCheckNow": "Проверить сейчас",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+  "appUpdateInstall": "Обновить и перезапустить",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen that downloads and installs the newer build, then restarts the app."
+  },
+  "appUpdateOpenReleasePage": "Открыть страницу релиза",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen that opens the newer build's page on GitHub in the browser."
+  },
+  "appUpdateRailTooltip": "Доступно обновление: {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Tooltip and screen-reader label of the badge in the desktop side bar that appears when a newer build was found. {version} is a version like '0.19.0' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
   }
 }
