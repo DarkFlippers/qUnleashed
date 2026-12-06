@@ -1,6 +1,10 @@
 ; qUnleashed for Windows, installed for the current user.
 ;
-; Built by .github/scripts/build/windows.ps1, which passes every define below.
+; Built by .github/scripts/build/windows.ps1, which passes every define below
+; and ships the result inside the one Windows download as setup.exe. Started
+; with any switch, that download runs this setup with the same switches and
+; returns its exit code - windows/packaging/launcher.cs - so everything below
+; about switches holds for the download too.
 ; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
 ; short version of the ones a later edit could break:
 ;
@@ -11,7 +15,7 @@
 ; - Per-user (PrivilegesRequired=lowest), so the app can update itself
 ;   silently with no elevation prompt. {autopf} resolves to
 ;   %LOCALAPPDATA%\Programs for such an install.
-; - The app updates itself by running this setup with
+; - The app updates itself by running the newer download with
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
 ;   /WAITPID=<its pid> /RELAUNCH=1 /LOG=<file> and then closing.
 ;   lib/services/app_update/windows_installer.dart is the other half of that
