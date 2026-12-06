@@ -17,9 +17,8 @@ name: Labeler
 # change on main clears the conflict instead, nothing runs until the next push;
 # close and reopen it, or label it by hand.
 #
-# The labeler reads changed paths through the API and fetches the label config
-# at the pull request's merge commit, so a change to .github/labeler.yml is
-# exercised by its own pull request.
+# The labeler fetches the label config at the pull request's merge commit, so a
+# change to .github/labeler.yml is exercised by its own pull request.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -35,7 +34,6 @@ concurrency:
 jobs:
   label:
     name: Apply area labels
-    # A fork's pull request gets a read-only token; see the note at the top.
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
