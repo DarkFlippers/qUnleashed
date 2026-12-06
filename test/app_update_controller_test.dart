@@ -288,6 +288,73 @@ void main() {
       },
     );
 
+    group('a track that could not be read', () {
+      // The dev release is deleted and published again on every push to
+      // main: a check in between finds none, which is not an answer (#548).
+      final found = AppVersion.tryParse('0.18.2-dev.109780');
+
+      test('keeps the dev build a background check found', () async {
+        final c = controller(interval: const Duration(milliseconds: 1));
+        await c.start();
+        expect(c.offer!.version, found);
+
+        feed.dev = null;
+        await feed.askedAtLeast(feed.asked.length + 4);
+        await pumpEventQueue();
+        expect(c.status, AppUpdateStatus.available);
+        expect(c.offer!.version, found);
+      });
+
+      test(
+        'keeps it for a check the user asked for, whatever the failure',
+        () async {
+          final c = controller();
+          await c.start();
+          feed.devError = AppHttpException(503, 'dev');
+          await c.checkNow();
+          expect(c.status, AppUpdateStatus.available);
+          expect(c.offer!.version, found);
+        },
+      );
+
+      test('gives way to a newer build from the track that was read', () async {
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        feed.stable = fakeSums('0.18.2');
+        await c.checkNow();
+        expect(c.offer!.track, ReleaseTrack.stable);
+        expect(c.offer!.version, const AppVersion(0, 18, 2));
+      });
+
+      test('keeps only a build from that track', () async {
+        // The release was read, and no longer offers the build found there.
+        feed.stable = fakeSums('0.18.2');
+        final c = controller();
+        await c.start();
+        expect(c.offer!.track, ReleaseTrack.stable);
+
+        feed.stable = fakeSums('0.18.1');
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.upToDate);
+        expect(c.offer, isNull);
+      });
+
+      test('lets go of a build Update finds gone', () async {
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        await c.install();
+        expect(c.status, AppUpdateStatus.upToDate);
+        expect(c.offer, isNull);
+      });
+    });
+
     test(
       'the last update download is cleared on start, for an installed copy',
       () async {

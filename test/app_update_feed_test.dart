@@ -201,6 +201,8 @@ void main() {
       final read = await feed.read(ReleaseTrack.dev);
       expect(read.candidate, isNull);
       expect(read.problems.single, startsWith('no dev release'));
+      // Which says nothing about the dev build a check found before.
+      expect(read.unread, {ReleaseTrack.dev});
     });
 
     test('a 404 on the latest release is a failure', () async {
@@ -232,6 +234,7 @@ void main() {
       final read = await feed.read(ReleaseTrack.stable);
       expect(read.candidate!.version, const AppVersion(0, 18, 2));
       expect(read.problems, ['stable: skipped "junk"']);
+      expect(read.unread, isEmpty);
     });
 
     test('Stable reads the release alone', () async {
@@ -282,6 +285,7 @@ void main() {
       final read = await feed.newest(AppUpdateChannel.dev);
       expect(read.candidate!.track, ReleaseTrack.stable);
       expect(read.problems.single, startsWith('no dev release'));
+      expect(read.unread, {ReleaseTrack.dev});
     });
 
     test('Development still reads one track when the other fails', () async {
@@ -294,6 +298,7 @@ void main() {
       final read = await feed.newest(AppUpdateChannel.dev);
       expect(read.candidate!.track, ReleaseTrack.dev);
       expect(read.problems.single, startsWith('stable: AppHttpException(503'));
+      expect(read.unread, {ReleaseTrack.stable});
     });
 
     test('Development fails only when both tracks do', () async {

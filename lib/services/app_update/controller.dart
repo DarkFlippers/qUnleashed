@@ -258,7 +258,18 @@ class AppUpdateController extends ChangeNotifier {
           'problem(s): ${read.problems.take(3).join(' | ')}',
         );
       }
-      final found = read.candidate;
+      // A track that could not be read is no evidence that what it offered
+      // went away: the dev release is deleted and published again on every
+      // push to `main`, and is missing for the minutes between. A build
+      // already found there stays on offer; one that really is gone, Update
+      // finds out about, and checks again ([install]).
+      var found = read.candidate;
+      final known = _latest;
+      if (known != null &&
+          read.unread.contains(known.track) &&
+          (found == null || known.version > found.version)) {
+        found = known;
+      }
       if (found != null && found.version > _current!) {
         _latest = found;
         _status = AppUpdateStatus.available;
