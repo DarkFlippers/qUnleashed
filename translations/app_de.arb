@@ -7629,13 +7629,9 @@
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
-  "appUpdatePortableNote": "Diese Kopie läuft ohne Installation und kann sich daher nicht selbst aktualisieren. Laden Sie die neue Version von der Release-Seite herunter oder installieren Sie qUnleashed mit dem Installationsprogramm, um künftig in einem Schritt zu aktualisieren.",
+  "appUpdatePortableNote": "Diese Kopie läuft ohne Installation und kann sich daher nicht selbst aktualisieren. Laden Sie die neue Version von der Release-Seite herunter und wählen Sie beim Öffnen \"Installieren\": Danach aktualisiert sich qUnleashed in einem Schritt.",
   "@appUpdatePortableNote": {
-    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
-  },
-  "appUpdateNoInstallerNote": "Dieses Release hat kein Installationsprogramm für das Update. Laden Sie es von der Release-Seite herunter.",
-  "@appUpdateNoInstallerNote": {
-    "description": "Note on the App updates screen and in the update prompt when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
   },
   "appUpdateCheckNow": "Jetzt prüfen",
   "@appUpdateCheckNow": {
@@ -7665,5 +7661,143 @@
   "appUpdatePromptSettings": "Einstellungen",
   "@appUpdatePromptSettings": {
     "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
+  },
+  "windowsSetupInstallTitle": "qUnleashed installieren",
+  "@windowsSetupInstallTitle": {
+    "description": "Title of the small window the Windows download opens when qUnleashed is not installed yet. The user chooses between installing it and running it once without installing. Windows only."
+  },
+  "windowsSetupInstallBody": "Nach der Installation hat qUnleashed einen Eintrag im Startmenü und hält sich selbst aktuell. Sie können es auch ohne Installation direkt aus diesem Download starten.",
+  "@windowsSetupInstallBody": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is not installed yet. Explains what installing gives, and that the other choice runs the app without installing it. Windows only."
+  },
+  "windowsSetupInstall": "Installieren",
+  "@windowsSetupInstall": {
+    "description": "Main button of the Windows download's first window: installs qUnleashed for this user. Windows only."
+  },
+  "windowsSetupUpdateTitle": "qUnleashed aktualisieren",
+  "@windowsSetupUpdateTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+  },
+  "windowsSetupUpdateBody": "qUnleashed {installed} ist installiert. Auf diese Version aktualisieren? Ist es geöffnet, wird es zuerst geschlossen.",
+  "@windowsSetupUpdateBody": {
+    "description": "Text under the title of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed ist installiert. Auf diese Version aktualisieren? Ist es geöffnet, wird es zuerst geschlossen.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
+  },
+  "windowsSetupUpdate": "Aktualisieren",
+  "@windowsSetupUpdate": {
+    "description": "Main button of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one: replaces it with this version. Windows only."
+  },
+  "windowsSetupRepairTitle": "qUnleashed konnte nicht gestartet werden",
+  "@windowsSetupRepairTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+  },
+  "windowsSetupRepairBody": "Die installierte Kopie ist nicht gestartet. Diese Version darüber installieren? Ihre gespeicherten Dateien und Einstellungen bleiben erhalten. Der Fehler:",
+  "@windowsSetupRepairBody": {
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+  },
+  "windowsSetupReinstall": "Neu installieren",
+  "@windowsSetupReinstall": {
+    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupClosesWhenDone": "Das Fenster schließt sich, sobald die Installation abgeschlossen ist. Schließen Sie es erneut, um es sofort zu schließen.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
+  "windowsSetupJustRun": "Nur starten",
+  "@windowsSetupJustRun": {
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+  },
+  "windowsSetupInstalling": "qUnleashed wird installiert…",
+  "@windowsSetupInstalling": {
+    "description": "Title of the Windows download's window while it installs qUnleashed, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdating": "qUnleashed wird aktualisiert…",
+  "@windowsSetupUpdating": {
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupReadyTitle": "qUnleashed ist installiert",
+  "@windowsSetupReadyTitle": {
+    "description": "Title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupReadyBody": "Sie finden es im Startmenü, und ab jetzt aktualisiert es sich selbst.",
+  "@windowsSetupReadyBody": {
+    "description": "Text under the title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupOpen": "qUnleashed öffnen",
+  "@windowsSetupOpen": {
+    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+  },
+  "windowsSetupFailedTitle": "Installation nicht abgeschlossen",
+  "@windowsSetupFailedTitle": {
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
+  },
+  "windowsSetupFailedCode": "Das Installationsprogramm wurde mit Code {code} beendet. Ende des Protokolls:",
+  "@windowsSetupFailedCode": {
+    "description": "Text in the Windows download's window when installing failed with an exit code. {code} is a number. The end of the setup's log, in English, follows below. Windows only.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "windowsSetupFailedBody": "Das Installationsprogramm ist nicht gelaufen, oder was es getan hat, konnte nicht gelesen werden:",
+  "@windowsSetupFailedBody": {
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "Das Installationsprogramm ist fertig, aber qUnleashed ist nicht installiert. Ende des Protokolls:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "Es konnte von hier aus nicht gestartet werden. Versuchen Sie den Eintrag im Startmenü. Der Fehler:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed wurde installiert, aber eine benötigte Datei fehlt — möglicherweise hat eine Antivirensoftware sie entfernt. \"Erneut versuchen\" installiert es noch einmal.",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
+  },
+  "windowsUninstallTitle": "qUnleashed deinstallieren",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed und sein Eintrag im Startmenü werden von diesem Computer entfernt. Ist qUnleashed in einem anderen Fenster geöffnet, schließen Sie es zuerst.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "Auch Einstellungen und Cache löschen",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "Die Dateien, die Sie mit qUnleashed gespeichert haben, etwa Dumps und Schlüssel, bleiben, wo sie sind.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "Deinstallieren",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "Hier gibt es nichts zu deinstallieren",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "Um qUnleashed zu deinstallieren, verwenden Sie die Windows-Einstellungen unter \"Apps\". Von dort öffnet sich dieses Fenster und fragt nach den Daten.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
+  },
+  "windowsUninstallFailedTitle": "Deinstallation nicht gestartet",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
+  },
+  "windowsUninstallFailedBody": "Es wurde nichts entfernt. Der Fehler:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }
