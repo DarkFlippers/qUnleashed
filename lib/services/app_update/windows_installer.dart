@@ -172,9 +172,10 @@ class WindowsInstaller {
     }
 
     onLaunching?.call();
+    final log = pathJoin([dir.path, setupLogName]);
     // The last update's log would otherwise be quoted for a setup that died
     // before it opened its own.
-    await _deleteIfPossible(File(pathJoin([dir.path, setupLogName])));
+    await _deleteIfPossible(File(log));
     final pending = File(pathJoin([dir.path, pendingName]));
     await pending.writeAsString(release.version.toString(), flush: true);
     try {
@@ -185,7 +186,7 @@ class WindowsInstaller {
         '/CLOSEAPPLICATIONS',
         '/WAITPID=$_processId',
         '/RELAUNCH=1',
-        '/LOG=${pathJoin([dir.path, setupLogName])}',
+        '/LOG=$log',
       ]);
     } catch (_) {
       // Best effort, so the start's own error is the one thrown. A note left

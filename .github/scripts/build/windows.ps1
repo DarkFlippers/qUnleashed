@@ -110,14 +110,6 @@ if ($MissingDlls) {
     throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
 }
 
-# The AOT snapshot, and the file the setup checks for before it starts the app
-# after an update (DeinitializeSetup in windows/packaging/qunleashed.iss). If a
-# Flutter release renames it, that check has to follow, or every update would
-# report a copy that cannot start.
-if (-not (Test-Path (Join-Path $BuildDir "data\app.so"))) {
-    throw "No data\app.so in $BuildDir. The setup's DeinitializeSetup (windows/packaging/qunleashed.iss) and the runner's DartProject(L`"data`") in windows/runner/main.cpp both expect it there."
-}
-
 # The MSVC runtime, which `include(InstallRequiredSystemLibraries)` in
 # `windows/CMakeLists.txt` copies beside the executable. That module only warns
 # when it cannot find the redistributable folder, and a bundle without these

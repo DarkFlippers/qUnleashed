@@ -187,9 +187,7 @@ class ReleaseCandidate {
 /// not finished or never did.
 ///
 /// What a 404 on a file the feed named becomes, so a caller tests a type and
-/// not a status code. What it means stays with the caller: [ReleaseFeed.read]
-/// takes it as "no dev release" on the `dev` track and a failure on the
-/// stable one, and `AppUpdateController.install` checks again.
+/// not a status code. What it means stays with the caller.
 class ReleaseGoneException implements Exception {
   ReleaseGoneException(this.track, this.url);
 

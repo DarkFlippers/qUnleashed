@@ -131,12 +131,12 @@ class _StatusCard extends StatelessWidget {
   final AppUpdateController updates;
 
   String _status(L10n l10n) {
-    final latest = updates.offer?.version.label ?? '';
+    final offered = updates.offer?.version.label ?? '';
     return switch (updates.status) {
       AppUpdateStatus.idle => l10n.appUpdateNotChecked,
       AppUpdateStatus.checking => l10n.appUpdateChecking,
       AppUpdateStatus.upToDate => l10n.appUpdateUpToDate,
-      AppUpdateStatus.available => l10n.appUpdateAvailable(latest),
+      AppUpdateStatus.available => l10n.appUpdateAvailable(offered),
       AppUpdateStatus.checkFailed => l10n.appUpdateCheckFailed,
       AppUpdateStatus.downloading => switch (updates.progress) {
         null => l10n.appUpdateDownloading,

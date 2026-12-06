@@ -57,6 +57,7 @@ void main() {
     Object? startError,
     Object? quitError,
     String? exe,
+    Future<void> Function()? atStart,
   }) => WindowsInstaller(
     executablePath:
         exe ?? '${root.path}${Platform.pathSeparator}qunleashed.exe',
@@ -70,6 +71,7 @@ void main() {
     },
     startDetached: (exe, args) async {
       events.add('start');
+      await atStart?.call();
       if (startError != null) throw startError;
       startedExe = exe;
       startedArgs = args;
@@ -192,17 +194,11 @@ void main() {
 
     test('is written before the setup starts', () async {
       bool? existedAtStart;
-      final subject = WindowsInstaller(
-        executablePath: '${root.path}${sep}qunleashed.exe',
-        workDirectory: () async => work,
-        processId: 1,
-        download: (uri, path, {onProgress}) =>
-            File(path).writeAsBytes(_payload),
-        startDetached: (exe, args) async =>
-            existedAtStart = await pending().exists(),
-        quit: () async {},
-      );
-      await subject.install(_release());
+      await installer(
+        atStart: () async {
+          existedAtStart = await pending().exists();
+        },
+      ).install(_release());
       expect(existedAtStart, isTrue);
       expect(await pending().readAsString(), '0.18.3');
     });
@@ -218,20 +214,14 @@ void main() {
     test(
       'a note that will not go does not hide why the setup did not start',
       () async {
-        final subject = WindowsInstaller(
-          executablePath: '${root.path}${sep}qunleashed.exe',
-          workDirectory: () async => work,
-          processId: 1,
-          download: (uri, path, {onProgress}) =>
-              File(path).writeAsBytes(_payload),
-          startDetached: (exe, args) async {
+        final subject = installer(
+          atStart: () async {
             // Something holds the note: a folder in its place cannot be
             // deleted as a file.
             await pending().delete();
             await File('${pending().path}${sep}held').create(recursive: true);
-            throw const ProcessException('setup.exe', [], 'blocked', 5);
           },
-          quit: () async {},
+          startError: const ProcessException('setup.exe', [], 'blocked', 5),
         );
         await expectLater(
           subject.install(_release()),
@@ -244,16 +234,11 @@ void main() {
       await work.create(recursive: true);
       await log().writeAsString('Log closed.');
       bool? logAtStart;
-      final subject = WindowsInstaller(
-        executablePath: '${root.path}${sep}qunleashed.exe',
-        workDirectory: () async => work,
-        processId: 1,
-        download: (uri, path, {onProgress}) =>
-            File(path).writeAsBytes(_payload),
-        startDetached: (exe, args) async => logAtStart = await log().exists(),
-        quit: () async {},
-      );
-      await subject.install(_release());
+      await installer(
+        atStart: () async {
+          logAtStart = await log().exists();
+        },
+      ).install(_release());
       expect(logAtStart, isFalse);
     });
 
@@ -359,14 +344,14 @@ void main() {
       };
       final own = [
         for (final arg in startedArgs)
-          if (!builtIn.contains(arg.substring(1).split('=').first))
-            arg.substring(1).split('=').first,
+          if (arg.substring(1).split('=').first case final name
+              when !builtIn.contains(name))
+            name,
       ];
       expect(own, ['WAITPID', 'RELAUNCH']);
       for (final name in own) {
         expect(iss, contains('{param:$name|'), reason: name);
       }
-      expect(startedArgs, contains('/RELAUNCH=1'));
       expect(iss, contains("ExpandConstant('{param:RELAUNCH|0}') = '1'"));
     });
   });

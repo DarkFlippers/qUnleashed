@@ -184,7 +184,7 @@ void main() {
       expect(find.text(l10n.settingsAppUpdatesTitle), findsNothing);
     });
 
-    testWidgets('keeps naming the update after a failed install', (
+    testWidgets('keeps naming the update after a failed install or check', (
       tester,
     ) async {
       sizeView(tester, tall);
@@ -194,15 +194,11 @@ void main() {
       expect(c.status, AppUpdateStatus.installFailed);
       await show(tester, c, const SettingsPage());
       expect(find.text(ready), findsOneWidget);
-    });
 
-    testWidgets('keeps naming the update after a failed check', (tester) async {
-      sizeView(tester, tall);
-      final c = await started(tester);
       server.error = StateError('offline');
       await tester.runAsync(c.checkNow);
       expect(c.status, AppUpdateStatus.checkFailed);
-      await show(tester, c, const SettingsPage());
+      await tester.pump();
       expect(find.text(ready), findsOneWidget);
     });
   });

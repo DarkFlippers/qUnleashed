@@ -42,6 +42,24 @@
 ; `WindowsInstaller.markerName`.
 #define MarkerName ".qunleashed-installation"
 
+; `x64compatible` below is new in Inno Setup 6.3; an older compiler stops at
+; it with an error that does not say why.
+#if VER < EncodeVer(6, 3, 0)
+  #error Inno Setup 6.3 or later is needed to build this setup
+#endif
+
+; The executable, and the AOT snapshot without which it exits with no window.
+; DeinitializeSetup checks both before it starts the app after an update, so a
+; Flutter release that moved the snapshot would have every update report a
+; copy that cannot start - the build stops here instead.
+#define AppExe "qunleashed.exe"
+#define AotSnapshot "data\app.so"
+#if !FileExists(AddBackslash(SourceDir) + AotSnapshot)
+  #error SourceDir has no data\app.so, which windows/runner/main.cpp loads and DeinitializeSetup checks for; if Flutter moved it, change AotSnapshot
+#endif
+
+#define ReleasesUrl "https://github.com/DarkFlippers/qUnleashed/releases"
+
 [Setup]
 AppId={{99F01904-4626-4F6C-8C8B-59D47FD05AF7}
 AppName=qUnleashed
@@ -50,7 +68,7 @@ AppVerName=qUnleashed {#AppVersion}
 AppPublisher=DarkFlippers
 AppPublisherURL=https://github.com/DarkFlippers/qUnleashed
 AppSupportURL=https://github.com/DarkFlippers/qUnleashed/issues
-AppUpdatesURL=https://github.com/DarkFlippers/qUnleashed/releases
+AppUpdatesURL={#ReleasesUrl}
 VersionInfoVersion={#NumericVersion}
 VersionInfoProductName=qUnleashed
 VersionInfoDescription=qUnleashed Setup
@@ -63,7 +81,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
 OutputBaseFilename={#OutputBaseFilename}
 SetupIconFile={#RepoRoot}\windows\runner\resources\app_icon.ico
-UninstallDisplayIcon={app}\qunleashed.exe
+UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName=qUnleashed
 LicenseFile={#RepoRoot}\LICENSE
 Compression=lzma2/max
@@ -117,17 +135,17 @@ Source: "{#SourceDir}\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#RepoRoot}\windows\packaging\installation-marker.txt"; DestDir: "{app}"; DestName: "{#MarkerName}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\qUnleashed"; Filename: "{app}\qunleashed.exe"
-Name: "{autodesktop}\qUnleashed"; Filename: "{app}\qunleashed.exe"; Tasks: desktopicon
+Name: "{autoprograms}\qUnleashed"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\qUnleashed"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
 ; The checkbox at the end of an interactive install. The app's own update
 ; starts the app from DeinitializeSetup instead, which says why.
-Filename: "{app}\qunleashed.exe"; Description: "{cm:LaunchProgram,qUnleashed}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,qUnleashed}"; Flags: nowait postinstall skipifsilent
 
 [CustomMessages]
-UpdateDidNotFinish=The qUnleashed update did not finish, and qUnleashed could not be started again.%n%nWhat the setup did is in:%n%1%n%nThe latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
-UpdateDidNotStart=qUnleashed was updated, but could not be started.%n%nWhat the setup did is in:%n%1%n%nTry the Start menu entry. If it does not start either, the latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
+UpdateDidNotFinish=The qUnleashed update did not finish, and qUnleashed could not be started again.%n%nWhat the setup did is in:%n%1%n%nThe latest version can be downloaded from {#ReleasesUrl}
+UpdateDidNotStart=qUnleashed was updated, but could not be started.%n%nWhat the setup did is in:%n%1%n%nTry the Start menu entry. If it does not start either, the latest version can be downloaded from {#ReleasesUrl}
 
 [Code]
 const
@@ -204,7 +222,7 @@ end;
 // replaced and another not, is past what this can see.
 procedure DeinitializeSetup();
 var
-  App: String;
+  App, Box: String;
   ResultCode: Integer;
 begin
   if not RelaunchRequested then Exit;
@@ -213,22 +231,21 @@ begin
   except
     App := '';
   end;
-  if (App <> '') and FileExists(App + '\qunleashed.exe') and FileExists(App + '\data\app.so') then
+  if (App = '') or not FileExists(App + '\{#AppExe}') or not FileExists(App + '\{#AotSnapshot}') then
+    Log(Format('No whole copy to start in "%s"', [App]))
+  else if Exec(App + '\{#AppExe}', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
   begin
-    if Exec(App + '\qunleashed.exe', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
-    begin
-      if InstallDone then
-        Log('Started the new version')
-      else
-        Log('Update did not finish; started the copy already installed');
-      Exit;
-    end;
-    Log(Format('Starting the app failed: %s', [SysErrorMessage(ResultCode)]));
+    if InstallDone then
+      Log('Started the new version')
+    else
+      Log('Update did not finish; started the copy already installed');
+    Exit;
   end
   else
-    Log(Format('No whole copy to start in "%s"', [App]));
+    Log(Format('Starting the app failed: %s', [SysErrorMessage(ResultCode)]));
   if InstallDone then
-    MsgBox(FmtMessage(CustomMessage('UpdateDidNotStart'), [ExpandConstant('{log}')]), mbError, MB_OK)
+    Box := 'UpdateDidNotStart'
   else
-    MsgBox(FmtMessage(CustomMessage('UpdateDidNotFinish'), [ExpandConstant('{log}')]), mbError, MB_OK);
+    Box := 'UpdateDidNotFinish';
+  MsgBox(FmtMessage(CustomMessage(Box), [ExpandConstant('{log}')]), mbError, MB_OK);
 end;

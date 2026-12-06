@@ -44,8 +44,7 @@ enum AppUpdateStatus {
   /// release lists a setup that is not there; or, found at the next start,
   /// the setup ran after the app closed and left this build in place.
   /// [AppUpdateController.offer] is the newest build the last check found,
-  /// to try again - though a release that lists a missing setup fails the
-  /// same way until it is fixed.
+  /// to try again.
   installFailed,
 }
 
@@ -122,17 +121,12 @@ class AppUpdateController extends ChangeNotifier {
 
   AppUpdateStatus get status => _status;
 
-  /// The newer build the channel offers, or null with none found, including
-  /// while an install of it runs. The screens read [offer].
-  ///
-  /// Kept through a failed check and a failed install: it is what is known
-  /// about the channel, and [status] is how the last attempt went.
-  @visibleForTesting
-  ReleaseCandidate? get latest => _latest;
-
   /// The newer build, while it can be acted on: not while an install of it
   /// runs. The one thing every screen asks - the update button, the rail
   /// badge, the Settings tile - so that they cannot disagree.
+  ///
+  /// Kept through a failed check and a failed install: it is what is known
+  /// about the channel, and [status] is how the last attempt went.
   ReleaseCandidate? get offer => busy ? null : _latest;
 
   /// Whether this copy was put here by the setup, as opposed to a portable
@@ -279,7 +273,7 @@ class AppUpdateController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Downloads and runs [latest]'s installer; the app closes once it starts.
+  /// Downloads and runs [offer]'s installer; the app closes once it starts.
   ///
   /// Only when [canInstall]. Never throws: a failure is
   /// [AppUpdateStatus.installFailed] on screen and a warning in the log.
@@ -289,8 +283,8 @@ class AppUpdateController extends ChangeNotifier {
   /// That is answered by checking again, which offers the build that replaced
   /// it. A release that still lists the missing file is a failed install.
   Future<void> install() async {
-    final release = _latest;
-    if (release == null || !canInstall || busy || _disposed) return;
+    final release = offer;
+    if (release == null || !canInstall || _disposed) return;
     _generation++;
     _status = AppUpdateStatus.downloading;
     _progress = null;

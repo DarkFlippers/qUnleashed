@@ -104,7 +104,7 @@ void main() {
       expect(c.status, AppUpdateStatus.upToDate);
       await c.setChannel(AppUpdateChannel.dev);
       expect(c.status, AppUpdateStatus.available);
-      expect(c.latest!.version, AppVersion.tryParse('0.18.2-dev.109780'));
+      expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109780'));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('app_update.channel'), 'dev');
     });
@@ -123,7 +123,7 @@ void main() {
       stale.complete();
       await first;
       expect(c.status, AppUpdateStatus.available);
-      expect(c.latest!.track, ReleaseTrack.dev);
+      expect(c.offer!.track, ReleaseTrack.dev);
     });
   });
 
@@ -132,12 +132,12 @@ void main() {
       final c = controller();
       await c.start();
       expect(c.status, AppUpdateStatus.available);
-      expect(c.latest!.version, AppVersion.tryParse('0.18.2-dev.109780'));
+      expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109780'));
 
       feed.dev = fakeSums('0.18.2-dev.109000');
       await c.checkNow();
       expect(c.status, AppUpdateStatus.upToDate);
-      expect(c.latest, isNull);
+      expect(c.offer, isNull);
     });
 
     test(
@@ -148,8 +148,8 @@ void main() {
           stamp: fakeStamp('0.18.2', '109780', BuildChannel.dev),
         );
         await c.start();
-        expect(c.latest!.track, ReleaseTrack.stable);
-        expect(c.latest!.version, const AppVersion(0, 18, 2));
+        expect(c.offer!.track, ReleaseTrack.stable);
+        expect(c.offer!.version, const AppVersion(0, 18, 2));
       },
     );
 
@@ -208,7 +208,7 @@ void main() {
         await feed.askedAtLeast(4);
         await pumpEventQueue();
         expect(c.status, AppUpdateStatus.available);
-        expect(c.latest, isNotNull);
+        expect(c.offer, isNotNull);
       },
     );
 
@@ -239,7 +239,8 @@ void main() {
       expect(c.status, AppUpdateStatus.checking);
 
       final asked = feed.asked.length;
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      // Several 1 ms ticks; one is enough to ask the feed without the guard.
+      await Future<void>.delayed(const Duration(milliseconds: 5));
       expect(feed.asked.length, asked, reason: 'no background check ran');
 
       hold.complete();
@@ -282,7 +283,7 @@ void main() {
         final c = controller();
         await c.start();
         expect(c.status, AppUpdateStatus.available);
-        expect(c.latest!.track, ReleaseTrack.dev);
+        expect(c.offer!.track, ReleaseTrack.dev);
         expect(keptAbout('stable: AppHttpException(503'), hasLength(1));
       },
     );
@@ -310,7 +311,10 @@ void main() {
       final seen = <AppUpdateStatus>[];
       c.addListener(() => seen.add(c.status));
       await c.install();
-      expect(installer.runs.single.version, c.latest!.version);
+      expect(
+        installer.runs.single.version,
+        AppVersion.tryParse('0.18.2-dev.109780'),
+      );
       expect(seen, contains(AppUpdateStatus.downloading));
       expect(c.status, AppUpdateStatus.installing);
       expect(c.offer, isNull, reason: 'nothing to tap while it installs');
@@ -363,7 +367,7 @@ void main() {
       await c.start();
       await c.install();
       expect(c.status, AppUpdateStatus.installFailed);
-      expect(c.latest, isNotNull, reason: 'so it can be tried again');
+      expect(c.offer, isNotNull, reason: 'so it can be tried again');
       expect(c.busy, isFalse);
       expectKeptOnce(
         '[AppUpdate] installing 0.18.2-dev.109780 failed',
@@ -380,7 +384,7 @@ void main() {
       feed.dev = fakeSums('0.18.2-dev.109790');
       await c.install();
       expect(c.status, AppUpdateStatus.available);
-      expect(c.latest!.version, AppVersion.tryParse('0.18.2-dev.109790'));
+      expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109790'));
       expectKeptOnce('is no longer published', KeptLevel.caught);
       expect(keptAbout('failed'), isEmpty);
     });
