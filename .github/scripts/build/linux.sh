@@ -139,6 +139,25 @@ if [[ ! -x "$BUILD_DIR/$APP_NAME" ]]; then
   exit 1
 fi
 
+# Flutter's Linux build drops --build-name and --build-number on the way to
+# version.json, which is where the app reads both from - the stamp script says
+# how. Into the bundle itself, before anything copies it, so the archive and
+# the bundle the Sentry step reads carry the same file. #539
+#
+# CI always derives the number, so its absence there is a broken pipeline
+# rather than a build to let through: that is the release that reported no
+# build number. A local build has no number to write.
+if [[ -n "${QUNLEASHED_VERSION_CODE:-}" ]]; then
+  "$ROOT_DIR/.github/scripts/stamp_linux_version.sh" \
+    "$BUILD_DIR" "${QUNLEASHED_VERSION_NAME:-}" "$QUNLEASHED_VERSION_CODE"
+elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  echo "::error::QUNLEASHED_VERSION_CODE is unset, so this build would report" >&2
+  echo "::error::no build number. derive_version.sh has to run first." >&2
+  exit 1
+else
+  echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
+fi
+
 TMP_DIR="$(mktemp -d)"
 ARCHIVE="$TMP_DIR/payload.tar.gz"
 STUB="$TMP_DIR/stub.sh"
