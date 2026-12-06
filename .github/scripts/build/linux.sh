@@ -60,6 +60,11 @@ for tool in strip "$OBJDUMP"; do
   fi
 done
 
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required, to write the build number into version.json." >&2
+  exit 1
+fi
+
 # Is this an ELF image? Four magic bytes, read in bash rather than by asking a
 # tool, so that "not an ELF file" is decided by the file itself and not by
 # whether a tool happened to succeed. A name pattern would miss the runner,
@@ -139,28 +144,6 @@ if [[ ! -x "$BUILD_DIR/$APP_NAME" ]]; then
   exit 1
 fi
 
-# Flutter's Linux build drops --build-name and --build-number on the way to
-# version.json, which is where the app reads both from - the stamp script says
-# how. Into the bundle itself, before the staging copy below, so the archive is
-# built from the stamped file; the check after that copy holds it to this. #539
-#
-# CI always derives the number, so its absence there is a broken pipeline, and
-# letting it through would ship #539's symptom again by another route.
-#
-# QUNLEASHED_VERSION_NAME and not `$VERSION_NAME` above, which is the asset
-# version and carries a dev build's suffix.
-if [[ -n "${QUNLEASHED_VERSION_CODE:-}" ]]; then
-  "$ROOT_DIR/.github/scripts/stamp_linux_version.sh" "$BUILD_DIR" \
-    "${QUNLEASHED_VERSION_NAME:?is unset while QUNLEASHED_VERSION_CODE is set; derive_version.sh writes both}" \
-    "$QUNLEASHED_VERSION_CODE"
-elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-  echo "::error::QUNLEASHED_VERSION_CODE is unset, so this build would report" >&2
-  echo "::error::no build number. derive_version.sh has to run first." >&2
-  exit 1
-else
-  echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
-fi
-
 TMP_DIR="$(mktemp -d)"
 ARCHIVE="$TMP_DIR/payload.tar.gz"
 STUB="$TMP_DIR/stub.sh"
@@ -170,9 +153,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 #
 # Release compiles with `-g` now (linux/CMakeLists.txt), so the bundle Flutter
 # just wrote carries DWARF. The Sentry upload step needs that and reads
-# `$BUILD_DIR` itself, after this script has finished - so no binary in the
-# bundle is touched (only version.json is, by the stamp above), and the archive
-# is built from a stripped copy.
+# `$BUILD_DIR` itself, after this script has finished - so the bundle is left
+# exactly as the build left it, and the archive is built from a stripped copy.
 #
 # The positive check comes first and is the important one. #310 was not a
 # bundle that shipped too much; it was a toolchain that produced nothing and a
@@ -274,21 +256,6 @@ if (( ${#staged[@]} < 2 )) || [[ ! -f "$STAGE_DIR/$APP_NAME" ]]; then
   exit 1
 fi
 
-# The same kind of tripwire, for the stamp. The archive is built from this copy,
-# so this is the file a user runs, and nothing else reads it before the release:
-# package_info_plus answers a missing number with an empty string, not an
-# error. A stamp moved below the copy, or a CI refusal above that went, shows
-# here and nowhere else. #539
-if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
-  shipped="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("build_number", ""))' \
-    "$STAGE_DIR/data/flutter_assets/version.json")"
-  if [[ -z "$shipped" || "$shipped" != "${QUNLEASHED_VERSION_CODE:-}" ]]; then
-    echo "::error::The staged version.json carries build number '$shipped', not" >&2
-    echo "::error::'${QUNLEASHED_VERSION_CODE:-<unset>}'. The stamp has to run before the copy. #539" >&2
-    exit 1
-  fi
-fi
-
 # `--strip-debug`, not the default `strip`: the symbol tables have to survive
 # or nothing resolves at load. `libapp.so` is the Dart AOT snapshot, not built
 # by this tree, so the strip is expected to be a no-op on it - but it is not
@@ -335,6 +302,18 @@ if ! has_debug_info "$BUILD_DIR/$APP_NAME"; then
   echo "::error::$BUILD_DIR/$APP_NAME lost its .debug_info while packaging. The" >&2
   echo "::error::Sentry upload step reads that bundle, not the archive." >&2
   exit 1
+fi
+
+# Flutter's Linux build leaves the build number out of version.json, which is
+# where the app reads it from - the stamp script says why. Into the staged copy,
+# right before it is archived, so the bundle the Sentry step reads stays as the
+# build left it. Always in CI, where a missing number is refused rather than
+# shipped again (#539); a local build has none unless it was given one.
+if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
+  "$ROOT_DIR/.github/scripts/stamp_linux_build_number.sh" \
+    "$STAGE_DIR" "${QUNLEASHED_VERSION_CODE:-}"
+else
+  echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
 tar -C "$STAGE_DIR" -czf "$ARCHIVE" .
