@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
@@ -34,12 +33,12 @@ Future<void> fitWindowToSetup() async {
 
 /// Makes the title bar's close button do what the window's own Cancel or
 /// Close does, [_close], rather than end the process on the spot - which
-/// would skip sending what the window reported. [_area] names the window in
-/// the log: `[Setup]` or `[Uninstall]`.
+/// would skip sending what the window reported.
 class CloseThrough with WindowListener {
-  CloseThrough(this._area, this._close);
+  CloseThrough(this.area, this._close);
 
-  final String _area;
+  /// The window, in the log: `[Setup]` or `[Uninstall]`.
+  final String area;
   final Future<void> Function() _close;
 
   Future<void> install() async {
@@ -63,27 +62,7 @@ class CloseThrough with WindowListener {
 
   @override
   void onWindowClose() =>
-      unawaited(guarded('$_area closing the window', _close));
-}
-
-/// Ends a setup or uninstall window, and with it this process: [flush] sends
-/// what it reported, then the window goes.
-///
-/// Ends the process itself rather than wait for the window to take it down,
-/// for the reasons `AppShutdown` gives: `destroy` is bounded and guarded
-/// because with prevent-close on it is the only way out, and on Windows it
-/// answers before the window has gone.
-Future<void> closeSetupWindow(
-  String area,
-  Future<void> Function() flush, {
-  void Function(int code) exitProcess = exit,
-}) async {
-  await flush();
-  await guarded(
-    '$area destroy the window',
-    () => windowManager.destroy().timeout(const Duration(seconds: 2)),
-  );
-  exitProcess(0);
+      unawaited(guarded('$area closing the window', _close));
 }
 
 /// Gives the window back to the app, after "Just run".
@@ -113,6 +92,8 @@ class WindowsSetupApp extends StatelessWidget {
   final QAppThemeController theme;
   final QLocaleController locales;
 
+  // The app's own `MaterialApp`, in `lib/app/app.dart`, less what only the
+  // app has: a delegate or locale rule added there belongs here too.
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: Listenable.merge([theme, locales]),
@@ -313,17 +294,33 @@ class _SetupStep extends StatelessWidget {
     final c = controller;
     final installedLabel = c.installed?.version?.label;
     final willNotStart = c.installedWillNotStart;
+    // A copy that will not start is reinstalled whichever version is newer:
+    // never called an update, which it may not be.
+    final repair = willNotStart != null;
+    final update = c.isUpdate && !repair;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
+    Widget close(String label) => TextButton(
+      onPressed: run('closing the window', c.cancel),
+      child: Text(label),
+    );
+    final justRun = OutlinedButton(
+      onPressed: run('just running', c.justRun),
+      child: Text(l10n.windowsSetupJustRun),
+    );
+    Widget install(String label) => FilledButton(
+      autofocus: true,
+      onPressed: run('installing', c.install),
+      child: Text(label),
+    );
     final (String title, Widget body, List<Widget> actions) = switch (c.step) {
       SetupStep.choose => (
-        switch ((willNotStart, c.isUpdate)) {
-          (String(), _) => l10n.windowsSetupRepairTitle,
-          (null, true) => l10n.windowsSetupUpdateTitle,
-          (null, false) => l10n.windowsSetupInstallTitle,
-        },
-        // A copy that will not start is reinstalled whichever version is
-        // newer, and the reason is shown: not offered as an update.
+        repair
+            ? l10n.windowsSetupRepairTitle
+            : update
+            ? l10n.windowsSetupUpdateTitle
+            : l10n.windowsSetupInstallTitle,
+        // The reason it will not start, when it will not.
         switch (willNotStart) {
           final String why => _Log(
             intro: l10n.windowsSetupRepairBody,
@@ -332,7 +329,7 @@ class _SetupStep extends StatelessWidget {
           ),
           // Scrolls rather than overflows, like the uninstall window's.
           null => SingleChildScrollView(
-            child: _Text(switch ((c.isUpdate, installedLabel)) {
+            child: _Text(switch ((update, installedLabel)) {
               (false, _) => l10n.windowsSetupInstallBody,
               (true, final String label) => l10n.windowsSetupUpdateBody(label),
               (true, null) => l10n.windowsSetupUpdateBodyUnknownVersion,
@@ -340,30 +337,19 @@ class _SetupStep extends StatelessWidget {
           ),
         },
         [
-          TextButton(
-            onPressed: run('closing the window', c.cancel),
-            child: Text(l10n.commonCancel),
-          ),
-          OutlinedButton(
-            onPressed: run('just running', c.justRun),
-            child: Text(l10n.windowsSetupJustRun),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: run('installing', c.install),
-            child: Text(switch ((willNotStart, c.isUpdate)) {
-              (String(), _) => l10n.windowsSetupReinstall,
-              (null, true) => l10n.windowsSetupUpdate,
-              (null, false) => l10n.windowsSetupInstall,
-            }),
+          close(l10n.commonCancel),
+          justRun,
+          install(
+            repair
+                ? l10n.windowsSetupReinstall
+                : update
+                ? l10n.windowsSetupUpdate
+                : l10n.windowsSetupInstall,
           ),
         ],
       ),
       SetupStep.installing => (
-        // A reinstall may be a downgrade: not "Updating".
-        c.isUpdate && willNotStart == null
-            ? l10n.windowsSetupUpdating
-            : l10n.windowsSetupInstalling,
+        update ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
         // In a column, which lets the bar keep its own height: straight in
         // the step's `Expanded` it is stretched to fill the whole body.
         Column(
@@ -401,10 +387,7 @@ class _SetupStep extends StatelessWidget {
           ),
         },
         [
-          TextButton(
-            onPressed: run('closing the window', c.cancel),
-            child: Text(l10n.commonClose),
-          ),
+          close(l10n.commonClose),
           FilledButton(
             autofocus: true,
             onPressed: run('opening the installed copy', c.openInstalled),
@@ -415,21 +398,7 @@ class _SetupStep extends StatelessWidget {
       SetupStep.failed => (
         l10n.windowsSetupFailedTitle,
         _Failure(controller: c),
-        [
-          TextButton(
-            onPressed: run('closing the window', c.cancel),
-            child: Text(l10n.commonClose),
-          ),
-          OutlinedButton(
-            onPressed: run('just running', c.justRun),
-            child: Text(l10n.windowsSetupJustRun),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: run('installing', c.install),
-            child: Text(l10n.commonRetry),
-          ),
-        ],
+        [close(l10n.commonClose), justRun, install(l10n.commonRetry)],
       ),
     };
     return _Step(title: title, body: body, actions: actions);
@@ -447,9 +416,15 @@ class _UninstallStep extends StatelessWidget {
     final c = controller;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Uninstall] $what', action);
-    final close = TextButton(
+    Widget close(String label) => TextButton(
       onPressed: run('closing the window', c.cancel),
-      child: Text(l10n.commonClose),
+      child: Text(label),
+    );
+    // Off while the uninstall is being prepared.
+    Widget uninstall(String label) => FilledButton(
+      autofocus: true,
+      onPressed: c.busy ? null : run('uninstalling', c.uninstall),
+      child: Text(label),
     );
     return switch (c.step) {
       UninstallStep.confirm => _Step(
@@ -466,22 +441,12 @@ class _UninstallStep extends StatelessWidget {
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: run('closing the window', c.cancel),
-            child: Text(l10n.commonCancel),
-          ),
-          FilledButton(
-            autofocus: true,
-            onPressed: c.busy ? null : run('uninstalling', c.uninstall),
-            child: Text(l10n.windowsUninstall),
-          ),
-        ],
+        actions: [close(l10n.commonCancel), uninstall(l10n.windowsUninstall)],
       ),
       UninstallStep.notInstalled => _Step(
         title: l10n.windowsUninstallNotInstalledTitle,
         body: _Text(l10n.windowsUninstallNotInstalledBody),
-        actions: [close],
+        actions: [close(l10n.commonClose)],
       ),
       UninstallStep.failed => _Step(
         title: l10n.windowsUninstallFailedTitle,
@@ -502,14 +467,7 @@ class _UninstallStep extends StatelessWidget {
             ],
           ),
         ),
-        actions: [
-          close,
-          FilledButton(
-            autofocus: true,
-            onPressed: c.busy ? null : run('uninstalling', c.uninstall),
-            child: Text(l10n.commonRetry),
-          ),
-        ],
+        actions: [close(l10n.commonClose), uninstall(l10n.commonRetry)],
       ),
     };
   }

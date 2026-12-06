@@ -31,6 +31,13 @@ internal static class Launcher
     private const string AppExe = "qunleashed.exe";
     private const string SetupExe = "setup.exe";
     private const string SentinelFile = ".qunleashed_payload_extracted";
+    private const string PayloadFile = "payload.zip";
+
+    // Folders in %TEMP%: kDownloadAppTempPrefix and kDownloadSetupTempPrefix
+    // in lib/services/storage/paths.dart, so "delete settings and cache"
+    // takes them.
+    private const string AppTempPrefix = "qunleashed-self-";
+    private const string SetupTempPrefix = "qunleashed-setup-";
 
     // In %TEMP%, when the app could not be started. kLaunchErrorTempName in
     // lib/services/storage/paths.dart, so "delete settings and cache" takes it.
@@ -78,12 +85,12 @@ internal static class Launcher
     // cannot run from inside this file.
     private static int RunSetup(string selfPath, string[] args)
     {
-        string workDir = Path.Combine(Path.GetTempPath(), "qunleashed-setup-" + Guid.NewGuid().ToString("N"));
+        string workDir = Path.Combine(Path.GetTempPath(), SetupTempPrefix + Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(workDir);
             string setupPath = Path.Combine(workDir, SetupExe);
-            string payloadPath = Path.Combine(workDir, "payload.zip");
+            string payloadPath = Path.Combine(workDir, PayloadFile);
             WritePayload(selfPath, payloadPath);
             using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
             {
@@ -166,13 +173,13 @@ internal static class Launcher
         try
         {
             string hash = GetFileHashPrefix(selfPath);
-            string workDir = Path.Combine(Path.GetTempPath(), "qunleashed-self-" + hash);
+            string workDir = Path.Combine(Path.GetTempPath(), AppTempPrefix + hash);
             string appPath = Path.Combine(workDir, AppExe);
 
             // One unpacking at a time per download. Unpacking shows nothing for
             // a few seconds, and a second double-click in that time would find
             // no sentinel and delete the folder from under the first.
-            using (Mutex unpacking = new Mutex(false, "Local\\qunleashed-self-" + hash))
+            using (Mutex unpacking = new Mutex(false, "Local\\" + AppTempPrefix + hash))
             {
                 try
                 {
@@ -246,7 +253,7 @@ internal static class Launcher
             Directory.Delete(workDir, true);
         }
         Directory.CreateDirectory(workDir);
-        string payloadPath = Path.Combine(workDir, "payload.zip");
+        string payloadPath = Path.Combine(workDir, PayloadFile);
         WritePayload(selfPath, payloadPath);
         ZipFile.ExtractToDirectory(payloadPath, workDir);
         File.Delete(payloadPath);

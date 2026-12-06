@@ -491,7 +491,7 @@ import 'ratchet.dart';
 /// still runs, but "Just run" was asked to be remembered and is not: that
 /// download asks again at its next start.
 ///
-/// The thirty-eighth is `WindowsUninstallController.sayWindowIsOpen` unable
+/// The thirty-eighth is `WindowsUninstallController.windowIsOpen` unable
 /// to delete the file the uninstaller waits on - usually because it stopped
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that

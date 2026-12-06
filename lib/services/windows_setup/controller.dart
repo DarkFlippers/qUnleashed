@@ -8,39 +8,24 @@ import '../app_update/windows_installer.dart';
 import '../logging.dart';
 import 'installed_copy.dart';
 
-/// What the one Windows download does before the app, once
-/// [WindowsSetupController.offersSetup] says it is that download.
-enum SetupLaunch {
-  /// Nothing is installed: Install, Just run or Cancel.
-  install,
-
-  /// A copy is installed that is older, or whose version - or this build's -
-  /// cannot be read: Update, Just run or Cancel.
-  update,
-
-  /// The installed copy is this version or newer, so that one starts instead
-  /// and this process ends. When it will not start, the window opens instead
-  /// and offers to install this version over it
-  /// ([WindowsSetupController.installedWillNotStart]).
-  openInstalled,
-}
-
-/// Which [SetupLaunch] applies, given the [installed] copy and [current],
-/// this build's version. A copy or a build whose version is unknown - a local
-/// build has none - is offered the update rather than handed over to: an
-/// update over the same version is a repair, and never loses anything.
-SetupLaunch decideSetupLaunch({
-  required InstalledCopy? installed,
+/// Whether the one Windows download, once [WindowsSetupController.offersSetup]
+/// says it is that download, starts the [installed] copy instead of opening
+/// its window: when that copy is [current] - this build's version - or newer.
+/// When it will not start, the window opens all the same and offers to
+/// install this version over it
+/// ([WindowsSetupController.installedWillNotStart]).
+///
+/// A copy or a build whose version is unknown - a local build has none - is
+/// offered the update rather than handed over to: an update over the same
+/// version is a repair, and never loses anything.
+bool opensInstalled({
+  required InstalledCopy installed,
   required AppVersion? current,
 }) {
-  if (installed == null) return SetupLaunch.install;
   final installedVersion = installed.version;
-  if (current != null &&
+  return current != null &&
       installedVersion != null &&
-      !(current > installedVersion)) {
-    return SetupLaunch.openInstalled;
-  }
-  return SetupLaunch.update;
+      !(current > installedVersion);
 }
 
 /// Where the setup window is.
@@ -89,7 +74,7 @@ class WindowsSetupController extends ChangeNotifier {
        isUpdate = installed != null,
        _readInstalled = readInstalled ?? InstalledCopy.read,
        _run = run ?? _defaultRun,
-       _start = start ?? _defaultStart;
+       _start = start ?? startDetached;
 
   /// The setup's file name beside the executable, as `launcher.cs` and
   /// `windows.ps1` put it there.
@@ -100,8 +85,8 @@ class WindowsSetupController extends ChangeNotifier {
   /// than in the settings, so the next download asks again.
   static const String justRunMarkerName = '.qunleashed-just-run';
 
-  /// The setup's log, beside it.
-  static const String logName = 'setup.log';
+  /// The setup's log, beside it: the name the app's own update gives it.
+  static const String logName = WindowsInstaller.setupLogName;
 
   /// Whether [executablePath] was unpacked by the download - which puts its
   /// setup beside it, and nothing else does - and "Just run" has not been
@@ -121,9 +106,6 @@ class WindowsSetupController extends ChangeNotifier {
 
   static Future<int> _defaultRun(String executable, List<String> args) async =>
       (await Process.run(executable, args)).exitCode;
-
-  static Future<void> _defaultStart(String executable, List<String> args) =>
-      Process.start(executable, args, mode: ProcessStartMode.detached);
 
   final String _directory;
   final Future<void> Function() _onJustRun;
@@ -297,37 +279,28 @@ class WindowsSetupController extends ChangeNotifier {
     _leaving = true;
     _error = null;
     notifyListeners();
-    String? missing;
-    String? error;
-    String? detail;
     try {
-      // Checked here, not assumed from the setup's success: whatever took the
-      // snapshot away before can take it again, and a copy without it exits
-      // with no window after this one has gone.
-      missing = await copy.whyNotWhole();
-      if (missing == null) await _start(copy.executable, const []);
+      await copy.start(_start);
+    } on InstalledCopyNotWhole catch (e) {
+      // Warn, as for any failure below: the user installed and has no copy
+      // that runs.
+      LogService.warn('[Setup] the installed copy is not whole: $e');
+      _leaving = false;
+      _missingFile = e.why;
+      _step = SetupStep.failed;
+      notifyListeners();
+      return;
     } catch (e, st) {
-      error = '$e';
-      detail = LogService.describe(e, st);
-    }
-    if (missing == null && error == null) {
-      await _quit();
+      LogService.warn(
+        '[Setup] starting ${copy.executable} failed: '
+        '${LogService.describe(e, st)}',
+      );
+      _leaving = false;
+      _error = '$e';
+      notifyListeners();
       return;
     }
-    _leaving = false;
-    // Warn: the user installed and has no copy that runs.
-    LogService.warn(
-      missing != null
-          ? '[Setup] the installed copy is not whole: $missing'
-          : '[Setup] starting ${copy.executable} failed: $detail',
-    );
-    if (missing != null) {
-      _missingFile = missing;
-      _step = SetupStep.failed;
-    } else {
-      _error = error;
-    }
-    notifyListeners();
+    await _quit();
   }
 
   /// Remembers the choice for this download, then hands over to the app.

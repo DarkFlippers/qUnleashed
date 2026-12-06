@@ -1,14 +1,12 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/windows_setup/setup_window.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:window_manager/window_manager.dart';
 
-/// The setup and uninstall windows' close button, and how they end: through
-/// the real `window_manager` channel, the way `app_shutdown_test.dart` drives
-/// the app's own.
+/// The setup and uninstall windows' close button, through the real
+/// `window_manager` channel, the way `app_shutdown_test.dart` drives the
+/// app's own. How they end is `exitAfterReports`, which that file covers.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -17,13 +15,11 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
 
   late List<String> platform;
-  late bool answerDestroy;
   late Object? preventCloseError;
   late int quits;
 
   setUp(() {
     platform = [];
-    answerDestroy = true;
     preventCloseError = null;
     quits = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -34,9 +30,6 @@ void main() {
       );
       final error = preventCloseError;
       if (call.method == 'setPreventClose' && error != null) throw error;
-      if (call.method == 'destroy' && !answerDestroy) {
-        return Completer<Object?>().future;
-      }
       return null;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -102,29 +95,6 @@ void main() {
 
       await clickTheX();
       expect(quits, 0);
-    });
-  });
-
-  group('closeSetupWindow', () {
-    // In the one list the channel writes to, so the order shows.
-    Future<void> close() => closeSetupWindow(
-      '[Setup]',
-      () async => platform.add('flush'),
-      exitProcess: (code) => platform.add('exit:$code'),
-    );
-
-    test('sends the reports, then the window, then the process', () async {
-      await close();
-      expect(platform, ['flush', 'destroy', 'exit:0']);
-    });
-
-    testWidgets('ends the process when the window does not go', (tester) async {
-      // With prevent-close on, a destroy that never answers would otherwise
-      // be a window only Task Manager could close: every button is spent.
-      answerDestroy = false;
-      unawaited(close());
-      await tester.pump(const Duration(seconds: 3));
-      expect(platform, ['flush', 'destroy', 'exit:0']);
     });
   });
 }

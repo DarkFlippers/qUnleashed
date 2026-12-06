@@ -16,28 +16,21 @@ InstalledCopy _copy(String? version) => InstalledCopy(
 );
 
 void main() {
-  group('decideSetupLaunch', () {
+  group('opensInstalled', () {
     final current = AppVersion.tryParse('0.19.0-dev.120')!;
-
-    test('nothing installed is the install', () {
-      expect(
-        decideSetupLaunch(installed: null, current: current),
-        SetupLaunch.install,
-      );
-    });
 
     test('an older copy is offered the update', () {
       expect(
-        decideSetupLaunch(installed: _copy('0.19.0-dev.110'), current: current),
-        SetupLaunch.update,
+        opensInstalled(installed: _copy('0.19.0-dev.110'), current: current),
+        isFalse,
       );
     });
 
     test('the same version or a newer one is opened instead', () {
       for (final version in ['0.19.0-dev.120', '0.19.0-dev.121', '0.19.0']) {
         expect(
-          decideSetupLaunch(installed: _copy(version), current: current),
-          SetupLaunch.openInstalled,
+          opensInstalled(installed: _copy(version), current: current),
+          isTrue,
           reason: version,
         );
       }
@@ -46,13 +39,10 @@ void main() {
     test('a version it cannot compare is offered the update', () {
       // An update over the same version is a repair; handing over to a copy
       // that may be older is not something it could undo.
+      expect(opensInstalled(installed: _copy(null), current: current), isFalse);
       expect(
-        decideSetupLaunch(installed: _copy(null), current: current),
-        SetupLaunch.update,
-      );
-      expect(
-        decideSetupLaunch(installed: _copy('0.19.0'), current: null),
-        SetupLaunch.update,
+        opensInstalled(installed: _copy('0.19.0'), current: null),
+        isFalse,
       );
     });
   });

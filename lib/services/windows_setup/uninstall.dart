@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -80,8 +81,13 @@ String _comparable(String path) {
   return p;
 }
 
-String _name(FileSystemEntity e) =>
-    e.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
+/// The last part of [e]'s path, which a listing never ends in a separator.
+/// Cut, not parsed: on a %TEMP% of fifteen thousand entries a `Uri` for each
+/// was most of the scan.
+String _name(FileSystemEntity e) {
+  final path = e.path;
+  return path.substring(max(path.lastIndexOf(r'\'), path.lastIndexOf('/')) + 1);
+}
 
 Future<List<String>> _defaultDataToDelete() async => appDataToDelete(
   support: await getApplicationSupportDirectory(),
@@ -184,14 +190,13 @@ class WindowsUninstallController extends ChangeNotifier {
   /// Tells the uninstaller waiting on [readyFile] that this window is up, by
   /// deleting it, so the uninstaller ends rather than uninstalling by itself.
   ///
-  /// False when it could not - normally because the uninstaller stopped
-  /// waiting and deleted it first; any other failure leaves the file for the
-  /// uninstaller to find when its wait ends. Either way it uninstalls by
-  /// itself, so this window must not stay beside it: [windowIsOpen].
-  static Future<bool> sayWindowIsOpen(String readyFile) async {
+  /// When it cannot - normally because the uninstaller stopped waiting and
+  /// deleted it first; any other failure leaves the file for the uninstaller
+  /// to find when its wait ends - it uninstalls by itself, so this window
+  /// must not stay beside it, and closes.
+  Future<void> windowIsOpen(String readyFile) async {
     try {
       await File(readyFile).delete();
-      return true;
     } on FileSystemException catch (e) {
       // Caught: the uninstall goes on without this window, as designed.
       // Usually this copy was too slow to open it, which is worth knowing of.
@@ -199,13 +204,8 @@ class WindowsUninstallController extends ChangeNotifier {
         '[Uninstall] could not tell the uninstaller this window is open, so '
         'it closes and the uninstaller goes on alone: $e',
       );
-      return false;
+      await cancel();
     }
-  }
-
-  /// [sayWindowIsOpen], and closes this window when that failed.
-  Future<void> windowIsOpen(String readyFile) async {
-    if (!await sayWindowIsOpen(readyFile)) await cancel();
   }
 
   /// From the temporary folder rather than this process's own, which is the

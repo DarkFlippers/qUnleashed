@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform, Process, ProcessStartMode, exit;
+import 'dart:io' show Platform, exit;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +11,7 @@ import 'app/shutdown.dart';
 import 'pages/windows_setup/setup_window.dart';
 import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
+import 'services/app_update/windows_installer.dart' show startDetached;
 import 'services/build_identity.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
@@ -42,7 +43,7 @@ Future<void> main(List<String> args) async {
 /// uninstaller, which starts it with
 /// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
 /// for the one Windows download, which unpacked it, what the download does
-/// before the app ([decideSetupLaunch]). True when a window is up, which
+/// before the app ([opensInstalled]). True when a window is up, which
 /// ends the process or calls [_runApp] itself ("Just run"). When the
 /// installed copy starts instead, this ends the process and does not return.
 ///
@@ -67,32 +68,20 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final installed = await InstalledCopy.read();
     String? willNotStart;
     if (installed != null &&
-        decideSetupLaunch(installed: installed, current: current) ==
-            SetupLaunch.openInstalled) {
-      // Checked first: a copy without its snapshot starts, and exits again
-      // with no window, after this process has gone.
-      willNotStart = await installed.whyNotWhole();
-      var why = willNotStart;
-      if (willNotStart == null) {
-        try {
-          await Process.start(
-            installed.executable,
-            const [],
-            mode: ProcessStartMode.detached,
-          );
-          await _flushReports(core, '[Setup]');
-          exit(0);
-        } catch (e, st) {
-          willNotStart = '$e';
-          why = LogService.describe(e, st);
-        }
+        opensInstalled(installed: installed, current: current)) {
+      try {
+        await installed.start(startDetached);
+        await _flushReports(core, '[Setup]');
+        exit(0);
+      } catch (e, st) {
+        willNotStart = '$e';
+        // Warn: the installed copy will not start from here, and likely not
+        // from its Start menu entry either. This download can reinstall it.
+        LogService.warn(
+          '[Setup] the installed copy will not start, offering to reinstall '
+          'it: ${LogService.describe(e, st)}',
+        );
       }
-      // Warn: the installed copy will not start from here, and likely not
-      // from its Start menu entry either. This download can reinstall it.
-      LogService.warn(
-        '[Setup] the installed copy will not start, offering to reinstall '
-        'it: $why',
-      );
     }
     late final WindowsSetupController controller;
     final closeButton = CloseThrough('[Setup]', () => controller.cancel());
@@ -120,23 +109,13 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
           rethrow;
         }
       },
-      quit: () => _closeWindow(core, '[Setup]'),
+      quit: () => exitAfterReports(core.telemetry, '[Setup]'),
     );
     resized = true;
     await fitWindowToSetup();
-    runApp(
-      WindowsSetupApp(
-        home: WindowsSetupPage(
-          controller: controller,
-          version: current?.label ?? _orNull(stamp.version),
-        ),
-        theme: QAppThemeController.instance,
-        locales: QLocaleController.instance,
-      ),
-    );
-    await guarded(
-      '[Setup] routing the close button through Cancel',
-      closeButton.install,
+    await _showSetupWindow(
+      WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
+      closeButton,
     );
     return true;
   } catch (e, st) {
@@ -154,17 +133,34 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   }
 }
 
-String? _orNull(String s) => s.isEmpty ? null : s;
+/// This build's version for the window's header; null when it has none.
+String? _versionLabel(BuildStamp stamp) =>
+    AppVersion.ofBuild(stamp)?.label ??
+    (stamp.version.isEmpty ? null : stamp.version);
 
-/// Sends what this process reported before it ends, which ending it would
-/// otherwise cut off. Bounded: the process is on its way out regardless.
+/// Shows [page] in the setup window, then routes its close button through
+/// [closeButton] - after `runApp`, which is what the button closes.
+Future<void> _showSetupWindow(Widget page, CloseThrough closeButton) async {
+  runApp(
+    WindowsSetupApp(
+      home: page,
+      theme: QAppThemeController.instance,
+      locales: QLocaleController.instance,
+    ),
+  );
+  await guarded(
+    '${closeButton.area} routing the close button through Cancel',
+    closeButton.install,
+  );
+}
+
+/// Sends what this process reported before it ends with no window to
+/// destroy, which ending it would otherwise cut off. Bounded: the process is
+/// on its way out regardless.
 Future<void> _flushReports(AppCore core, String area) => guarded(
   '$area flush the reports',
   () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
 );
-
-Future<void> _closeWindow(AppCore core, String area) =>
-    closeSetupWindow(area, () => _flushReports(core, area));
 
 /// The uninstall window, for the uninstaller that started this copy.
 ///
@@ -192,17 +188,14 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
     await fitWindowToSetup();
     controller = WindowsUninstallController(
       uninstaller: uninstaller,
-      quit: () => _closeWindow(core, '[Uninstall]'),
+      quit: () => exitAfterReports(core.telemetry, '[Uninstall]'),
     );
-    runApp(
-      WindowsSetupApp(
-        home: WindowsUninstallPage(
-          controller: controller,
-          version: AppVersion.ofBuild(stamp)?.label ?? _orNull(stamp.version),
-        ),
-        theme: QAppThemeController.instance,
-        locales: QLocaleController.instance,
+    await _showSetupWindow(
+      WindowsUninstallPage(
+        controller: controller,
+        version: _versionLabel(stamp),
       ),
+      CloseThrough('[Uninstall]', controller.cancel),
     );
   } catch (e, st) {
     // Warn: the user asked to uninstall and this window, which was to ask
@@ -214,10 +207,6 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
     await _flushReports(core, '[Uninstall]');
     exit(1);
   }
-  await guarded(
-    '[Uninstall] routing the close button through Cancel',
-    CloseThrough('[Uninstall]', controller.cancel).install,
-  );
   if (ready == null) return;
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
   await controller.windowIsOpen(ready);

@@ -152,48 +152,60 @@ class AppShutdown with WindowListener {
     // when it drains. Their *issues* go out unbatched and never needed this; it
     // is the `warn` above and their log lines that did.
     //
-    // [Telemetry.closeForExit] because there is no public flush that keeps the
-    // hub: `Sentry.close()` is the only drain, and it installs a `NoOpHub`.
-    // `stop()` is the wrong door - it is the switch's, and it ends by
-    // reconciling against a switch that is still on, so it drained the batcher
-    // and then started the SDK again, native layer and all, into a window that
-    // was being destroyed. Found by a review of this very block.
-    //
-    // Bounded like the two above. It never throws, but the close waits on the
-    // network, and a user quitting on a dead connection should not be made to
-    // watch the window stand there while a report retries.
-    await guarded(
-      '[Shutdown] flush the reports',
-      () => _telemetry.closeForExit().timeout(const Duration(seconds: 2)),
-    );
-
-    // `setPreventClose` leaves destroy() as the only way out, which is why it
-    // is bounded and guarded rather than trusted: a swallowed one used to leave
-    // a window only Task Manager could close, with `_closing` latched so
-    // clicking the X again did nothing, for ever.
-    //
-    // It answers. `window_manager`'s Windows `destroy` is `PostQuitMessage(0)`
-    // and the plugin replies `Success(true)` on the spot
-    // (`window_manager.cpp:232`), so the message loop is told to end and Dart
-    // carries on, racing it. This used to say the engine went down inside
-    // WM_DESTROY before the reply could be delivered, which is the runner's
-    // *default* close path and not this one. So the two lines below are the
-    // usual case on Windows rather than the rare one, and a local build
-    // confirms it: every quit logs "still running after destroy".
-    await guarded(
-      '[Shutdown] destroy the window',
-      () => windowManager.destroy().timeout(const Duration(seconds: 2)),
-    );
-    // Nothing is left to free - dispose() has run, or has had its chance - so
-    // taking the process down is the lesser of that and looking hung.
-    //
-    // `info`, which is to say console-only and compiled out of a release. It
-    // used to be `error` on the belief that getting here meant the window had
-    // outlived its own destruction; it does not, as the comment above now says,
-    // and an `error` on every single quit is noise that would have reported
-    // nothing wrong. A destroy that genuinely failed is already reported by its
-    // own `guarded` a few lines up, and that one is a real failure.
-    LogService.info('[Shutdown] still running after destroy; exiting');
-    _exit(0);
+    // Nothing is left to free after it - dispose() has run, or has had its
+    // chance - so taking the process down is the lesser of that and looking
+    // hung.
+    await exitAfterReports(_telemetry, '[Shutdown]', exitProcess: _exit);
   }
+}
+
+/// The end of quitting: what was reported sent, the window destroyed, the
+/// process ended. The app's own shutdown and the Windows setup and uninstall
+/// windows all end here.
+///
+/// [Telemetry.closeForExit] because there is no public flush that keeps the
+/// hub: `Sentry.close()` is the only drain, and it installs a `NoOpHub`.
+/// `stop()` is the wrong door - it is the switch's, and it ends by
+/// reconciling against a switch that is still on, so it drained the batcher
+/// and then started the SDK again, native layer and all, into a window that
+/// was being destroyed. Found by a review of this very block.
+///
+/// Bounded. It never throws, but the close waits on the network, and a user
+/// quitting on a dead connection should not be made to watch the window
+/// stand there while a report retries.
+Future<void> exitAfterReports(
+  Telemetry telemetry,
+  String area, {
+  void Function(int code) exitProcess = exit,
+}) async {
+  await guarded(
+    '$area flush the reports',
+    () => telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+  );
+
+  // `setPreventClose` leaves destroy() as the only way out, which is why it
+  // is bounded and guarded rather than trusted: a swallowed one used to leave
+  // a window only Task Manager could close, with `_closing` latched so
+  // clicking the X again did nothing, for ever.
+  //
+  // It answers. `window_manager`'s Windows `destroy` is `PostQuitMessage(0)`
+  // and the plugin replies `Success(true)` on the spot
+  // (`window_manager.cpp:232`), so the message loop is told to end and Dart
+  // carries on, racing it. This used to say the engine went down inside
+  // WM_DESTROY before the reply could be delivered, which is the runner's
+  // *default* close path and not this one. So the two lines below are the
+  // usual case on Windows rather than the rare one, and a local build
+  // confirms it: every quit logs "still running after destroy".
+  await guarded(
+    '$area destroy the window',
+    () => windowManager.destroy().timeout(const Duration(seconds: 2)),
+  );
+  // `info`, which is to say console-only and compiled out of a release. It
+  // used to be `error` on the belief that getting here meant the window had
+  // outlived its own destruction; it does not, as the comment above now says,
+  // and an `error` on every single quit is noise that would have reported
+  // nothing wrong. A destroy that genuinely failed is already reported by its
+  // own `guarded` a few lines up, and that one is a real failure.
+  LogService.info('$area still running after destroy; exiting');
+  exitProcess(0);
 }

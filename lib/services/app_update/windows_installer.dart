@@ -24,6 +24,11 @@ typedef StartDetached = Future<void> Function(
   List<String> arguments,
 );
 
+/// The real [StartDetached].
+Future<void> startDetached(String executable, List<String> arguments) async {
+  await Process.start(executable, arguments, mode: ProcessStartMode.detached);
+}
+
 /// A downloaded installer whose bytes are not the ones the release lists.
 class UpdateIntegrityException implements Exception {
   UpdateIntegrityException(this.name, this.expected, this.actual);
@@ -83,7 +88,7 @@ class WindowsInstaller {
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
        _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
-       _startDetached = startDetached ?? _defaultStart,
+       _startDetached = startDetached ?? _startDetachedForReal,
        _quit = quit ?? windowManager.close,
        _processId = processId ?? pid;
 
@@ -116,12 +121,9 @@ class WindowsInstaller {
     void Function(int received, int? total)? onProgress,
   }) => AppHttp.downloadToFile(uri, path, onProgress: onProgress);
 
-  static Future<void> _defaultStart(
-    String executable,
-    List<String> arguments,
-  ) async {
-    await Process.start(executable, arguments, mode: ProcessStartMode.detached);
-  }
+  // The parameter is named `startDetached` as well, which shadows the
+  // top-level one in the initializer list.
+  static const StartDetached _startDetachedForReal = startDetached;
 
   /// Whether this copy was put here by the installer, and so may replace
   /// itself by running the next one.

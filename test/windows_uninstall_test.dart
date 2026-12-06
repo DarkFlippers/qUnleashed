@@ -510,44 +510,28 @@ void main() {
       expect(WindowsUninstallController.readyFileIn(['--ready=']), isNull);
     });
 
-    test('says the window is open by deleting the file it was given', () async {
-      final ready = await File(_join(root, 'ready')).create();
-      expect(
-        await WindowsUninstallController.sayWindowIsOpen(ready.path),
-        isTrue,
-      );
-      expect(ready.existsSync(), isFalse);
-      expect(keptLines, isEmpty);
-    });
-
-    test('a file already gone means the uninstaller went on alone', () async {
-      // It stopped waiting and deleted the file itself, so this window would
-      // stand beside its uninstall: it closes instead, and says why.
-      expect(
-        await WindowsUninstallController.sayWindowIsOpen(_join(root, 'ready')),
-        isFalse,
-      );
+    test('a window that opened too late closes, and starts nothing', () async {
+      // The uninstaller stopped waiting and deleted the file itself, so this
+      // window would stand beside its uninstall: it closes instead, and says
+      // why.
+      final c = controller();
+      await c.windowIsOpen(_join(root, 'gone'));
+      expect(quits, 1);
       expect(
         keptAbout('[Uninstall] could not tell the uninstaller').single,
         isNotEmpty,
       );
-    });
-
-    test('a window that opened too late closes, and starts nothing', () async {
-      // The uninstaller stopped waiting and deleted the file itself.
-      final c = controller();
-      await c.windowIsOpen(_join(root, 'gone'));
-      expect(quits, 1);
       await c.uninstall();
       expect(started, isEmpty);
     });
 
-    test('a window that opened in time stays open', () async {
+    test('a window that opened in time says so by deleting the file', () async {
       final ready = await File(_join(root, 'ready')).create();
       final c = controller();
       await c.windowIsOpen(ready.path);
       expect(ready.existsSync(), isFalse);
       expect(quits, 0);
+      expect(keptLines, isEmpty);
     });
 
     test('reads the uninstaller that started it, whatever its number', () {
