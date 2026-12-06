@@ -118,7 +118,7 @@ void main() {
 
     test('around a link the files folder was moved behind', () async {
       // Moved to another drive with a junction left in its place: the link is
-      // kept, and not followed - what it points at is not listed either.
+      // kept, not listed as a folder of the support folder's to delete.
       final elsewhere = await Directory(_join(root, 'elsewhere')).create();
       await File(_join(elsewhere, 'dump.nfc')).create();
       await Link(_join(support, kAppDocumentsFolderName))

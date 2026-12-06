@@ -28,13 +28,21 @@ void main() {
   late int quits;
   late int justRuns;
 
-  final copy = InstalledCopy(
-    directory: r'C:\Programs\qUnleashed',
-    version: AppVersion.tryParse('0.19.0-dev.100'),
-  );
+  late InstalledCopy copy;
 
   setUp(() async {
     dir = await Directory.systemTemp.createTemp('qu_setup_window_test_');
+    copy = InstalledCopy(
+      directory: '${dir.path}${Platform.pathSeparator}installed',
+      version: AppVersion.tryParse('0.19.0-dev.100'),
+    );
+    // Whole, since Open checks for the snapshot before it starts the copy.
+    await File(
+      [
+        copy.directory,
+        ...InstalledCopy.snapshotPath,
+      ].join(Platform.pathSeparator),
+    ).create(recursive: true);
     exitCode = 0;
     holdSetup = null;
     runError = null;
@@ -152,6 +160,16 @@ void main() {
     expect(find.text(l10n.windowsSetupReinstall), findsOneWidget);
     expect(find.text(l10n.windowsSetupUpdate), findsNothing);
     expect(find.text(l10n.windowsSetupJustRun), findsOneWidget);
+
+    // Nor while it runs.
+    holdSetup = Completer<void>();
+    await tester.tap(find.text(l10n.windowsSetupReinstall));
+    await tester.pump();
+    expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
+    expect(find.text(l10n.windowsSetupUpdating), findsNothing);
+    holdSetup!.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Install shows it running, then Open starts the copy', (

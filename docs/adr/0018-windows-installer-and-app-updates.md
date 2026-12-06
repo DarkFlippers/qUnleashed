@@ -244,7 +244,8 @@ beside the app, as `setup.exe`.
   - this version or newer: no window - the installed copy starts, and this
     process ends. When it will not start - its snapshot is missing, or
     Windows refuses it - the window opens with the reason and offers
-    **Reinstall**, which installs this version over it whichever is newer.
+    **Reinstall**, Just run, Cancel; Reinstall installs this version over it
+    whichever is newer.
 
   An installed copy never asks: it has no `setup.exe` beside it, and its §1
   marker rules it out even if one appeared there.
@@ -261,10 +262,11 @@ beside the app, as `setup.exe`.
   and waits up to 20 seconds for the app to delete that file, which it does
   once its window's first frame is drawn. Then it ends, before anyone can
   answer the window. When the file stays - a copy that crashes or hangs on the
-  way - it deletes the file itself and goes on with the stock uninstall, so a
-  broken copy can always be removed. Whichever delete comes first wins, so a
-  window that opens later finds the file gone and closes rather than stand
-  beside the stock uninstall. It watches the file, not the process: a copy
+  way - it deletes the file itself, retrying for two seconds when something
+  holds it, and goes on with the stock uninstall, so a broken copy can always
+  be removed. Whichever delete comes first wins, so a window that opens later
+  finds the file gone and closes rather than stand beside the stock
+  uninstall; only a file held past the retries lets one stay. It watches the file, not the process: a copy
   that dies at once still costs the whole wait. The window asks whether the
   app's settings and cache go too - off by default - then runs the
   uninstaller that started it again with `/FROMAPP=1 /SILENT /WAITPID=<pid>`,

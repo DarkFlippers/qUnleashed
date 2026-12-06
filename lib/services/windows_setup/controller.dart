@@ -45,7 +45,7 @@ SetupLaunch decideSetupLaunch({
 
 /// Where the setup window is.
 enum SetupStep {
-  /// Install or update, Just run, Cancel.
+  /// Install, Update or Reinstall; Just run, Cancel.
   choose,
 
   /// The setup is running.
@@ -132,12 +132,15 @@ class WindowsSetupController extends ChangeNotifier {
   final StartDetached _start;
 
   /// Whether a copy was installed when the window opened, so the choice is
-  /// to update it rather than to install.
+  /// to update it rather than to install - or to reinstall it, when
+  /// [installedWillNotStart].
   final bool isUpdate;
 
-  /// Why the installed copy, which this download would have opened instead,
-  /// did not start, as the system put it - so the window offers to install
-  /// this version over it, whichever is newer. Null otherwise.
+  /// Why the installed copy, which this download would otherwise have
+  /// opened, will not start: a file it needs is missing
+  /// ([InstalledCopy.whyNotWhole]), or the system's error from starting it.
+  /// The window then offers to install this version over it, whichever is
+  /// newer. Null otherwise.
   final String? installedWillNotStart;
 
   InstalledCopy? _installed;
@@ -146,6 +149,9 @@ class WindowsSetupController extends ChangeNotifier {
   String? _logTail;
   String? _error;
   bool _leaving = false;
+
+  /// Closed while the setup ran: the window closes once it has reported.
+  bool _closeWhenInstalled = false;
 
   /// The installed copy: the one found at the start, then the one the setup
   /// made.
@@ -181,6 +187,11 @@ class WindowsSetupController extends ChangeNotifier {
   /// own update, where the app is the one being replaced.
   Future<void> install() async {
     if (!_choosing) return;
+    await _runSetup();
+    if (_closeWhenInstalled) await cancel();
+  }
+
+  Future<void> _runSetup() async {
     _step = SetupStep.installing;
     _exitCode = null;
     _logTail = null;
@@ -261,14 +272,23 @@ class WindowsSetupController extends ChangeNotifier {
     _leaving = true;
     _error = null;
     notifyListeners();
+    String? why;
+    String? detail;
     try {
-      await _start(copy.executable, const []);
+      // Checked again, not trusted from before the setup: whatever took the
+      // snapshot away once can take it again, and a copy without it exits
+      // with no window after this one has gone.
+      why = await copy.whyNotWhole();
+      if (why == null) await _start(copy.executable, const []);
     } catch (e, st) {
+      why = '$e';
+      detail = LogService.describe(e, st);
+    }
+    if (why != null) {
       _leaving = false;
-      _error = '$e';
+      _error = why;
       LogService.warn(
-        '[Setup] starting ${copy.executable} failed: '
-        '${LogService.describe(e, st)}',
+        '[Setup] starting ${copy.executable} failed: ${detail ?? why}',
       );
       notifyListeners();
       return;
@@ -298,8 +318,16 @@ class WindowsSetupController extends ChangeNotifier {
   }
 
   /// Closes the window, and with it this process.
+  ///
+  /// While the setup runs - the window has no button then, but the title bar
+  /// has its own - only once the setup has finished and its outcome has been
+  /// reported, which closing now would lose.
   Future<void> cancel() async {
     if (_leaving) return;
+    if (_step == SetupStep.installing) {
+      _closeWhenInstalled = true;
+      return;
+    }
     _leaving = true;
     await _quit();
   }

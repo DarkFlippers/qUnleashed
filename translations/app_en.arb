@@ -9064,11 +9064,11 @@
   },
   "windowsSetupRepairTitle": "qUnleashed could not be started",
   "@windowsSetupRepairTitle": {
-    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy did not start. Windows only."
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
   },
   "windowsSetupRepairBody": "The installed copy did not start. Install this version over it? The files you saved and your settings stay. The error:",
   "@windowsSetupRepairBody": {
-    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
   },
   "windowsSetupReinstall": "Reinstall",
   "@windowsSetupReinstall": {
@@ -9121,7 +9121,7 @@
   },
   "windowsSetupOpenFailed": "It could not be started from here. Try its Start menu entry. The error:",
   "@windowsSetupOpenFailed": {
-    "description": "Text under 'qUnleashed is installed' when the 'Open qUnleashed' button could not start the installed app. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+    "description": "Text under 'qUnleashed is installed' when the 'Open qUnleashed' button could not start the installed app. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
   },
   "windowsUninstallTitle": "Uninstall qUnleashed",
   "@windowsUninstallTitle": {

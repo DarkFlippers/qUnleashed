@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
@@ -33,10 +34,12 @@ Future<void> fitWindowToSetup() async {
 
 /// Makes the title bar's close button do what the window's own Cancel or
 /// Close does, [_close], rather than end the process on the spot - which
-/// would skip sending what the window reported.
+/// would skip sending what the window reported. [_area] names the window in
+/// the log: `[Setup]` or `[Uninstall]`.
 class CloseThrough with WindowListener {
-  CloseThrough(this._close);
+  CloseThrough(this._area, this._close);
 
+  final String _area;
   final Future<void> Function() _close;
 
   Future<void> install() async {
@@ -47,14 +50,37 @@ class CloseThrough with WindowListener {
   }
 
   /// Gives the button back, for when the app takes the window over.
+  ///
+  /// The reverse of [install]: prevent-close off before the listener goes,
+  /// so a failure leaves a button that still works.
   Future<void> release() async {
-    windowManager.removeListener(this);
     await windowManager.setPreventClose(false);
+    windowManager.removeListener(this);
   }
 
   @override
   void onWindowClose() =>
-      unawaited(guarded('[Setup] closing the window', _close));
+      unawaited(guarded('$_area closing the window', _close));
+}
+
+/// Ends a setup or uninstall window, and with it this process: [flush] sends
+/// what it reported, then the window goes.
+///
+/// Ends the process itself rather than wait for the window to take it down,
+/// for the reasons `AppShutdown` gives: `destroy` is bounded and guarded
+/// because with prevent-close on it is the only way out, and on Windows it
+/// answers before the window has gone.
+Future<void> closeSetupWindow(
+  String area,
+  Future<void> Function() flush, {
+  void Function(int code) exitProcess = exit,
+}) async {
+  await flush();
+  await guarded(
+    '$area destroy the window',
+    () => windowManager.destroy().timeout(const Duration(seconds: 2)),
+  );
+  exitProcess(0);
 }
 
 /// Gives the window back to the app, after "Just run".
@@ -331,7 +357,10 @@ class _SetupStep extends StatelessWidget {
         ],
       ),
       SetupStep.installing => (
-        c.isUpdate ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
+        // A reinstall may be a downgrade: not "Updating".
+        c.isUpdate && willNotStart == null
+            ? l10n.windowsSetupUpdating
+            : l10n.windowsSetupInstalling,
         // In a column, which lets the bar keep its own height: straight in
         // the step's `Expanded` it is stretched to fill the whole body.
         Column(

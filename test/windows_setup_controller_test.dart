@@ -124,6 +124,7 @@ void main() {
     late Object? startError;
     late Object? justRunError;
     late Completer<void>? holdStart;
+    late Completer<void>? holdRun;
     late String? logWritten;
 
     setUp(() async {
@@ -134,12 +135,23 @@ void main() {
       quits = 0;
       justRuns = 0;
       exitCode = 0;
-      afterInstall = _copy('0.19.0-dev.120');
+      afterInstall = InstalledCopy(
+        directory: '${dir.path}${Platform.pathSeparator}installed',
+        version: AppVersion.tryParse('0.19.0-dev.120'),
+      );
+      // Whole, since Open checks for the snapshot before it starts the copy.
+      await File(
+        [
+          afterInstall!.directory,
+          ...InstalledCopy.snapshotPath,
+        ].join(Platform.pathSeparator),
+      ).create(recursive: true);
       runError = null;
       readError = null;
       startError = null;
       justRunError = null;
       holdStart = null;
+      holdRun = null;
       logWritten = null;
       recordKeptLines();
     });
@@ -167,6 +179,7 @@ void main() {
           },
           run: (executable, args) async {
             ran.add((executable, args));
+            await holdRun?.future;
             final error = runError;
             if (error != null) throw error;
             final log = logWritten;
@@ -325,6 +338,41 @@ void main() {
       expect(started, [afterInstall!.executable]);
       expect(quits, 1);
       expect(c.step, SetupStep.ready);
+    });
+
+    test('a copy that lost its snapshot is not started', () async {
+      // Whatever took it away before the reinstall can take it again, and the
+      // copy would exit with no window after this one had gone.
+      final c = controller();
+      await c.install();
+      await File(
+        [
+          afterInstall!.directory,
+          ...InstalledCopy.snapshotPath,
+        ].join(Platform.pathSeparator),
+      ).delete();
+      await c.openInstalled();
+      expect(started, isEmpty);
+      expect(quits, 0);
+      expect(c.step, SetupStep.ready);
+      expect(c.error, contains('app.so'));
+      expect(keptAbout('[Setup] starting').single, contains('app.so'));
+    });
+
+    test('closed while the setup runs, it closes once that reported', () async {
+      // The window has no button then, but the title bar has its own.
+      exitCode = 5;
+      holdRun = Completer<void>();
+      final c = controller();
+      final installing = c.install();
+      expect(c.step, SetupStep.installing);
+      await c.cancel();
+      expect(quits, 0);
+
+      holdRun!.complete();
+      await installing;
+      expect(keptAbout('[Setup] installing failed'), hasLength(1));
+      expect(quits, 1);
     });
 
     test('open twice starts one copy', () async {

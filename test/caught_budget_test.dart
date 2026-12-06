@@ -491,10 +491,11 @@ import 'ratchet.dart';
 /// still runs, but "Just run" was asked to be remembered and is not: that
 /// download asks again at its next start.
 ///
-/// The thirty-eighth is `WindowsUninstallController.sayWindowIsOpen` finding
-/// the uninstaller had stopped waiting for its window. The stock uninstall
-/// goes on without it, as designed, and the window closes; the line is the
-/// record that a copy took that long to open it.
+/// The thirty-eighth is `WindowsUninstallController.sayWindowIsOpen` unable
+/// to delete the file the uninstaller waits on - usually because it stopped
+/// waiting and deleted it first. The stock uninstall goes on without the
+/// window, as designed, and the window closes; the line is the record that
+/// a copy took that long to open it, or of what else stood in the way.
 const Map<String, int> kBudget = {
   'services': 38,
   // `_openSetupWindow` unable to tell what the Windows download should do -

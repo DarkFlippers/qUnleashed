@@ -3,7 +3,6 @@ import 'dart:io' show Platform, Process, ProcessStartMode, exit;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
@@ -43,9 +42,9 @@ Future<void> main(List<String> args) async {
 /// uninstaller, which starts it with
 /// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
 /// for the one Windows download, which unpacked it, what the download does
-/// before the app ([decideSetupLaunch]). True when it took over - a window is
-/// up and ends the process or calls [_runApp] itself ("Just run"), or the
-/// installed copy was started instead and this process is ending.
+/// before the app ([decideSetupLaunch]). True when a window is up, which
+/// ends the process or calls [_runApp] itself ("Just run"). When the
+/// installed copy starts instead, this ends the process and does not return.
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
 /// loaded, which the window follows, and before the app's window and services
@@ -81,7 +80,7 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
             const [],
             mode: ProcessStartMode.detached,
           );
-          await _flushReports(core);
+          await _flushReports(core, '[Setup]');
           exit(0);
         } catch (e, st) {
           willNotStart = '$e';
@@ -96,21 +95,30 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       );
     }
     late final WindowsSetupController controller;
-    final closeButton = CloseThrough(() => controller.cancel());
+    final closeButton = CloseThrough('[Setup]', () => controller.cancel());
     controller = WindowsSetupController(
       executablePath: executable,
       installed: installed,
       installedWillNotStart: willNotStart,
       onJustRun: () async {
+        await fitWindowToApp();
         // The app's own shutdown takes the button over.
         await guarded(
           '[Setup] giving the close button back to the app',
           closeButton.release,
         );
-        await fitWindowToApp();
-        await _runApp(core);
+        try {
+          await _runApp(core);
+        } catch (_) {
+          // The setup window's buttons work again; so does its close button.
+          await guarded(
+            '[Setup] routing the close button through Cancel',
+            closeButton.install,
+          );
+          rethrow;
+        }
       },
-      quit: () => _closeWindow(core),
+      quit: () => _closeWindow(core, '[Setup]'),
     );
     resized = true;
     await fitWindowToSetup();
@@ -148,23 +156,13 @@ String? _orNull(String s) => s.isEmpty ? null : s;
 
 /// Sends what this process reported before it ends, which ending it would
 /// otherwise cut off. Bounded: the process is on its way out regardless.
-Future<void> _flushReports(AppCore core) => guarded(
-  '[Setup] flush the reports',
+Future<void> _flushReports(AppCore core, String area) => guarded(
+  '$area flush the reports',
   () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
 );
 
-/// Ends a setup or uninstall window, and with it this process.
-Future<void> _closeWindow(AppCore core) async {
-  await _flushReports(core);
-  try {
-    await windowManager.destroy();
-  } catch (_) {
-    // The window would stay with every button spent - the controller has
-    // already taken the answer - and the reports were just closed, so there
-    // is nothing left to tell. The process ends all the same.
-    exit(0);
-  }
-}
+Future<void> _closeWindow(AppCore core, String area) =>
+    closeSetupWindow(area, () => _flushReports(core, area));
 
 /// The uninstall window, for the uninstaller that started this copy.
 ///
@@ -192,7 +190,7 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
     await fitWindowToSetup();
     controller = WindowsUninstallController(
       uninstaller: uninstaller,
-      quit: () => _closeWindow(core),
+      quit: () => _closeWindow(core, '[Uninstall]'),
     );
     runApp(
       WindowsSetupApp(
@@ -211,12 +209,12 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
       '[Uninstall] the uninstall window did not open, so the uninstaller '
       'goes on by itself: ${LogService.describe(e, st)}',
     );
-    await _flushReports(core);
+    await _flushReports(core, '[Uninstall]');
     exit(1);
   }
   await guarded(
     '[Uninstall] routing the close button through Cancel',
-    CloseThrough(controller.cancel).install,
+    CloseThrough('[Uninstall]', controller.cancel).install,
   );
   if (ready == null) return;
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;

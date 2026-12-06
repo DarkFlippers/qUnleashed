@@ -210,10 +210,12 @@ internal static class Launcher
         {
             // In full where it can be found again - a winexe has no console
             // to write it to - and the box says where.
-            string details = Path.Combine(Path.GetTempPath(), LaunchErrorFile);
             string saved = "";
             try
             {
+                // In here too: a TEMP that cannot be read may be the very
+                // failure being reported.
+                string details = Path.Combine(Path.GetTempPath(), LaunchErrorFile);
                 File.WriteAllText(details, ex.ToString());
                 saved = "\n\nThe details are in " + details;
             }

@@ -16,8 +16,9 @@ import '../storage/paths.dart' show kAppTempNames;
 /// Never the user's own files. The app keeps them in a folder named
 /// [kAppDocumentsFolderName] wherever they go - Documents, a folder the user
 /// chose, the support folder when Documents would not open - so every folder
-/// by that name inside what would go is kept: the one in use, and as well one
-/// chosen before and since replaced, or one whose choice cannot be read now.
+/// by that name inside what would go is kept, and a link by that name without
+/// following it: the one in use, and as well one chosen before and since
+/// replaced, or one whose choice cannot be read now.
 /// [keep] adds those the app would use today ([possibleDocumentsRoots]), for
 /// where a name cannot tell: the files folder is [support] itself, or holds
 /// it. Only the ones that exist, since one that does not holds no files.
@@ -192,8 +193,8 @@ class WindowsUninstallController extends ChangeNotifier {
       await File(readyFile).delete();
       return true;
     } on FileSystemException catch (e) {
-      // Caught: the uninstall goes on without this window, as designed for a
-      // copy this slow to open it - but a copy this slow is worth knowing of.
+      // Caught: the uninstall goes on without this window, as designed.
+      // Usually this copy was too slow to open it, which is worth knowing of.
       LogService.caught(
         '[Uninstall] could not tell the uninstaller this window is open, so '
         'it closes and the uninstaller goes on alone: $e',
@@ -202,7 +203,7 @@ class WindowsUninstallController extends ChangeNotifier {
     }
   }
 
-  /// [sayWindowIsOpen], and closes this window when that came too late.
+  /// [sayWindowIsOpen], and closes this window when that failed.
   Future<void> windowIsOpen(String readyFile) async {
     if (!await sayWindowIsOpen(readyFile)) await cancel();
   }
