@@ -223,11 +223,16 @@ class WindowsInstaller {
     return report;
   }
 
-  Future<String> _setupLogTail(Directory dir) async {
-    final log = File(pathJoin([dir.path, setupLogName]));
+  Future<String> _setupLogTail(Directory dir) =>
+      logTail(File(pathJoin([dir.path, setupLogName])));
+
+  /// The last [setupLogTailLines] lines of a setup's [log], where Inno Setup
+  /// writes why it stopped; or a few words saying why there are none.
+  static Future<String> logTail(File log) async {
     final List<String> lines;
+    final name = log.uri.pathSegments.last;
     try {
-      if (!await log.exists()) return 'no $setupLogName';
+      if (!await log.exists()) return 'no $name';
       // Tolerant: a setup killed mid-write can leave half a character.
       lines = await log.readAsLines(
         encoding: const Utf8Codec(allowMalformed: true),

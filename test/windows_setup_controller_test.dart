@@ -1,0 +1,265 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/app_update/app_version.dart';
+import 'package:qunleashed/services/logging.dart';
+import 'package:qunleashed/services/windows_setup/controller.dart';
+import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+
+import 'kept_lines.dart';
+
+InstalledCopy _copy(String? version) => InstalledCopy(
+  directory: r'C:\Users\u\AppData\Local\Programs\qUnleashed',
+  version: version == null ? null : AppVersion.tryParse(version),
+);
+
+void main() {
+  group('decideSetupLaunch', () {
+    final current = AppVersion.tryParse('0.19.0-dev.120')!;
+
+    test('nothing installed is the install', () {
+      expect(
+        decideSetupLaunch(installed: null, current: current),
+        SetupLaunch.install,
+      );
+    });
+
+    test('an older copy is offered the update', () {
+      expect(
+        decideSetupLaunch(installed: _copy('0.19.0-dev.110'), current: current),
+        SetupLaunch.update,
+      );
+    });
+
+    test('the same version or a newer one is opened instead', () {
+      for (final version in ['0.19.0-dev.120', '0.19.0-dev.121', '0.19.0']) {
+        expect(
+          decideSetupLaunch(installed: _copy(version), current: current),
+          SetupLaunch.openInstalled,
+          reason: version,
+        );
+      }
+    });
+
+    test('a version it cannot compare is offered the update', () {
+      // An update over the same version is a repair; handing over to a copy
+      // that may be older is not something it could undo.
+      expect(
+        decideSetupLaunch(installed: _copy(null), current: current),
+        SetupLaunch.update,
+      );
+      expect(
+        decideSetupLaunch(installed: _copy('0.19.0'), current: null),
+        SetupLaunch.update,
+      );
+    });
+  });
+
+  group('what the packaging files must agree on', () {
+    // qunleashed.iss and launcher.cs run in no test and no PR job, so the
+    // names both halves use are checked here, from the Dart side.
+    test('the uninstall entry is the one the setup writes', () {
+      final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
+      // `{{` is Inno Setup's escape for a literal brace.
+      final appId = RegExp(
+        r'^AppId=\{(\{[0-9A-F-]+\})$',
+        multiLine: true,
+      ).firstMatch(iss)!.group(1)!;
+      expect(InstalledCopy.uninstallKey, endsWith('\\${appId}_is1'));
+    });
+
+    test('the setup is where the download unpacks it', () {
+      final launcher = File('windows/packaging/launcher.cs').readAsStringSync();
+      expect(
+        launcher,
+        contains(
+          'private const string SetupExe = '
+          '"${WindowsSetupController.setupFileName}";',
+        ),
+      );
+      final build = File('.github/scripts/build/windows.ps1')
+          .readAsStringSync();
+      expect(
+        WindowsSetupController.setupFileName,
+        '${RegExp(r'\$SetupName = "(\w+)"').firstMatch(build)!.group(1)}.exe',
+      );
+    });
+  });
+
+  group('WindowsSetupController', () {
+    late Directory dir;
+    late String exe;
+    late List<(String, List<String>)> ran;
+    late List<String> started;
+    late int quits;
+    late int justRuns;
+    late int exitCode;
+    late InstalledCopy? afterInstall;
+    late Object? runError;
+    late Object? startError;
+    late String? logWritten;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('qu_setup_test_');
+      exe = '${dir.path}${Platform.pathSeparator}qunleashed.exe';
+      ran = [];
+      started = [];
+      quits = 0;
+      justRuns = 0;
+      exitCode = 0;
+      afterInstall = _copy('0.19.0-dev.120');
+      runError = null;
+      startError = null;
+      logWritten = null;
+      recordKeptLines();
+    });
+
+    tearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+
+    String inDir(String name) => '${dir.path}${Platform.pathSeparator}$name';
+
+    WindowsSetupController controller({InstalledCopy? installed}) =>
+        WindowsSetupController(
+          executablePath: exe,
+          installed: installed,
+          onJustRun: () async => justRuns++,
+          quit: () async => quits++,
+          readInstalled: () async => afterInstall,
+          run: (executable, args) async {
+            ran.add((executable, args));
+            final error = runError;
+            if (error != null) throw error;
+            final log = logWritten;
+            if (log != null) {
+              await File(inDir(WindowsSetupController.logName))
+                  .writeAsString(log);
+            }
+            return exitCode;
+          },
+          start: (executable, args) async {
+            final error = startError;
+            if (error != null) throw error;
+            started.add(executable);
+          },
+        );
+
+    group('offersSetup', () {
+      test('only beside the setup the download unpacks', () async {
+        expect(await WindowsSetupController.offersSetup(exe), isFalse);
+        await File(inDir(WindowsSetupController.setupFileName)).create();
+        expect(await WindowsSetupController.offersSetup(exe), isTrue);
+      });
+
+      test('and not once "Just run" was chosen for that download', () async {
+        await File(inDir(WindowsSetupController.setupFileName)).create();
+        await controller().justRun();
+        expect(justRuns, 1);
+        expect(await WindowsSetupController.offersSetup(exe), isFalse);
+      });
+    });
+
+    test('install runs the setup beside it silently, then is ready', () async {
+      final c = controller();
+      expect(c.isUpdate, isFalse);
+      final steps = <SetupStep>[];
+      c.addListener(() => steps.add(c.step));
+      await c.install();
+      expect(ran.single.$1, inDir(WindowsSetupController.setupFileName));
+      expect(ran.single.$2, [
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/CLOSEAPPLICATIONS',
+        '/LOG=${inDir(WindowsSetupController.logName)}',
+      ]);
+      expect(steps, [SetupStep.installing, SetupStep.ready]);
+      expect(c.installed, same(afterInstall));
+      expect(keptLines, isEmpty);
+    });
+
+    test('a setup that fails says how, with the end of its log', () async {
+      exitCode = 5;
+      logWritten = 'line one\nAborted: no space left';
+      final c = controller();
+      await c.install();
+      expect(c.step, SetupStep.failed);
+      expect(c.exitCode, 5);
+      expect(c.logTail, 'line one\nAborted: no space left');
+      final warned = keptAbout('[Setup] installing failed');
+      expect(warned.single, contains('exited with 5'));
+      expect(warned.single, contains('Aborted: no space left'));
+      expect(keptLevelOf(warned.single), KeptLevel.warning);
+    });
+
+    test('a setup that leaves no copy behind has failed', () async {
+      afterInstall = null;
+      final c = controller();
+      await c.install();
+      expect(c.step, SetupStep.failed);
+      expect(c.exitCode, isNull);
+      expect(c.logTail, 'no ${WindowsSetupController.logName}');
+    });
+
+    test(
+      'a setup that cannot start has failed, and can be tried again',
+      () async {
+        runError = const ProcessException('setup.exe', [], 'blocked', 5);
+        final c = controller();
+        await c.install();
+        expect(c.step, SetupStep.failed);
+        expect(keptAbout('did not run').single, contains('blocked'));
+
+        runError = null;
+        await c.install();
+        expect(c.step, SetupStep.ready);
+        expect(c.exitCode, isNull);
+        expect(c.logTail, isNull);
+      },
+    );
+
+    test('one install at a time', () async {
+      final c = controller();
+      final first = c.install();
+      await c.install();
+      await first;
+      expect(ran, hasLength(1));
+    });
+
+    test('an older copy makes it an update', () {
+      final old = _copy('0.19.0-dev.100');
+      final c = controller(installed: old);
+      expect(c.isUpdate, isTrue);
+      expect(c.installed, same(old));
+    });
+
+    test('open starts the installed copy, then ends', () async {
+      final c = controller();
+      await c.install();
+      await c.openInstalled();
+      expect(started, [afterInstall!.executable]);
+      expect(quits, 1);
+    });
+
+    test('a copy that will not start leaves the window open', () async {
+      startError = const ProcessException('qunleashed.exe', [], 'gone', 2);
+      final c = controller();
+      await c.install();
+      await c.openInstalled();
+      expect(quits, 0);
+      expect(keptAbout('[Setup] starting').single, contains('gone'));
+    });
+
+    test('cancel ends once, and nothing runs after it', () async {
+      final c = controller();
+      await c.cancel();
+      await c.cancel();
+      await c.install();
+      await c.justRun();
+      expect(quits, 1);
+      expect(ran, isEmpty);
+      expect(justRuns, 0);
+    });
+  });
+}

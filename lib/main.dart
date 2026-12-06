@@ -1,13 +1,20 @@
 import 'dart:async';
+import 'dart:io' show Platform, Process, ProcessStartMode, exit;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
+import 'pages/windows_setup/setup_window.dart';
+import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
+import 'services/build_identity.dart';
+import 'services/windows_setup/controller.dart';
+import 'services/windows_setup/installed_copy.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
@@ -26,7 +33,65 @@ import 'theme/theme.dart';
 bool _appRunning = false;
 
 Future<void> main() async {
-  await _runApp(await _initCore());
+  final core = await _initCore();
+  if (await _offerSetup(core)) return;
+  await _runApp(core);
+}
+
+/// Windows only: when this process was unpacked by the one Windows download,
+/// what that download does before the app ([decideSetupLaunch]). True when
+/// it took over - the setup window is up and ends the process or calls
+/// [_runApp] itself ("Just run"), or the installed copy was started instead
+/// and this process is ending.
+///
+/// Between `_initCore` and `_runApp`: after the theme and language are
+/// loaded, which the window follows, and before the app's window and services
+/// come up for a process that may only install. `widgetMain()` never reaches
+/// it. Never throws: what it cannot read falls through to the app, which is
+/// what the download started before this existed.
+Future<bool> _offerSetup(AppCore core) async {
+  if (!Platform.isWindows) return false;
+  try {
+    final executable = Platform.resolvedExecutable;
+    if (!await WindowsSetupController.offersSetup(executable)) return false;
+    final stamp = await BuildIdentity.resolve();
+    final current = AppVersion.ofBuild(stamp);
+    final installed = await InstalledCopy.read();
+    switch (decideSetupLaunch(installed: installed, current: current)) {
+      case SetupLaunch.openInstalled:
+        await Process.start(
+          installed!.executable,
+          const [],
+          mode: ProcessStartMode.detached,
+        );
+        exit(0);
+      case SetupLaunch.install || SetupLaunch.update:
+        await fitWindowToSetup();
+        runApp(
+          WindowsSetupApp(
+            controller: WindowsSetupController(
+              executablePath: executable,
+              installed: installed,
+              onJustRun: () async {
+                await fitWindowToApp();
+                await _runApp(core);
+              },
+              quit: windowManager.destroy,
+            ),
+            theme: QAppThemeController.instance,
+            locales: QLocaleController.instance,
+            version: current?.label ?? stamp.version,
+          ),
+        );
+        return true;
+    }
+  } catch (e, st) {
+    LogService.caught(
+      '[Setup] could not tell what the download should do, running the '
+      'app: ${LogService.describe(e, st)}',
+    );
+    return false;
+  }
 }
 
 /// What `_initCore` built, for the two entry points that go on to use

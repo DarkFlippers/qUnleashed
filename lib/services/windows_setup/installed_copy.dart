@@ -1,0 +1,53 @@
+import 'dart:io';
+
+import 'package:win32_registry/win32_registry.dart';
+
+import '../../components/path.dart';
+import '../app_update/app_version.dart';
+
+/// The copy of qUnleashed the Windows setup installed, as the uninstall entry
+/// it writes describes it.
+class InstalledCopy {
+  const InstalledCopy({required this.directory, required this.version});
+
+  /// Where the setup puts the uninstall entry: `{AppId}_is1`, with `AppId`
+  /// from `windows/packaging/qunleashed.iss`. That id never changes - a new
+  /// one would be a second, unrelated app - and a test holds the two equal.
+  static const String uninstallKey =
+      r'Software\Microsoft\Windows\CurrentVersion\Uninstall'
+      r'\{99F01904-4626-4F6C-8C8B-59D47FD05AF7}_is1';
+
+  static const String executableName = 'qunleashed.exe';
+
+  /// The folder it is in: `%LOCALAPPDATA%\Programs\qUnleashed`, unless an
+  /// interactive install of an earlier setup chose another.
+  final String directory;
+
+  /// The version the entry names, or null when it names none this build can
+  /// read.
+  final AppVersion? version;
+
+  String get executable => pathJoin([directory, executableName]);
+
+  /// Reads the current user's entry. Null when there is none, or when the
+  /// folder it names has no executable - an entry an uninstall left behind,
+  /// or a folder deleted by hand - which is no copy to open or update over.
+  ///
+  /// Throws when the registry cannot be read at all.
+  static Future<InstalledCopy?> read() async {
+    final location = CURRENT_USER.getString(
+      'InstallLocation',
+      path: uninstallKey,
+    );
+    if (location == null || location.trim().isEmpty) return null;
+    // Inno Setup writes the folder with a trailing backslash.
+    final directory = location.trim().replaceFirst(RegExp(r'[\\/]+$'), '');
+    final copy = InstalledCopy(
+      directory: directory,
+      version: AppVersion.tryParse(
+        CURRENT_USER.getString('DisplayVersion', path: uninstallKey) ?? '',
+      ),
+    );
+    return await File(copy.executable).exists() ? copy : null;
+  }
+}

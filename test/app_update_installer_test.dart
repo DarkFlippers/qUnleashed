@@ -338,9 +338,7 @@ void main() {
     test('removes installers and keeps the setup log', () async {
       await work.create(recursive: true);
       final sep = Platform.pathSeparator;
-      final old = File(
-        '${work.path}${sep}qunleashed_0.18.2_windows_x64.exe',
-      );
+      final old = File('${work.path}${sep}qunleashed_0.18.2_windows_x64.exe');
       final log = File('${work.path}$sep${WindowsInstaller.setupLogName}');
       await old.writeAsString('old');
       await log.writeAsString('log');

@@ -107,9 +107,8 @@ void main() {
 
   group('ReleaseManifest', () {
     test('finds the Windows download, and its version', () {
-      final download = ReleaseManifest.parse(
-        _sums('0.18.2-dev.109780'),
-      ).download!;
+      final download = ReleaseManifest.parse(_sums('0.18.2-dev.109780'))
+          .download!;
       expect(download.name, 'qunleashed_0.18.2-dev.109780_windows_x64.exe');
       // Lower-cased, so a comparison with a computed digest is exact.
       expect(download.sha256, 'b' * 64);

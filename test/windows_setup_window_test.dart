@@ -1,0 +1,168 @@
+// The window the Windows download opens before the app: what each step shows,
+// at the window's own fixed size, and that each button reaches the
+// controller.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/windows_setup/setup_window.dart';
+import 'package:qunleashed/services/app_update/app_version.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/windows_setup/controller.dart';
+import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/theme/theme.dart';
+
+import 'view_size.dart';
+
+void main() {
+  final l10n = l10nGlobal;
+  late Directory dir;
+  late int exitCode;
+  late Completer<void>? holdSetup;
+  late List<String> started;
+  late int quits;
+  late int justRuns;
+
+  final copy = InstalledCopy(
+    directory: r'C:\Programs\qUnleashed',
+    version: AppVersion.tryParse('0.19.0-dev.100'),
+  );
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('qu_setup_window_test_');
+    exitCode = 0;
+    holdSetup = null;
+    started = [];
+    quits = 0;
+    justRuns = 0;
+  });
+
+  tearDown(() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
+  });
+
+  WindowsSetupController controller({InstalledCopy? installed}) =>
+      WindowsSetupController(
+        executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
+        installed: installed,
+        onJustRun: () async => justRuns++,
+        quit: () async => quits++,
+        readInstalled: () async => copy,
+        run: (executable, args) async {
+          await holdSetup?.future;
+          return exitCode;
+        },
+        start: (executable, args) async => started.add(executable),
+      );
+
+  Future<void> show(WidgetTester tester, WindowsSetupController c) async {
+    sizeView(tester, setupWindowSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        home: WindowsSetupPage(controller: c, version: '0.19.0-dev · 120'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  // Behind some taps is real file I/O - the log read after a failure, the
+  // "Just run" marker - which never completes on the test's fake clock. So
+  // the tap is made on the real one, and waited on until [done].
+  Future<void> tapUntil(
+    WidgetTester tester,
+    String label,
+    bool Function() done,
+  ) async {
+    await tester.runAsync(() async {
+      await tester.tap(find.text(label));
+      for (var i = 0; i < 500 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(done(), isTrue, reason: 'after tapping $label');
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a first run offers Install, Just run and Cancel', (
+    tester,
+  ) async {
+    await show(tester, controller());
+    expect(find.text('qUnleashed'), findsOneWidget);
+    expect(find.text('0.19.0-dev · 120'), findsOneWidget);
+    expect(find.text(l10n.windowsSetupInstallTitle), findsOneWidget);
+    expect(find.text(l10n.windowsSetupInstallBody), findsOneWidget);
+    expect(find.text(l10n.windowsSetupInstall), findsOneWidget);
+    expect(find.text(l10n.windowsSetupJustRun), findsOneWidget);
+    expect(find.text(l10n.commonCancel), findsOneWidget);
+  });
+
+  testWidgets('an older copy is offered the update, named', (tester) async {
+    await show(tester, controller(installed: copy));
+    expect(find.text(l10n.windowsSetupUpdateTitle), findsOneWidget);
+    expect(
+      find.text(l10n.windowsSetupUpdateBody('0.19.0-dev · 100')),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.windowsSetupUpdate), findsOneWidget);
+  });
+
+  testWidgets('Install shows it running, then Open starts the copy', (
+    tester,
+  ) async {
+    holdSetup = Completer<void>();
+    await show(tester, controller());
+    await tester.tap(find.text(l10n.windowsSetupInstall));
+    await tester.pump();
+    expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    // Nothing to press while the setup runs: closing would only hide it.
+    expect(find.byType(ButtonStyleButton), findsNothing);
+
+    holdSetup!.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+    expect(find.text(l10n.windowsSetupReadyBody), findsOneWidget);
+
+    await tapUntil(tester, l10n.windowsSetupOpen, () => quits == 1);
+    expect(started, [copy.executable]);
+  });
+
+  testWidgets('a failure shows the code and the log, and Retry runs again', (
+    tester,
+  ) async {
+    exitCode = 5;
+    await tester.runAsync(
+      () => File(
+        '${dir.path}${Platform.pathSeparator}${WindowsSetupController.logName}',
+      ).writeAsString('Aborted: no space left'),
+    );
+    final c = controller();
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupInstall,
+      () => c.step == SetupStep.failed,
+    );
+    expect(find.text(l10n.windowsSetupFailedTitle), findsOneWidget);
+    expect(find.text(l10n.windowsSetupFailedCode(5)), findsOneWidget);
+    expect(find.text('Aborted: no space left'), findsOneWidget);
+
+    exitCode = 0;
+    await tapUntil(tester, l10n.commonRetry, () => c.step == SetupStep.ready);
+    expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+  });
+
+  testWidgets('Just run hands over to the app', (tester) async {
+    await show(tester, controller());
+    await tapUntil(tester, l10n.windowsSetupJustRun, () => justRuns == 1);
+    expect(quits, 0);
+  });
+
+  testWidgets('Cancel closes the window', (tester) async {
+    await show(tester, controller());
+    await tapUntil(tester, l10n.commonCancel, () => quits == 1);
+  });
+}
