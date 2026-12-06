@@ -15,8 +15,9 @@
 #
 # ## Three modes, because the floor is three statements that have to agree
 #
-# `--check-runner` asserts the Linux job pins a numbered image. That pin *is*
-# the fix, and it is the one part of it nothing else watches: ci.yml never
+# `--check-runner` asserts the Linux job pins a numbered image for every
+# architecture it builds, and the same Ubuntu release for all of them. That pin
+# *is* the fix, and it is the one part of it nothing else watches: ci.yml never
 # builds Linux, so a pull request setting `runs-on` back to `ubuntu-latest`
 # would go green and be caught only by the run that publishes. Cheap, needs no
 # build, runs on every pull request.
@@ -112,8 +113,13 @@ declare -A UNRULED_FAMILIES=([GCC]=1)
 # Here rather than in lint_workflows.sh because the pin and MAX_GLIB are two
 # statements of one decision; apart, each can go slack without the other
 # noticing.
+#
+# `-arm` is the arm64 image of the same Ubuntu release, built from the same
+# packages, so it should carry the same GLib and glibc. `--check-environment`
+# confirms that on the arm64 leg rather than taking it on trust. The captured
+# group is the release, which every runner of the job has to share.
 RUNNER_JOB=build-linux
-RUNNER_PATTERN='^ubuntu-[0-9]{2}\.[0-9]{2}$'
+RUNNER_PATTERN='^ubuntu-([0-9]{2}\.[0-9]{2})(-arm)?$'
 
 usage() {
   echo "Usage: ${BASH_SOURCE[0]} [bundle-dir]         both checks, after a build" >&2
@@ -188,29 +194,95 @@ require_tools() {
 
 # --- the pin ----------------------------------------------------------------
 
+# The job's lines, from its key to the next key at the same indent, whatever
+# that key is called.
+job_lines() {
+  awk -v job="  $RUNNER_JOB:" '
+    $0 == job { inside = 1; next }
+    inside && /^  [^ #]/ { exit }
+    inside { print }
+  ' "$1"
+}
+
+# The lines under the job's own `strategy: matrix:`, comments dropped. Only
+# that indent, so that a `matrix:` line in a step's script cannot answer. A
+# matrix written on the key's own line, such as `matrix: ${{ fromJSON(...) }}`,
+# has none, and is then refused for naming no images.
+matrix_lines() {
+  awk '
+    !inside && /^      matrix:[ \t]*(#.*)?$/ { inside = 1; next }
+    inside && /^ *(#|$)/ { next }
+    inside && !/^       / { exit }
+    inside { print }
+  '
+}
+
+# `runs-on` is either the image itself or exactly `${{ matrix.KEY }}`, and in
+# the second case the images are that key's values in the job's matrix, one per
+# leg, each written `KEY: image` or `- KEY: image`. That is all of YAML this
+# reads, so whatever else a matrix holds is refused rather than skipped: flow
+# style, anchors and aliases, and a leg with no image of its own.
 check_runner() {
   local workflow="${1:-$ROOT_DIR/.github/workflows/auto-release.yml}"
   [[ -f "$workflow" ]] || die "Workflow not found: $workflow"
-  local runner
-  runner="$(
-    awk -v job="  $RUNNER_JOB:" '
-      $0 == job { inside = 1; next }
-      inside && /^  [A-Za-z]/ { inside = 0 }
-      inside && $1 == "runs-on:" { print $2; exit }
-    ' "$workflow"
-  )"
+  local job runs_on
+  job="$(job_lines "$workflow")"
+  # At the job's own indent, so that a step's `with: runs-on:` cannot answer.
+  runs_on="$(awk 'sub(/^    runs-on:[ \t]*/, "") { sub(/[ \t]+#.*/, ""); print; exit }' <<<"$job")"
   # The job being renamed away is not a pass: without this, a missing job reads
   # as a satisfied one, which is the failure class this file exists for.
-  [[ -n "$runner" ]] || die \
+  [[ -n "$runs_on" ]] || die \
     "No runs-on found for the $RUNNER_JOB job in $workflow." \
     "If that job was renamed, rename RUNNER_JOB with it."
-  [[ "$runner" =~ $RUNNER_PATTERN ]] || die \
-    "$RUNNER_JOB runs on '$runner', which is not a numbered Ubuntu image." \
-    "A Linux binary can only start on systems at least as new as the image it" \
-    "was built on, so a floating label means the floor moves when GitHub" \
-    "moves it - which is #280. Pin ubuntu-NN.NN, and read docs/releasing.md" \
-    "before changing which NN."
-  echo "$RUNNER_JOB is pinned to $runner."
+
+  local -a runners
+  if [[ "$runs_on" =~ ^\$\{\{\ *matrix\.([A-Za-z0-9_-]+)\ *\}\}$ ]]; then
+    local key="${BASH_REMATCH[1]}" matrix legs
+    matrix="$(matrix_lines <<<"$job")"
+    if grep -qE '[][{}*&]|<<' <<<"$matrix"; then
+      die "$RUNNER_JOB's matrix uses YAML flow style, an anchor or an alias," \
+        "which this check does not read. Write each leg as a block, with its own" \
+        "'$key: ubuntu-NN.NN' line."
+    fi
+    mapfile -t runners < <(awk -v key="$key:" '
+      $1 == key && $2 != "" { print $2 }
+      $1 == "-" && $2 == key && $3 != "" { print $3 }
+    ' <<<"$matrix")
+    ((${#runners[@]})) || die \
+      "$RUNNER_JOB runs on matrix.$key, but no '$key:' value was found in its" \
+      "matrix. Write each leg's image out as '$key: ubuntu-NN.NN' so it can be" \
+      "checked."
+    legs="$(grep -cE '^ *- ' <<<"$matrix" || true)"
+    ((legs == 0 || legs == ${#runners[@]})) || die \
+      "$RUNNER_JOB's matrix has $legs legs and ${#runners[@]} '$key:' values." \
+      "Every leg needs its own '$key: ubuntu-NN.NN' line, or it runs on an image" \
+      "this check never saw."
+  elif [[ "$runs_on" == *'${{'* ]]; then
+    die "$RUNNER_JOB runs on '$runs_on', which this check cannot read." \
+      "Write runs-on as a numbered image, or as '\${{ matrix.KEY }}' and nothing" \
+      "else, with each leg's image under the matrix's KEY."
+  else
+    runners=("${runs_on%% *}")
+  fi
+
+  local runner this release=""
+  for runner in "${runners[@]}"; do
+    [[ "$runner" =~ $RUNNER_PATTERN ]] || die \
+      "$RUNNER_JOB runs on '$runner', which is not a numbered Ubuntu image." \
+      "A Linux binary can only start on systems at least as new as the image it" \
+      "was built on, so a floating label means the floor moves when GitHub" \
+      "moves it - which is #280. Pin ubuntu-NN.NN, and read docs/releasing.md" \
+      "before changing which NN."
+    this="${BASH_REMATCH[1]}"
+    # One floor for every architecture: the README states one, and the GLib
+    # check that enforces it runs on every leg against the same number.
+    [[ -z "$release" || "$this" == "$release" ]] || die \
+      "$RUNNER_JOB builds on both Ubuntu $release and $this. Every architecture" \
+      "has to be built on the same release, because the floor is one promise." \
+      "Move them together, after reading docs/releasing.md."
+    release="$this"
+  done
+  echo "$RUNNER_JOB is pinned to ${runners[*]}."
 }
 
 # --- the build environment --------------------------------------------------

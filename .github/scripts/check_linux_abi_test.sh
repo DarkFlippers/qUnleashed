@@ -488,6 +488,195 @@ else
   fail "the job going missing is refused" "$out"
 fi
 
+# Writes stdin to a fixture workflow and prints its path.
+fixture() {
+  cat >"$TMP/wf-$1.yml"
+  echo "$TMP/wf-$1.yml"
+}
+
+# Passes when the guard accepts the workflow at $2, saying $3 if one is given.
+expect_accepted() {
+  local out
+  if out="$(runner_run "$2")" && grep -qF "${3:-}" <<<"$out"; then
+    pass "$1"
+  else
+    fail "$1" "$out"
+  fi
+}
+
+# Passes when the guard refuses the workflow at $2 with a message holding $3.
+expect_refused() {
+  local out
+  if out="$(runner_run "$2")"; then
+    fail "$1" "expected a refusal, got:"$'\n'"$out"
+  elif grep -qF "$3" <<<"$out"; then
+    pass "$1"
+  else
+    fail "$1" "$out"
+  fi
+}
+
+expect_accepted "a pinned arm64 Ubuntu image is accepted" \
+  "$(runner_workflow build-linux arm-pinned ubuntu-22.04-arm)"
+
+# `-arm` is the only suffix. GitHub has no `-arm64` image, so a job asking for
+# one waits for a runner that never comes. actionlint flags that label too; this
+# pins that `--check-runner` is not the looser of the two.
+expect_refused "a suffix other than -arm is refused" \
+  "$(runner_workflow build-linux arm64-typo ubuntu-22.04-arm64)" \
+  "not a numbered Ubuntu image"
+
+# A matrix job: `runs-on` names a matrix key, and the images are that key's
+# values, one per leg. The legs are written in both shapes the reader takes.
+# Another job's `runner:` must not be read as one of this job's legs, and a
+# comment is not part of the value.
+matrix_workflow() {
+  fixture "matrix-$1" <<YML
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: $2
+          - runner: $3
+            arch: arm64
+    runs-on: \${{ matrix.runner }}  # one image per leg
+    steps:
+      - run: true
+  build-windows:
+    strategy:
+      matrix:
+        runner: [windows-latest]
+    runs-on: \${{ matrix.runner }}
+YML
+}
+
+expect_accepted "a matrix of pinned images is accepted, and both legs are read" \
+  "$(matrix_workflow both ubuntu-22.04 ubuntu-22.04-arm)" \
+  "pinned to ubuntu-22.04 ubuntu-22.04-arm."
+
+# The second leg is the one written `- runner:`, so a reader that took only
+# `runner:` lines would never see it and would pass.
+expect_refused "a matrix leg on a floating label is refused" \
+  "$(matrix_workflow floating-leg ubuntu-22.04 ubuntu-latest)" \
+  "runs on 'ubuntu-latest', which is not a numbered Ubuntu image"
+
+expect_refused "matrix legs on different releases are refused" \
+  "$(matrix_workflow split-floor ubuntu-22.04 ubuntu-24.04-arm)" \
+  "on both Ubuntu 22.04 and 24.04"
+
+# None of the shapes below may read as pinned. Some are YAML this reader does
+# not parse, and some put a decoy where a looser reader would look. A leg it
+# skipped or misread would run on an image it never checked.
+
+# A matrix built at run time. Two `runner:` lines are there to be misread: a
+# step's input in this job, and the next job's matrix, under a key that a
+# letters-only end-of-job rule would read as part of this one.
+expect_refused "a matrix with no readable images is refused" "$(fixture unreadable <<'YML'
+jobs:
+  build-linux:
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.legs) }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: some/action@v1
+        with:
+          runner: ubuntu-22.04
+  _lint:
+    strategy:
+      matrix:
+        runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+YML
+)" "no 'runner:' value was found"
+
+expect_refused "a matrix leg in flow style is refused" "$(fixture flow-leg <<'YML'
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - { arch: arm64, runner: ubuntu-latest }
+    runs-on: ${{ matrix.runner }}
+YML
+)" "flow style"
+
+expect_refused "a matrix leg with no image of its own is refused" "$(fixture no-image <<'YML'
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+    runs-on: ${{ matrix.runner }}
+YML
+)" "has 2 legs and 1 'runner:' values"
+
+# An empty value is no image either, and is counted as missing rather than
+# reported as a floating label.
+expect_refused "a matrix leg with an empty image is refused" "$(fixture empty-image <<'YML'
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner:
+    runs-on: ${{ matrix.runner }}
+YML
+)" "has 2 legs and 1 'runner:' values"
+
+# `${{ matrix.runner }}-arm64` asks for `ubuntu-22.04-arm64`, the label the
+# typo case above refuses, so a reader that matched the expression's start and
+# took the matrix's images would pass it.
+expect_refused "text after the matrix expression is refused" "$(fixture trailing <<'YML'
+jobs:
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}-arm64
+YML
+)" "runs on '\${{ matrix.runner }}-arm64', which this check cannot read"
+
+# A step's script that prints a matrix, above the job's real one.
+expect_refused "only the job's own matrix is read" "$(fixture script-matrix <<'YML'
+jobs:
+  build-linux:
+    steps:
+      - run: |
+          cat <<EOF
+          matrix:
+            runner: ubuntu-22.04
+          EOF
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+YML
+)" "runs on 'ubuntu-latest'"
+
+# A step's input named `runs-on`, ahead of the job's own.
+expect_refused "only the job's own runs-on is read" "$(fixture step-runs-on <<'YML'
+jobs:
+  build-linux:
+    steps:
+      - uses: some/action@v1
+        with:
+          runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+YML
+)" "runs on 'ubuntu-latest'"
+
 if out="$(runner_run "$TMP/no-such-workflow.yml")"; then
   fail "a missing workflow file is refused" "expected a refusal, got:"$'\n'"$out"
 elif grep -qF "Workflow not found" <<<"$out"; then

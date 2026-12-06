@@ -474,9 +474,12 @@ Debian 12 or Ubuntu 23.10, because GLib 2.80 had added
 against 2.80 headers, and 2.72 has never had it
 ([#280](https://github.com/DarkFlippers/qUnleashed/issues/280)).
 
-So the Linux job pins `runs-on: ubuntu-22.04`, and `check_linux_abi.sh`
-asserts the floor after every Linux build. `check_linux_abi.sh --print-floor`
-prints the current numbers rather than repeating them here.
+So the Linux job pins its images, `ubuntu-22.04` for x64 and
+`ubuntu-22.04-arm` for arm64, and `check_linux_abi.sh` asserts the floor after
+every Linux build. Both architectures build on the same release, because the
+floor is one promise; `--check-runner` refuses a pin that splits them.
+`check_linux_abi.sh --print-floor` prints the current numbers rather than
+repeating them here.
 
 Two checks, because the ABI has two halves and neither substitutes for the
 other:
@@ -492,8 +495,9 @@ table in `README.md` in the same breath, because that table is the promise a
 user reads and nothing checks it against the guard.
 
 Two separate things will force the question, on different dates: GitHub
-retiring the `ubuntu-22.04` runner label, and 22.04 leaving Ubuntu's standard
-support in April 2027. Three ways out, in the order they cost:
+retiring the `ubuntu-22.04` or `ubuntu-22.04-arm` runner label, and 22.04
+leaving Ubuntu's standard support in April 2027. Three ways out, in the order
+they cost:
 
 1. **Build in an `ubuntu:22.04` container** on a newer runner. Keeps the promise
    exactly as it stands; costs the container setup on every Linux build.
