@@ -11,6 +11,7 @@ import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/services/windows_setup/uninstall.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'view_size.dart';
@@ -118,7 +119,7 @@ void main() {
     expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     // Nothing to press while the setup runs: closing would only hide it.
-    expect(find.byType(ButtonStyleButton), findsNothing);
+    expect(find.bySubtype<ButtonStyleButton>(), findsNothing);
 
     holdSetup!.complete();
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -164,5 +165,103 @@ void main() {
   testWidgets('Cancel closes the window', (tester) async {
     await show(tester, controller());
     await tapUntil(tester, l10n.commonCancel, () => quits == 1);
+  });
+
+  group('the uninstall window', () {
+    final installed = InstalledCopy(
+      directory: copy.directory,
+      version: copy.version,
+      uninstaller: r'C:\Programs\qUnleashed\unins000.exe',
+    );
+    late List<List<String>> uninstalls;
+    late Object? startError;
+
+    setUp(() {
+      uninstalls = [];
+      startError = null;
+    });
+
+    WindowsUninstallController uninstall({InstalledCopy? copy}) =>
+        WindowsUninstallController(
+          installed: copy,
+          quit: () async => quits++,
+          dataToDelete: () async => [r'C:\data'],
+          workDirectory: () async => dir,
+          processId: 1,
+          start: (executable, args) async {
+            final error = startError;
+            if (error != null) throw error;
+            uninstalls.add(args);
+          },
+        );
+
+    Future<void> showUninstall(
+      WidgetTester tester,
+      WindowsUninstallController c,
+    ) async {
+      sizeView(tester, setupWindowSize);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+          home: WindowsUninstallPage(
+            controller: c,
+            version: '0.19.0-dev · 100',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('asks first, and keeps the data unless told otherwise', (
+      tester,
+    ) async {
+      final c = uninstall(copy: installed);
+      await showUninstall(tester, c);
+      expect(find.text('0.19.0-dev · 100'), findsOneWidget);
+      expect(find.text(l10n.windowsUninstallTitle), findsOneWidget);
+      expect(find.text(l10n.windowsUninstallBody), findsOneWidget);
+      expect(find.text(l10n.windowsUninstallKeepsFiles), findsOneWidget);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
+
+      // The label ticks the box as well as the box itself.
+      await tester.tap(find.text(l10n.windowsUninstallDeleteData));
+      await tester.pump();
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+      expect(c.deleteData, isFalse);
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+
+      await tapUntil(tester, l10n.windowsUninstall, () => quits == 1);
+      expect(uninstalls.single.last, startsWith('/DELETEDATA='));
+    });
+
+    testWidgets('with nothing installed, only closes', (tester) async {
+      await showUninstall(tester, uninstall());
+      expect(find.text(l10n.windowsUninstallNotInstalledTitle), findsOneWidget);
+      expect(find.text(l10n.windowsUninstallNotInstalledBody), findsOneWidget);
+      expect(find.bySubtype<ButtonStyleButton>(), findsOneWidget);
+      await tapUntil(tester, l10n.commonClose, () => quits == 1);
+    });
+
+    testWidgets('an uninstaller that will not start says why, and Retry', (
+      tester,
+    ) async {
+      startError = const ProcessException('unins000.exe', [], 'not found', 2);
+      final c = uninstall(copy: installed);
+      await showUninstall(tester, c);
+      await tapUntil(
+        tester,
+        l10n.windowsUninstall,
+        () => c.step == UninstallStep.failed,
+      );
+      expect(find.text(l10n.windowsUninstallFailedTitle), findsOneWidget);
+      expect(find.textContaining('not found'), findsOneWidget);
+
+      startError = null;
+      await tapUntil(tester, l10n.commonRetry, () => quits == 1);
+      expect(uninstalls, hasLength(1));
+    });
   });
 }

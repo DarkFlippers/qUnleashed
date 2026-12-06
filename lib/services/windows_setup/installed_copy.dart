@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:win32_registry/win32_registry.dart';
 
 import '../../components/path.dart';
@@ -8,7 +9,11 @@ import '../app_update/app_version.dart';
 /// The copy of qUnleashed the Windows setup installed, as the uninstall entry
 /// it writes describes it.
 class InstalledCopy {
-  const InstalledCopy({required this.directory, required this.version});
+  const InstalledCopy({
+    required this.directory,
+    required this.version,
+    this.uninstaller,
+  });
 
   /// Where the setup puts the uninstall entry: `{AppId}_is1`, with `AppId`
   /// from `windows/packaging/qunleashed.iss`. That id never changes - a new
@@ -26,6 +31,10 @@ class InstalledCopy {
   /// The version the entry names, or null when it names none this build can
   /// read.
   final AppVersion? version;
+
+  /// The uninstaller the entry names - Inno Setup's `unins000.exe` in
+  /// [directory] - or null when it names none.
+  final String? uninstaller;
 
   String get executable => pathJoin([directory, executableName]);
 
@@ -47,7 +56,23 @@ class InstalledCopy {
       version: AppVersion.tryParse(
         CURRENT_USER.getString('DisplayVersion', path: uninstallKey) ?? '',
       ),
+      uninstaller: uninstallerOf(
+        CURRENT_USER.getString('UninstallString', path: uninstallKey),
+      ),
     );
     return await File(copy.executable).exists() ? copy : null;
+  }
+
+  /// The executable an entry's `UninstallString` runs. Inno Setup writes it
+  /// quoted, and switches may follow the quotes; unquoted, a path with a
+  /// space in it cannot be told from one with switches, so it is taken whole.
+  @visibleForTesting
+  static String? uninstallerOf(String? command) {
+    final trimmed = command?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    if (!trimmed.startsWith('"')) return trimmed;
+    final end = trimmed.indexOf('"', 1);
+    final path = end < 0 ? trimmed.substring(1) : trimmed.substring(1, end);
+    return path.isEmpty ? null : path;
   }
 }

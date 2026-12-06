@@ -6,6 +6,7 @@ import '../../services/guarded.dart';
 import '../../services/localization/controller.dart';
 import '../../services/localization/l10n.dart';
 import '../../services/windows_setup/controller.dart';
+import '../../services/windows_setup/uninstall.dart';
 import '../../theme/theme.dart';
 
 /// The size of the setup window, fixed: one choice and its outcome, with room
@@ -36,8 +37,9 @@ Future<void> fitWindowToApp() async {
   await windowManager.center();
 }
 
-/// The window the Windows download opens before the app: Install or Update,
-/// Just run, Cancel; then the setup running, and how it went.
+/// The small fixed window the app opens instead of itself on Windows:
+/// [WindowsSetupPage] when the download starts it, [WindowsUninstallPage]
+/// when the uninstaller does.
 ///
 /// In the app's theme and language - [theme] and [locales] are the ones the
 /// app's own settings loaded, or the system's - under the brand header the
@@ -45,18 +47,14 @@ Future<void> fitWindowToApp() async {
 class WindowsSetupApp extends StatelessWidget {
   const WindowsSetupApp({
     super.key,
-    required this.controller,
+    required this.home,
     required this.theme,
     required this.locales,
-    required this.version,
   });
 
-  final WindowsSetupController controller;
+  final Widget home;
   final QAppThemeController theme;
   final QLocaleController locales;
-
-  /// This build's version, for the header; empty when it has none.
-  final String version;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -69,12 +67,13 @@ class WindowsSetupApp extends StatelessWidget {
       supportedLocales: QLocaleController.resolutionOrder,
       theme: buildAppTheme(theme.brightness, theme.accent),
       themeAnimationDuration: Duration.zero,
-      home: WindowsSetupPage(controller: controller, version: version),
+      home: home,
     ),
   );
 }
 
-/// The setup window's one page, which follows [WindowsSetupController.step].
+/// The download's page: Install or Update, Just run, Cancel; then the setup
+/// running, and how it went. Follows [WindowsSetupController.step].
 class WindowsSetupPage extends StatelessWidget {
   const WindowsSetupPage({
     super.key,
@@ -83,31 +82,105 @@ class WindowsSetupPage extends StatelessWidget {
   });
 
   final WindowsSetupController controller;
+
+  /// This build's version, for the header; empty when it has none.
   final String version;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Scaffold(
-      backgroundColor: colors.background,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Header(version: version),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-              child: ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) => _Body(controller: controller),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _Frame(
+    version: version,
+    child: ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _SetupStep(controller: controller),
+    ),
+  );
 }
+
+/// The uninstaller's page: Uninstall, with the data or without, or Cancel.
+/// Follows [WindowsUninstallController.step].
+class WindowsUninstallPage extends StatelessWidget {
+  const WindowsUninstallPage({
+    super.key,
+    required this.controller,
+    required this.version,
+  });
+
+  final WindowsUninstallController controller;
+
+  /// The installed copy's version, for the header; empty when it has none.
+  final String version;
+
+  @override
+  Widget build(BuildContext context) => _Frame(
+    version: version,
+    child: ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _UninstallStep(controller: controller),
+    ),
+  );
+}
+
+/// The header, and room under it for one [_Step].
+class _Frame extends StatelessWidget {
+  const _Frame({required this.version, required this.child});
+
+  final String version;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.appColors.background,
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Header(version: version),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+            child: child,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// One step of either page: a title, what it says, and its buttons.
+class _Step extends StatelessWidget {
+  const _Step({required this.title, required this.body, required this.actions});
+
+  final String title;
+  final Widget body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        title,
+        style: TextStyle(
+          color: context.appColors.textPrimary,
+          fontSize: 20,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      const SizedBox(height: 10),
+      Expanded(child: body),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        runSpacing: 8,
+        children: actions,
+      ),
+    ],
+  );
+}
+
+/// What a button does, as `onPressed`. Every action here never rejects, and
+/// `guarded` names it in the log if one ever does.
+VoidCallback _run(String what, Future<void> Function() action) =>
+    () => guarded(what, action);
 
 /// The brand: the About screen's background and lettering, and the version.
 class _Header extends StatelessWidget {
@@ -171,20 +244,18 @@ class _Header extends StatelessWidget {
   );
 }
 
-class _Body extends StatelessWidget {
-  const _Body({required this.controller});
+class _SetupStep extends StatelessWidget {
+  const _SetupStep({required this.controller});
 
   final WindowsSetupController controller;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.appColors;
     final c = controller;
     final installedLabel = c.installed?.version?.label ?? '';
-    // Each never rejects, and `guarded` names it in the log if one ever does.
     VoidCallback run(String what, Future<void> Function() action) =>
-        () => guarded('[Setup] $what', action);
+        _run('[Setup] $what', action);
     final (String title, Widget body, List<Widget> actions) = switch (c.step) {
       SetupStep.choose => (
         c.isUpdate
@@ -215,9 +286,23 @@ class _Body extends StatelessWidget {
       ),
       SetupStep.installing => (
         c.isUpdate ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: LinearProgressIndicator(),
+        // In a column, which lets the bar keep its own height: straight in
+        // the step's `Expanded` it is stretched to fill the whole body.
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(2),
+                // The app's own bars: the accent over a faint accent track,
+                // rather than the theme's secondary container.
+                backgroundColor: context.appColors.accent.withValues(
+                  alpha: 0.15,
+                ),
+              ),
+            ),
+          ],
         ),
         const <Widget>[],
       ),
@@ -256,26 +341,135 @@ class _Body extends StatelessWidget {
         ],
       ),
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+    return _Step(title: title, body: body, actions: actions);
+  }
+}
+
+class _UninstallStep extends StatelessWidget {
+  const _UninstallStep({required this.controller});
+
+  final WindowsUninstallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final c = controller;
+    VoidCallback run(String what, Future<void> Function() action) =>
+        _run('[Uninstall] $what', action);
+    final close = TextButton(
+      onPressed: run('closing the window', c.cancel),
+      child: Text(l10n.commonClose),
+    );
+    return switch (c.step) {
+      UninstallStep.confirm => _Step(
+        title: l10n.windowsUninstallTitle,
+        // Scrolls rather than overflows: the window is fixed, and a language
+        // that runs longer than English has nowhere else to go.
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Text(l10n.windowsUninstallBody),
+              const SizedBox(height: 14),
+              _DeleteDataChoice(controller: c),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        Expanded(child: body),
-        Wrap(
-          alignment: WrapAlignment.end,
-          spacing: 8,
-          runSpacing: 8,
-          children: actions,
+        actions: [
+          TextButton(
+            onPressed: run('closing the window', c.cancel),
+            child: Text(l10n.commonCancel),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: run('uninstalling', c.uninstall),
+            child: Text(l10n.windowsUninstall),
+          ),
+        ],
+      ),
+      UninstallStep.notInstalled => _Step(
+        title: l10n.windowsUninstallNotInstalledTitle,
+        body: _Text(l10n.windowsUninstallNotInstalledBody),
+        actions: [close],
+      ),
+      UninstallStep.failed => _Step(
+        title: l10n.windowsUninstallFailedTitle,
+        body: _Log(
+          intro: l10n.windowsUninstallFailedBody,
+          text: c.error ?? '',
+          fromEnd: false,
         ),
-      ],
+        actions: [
+          close,
+          FilledButton(
+            autofocus: true,
+            onPressed: run('uninstalling', c.uninstall),
+            child: Text(l10n.commonRetry),
+          ),
+        ],
+      ),
+    };
+  }
+}
+
+/// The box to tick for the data to go too, and under it what never goes.
+/// Built here rather than as a `CheckboxListTile`, whose list-row spacing
+/// sets the label far from its box in a window this small.
+class _DeleteDataChoice extends StatelessWidget {
+  const _DeleteDataChoice({required this.controller});
+
+  final WindowsUninstallController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final c = controller;
+    return InkWell(
+      onTap: () => c.deleteData = !c.deleteData,
+      borderRadius: BorderRadius.circular(6),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              value: c.deleteData,
+              onChanged: (value) => c.deleteData = value ?? false,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.windowsUninstallDeleteData,
+                      style: TextStyle(
+                        color: colors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      l10n.windowsUninstallKeepsFiles,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -297,8 +491,7 @@ class _Text extends StatelessWidget {
 }
 
 /// Why the setup failed: its exit code when it had one, and the end of its
-/// log, which is in English whatever the app's language and is selectable to
-/// be pasted into a report.
+/// log.
 class _Failure extends StatelessWidget {
   const _Failure({required this.controller});
 
@@ -307,16 +500,37 @@ class _Failure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.appColors;
     final code = controller.exitCode;
+    return _Log(
+      intro: code == null
+          ? l10n.windowsSetupFailedBody
+          : l10n.windowsSetupFailedCode(code),
+      text: controller.logTail ?? '',
+      fromEnd: true,
+    );
+  }
+}
+
+/// [intro], then [text] as a terminal shows it: a log or an error, in English
+/// whatever the app's language, and selectable to be pasted into a report.
+class _Log extends StatelessWidget {
+  const _Log({required this.intro, required this.text, required this.fromEnd});
+
+  final String intro;
+  final String text;
+
+  /// Scrolled to the end, where a log says what went wrong last - and set
+  /// there, so a short one sits at the bottom of the box. An error reads from
+  /// the top.
+  final bool fromEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Text(
-          code == null
-              ? l10n.windowsSetupFailedBody
-              : l10n.windowsSetupFailedCode(code),
-        ),
+        _Text(intro),
         const SizedBox(height: 8),
         Expanded(
           child: DecoratedBox(
@@ -325,10 +539,10 @@ class _Failure extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
             child: SingleChildScrollView(
-              reverse: true,
+              reverse: fromEnd,
               padding: const EdgeInsets.all(10),
               child: SelectableText(
-                controller.logTail ?? '',
+                text,
                 style: TextStyle(
                   color: colors.terminalText,
                   fontFamily: 'monospace',

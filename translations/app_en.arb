@@ -8990,9 +8990,9 @@
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
 
-  "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page, or install qUnleashed with its setup to update in one step from now on.",
+  "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",
   "@appUpdatePortableNote": {
-    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
   },
   "appUpdateCheckNow": "Check now",
   "@appUpdateCheckNow": {
@@ -9098,5 +9098,41 @@
   "windowsSetupFailedBody": "The setup did not finish. Its log ends:",
   "@windowsSetupFailedBody": {
     "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or finished and left nothing installed. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsUninstallTitle": "Uninstall qUnleashed",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed and its Start menu entry are removed from this computer. If qUnleashed is open in another window, close it first.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "Also delete its settings and cache",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "The files you saved with qUnleashed, such as dumps and keys, stay where they are.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "Uninstall",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "Nothing to uninstall",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when qUnleashed is not installed for this Windows user. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "qUnleashed is not installed for this Windows user.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when qUnleashed is not installed for this Windows user. Windows only."
+  },
+  "windowsUninstallFailedTitle": "Uninstalling did not start",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstaller could not be started. Windows only."
+  },
+  "windowsUninstallFailedBody": "The uninstaller could not be started:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstaller could not be started. The error, in English, follows below. Windows only."
   }
 }

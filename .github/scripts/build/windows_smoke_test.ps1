@@ -6,13 +6,15 @@ param(
 # Installs, reinstalls and uninstalls the Windows download the way the app's
 # own update and winget run it - silently, through the download's switches,
 # which it hands to the setup it carries - and checks what each step left on
-# the machine. Run by the release job right after windows.ps1, on a runner
+# the machine. Then installs again and uninstalls the way the app's uninstall
+# window does, with its list of data to delete. Run by the release job right after windows.ps1, on a runner
 # where nothing is installed, before anything is uploaded: every installed
 # copy updates itself by running this file, so one that cannot install is
 # worse than none.
 #
 # Not run on a developer's machine unless asked: it installs into, and then
-# removes, the same %LOCALAPPDATA%\Programs\qUnleashed a real install uses.
+# removes, the same %LOCALAPPDATA%\Programs\qUnleashed a real install uses,
+# and deletes from the same %APPDATA% folder the app keeps its settings in.
 # docs/adr/0018-windows-installer-and-app-updates.md has the decisions.
 
 $ErrorActionPreference = "Stop"
@@ -36,20 +38,27 @@ $UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{99F0
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\qUnleashed"
 $Shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "qUnleashed.lnk"
 $LogDir = Join-Path ([System.IO.Path]::GetTempPath()) "qunleashed-smoke-$PID"
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+# Where the app keeps its settings: `getApplicationSupportDirectory`, from the
+# company and product names in windows/runner/Runner.rc.
+$SupportDir = Join-Path $env:APPDATA "com.darkflippers\qUnleashed"
+$ShareDir = Join-Path ([System.IO.Path]::GetTempPath()) "qunleashed_share"
 
 if ((Test-Path $UninstallKey) -or (Test-Path (Join-Path $InstallDir "qunleashed.exe"))) {
     throw "qUnleashed is already installed here, so this test would prove nothing and then uninstall it. Run it on a machine without one."
 }
+if ((Test-Path $SupportDir) -or (Test-Path $ShareDir)) {
+    throw "qUnleashed has left data on this machine, which this test would delete. Run it on a machine without any."
+}
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 # Runs [File] silently with its log at [Log], waits, and fails on a non-zero
 # exit code. Through Process rather than Start-Process: -PassThru can report
 # no exit code at all, and -Wait waits for every process the child started,
 # which after an update includes the app.
-function Invoke-Silently([string]$Step, [string]$File, [string]$Log) {
+function Invoke-Silently([string]$Step, [string]$File, [string]$Log, [string]$Switches = "/VERYSILENT") {
     $info = New-Object System.Diagnostics.ProcessStartInfo
     $info.FileName = $File
-    $info.Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART `"/LOG=$Log`""
+    $info.Arguments = "$Switches /SUPPRESSMSGBOXES /NORESTART `"/LOG=$Log`""
     $info.UseShellExecute = $false
     $process = [System.Diagnostics.Process]::Start($info)
     if (-not $process.WaitForExit(300000)) {
@@ -94,6 +103,49 @@ function Assert-Installed([string]$Step) {
     Write-Host "${Step}: installed $Version in $InstallDir."
 }
 
+# The uninstaller copies itself to %TEMP% and lets the copy do the work, so
+# its own exit says little: what it removed is polled for instead.
+function Assert-Uninstalled([string]$Step) {
+    $deadline = (Get-Date).AddMinutes(2)
+    while (((Test-Path $UninstallKey) -or (Test-Path (Join-Path $InstallDir "qunleashed.exe"))) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (Test-Path $UninstallKey) {
+        throw "${Step}: the uninstall entry is still there."
+    }
+    if (Test-Path (Join-Path $InstallDir "qunleashed.exe")) {
+        throw "${Step}: qunleashed.exe is still in $InstallDir."
+    }
+    if (Test-Path $Shortcut) {
+        throw "${Step}: the Start menu shortcut is still there."
+    }
+    Write-Host "${Step}: removed."
+}
+
+# Settings and cache as the app leaves them, one folder named in Cyrillic
+# because the list is read as UTF-8, and the user's own files where they go
+# when Documents will not open: inside the support folder, which is why the
+# app lists that folder by what is in it.
+$Settings = Join-Path $SupportDir "shared_preferences.json"
+$Cache = Join-Path $SupportDir "http_cache"
+# A Cyrillic name, spelled by code point: Windows PowerShell reads a script
+# with no byte order mark in the ANSI code page, so this one stays ASCII.
+$Named = Join-Path $SupportDir (-join @([char]0x043A, [char]0x0435, [char]0x0448))
+$UserFile = Join-Path $SupportDir "qUnleashed\keep.txt"
+$Shared = Join-Path $ShareDir "shared.txt"
+function New-AppData {
+    foreach ($file in @($Settings, (Join-Path $Cache "entry"), (Join-Path $Named "entry"), $UserFile, $Shared)) {
+        New-Item -ItemType File -Force -Path $file | Out-Null
+    }
+}
+function Assert-Present([string]$Step, [string[]]$Paths) {
+    foreach ($path in $Paths) {
+        if (-not (Test-Path -LiteralPath $path)) {
+            throw "${Step}: $path is gone."
+        }
+    }
+}
+
 try {
     Invoke-Silently "Install" $Download (Join-Path $LogDir "install.log")
     Assert-Installed "Install"
@@ -102,23 +154,35 @@ try {
     Invoke-Silently "Reinstall" $Download (Join-Path $LogDir "reinstall.log")
     Assert-Installed "Reinstall"
 
-    # The uninstaller copies itself to %TEMP% and lets the copy do the work,
-    # so its own exit says little: what it removed is polled for instead.
+    # Silent, as winget and scripts run it: nothing is asked, and the app's
+    # data stays.
+    New-AppData
     Invoke-Silently "Uninstall" (Join-Path $InstallDir "unins000.exe") (Join-Path $LogDir "uninstall.log")
-    $deadline = (Get-Date).AddMinutes(2)
-    while (((Test-Path $UninstallKey) -or (Test-Path (Join-Path $InstallDir "qunleashed.exe"))) -and (Get-Date) -lt $deadline) {
+    Assert-Uninstalled "Uninstall"
+    Assert-Present "Uninstall" @($Settings, $Cache, $Named, $UserFile, $Shared)
+    Write-Host "Uninstall: the data stayed."
+
+    # As the app's uninstall window runs it with "Also delete its settings and
+    # cache" ticked - lib/services/windows_setup/uninstall.dart - less the
+    # /WAITPID, since no app is running to wait for: the list in UTF-8 with a
+    # byte order mark, one path a line. The user's own files are not on it.
+    Invoke-Silently "Install again" $Download (Join-Path $LogDir "install-again.log")
+    Assert-Installed "Install again"
+    $list = Join-Path $LogDir "delete.txt"
+    [System.IO.File]::WriteAllText($list, (@($Settings, $Cache, $Named, $ShareDir) -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
+    Invoke-Silently "Uninstall from the app" (Join-Path $InstallDir "unins000.exe") (Join-Path $LogDir "uninstall-from-app.log") "/FROMAPP=1 /SILENT `"/DELETEDATA=$list`""
+    Assert-Uninstalled "Uninstall from the app"
+    $deadline = (Get-Date).AddMinutes(1)
+    while ((Test-Path -LiteralPath $list) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500
     }
-    if (Test-Path $UninstallKey) {
-        throw "Uninstall: the uninstall entry is still there."
+    foreach ($path in @($Settings, $Cache, $Named, $ShareDir, $list)) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Uninstall from the app: $path is still there."
+        }
     }
-    if (Test-Path (Join-Path $InstallDir "qunleashed.exe")) {
-        throw "Uninstall: qunleashed.exe is still in $InstallDir."
-    }
-    if (Test-Path $Shortcut) {
-        throw "Uninstall: the Start menu shortcut is still there."
-    }
-    Write-Host "Uninstall: removed."
+    Assert-Present "Uninstall from the app" @($UserFile)
+    Write-Host "Uninstall from the app: deleted what it was told to, and kept the user's files."
 }
 catch {
     # The setup and the uninstaller run with no window, so their logs are the
@@ -132,4 +196,6 @@ catch {
 }
 finally {
     Remove-Item -Recurse -Force $LogDir -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $SupportDir -ErrorAction SilentlyContinue
+    Remove-Item -Recurse -Force $ShareDir -ErrorAction SilentlyContinue
 }

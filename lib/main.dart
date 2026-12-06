@@ -15,6 +15,7 @@ import 'services/app_update/controller.dart';
 import 'services/build_identity.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
+import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
@@ -32,26 +33,46 @@ import 'theme/theme.dart';
 
 bool _appRunning = false;
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   final core = await _initCore();
-  if (await _offerSetup(core)) return;
+  if (await _openSetupWindow(core, args)) return;
   await _runApp(core);
 }
 
-/// Windows only: when this process was unpacked by the one Windows download,
-/// what that download does before the app ([decideSetupLaunch]). True when
-/// it took over - the setup window is up and ends the process or calls
-/// [_runApp] itself ("Just run"), or the installed copy was started instead
-/// and this process is ending.
+/// Windows only: the small window the app opens instead of itself. For the
+/// uninstaller, which starts it with
+/// [WindowsUninstallController.uninstallSwitch]; and for the one Windows
+/// download, which unpacked it, what the download does before the app
+/// ([decideSetupLaunch]). True when it took over - a window is up and ends
+/// the process or calls [_runApp] itself ("Just run"), or the installed copy
+/// was started instead and this process is ending.
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
 /// loaded, which the window follows, and before the app's window and services
-/// come up for a process that may only install. `widgetMain()` never reaches
-/// it. Never throws: what it cannot read falls through to the app, which is
-/// what the download started before this existed.
-Future<bool> _offerSetup(AppCore core) async {
+/// come up for a process that may only install or uninstall. `widgetMain()`
+/// never reaches it. Never throws: what it cannot read falls through to the
+/// app, which is what the download started before this existed.
+Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   if (!Platform.isWindows) return false;
   try {
+    if (args.contains(WindowsUninstallController.uninstallSwitch)) {
+      final installed = await InstalledCopy.read();
+      await fitWindowToSetup();
+      runApp(
+        WindowsSetupApp(
+          home: WindowsUninstallPage(
+            controller: WindowsUninstallController(
+              installed: installed,
+              quit: windowManager.destroy,
+            ),
+            version: installed?.version?.label ?? '',
+          ),
+          theme: QAppThemeController.instance,
+          locales: QLocaleController.instance,
+        ),
+      );
+      return true;
+    }
     final executable = Platform.resolvedExecutable;
     if (!await WindowsSetupController.offersSetup(executable)) return false;
     final stamp = await BuildIdentity.resolve();
@@ -69,18 +90,20 @@ Future<bool> _offerSetup(AppCore core) async {
         await fitWindowToSetup();
         runApp(
           WindowsSetupApp(
-            controller: WindowsSetupController(
-              executablePath: executable,
-              installed: installed,
-              onJustRun: () async {
-                await fitWindowToApp();
-                await _runApp(core);
-              },
-              quit: windowManager.destroy,
+            home: WindowsSetupPage(
+              controller: WindowsSetupController(
+                executablePath: executable,
+                installed: installed,
+                onJustRun: () async {
+                  await fitWindowToApp();
+                  await _runApp(core);
+                },
+                quit: windowManager.destroy,
+              ),
+              version: current?.label ?? stamp.version,
             ),
             theme: QAppThemeController.instance,
             locales: QLocaleController.instance,
-            version: current?.label ?? stamp.version,
           ),
         );
         return true;

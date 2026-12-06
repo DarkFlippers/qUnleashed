@@ -190,12 +190,14 @@ try {
         throw "Inno Setup reported success but wrote no $SetupExe."
     }
 
-    # The bundle minus the PDBs, and the setup beside the executable.
-    # `windows/CMakeLists.txt` collects every target's PDB into this directory
-    # so one upload covers the whole application; they are for Sentry, not for
-    # a download, and they outweigh the thing being shipped. The upload step
-    # runs after this script and reads the directory, not the archive, so
-    # excluding them here costs nothing.
+    # The bundle minus what only a build needs, and the setup beside the
+    # executable. `windows/CMakeLists.txt` collects every target's PDB into
+    # this directory so one upload covers the whole application; they are for
+    # Sentry, not for a download, and they outweigh the thing being shipped.
+    # The upload step runs after this script and reads the directory, not the
+    # archive, so excluding them here costs nothing. The import libraries and
+    # export files are for the linker - firebase_core_plugin.lib alone is
+    # 13 MB - and nothing loads them. qunleashed.iss excludes the same three.
     #
     # `-Exclude` has to go on `Get-ChildItem`: `Compress-Archive` has no
     # exclusion of its own. Top-level entries are what the old `"*"` glob
@@ -205,7 +207,8 @@ try {
     # `"$BuildDir\*"` glob nor a bare `Get-ChildItem` sees one, and a file
     # silently absent from the shipped ZIP is the same class of fault as a file
     # silently present in it. Today's bundle has none either way.
-    $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude "*.pdb" -Force | ForEach-Object { $_.FullName })
+    $BuildOnly = @("*.pdb", "*.lib", "*.exp")
+    $BundleEntries = @(Get-ChildItem -Path $BuildDir -Exclude $BuildOnly -Force | ForEach-Object { $_.FullName })
     Compress-Archive -Path ($BundleEntries + $SetupExe) -DestinationPath $PayloadZip -CompressionLevel Optimal -Force
 
     # The exclusion above is the only thing standing between a debug file and
@@ -223,9 +226,9 @@ try {
     finally {
         $zip.Dispose()
     }
-    $leaked = $entries -like "*.pdb"
+    $leaked = @($BuildOnly | ForEach-Object { $entries -like $_ })
     if ($leaked) {
-        throw "Debug symbols leaked into the download and would ship to users: $($leaked -join ', ')"
+        throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
     }
     foreach ($required in @("$AppName.exe", "$SetupName.exe")) {
         if ($entries -notcontains $required) {
