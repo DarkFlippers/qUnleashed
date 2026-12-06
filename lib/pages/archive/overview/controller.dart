@@ -1,3 +1,4 @@
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 
@@ -1836,8 +1837,12 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// Restores every deleted key in [keys] back to the device. Each key is marked
   /// as restored (and so drops out of the deleted list) the moment its own write
   /// succeeds, so the list empties one file at a time rather than all at once.
-  Future<void> restoreKeys(Iterable<ArchiveKey> keys) =>
-      _task(() => _restoreKeys(keys));
+  Future<void> restoreKeys(Iterable<ArchiveKey> keys) => _task(
+    () => _client.activity.run(
+      FlipperWork.fileTransfer,
+      () => _restoreKeys(keys),
+    ),
+  );
 
   Future<void> _restoreKeys(Iterable<ArchiveKey> keys) async {
     _lastFailure = null;
@@ -1988,7 +1993,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> writeKeyBytes(ArchiveKey k, List<int> bytes) async {
+  Future<bool> writeKeyBytes(ArchiveKey k, List<int> bytes) => _client.activity
+      .run(FlipperWork.fileTransfer, () => _writeKeyBytes(k, bytes));
+
+  Future<bool> _writeKeyBytes(ArchiveKey k, List<int> bytes) async {
     _lastFailure = null;
     if (_refusedWithoutDevice('save', l10n.archiveConnectToSave)) return false;
     _busyPath = k.remotePath;

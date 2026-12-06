@@ -13,6 +13,7 @@ import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
 import 'services/app_update/windows_installer.dart' show startDetached;
 import 'services/build_identity.dart';
+import 'services/flipper_activity.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
 import 'services/windows_setup/switches.dart';
@@ -373,7 +374,7 @@ Future<void> _runApp(AppCore core) async {
   // which never reaches this - runs only on Android, where the check does
   // nothing anyway. Built unconditionally and asked whether it applies, so
   // the platform rule lives in one place (`AppUpdateController.start`).
-  final appUpdate = AppUpdateController();
+  final appUpdate = AppUpdateController(activity: client.activity);
   // Wrapped rather than wrapping inside `app.dart`, so the file that builds
   // the UI still names no Sentry type - §2's import rule - and so the recorder
   // has one stable mount point above every route.

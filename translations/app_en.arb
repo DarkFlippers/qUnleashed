@@ -9004,6 +9004,41 @@
     "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
   },
 
+  "appUpdateStopsTitle": "Update now?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+
+  "appUpdateStopsBody": "qUnleashed closes to update, which stops:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+
+  "appUpdateStopsConfirm": "Update anyway",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+
+  "appUpdateStopsFileTransfer": "A file transfer",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler or a tool saving to the Flipper."
+  },
+
+  "appUpdateStopsFirmwareUpdate": "The firmware update",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+
+  "appUpdateStopsAppInstall": "Installing apps",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+
+  "appUpdateStopsKeyRecovery": "Key recovery",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
+
   "appUpdateOpenReleasePage": "Open the release page",
   "@appUpdateOpenReleasePage": {
     "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."

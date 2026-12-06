@@ -17,6 +17,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../services/flipper_activity.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import '../../../services/progress_throttle.dart';
@@ -562,7 +563,10 @@ class UlcController extends ChangeNotifier {
     return _task(
       UlcStage.cracking,
       () => traced('ulc.recover', (trace) async {
-        await _crack(challenges);
+        await _client.activity.run(
+          FlipperWork.keyRecovery,
+          () => _crack(challenges),
+        );
         trace.note('threads', _sweep.threads);
         trace.note('segments', _segments.whereType<List<int>>().length);
         trace.note('generator', _lfsr.name);
@@ -720,7 +724,13 @@ class UlcController extends ChangeNotifier {
     final key = _key;
     final challenges = _challenges;
     if (key == null || challenges == null) return Future.value();
-    return _task(UlcStage.saving, () => _save(key, challenges));
+    return _task(
+      UlcStage.saving,
+      () => _client.activity.run(
+        FlipperWork.keyRecovery,
+        () => _save(key, challenges),
+      ),
+    );
   }
 
   Future<void> _save(List<int> key, UlcChallenges challenges) async {

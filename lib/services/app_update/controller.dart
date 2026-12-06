@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 
 import '../build_identity.dart';
+import '../flipper_activity.dart';
 import '../guarded.dart';
 import '../logging.dart';
 import '../progress_throttle.dart';
@@ -67,6 +68,7 @@ enum AppUpdateStatus {
 /// the screens read the fields below and listen.
 class AppUpdateController extends ChangeNotifier {
   AppUpdateController({
+    required this._activity,
     Future<BuildStamp> Function()? readStamp,
     ReleaseFeed? feed,
     AppUpdateSettings? settings,
@@ -80,6 +82,7 @@ class AppUpdateController extends ChangeNotifier {
        _installer = installer ?? WindowsInstaller(),
        _platformSupported = platformSupported ?? Platform.isWindows;
 
+  final FlipperActivity _activity;
   final Future<BuildStamp> Function() _readStamp;
   final ReleaseFeed _feed;
   final AppUpdateSettings _settings;
@@ -216,6 +219,11 @@ class AppUpdateController extends ChangeNotifier {
       return false;
     }
   }
+
+  /// What updating now would stop: the app closes for the setup, and what it
+  /// is doing with the Flipper ends with it. The buttons that start [install]
+  /// ask first while this is not empty.
+  List<FlipperWork> get wouldStop => _activity.running;
 
   /// Checks now, for the user who asked.
   Future<void> checkNow() => _check(false);

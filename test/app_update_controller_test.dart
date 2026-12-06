@@ -7,6 +7,7 @@ import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,11 +29,13 @@ void expectKeptOnce(String fragment, KeptLevel level) {
 void main() {
   late FakeReleaseServer feed;
   late FakeInstaller installer;
+  late FlipperActivity activity;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     feed = FakeReleaseServer();
     installer = FakeInstaller();
+    activity = FlipperActivity();
   });
 
   AppUpdateController controller({
@@ -41,6 +44,7 @@ void main() {
     Duration interval = const Duration(hours: 6),
   }) {
     final c = AppUpdateController(
+      activity: activity,
       readStamp: () async =>
           stamp ?? fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: feed.fetch),

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/dialogs/confirm.dart';
 import '../../../components/navigation.dart';
 import '../../../components/open_url.dart';
 import '../../../services/app_update/controller.dart';
 import '../../../services/app_update/release_feed.dart';
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
@@ -158,6 +160,34 @@ bool _failed(AppUpdateStatus status) =>
     status == AppUpdateStatus.checkFailed ||
     status == AppUpdateStatus.installFailed;
 
+/// Starts [updates]' install - after asking, while the app is busy with the
+/// Flipper: it closes for the setup, and what is running ends with it.
+Future<void> _install(BuildContext context, AppUpdateController updates) =>
+    guarded('[AppUpdate] installing', () async {
+      final stops = updates.wouldStop;
+      if (stops.isNotEmpty) {
+        final l10n = context.l10n;
+        final go = await QConfirmDialog.show(
+          context,
+          title: l10n.appUpdateStopsTitle,
+          message: [
+            l10n.appUpdateStopsBody,
+            for (final work in stops) '•  ${_stopsLabel(l10n, work)}',
+          ].join('\n'),
+          confirmLabel: l10n.appUpdateStopsConfirm,
+        );
+        if (!go) return;
+      }
+      await updates.install();
+    });
+
+String _stopsLabel(L10n l10n, FlipperWork work) => switch (work) {
+  FlipperWork.fileTransfer => l10n.appUpdateStopsFileTransfer,
+  FlipperWork.firmwareUpdate => l10n.appUpdateStopsFirmwareUpdate,
+  FlipperWork.appInstall => l10n.appUpdateStopsAppInstall,
+  FlipperWork.keyRecovery => l10n.appUpdateStopsKeyRecovery,
+};
+
 /// Opens [release]'s page outside the app, where its files can be downloaded
 /// by hand.
 Future<void> _openReleasePage(BuildContext context, ReleaseCandidate release) =>
@@ -240,8 +270,7 @@ class _StatusCard extends StatelessWidget {
                   context,
                   label: l10n.appUpdateInstall,
                   primary: true,
-                  onPressed: () =>
-                      guarded('[AppUpdate] installing', updates.install),
+                  onPressed: () => _install(context, updates),
                 ),
               if (offer != null)
                 _button(
@@ -423,7 +452,7 @@ class _AppUpdatePrompt extends StatelessWidget {
             if (updates.canInstall || updates.busy)
               FilledButton(
                 onPressed: updates.canInstall
-                    ? () => guarded('[AppUpdate] installing', updates.install)
+                    ? () => _install(context, updates)
                     : null,
                 child: Text(l10n.appUpdateInstall),
               )

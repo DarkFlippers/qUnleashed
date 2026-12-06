@@ -18,6 +18,7 @@ import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,14 +36,18 @@ void main() {
   late FakeReleaseServer server;
   late FakeInstaller installer;
 
+  late FlipperActivity activity;
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     server = FakeReleaseServer();
     installer = FakeInstaller();
+    activity = FlipperActivity();
   });
 
   AppUpdateController unstarted({bool platform = true}) {
     final c = AppUpdateController(
+      activity: activity,
       readStamp: () async => fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: server.fetch),
       settings: AppUpdateSettings(),

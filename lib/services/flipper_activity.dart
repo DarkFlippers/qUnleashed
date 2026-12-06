@@ -1,0 +1,67 @@
+import 'package:flipperlib/flipperlib.dart';
+
+/// What the app can be doing with the Flipper that closing it would cut
+/// short: a write left half done, or minutes of work lost. Named for the
+/// user, who is asked before the app's own update closes the app.
+///
+/// Not every request. A listing, a refresh, or the archive's sync - which
+/// only reads, and picks up where it stopped on the next connect - ends with
+/// the app and costs nothing.
+enum FlipperWork {
+  /// Files sent to or from the Flipper: the file manager's transfers, a key
+  /// the archive restores or saves, a project Flibler sends, a recovered
+  /// seed's capture saved.
+  fileTransfer,
+
+  /// Firmware uploaded and installed, until the Flipper is back.
+  firmwareUpdate,
+
+  /// Apps installed, updated, removed or restored, the whole queue of them.
+  appInstall,
+
+  /// Keys recovered from what the Flipper captured - MIFARE, Ultralight C, a
+  /// SubGHz seed - which takes minutes, and the save that ends it.
+  keyRecovery,
+}
+
+/// Which [FlipperWork] is running, for the app's own update to ask about
+/// before it closes the app.
+///
+/// One per [FlipperClient] ([FlipperClientActivity.activity]), so the work is
+/// counted where it starts without a new parameter on every class that
+/// starts it: each holds the client already, and several are built where no
+/// caller could hand them anything - `AppsBackend` and
+/// `FliblerProjectController` are singletons, `FirmwareInstaller` is static.
+/// The app has one client for its whole life, so its activity is the app's.
+class FlipperActivity {
+  final Map<FlipperWork, int> _running = {};
+
+  /// What is running now, in [FlipperWork]'s order, each once however many
+  /// of it are.
+  List<FlipperWork> get running => [
+    for (final work in FlipperWork.values)
+      if (_running.containsKey(work)) work,
+  ];
+
+  /// Runs [body] as [work]: counted from now until it ends, however it ends.
+  Future<T> run<T>(FlipperWork work, Future<T> Function() body) async {
+    _running[work] = (_running[work] ?? 0) + 1;
+    try {
+      return await body();
+    } finally {
+      final left = _running[work]! - 1;
+      if (left == 0) {
+        _running.remove(work);
+      } else {
+        _running[work] = left;
+      }
+    }
+  }
+}
+
+final _activities = Expando<FlipperActivity>('FlipperActivity');
+
+extension FlipperClientActivity on FlipperClient {
+  /// What is running on this client that closing the app would cut short.
+  FlipperActivity get activity => _activities[this] ??= FlipperActivity();
+}
