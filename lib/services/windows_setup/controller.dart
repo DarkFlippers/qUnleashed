@@ -34,7 +34,7 @@ enum SetupStep {
   /// Install, Update or Reinstall; Just run, Cancel.
   choose,
 
-  /// The setup is running.
+  /// The setup is running - or, for the app's own update, about to.
   installing,
 
   /// The setup finished and the installed copy is there to open.
@@ -65,7 +65,8 @@ typedef RunToExit = Future<int> Function(
 /// then opens at [SetupStep.installing], [startUpdate] takes the update from
 /// the app and runs the setup as the app asked, and the window closes once
 /// the setup has installed and started the new version. A setup that fails
-/// is shown, with Retry, as for a double-click.
+/// is shown with Close and Retry - not Just run, since the copy this window
+/// runs from goes when it closes.
 class WindowsSetupController extends ChangeNotifier {
   WindowsSetupController({
     required String executablePath,
@@ -147,7 +148,8 @@ class WindowsSetupController extends ChangeNotifier {
   String? _error;
   bool _leaving = false;
 
-  /// Closed while the setup ran: the window closes once it has reported.
+  /// Closed while the setup ran: the window closes once it has reported -
+  /// except after the app's own update failed ([_fail]).
   bool _closeWhenInstalled = false;
 
   /// How long the setup has run, for a close that would not wait for it.
@@ -243,7 +245,8 @@ class WindowsSetupController extends ChangeNotifier {
   }
 
   /// Deletes [ready]: null once this did, otherwise why not. Tried again for
-  /// a moment while it is there but held, as the app reading its size can.
+  /// a moment while it is there but held, as a scanner reading a file this
+  /// fresh can.
   static Future<String?> _take(File ready) async {
     for (var tries = 0; ; tries++) {
       try {
@@ -278,7 +281,7 @@ class WindowsSetupController extends ChangeNotifier {
   }
 
   /// Closes once the setup went through: it has started the new version.
-  /// One that failed is shown, as for a double-click. It may also have
+  /// One that failed is shown, with Close and Retry. It may also have
   /// started the copy still installed, which then says the update did not
   /// take - but not when it failed before its own code ran, and this window
   /// is then all the user has.
@@ -350,6 +353,10 @@ class WindowsSetupController extends ChangeNotifier {
     _logTail = tail;
     _error = error?.toString();
     _step = SetupStep.failed;
+    // The app's own update closed the app for this, and a setup that failed
+    // before its own code ran starts nothing again: a close asked for while
+    // it ran would leave nothing on screen, so the failure stays instead.
+    if (update != null) _closeWhenInstalled = false;
     notifyListeners();
   }
 
@@ -420,7 +427,8 @@ class WindowsSetupController extends ChangeNotifier {
   /// While the setup runs - the window has no button then, but the title bar
   /// has its own - a first press waits until the setup has finished and its
   /// outcome has been reported, which closing now would lose
-  /// ([closesWhenInstalled]). A second closes all the same: a setup that
+  /// ([closesWhenInstalled]) - and when the app's own update failed, the
+  /// window stays to show it. A second closes all the same: a setup that
   /// never ends must not hold the window with it.
   Future<void> cancel() async {
     if (_leaving) return;

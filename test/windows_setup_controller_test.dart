@@ -9,6 +9,7 @@ import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
 import 'package:qunleashed/services/windows_setup/switches.dart';
 
+import 'held_file.dart';
 import 'kept_lines.dart';
 
 InstalledCopy _copy(String? version) => InstalledCopy(
@@ -609,6 +610,8 @@ void main() {
         await Future.wait([c.startUpdate(), c.startUpdate()]);
         expect(ran, hasLength(1));
         expect(quits, 1);
+        // A second one would find the file gone, and say it came too late.
+        expect(keptLines, isEmpty);
       });
 
       test('too late for the app, it closes without installing', () async {
@@ -624,16 +627,30 @@ void main() {
       });
 
       test('a ready file held for a moment is taken all the same', () async {
-        // The app reading it can hold it, and Windows will not delete a file
-        // that is open; elsewhere the delete goes through at once.
-        final held = await ready.open(mode: FileMode.append);
-        Timer(const Duration(milliseconds: 300), held.closeSync);
+        // As a scanner reading a file this fresh can hold it.
+        final held = await holdFromDeleting(
+          ready,
+          const Duration(milliseconds: 300),
+        );
         final c = controller(update: request);
         await c.startUpdate();
+        await held.released;
         expect(await ready.exists(), isFalse);
         expect(ran, hasLength(1));
         expect(quits, 1);
         expect(keptLines, isEmpty);
+      });
+
+      test('held past its tries, it closes without installing', () async {
+        // The app may yet take it, and stays open saying the update failed:
+        // a setup run now would replace the copy under it.
+        final held = await holdFromDeleting(ready, const Duration(seconds: 3));
+        final c = controller(update: request);
+        await c.startUpdate();
+        await held.released;
+        expect(ran, isEmpty);
+        expect(quits, 1);
+        expect(keptAbout('could not take the update'), hasLength(1));
       });
 
       test(
@@ -671,17 +688,34 @@ void main() {
         },
       );
 
-      test('a setup that did not run, closed once meanwhile, closes', () async {
-        runError = const ProcessException('setup.exe', [], 'blocked', 5);
-        holdRun = Completer<void>();
-        final c = controller(update: request);
-        final updating = c.startUpdate();
-        await untilRun(1);
-        await c.cancel();
-        holdRun!.complete();
-        await updating;
-        expect(c.step, SetupStep.failed);
-        expect(quits, 1);
+      test('closed once meanwhile, a failure stays to say so', () async {
+        // The app has closed for the update, and a setup that did not run
+        // starts nothing again: closing would leave nothing on screen.
+        for (final failure in [
+          () => runError = const ProcessException('setup.exe', [], 'no', 5),
+          () => exitCode = 5,
+        ]) {
+          runError = null;
+          exitCode = 0;
+          quits = 0;
+          ran.clear();
+          await ready.create();
+          failure();
+          holdRun = Completer<void>();
+          final c = controller(update: request);
+          final updating = c.startUpdate();
+          await untilRun(1);
+          await c.cancel();
+          expect(c.closesWhenInstalled, isTrue);
+          holdRun!.complete();
+          await updating;
+          expect(c.step, SetupStep.failed);
+          expect(c.closesWhenInstalled, isFalse);
+          expect(quits, 0);
+          // Close is the user's own again.
+          await c.cancel();
+          expect(quits, 1);
+        }
       });
 
       test('without one, there is nothing to start', () async {

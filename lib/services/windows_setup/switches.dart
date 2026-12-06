@@ -4,7 +4,7 @@
 library;
 
 /// `--ready=<file>`: the file to delete once the window is up. Whoever
-/// started it made the file and waits for it to go: the uninstaller, which
+/// asked for the window made the file and waits for it to go: the uninstaller, which
 /// then ends rather than uninstalling by itself, and the app, which then
 /// closes for its update. Either gives up by deleting it first, so a window
 /// that finds it gone closes again.
@@ -73,10 +73,10 @@ class AppUpdateRequest {
     return AppUpdateRequest(appPid: appPid, log: log, ready: ready);
   }
 
-  /// What the setup is run with: silent, waiting for the app to close, and
-  /// starting the app again whichever way it ends - the new version, or the
-  /// copy still installed, which finds the app's note and says the update
-  /// did not take. `/WAITPID` and `/RELAUNCH` are the setup script's own,
+  /// What the setup is run with: silent, waiting for the app to close, and -
+  /// once its own code runs - starting the app again: the new version, or
+  /// the copy still installed, which finds the app's note and says the
+  /// update did not take. `/WAITPID` and `/RELAUNCH` are the setup script's own,
   /// read in its `[Code]`.
   List<String> get setupSwitches => [
     '/VERYSILENT',

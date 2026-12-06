@@ -84,15 +84,19 @@ class UpdateWindowException implements Exception {
 /// documents: the setup waits for this process to exit (`/WAITPID`),
 /// installs silently, and starts the new version (`/RELAUNCH`).
 ///
-/// The window says it is up by deleting [readyName]'s file, and that delete
-/// is a claim: the app gives up by deleting it first, past [windowWait] or
-/// when the download writes into it that the window ended or never started,
-/// and a window that finds it gone closes without installing. So exactly one
-/// of the two goes on - the window with the update, or the app with the
-/// failure on screen - and the user is never left with neither.
+/// The window says it is up by deleting [readyNameOf]'s file, and that
+/// delete is a claim: the app gives up by deleting it first, past
+/// [windowWait] or when the download writes into it that the window ended
+/// without taking it, and a window that finds it gone closes without
+/// installing. So one of the two goes on - the window with the update, or
+/// the app with the failure on screen - and the user is never left with
+/// neither. Only a file held past both sides' tries lets both go on: the app
+/// then says the update failed, and a window that takes the file later
+/// installs all the same, the Restart Manager closing the app for it.
 ///
-/// A setup that fails starts the copy still installed instead, which finds
-/// the note and says so - [takeUnfinishedUpdate].
+/// A setup that fails is shown in the window, with Retry. When its own code
+/// ran, it also starts the copy still installed, which finds the note and
+/// says so - [takeUnfinishedUpdate].
 class WindowsInstaller {
   WindowsInstaller({
     String? executablePath,
@@ -102,7 +106,9 @@ class WindowsInstaller {
     Future<void> Function()? quit,
     int? processId,
     this.windowWait = const Duration(seconds: 60),
+    String Function()? newAttempt,
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
+       _newAttempt = newAttempt ?? _timestamp,
        _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
        _startDetached = startDetached ?? _startDetachedForReal,
@@ -122,10 +128,10 @@ class WindowsInstaller {
   /// download starts and read back by [takeUnfinishedUpdate].
   static const String pendingName = 'pending-update.txt';
 
-  /// [AppUpdateRequest.ready]'s file, which the download's window deletes once
-  /// it is on screen. Empty, unless the download writes into it why there is
-  /// no window.
-  static const String readyName = 'update-window.ready';
+  /// [AppUpdateRequest.ready]'s file for an [attempt], which the download's
+  /// window deletes once it is on screen. Empty, unless the download writes
+  /// into it why there is no window.
+  static String readyNameOf(String attempt) => 'update-window-$attempt.ready';
 
   /// How long the app waits for the download's window before it gives up on
   /// the update. Long, because the download unpacks the whole app first and
@@ -138,6 +144,15 @@ class WindowsInstaller {
   static const int setupLogTailLines = 20;
 
   final String _executablePath;
+
+  /// What sets an update's files apart from an earlier one's. After an
+  /// attempt that gave up, its download may still be running - and its
+  /// window still coming - when the user tries again: the running download
+  /// cannot be written over, and neither of them may take the new attempt's
+  /// file for its own.
+  final String Function() _newAttempt;
+
+  static String _timestamp() => '${DateTime.now().millisecondsSinceEpoch}';
   final Future<Directory> Function() _workDirectory;
   final DownloadToFile _download;
   final StartDetached _startDetached;
@@ -184,7 +199,8 @@ class WindowsInstaller {
     final asset = release.download;
     final dir = await _workDirectory();
     await dir.create(recursive: true);
-    final path = pathJoin([dir.path, asset.name]);
+    final attempt = _newAttempt();
+    final path = pathJoin([dir.path, '$attempt-${asset.name}']);
     try {
       await _download(release.downloadUrl, path, onProgress: onProgress);
     } catch (e, st) {
@@ -209,7 +225,7 @@ class WindowsInstaller {
     // before it opened its own.
     await _deleteIfPossible(File(log));
     final pending = File(pathJoin([dir.path, pendingName]));
-    final ready = File(pathJoin([dir.path, readyName]));
+    final ready = File(pathJoin([dir.path, readyNameOf(attempt)]));
     try {
       await ready.writeAsString('', flush: true);
       await pending.writeAsString(release.version.toString(), flush: true);
@@ -244,9 +260,10 @@ class WindowsInstaller {
   /// Throws [UpdateWindowException] once it has deleted [ready] itself, which
   /// a window opening later finds and closes without installing: when the
   /// download wrote into it why there is no window, or past [windowWait].
-  /// Also when it can delete it neither way - there is then no telling
-  /// whether a window will take it, and an app that stays is the one outcome
-  /// that never leaves the user with nothing.
+  /// The delete is tried again for a moment while the file is held, as the
+  /// window tries its own. Held past that, it throws all the same - there is
+  /// then no telling whether a window will take it, and an app that stays is
+  /// the one outcome that never leaves the user with nothing.
   Future<void> _waitForWindow(File ready) async {
     final clock = Stopwatch()..start();
     while (true) {
@@ -267,11 +284,18 @@ class WindowsInstaller {
         why = null;
       }
       if (why != null) {
-        if (await _deleted(ready) || await ready.exists()) {
-          throw UpdateWindowException(why);
+        for (var tries = 0; ; tries++) {
+          try {
+            await ready.delete();
+            break;
+          } on FileSystemException {
+            // Gone after all: the window took it a moment before.
+            if (!await ready.exists()) return;
+            if (tries >= 20) break;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
         }
-        // Gone after all: the window took it a moment before.
-        return;
+        throw UpdateWindowException(why);
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
@@ -279,20 +303,14 @@ class WindowsInstaller {
 
   static Future<String?> _readIfPossible(File file) async {
     try {
-      final text = (await file.readAsString()).trim();
+      // Lenient, as a read can meet the download half way through writing a
+      // character.
+      final text = (await file.readAsString(
+        encoding: const Utf8Codec(allowMalformed: true),
+      )).trim();
       return text.isEmpty ? null : text;
     } on FileSystemException {
       return null;
-    }
-  }
-
-  /// Whether this deleted [file]. False when it was gone already, or held.
-  static Future<bool> _deleted(File file) async {
-    try {
-      await file.delete();
-      return true;
-    } on FileSystemException {
-      return false;
     }
   }
 
@@ -355,11 +373,13 @@ class WindowsInstaller {
     }
   }
 
-  /// Removes installers left by an earlier update, keeping the setup's log.
+  /// Removes installers left by an earlier update, and the ready files of
+  /// attempts that never took theirs, keeping the setup's log.
   ///
-  /// Each is tens of megabytes, and the new version starts from inside the
-  /// setup that installed it, so nothing else would ever remove them. The log
-  /// is kept: it is the record of the last update, and a few kilobytes.
+  /// Each installer is tens of megabytes, and the new version starts from
+  /// inside the setup that installed it, so nothing else would ever remove
+  /// them. The log is kept: it is the record of the last update, and a few
+  /// kilobytes.
   ///
   /// Best effort, file by file. The download that started the new version
   /// is usually still running when it starts - removing what it unpacked,
@@ -370,7 +390,8 @@ class WindowsInstaller {
     final dir = await _workDirectory();
     if (!await dir.exists()) return;
     await for (final entry in dir.list()) {
-      if (entry is File && entry.path.toLowerCase().endsWith('.exe')) {
+      final name = entry.path.toLowerCase();
+      if (entry is File && (name.endsWith('.exe') || name.endsWith('.ready'))) {
         await _deleteIfPossible(entry);
       }
     }

@@ -184,10 +184,12 @@ internal static class Launcher
     // - the setup, and the app the setup starts again - holds the folder.
     //
     // The app that asked waits for its window, and gives up after a minute.
-    // When there will be none - the app here ended before it opened one, or
-    // could not be unpacked or started - this says so at once, through the
-    // file it waits on (TellUpdatingApp), and the app shows the update as
-    // failed. Only when it has stopped waiting does a box say it instead.
+    // When there will be none - the app here ended without taking the
+    // update, or could not be unpacked or started - this says so at once,
+    // through the file it waits on (TellUpdatingApp), and the app shows the
+    // update as failed. When the app here could not be unpacked or started
+    // and the updating app has already stopped waiting, a box says so
+    // instead.
     private static int RunUpdate(string selfPath, string[] args)
     {
         string workDir = NewWorkDir();
@@ -199,7 +201,7 @@ internal static class Launcher
             ZipFile.ExtractToDirectory(payloadPath, workDir);
             File.Delete(payloadPath);
             int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
-            TellUpdatingApp(args, "The update window ended with code " + code + " before it opened.");
+            TellUpdatingApp(args, "The update window ended with code " + code + " without taking the update.");
             return code;
         }
         catch (Exception ex)

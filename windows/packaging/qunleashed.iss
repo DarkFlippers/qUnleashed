@@ -112,7 +112,8 @@ WizardStyle=modern
 ; Manager: asked for in an interactive install, done without asking in a silent
 ; one unless /NOCLOSEAPPLICATIONS says otherwise. The app's own update closes
 ; itself first and passes /WAITPID, so this is the fallback - for a copy that
-; did not close in time, and for a silent install by winget or a script.
+; did not close in time, for the copy a failed update started again when its
+; window retries, and for a silent install by winget or a script.
 CloseApplications=yes
 RestartApplications=no
 ; An uninstall started from Windows logs to %TEMP%, as one given /LOG does:
@@ -259,8 +260,9 @@ end;
 // the update did not take. Not a [Run] entry: one runs only on success, and
 // reports a failed start in a box /SUPPRESSMSGBOXES hides. When there is no
 // whole copy to start, or Windows will not start it, a message box says so -
-// MsgBox, which /SUPPRESSMSGBOXES does not silence, because nothing else is
-// left to tell the user. A copy that starts and then dies, a file of it
+// MsgBox, which /SUPPRESSMSGBOXES does not silence. After an install that
+// went through, the update window only closes, and a dev build from before
+// that window has none; after one that failed, the window shows it too. A copy that starts and then dies, a file of it
 // replaced and another not, is past what this can see.
 procedure DeinitializeSetup();
 var

@@ -8,7 +8,8 @@ screen - §5.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
-`auto-release.yml`; the check and the update are `lib/services/app_update/`.
+`auto-release.yml`; the check and the update are `lib/services/app_update/`,
+and the update's window `lib/services/windows_setup/` and `lib/main.dart`.
 The winget submission and the job that keeps it current wait on two things only
 a maintainer can do, listed in §7.
 
@@ -119,7 +120,8 @@ never checks.
 
 1. Download the release's Windows download - since §9 the one file, which
    opens the window below and runs the setup inside it - to
-   `%TEMP%\qunleashed-update\`. A 404 here means the
+   `%TEMP%\qunleashed-update\`, under a name of this attempt's own: one that
+   gave up may still be running from its file. A 404 here means the
    release was replaced since the check - `dev` is, on every push - so the app
    checks again and offers the build that replaced it. When checking again
    finds the same file, the release lists a setup that is not there - an
@@ -130,7 +132,8 @@ never checks.
 3. Remove the last update's `setup.log`, so a setup that dies before it
    opens its own is not reported with an old one, and write
    `pending-update.txt` beside the setup, naming the version.
-4. Create `update-window.ready` beside it and start it detached, with
+4. Create `update-window-<attempt>.ready` beside it and start it detached,
+   with
    `--update --app-pid=<pid> --log=<file> --ready=<that file>`
    (`lib/services/windows_setup/switches.dart`). No argument starts with `/`,
    so the download runs the app - unpacked into a folder of its own, removed
@@ -154,11 +157,16 @@ The file is a claim, the same as the uninstall's (§9): whichever side deletes
 it first has the update. The app gives up by deleting it itself - after 60
 seconds, which the unpacking of the whole app under an antivirus can come
 near, or at once when the download writes into it that the window ended
-before it opened, or could not be unpacked or started. It then stays open,
+without taking it, or could not be unpacked or started. It then stays open,
 shows the update as failed, and removes the note, since nothing was
 installed. A window that comes later finds the file gone and closes without
-installing. The window never falls back to running the app it unpacked,
-which would put a copy that disappears when it exits beside the old one.
+installing. Both sides try a held file again for two seconds; only one held
+past both lets both go on - the app saying the update failed, and the
+window installing all the same, the Restart Manager closing the app for it.
+The window never falls back to running the app it unpacked, which would put
+a copy that disappears when it exits beside the old one. Each attempt has
+files of its own, so a window still coming from one that gave up cannot
+take a later attempt's.
 
 From #551 until this window, 0.19.0 dev builds passed the setup's switches
 to the download itself, and the setup ran with nothing on screen until the
@@ -170,16 +178,20 @@ The installer waits up to 60 seconds for the process to exit before it
 touches a file, and relaunches only when asked *and* silent. A winget install
 passes neither, so it waits for nothing and launches nothing.
 
-A setup that fails after the app has closed has only the window to tell,
-and that only while it is open. When the app asked for a relaunch, the
-setup's `DeinitializeSetup` starts the app either way: the new version after an install that went through, the copy already
-installed after one that did not. When there is no whole copy to start - or,
+A setup that fails after the app has closed is shown in the update window,
+with the end of its log and Retry; a close asked for while it ran does not
+take the failure off screen. Because the window asks for a relaunch, the
+setup's `DeinitializeSetup` also starts the app either way, once its own code
+has run: the new version after an install that went through, the copy
+already installed after one that did not. A setup that fails before its own
+code runs starts nothing, and the window is then the only account. When
+there is no whole copy to start - or,
 after a failed update, the setup stopped before it knew the install folder -
 or Windows will not start it, a message box says whether the install went
 through (`UpdateDidNotStart`) or not (`UpdateDidNotFinish`), and names the
 setup's log and the release page. The copy that starts reads
-`pending-update.txt`: if it is older than the version the note names, or the note names no version, the
-update did not take, and the app warns with the end of the setup's log. If
+`pending-update.txt`: if it is older than the version the note names, or
+the note names no version, the update did not take, and the app warns with the end of the setup's log. If
 the check that follows offers any newer build, the screen shows the update as
 failed. The note is removed once read, as far as it can be; one that cannot
 be read stays for the next start.
@@ -266,10 +278,11 @@ beside the app, as `setup.exe`.
   app into `%TEMP%\qunleashed-setup-<guid>`, starts it with `%TEMP%` as its
   working folder and the same arguments, waits, and removes the folder. The
   app opens its window at "Updating qUnleashed…". When the window ends
-  before it opened, or the app cannot be unpacked or started, the download
-  writes why into the file the updating app waits on, which then shows the
-  update as failed; only when that app has stopped waiting does a box say
-  it instead.
+  without taking the update, or the app cannot be unpacked or started, the
+  download writes why into the file the updating app waits on, which then
+  shows the update as failed. When the app could not be unpacked or started
+  and the updating app has already stopped waiting, a box says so
+  instead.
 - **Started any other way**, it unpacks the app to
   `%TEMP%\qunleashed-self-<hash>` and starts it, as before. The app finds
   `setup.exe` beside itself - nothing else puts one there - and, between
