@@ -467,7 +467,13 @@ void main() {
     testWidgets('opens from a screen reader too', (tester) async {
       final semantics = tester.ensureSemantics();
       final c = await started(tester);
-      await show(tester, c, const AppUpdateRailBadge());
+      // Inside a labelled group: the badge's node is its own, and is not
+      // merged into the group's.
+      await show(
+        tester,
+        c,
+        Semantics(label: 'rail', child: const AppUpdateRailBadge()),
+      );
       // One node, which a keyboard user's focus lands on as well.
       expect(
         tester.getSemantics(find.byType(FlipperRailButton)),
