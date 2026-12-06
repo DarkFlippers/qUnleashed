@@ -427,13 +427,30 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: .github/scripts/derive_version.sh -- "$RELEASE_TAG"
 
-      - name: Build Windows raw ZIP and packaged EXE
+      # The installer's compiler. Taken from the runner image when it has one,
+      # installed otherwise, so an image without it cannot break the release.
+      # Not pinned: the script needs Inno Setup 6.3 or later (`x64compatible`),
+      # and the path below assumes major version 6. The script that builds the
+      # setup refuses to skip it here (QUNLEASHED_REQUIRE_SETUP below).
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build Windows raw ZIP, packaged EXE and installer
         shell: pwsh
         env:
           # permission_handler_windows pulls in <experimental/coroutine> via C++/WinRT,
           # which the latest MSVC turns into a hard error. cl.exe reads _CL_ for extra
           # options, so this define reaches the plugin compile through MSBuild/CMake.
           _CL_: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+          QUNLEASHED_REQUIRE_SETUP: "1"
         run: ./.github/scripts/build/windows.ps1
 
       # continue-on-error stays on the calling step: it is not a composite
@@ -453,6 +470,7 @@ jobs:
           path: |
             dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
+            dist/qunleashed_*_windows_x64_setup.exe
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
 
@@ -875,6 +893,7 @@ jobs:
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
+            dist/qunleashed_*_windows_x64_setup.exe
             dist/SHA256SUMS
 
       - name: Set up Python

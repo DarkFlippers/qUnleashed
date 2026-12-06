@@ -463,8 +463,30 @@ import 'ratchet.dart';
 /// skipping the console and the gates the level exists for. One site stands in
 /// for every `caught` an engine writes while it runs in an isolate, so this
 /// number does not grow as engines are added.
+///
+/// The thirty-second to thirty-fifth are the Windows app update (ADR 0018),
+/// each a fallback that changes what the user is offered:
+///
+///  * `AppUpdateSettings.onLoadFailed` - the stored channel could not be
+///    read, so the channel falls back to the build's own.
+///  * `AppUpdateController._isInstalled` - the marker beside the executable
+///    could not be checked, so an installed copy is treated as portable and
+///    sent to the release page instead of updating in place.
+///  * `_check` naming what went wrong without stopping it: no dev release at
+///    the moment (at most once per Development check until one is published), a
+///    `SHA256SUMS` line that is not the shape this build expects, or one of
+///    the two tracks the Development channel reads failing. The last two
+///    would otherwise show up only as an update nobody was offered.
+///  * `_check` failing outright. The timer adds at most four a day on an
+///    offline machine, plus one per launch, Check now or channel switch.
+///
+/// The thirty-sixth is `install` finding the release it was about to
+/// download gone - the `dev` one is replaced on every push to `main`, so an
+/// update found hours ago can be a 404 now. It checks again, which offers
+/// the replacement; the line is the record that the first attempt went
+/// nowhere.
 const Map<String, int> kBudget = {
-  'services': 31,
+  'services': 36,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

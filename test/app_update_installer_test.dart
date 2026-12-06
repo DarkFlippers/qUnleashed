@@ -1,0 +1,379 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/app_update/app_version.dart';
+import 'package:qunleashed/services/app_update/release_feed.dart';
+import 'package:qunleashed/services/app_update/windows_installer.dart';
+import 'package:qunleashed/services/http/app_http.dart';
+
+final _payload = utf8.encode('pretend this is an installer');
+final _payloadSha = sha256.convert(_payload).toString();
+
+ReleaseCandidate _release({String? sha}) {
+  const version = AppVersion(0, 18, 3);
+  return ReleaseCandidate(
+    track: ReleaseTrack.stable,
+    version: version,
+    setup: ReleaseAsset.tryParse(
+      'qunleashed_0.18.3_windows_x64_setup.exe',
+      sha ?? _payloadSha,
+    ),
+  );
+}
+
+/// A release with no setup, as every one before the installer.
+ReleaseCandidate _portableOnly() => ReleaseCandidate(
+  track: ReleaseTrack.stable,
+  version: const AppVersion(0, 18, 3),
+  setup: null,
+);
+
+void main() {
+  late Directory root;
+  late Directory work;
+  late List<String> events;
+  late List<String> startedArgs;
+  late String? startedExe;
+  late Uri? downloaded;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('qu_update_test_');
+    work = Directory('${root.path}${Platform.pathSeparator}work');
+    events = [];
+    startedArgs = [];
+    startedExe = null;
+    downloaded = null;
+  });
+
+  tearDown(() async {
+    if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  WindowsInstaller installer({
+    List<int>? bytes,
+    Object? downloadError,
+    Object? startError,
+    Object? quitError,
+    String? exe,
+    Future<void> Function()? atStart,
+  }) => WindowsInstaller(
+    executablePath:
+        exe ?? '${root.path}${Platform.pathSeparator}qunleashed.exe',
+    workDirectory: () async => work,
+    processId: 4242,
+    download: (uri, path, {onProgress}) async {
+      events.add('download');
+      downloaded = uri;
+      if (downloadError != null) throw downloadError;
+      await File(path).writeAsBytes(bytes ?? _payload);
+    },
+    startDetached: (exe, args) async {
+      events.add('start');
+      await atStart?.call();
+      if (startError != null) throw startError;
+      startedExe = exe;
+      startedArgs = args;
+    },
+    quit: () async {
+      events.add('quit');
+      if (quitError != null) throw quitError;
+    },
+  );
+
+  group('isInstalled', () {
+    test('is the marker the setup puts beside the executable', () async {
+      final subject = installer();
+      expect(await subject.isInstalled(), isFalse);
+      await File(
+        '${root.path}${Platform.pathSeparator}${WindowsInstaller.markerName}',
+      ).writeAsString('');
+      expect(await subject.isInstalled(), isTrue);
+    });
+  });
+
+  group('install', () {
+    test('downloads, verifies, starts the setup, then closes the app', () async {
+      final launching = <String>[];
+      await installer().install(
+        _release(),
+        onLaunching: () => launching.add('launching'),
+      );
+      expect(events, ['download', 'start', 'quit']);
+      expect(launching, ['launching']);
+      expect(
+        downloaded.toString(),
+        'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/qunleashed_0.18.3_windows_x64_setup.exe',
+      );
+      expect(
+        startedExe,
+        '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64_setup.exe',
+      );
+      expect(
+        startedArgs,
+        containsAll([
+          '/VERYSILENT',
+          '/SUPPRESSMSGBOXES',
+          '/NORESTART',
+          '/CLOSEAPPLICATIONS',
+          '/WAITPID=4242',
+          '/RELAUNCH=1',
+          '/LOG=${work.path}${Platform.pathSeparator}${WindowsInstaller.setupLogName}',
+        ]),
+      );
+    });
+
+    test('bytes that do not match the release are deleted and never run', () async {
+      final subject = installer(bytes: utf8.encode('something else'));
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<UpdateIntegrityException>()),
+      );
+      expect(events, ['download']);
+      expect(
+        await File(
+          '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64_setup.exe',
+        ).exists(),
+        isFalse,
+      );
+    });
+
+    test('a setup that cannot start leaves the app open', () async {
+      final subject = installer(
+        startError: const ProcessException('setup.exe', [], 'blocked', 5),
+      );
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<ProcessException>()),
+      );
+      expect(events, ['download', 'start']);
+    });
+
+    test(
+      'a release with no installer is refused before any download',
+      () async {
+        await expectLater(
+          installer().install(_portableOnly()),
+          throwsStateError,
+        );
+        expect(events, isEmpty);
+      },
+    );
+  });
+
+  group('a download that fails', () {
+    test('as a 404 is a release that is no longer published', () async {
+      final subject = installer(
+        downloadError: AppHttpException(404, 'https://example/gone.exe'),
+      );
+      await expectLater(
+        subject.install(_release()),
+        throwsA(
+          isA<ReleaseGoneException>()
+              .having((e) => e.track, 'track', ReleaseTrack.stable)
+              .having((e) => e.url, 'url', 'https://example/gone.exe'),
+        ),
+      );
+      expect(events, ['download']);
+    });
+
+    test('any other way is passed on as it is', () async {
+      final subject = installer(downloadError: AppHttpException(503, 'x'));
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<AppHttpException>()),
+      );
+    });
+  });
+
+  group('the note of what an update was for', () {
+    final sep = Platform.pathSeparator;
+    File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
+    File log() => File('${work.path}$sep${WindowsInstaller.setupLogName}');
+
+    test('is written before the setup starts', () async {
+      bool? existedAtStart;
+      await installer(
+        atStart: () async {
+          existedAtStart = await pending().exists();
+        },
+      ).install(_release());
+      expect(existedAtStart, isTrue);
+      expect(await pending().readAsString(), '0.18.3');
+    });
+
+    test('is removed when the setup cannot start', () async {
+      final subject = installer(
+        startError: const ProcessException('setup.exe', [], 'blocked', 5),
+      );
+      await expectLater(subject.install(_release()), throwsA(anything));
+      expect(await pending().exists(), isFalse);
+    });
+
+    test(
+      'a note that will not go does not hide why the setup did not start',
+      () async {
+        final subject = installer(
+          atStart: () async {
+            // Something holds the note: a folder in its place cannot be
+            // deleted as a file.
+            await pending().delete();
+            await File('${pending().path}${sep}held').create(recursive: true);
+          },
+          startError: const ProcessException('setup.exe', [], 'blocked', 5),
+        );
+        await expectLater(
+          subject.install(_release()),
+          throwsA(isA<ProcessException>()),
+        );
+      },
+    );
+
+    test("the last update's log is gone before the setup starts", () async {
+      await work.create(recursive: true);
+      await log().writeAsString('Log closed.');
+      bool? logAtStart;
+      await installer(
+        atStart: () async {
+          logAtStart = await log().exists();
+        },
+      ).install(_release());
+      expect(logAtStart, isFalse);
+    });
+
+    test('a setup that started but could not close the app says so', () async {
+      final subject = installer(quitError: StateError('no window'));
+      await expectLater(
+        subject.install(_release()),
+        throwsA(isA<UpdateHandoffException>()),
+      );
+      expect(events, ['download', 'start', 'quit']);
+    });
+
+    test('an update that took reports nothing, and the note goes', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 3),
+      );
+      expect(report, isNull);
+      expect(await pending().exists(), isFalse);
+    });
+
+    test('an update that did not take reports how the log ends', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      await log().writeAsString(
+        [for (var i = 0; i < 30; i++) 'line $i'].join('\n'),
+      );
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 2),
+      );
+      expect(report, contains('the setup for 0.18.3 left 0.18.2 installed'));
+      expect(report, contains('line 29'));
+      expect(report, contains('line 10'));
+      expect(report, isNot(contains('line 9\n')));
+      expect(await pending().exists(), isFalse);
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        isNull,
+        reason: 'read once',
+      );
+    });
+
+    test('a short log is quoted whole, and a missing one is named', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      await log().writeAsString('one\ntwo\nthree');
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        endsWith('ends:\none\ntwo\nthree'),
+      );
+
+      await pending().writeAsString('0.18.3');
+      await log().delete();
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        endsWith('ends:\nno setup.log'),
+      );
+    });
+
+    test('a log cut off mid-character is still quoted', () async {
+      await work.create(recursive: true);
+      await pending().writeAsString('0.18.3');
+      // The first two bytes of a three-byte character: a setup killed while
+      // it wrote one.
+      await log().writeAsBytes([...utf8.encode('Copying files\n'), 0xE2, 0x80]);
+      final report = await installer().takeUnfinishedUpdate(
+        const AppVersion(0, 18, 2),
+      );
+      expect(report, contains('Copying files'));
+      expect(await pending().exists(), isFalse);
+    });
+
+    test('with no note there is nothing to report', () async {
+      expect(
+        await installer().takeUnfinishedUpdate(const AppVersion(0, 18, 2)),
+        isNull,
+      );
+    });
+  });
+
+  group('the setup script', () {
+    // windows/packaging/qunleashed.iss runs in no test and no PR job, so what
+    // the two halves must agree on is checked here, from the Dart side.
+    final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
+
+    test('puts down the marker the app looks for', () {
+      expect(
+        iss,
+        contains('#define MarkerName "${WindowsInstaller.markerName}"'),
+      );
+    });
+
+    test('reads every switch of its own the app passes', () async {
+      await installer().install(_release());
+      // Inno Setup's own switches; the rest are the script's, read in [Code].
+      const builtIn = {
+        'VERYSILENT',
+        'SUPPRESSMSGBOXES',
+        'NORESTART',
+        'CLOSEAPPLICATIONS',
+        'LOG',
+      };
+      final own = [
+        for (final arg in startedArgs)
+          if (arg.substring(1).split('=').first case final name
+              when !builtIn.contains(name))
+            name,
+      ];
+      expect(own, ['WAITPID', 'RELAUNCH']);
+      for (final name in own) {
+        expect(iss, contains('{param:$name|'), reason: name);
+      }
+      expect(iss, contains("ExpandConstant('{param:RELAUNCH|0}') = '1'"));
+    });
+  });
+
+  group('removeOldDownloads', () {
+    test('removes installers and keeps the setup log', () async {
+      await work.create(recursive: true);
+      final sep = Platform.pathSeparator;
+      final old = File(
+        '${work.path}${sep}qunleashed_0.18.2_windows_x64_setup.exe',
+      );
+      final log = File('${work.path}$sep${WindowsInstaller.setupLogName}');
+      await old.writeAsString('old');
+      await log.writeAsString('log');
+      await installer().removeOldDownloads();
+      expect(await old.exists(), isFalse);
+      expect(await log.exists(), isTrue);
+    });
+
+    test('is nothing to do before the first update', () async {
+      await installer().removeOldDownloads();
+      expect(await work.exists(), isFalse);
+    });
+  });
+}

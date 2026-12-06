@@ -216,3 +216,23 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# The MSVC runtime (vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and the
+# rest of the redistributable set), beside the executable. The runner, the
+# plugins and our FFI libraries all link it dynamically, and Windows does not
+# ship it: on a machine where nothing else has installed the Visual C++
+# redistributable the app does not start at all, with a "VCRUNTIME140_1.dll was
+# not found" box and nothing in any log. Flutter's own Windows release guide
+# says to bundle these three; this module copies the whole set from the
+# toolchain that built the binaries, so the versions always match.
+#
+# The UCRT is left out (CMAKE_INSTALL_UCRT_LIBRARIES defaults off): it is part
+# of Windows 10 and later, which is all Flutter supports. The debug runtime is
+# not redistributable and is not installed either, so a Debug build still needs
+# a machine with Visual Studio - which every machine that makes one has.
+#
+# `.github/scripts/build/windows.ps1` fails the release when these are missing,
+# because this module only warns when it cannot find the redistributable folder.
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION "${INSTALL_BUNDLE_LIB_DIR}")
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT Runtime)
+include(InstallRequiredSystemLibraries)

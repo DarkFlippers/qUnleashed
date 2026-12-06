@@ -641,6 +641,7 @@ Honest list, so nobody waits for something that is not coming.
 | Store uploads | Nothing uploads to TestFlight or the Play internal track. The ADR is shaped for it; the jobs do not exist. |
 | The *decision* in the version bump after a release | `open-next-cycle` proposes a minor bump and opens the pull request; which digit moves is still a person's call (fact 2). |
 | Release commits in the submodules | Each Sentry release gets the app's commits automatically. [ADR 0013](adr/0013-observability-with-sentry.md) §3 wants flipperlib's and dartufbt's too, so a suspect commit can be found in a submodule; they go as event tags today, not as release commits. |
+| winget | [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §7: the first submission to `microsoft/winget-pkgs` is a manual pull request, and the `komac update` step that follows each stable release needs a classic token with `public_repo` and a fork of `winget-pkgs`. Neither exists yet. |
 | `installerStore` | 0014 §1 wants the actual install source — TestFlight, Play, a sideload — read at runtime and reported. Not read anywhere yet. |
 
 ## Where each piece lives
@@ -655,6 +656,8 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
+| `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it, and the release job fails without `ISCC` rather than publishing a release with no setup. |
+| `lib/services/app_update/` | The in-app update: it reads each track's `SHA256SUMS`, which is why that file's name and line format are load-bearing beyond `checksums.sh`. |
 | `ios/Runner/PrivacyInfo.xcprivacy` | The app's privacy manifest, wired into the Runner target's `Resources` phase. `test/privacy_manifest_test.dart` guards both halves. |
 | `android/app/build.gradle.kts` | The Sentry Android Gradle Plugin's configuration: the R8 mapping's UUID, which ships in the APK, and what the plugin is told not to do — including send anything. |
 | `.github/actions/upload-debug-symbols/` | Every debug file that leaves a build job: the Dart plugin's upload, and `upload_r8_mapping.sh` with its own pinned `sentry-cli`. Both report into the job summary, and neither can fail a release — a Sentry fault must not discard one that is already built. |

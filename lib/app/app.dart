@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../pages/devices/controllers/device.dart';
 import '../pages/devices/device_scope.dart';
+import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
+import '../services/app_update/controller.dart';
 import '../services/localization/controller.dart';
 import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
@@ -20,6 +22,7 @@ class QUnleashedApp extends StatefulWidget {
     required this.permissions,
     this.navigatorObservers = const [],
     this.device,
+    this.appUpdate,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -55,6 +58,15 @@ class QUnleashedApp extends StatefulWidget {
   /// The device controller the whole app reads, for a test that wants to
   /// supply its own. Built here when nobody does.
   final DeviceController? device;
+
+  /// The app's own update check, on its way to Settings and the desktop rail
+  /// through [AppUpdateScope].
+  ///
+  /// Not built here when absent, unlike [device]: `main()` builds it and calls
+  /// `start()`, which reads preferences and starts a timer, and a widget test
+  /// pumping the app has no use for either. Without one, nothing about updates
+  /// is drawn.
+  final AppUpdateController? appUpdate;
 
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
@@ -113,7 +125,7 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               notifier: widget.diagnostics,
               child: PermissionScope(
                 notifier: widget.permissions,
-                child: child!,
+                child: _withAppUpdate(child!),
               ),
             ),
           ),
@@ -121,5 +133,11 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
         );
       },
     );
+  }
+
+  Widget _withAppUpdate(Widget child) {
+    final appUpdate = widget.appUpdate;
+    if (appUpdate == null) return child;
+    return AppUpdateScope(notifier: appUpdate, child: child);
   }
 }

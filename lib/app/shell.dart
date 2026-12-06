@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 
 import 'nav_bar.dart';
+import 'update_badge.dart';
 import '../components/archive/category.dart';
 import '../components/open_url.dart';
 import '../components/permission_notice.dart';
@@ -289,6 +290,7 @@ class _AppShellState extends State<AppShell> {
           deviceLabel: _deviceLabel(device),
           deviceStatus: _deviceStatus(device),
           railGroups: railGroups,
+          railFooter: const AppUpdateRailBadge(),
           child: child!,
         );
       },

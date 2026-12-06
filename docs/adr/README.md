@@ -28,6 +28,7 @@ likely to be proposed again.
 | [0015](0015-hand-written-ffi-bindings.md) | FFI bindings | hand-written and layer-guarded; no `ffigen`, and the two C progress structs stay separate |
 | [0016](0016-the-translation-branch-has-one-owner.md) | Translation branch | one owner: Crowdin normalises `@@locale` in the export, the snippet is in the repository, and the sync checks rather than repairs |
 | [0017](0017-two-android-artifact-kinds.md) | Android artifacts | APKs and an App Bundle, so two R8 runs and both mappings uploaded; per-ABI APKs kept, for now |
+| [0018](0018-windows-installer-and-app-updates.md) | Windows installer and updates | per-user Inno Setup, the MSVC runtime beside the exe, an update check that reads `SHA256SUMS` rather than the API; winget for stable only, and its first step is manual |
 
 ## Reading order
 
