@@ -8937,7 +8937,7 @@
 
   "appUpdateNotChecked": "Not checked yet.",
   "@appUpdateNotChecked": {
-    "description": "Status on the App updates screen and in the update prompt before the first check has finished."
+    "description": "Status on the App updates screen before the first check has finished."
   },
 
   "appUpdateChecking": "Checking for updates…",
@@ -8952,7 +8952,7 @@
 
   "appUpdateAvailable": "Version {version} is available.",
   "@appUpdateAvailable": {
-    "description": "Status on the App updates screen and in the update prompt when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Status on the App updates screen when a newer build was found. The update prompt says the same in its title instead. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
@@ -8997,7 +8997,7 @@
 
   "appUpdateNoInstallerNote": "This release has no installer to update with. Download it from the release page.",
   "@appUpdateNoInstallerNote": {
-    "description": "Under the update status on the App updates screen and in the update prompt, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+    "description": "Note on the App updates screen and in the update prompt, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
   },
   "appUpdateCheckNow": "Check now",
   "@appUpdateCheckNow": {

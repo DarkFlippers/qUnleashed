@@ -418,6 +418,27 @@ void main() {
       },
     );
 
+    test('names the release it is installing, and only while it is', () async {
+      final gate = installer.gate = Completer<void>();
+      final c = controller();
+      await c.start();
+      final offered = c.offer;
+      expect(offered, isNotNull);
+      expect(c.installing, isNull);
+
+      final running = c.install();
+      await pumpEventQueue();
+      expect(c.offer, isNull);
+      expect(c.installing, same(offered));
+
+      installer.failure = StateError('no setup');
+      gate.complete();
+      await running;
+      expect(c.status, AppUpdateStatus.installFailed);
+      expect(c.installing, isNull);
+      expect(c.offer, same(offered));
+    });
+
     test('the channel cannot be switched under a running install', () async {
       final gate = installer.gate = Completer<void>();
       final c = controller();

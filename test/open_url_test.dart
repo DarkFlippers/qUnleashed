@@ -106,7 +106,7 @@ void main() {
 
       await tap(tester, TargetPlatform.windows);
 
-      expect(lines(_url), hasLength(1));
+      expect(lines('no application opened $_url'), hasLength(1));
     });
 
     // The fallback is the point: reporting the in-app attempt as well would
@@ -124,6 +124,16 @@ void main() {
     launcher(fails: false);
 
     await tap(tester, TargetPlatform.android);
+
+    expect(lines('[OpenUrl]'), isEmpty);
+  });
+
+  // Desktop opens through the external launcher alone, which is where the
+  // answer is now read: one that says yes must not be reported either.
+  testWidgets('a link that opens on desktop says nothing', (tester) async {
+    launcher(fails: false);
+
+    await tap(tester, TargetPlatform.windows);
 
     expect(lines('[OpenUrl]'), isEmpty);
   });

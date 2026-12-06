@@ -54,8 +54,9 @@ Future<void> _launchInApp(Uri uri) async {
 
 Future<void> _launchExternal(Uri uri) async {
   try {
-    // False rather than a throw is how Windows says no program is registered
-    // for the link's scheme: the tap did nothing, the same as below.
+    // False rather than a throw is how some platforms say nothing opened the
+    // link: Windows when no program is registered for its scheme, macOS and
+    // iOS when the system turns it down. The tap did nothing, as below.
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       LogService.warn('[OpenUrl] no application opened $uri');
     }

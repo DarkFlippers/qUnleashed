@@ -161,7 +161,8 @@ with no setup). At the foot of the desktop rail, pinned outside the
 destinations' scroll, a button filled with the accent colour appears while a
 newer build is known, and becomes a progress ring while it installs. It opens
 a prompt with the same update button, so the update runs from any screen
-without leaving it - the badge, then Update - and the App updates screen is
+without leaving it - the badge, then Update and restart - and the App
+updates screen is
 behind the prompt's Settings button. A background check never shows
 "checking", and a background failure never replaces an update already found
 with an error. Nothing opens by itself: a prompt that appears unasked would

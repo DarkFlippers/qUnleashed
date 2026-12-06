@@ -219,8 +219,9 @@ class _SideRail extends StatelessWidget {
   }
 }
 
-/// One rail destination's button. Public so a widget drawn in the rail's
-/// footer is the same size and shape as the destinations above it.
+/// One rail button: a destination's, or, filled, the update badge's. Public so
+/// a widget drawn in the rail's footer is the same size and shape as the
+/// destinations above it.
 class FlipperRailButton extends StatelessWidget {
   const FlipperRailButton({super.key, required this.item});
 

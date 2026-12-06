@@ -14,8 +14,8 @@ import 'nav_bar.dart';
 /// was a subtitle two screens deep, and the point of the check is that a
 /// Windows user, who gets no push notification, hears about a new build at
 /// all. Tapping it opens the update prompt. While an update runs, the icon is
-/// a progress ring: the download's fraction, then an open-ended spinner once
-/// the setup has started.
+/// a progress ring: the download's fraction once its size is known, and an
+/// open-ended spinner before that and once the setup has started.
 ///
 /// Listens to [AppUpdateScope] itself, so a check finishing rebuilds this
 /// button and not the shell around it.
@@ -33,10 +33,15 @@ class AppUpdateRailBadge extends StatelessWidget {
         : context.l10n.appUpdateRailTooltip(release.version.label);
     return Tooltip(
       message: label,
+      // The tap again here, because excluding the children's semantics -
+      // which keeps the ring's percentage from being read twice - also drops
+      // the button's own tap action, and a screen reader's "activate" would
+      // then do nothing.
       child: Semantics(
         label: label,
         button: true,
         excludeSemantics: true,
+        onTap: () => showAppUpdatePrompt(context, updates),
         child: FlipperRailButton(
           item: FlipperRailItem(
             icon: updates.busy

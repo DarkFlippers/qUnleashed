@@ -288,11 +288,13 @@ void main() {
         find.text(l10n.appUpdateInstalledVersion('0.18.2-dev · 109000')),
         findsOneWidget,
       );
-      // The title says it is available; the body does not say it twice.
+      // The title says it is available; the body does not say it twice. And
+      // with nothing failed, the release page is not offered beside Update.
       expect(
         find.text(l10n.appUpdateAvailable('0.18.2-dev · 109780')),
         findsNothing,
       );
+      expect(find.text(l10n.appUpdateOpenReleasePage), findsNothing);
 
       await tester.tap(find.text(l10n.appUpdateInstall));
       await tester.pump();
@@ -338,7 +340,7 @@ void main() {
       expect(find.text(title), findsOneWidget);
       expect(install(tester).onPressed, isNull);
 
-      // Closed again, the prompt hears nothing more from the controller.
+      // Closed again, the install still goes on to launch, and only once.
       await tester.tap(find.text(l10n.appUpdatePromptLater));
       await tester.pumpAndSettle();
       installer.gate!.complete();
@@ -356,8 +358,9 @@ void main() {
       // and the check after it finds the build that replaced it.
       installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
       server.dev = fakeSums('0.18.2-dev.109790');
+      // The fake server answers without a timer, so settling runs the
+      // download, the 404 and the check after it to the end.
       await tester.tap(find.text(l10n.appUpdateInstall));
-      await tester.runAsync(() => server.askedAtLeast(3));
       await tester.pumpAndSettle();
 
       expect(c.offer!.version.label, '0.18.2-dev · 109790');
@@ -377,8 +380,9 @@ void main() {
       // older than this build, so there is nothing to offer.
       installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
       server.dev = null;
+      // The fake server answers without a timer, so settling runs the
+      // download, the 404 and the check after it to the end.
       await tester.tap(find.text(l10n.appUpdateInstall));
-      await tester.runAsync(() => server.askedAtLeast(3));
       await tester.pumpAndSettle();
 
       expect(c.status, AppUpdateStatus.upToDate);
@@ -404,11 +408,29 @@ void main() {
       expect(failed.style!.color, colors.danger);
       expect(find.text(title), findsOneWidget);
       expect(install(tester).onPressed, isNotNull);
-      // What the failure says to do, one tap away.
-      expect(
+      // What the failure says to do, one tap away. Tests run as Android,
+      // where a link outside the app is offered as a menu naming it.
+      await tester.tap(
         find.widgetWithText(TextButton, l10n.appUpdateOpenReleasePage),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsNothing);
+      expect(
+        find.text(
+          'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev',
+        ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('opens from a screen reader too', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final c = await started(tester);
+      await show(tester, c, const AppUpdateRailBadge());
+      tester.semantics.tap(find.semantics.byLabel(title));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      semantics.dispose();
     });
 
     testWidgets('sends a portable copy to the release page', (tester) async {

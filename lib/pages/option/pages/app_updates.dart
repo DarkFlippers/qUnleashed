@@ -13,9 +13,9 @@ import '../app_update_scope.dart';
 ///
 /// Draws [AppUpdateScope]'s controller and does no I/O of its own: every
 /// fetch runs from a tap, through the controller. Reached only where the
-/// controller is [AppUpdateController.supported] - the Settings tile is left
-/// out everywhere else - but draws nothing rather than failing if opened
-/// without one.
+/// controller is [AppUpdateController.supported] - from the Settings tile,
+/// which is left out everywhere else, and from the update prompt's Settings
+/// button - but draws nothing rather than failing if opened without one.
 class AppUpdatesSettingsPage extends StatelessWidget {
   const AppUpdatesSettingsPage({super.key});
 
@@ -304,10 +304,9 @@ class _StatusCard extends StatelessWidget {
 /// badge opens.
 ///
 /// The badge is the one sign of a newer build a Windows user gets, and
-/// following it should not take them away from what they were doing - a
-/// Flipper operation, perhaps. So the update runs from here, over the current
-/// screen, and the App updates screen - for the channel, or to check again -
-/// is behind the Settings button. Stays open through the download, drawing
+/// following it should not take them away from the screen they are on. So the
+/// update runs from here, over that screen, and the App updates screen - for
+/// the channel, or to check again - is behind the Settings button. Stays open through the download, drawing
 /// its progress, and through a failure, saying so; once the setup starts, the
 /// app closes from under it. Closing it cancels nothing.
 Future<void> showAppUpdatePrompt(
@@ -347,7 +346,8 @@ class _AppUpdatePrompt extends StatelessWidget {
       final offer = updates.offer;
       // What the prompt is about: the newer build, or the one installing. Null
       // once neither is there - the release went away, and the check after it
-      // found nothing newer - and the prompt then says only how that went.
+      // found nothing newer or failed - and the prompt then says only how that
+      // went.
       final release = offer ?? updates.installing;
       final note = _cannotInstallNote(l10n, updates);
       final navigator = Navigator.of(context);
@@ -383,9 +383,9 @@ class _AppUpdatePrompt extends StatelessWidget {
               ),
             ],
             // The failure says "or download it from the release page", and
-            // for a failure that repeats on every try - a checksum that does
-            // not match, a file the release lists and does not have - that
-            // page is the only way on.
+            // for a failure that repeats on every try - a checksum the
+            // published file never matches, a file the release lists and does
+            // not have - that page is the only way on.
             if (status == AppUpdateStatus.installFailed &&
                 offer != null &&
                 updates.canInstall)
@@ -422,8 +422,8 @@ class _AppUpdatePrompt extends StatelessWidget {
             },
             child: Text(l10n.appUpdatePromptSettings),
           ),
-          // Through the install too, disabled, so the button the user pressed
-          // does not turn into a different one under the progress bar.
+          // Kept through the install, disabled. Removed, it would let Settings
+          // move into the place the user just pressed.
           if (updates.canInstall || updates.busy)
             FilledButton(
               onPressed: updates.canInstall
