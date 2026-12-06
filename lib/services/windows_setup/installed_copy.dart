@@ -34,6 +34,19 @@ class InstalledCopy {
 
   String get executable => pathJoin([directory, executableName]);
 
+  /// The AOT snapshot, under [directory]: without it the executable starts
+  /// and exits again with no window and no word, which the download handing
+  /// over to it could not tell from success. `AotSnapshot` in
+  /// qunleashed.iss, which checks for it too; a test holds the two equal.
+  static const List<String> snapshotPath = ['data', 'app.so'];
+
+  /// Why this copy will not start, when that shows without starting it: its
+  /// snapshot is missing. Null when it looks whole.
+  Future<String?> whyNotWhole() async {
+    final snapshot = pathJoin([directory, ...snapshotPath]);
+    return await File(snapshot).exists() ? null : '$snapshot is missing';
+  }
+
   /// Reads the current user's entry. Null when there is none, or when the
   /// folder it names has no executable - an entry an uninstall left behind,
   /// or a folder deleted by hand - which is no copy to open or update over.

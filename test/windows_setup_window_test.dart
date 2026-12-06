@@ -22,6 +22,7 @@ void main() {
   late int exitCode;
   late Completer<void>? holdSetup;
   late Object? runError;
+  late InstalledCopy? afterInstall;
   late Object? openError;
   late List<String> started;
   late int quits;
@@ -37,6 +38,7 @@ void main() {
     exitCode = 0;
     holdSetup = null;
     runError = null;
+    afterInstall = copy;
     openError = null;
     started = [];
     quits = 0;
@@ -47,23 +49,26 @@ void main() {
     if (await dir.exists()) await dir.delete(recursive: true);
   });
 
-  WindowsSetupController controller({InstalledCopy? installed}) =>
-      WindowsSetupController(
-        executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
-        installed: installed,
-        onJustRun: () async => justRuns++,
-        quit: () async => quits++,
-        readInstalled: () async => copy,
-        run: (executable, args) async {
-          await holdSetup?.future;
-          if (runError case final error?) throw error;
-          return exitCode;
-        },
-        start: (executable, args) async {
-          if (openError case final error?) throw error;
-          started.add(executable);
-        },
-      );
+  WindowsSetupController controller({
+    InstalledCopy? installed,
+    String? willNotStart,
+  }) => WindowsSetupController(
+    executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
+    installed: installed,
+    installedWillNotStart: willNotStart,
+    onJustRun: () async => justRuns++,
+    quit: () async => quits++,
+    readInstalled: () async => afterInstall,
+    run: (executable, args) async {
+      await holdSetup?.future;
+      if (runError case final error?) throw error;
+      return exitCode;
+    },
+    start: (executable, args) async {
+      if (openError case final error?) throw error;
+      started.add(executable);
+    },
+  );
 
   Future<void> show(WidgetTester tester, WindowsSetupController c) async {
     sizeView(tester, setupWindowSize);
@@ -133,6 +138,22 @@ void main() {
     );
   });
 
+  testWidgets('an installed copy that would not start is offered Reinstall', (
+    tester,
+  ) async {
+    // Not "Update": the download may be older than the copy it replaces.
+    await show(
+      tester,
+      controller(installed: copy, willNotStart: 'blocked by policy'),
+    );
+    expect(find.text(l10n.windowsSetupRepairTitle), findsOneWidget);
+    expect(find.text(l10n.windowsSetupRepairBody), findsOneWidget);
+    expect(find.text('blocked by policy'), findsOneWidget);
+    expect(find.text(l10n.windowsSetupReinstall), findsOneWidget);
+    expect(find.text(l10n.windowsSetupUpdate), findsNothing);
+    expect(find.text(l10n.windowsSetupJustRun), findsOneWidget);
+  });
+
   testWidgets('Install shows it running, then Open starts the copy', (
     tester,
   ) async {
@@ -178,6 +199,26 @@ void main() {
     exitCode = 0;
     await tapUntil(tester, l10n.commonRetry, () => c.step == SetupStep.ready);
     expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+  });
+
+  testWidgets('a setup that leaves no copy says so, over its log', (
+    tester,
+  ) async {
+    afterInstall = null;
+    await tester.runAsync(
+      () => File(
+        '${dir.path}${Platform.pathSeparator}${WindowsSetupController.logName}',
+      ).writeAsString('Setup finished.'),
+    );
+    final c = controller();
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupInstall,
+      () => c.step == SetupStep.failed,
+    );
+    expect(find.text(l10n.windowsSetupFailedNoCopy), findsOneWidget);
+    expect(find.text('Setup finished.'), findsOneWidget);
   });
 
   testWidgets('a setup that did not run says why, not an old log', (

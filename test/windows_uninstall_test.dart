@@ -116,6 +116,17 @@ void main() {
       expect(await collect(), isEmpty);
     });
 
+    test('around a link the files folder was moved behind', () async {
+      // Moved to another drive with a junction left in its place: the link is
+      // kept, and not followed - what it points at is not listed either.
+      final elsewhere = await Directory(_join(root, 'elsewhere')).create();
+      await File(_join(elsewhere, 'dump.nfc')).create();
+      await Link(_join(support, kAppDocumentsFolderName))
+          .create(elsewhere.path);
+      await File(_join(support, 'settings.json')).create();
+      expect(await collect(), [_join(support, 'settings.json')]);
+    });
+
     test('around a files folder chosen before, by its name alone', () async {
       // A choice since replaced, or one the settings cannot give back: nothing
       // names it, and the folder the app made there is all there is to go by.
@@ -190,11 +201,17 @@ void main() {
         () async {
           final chosen = await Directory(_join(root, 'Chosen')).create();
           final keep = await roots(chosen: chosen);
-          expect(keep.map((d) => d.path), [
-            _join(chosen, kAppDocumentsFolderName),
-            _join(Directory(_join(root, 'Documents')), kAppDocumentsFolderName),
-            _join(support, kAppDocumentsFolderName),
-          ]);
+          expect(
+            keep.map((d) => d.path),
+            unorderedEquals([
+              _join(chosen, kAppDocumentsFolderName),
+              _join(
+                Directory(_join(root, 'Documents')),
+                kAppDocumentsFolderName,
+              ),
+              _join(support, kAppDocumentsFolderName),
+            ]),
+          );
         },
       );
 
@@ -210,6 +227,9 @@ void main() {
         expect(listed, isEmpty);
       });
 
+      // This and the next are kept by the folder's name as well as by the
+      // resolver, and either alone keeps them: they pin the outcome, not the
+      // mechanism. The two after them are the resolver's alone.
       test('a folder chosen inside the support folder', () async {
         final cache = await Directory(_join(support, 'http_cache')).create();
         await filesIn(cache);
@@ -239,6 +259,46 @@ void main() {
         await File(_join(support, 'settings.json')).create();
         final keep = await roots(chosen: chosen);
         expect(await collect(keep: keep), isEmpty);
+      });
+
+      test('a chosen folder spelled with a trailing separator', () async {
+        // As a folder picker can return it, which `pathJoin` turns into a
+        // doubled separator before `qUnleashed`.
+        support = await Directory(_join(root, kAppDocumentsFolderName))
+            .create();
+        await File(_join(support, 'dump.nfc')).create();
+        final keep = await roots(
+          chosen: Directory('${root.path}${Platform.pathSeparator}'),
+        );
+        expect(await collect(keep: keep), isEmpty);
+      });
+
+      test('the uninstall window lists through the resolver', () async {
+        // The list the window writes when none is injected, which a test that
+        // injects one never reaches: the support folder chosen as the files
+        // folder - which its name alone cannot tell - stays.
+        support = await Directory(_join(root, kAppDocumentsFolderName))
+            .create();
+        await File(_join(support, 'dump.nfc')).create();
+        final update = await Directory(_join(temp, kAppUpdateTempName))
+            .create();
+        await roots(chosen: root);
+        useStubPathProvider(
+          StubPathProvider(support: support.path, temporary: temp.path),
+        );
+        final work = Directory(_join(root, 'work'));
+        final c = WindowsUninstallController(
+          uninstaller: r'C:\u\unins000.exe',
+          quit: () async {},
+          workDirectory: () async => work,
+          start: (_, _) async {},
+          processId: 1,
+        )..deleteData = true;
+        await c.uninstall();
+        final list = File(
+          _join(work, WindowsUninstallController.deleteListName),
+        ).readAsStringSync();
+        expect(list.replaceFirst('\uFEFF', '').split('\r\n'), [update.path]);
       });
 
       test('a chosen folder never written to keeps nothing back', () async {
@@ -468,9 +528,26 @@ void main() {
         isFalse,
       );
       expect(
-        keptAbout('[Uninstall] the uninstaller stopped waiting').single,
+        keptAbout('[Uninstall] could not tell the uninstaller').single,
         isNotEmpty,
       );
+    });
+
+    test('a window that opened too late closes, and starts nothing', () async {
+      // The uninstaller stopped waiting and deleted the file itself.
+      final c = controller();
+      await c.windowIsOpen(_join(root, 'gone'));
+      expect(quits, 1);
+      await c.uninstall();
+      expect(started, isEmpty);
+    });
+
+    test('a window that opened in time stays open', () async {
+      final ready = await File(_join(root, 'ready')).create();
+      final c = controller();
+      await c.windowIsOpen(ready.path);
+      expect(ready.existsSync(), isFalse);
+      expect(quits, 0);
     });
 
     test('reads the uninstaller that started it, whatever its number', () {
@@ -556,6 +633,7 @@ void main() {
       final launcher = File('windows/packaging/launcher.cs').readAsStringSync();
       expect(launcher, contains('"$kDownloadAppTempPrefix"'));
       expect(launcher, contains('"$kDownloadSetupTempPrefix"'));
+      expect(launcher, contains('"$kLaunchErrorTempName"'));
     });
 
     test('what only a build needs stays out of both', () {

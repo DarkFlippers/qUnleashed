@@ -19,7 +19,9 @@ enum SetupLaunch {
   update,
 
   /// The installed copy is this version or newer, so that one starts instead
-  /// and this process ends.
+  /// and this process ends. When it will not start, the window opens instead
+  /// and offers to install this version over it
+  /// ([WindowsSetupController.installedWillNotStart]).
   openInstalled,
 }
 
@@ -77,6 +79,7 @@ class WindowsSetupController extends ChangeNotifier {
     required InstalledCopy? installed,
     required this._onJustRun,
     required this._quit,
+    this.installedWillNotStart,
     Future<InstalledCopy?> Function()? readInstalled,
     RunToExit? run,
     StartDetached? start,
@@ -131,6 +134,11 @@ class WindowsSetupController extends ChangeNotifier {
   /// Whether a copy was installed when the window opened, so the choice is
   /// to update it rather than to install.
   final bool isUpdate;
+
+  /// Why the installed copy, which this download would have opened instead,
+  /// did not start, as the system put it - so the window offers to install
+  /// this version over it, whichever is newer. Null otherwise.
+  final String? installedWillNotStart;
 
   InstalledCopy? _installed;
   SetupStep _step = SetupStep.choose;
@@ -228,8 +236,9 @@ class WindowsSetupController extends ChangeNotifier {
     final cause = error == null
         ? ''
         : ': ${LogService.describe(error, stackTrace ?? StackTrace.empty)}';
-    // Warn: the user asked for an install and has none, and the setup's own
-    // log is the only account of why.
+    // Warn: the user asked for an install and has none. The error, when
+    // there is one, says why; otherwise the setup's own log is the only
+    // account.
     LogService.warn(
       '[Setup] installing failed: $why$cause; $logName ends:\n$tail',
     );

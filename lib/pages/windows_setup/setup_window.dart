@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -27,6 +29,32 @@ Future<void> fitWindowToSetup() async {
   await windowManager.setMaximizable(false);
   await windowManager.setSize(setupWindowSize);
   await windowManager.center();
+}
+
+/// Makes the title bar's close button do what the window's own Cancel or
+/// Close does, [_close], rather than end the process on the spot - which
+/// would skip sending what the window reported.
+class CloseThrough with WindowListener {
+  CloseThrough(this._close);
+
+  final Future<void> Function() _close;
+
+  Future<void> install() async {
+    // Listener first, for the reason `AppShutdown.install` gives: prevent-close
+    // with nothing to handle the close is a window that cannot be closed.
+    windowManager.addListener(this);
+    await windowManager.setPreventClose(true);
+  }
+
+  /// Gives the button back, for when the app takes the window over.
+  Future<void> release() async {
+    windowManager.removeListener(this);
+    await windowManager.setPreventClose(false);
+  }
+
+  @override
+  void onWindowClose() =>
+      unawaited(guarded('[Setup] closing the window', _close));
 }
 
 /// Gives the window back to the app, after "Just run".
@@ -255,21 +283,33 @@ class _SetupStep extends StatelessWidget {
     final l10n = context.l10n;
     final c = controller;
     final installedLabel = c.installed?.version?.label;
+    final willNotStart = c.installedWillNotStart;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
     final (String title, Widget body, List<Widget> actions) = switch (c.step) {
       SetupStep.choose => (
-        c.isUpdate
-            ? l10n.windowsSetupUpdateTitle
-            : l10n.windowsSetupInstallTitle,
-        // Scrolls rather than overflows, like the uninstall window's.
-        SingleChildScrollView(
-          child: _Text(switch ((c.isUpdate, installedLabel)) {
-            (false, _) => l10n.windowsSetupInstallBody,
-            (true, final String label) => l10n.windowsSetupUpdateBody(label),
-            (true, null) => l10n.windowsSetupUpdateBodyUnknownVersion,
-          }),
-        ),
+        switch ((willNotStart, c.isUpdate)) {
+          (String(), _) => l10n.windowsSetupRepairTitle,
+          (null, true) => l10n.windowsSetupUpdateTitle,
+          (null, false) => l10n.windowsSetupInstallTitle,
+        },
+        // A copy that will not start is reinstalled whichever version is
+        // newer, and the reason is shown: not offered as an update.
+        switch (willNotStart) {
+          final String why => _Log(
+            intro: l10n.windowsSetupRepairBody,
+            text: why,
+            fromEnd: false,
+          ),
+          // Scrolls rather than overflows, like the uninstall window's.
+          null => SingleChildScrollView(
+            child: _Text(switch ((c.isUpdate, installedLabel)) {
+              (false, _) => l10n.windowsSetupInstallBody,
+              (true, final String label) => l10n.windowsSetupUpdateBody(label),
+              (true, null) => l10n.windowsSetupUpdateBodyUnknownVersion,
+            }),
+          ),
+        },
         [
           TextButton(
             onPressed: run('closing the window', c.cancel),
@@ -282,9 +322,11 @@ class _SetupStep extends StatelessWidget {
           FilledButton(
             autofocus: true,
             onPressed: run('installing', c.install),
-            child: Text(
-              c.isUpdate ? l10n.windowsSetupUpdate : l10n.windowsSetupInstall,
-            ),
+            child: Text(switch ((willNotStart, c.isUpdate)) {
+              (String(), _) => l10n.windowsSetupReinstall,
+              (null, true) => l10n.windowsSetupUpdate,
+              (null, false) => l10n.windowsSetupInstall,
+            }),
           ),
         ],
       ),
@@ -448,7 +490,8 @@ class _DeleteDataChoice extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.appColors;
     final c = controller;
-    // Fixed once Uninstall is pressed: the answer has been taken.
+    // Fixed while the uninstall is being prepared; free again when it fails,
+    // to change before Retry.
     return InkWell(
       onTap: c.busy ? null : () => c.deleteData = !c.deleteData,
       borderRadius: BorderRadius.circular(6),

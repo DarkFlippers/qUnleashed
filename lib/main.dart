@@ -66,45 +66,67 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
+    String? willNotStart;
     if (installed != null &&
         decideSetupLaunch(installed: installed, current: current) ==
             SetupLaunch.openInstalled) {
-      try {
-        await Process.start(
-          installed.executable,
-          const [],
-          mode: ProcessStartMode.detached,
-        );
-        exit(0);
-      } catch (e, st) {
-        // Warn: the installed copy will not start, so neither will its Start
-        // menu entry. Offered as an update instead - over the same version,
-        // a repair.
-        LogService.warn(
-          '[Setup] the installed copy did not start, offering to repair it: '
-          '${LogService.describe(e, st)}',
-        );
+      // Checked first: a copy without its snapshot starts, and exits again
+      // with no window, after this process has gone.
+      willNotStart = await installed.whyNotWhole();
+      var why = willNotStart;
+      if (willNotStart == null) {
+        try {
+          await Process.start(
+            installed.executable,
+            const [],
+            mode: ProcessStartMode.detached,
+          );
+          await _flushReports(core);
+          exit(0);
+        } catch (e, st) {
+          willNotStart = '$e';
+          why = LogService.describe(e, st);
+        }
       }
+      // Warn: the installed copy will not start from here, and likely not
+      // from its Start menu entry either. This download can reinstall it.
+      LogService.warn(
+        '[Setup] the installed copy will not start, offering to reinstall '
+        'it: $why',
+      );
     }
+    late final WindowsSetupController controller;
+    final closeButton = CloseThrough(() => controller.cancel());
+    controller = WindowsSetupController(
+      executablePath: executable,
+      installed: installed,
+      installedWillNotStart: willNotStart,
+      onJustRun: () async {
+        // The app's own shutdown takes the button over.
+        await guarded(
+          '[Setup] giving the close button back to the app',
+          closeButton.release,
+        );
+        await fitWindowToApp();
+        await _runApp(core);
+      },
+      quit: () => _closeWindow(core),
+    );
     resized = true;
     await fitWindowToSetup();
     runApp(
       WindowsSetupApp(
         home: WindowsSetupPage(
-          controller: WindowsSetupController(
-            executablePath: executable,
-            installed: installed,
-            onJustRun: () async {
-              await fitWindowToApp();
-              await _runApp(core);
-            },
-            quit: () => _closeWindow(core),
-          ),
+          controller: controller,
           version: current?.label ?? _orNull(stamp.version),
         ),
         theme: QAppThemeController.instance,
         locales: QLocaleController.instance,
       ),
+    );
+    await guarded(
+      '[Setup] routing the close button through Cancel',
+      closeButton.install,
     );
     return true;
   } catch (e, st) {
@@ -124,14 +146,24 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
 
 String? _orNull(String s) => s.isEmpty ? null : s;
 
-/// Ends a setup or uninstall window, and with it this process - after what it
-/// reported has been sent, which ending the process would otherwise cut off.
+/// Sends what this process reported before it ends, which ending it would
+/// otherwise cut off. Bounded: the process is on its way out regardless.
+Future<void> _flushReports(AppCore core) => guarded(
+  '[Setup] flush the reports',
+  () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+);
+
+/// Ends a setup or uninstall window, and with it this process.
 Future<void> _closeWindow(AppCore core) async {
-  await guarded(
-    '[Setup] flush the reports',
-    () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
-  );
-  await windowManager.destroy();
+  await _flushReports(core);
+  try {
+    await windowManager.destroy();
+  } catch (_) {
+    // The window would stay with every button spent - the controller has
+    // already taken the answer - and the reports were just closed, so there
+    // is nothing left to tell. The process ends all the same.
+    exit(0);
+  }
 }
 
 /// The uninstall window, for the uninstaller that started this copy.
@@ -144,8 +176,18 @@ Future<void> _closeWindow(AppCore core) async {
 /// when the uninstaller has deleted it first, the window closes again.
 Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
   final uninstaller = WindowsUninstallController.uninstallerIn(args);
+  final ready = WindowsUninstallController.readyFileIn(args);
   final WindowsUninstallController controller;
   try {
+    // The uninstaller passes both. Without its path this window could only
+    // say there is nothing to uninstall here, beside the stock uninstall
+    // that goes on once the wait is over.
+    if (ready != null && uninstaller == null) {
+      throw StateError(
+        'started with ${WindowsUninstallController.readySwitch} but no '
+        '${WindowsUninstallController.uninstallerSwitch}',
+      );
+    }
     final stamp = await BuildIdentity.resolve();
     await fitWindowToSetup();
     controller = WindowsUninstallController(
@@ -169,20 +211,16 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
       '[Uninstall] the uninstall window did not open, so the uninstaller '
       'goes on by itself: ${LogService.describe(e, st)}',
     );
-    await guarded(
-      '[Uninstall] flush the reports',
-      () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
-    );
+    await _flushReports(core);
     exit(1);
   }
-  final ready = WindowsUninstallController.readyFileIn(args);
-  // Without an uninstaller this window can only say so, and the one waiting
-  // goes on by itself.
-  if (ready == null || uninstaller == null) return;
+  await guarded(
+    '[Uninstall] routing the close button through Cancel',
+    CloseThrough(controller.cancel).install,
+  );
+  if (ready == null) return;
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-  if (!await WindowsUninstallController.sayWindowIsOpen(ready)) {
-    await controller.cancel();
-  }
+  await controller.windowIsOpen(ready);
 }
 
 /// What `_initCore` built, for the two entry points that go on to use

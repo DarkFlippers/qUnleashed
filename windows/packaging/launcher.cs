@@ -31,6 +31,10 @@ internal static class Launcher
     private const string AppExe = "qunleashed.exe";
     private const string SetupExe = "setup.exe";
     private const string SentinelFile = ".qunleashed_payload_extracted";
+
+    // In %TEMP%, when the app could not be started. kLaunchErrorTempName in
+    // lib/services/storage/paths.dart, so "delete settings and cache" takes it.
+    private const string LaunchErrorFile = "qunleashed-launch-error.txt";
     private static readonly byte[] Marker = Encoding.ASCII.GetBytes("\r\n__QUNLEASHED_PAYLOAD_BELOW__\r\n");
 
     // The launcher in front of the marker is about 150 KB, nearly all of it
@@ -204,10 +208,22 @@ internal static class Launcher
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine(ex.ToString());
+            // In full where it can be found again - a winexe has no console
+            // to write it to - and the box says where.
+            string details = Path.Combine(Path.GetTempPath(), LaunchErrorFile);
+            string saved = "";
+            try
+            {
+                File.WriteAllText(details, ex.ToString());
+                saved = "\n\nThe details are in " + details;
+            }
+            catch (Exception)
+            {
+                // The box still says what went wrong, if not in full.
+            }
             MessageBox(
                 IntPtr.Zero,
-                "qUnleashed could not be started:\n\n" + ex.Message +
+                "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
                 "\n\nIf it happens again, download it again from " + ReleasesUrl,
                 "qUnleashed",
                 MbIconError);

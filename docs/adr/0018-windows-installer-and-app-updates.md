@@ -242,7 +242,9 @@ beside the app, as `setup.exe`.
   - an older copy, or one whose version cannot be compared: **Update**, Just
     run, Cancel;
   - this version or newer: no window - the installed copy starts, and this
-    process ends.
+    process ends. When it will not start - its snapshot is missing, or
+    Windows refuses it - the window opens with the reason and offers
+    **Reinstall**, which installs this version over it whichever is newer.
 
   An installed copy never asks: it has no `setup.exe` beside it, and its §1
   marker rules it out even if one appeared there.
@@ -269,8 +271,9 @@ beside the app, as `setup.exe`.
   and `/DELETEDATA=<list>` when asked, and closes. It is told which
   uninstaller rather than looking beside itself, because in a folder another
   Inno setup used first that is `unins001.exe` or later, and `unins000.exe`
-  there is the other program's. The uninstaller waits for it, removes the app, then deletes what
-  the list names. The app writes the list because it knows its own folders
+  there is the other program's. The uninstaller waits for it, removes the
+  app, then deletes what the list names. The app writes the list because it
+  knows its own folders
   (`appDataToDelete`); the uninstaller does the deleting because the app holds
   the crash reporter's database open until it exits. What the list holds is
   the support folder, `%APPDATA%\com.darkflippers\qUnleashed`, and the
@@ -281,12 +284,14 @@ beside the app, as `setup.exe`.
   name inside what would go is kept, and nothing on the list is, holds or is
   inside one. That covers a folder chosen before and since replaced, which
   nothing else remembers, and one whose choice cannot be read. The folders
-  the app would use today are kept as well, for the one case a name cannot
-  tell: the support folder itself chosen to hold them. What holds a kept
-  folder is listed by what is in it, the same way down. A window that cannot
-  open does not start the app instead: it ends, and the uninstaller goes on
-  by itself. A silent uninstall - winget, a script - asks nothing and keeps
-  everything, as it always did.
+  the app would use today are kept as well, for where a name cannot tell:
+  the files folder is the support folder itself, or holds it. What holds a
+  kept folder is listed by what is in it, the same way down. A link named
+  `qUnleashed` - a files folder moved elsewhere and left as a junction - is
+  kept like a folder, and never followed. A window that cannot open does not
+  start the app instead: it ends, and the uninstaller goes on by itself. A
+  silent uninstall - winget, a script - asks nothing and keeps everything,
+  as it always did.
 - **The app's window rather than a branded Inno wizard.** Branding the wizard
   would have been an hour's work. The app's own window is what ChameLab does
   and what was asked for: one design, in the app's theme and language. The
@@ -331,7 +336,7 @@ would keep it small, at the price of an install that needs a network.
   window shows the rest.
 - **An uninstaller that waits for the app's window and acts on its answer.**
   The hand-off would then leave two uninstallers alive over one
-  `unins000.dat`, which Inno Setup does not provide for. The first waits only
+  `unins*.dat`, which Inno Setup does not provide for. The first waits only
   until the window is up, and ends before it can be answered; the app starts
   a second.
 - **An uninstaller that hands off without waiting at all.** It cannot tell a

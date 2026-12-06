@@ -41,10 +41,11 @@ Future<List<String>> appDataToDelete({
       if (await dir.exists()) _comparable(dir.path),
   ];
   // Inside each, never the root itself: on Windows the support folder has
-  // the same name.
+  // the same name. A link by that name counts too - a files folder moved to
+  // another drive and left behind as a junction - and nothing follows it.
   for (final root in roots.whereType<Directory>()) {
     await for (final e in root.list(recursive: true, followLinks: false)) {
-      if (e is Directory &&
+      if (e is! File &&
           _name(e).toLowerCase() == kAppDocumentsFolderName.toLowerCase()) {
         kept.add(_comparable(e.path));
       }
@@ -70,12 +71,11 @@ Future<List<String>> appDataToDelete({
   return out;
 }
 
-/// [path] in one spelling: forward slashes, no trailing one, no case.
+/// [path] in one spelling: forward slashes, one at a time and none at the
+/// end, no case. A folder picked as `D:\x\` reaches here as `D:\x\\qUnleashed`.
 String _comparable(String path) {
-  var p = path.replaceAll(r'\', '/').toLowerCase();
-  while (p.length > 1 && p.endsWith('/')) {
-    p = p.substring(0, p.length - 1);
-  }
+  var p = path.replaceAll(RegExp(r'[\\/]+'), '/').toLowerCase();
+  if (p.length > 1 && p.endsWith('/')) p = p.substring(0, p.length - 1);
   return p;
 }
 
@@ -183,9 +183,10 @@ class WindowsUninstallController extends ChangeNotifier {
   /// Tells the uninstaller waiting on [readyFile] that this window is up, by
   /// deleting it, so the uninstaller ends rather than uninstalling by itself.
   ///
-  /// False when it could not: the uninstaller stopped waiting and deleted the
-  /// file first, and is uninstalling by itself - so this window must close
-  /// rather than stand beside it.
+  /// False when it could not - normally because the uninstaller stopped
+  /// waiting and deleted it first; any other failure leaves the file for the
+  /// uninstaller to find when its wait ends. Either way it uninstalls by
+  /// itself, so this window must not stay beside it: [windowIsOpen].
   static Future<bool> sayWindowIsOpen(String readyFile) async {
     try {
       await File(readyFile).delete();
@@ -194,11 +195,16 @@ class WindowsUninstallController extends ChangeNotifier {
       // Caught: the uninstall goes on without this window, as designed for a
       // copy this slow to open it - but a copy this slow is worth knowing of.
       LogService.caught(
-        '[Uninstall] the uninstaller stopped waiting for this window, which '
-        'closes: $e',
+        '[Uninstall] could not tell the uninstaller this window is open, so '
+        'it closes and the uninstaller goes on alone: $e',
       );
       return false;
     }
+  }
+
+  /// [sayWindowIsOpen], and closes this window when that came too late.
+  Future<void> windowIsOpen(String readyFile) async {
+    if (!await sayWindowIsOpen(readyFile)) await cancel();
   }
 
   /// From the temporary folder rather than this process's own, which is the
@@ -228,7 +234,8 @@ class WindowsUninstallController extends ChangeNotifier {
 
   UninstallStep get step => _step;
 
-  /// Why the uninstaller would not start, after it would not.
+  /// Why the uninstall did not start - the list of what to delete could not
+  /// be made, or the uninstaller would not run - after it did not.
   String? get error => _error;
 
   /// Whether the uninstall is being prepared: Uninstall and the box wait for

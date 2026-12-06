@@ -70,6 +70,28 @@ void main() {
       expect(InstalledCopy.uninstallKey, endsWith('\\${appId}_is1'));
     });
 
+    test('the snapshot an installed copy cannot start without', () {
+      expect(
+        File('windows/packaging/qunleashed.iss').readAsStringSync(),
+        contains(
+          '#define AotSnapshot "${InstalledCopy.snapshotPath.join(r'\')}"',
+        ),
+      );
+    });
+
+    test('a copy without its snapshot is not whole', () async {
+      // It would start, and exit again with no window, after the download
+      // had handed over to it and gone.
+      final dir = await Directory.systemTemp.createTemp('qu_whole_test_');
+      addTearDown(() => dir.delete(recursive: true));
+      final copy = InstalledCopy(directory: dir.path, version: null);
+      expect(await copy.whyNotWhole(), contains('app.so'));
+      await File(
+        [dir.path, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
+      ).create(recursive: true);
+      expect(await copy.whyNotWhole(), isNull);
+    });
+
     test('the setup is where the download unpacks it', () {
       final launcher = File('windows/packaging/launcher.cs').readAsStringSync();
       expect(

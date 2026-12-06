@@ -314,7 +314,8 @@ end;
 function InitializeUninstall(): Boolean;
 var
   App, Ready: String;
-  ResultCode, Waited: Integer;
+  ResultCode, Waited, Tries: Integer;
+  Deleted: Boolean;
 begin
   Result := True;
   if FromApp then
@@ -347,10 +348,22 @@ begin
     Sleep(100);
     Waited := Waited + 100;
   end;
-  // Deleted here, or still there because it could not be: the window has not
-  // said it is open. Gone already: it has, if only just now.
-  if DeleteFile(Ready) or FileExists(Ready) then
+  // Deleted here: the window has not said it is open. Gone already: it has,
+  // if only just now. Still there because it could not be deleted - a scanner
+  // holding it for a moment - it is tried again for a while, since a window
+  // that opened later would delete it and stand beside this uninstall.
+  Deleted := DeleteFile(Ready);
+  Tries := 0;
+  while not Deleted and FileExists(Ready) and (Tries < 20) do
+  begin
+    Sleep(100);
+    Deleted := DeleteFile(Ready);
+    Tries := Tries + 1;
+  end;
+  if Deleted then
     Log(Format('The app''s uninstall window did not open within %d ms; uninstalling here', [WaitForWindowMs]))
+  else if FileExists(Ready) then
+    Log(Format('The app''s uninstall window did not open within %d ms, and "%s" could not be deleted; uninstalling here', [WaitForWindowMs, Ready]))
   else
   begin
     Log(Format('The app''s uninstall window opened after %d ms; it uninstalls from there', [Waited]));
