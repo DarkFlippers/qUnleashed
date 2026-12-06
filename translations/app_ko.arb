@@ -7629,13 +7629,9 @@
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
-  "appUpdatePortableNote": "이 사본은 설치 없이 실행 중이므로 스스로 업데이트할 수 없습니다. 릴리스 페이지에서 새 버전을 다운로드하거나, 설치 프로그램으로 qUnleashed를 설치하면 앞으로 한 번에 업데이트할 수 있습니다.",
+  "appUpdatePortableNote": "이 사본은 설치 없이 실행 중이므로 스스로 업데이트할 수 없습니다. 릴리스 페이지에서 새 버전을 다운로드하고, 열리면 \"설치\"를 선택하세요. 그다음부터는 한 번에 업데이트됩니다.",
   "@appUpdatePortableNote": {
-    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was not installed by the setup program, so it can only be downloaded by hand."
-  },
-  "appUpdateNoInstallerNote": "이 릴리스에는 업데이트에 사용할 설치 프로그램이 없습니다. 릴리스 페이지에서 다운로드하세요.",
-  "@appUpdateNoInstallerNote": {
-    "description": "Note on the App updates screen and in the update prompt when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
   },
   "appUpdateCheckNow": "지금 확인",
   "@appUpdateCheckNow": {
@@ -7665,5 +7661,143 @@
   "appUpdatePromptSettings": "설정",
   "@appUpdatePromptSettings": {
     "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
+  },
+  "windowsSetupInstallTitle": "qUnleashed 설치",
+  "@windowsSetupInstallTitle": {
+    "description": "Title of the small window the Windows download opens when qUnleashed is not installed yet. The user chooses between installing it and running it once without installing. Windows only."
+  },
+  "windowsSetupInstallBody": "설치하면 qUnleashed가 시작 메뉴에 추가되고 자동으로 최신 상태를 유지합니다. 아무것도 설치하지 않고 이 다운로드에서 바로 실행할 수도 있습니다.",
+  "@windowsSetupInstallBody": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is not installed yet. Explains what installing gives, and that the other choice runs the app without installing it. Windows only."
+  },
+  "windowsSetupInstall": "설치",
+  "@windowsSetupInstall": {
+    "description": "Main button of the Windows download's first window: installs qUnleashed for this user. Windows only."
+  },
+  "windowsSetupUpdateTitle": "qUnleashed 업데이트",
+  "@windowsSetupUpdateTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+  },
+  "windowsSetupUpdateBody": "qUnleashed {installed}이(가) 설치되어 있습니다. 이 버전으로 업데이트하시겠습니까? 실행 중이면 먼저 종료됩니다.",
+  "@windowsSetupUpdateBody": {
+    "description": "Text under the title of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed가 설치되어 있습니다. 이 버전으로 업데이트하시겠습니까? 실행 중이면 먼저 종료됩니다.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
+  },
+  "windowsSetupUpdate": "업데이트",
+  "@windowsSetupUpdate": {
+    "description": "Main button of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one: replaces it with this version. Windows only."
+  },
+  "windowsSetupRepairTitle": "qUnleashed를 시작할 수 없음",
+  "@windowsSetupRepairTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+  },
+  "windowsSetupRepairBody": "설치된 사본이 시작되지 않았습니다. 이 버전을 그 위에 설치하시겠습니까? 저장한 파일과 설정은 유지됩니다. 오류:",
+  "@windowsSetupRepairBody": {
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+  },
+  "windowsSetupReinstall": "다시 설치",
+  "@windowsSetupReinstall": {
+    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupClosesWhenDone": "설치가 끝나면 창이 닫힙니다. 지금 닫으려면 한 번 더 닫으세요.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
+  "windowsSetupJustRun": "설치 없이 실행",
+  "@windowsSetupJustRun": {
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+  },
+  "windowsSetupInstalling": "qUnleashed 설치 중…",
+  "@windowsSetupInstalling": {
+    "description": "Title of the Windows download's window while it installs qUnleashed, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdating": "qUnleashed 업데이트 중…",
+  "@windowsSetupUpdating": {
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupReadyTitle": "qUnleashed 설치 완료",
+  "@windowsSetupReadyTitle": {
+    "description": "Title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupReadyBody": "시작 메뉴에서 찾을 수 있으며, 이제부터 자동으로 업데이트됩니다.",
+  "@windowsSetupReadyBody": {
+    "description": "Text under the title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupOpen": "qUnleashed 열기",
+  "@windowsSetupOpen": {
+    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+  },
+  "windowsSetupFailedTitle": "설치가 완료되지 않음",
+  "@windowsSetupFailedTitle": {
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
+  },
+  "windowsSetupFailedCode": "설치 프로그램이 코드 {code}(으)로 중지되었습니다. 로그 마지막 부분:",
+  "@windowsSetupFailedCode": {
+    "description": "Text in the Windows download's window when installing failed with an exit code. {code} is a number. The end of the setup's log, in English, follows below. Windows only.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "windowsSetupFailedBody": "설치 프로그램이 실행되지 않았거나, 수행한 작업을 읽을 수 없습니다:",
+  "@windowsSetupFailedBody": {
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "설치 프로그램은 끝났지만 qUnleashed가 설치되지 않았습니다. 로그 마지막 부분:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "여기에서 시작할 수 없습니다. 시작 메뉴에서 실행해 보세요. 오류:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed는 설치되었지만 필요한 파일이 없습니다. 백신 프로그램이 삭제했을 수 있습니다. \"다시 시도\"를 누르면 다시 설치합니다.",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
+  },
+  "windowsUninstallTitle": "qUnleashed 제거",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed와 시작 메뉴 항목이 이 컴퓨터에서 제거됩니다. qUnleashed가 다른 창에서 열려 있으면 먼저 닫으세요.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "설정과 캐시도 삭제",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "덤프와 키처럼 qUnleashed로 저장한 파일은 그대로 남습니다.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "제거",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "제거할 항목 없음",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "qUnleashed를 제거하려면 Windows 설정의 앱에서 제거하세요. 그러면 이 창이 열려 데이터 처리 방법을 묻습니다.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
+  },
+  "windowsUninstallFailedTitle": "제거를 시작할 수 없음",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
+  },
+  "windowsUninstallFailedBody": "아무것도 제거되지 않았습니다. 오류:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }
