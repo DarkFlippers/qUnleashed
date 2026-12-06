@@ -297,10 +297,14 @@ class WindowsInstaller {
             if (!await ready.exists()) return;
             if (tries >= 20) {
               // The record of the one outcome where both may go on, which
-              // would otherwise read as a window that never came.
+              // would otherwise read as a window that never came. Not when
+              // the download wrote why: no window is coming then.
               throw UpdateWindowException(
-                '$why; ${ready.path} could not be taken back, so a window '
-                'opening later may still install, and close the app',
+                size > 0
+                    ? why
+                    : '$why; ${ready.path} could not be taken back, so a '
+                          'window opening later may still install, and close '
+                          'the app',
               );
             }
           }
@@ -388,9 +392,9 @@ class WindowsInstaller {
   /// Each is tens of megabytes, and the new version starts from inside the
   /// setup that installed it, so nothing else would ever remove them. The log
   /// is kept: it is the record of the last update, and a few kilobytes. So
-  /// are ready files, which only a hold on both sides leaves, empty: one may
-  /// be the claim of an update another copy of the app is waiting on, and
-  /// removing it would read as its window taking it.
+  /// are ready files, the few bytes an update the app could not take back
+  /// leaves: one may be the claim of an update another copy of the app is
+  /// waiting on, and removing it would read as its window taking it.
   ///
   /// Best effort, file by file. The download that started the new version
   /// is usually still running when it starts - removing what it unpacked,
