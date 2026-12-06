@@ -198,7 +198,8 @@ internal static class Launcher
     }
 
     // Copies the ZIP after the marker into [payloadPath], streaming: the
-    // download is a few hundred megabytes, too much to read whole.
+    // download is tens of megabytes, and the stub needs only its first few to
+    // find the marker.
     private static void WritePayload(string selfPath, string payloadPath)
     {
         using (FileStream input = File.OpenRead(selfPath))
