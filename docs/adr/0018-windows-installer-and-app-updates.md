@@ -266,8 +266,8 @@ beside the app, as `setup.exe`.
   holds it, and goes on with the stock uninstall, so a broken copy can always
   be removed. Whichever delete comes first wins, so a window that opens later
   finds the file gone and closes rather than stand beside the stock
-  uninstall; only a file held past the retries lets one stay. It watches the file, not the process: a copy
-  that dies at once still costs the whole wait. The window asks whether the
+  uninstall; only a file held past the retries lets one stay. It watches the
+  file, not the process: a copy that dies at once still costs the whole wait. The window asks whether the
   app's settings and cache go too - off by default - then runs the
   uninstaller that started it again with `/FROMAPP=1 /SILENT /WAITPID=<pid>`,
   and `/DELETEDATA=<list>` when asked, and closes. It is told which

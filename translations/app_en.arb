@@ -9074,6 +9074,10 @@
   "@windowsSetupReinstall": {
     "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
   },
+  "windowsSetupClosesWhenDone": "The window closes when the setup has finished. Close it again to close it now.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
   "windowsSetupJustRun": "Just run",
   "@windowsSetupJustRun": {
     "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
@@ -9121,7 +9125,11 @@
   },
   "windowsSetupOpenFailed": "It could not be started from here. Try its Start menu entry. The error:",
   "@windowsSetupOpenFailed": {
-    "description": "Text under 'qUnleashed is installed' when the 'Open qUnleashed' button could not start the installed app. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed was installed, but a file it needs is missing - antivirus software may have removed it. Retry installs it again. What is missing:",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. The file's path follows below. Windows only."
   },
   "windowsUninstallTitle": "Uninstall qUnleashed",
   "@windowsUninstallTitle": {

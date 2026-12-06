@@ -168,10 +168,22 @@ class WindowsSetupController extends ChangeNotifier {
 
   /// Why the last step failed, as the system put it: a setup that did not
   /// run, or whose uninstall entry could not be read afterwards; or, on
-  /// [SetupStep.ready], an installed copy that would not start. Null for a
+  /// [SetupStep.ready], an installed copy Windows would not start. A copy
+  /// missing a file is [missingFile] instead. Null for a
   /// setup that stopped with an [exitCode], or finished and left no copy -
   /// its log says more.
   String? get error => _error;
+
+  /// What the installed copy is missing, when Open found it not whole
+  /// ([InstalledCopy.whyNotWhole]): the step is then [SetupStep.failed], for
+  /// Retry to install it again - Open, or its Start menu entry, would find
+  /// the same.
+  String? get missingFile => _missingFile;
+  String? _missingFile;
+
+  /// Whether the title bar's close was pressed while the setup ran: the
+  /// window closes once it has finished, and says so.
+  bool get closesWhenInstalled => _closeWhenInstalled;
 
   String get _logPath => pathJoin([_directory, logName]);
 
@@ -196,6 +208,7 @@ class WindowsSetupController extends ChangeNotifier {
     _exitCode = null;
     _logTail = null;
     _error = null;
+    _missingFile = null;
     notifyListeners();
     final int code;
     try {
@@ -262,8 +275,9 @@ class WindowsSetupController extends ChangeNotifier {
 
   /// Starts the installed copy and ends this process.
   ///
-  /// When the copy will not start, the window stays, says so in [error] and
-  /// points at the Start menu entry, and Open can be tried again.
+  /// When Windows will not start it, the window stays, says so in [error]
+  /// and points at the Start menu entry, and Open can be tried again. When a
+  /// file it needs is missing, the setup failed after all: [missingFile].
   Future<void> openInstalled() async {
     final copy = _installed;
     if (_step != SetupStep.ready || copy == null || _leaving) return;
@@ -272,28 +286,37 @@ class WindowsSetupController extends ChangeNotifier {
     _leaving = true;
     _error = null;
     notifyListeners();
-    String? why;
+    String? missing;
+    String? error;
     String? detail;
     try {
-      // Checked again, not trusted from before the setup: whatever took the
-      // snapshot away once can take it again, and a copy without it exits
+      // Checked here, not assumed from the setup's success: whatever took the
+      // snapshot away before can take it again, and a copy without it exits
       // with no window after this one has gone.
-      why = await copy.whyNotWhole();
-      if (why == null) await _start(copy.executable, const []);
+      missing = await copy.whyNotWhole();
+      if (missing == null) await _start(copy.executable, const []);
     } catch (e, st) {
-      why = '$e';
+      error = '$e';
       detail = LogService.describe(e, st);
     }
-    if (why != null) {
-      _leaving = false;
-      _error = why;
-      LogService.warn(
-        '[Setup] starting ${copy.executable} failed: ${detail ?? why}',
-      );
-      notifyListeners();
+    if (missing == null && error == null) {
+      await _quit();
       return;
     }
-    await _quit();
+    _leaving = false;
+    // Warn: the user installed and has no copy that runs.
+    LogService.warn(
+      missing != null
+          ? '[Setup] the installed copy is not whole: $missing'
+          : '[Setup] starting ${copy.executable} failed: $detail',
+    );
+    if (missing != null) {
+      _missingFile = missing;
+      _step = SetupStep.failed;
+    } else {
+      _error = error;
+    }
+    notifyListeners();
   }
 
   /// Remembers the choice for this download, then hands over to the app.
@@ -320,13 +343,23 @@ class WindowsSetupController extends ChangeNotifier {
   /// Closes the window, and with it this process.
   ///
   /// While the setup runs - the window has no button then, but the title bar
-  /// has its own - only once the setup has finished and its outcome has been
-  /// reported, which closing now would lose.
+  /// has its own - a first press waits until the setup has finished and its
+  /// outcome has been reported, which closing now would lose
+  /// ([closesWhenInstalled]). A second closes all the same: a setup that
+  /// never ends must not hold the window with it.
   Future<void> cancel() async {
     if (_leaving) return;
     if (_step == SetupStep.installing) {
-      _closeWhenInstalled = true;
-      return;
+      if (!_closeWhenInstalled) {
+        _closeWhenInstalled = true;
+        notifyListeners();
+        return;
+      }
+      // Warn: the user gave up on a setup still running, likely one that
+      // hung, and how it ends goes unreported.
+      LogService.warn(
+        '[Setup] closed while the setup was still running; asked twice',
+      );
     }
     _leaving = true;
     await _quit();

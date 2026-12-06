@@ -110,7 +110,9 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
         try {
           await _runApp(core);
         } catch (_) {
-          // The setup window's buttons work again; so does its close button.
+          // The app did not come up whole: on screen without its own
+          // shutdown, or not at all. The X goes through Cancel again, which
+          // at least sends what was reported - the failure among it.
           await guarded(
             '[Setup] routing the close button through Cancel',
             closeButton.install,

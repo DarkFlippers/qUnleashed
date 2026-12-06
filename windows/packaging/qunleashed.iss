@@ -307,13 +307,12 @@ end;
 // after its window's first frame. Past WaitForWindowMs this deletes it
 // instead, retrying briefly when something holds it, and goes on with the
 // stock uninstall; whichever delete comes first wins, so a window that opens
-// later finds the file gone and closes rather than stand beside this one. A
-// file that cannot be deleted within the retries is the exception: the
-// uninstall goes on, and a window opening after that would stay beside it.
-// So it goes too for a copy that crashes or hangs
-// on the way, and at once for one that is not whole or will not start. A
-// silent uninstall - winget, a script - is asked nothing and keeps the data,
-// as it always did.
+// later finds the file gone and closes rather than stand beside this one. So
+// it goes too for a copy that crashes or hangs on the way, and at once for
+// one that is not whole or will not start. The exception is a file still held
+// after the retries: the uninstall goes on, and a window that deletes it once
+// it is let go could stay beside it. A silent uninstall - winget, a script -
+// is asked nothing and keeps the data, as it always did.
 function InitializeUninstall(): Boolean;
 var
   App, Ready: String;

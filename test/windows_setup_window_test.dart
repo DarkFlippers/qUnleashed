@@ -130,6 +130,63 @@ void main() {
     expect(find.text(l10n.windowsSetupUpdate), findsOneWidget);
   });
 
+  testWidgets('an update reads Updating, and the X waits for it, saying so', (
+    tester,
+  ) async {
+    holdSetup = Completer<void>();
+    final c = controller(installed: copy);
+    await show(tester, c);
+    await tester.tap(find.text(l10n.windowsSetupUpdate));
+    await tester.pump();
+    expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
+    expect(find.text(l10n.windowsSetupInstalling), findsNothing);
+    expect(find.text(l10n.windowsSetupClosesWhenDone), findsNothing);
+
+    await c.cancel();
+    await tester.pump();
+    expect(find.text(l10n.windowsSetupClosesWhenDone), findsOneWidget);
+    expect(quits, 0);
+
+    holdSetup!.complete();
+    await tester.runAsync(() async {
+      for (var i = 0; i < 500 && quits == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(quits, 1);
+  });
+
+  testWidgets('a copy missing a file fails the install, for Retry', (
+    tester,
+  ) async {
+    final c = controller();
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupInstall,
+      () => c.step == SetupStep.ready,
+    );
+    await tester.runAsync(
+      () => File(
+        [
+          copy.directory,
+          ...InstalledCopy.snapshotPath,
+        ].join(Platform.pathSeparator),
+      ).delete(),
+    );
+    await tapUntil(
+      tester,
+      l10n.windowsSetupOpen,
+      () => c.step == SetupStep.failed,
+    );
+    // Not the Start menu, which starts the same copy.
+    expect(find.text(l10n.windowsSetupFailedMissingFile), findsOneWidget);
+    expect(find.text(l10n.windowsSetupOpenFailed), findsNothing);
+    expect(find.textContaining('app.so'), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(started, isEmpty);
+  });
+
   testWidgets('a copy whose version cannot be read is not named as one', (
     tester,
   ) async {
@@ -181,7 +238,8 @@ void main() {
     await tester.pump();
     expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    // Nothing to press while the setup runs: closing would only hide it.
+    // Nothing to press while the setup runs: it cannot be stopped from here,
+    // and the title bar's X waits for it ([WindowsSetupController.cancel]).
     expect(find.bySubtype<ButtonStyleButton>(), findsNothing);
 
     holdSetup!.complete();

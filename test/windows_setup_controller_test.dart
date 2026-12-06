@@ -126,6 +126,8 @@ void main() {
     late Completer<void>? holdStart;
     late Completer<void>? holdRun;
     late String? logWritten;
+    // How many lines were kept when each quit came: what went out first.
+    late List<int> keptAtQuit;
 
     setUp(() async {
       dir = await Directory.systemTemp.createTemp('qu_setup_test_');
@@ -153,6 +155,7 @@ void main() {
       holdStart = null;
       holdRun = null;
       logWritten = null;
+      keptAtQuit = [];
       recordKeptLines();
     });
 
@@ -171,7 +174,10 @@ void main() {
             final error = justRunError;
             if (error != null) throw error;
           },
-          quit: () async => quits++,
+          quit: () async {
+            quits++;
+            keptAtQuit.add(keptLines.length);
+          },
           readInstalled: () async {
             final error = readError;
             if (error != null) throw error;
@@ -340,23 +346,38 @@ void main() {
       expect(c.step, SetupStep.ready);
     });
 
-    test('a copy that lost its snapshot is not started', () async {
-      // Whatever took it away before the reinstall can take it again, and the
-      // copy would exit with no window after this one had gone.
+    test('a copy that lost its snapshot fails, for Retry', () async {
+      // Whatever takes a snapshot away - as before a reinstall - can do so
+      // after this setup too, and the copy would exit with no window after
+      // this one had gone. Open, or the Start menu, would find the same.
       final c = controller();
       await c.install();
-      await File(
+      final snapshot = File(
         [
           afterInstall!.directory,
           ...InstalledCopy.snapshotPath,
         ].join(Platform.pathSeparator),
-      ).delete();
+      );
+      await snapshot.delete();
       await c.openInstalled();
       expect(started, isEmpty);
       expect(quits, 0);
-      expect(c.step, SetupStep.ready);
-      expect(c.error, contains('app.so'));
-      expect(keptAbout('[Setup] starting').single, contains('app.so'));
+      expect(c.step, SetupStep.failed);
+      expect(c.missingFile, contains('app.so'));
+      expect(c.error, isNull);
+      expect(
+        keptAbout('[Setup] the installed copy is not whole').single,
+        contains('app.so'),
+      );
+
+      // Retry: the setup puts it back - here, the test does - and Open then
+      // starts the copy.
+      await snapshot.create(recursive: true);
+      await c.install();
+      expect(c.missingFile, isNull);
+      await c.openInstalled();
+      expect(started, [afterInstall!.executable]);
+      expect(quits, 1);
     });
 
     test('closed while the setup runs, it closes once that reported', () async {
@@ -367,11 +388,46 @@ void main() {
       final installing = c.install();
       expect(c.step, SetupStep.installing);
       await c.cancel();
+      expect(c.closesWhenInstalled, isTrue);
       expect(quits, 0);
 
       holdRun!.complete();
       await installing;
       expect(keptAbout('[Setup] installing failed'), hasLength(1));
+      // After the report, which closing first would lose.
+      expect(keptAtQuit, [1]);
+    });
+
+    test(
+      'closed while a setup that succeeds runs, it closes on Ready',
+      () async {
+        holdRun = Completer<void>();
+        final c = controller();
+        final installing = c.install();
+        await c.cancel();
+        holdRun!.complete();
+        await installing;
+        expect(c.step, SetupStep.ready);
+        expect(started, isEmpty);
+        expect(quits, 1);
+      },
+    );
+
+    test('closed twice while the setup runs, it closes at once', () async {
+      // A setup that never ends must not hold the window with it.
+      holdRun = Completer<void>();
+      final c = controller();
+      final installing = c.install();
+      await c.cancel();
+      await c.cancel();
+      expect(quits, 1);
+      expect(
+        keptAbout('[Setup] closed while the setup was still running'),
+        hasLength(1),
+      );
+
+      holdRun!.complete();
+      await installing;
       expect(quits, 1);
     });
 

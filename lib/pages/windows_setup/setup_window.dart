@@ -51,8 +51,10 @@ class CloseThrough with WindowListener {
 
   /// Gives the button back, for when the app takes the window over.
   ///
-  /// The reverse of [install]: prevent-close off before the listener goes,
-  /// so a failure leaves a button that still works.
+  /// The reverse of [install], prevent-close off first: a reply lost after
+  /// it took effect leaves the X closing natively, and otherwise
+  /// `AppShutdown` answers it once `_runApp` installs it. A listener left
+  /// behind does nothing, since Just run has set the controller leaving.
   Future<void> release() async {
     await windowManager.setPreventClose(false);
     windowManager.removeListener(this);
@@ -126,8 +128,8 @@ class WindowsSetupApp extends StatelessWidget {
   );
 }
 
-/// The download's page: Install or Update, Just run, Cancel; then the setup
-/// running, and how it went. Follows [WindowsSetupController.step].
+/// The download's page: Install, Update or Reinstall; Just run, Cancel; then
+/// the setup running, and how it went. Follows [WindowsSetupController.step].
 class WindowsSetupPage extends StatelessWidget {
   const WindowsSetupPage({
     super.key,
@@ -364,6 +366,7 @@ class _SetupStep extends StatelessWidget {
         // In a column, which lets the bar keep its own height: straight in
         // the step's `Expanded` it is stretched to fill the whole body.
         Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -377,6 +380,11 @@ class _SetupStep extends StatelessWidget {
                 ),
               ),
             ),
+            if (c.closesWhenInstalled)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: _Text(l10n.windowsSetupClosesWhenDone),
+              ),
           ],
         ),
         const <Widget>[],
@@ -599,18 +607,23 @@ class _Failure extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final c = controller;
-    return switch ((c.exitCode, c.error)) {
-      (final int code, _) => _Log(
+    return switch ((c.missingFile, c.exitCode, c.error)) {
+      (final String missing, _, _) => _Log(
+        intro: l10n.windowsSetupFailedMissingFile,
+        text: missing,
+        fromEnd: false,
+      ),
+      (null, final int code, _) => _Log(
         intro: l10n.windowsSetupFailedCode(code),
         text: c.logTail ?? '',
         fromEnd: true,
       ),
-      (null, final String error) => _Log(
+      (null, null, final String error) => _Log(
         intro: l10n.windowsSetupFailedBody,
         text: error,
         fromEnd: false,
       ),
-      (null, null) => _Log(
+      (null, null, null) => _Log(
         intro: l10n.windowsSetupFailedNoCopy,
         text: c.logTail ?? '',
         fromEnd: true,
