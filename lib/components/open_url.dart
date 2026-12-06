@@ -54,7 +54,11 @@ Future<void> _launchInApp(Uri uri) async {
 
 Future<void> _launchExternal(Uri uri) async {
   try {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    // False rather than a throw is how Windows says no program is registered
+    // for the link's scheme: the tap did nothing, the same as below.
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      LogService.warn('[OpenUrl] no application opened $uri');
+    }
   } catch (e) {
     // The end of the line: the in-app view has already fallen through to
     // here, so there is nothing left to try and nothing on screen changes.

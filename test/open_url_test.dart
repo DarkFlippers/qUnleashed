@@ -23,13 +23,15 @@ void main() {
 
   /// Answers the launcher channel. [fails] is a platform that cannot open a
   /// browser at all - no handler, no default app, a locked-down device.
-  void launcher({required bool fails}) {
+  /// [opens] false is one that says so by answering false instead, as Windows
+  /// does when no program is registered for the link.
+  void launcher({required bool fails, bool opens = true}) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_channel, (call) async {
           if (fails) {
             throw PlatformException(code: 'no browser');
           }
-          return true;
+          return opens;
         });
   }
 
@@ -90,6 +92,17 @@ void main() {
     // arrives through a different path.
     testWidgets('is reported where there is no in-app view', (tester) async {
       launcher(fails: true);
+
+      await tap(tester, TargetPlatform.windows);
+
+      expect(lines(_url), hasLength(1));
+    });
+
+    // `launchUrl` answering false is a failure too, though nothing throws.
+    testWidgets('is reported when the launcher says no without throwing', (
+      tester,
+    ) async {
+      launcher(fails: false, opens: false);
 
       await tap(tester, TargetPlatform.windows);
 

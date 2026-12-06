@@ -129,6 +129,12 @@ class AppUpdateController extends ChangeNotifier {
   /// about the channel, and [status] is how the last attempt went.
   ReleaseCandidate? get offer => busy ? null : _latest;
 
+  /// The build an install is running for, while one runs: [offer] as it was
+  /// when [install] started. Null whenever [busy] is false - a release that
+  /// went away during the download is cleared before the check that follows,
+  /// so nothing names it after that.
+  ReleaseCandidate? get installing => busy ? _latest : null;
+
   /// Whether this copy was put here by the setup, as opposed to a portable
   /// one. Meaningful once [supported].
   bool get installed => _installed;

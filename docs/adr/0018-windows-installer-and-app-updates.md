@@ -157,10 +157,15 @@ what closes that, and is not part of this decision.
 
 Settings → App updates: the installed version, the status, the channel, and
 the update button (or the release page for a portable copy, or for a release
-with no setup). On the desktop rail, an icon appears under the last
-destination while a newer build is known. A background check never shows
+with no setup). At the foot of the desktop rail, pinned outside the
+destinations' scroll, a button filled with the accent colour appears while a
+newer build is known, and becomes a progress ring while it installs. It opens
+a prompt with the same update button, so the update runs from any screen
+without leaving it - the badge, then Update - and the App updates screen is
+behind the prompt's Settings button. A background check never shows
 "checking", and a background failure never replaces an update already found
-with an error.
+with an error. Nothing opens by itself: a prompt that appears unasked would
+land in the middle of a Flipper operation.
 
 ### 7. winget (not yet done)
 

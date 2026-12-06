@@ -38,20 +38,27 @@ enum DeviceTabStatus {
   attention,
 }
 
-/// One icon-only destination of the desktop side rail. [color] tints both the
-/// icon and the selected pill behind it.
+/// One icon-only button of the desktop side rail: a destination, or, with
+/// [filled], the update badge. [color] is the selected pill's tint, or the
+/// solid fill when [filled]; the caller colours [icon].
 class FlipperRailItem {
   const FlipperRailItem({
     required this.icon,
     required this.color,
     required this.selected,
     required this.onTap,
-  });
+    this.filled = false,
+  }) : assert(!(filled && selected), 'a filled item is not a destination');
 
   final Widget icon;
   final Color color;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Drawn on solid [color] rather than a tint of it: for the one button in
+  /// the rail that is there to be noticed, not navigated to - the update
+  /// badge. A tint would read as a second selected tab.
+  final bool filled;
 }
 
 /// Root chrome around the tab bodies. A window wider than it is tall gets the
@@ -84,9 +91,11 @@ class FlipperRootScaffold extends StatelessWidget {
   /// Rail destinations, split into groups drawn with a divider between them.
   final List<List<FlipperRailItem>> railGroups;
 
-  /// Drawn under the last group, for something that is not a destination of
-  /// its own - the update badge, which comes and goes with what a check found.
-  /// The mobile bar has no equivalent and draws nothing for it.
+  /// Pinned to the foot of the rail, outside the destinations' scroll, for
+  /// something that is not a destination of its own - the update badge, which
+  /// comes and goes with what a check found, and has to be in view without
+  /// scrolling to be seen at all. The mobile bar has no equivalent and draws
+  /// nothing for it.
   final Widget? railFooter;
 
   static bool isWide(BuildContext context) {
@@ -171,31 +180,39 @@ class _SideRail extends StatelessWidget {
       ),
       child: SafeArea(
         right: false,
-        // Scrolls when the destinations outgrow a short window, but the bar is
-        // too narrow to give a scrollbar its own lane.
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                for (var g = 0; g < groups.length; g++) ...[
-                  if (g > 0)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      child: Divider(height: 1, color: colors.divider),
-                    ),
-                  for (final item in groups[g]) FlipperRailButton(item: item),
-                ],
-                ?footer,
-                const SizedBox(height: 8),
-              ],
+        child: Column(
+          children: [
+            // Scrolls when the destinations outgrow a short window, but the
+            // bar is too narrow to give a scrollbar its own lane.
+            Expanded(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      for (var g = 0; g < groups.length; g++) ...[
+                        if (g > 0)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            child: Divider(height: 1, color: colors.divider),
+                          ),
+                        for (final item in groups[g])
+                          FlipperRailButton(item: item),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-          ),
+            ?footer,
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
@@ -203,7 +220,7 @@ class _SideRail extends StatelessWidget {
 }
 
 /// One rail destination's button. Public so a widget drawn in the rail's
-/// footer looks like the destinations above it.
+/// footer is the same size and shape as the destinations above it.
 class FlipperRailButton extends StatelessWidget {
   const FlipperRailButton({super.key, required this.item});
 
@@ -215,7 +232,9 @@ class FlipperRailButton extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       child: Material(
-        color: item.selected
+        color: item.filled
+            ? item.color
+            : item.selected
             ? item.color.withValues(alpha: colors.isDark ? 0.20 : 0.14)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(10),

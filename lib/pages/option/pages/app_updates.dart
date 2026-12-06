@@ -125,18 +125,17 @@ class _ChannelList extends StatelessWidget {
   }
 }
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.updates});
-
-  final AppUpdateController updates;
-
-  String _status(L10n l10n) {
-    final offered = updates.offer?.version.label ?? '';
-    return switch (updates.status) {
+/// What [updates] is doing, as one sentence: the status line of the App
+/// updates screen and of the update prompt, and the rail badge's label while
+/// an update installs.
+String appUpdateStatusText(L10n l10n, AppUpdateController updates) =>
+    switch (updates.status) {
       AppUpdateStatus.idle => l10n.appUpdateNotChecked,
       AppUpdateStatus.checking => l10n.appUpdateChecking,
       AppUpdateStatus.upToDate => l10n.appUpdateUpToDate,
-      AppUpdateStatus.available => l10n.appUpdateAvailable(offered),
+      AppUpdateStatus.available => l10n.appUpdateAvailable(
+        updates.offer?.version.label ?? '',
+      ),
       AppUpdateStatus.checkFailed => l10n.appUpdateCheckFailed,
       AppUpdateStatus.downloading => switch (updates.progress) {
         null => l10n.appUpdateDownloading,
@@ -145,7 +144,45 @@ class _StatusCard extends StatelessWidget {
       AppUpdateStatus.installing => l10n.appUpdateInstalling,
       AppUpdateStatus.installFailed => l10n.appUpdateInstallFailed,
     };
+
+/// Why the update on offer cannot run in place, when it cannot: this copy was
+/// not installed, or the release has no setup to run. Null when it can, and
+/// when nothing is on offer.
+String? _cannotInstallNote(L10n l10n, AppUpdateController updates) =>
+    updates.offer == null || updates.canInstall
+    ? null
+    : updates.installed
+    ? l10n.appUpdateNoInstallerNote
+    : l10n.appUpdatePortableNote;
+
+bool _failed(AppUpdateStatus status) =>
+    status == AppUpdateStatus.checkFailed ||
+    status == AppUpdateStatus.installFailed;
+
+/// The download's progress; an open-ended bar before its size is known and
+/// once the setup is running.
+class _UpdateProgress extends StatelessWidget {
+  const _UpdateProgress({required this.updates});
+
+  final AppUpdateController updates;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return LinearProgressIndicator(
+      value: updates.status == AppUpdateStatus.downloading
+          ? updates.progress
+          : null,
+      color: colors.accent,
+      backgroundColor: colors.divider,
+    );
   }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({required this.updates});
+
+  final AppUpdateController updates;
 
   @override
   Widget build(BuildContext context) {
@@ -153,13 +190,7 @@ class _StatusCard extends StatelessWidget {
     final l10n = context.l10n;
     final status = updates.status;
     final offer = updates.offer;
-    // Why the update cannot run in place, when it cannot: this copy was not
-    // installed, or the release has no setup to run.
-    final note = offer == null || updates.canInstall
-        ? null
-        : updates.installed
-        ? l10n.appUpdateNoInstallerNote
-        : l10n.appUpdatePortableNote;
+    final note = _cannotInstallNote(l10n, updates);
     return GroupedCardList<int>(
       items: const [0],
       itemBuilder: (context, _) => Column(
@@ -171,13 +202,9 @@ class _StatusCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            _status(l10n),
+            appUpdateStatusText(l10n, updates),
             style: TextStyle(
-              color:
-                  status == AppUpdateStatus.checkFailed ||
-                      status == AppUpdateStatus.installFailed
-                  ? colors.danger
-                  : colors.textPrimary,
+              color: _failed(status) ? colors.danger : colors.textPrimary,
               fontSize: 14,
               height: 1.25,
               fontWeight: FontWeight.w500,
@@ -185,13 +212,7 @@ class _StatusCard extends StatelessWidget {
           ),
           if (updates.busy) ...[
             const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: status == AppUpdateStatus.downloading
-                  ? updates.progress
-                  : null,
-              color: colors.accent,
-              backgroundColor: colors.divider,
-            ),
+            _UpdateProgress(updates: updates),
           ],
           if (note != null) ...[
             const SizedBox(height: 8),
@@ -277,4 +298,146 @@ class _StatusCard extends StatelessWidget {
       child: Text(label, style: style),
     );
   }
+}
+
+/// Offers [updates]' newer build over whatever screen is open: what the rail
+/// badge opens.
+///
+/// The badge is the one sign of a newer build a Windows user gets, and
+/// following it should not take them away from what they were doing - a
+/// Flipper operation, perhaps. So the update runs from here, over the current
+/// screen, and the App updates screen - for the channel, or to check again -
+/// is behind the Settings button. Stays open through the download, drawing
+/// its progress, and through a failure, saying so; once the setup starts, the
+/// app closes from under it. Closing it cancels nothing.
+Future<void> showAppUpdatePrompt(
+  BuildContext context,
+  AppUpdateController updates,
+) => showDialog<void>(
+  context: context,
+  builder: (_) => _AppUpdatePrompt(updates: updates),
+);
+
+class _AppUpdatePrompt extends StatelessWidget {
+  const _AppUpdatePrompt({required this.updates});
+
+  final AppUpdateController updates;
+
+  /// Closes the prompt, then opens [release]'s page from the navigator, which
+  /// outlives the prompt's own context.
+  static void _openReleasePage(
+    NavigatorState navigator,
+    ReleaseCandidate release,
+  ) {
+    navigator.pop();
+    guarded(
+      '[AppUpdate] opening the release page',
+      () =>
+          openUrl(navigator.context, release.pageUrl.toString(), inApp: false),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates,
+    builder: (context, _) {
+      final colors = context.appColors;
+      final l10n = context.l10n;
+      final status = updates.status;
+      final offer = updates.offer;
+      // What the prompt is about: the newer build, or the one installing. Null
+      // once neither is there - the release went away, and the check after it
+      // found nothing newer - and the prompt then says only how that went.
+      final release = offer ?? updates.installing;
+      final note = _cannotInstallNote(l10n, updates);
+      final navigator = Navigator.of(context);
+      final muted = TextStyle(
+        color: colors.textMuted,
+        fontSize: 12,
+        height: 1.25,
+      );
+      return AlertDialog(
+        title: Text(
+          release == null
+              ? l10n.settingsAppUpdatesTitle
+              : l10n.appUpdateRailTooltip(release.version.label),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.appUpdateInstalledVersion(updates.current?.label ?? ''),
+              style: muted,
+            ),
+            // "Available" is what the title says already.
+            if (status != AppUpdateStatus.available) ...[
+              const SizedBox(height: 8),
+              Text(
+                appUpdateStatusText(l10n, updates),
+                style: TextStyle(
+                  color: _failed(status) ? colors.danger : colors.textPrimary,
+                  fontSize: 14,
+                  height: 1.25,
+                ),
+              ),
+            ],
+            // The failure says "or download it from the release page", and
+            // for a failure that repeats on every try - a checksum that does
+            // not match, a file the release lists and does not have - that
+            // page is the only way on.
+            if (status == AppUpdateStatus.installFailed &&
+                offer != null &&
+                updates.canInstall)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => _openReleasePage(navigator, offer),
+                child: Text(l10n.appUpdateOpenReleasePage),
+              ),
+            if (updates.busy) ...[
+              const SizedBox(height: 10),
+              _UpdateProgress(updates: updates),
+            ],
+            if (note != null) ...[
+              const SizedBox(height: 8),
+              Text(note, style: muted),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => navigator.pop(),
+            child: Text(
+              release == null ? l10n.commonClose : l10n.appUpdatePromptLater,
+            ),
+          ),
+          TextButton(
+            onPressed: () {
+              navigator.pop();
+              navigator.push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AppUpdatesSettingsPage(),
+                ),
+              );
+            },
+            child: Text(l10n.appUpdatePromptSettings),
+          ),
+          // Through the install too, disabled, so the button the user pressed
+          // does not turn into a different one under the progress bar.
+          if (updates.canInstall || updates.busy)
+            FilledButton(
+              onPressed: updates.canInstall
+                  ? () => guarded('[AppUpdate] installing', updates.install)
+                  : null,
+              child: Text(l10n.appUpdateInstall),
+            )
+          else if (offer != null)
+            FilledButton(
+              onPressed: () => _openReleasePage(navigator, offer),
+              child: Text(l10n.appUpdateOpenReleasePage),
+            ),
+        ],
+      );
+    },
+  );
 }
