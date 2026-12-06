@@ -1,16 +1,26 @@
 name: Labeler
 
-# pull_request_target runs against the base repository, so this workflow can
-# label pull requests opened from forks. It also means the job runs with a
-# write-scoped token in the context of the target repo.
+# pull_request, not pull_request_target: since 2026-12-02 GitHub blocks
+# pull_request_target in a public repository unless an Actions event policy
+# allows it, and from 2026-12-03 every run here ended in startup_failure
+# before any job began. Going back needs such a policy, and would read the
+# label config from main again rather than from the pull request.
 #
-# Do NOT add actions/checkout, and do NOT run anything from the pull request
-# (scripts, build steps, dependency installs) in this workflow. Only the
-# labeler, which reads changed paths through the API, may run here. Anything
-# that needs the contributor's code belongs in ci.yml, which is triggered by
-# pull_request and has no write permissions.
+# On pull_request the token below gets its write scope only for a pull request
+# from a branch of this repository. One from a fork gets a read-only token
+# whatever this file asks for, so the labeler could not write a label; the job
+# is skipped for those instead of failing, and a fork's pull request is
+# labelled by hand.
+#
+# pull_request also does not run while the pull request has a merge conflict,
+# so one opened in conflict is labelled by the push that resolves it. If a
+# change on main clears the conflict instead, nothing runs until the next push;
+# close and reopen it, or label it by hand.
+#
+# The labeler fetches the label config at the pull request's merge commit, so a
+# change to .github/labeler.yml is exercised by its own pull request.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -24,6 +34,7 @@ concurrency:
 jobs:
   label:
     name: Apply area labels
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Apply labels
