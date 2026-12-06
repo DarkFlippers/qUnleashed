@@ -87,6 +87,15 @@ void main() {
 
   final l10n = l10nGlobal;
 
+  /// Keeps [work] running on the app's activity until the test ends.
+  void busyWith(FlipperWork work) {
+    final hold = Completer<void>();
+    // Let go of, not waited for, when the test ends: it started on the
+    // test's fake clock, which has stopped by then.
+    activity.run(work, () => hold.future).ignore();
+    addTearDown(hold.complete);
+  }
+
   group('the screen', () {
     testWidgets('an installed copy offers the update and runs it', (
       tester,
@@ -112,6 +121,60 @@ void main() {
       expect(installer.runs, hasLength(1));
       expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
       expect(find.text(l10n.appUpdateInstall), findsNothing);
+    });
+
+    group('while the app is busy with the Flipper', () {
+      // Updating closes the app, and what it is doing ends with it (#549).
+      testWidgets('Update asks first, naming what it would stop', (
+        tester,
+      ) async {
+        busyWith(FlipperWork.fileTransfer);
+        busyWith(FlipperWork.keyRecovery);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.appUpdateStopsTitle), findsOneWidget);
+        expect(
+          find.text(
+            '${l10n.appUpdateStopsBody}\n'
+            '•  ${l10n.appUpdateStopsFileTransfer}\n'
+            '•  ${l10n.appUpdateStopsKeyRecovery}',
+          ),
+          findsOneWidget,
+        );
+        expect(installer.runs, isEmpty);
+      });
+
+      testWidgets('Cancel updates nothing', (tester) async {
+        busyWith(FlipperWork.firmwareUpdate);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.commonCancel));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.appUpdateStopsTitle), findsNothing);
+        expect(installer.runs, isEmpty);
+        expect(c.status, AppUpdateStatus.available);
+      });
+
+      testWidgets('Update anyway updates', (tester) async {
+        busyWith(FlipperWork.appInstall);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(find.text(l10n.appUpdateStopsConfirm));
+          await pumpEventQueue();
+        });
+        await tester.pump();
+        expect(installer.runs, hasLength(1));
+      });
     });
 
     testWidgets('a portable copy is sent to the release page instead', (
@@ -530,6 +593,24 @@ void main() {
       expect(find.text(title, skipOffstage: false), findsNothing);
       expect(find.byType(AppUpdatesSettingsPage), findsOneWidget);
       expect(find.text(l10n.appUpdateChannelGroup), findsOneWidget);
+    });
+
+    testWidgets('asks first while the app is busy with the Flipper, and '
+        'stays open when told not to', (tester) async {
+      await openPrompt(tester);
+      busyWith(FlipperWork.appInstall);
+
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.appUpdateStopsTitle), findsOneWidget);
+      expect(
+        find.textContaining(l10n.appUpdateStopsAppInstall),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l10n.commonCancel));
+      await tester.pumpAndSettle();
+      expect(installer.runs, isEmpty);
+      expect(find.text(title), findsOneWidget);
     });
 
     testWidgets('Later closes it, and the badge stays', (tester) async {

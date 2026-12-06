@@ -501,6 +501,22 @@ void main() {
       },
     );
 
+    test('says what updating now would stop', () async {
+      // The app closes for the setup, and what it is doing with the Flipper
+      // ends with it (#549).
+      final c = controller();
+      expect(c.wouldStop, isEmpty);
+      final hold = Completer<void>();
+      final running = activity.run(
+        FlipperWork.firmwareUpdate,
+        () => hold.future,
+      );
+      expect(c.wouldStop, [FlipperWork.firmwareUpdate]);
+      hold.complete();
+      await running;
+      expect(c.wouldStop, isEmpty);
+    });
+
     test('the channel cannot be switched under a running install', () async {
       final gate = installer.gate = Completer<void>();
       final c = controller();

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_controller.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_files.dart';
 import 'package:qunleashed/pages/tools/ulc/ulc_recoverer.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/progress_throttle.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
@@ -768,6 +769,90 @@ void main() {
       built.controller.dispose();
 
       await expectLater(run, completes);
+    });
+  });
+
+  // The app's own update closes the app, so it asks first while a recovery is
+  // going on (#549). Read while the search is held or from inside the write,
+  // because a count read only once it has ended is empty with the counting
+  // gone too.
+  group('a recovery, to the app update that would stop it', () {
+    test('a search counts as key recovery while it runs', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+
+      final run = built.controller.crack();
+      await engine.started;
+
+      expect(built.client.activity.running, [FlipperWork.keyRecovery]);
+
+      engine.finishFound();
+      await run;
+
+      expect(built.controller.key, ulcFixtureKey);
+      expect(built.client.activity.running, isEmpty);
+    });
+
+    test('a search that dies stops counting once it has', () async {
+      final engine = GatedUlcRecoverer();
+      final built = await _openedGated(engine);
+
+      final run = built.controller.crack();
+      await engine.started;
+
+      expect(built.client.activity.running, [FlipperWork.keyRecovery]);
+
+      engine.throwFromSearch();
+      await run;
+
+      expect(built.controller.error, UlcFailure.engineFault);
+      expect(built.client.activity.running, isEmpty);
+    });
+
+    /// Cracks the fixture card over [client], then saves it, and says what was
+    /// running at each write of the save.
+    Future<({UlcController controller, List<List<FlipperWork>> during})>
+    saveCounting(UlcFakeClient client) async {
+      final built = _build(client: client);
+      await built.controller.refresh();
+      await built.controller.open(built.controller.files.single);
+      await built.controller.crack();
+      final during = <List<FlipperWork>>[];
+      client.onWrite = (_) => during.add(client.activity.running);
+
+      await built.controller.save();
+
+      return (controller: built.controller, during: during);
+    }
+
+    test(
+      'sending the key back counts as key recovery while it writes',
+      () async {
+        final client = UlcFakeClient();
+
+        final saved = await saveCounting(client);
+
+        expect(saved.controller.error, isNull);
+        expect(
+          saved.during,
+          isNotEmpty,
+          reason: 'the save has to reach the Flipper',
+        );
+        expect(saved.during, everyElement([FlipperWork.keyRecovery]));
+        expect(client.activity.running, isEmpty);
+      },
+    );
+
+    test('a refused save stops counting once it has ended', () async {
+      final client = UlcFakeClient()
+        ..writeThrows['$ulcRestoreDir/$ulcFixtureName'] = StateError('full');
+
+      final saved = await saveCounting(client);
+
+      expect(saved.controller.error, UlcFailure.saveFailed);
+      expect(saved.during, isNotEmpty);
+      expect(saved.during, everyElement([FlipperWork.keyRecovery]));
+      expect(client.activity.running, isEmpty);
     });
   });
 }
