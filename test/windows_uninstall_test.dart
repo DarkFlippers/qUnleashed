@@ -14,6 +14,7 @@ import 'package:qunleashed/services/storage/documents_root.dart'
         possibleDocumentsRoots;
 import 'package:qunleashed/services/storage/paths.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/services/windows_setup/switches.dart';
 import 'package:qunleashed/services/windows_setup/uninstall.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -567,12 +568,7 @@ void main() {
           '"${WindowsUninstallController.uninstallSwitch}"',
         ),
       );
-      expect(
-        iss,
-        contains(
-          '#define ReadySwitch "${WindowsUninstallController.readySwitch}"',
-        ),
-      );
+      expect(iss, contains('#define ReadySwitch "$readySwitch"'));
       expect(
         iss,
         contains(

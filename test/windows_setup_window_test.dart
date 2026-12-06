@@ -81,7 +81,12 @@ void main() {
     },
   );
 
-  Future<void> show(WidgetTester tester, WindowsSetupController c) async {
+  /// [settle] false for a step with an open-ended bar, which never settles.
+  Future<void> show(
+    WidgetTester tester,
+    WindowsSetupController c, {
+    bool settle = true,
+  }) async {
     sizeView(tester, setupWindowSize);
     await tester.pumpWidget(
       MaterialApp(
@@ -89,8 +94,14 @@ void main() {
         home: WindowsSetupPage(controller: c, version: '0.19.0-dev · 120'),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
+
+  AppUpdateRequest update() => AppUpdateRequest(
+    appPid: 4242,
+    log: '${dir.path}${Platform.pathSeparator}setup.log',
+    ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
+  );
 
   // Behind some taps is real file I/O - the log read after a failure, the
   // "Just run" marker - which never completes on the test's fake clock. So
@@ -164,21 +175,9 @@ void main() {
   testWidgets("the app's own update opens at Updating, with no buttons", (
     tester,
   ) async {
-    final c = controller(
-      update: AppUpdateRequest(
-        appPid: 4242,
-        log: '${dir.path}${Platform.pathSeparator}setup.log',
-        ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
-      ),
-    );
-    // One frame: the bar runs until the process ends, so nothing settles.
-    sizeView(tester, setupWindowSize);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        home: WindowsSetupPage(controller: c, version: '0.19.0-dev · 120'),
-      ),
-    );
+    final c = controller(update: update());
+    // The bar runs until the process ends.
+    await show(tester, c, settle: false);
     expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
     expect(find.text(l10n.windowsSetupUpdatingBody), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
@@ -189,13 +188,7 @@ void main() {
     tester,
   ) async {
     exitCode = 5;
-    final c = controller(
-      update: AppUpdateRequest(
-        appPid: 4242,
-        log: '${dir.path}${Platform.pathSeparator}setup.log',
-        ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
-      ),
-    );
+    final c = controller(update: update());
     // The ready file and the log are real I/O, which the fake clock never
     // finishes.
     await tester.runAsync(() async {

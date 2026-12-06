@@ -1,14 +1,52 @@
 /// What the app's own update starts its window with ([AppUpdateRequest]),
 /// and the two parts of it the uninstall window shares ([readySwitch],
 /// [switchValue]); the uninstall's own switches are in `uninstall.dart`.
+/// Also what the setup is run with, silently ([silentSetupSwitches]).
 library;
 
+import 'dart:io';
+
 /// `--ready=<file>`: the file to delete once the window is up. Whoever
-/// asked for the window made the file and waits for it to go: the uninstaller, which
-/// then ends rather than uninstalling by itself, and the app, which then
-/// closes for its update. Either gives up by deleting it first, so a window
-/// that finds it gone closes again.
+/// asked for the window made the file and waits for it to go: the
+/// uninstaller, which then ends rather than uninstalling by itself, and the
+/// app, which then closes for its update. Either gives up by deleting it
+/// first, so a window that finds it gone closes again - and the uninstaller
+/// then uninstalls by itself, so a copy too broken to open the window can
+/// still be removed. `ReadySwitch` in qunleashed.iss and in launcher.cs,
+/// held by tests.
 const String readySwitch = '--ready';
+
+/// Deletes an update's [readySwitch] file, which is how the app and its
+/// update window each take the update from the other: true when this
+/// deleted it, false when it was gone already - the other side had it.
+///
+/// Tried again for a moment while it is there but held, as a scanner
+/// reading a file this fresh can; held past that, throws the delete's
+/// [FileSystemException]. Both sides take it this way, so neither holds on
+/// longer than the other.
+Future<bool> takeReadyFile(File ready) async {
+  for (var tries = 0; ; tries++) {
+    try {
+      await ready.delete();
+      return true;
+    } on FileSystemException {
+      if (!await ready.exists()) return false;
+      if (tries >= 20) rethrow;
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+/// The setup's switches for a silent install that closes a copy in its way
+/// and logs to [log]: what the window installs with, and what the app's own
+/// update adds its own to ([AppUpdateRequest.setupSwitches]).
+List<String> silentSetupSwitches(String log) => [
+  '/VERYSILENT',
+  '/SUPPRESSMSGBOXES',
+  '/NORESTART',
+  '/CLOSEAPPLICATIONS',
+  '/LOG=$log',
+];
 
 /// The value of `<name>=<value>` in [args], or null when there is none.
 String? switchValue(List<String> args, String name) {
@@ -79,12 +117,8 @@ class AppUpdateRequest {
   /// update did not take. `/WAITPID` and `/RELAUNCH` are the setup script's own,
   /// read in its `[Code]`.
   List<String> get setupSwitches => [
-    '/VERYSILENT',
-    '/SUPPRESSMSGBOXES',
-    '/NORESTART',
-    '/CLOSEAPPLICATIONS',
+    ...silentSetupSwitches(log),
     '/WAITPID=$appPid',
     '/RELAUNCH=1',
-    '/LOG=$log',
   ];
 }

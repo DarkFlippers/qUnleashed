@@ -153,17 +153,7 @@ internal static class Launcher
                 entry.ExtractToFile(setupPath);
             }
             File.Delete(payloadPath);
-
-            ProcessStartInfo startInfo = new ProcessStartInfo(setupPath)
-            {
-                UseShellExecute = false,
-                Arguments = JoinArguments(args)
-            };
-            using (Process process = Process.Start(startInfo))
-            {
-                process.WaitForExit();
-                return process.ExitCode;
-            }
+            return RunAndWait(setupPath, Environment.CurrentDirectory, args);
         }
         catch (Exception ex)
         {
@@ -196,10 +186,7 @@ internal static class Launcher
         try
         {
             Directory.CreateDirectory(workDir);
-            string payloadPath = Path.Combine(workDir, PayloadFile);
-            WritePayload(selfPath, payloadPath);
-            ZipFile.ExtractToDirectory(payloadPath, workDir);
-            File.Delete(payloadPath);
+            ExtractApp(selfPath, workDir);
             int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
             TellUpdatingApp(args, "The update window ended with code " + code + " without taking the update.");
             return code;
@@ -378,11 +365,18 @@ internal static class Launcher
             Directory.Delete(workDir, true);
         }
         Directory.CreateDirectory(workDir);
+        ExtractApp(selfPath, workDir);
+        File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
+    }
+
+    // The whole app, from the ZIP after the marker, into [workDir], which
+    // exists.
+    private static void ExtractApp(string selfPath, string workDir)
+    {
         string payloadPath = Path.Combine(workDir, PayloadFile);
         WritePayload(selfPath, payloadPath);
         ZipFile.ExtractToDirectory(payloadPath, workDir);
         File.Delete(payloadPath);
-        File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
     }
 
     // Copies the ZIP after the marker into [payloadPath], streaming: the

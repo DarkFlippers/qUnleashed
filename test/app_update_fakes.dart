@@ -81,10 +81,6 @@ class FakeInstaller implements WindowsInstaller {
   final List<ReleaseCandidate> runs = [];
   int cleanups = 0;
 
-  // Never waited on: [install] plays out the launch without a window.
-  @override
-  Duration get windowWait => Duration.zero;
-
   @override
   Future<bool> isInstalled() async => installed;
 

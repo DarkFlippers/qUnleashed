@@ -11,7 +11,6 @@ import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/windows_setup/switches.dart';
 
 import 'held_file.dart';
-import 'kept_lines.dart';
 
 final _payload = utf8.encode('pretend this is an installer');
 final _payloadSha = sha256.convert(_payload).toString();
@@ -32,8 +31,12 @@ void main() {
   late String? startedExe;
   late Uri? downloaded;
 
+  final sep = Platform.pathSeparator;
+  // What [installer]'s attempt writes beside the download.
+  File ready() => File('${work.path}$sep${WindowsInstaller.readyNameOf('7')}');
+  File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
+
   setUp(() async {
-    recordKeptLines();
     root = await Directory.systemTemp.createTemp('qu_update_test_');
     work = Directory('${root.path}${Platform.pathSeparator}work');
     events = [];
@@ -113,9 +116,7 @@ void main() {
       final launching = <String>[];
       bool? readyAtStart;
       await installer(
-        atStart: () async => readyAtStart = await File(
-          '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyNameOf('7')}',
-        ).exists(),
+        atStart: () async => readyAtStart = await ready().exists(),
       ).install(_release(), onLaunching: () => launching.add('launching'));
       // There for the window to delete before the download can start it.
       expect(readyAtStart, isTrue);
@@ -135,10 +136,7 @@ void main() {
         request.log,
         '${work.path}${Platform.pathSeparator}${WindowsInstaller.setupLogName}',
       );
-      expect(
-        request.ready,
-        '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyNameOf('7')}',
-      );
+      expect(request.ready, ready().path);
       // Any argument starting with `/` would have the download run the setup
       // with no window, as it did before there was one.
       expect(startedArgs.where((a) => a.startsWith('/')), isEmpty);
@@ -164,23 +162,14 @@ void main() {
       await installer(windowOpensAfter: const Duration(milliseconds: 300))
           .install(_release());
       expect(events, ['download', 'start', 'window', 'quit']);
-      expect(keptLines, isEmpty);
     });
 
     test('waits a minute for the window by default', () {
       // Unpacking the whole app under an antivirus can come near it.
-      expect(
-        WindowsInstaller(quit: () async {}).windowWait,
-        const Duration(seconds: 60),
-      );
+      expect(WindowsInstaller.defaultWindowWait, const Duration(seconds: 60));
     });
 
     group('a window that does not come', () {
-      final sep = Platform.pathSeparator;
-      File ready() =>
-          File('${work.path}$sep${WindowsInstaller.readyNameOf('7')}');
-      File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
-
       test('is given up on in time: the app stays, and says so', () async {
         await expectLater(
           installer(
@@ -237,11 +226,13 @@ void main() {
             windowOpensAfter: null,
             windowWait: const Duration(milliseconds: 300),
             atStart: () async {
-              final held = await holdFromDeleting(
-                ready(),
+              final letGo = await holdFromDeleting(ready());
+              addTearDown(letGo);
+              // Past the wait, within the app's tries.
+              released = Future<void>.delayed(
                 const Duration(milliseconds: 900),
+                letGo,
               );
-              released = held.released;
             },
           ).install(_release()),
           throwsA(isA<UpdateWindowException>()),
@@ -254,18 +245,12 @@ void main() {
       test('held past its tries, it stays, and says the file was', () async {
         // The one outcome where a window may still install after the app
         // said the update failed: the record has to say so.
-        late Future<void> released;
         await expectLater(
           installer(
             windowOpensAfter: null,
             windowWait: const Duration(milliseconds: 300),
-            atStart: () async {
-              final held = await holdFromDeleting(
-                ready(),
-                const Duration(seconds: 4),
-              );
-              released = held.released;
-            },
+            // Held until the app has given up on it.
+            atStart: () async => addTearDown(await holdFromDeleting(ready())),
           ).install(_release()),
           throwsA(
             isA<UpdateWindowException>().having(
@@ -278,7 +263,6 @@ void main() {
             ),
           ),
         );
-        await released;
         expect(events, ['download', 'start']);
       });
 
@@ -349,8 +333,6 @@ void main() {
   });
 
   group('the note of what an update was for', () {
-    final sep = Platform.pathSeparator;
-    File pending() => File('${work.path}$sep${WindowsInstaller.pendingName}');
     File log() => File('${work.path}$sep${WindowsInstaller.setupLogName}');
 
     test('is written before the setup starts', () async {
@@ -371,11 +353,7 @@ void main() {
       await expectLater(subject.install(_release()), throwsA(anything));
       expect(await pending().exists(), isFalse);
       // And so is the file for a window that will not come.
-      expect(
-        await File('${work.path}$sep${WindowsInstaller.readyNameOf('7')}')
-            .exists(),
-        isFalse,
-      );
+      expect(await ready().exists(), isFalse);
     });
 
     test(
@@ -530,20 +508,19 @@ void main() {
   group('removeOldDownloads', () {
     test('removes installers, and keeps the log and ready files', () async {
       await work.create(recursive: true);
-      final sep = Platform.pathSeparator;
       final old = File('${work.path}${sep}qunleashed_0.18.2_windows_x64.exe');
-      final ready = File(
+      final waitedOn = File(
         '${work.path}$sep${WindowsInstaller.readyNameOf('1')}',
       );
       final log = File('${work.path}$sep${WindowsInstaller.setupLogName}');
       await old.writeAsString('old');
-      await ready.writeAsString('');
+      await waitedOn.writeAsString('');
       await log.writeAsString('log');
       await installer().removeOldDownloads();
       expect(await old.exists(), isFalse);
       // Maybe the claim of an update another copy of the app is waiting on,
       // which would read its removal as the window taking it.
-      expect(await ready.exists(), isTrue);
+      expect(await waitedOn.exists(), isTrue);
       expect(await log.exists(), isTrue);
     });
 

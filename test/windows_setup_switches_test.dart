@@ -1,8 +1,12 @@
 // What the app's own update starts the download with, and how the window
 // reads it back. The two ends run in different processes - the old version
 // and the new one - so what one writes the other must read whole.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/windows_setup/switches.dart';
+
+import 'held_file.dart';
 
 void main() {
   const request = AppUpdateRequest(
@@ -76,10 +80,55 @@ void main() {
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/CLOSEAPPLICATIONS',
+        '/LOG=${request.log}',
         '/WAITPID=4242',
         '/RELAUNCH=1',
-        '/LOG=${request.log}',
       ]);
+    });
+  });
+
+  group('takeReadyFile', () {
+    late Directory dir;
+    late File ready;
+
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp('qu_ready_test_');
+      ready = File('${dir.path}${Platform.pathSeparator}update-window.ready');
+      await ready.create();
+    });
+
+    tearDown(() async {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    });
+
+    test('is true for the side that deletes it', () async {
+      expect(await takeReadyFile(ready), isTrue);
+      expect(await ready.exists(), isFalse);
+    });
+
+    test('is false once the other side has', () async {
+      await ready.delete();
+      expect(await takeReadyFile(ready), isFalse);
+    });
+
+    test('waits out a short hold', () async {
+      final letGo = await holdFromDeleting(ready);
+      addTearDown(letGo);
+      final released = Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        letGo,
+      );
+      expect(await takeReadyFile(ready), isTrue);
+      await released;
+    });
+
+    test('gives up on a long one, and leaves the file', () async {
+      addTearDown(await holdFromDeleting(ready));
+      await expectLater(
+        takeReadyFile(ready),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await ready.exists(), isTrue);
     });
   });
 

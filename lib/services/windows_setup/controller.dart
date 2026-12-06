@@ -118,7 +118,9 @@ class WindowsSetupController extends ChangeNotifier {
       (await Process.run(executable, args)).exitCode;
 
   final String _directory;
-  final Future<void> Function() _onJustRun;
+
+  /// Null for the app's own update, which offers no "Just run".
+  final Future<void> Function()? _onJustRun;
   final Future<void> Function() _quit;
   final Future<InstalledCopy?> Function() _readInstalled;
   final RunToExit _run;
@@ -148,8 +150,7 @@ class WindowsSetupController extends ChangeNotifier {
   String? _error;
   bool _leaving = false;
 
-  /// Closed while the setup ran: the window closes once it has reported -
-  /// except after the app's own update failed ([_fail]).
+  /// Closed while the setup ran: the window closes once it has reported.
   bool _closeWhenInstalled = false;
 
   /// How long the setup has run, for a close that would not wait for it.
@@ -186,9 +187,9 @@ class WindowsSetupController extends ChangeNotifier {
   String? get missingFile => _missingFile;
   String? _missingFile;
 
-  /// Whether a close pressed while the setup ran is still pending: the
-  /// window closes once the setup has finished, and says so. Cleared when the
-  /// app's own update fails, which stays on screen instead ([_fail]).
+  /// Whether the title bar's close was pressed while the setup ran: the
+  /// window closes once it has finished, and says so - except after the
+  /// app's own update failed, which stays on screen ([install]).
   bool get closesWhenInstalled => _closeWhenInstalled;
 
   /// Where the app's own update reads it back, for one; beside the setup
@@ -208,11 +209,14 @@ class WindowsSetupController extends ChangeNotifier {
   ///
   /// With an [update] this is Retry, after its setup failed: it runs
   /// [AppUpdateRequest.setupSwitches] again, and closes once that went
-  /// through.
+  /// through - and only then, a close pressed meanwhile or not: the app has
+  /// closed for the update, and a setup that failed before its own code ran
+  /// starts nothing again, so the failure stays on screen.
   Future<void> install() async {
     if (!_choosing) return;
     final request = update;
-    await (request == null ? _runSetup() : _runUpdate(request));
+    if (request != null) return _runUpdate(request);
+    await _runSetup();
     if (_closeWhenInstalled) await cancel();
   }
 
@@ -229,7 +233,14 @@ class WindowsSetupController extends ChangeNotifier {
     final request = update;
     if (request == null || _updateStarted) return;
     _updateStarted = true;
-    final notTaken = await _take(File(request.ready));
+    String? notTaken;
+    try {
+      if (!await takeReadyFile(File(request.ready))) {
+        notTaken = 'the app had stopped waiting';
+      }
+    } on FileSystemException catch (e) {
+      notTaken = '$e';
+    }
     if (notTaken != null) {
       // Caught: the app reports the failed update, on screen and in the log;
       // this is the record that the window came, and too late.
@@ -242,28 +253,12 @@ class WindowsSetupController extends ChangeNotifier {
       return;
     }
     await _runUpdate(request);
-    if (_closeWhenInstalled) await cancel();
   }
 
-  /// Deletes [ready]: null once this did, otherwise why not. Tried again for
-  /// a moment while it is there but held, as a scanner reading a file this
-  /// fresh can.
-  static Future<String?> _take(File ready) async {
-    for (var tries = 0; ; tries++) {
-      try {
-        await ready.delete();
-        return null;
-      } on FileSystemException catch (e) {
-        if (!await ready.exists()) return 'the app had stopped waiting';
-        if (tries >= 20) return '$e';
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
-  }
-
-  /// Runs the setup with [switches] and waits: its exit code, or null when it
-  /// did not run, which the window then shows.
-  Future<int?> _setupExitCode(List<String> switches) async {
+  /// Runs the setup with [switches] and waits: whether it went through. One
+  /// that did not run, or exited with a failure, is on screen as
+  /// [SetupStep.failed].
+  Future<bool> _setupWentThrough(List<String> switches) async {
     _setupClock
       ..reset()
       ..start();
@@ -272,13 +267,18 @@ class WindowsSetupController extends ChangeNotifier {
     _logTail = null;
     _error = null;
     _missingFile = null;
+    _closeWhenInstalled = false;
     notifyListeners();
+    final int code;
     try {
-      return await _run(pathJoin([_directory, setupFileName]), switches);
+      code = await _run(pathJoin([_directory, setupFileName]), switches);
     } catch (e, st) {
       await _fail('the setup did not run', error: e, stackTrace: st);
-      return null;
+      return false;
     }
+    if (code == 0) return true;
+    await _fail('the setup exited with $code', exitCode: code);
+    return false;
   }
 
   /// Closes once the setup went through: it has started the new version.
@@ -288,30 +288,13 @@ class WindowsSetupController extends ChangeNotifier {
   /// Retry, when that copy has read the note already: this window is then
   /// all the user has.
   Future<void> _runUpdate(AppUpdateRequest request) async {
-    final code = await _setupExitCode(request.setupSwitches);
-    if (code == null) return;
-    if (code != 0) {
-      await _fail('the setup exited with $code', exitCode: code);
-      return;
-    }
-    if (_leaving) return;
+    if (!await _setupWentThrough(request.setupSwitches) || _leaving) return;
     _leaving = true;
     await _quit();
   }
 
   Future<void> _runSetup() async {
-    final code = await _setupExitCode([
-      '/VERYSILENT',
-      '/SUPPRESSMSGBOXES',
-      '/NORESTART',
-      '/CLOSEAPPLICATIONS',
-      '/LOG=$_logPath',
-    ]);
-    if (code == null) return;
-    if (code != 0) {
-      await _fail('the setup exited with $code', exitCode: code);
-      return;
-    }
+    if (!await _setupWentThrough(silentSetupSwitches(_logPath))) return;
     final InstalledCopy? copy;
     try {
       copy = await _readInstalled();
@@ -355,10 +338,6 @@ class WindowsSetupController extends ChangeNotifier {
     _logTail = tail;
     _error = error?.toString();
     _step = SetupStep.failed;
-    // The app's own update closed the app for this, and a setup that failed
-    // before its own code ran starts nothing again: a close asked for while
-    // it ran would leave nothing on screen, so the failure stays instead.
-    if (update != null) _closeWhenInstalled = false;
     notifyListeners();
   }
 
@@ -405,7 +384,8 @@ class WindowsSetupController extends ChangeNotifier {
   /// Not for the app's own update, whose download is unpacked for that once
   /// and removed when this process ends.
   Future<void> justRun() async {
-    if (!_choosing || update != null) return;
+    final onJustRun = _onJustRun;
+    if (!_choosing || update != null || onJustRun == null) return;
     _leaving = true;
     try {
       await File(pathJoin([_directory, justRunMarkerName])).writeAsString('');
@@ -414,7 +394,7 @@ class WindowsSetupController extends ChangeNotifier {
       LogService.caught('[Setup] could not remember "Just run": $e');
     }
     try {
-      await _onJustRun();
+      await onJustRun();
     } catch (_) {
       // Its buttons work again, and the caller's `guarded` names what failed.
       // The choice stays remembered, and when the app's window was already up

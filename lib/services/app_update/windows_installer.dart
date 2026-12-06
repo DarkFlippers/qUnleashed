@@ -86,7 +86,7 @@ class UpdateWindowException implements Exception {
 ///
 /// The window says it is up by deleting [readyNameOf]'s file, and that
 /// delete is a claim: the app gives up by deleting it first, past
-/// [windowWait] or when the download writes into it that the window ended
+/// [defaultWindowWait] or when the download writes into it that the window ended
 /// without taking it, and a window that finds it gone closes without
 /// installing. So one of the two goes on - the window with the update, or
 /// the app with the failure on screen - and the user is never left with
@@ -107,7 +107,7 @@ class WindowsInstaller {
     StartDetached? startDetached,
     Future<void> Function()? quit,
     int? processId,
-    this.windowWait = const Duration(seconds: 60),
+    this._windowWait = defaultWindowWait,
     String Function()? newAttempt,
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
        _newAttempt = newAttempt ?? _timestamp,
@@ -139,7 +139,9 @@ class WindowsInstaller {
   /// the update. Long, because the download unpacks the whole app first and
   /// an antivirus may scan every file of it; a window that ends or will not
   /// start is reported by the download at once.
-  final Duration windowWait;
+  static const Duration defaultWindowWait = Duration(seconds: 60);
+
+  final Duration _windowWait;
 
   /// How much of [setupLogName] a failed update reports: the end, where Inno
   /// Setup writes why it stopped.
@@ -262,15 +264,16 @@ class WindowsInstaller {
   ///
   /// Throws [UpdateWindowException] once it has deleted [ready] itself, which
   /// a window opening later finds and closes without installing: when the
-  /// download wrote into it why no window will take it, or past
-  /// [windowWait]. The delete is tried again for a moment while the file is
-  /// held, as the window tries its own. Held past that, it throws all the
-  /// same, and says so - there is then no telling whether a window will take
-  /// it, and an app that stays is the one outcome that never leaves the user
-  /// with nothing.
+  /// download wrote into it why no window will take it, or past the wait.
+  /// Taken as the window takes it ([takeReadyFile]); held past that, it
+  /// throws all the same, and says so - there is then no telling whether a
+  /// window will take it, and an app that stays is the one outcome that
+  /// never leaves the user with nothing.
   Future<void> _waitForWindow(File ready) async {
     final clock = Stopwatch()..start();
-    while (true) {
+    String? why;
+    var downloadSaid = false;
+    while (why == null) {
       // The size, not the text: reading would open the file, and an open
       // file is one the window cannot delete.
       var size = 0;
@@ -279,40 +282,32 @@ class WindowsInstaller {
       } on FileSystemException {
         if (!await ready.exists()) return;
       }
-      final String? why;
       if (size > 0) {
+        downloadSaid = true;
         why = await _readIfPossible(ready) ?? 'the download gave no reason';
-      } else if (clock.elapsed >= windowWait) {
-        why = 'it did not open within ${windowWait.inSeconds} s';
+      } else if (clock.elapsed >= _windowWait) {
+        why = 'it did not open within ${_windowWait.inSeconds} s';
       } else {
-        why = null;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
       }
-      if (why != null) {
-        for (var tries = 0; ; tries++) {
-          try {
-            await ready.delete();
-            throw UpdateWindowException(why);
-          } on FileSystemException {
-            // Gone after all: the window took it a moment before.
-            if (!await ready.exists()) return;
-            if (tries >= 20) {
-              // The record of the one outcome where both may go on, which
-              // would otherwise read as a window that never came. Not when
-              // the download wrote why: no window is coming then.
-              throw UpdateWindowException(
-                size > 0
-                    ? why
-                    : '$why; ${ready.path} could not be taken back, so a '
-                          'window opening later may still install, and close '
-                          'the app',
-              );
-            }
-          }
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-        }
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    final bool took;
+    try {
+      took = await takeReadyFile(ready);
+    } on FileSystemException {
+      // The record of the one outcome where both may go on, which would
+      // otherwise read as a window that never came. Not when the download
+      // wrote why: no window is coming then.
+      throw UpdateWindowException(
+        downloadSaid
+            ? why
+            : '$why; ${ready.path} could not be taken back, so a window '
+                  'opening later may still install, and close the app',
+      );
+    }
+    // Gone after all: the window took it a moment before.
+    if (!took) return;
+    throw UpdateWindowException(why);
   }
 
   static Future<String?> _readIfPossible(File file) async {

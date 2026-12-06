@@ -628,13 +628,15 @@ void main() {
 
       test('a ready file held for a moment is taken all the same', () async {
         // As a scanner reading a file this fresh can hold it.
-        final held = await holdFromDeleting(
-          ready,
+        final letGo = await holdFromDeleting(ready);
+        addTearDown(letGo);
+        final released = Future<void>.delayed(
           const Duration(milliseconds: 300),
+          letGo,
         );
         final c = controller(update: request);
         await c.startUpdate();
-        await held.released;
+        await released;
         expect(await ready.exists(), isFalse);
         expect(ran, hasLength(1));
         expect(quits, 1);
@@ -644,10 +646,9 @@ void main() {
       test('held past its tries, it closes without installing', () async {
         // The app may yet take it, and stays open saying the update failed:
         // a setup run now would replace the copy under it.
-        final held = await holdFromDeleting(ready, const Duration(seconds: 4));
+        addTearDown(await holdFromDeleting(ready));
         final c = controller(update: request);
         await c.startUpdate();
-        await held.released;
         expect(ran, isEmpty);
         expect(quits, 1);
         expect(keptAbout('could not take the update'), hasLength(1));
@@ -688,35 +689,62 @@ void main() {
         },
       );
 
-      test('closed once meanwhile, a failure stays to say so', () async {
-        // The app has closed for the update, and a setup that did not run
-        // starts nothing again: closing would leave nothing on screen.
-        for (final failure in [
+      for (final (name, failure) in [
+        (
+          'did not run',
           () => runError = const ProcessException('setup.exe', [], 'no', 5),
-          () => exitCode = 5,
-        ]) {
-          runError = null;
-          exitCode = 0;
-          quits = 0;
-          ran.clear();
-          await ready.create();
+        ),
+        ('exited with a failure', () => exitCode = 5),
+      ]) {
+        test(
+          'closed once meanwhile, a setup that $name stays on screen',
+          () async {
+            // The app has closed for the update, and a setup that did not run
+            // starts nothing again: closing would leave nothing on screen.
+            failure();
+            holdRun = Completer<void>();
+            final c = controller(update: request);
+            final updating = c.startUpdate();
+            await untilRun(1);
+            await c.cancel();
+            expect(c.closesWhenInstalled, isTrue);
+            holdRun!.complete();
+            await updating;
+            expect(c.step, SetupStep.failed);
+            expect(quits, 0);
+            // Close is the user's own again.
+            await c.cancel();
+            expect(quits, 1);
+          },
+        );
+
+        test('closed once meanwhile, a setup that $name is retried with the '
+            'close forgotten', () async {
+          // Otherwise Retry would say the window closes when done, and one
+          // press would close it in the middle of the setup.
           failure();
           holdRun = Completer<void>();
           final c = controller(update: request);
           final updating = c.startUpdate();
           await untilRun(1);
           await c.cancel();
-          expect(c.closesWhenInstalled, isTrue);
           holdRun!.complete();
           await updating;
           expect(c.step, SetupStep.failed);
+          runError = null;
+          exitCode = 0;
+          holdRun = Completer<void>();
+          final retrying = c.install();
+          await untilRun(2);
+          expect(c.step, SetupStep.installing);
           expect(c.closesWhenInstalled, isFalse);
-          expect(quits, 0);
-          // Close is the user's own again.
           await c.cancel();
+          expect(quits, 0);
+          holdRun!.complete();
+          await retrying;
           expect(quits, 1);
-        }
-      });
+        });
+      }
 
       test('without one, there is nothing to start', () async {
         final c = controller();

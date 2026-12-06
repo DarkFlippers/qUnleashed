@@ -10,7 +10,7 @@ import '../logging.dart';
 import '../storage/documents_root.dart'
     show kAppDocumentsFolderName, possibleDocumentsRoots;
 import '../storage/paths.dart' show kAppTempNames;
-import 'switches.dart' as switches;
+import 'switches.dart';
 
 /// What "also delete settings and cache" removes: the app's support folder,
 /// and what the app left in the temporary folder ([kAppTempNames]).
@@ -151,13 +151,6 @@ class WindowsUninstallController extends ChangeNotifier {
   /// `UninstallSwitch` in qunleashed.iss is the same, which a test holds.
   static const String uninstallSwitch = '--uninstall';
 
-  /// `--ready=<file>`: the file to delete once this window is up. The
-  /// uninstaller that started it made it, waits for it to go, and when it
-  /// does not, deletes it itself and uninstalls by itself: a copy too broken
-  /// to open this window can still be removed. `ReadySwitch` in
-  /// qunleashed.iss, held by a test.
-  static const String readySwitch = switches.readySwitch;
-
   /// `--uninstaller=<path>`: the uninstaller that started this, to run again.
   /// Named by itself rather than looked for: in a folder another Inno setup
   /// used first, it is `unins001.exe` or later, and `unins000.exe` there is
@@ -173,11 +166,11 @@ class WindowsUninstallController extends ChangeNotifier {
 
   /// The file [readySwitch] names in [args], or null.
   static String? readyFileIn(List<String> args) =>
-      switches.switchValue(args, readySwitch);
+      switchValue(args, readySwitch);
 
   /// The uninstaller [uninstallerSwitch] names in [args], or null.
   static String? uninstallerIn(List<String> args) =>
-      switches.switchValue(args, uninstallerSwitch);
+      switchValue(args, uninstallerSwitch);
 
   /// Tells the uninstaller waiting on [readyFile] that this window is up, by
   /// deleting it, so the uninstaller ends rather than uninstalling by itself.
