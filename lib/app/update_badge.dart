@@ -25,47 +25,32 @@ class AppUpdateRailBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final updates = AppUpdateScope.maybeOf(context);
-    final release = updates?.offer ?? updates?.installing;
+    final release = updates?.latest;
     if (updates == null || release == null) return const SizedBox.shrink();
     final colors = context.appColors;
     final label = updates.busy
         ? appUpdateStatusText(context.l10n, updates)
         : context.l10n.appUpdateRailTooltip(release.version.label);
-    // One node for a screen reader, the way Material's own buttons make it:
-    // this label, with the button's tap and keyboard focus merged in. Not the
-    // tooltip, which says the same, nor the ring's percentage, which the
-    // label already gives.
-    return Tooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: Semantics(
-        container: true,
-        button: true,
+    return FlipperRailButton(
+      item: FlipperRailItem(
+        icon: updates.busy
+            ? SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(
+                  value: updates.progress,
+                  strokeWidth: 2.5,
+                  color: colors.onAccent,
+                ),
+              )
+            : Icon(
+                Icons.system_update_alt_rounded,
+                size: 22,
+                color: colors.onAccent,
+              ),
+        color: colors.accent,
+        filled: true,
         label: label,
-        child: FlipperRailButton(
-          item: FlipperRailItem(
-            icon: ExcludeSemantics(
-              child: updates.busy
-                  ? SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(
-                        value: updates.progress,
-                        strokeWidth: 2.5,
-                        color: colors.onAccent,
-                      ),
-                    )
-                  : Icon(
-                      Icons.system_update_alt_rounded,
-                      size: 22,
-                      color: colors.onAccent,
-                    ),
-            ),
-            color: colors.accent,
-            selected: false,
-            filled: true,
-            onTap: () => showAppUpdatePrompt(context, updates),
-          ),
-        ),
+        onTap: () => showAppUpdatePrompt(context, updates),
       ),
     );
   }

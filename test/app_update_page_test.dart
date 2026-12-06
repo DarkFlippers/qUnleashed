@@ -25,6 +25,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_update_fakes.dart';
 import 'view_size.dart';
 
+/// Where the release-page links lead for the dev channel. Tests run as
+/// Android, where a link outside the app is offered as a menu naming it.
+const _releasePage =
+    'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev';
+
 void main() {
   late FakeReleaseServer server;
   late FakeInstaller installer;
@@ -277,7 +282,7 @@ void main() {
       expect(find.byTooltip(l10n.appUpdateDownloadingPercent(100)), findsOne);
       // The label says the percentage already; the ring does not say it again.
       expect(
-        tester.getSemantics(find.byType(FlipperRailButton)),
+        tester.getSemantics(find.byType(InkWell)),
         isSemantics(
           label: l10n.appUpdateDownloadingPercent(100),
           value: '',
@@ -315,10 +320,10 @@ void main() {
       return c;
     }
 
-    final title = l10nGlobal.appUpdateRailTooltip('0.18.2-dev · 109780');
+    final title = l10n.appUpdateRailTooltip('0.18.2-dev · 109780');
 
     FilledButton install(WidgetTester tester) => tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, l10nGlobal.appUpdateInstall),
+      find.widgetWithText(FilledButton, l10n.appUpdateInstall),
     );
 
     testWidgets('names the update and installs it, showing how it goes', (
@@ -326,6 +331,9 @@ void main() {
     ) async {
       installer.gate = Completer<void>();
       await openPrompt(tester);
+      double? bar() => tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value;
       expect(find.text(title), findsOneWidget);
       expect(
         find.text(l10n.appUpdateInstalledVersion('0.18.2-dev · 109000')),
@@ -346,14 +354,7 @@ void main() {
       // offers nothing - and the button pressed stays, disabled.
       expect(find.text(title), findsOneWidget);
       expect(find.text(l10n.appUpdateDownloadingPercent(100)), findsOne);
-      expect(
-        tester
-            .widget<LinearProgressIndicator>(
-              find.byType(LinearProgressIndicator),
-            )
-            .value,
-        1.0,
-      );
+      expect(bar(), 1.0);
       expect(install(tester).onPressed, isNull);
 
       // The tap's ink and the button's fade to disabled are still running, so
@@ -363,14 +364,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
-      expect(
-        tester
-            .widget<LinearProgressIndicator>(
-              find.byType(LinearProgressIndicator),
-            )
-            .value,
-        isNull,
-      );
+      expect(bar(), isNull);
       expect(install(tester).onPressed, isNull);
     });
 
@@ -424,46 +418,45 @@ void main() {
       expect(install(tester).onPressed, isNotNull);
     });
 
-    testWidgets('a release gone with nothing to replace it stops being named', (
-      tester,
-    ) async {
-      final c = await openPrompt(tester);
-      // Gone, and no dev release at all for the moment: the stable one is
-      // older than this build, so there is nothing to offer.
-      installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
-      server.dev = null;
-      // The fake server answers without a timer, so settling runs the
-      // download, the 404 and the check after it to the end.
-      await tester.tap(find.text(l10n.appUpdateInstall));
-      await tester.pumpAndSettle();
+    // The 404 sends it to check again. Whether that finds nothing newer - no
+    // dev release at all for the moment, and the stable one older than this
+    // build - or fails, the release that went away must not stay on offer, or
+    // Update would only 404 again.
+    for (final (situation, arrange, status, says) in [
+      (
+        'nothing replaces it',
+        () => server.dev = null,
+        AppUpdateStatus.upToDate,
+        l10n.appUpdateUpToDate,
+      ),
+      (
+        'the check after it fails',
+        () => server.error = StateError('offline'),
+        AppUpdateStatus.checkFailed,
+        l10n.appUpdateCheckFailed,
+      ),
+    ]) {
+      testWidgets('a release gone, when $situation, stops being named', (
+        tester,
+      ) async {
+        final c = await openPrompt(tester);
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        arrange();
+        // The fake server answers without a timer, so settling runs the
+        // download, the 404 and the check after it to the end.
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
 
-      expect(c.status, AppUpdateStatus.upToDate);
-      expect(find.text(title), findsNothing);
-      expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
-      expect(find.text(l10n.appUpdateUpToDate), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
-      expect(find.text(l10n.commonClose), findsOneWidget);
-      expect(find.text(l10n.appUpdatePromptLater), findsNothing);
-    });
-
-    testWidgets('a release gone, and a check after it that fails, stops '
-        'being named', (tester) async {
-      final c = await openPrompt(tester);
-      // Offline by the time the 404 sends it to check again: the release that
-      // went away must not stay on offer, or Update would only 404 again.
-      installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
-      server.error = StateError('offline');
-      await tester.tap(find.text(l10n.appUpdateInstall));
-      await tester.pumpAndSettle();
-
-      expect(c.status, AppUpdateStatus.checkFailed);
-      expect(c.offer, isNull);
-      expect(find.text(title), findsNothing);
-      expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
-      expect(find.text(l10n.appUpdateCheckFailed), findsOneWidget);
-      expect(find.byType(FilledButton), findsNothing);
-      expect(find.text(l10n.commonClose), findsOneWidget);
-    });
+        expect(c.status, status);
+        expect(c.offer, isNull);
+        expect(find.text(title), findsNothing);
+        expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
+        expect(find.text(says), findsOneWidget);
+        expect(find.byType(FilledButton), findsNothing);
+        expect(find.text(l10n.commonClose), findsOneWidget);
+        expect(find.text(l10n.appUpdatePromptLater), findsNothing);
+      });
+    }
 
     testWidgets('a failed install says so, can be tried again, and links the '
         'release page', (tester) async {
@@ -479,19 +472,13 @@ void main() {
       expect(failed.style!.color, colors.danger);
       expect(find.text(title), findsOneWidget);
       expect(install(tester).onPressed, isNotNull);
-      // What the failure says to do, one tap away. Tests run as Android,
-      // where a link outside the app is offered as a menu naming it.
+      // What the failure says to do, one tap away.
       await tester.tap(
         find.widgetWithText(TextButton, l10n.appUpdateOpenReleasePage),
       );
       await tester.pumpAndSettle();
       expect(find.text(title), findsNothing);
-      expect(
-        find.text(
-          'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(_releasePage), findsOneWidget);
     });
 
     testWidgets('opens from a screen reader too', (tester) async {
@@ -506,7 +493,7 @@ void main() {
       );
       // One node, which a keyboard user's focus lands on as well.
       expect(
-        tester.getSemantics(find.byType(FlipperRailButton)),
+        tester.getSemantics(find.byType(InkWell)),
         isSemantics(
           label: title,
           isButton: true,
@@ -532,17 +519,11 @@ void main() {
       expect(find.text(l10n.appUpdateInstall), findsNothing);
       expect(find.text(l10n.appUpdatePortableNote), findsOneWidget);
 
-      // Tests run as Android, where a link outside the app is offered as a
-      // menu naming it - so the address shows without a launcher mock.
+      // The address shows without a launcher mock: see [_releasePage].
       await tester.tap(find.text(l10n.appUpdateOpenReleasePage));
       await tester.pumpAndSettle();
       expect(find.text(title), findsNothing);
-      expect(
-        find.text(
-          'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text(_releasePage), findsOneWidget);
     });
 
     testWidgets('Settings opens the App updates screen in its place', (

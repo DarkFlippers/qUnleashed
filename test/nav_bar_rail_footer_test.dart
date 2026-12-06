@@ -15,6 +15,15 @@ import 'view_size.dart';
 
 const _footer = Key('footer');
 
+FlipperRailItem _item({bool selected = false, bool filled = false}) =>
+    FlipperRailItem(
+      icon: const Icon(Icons.circle),
+      color: Colors.red,
+      selected: selected,
+      filled: filled,
+      onTap: () {},
+    );
+
 void main() {
   Future<void> pumpRail(
     WidgetTester tester, {
@@ -32,15 +41,7 @@ void main() {
           deviceLabel: 'Synced',
           deviceStatus: DeviceTabStatus.ready,
           railGroups: [
-            [
-              for (var i = 0; i < destinations; i++)
-                FlipperRailItem(
-                  icon: const Icon(Icons.circle),
-                  color: Colors.red,
-                  selected: false,
-                  onTap: () {},
-                ),
-            ],
+            [for (var i = 0; i < destinations; i++) _item()],
           ],
           railFooter: const SizedBox(key: _footer, width: 44, height: 40),
           child: const SizedBox.shrink(),
@@ -55,6 +56,16 @@ void main() {
     await pumpRail(tester, destinations: 3);
     // Three destinations end near the top; the footer is 8 above the bottom.
     expect(tester.getBottomLeft(find.byKey(_footer)).dy, 600 - 8);
+    // On a layer of its own: the badge's ring, spinning, repaints only that.
+    final layer = tester.widget<RepaintBoundary>(
+      find
+          .ancestor(
+            of: find.byKey(_footer),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    expect(layer.child?.key, _footer);
   });
 
   testWidgets('stays in view while the destinations scroll past it', (
@@ -92,28 +103,20 @@ void main() {
   ]) {
     testWidgets('tints a selected destination in the ${brightness.name} '
         'theme, and fills only the badge', (tester) async {
-      FlipperRailItem item({bool selected = false, bool filled = false}) =>
-          FlipperRailItem(
-            icon: const Icon(Icons.circle),
-            color: Colors.red,
-            selected: selected,
-            filled: filled,
-            onTap: () {},
-          );
       await tester.pumpWidget(
         MaterialApp(
           theme: buildAppTheme(brightness, const Color(0xFFCC241D)),
           home: Scaffold(
             body: Column(
               children: [
-                FlipperRailButton(key: const Key('plain'), item: item()),
+                FlipperRailButton(key: const Key('plain'), item: _item()),
                 FlipperRailButton(
                   key: const Key('selected'),
-                  item: item(selected: true),
+                  item: _item(selected: true),
                 ),
                 FlipperRailButton(
                   key: const Key('filled'),
-                  item: item(filled: true),
+                  item: _item(filled: true),
                 ),
               ],
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/navigation.dart';
 import '../../../components/open_url.dart';
 import '../../../services/app_update/controller.dart';
 import '../../../services/app_update/release_feed.dart';
@@ -159,6 +160,14 @@ bool _failed(AppUpdateStatus status) =>
     status == AppUpdateStatus.checkFailed ||
     status == AppUpdateStatus.installFailed;
 
+/// Opens [release]'s page outside the app: where a copy that cannot install
+/// the newer build, or failed to, gets it instead.
+Future<void> _openReleasePage(BuildContext context, ReleaseCandidate release) =>
+    guarded(
+      '[AppUpdate] opening the release page',
+      () => openUrl(context, release.pageUrl.toString(), inApp: false),
+    );
+
 /// The download's progress: [AppUpdateController.progress], so an open-ended
 /// bar before its size is known and once the setup is running.
 class _UpdateProgress extends StatelessWidget {
@@ -241,14 +250,7 @@ class _StatusCard extends StatelessWidget {
                   context,
                   label: l10n.appUpdateOpenReleasePage,
                   primary: !updates.canInstall,
-                  onPressed: () => guarded(
-                    '[AppUpdate] opening the release page',
-                    () => openUrl(
-                      context,
-                      offer.pageUrl.toString(),
-                      inApp: false,
-                    ),
-                  ),
+                  onPressed: () => _openReleasePage(context, offer),
                 ),
               _button(
                 context,
@@ -321,124 +323,120 @@ class _AppUpdatePrompt extends StatelessWidget {
 
   final AppUpdateController updates;
 
-  /// Closes the prompt, then opens [release]'s page from the navigator's
-  /// context rather than the prompt's, which is on its way out.
-  static void _openReleasePage(
-    NavigatorState navigator,
-    ReleaseCandidate release,
-  ) {
-    navigator.pop();
-    guarded(
-      '[AppUpdate] opening the release page',
-      () =>
-          openUrl(navigator.context, release.pageUrl.toString(), inApp: false),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: updates,
-    builder: (context, _) {
-      final colors = context.appColors;
-      final l10n = context.l10n;
-      final status = updates.status;
-      final offer = updates.offer;
-      // What the prompt is about: the newer build, or the one installing. Null
-      // once neither is there - the release went away, and the check after it
-      // is running, found nothing newer, or failed - and the prompt then says
-      // only that.
-      final release = offer ?? updates.installing;
-      final note = _cannotInstallNote(l10n, updates);
-      final navigator = Navigator.of(context);
-      final muted = TextStyle(
-        color: colors.textMuted,
-        fontSize: 12,
-        height: 1.25,
-      );
-      return AlertDialog(
-        title: Text(
-          release == null
-              ? l10n.settingsAppUpdatesTitle
-              : l10n.appUpdateRailTooltip(release.version.label),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.appUpdateInstalledVersion(updates.current?.label ?? ''),
-              style: muted,
-            ),
-            // "Available" is what the title says already.
-            if (status != AppUpdateStatus.available) ...[
-              const SizedBox(height: 8),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final l10n = context.l10n;
+    final navigator = Navigator.of(context);
+    final muted = TextStyle(
+      color: colors.dialogMuted,
+      fontSize: 12,
+      height: 1.25,
+    );
+
+    // Closes the prompt first, so what follows runs from the navigator's
+    // context rather than the prompt's, which is on its way out.
+    void closeThen(void Function(BuildContext) next) {
+      navigator.pop();
+      next(navigator.context);
+    }
+
+    return ListenableBuilder(
+      listenable: updates,
+      builder: (context, _) {
+        final status = updates.status;
+        final offer = updates.offer;
+        // What the prompt is about: the newer build, also while it installs.
+        // Null once there is none - the release went away, and the check after
+        // it is running, found nothing newer, or failed - and the prompt then
+        // says only that.
+        final release = updates.latest;
+        final note = _cannotInstallNote(l10n, updates);
+        return AlertDialog(
+          title: Text(
+            release == null
+                ? l10n.settingsAppUpdatesTitle
+                : l10n.appUpdateRailTooltip(release.version.label),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                appUpdateStatusText(l10n, updates),
-                style: TextStyle(
-                  color: _failed(status) ? colors.danger : colors.textPrimary,
-                  fontSize: 14,
-                  height: 1.25,
+                l10n.appUpdateInstalledVersion(updates.current?.label ?? ''),
+                style: muted,
+              ),
+              // "Available" is what the title says already.
+              if (status != AppUpdateStatus.available) ...[
+                const SizedBox(height: 8),
+                Text(
+                  appUpdateStatusText(l10n, updates),
+                  style: TextStyle(
+                    color: _failed(status) ? colors.danger : colors.dialogText,
+                    fontSize: 14,
+                    height: 1.25,
+                  ),
+                ),
+              ],
+              // The failure says "or download it from the release page", and
+              // for a failure that repeats on every try - a checksum the
+              // published file never matches, a file the release lists and does
+              // not have - that page is the only way on. Only beside Update:
+              // when this copy cannot install, the release page is the main
+              // button already.
+              if (status == AppUpdateStatus.installFailed &&
+                  offer != null &&
+                  updates.canInstall)
+                TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: () =>
+                      closeThen((context) => _openReleasePage(context, offer)),
+                  child: Text(l10n.appUpdateOpenReleasePage),
+                ),
+              if (updates.busy) ...[
+                const SizedBox(height: 10),
+                _UpdateProgress(updates: updates),
+              ],
+              if (note != null) ...[
+                const SizedBox(height: 8),
+                Text(note, style: muted),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => navigator.pop(),
+              child: Text(
+                release == null ? l10n.commonClose : l10n.appUpdatePromptLater,
+              ),
+            ),
+            TextButton(
+              onPressed: () => closeThen(
+                (context) => pushPage<void>(
+                  context,
+                  (_) => const AppUpdatesSettingsPage(),
                 ),
               ),
-            ],
-            // The failure says "or download it from the release page", and
-            // for a failure that repeats on every try - a checksum the
-            // published file never matches, a file the release lists and does
-            // not have - that page is the only way on. Only beside Update:
-            // when this copy cannot install, the release page is the main
-            // button already.
-            if (status == AppUpdateStatus.installFailed &&
-                offer != null &&
-                updates.canInstall)
-              TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => _openReleasePage(navigator, offer),
+              child: Text(l10n.appUpdatePromptSettings),
+            ),
+            // Kept through the install, disabled. Removed, it would let Settings
+            // move into the place the user just pressed.
+            if (updates.canInstall || updates.busy)
+              FilledButton(
+                onPressed: updates.canInstall
+                    ? () => guarded('[AppUpdate] installing', updates.install)
+                    : null,
+                child: Text(l10n.appUpdateInstall),
+              )
+            else if (offer != null)
+              FilledButton(
+                onPressed: () =>
+                    closeThen((context) => _openReleasePage(context, offer)),
                 child: Text(l10n.appUpdateOpenReleasePage),
               ),
-            if (updates.busy) ...[
-              const SizedBox(height: 10),
-              _UpdateProgress(updates: updates),
-            ],
-            if (note != null) ...[
-              const SizedBox(height: 8),
-              Text(note, style: muted),
-            ],
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => navigator.pop(),
-            child: Text(
-              release == null ? l10n.commonClose : l10n.appUpdatePromptLater,
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              navigator.pop();
-              navigator.push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const AppUpdatesSettingsPage(),
-                ),
-              );
-            },
-            child: Text(l10n.appUpdatePromptSettings),
-          ),
-          // Kept through the install, disabled. Removed, it would let Settings
-          // move into the place the user just pressed.
-          if (updates.canInstall || updates.busy)
-            FilledButton(
-              onPressed: updates.canInstall
-                  ? () => guarded('[AppUpdate] installing', updates.install)
-                  : null,
-              child: Text(l10n.appUpdateInstall),
-            )
-          else if (offer != null)
-            FilledButton(
-              onPressed: () => _openReleasePage(navigator, offer),
-              child: Text(l10n.appUpdateOpenReleasePage),
-            ),
-        ],
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }

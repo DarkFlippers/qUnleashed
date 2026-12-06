@@ -45,15 +45,20 @@ class FlipperRailItem {
   const FlipperRailItem({
     required this.icon,
     required this.color,
-    required this.selected,
     required this.onTap,
+    this.selected = false,
     this.filled = false,
+    this.label,
   }) : assert(!(filled && selected), 'a filled item is not a destination');
 
   final Widget icon;
   final Color color;
   final bool selected;
   final VoidCallback onTap;
+
+  /// The button's tooltip, and what a screen reader says for it. The
+  /// destinations pass none today, and are drawn with neither.
+  final String? label;
 
   /// Drawn on solid [color] rather than a tint of it: for the one button in
   /// the rail that is there to be noticed, not navigated to - the update
@@ -172,6 +177,7 @@ class _SideRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final footer = this.footer;
     return Container(
       width: 58,
       decoration: BoxDecoration(
@@ -210,7 +216,9 @@ class _SideRail extends StatelessWidget {
                 ),
               ),
             ),
-            ?footer,
+            // Its own layer: the update badge's ring repaints every frame
+            // while it spins, and nothing else in the rail needs to.
+            if (footer != null) RepaintBoundary(child: footer),
             const SizedBox(height: 8),
           ],
         ),
@@ -230,7 +238,8 @@ class FlipperRailButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return Padding(
+    final label = item.label;
+    final button = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       child: Material(
         color: item.filled
@@ -245,9 +254,28 @@ class FlipperRailButton extends StatelessWidget {
           child: SizedBox(
             width: 44,
             height: 40,
-            child: Center(child: item.icon),
+            child: Center(
+              child: label == null
+                  ? item.icon
+                  : ExcludeSemantics(child: item.icon),
+            ),
           ),
         ),
+      ),
+    );
+    if (label == null) return button;
+    // One node for a screen reader, the way Material's own buttons make it:
+    // the label, with the button's tap and keyboard focus merged in. Not the
+    // tooltip, which says the same, nor what the icon says - a progress
+    // ring's percentage - which the label gives already.
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        container: true,
+        button: true,
+        label: label,
+        child: button,
       ),
     );
   }
