@@ -8,11 +8,9 @@ import 'package:qunleashed/services/http/app_http.dart';
 
 final _hash = 'a' * 64;
 
-/// The Windows lines of a `SHA256SUMS` for [version].
-String fakeSums(String version, {bool setup = true}) => [
-  '$_hash *qunleashed_${version}_windows_x64.exe',
-  if (setup) '$_hash *qunleashed_${version}_windows_x64_setup.exe',
-].join('\n');
+/// The Windows line of a `SHA256SUMS` for [version].
+String fakeSums(String version) =>
+    '$_hash *qunleashed_${version}_windows_x64.exe';
 
 BuildStamp fakeStamp(String version, String build, BuildChannel channel) =>
     BuildStamp(

@@ -485,8 +485,24 @@ import 'ratchet.dart';
 /// update found hours ago can be a 404 now. It checks again, which offers
 /// the replacement; the line is the record that the first attempt went
 /// nowhere.
+///
+/// The thirty-seventh is `WindowsSetupController.justRun` failing to leave
+/// its marker beside the executable the Windows download unpacked. The app
+/// still runs, but "Just run" was asked to be remembered and is not: that
+/// download asks again at its next start.
+///
+/// The thirty-eighth is `WindowsUninstallController.windowIsOpen` unable
+/// to delete the file the uninstaller waits on - usually because it stopped
+/// waiting and deleted it first. The stock uninstall goes on without the
+/// window, as designed, and the window closes; the line is the record that
+/// a copy took that long to open it, or of what else stood in the way.
 const Map<String, int> kBudget = {
-  'services': 36,
+  'services': 38,
+  // `_openSetupWindow` unable to tell what the Windows download should do -
+  // the uninstall entry or the build's own version would not read - so the
+  // download runs the app, as it did before the setup window existed, instead
+  // of offering to install it. At most once per start of a download.
+  'main.dart': 1,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

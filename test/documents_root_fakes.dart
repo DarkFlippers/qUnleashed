@@ -26,7 +26,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 /// instance - leaving that to each file's own `tearDown` is how the save and
 /// restore ended up written out four times across the suite.
 class StubPathProvider extends PathProviderPlatform {
-  StubPathProvider({this.documents, this.support});
+  StubPathProvider({this.documents, this.support, this.temporary});
 
   /// `getApplicationDocumentsPath`, which on Windows is the known folder the
   /// chain asks for first, and on iOS is the sandbox Documents folder.
@@ -38,8 +38,14 @@ class StubPathProvider extends PathProviderPlatform {
   @override
   Future<String?> getApplicationDocumentsPath() async => documents;
 
+  /// `getTemporaryPath` — where the app's scratch folders go.
+  final String? temporary;
+
   @override
   Future<String?> getApplicationSupportPath() async => support;
+
+  @override
+  Future<String?> getTemporaryPath() async => temporary;
 }
 
 /// Installs [stub] for the duration of the test.

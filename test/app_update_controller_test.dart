@@ -348,18 +348,6 @@ void main() {
       expect(installer.runs, isEmpty);
     });
 
-    test(
-      'a release from before the installer cannot be run in place',
-      () async {
-        feed.dev = fakeSums('0.18.2-dev.109780', setup: false);
-        final c = controller();
-        await c.start();
-        expect(c.status, AppUpdateStatus.available);
-        expect(c.canInstall, isFalse);
-        expect(c.installed, isTrue);
-      },
-    );
-
     test('a failed install says so, keeps the release, and warns', () async {
       recordKeptLines();
       installer.failure = UpdateIntegrityException('x.exe', 'a', 'b');

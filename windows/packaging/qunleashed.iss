@@ -1,6 +1,10 @@
 ; qUnleashed for Windows, installed for the current user.
 ;
-; Built by .github/scripts/build/windows.ps1, which passes every define below.
+; Built by .github/scripts/build/windows.ps1, which passes every define below
+; and ships the result inside the one Windows download as setup.exe. Started
+; with any switch, that download runs this setup with the same switches and
+; returns its exit code - windows/packaging/launcher.cs - so everything below
+; about switches holds for the download too.
 ; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
 ; short version of the ones a later edit could break:
 ;
@@ -11,11 +15,17 @@
 ; - Per-user (PrivilegesRequired=lowest), so the app can update itself
 ;   silently with no elevation prompt. {autopf} resolves to
 ;   %LOCALAPPDATA%\Programs for such an install.
-; - The app updates itself by running this setup with
+; - The app updates itself by running the newer download with
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
 ;   /WAITPID=<its pid> /RELAUNCH=1 /LOG=<file> and then closing.
 ;   lib/services/app_update/windows_installer.dart is the other half of that
 ;   contract, and reads the log back when an update did not take.
+; - An uninstall started from Windows is handed to the app (InitializeUninstall),
+;   which asks whether to delete its data too and runs this uninstaller again
+;   with /FROMAPP=1 /SILENT /WAITPID=<its pid> and, when asked to,
+;   /DELETEDATA=<list>. lib/services/windows_setup/uninstall.dart is that half.
+;   A copy whose window does not open in time is uninstalled here as before,
+;   and a window that opens later closes itself.
 
 #ifndef AppVersion
   #error Pass /DAppVersion=<the asset version, e.g. 0.18.2-dev.109780>
@@ -60,6 +70,15 @@
 
 #define ReleasesUrl "https://github.com/DarkFlippers/qUnleashed/releases"
 
+; What the app is started with to open its uninstall window, to name the file
+; it deletes once that window is up, and to name this uninstaller - which is
+; unins001.exe or later, not unins000.exe, in a folder another Inno setup used
+; first. Keep them in step with `WindowsUninstallController.uninstallSwitch`,
+; `.readySwitch` and `.uninstallerSwitch`.
+#define UninstallSwitch "--uninstall"
+#define ReadySwitch "--ready"
+#define UninstallerSwitch "--uninstaller"
+
 [Setup]
 AppId={{99F01904-4626-4F6C-8C8B-59D47FD05AF7}
 AppName=qUnleashed
@@ -94,6 +113,10 @@ WizardStyle=modern
 ; did not close in time, and for a silent install by winget or a script.
 CloseApplications=yes
 RestartApplications=no
+; An uninstall started from Windows logs to %TEMP%, as one given /LOG does:
+; whether it handed over to the app's window, or went on here and why, is
+; otherwise written nowhere.
+UninstallLogging=yes
 
 ; Only the languages the app itself ships and Inno Setup has an official
 ; translation for. Guarded per file, so a runner whose Inno Setup predates one
@@ -126,12 +149,14 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; Setup does not undo one, so an update that failed after clearing it left a
 ; copy that could not start. A file a newer version no longer ships stays until
 ; uninstall, which removes every file any version installed.
+;
+; The PDBs are for Sentry; the libraries and export files are for the linker.
+; None of them is loaded at run time.
 
 [Files]
 ; The whole bundle, never the executable alone: flutter_windows.dll, the plugin
-; and FFI libraries, the MSVC runtime and data\ all have to sit beside it. The
-; PDBs are for Sentry and stay out, as they do in the ZIP.
-Source: "{#SourceDir}\*"; Excludes: "*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; and FFI libraries, the MSVC runtime and data\ all have to sit beside it.
+Source: "{#SourceDir}\*"; Excludes: "*.pdb,*.lib,*.exp"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\windows\packaging\installation-marker.txt"; DestDir: "{app}"; DestName: "{#MarkerName}"; Flags: ignoreversion
 
 [Icons]
@@ -156,6 +181,11 @@ const
   // releases the Flipper link and flushes its reports first, which is bounded
   // at about ten seconds; past this the Restart Manager takes over.
   WaitForAppMs = 60000;
+  // How long an uninstall started from Windows waits for the app's uninstall
+  // window to say it is open. A copy that crashes or hangs before then is
+  // uninstalled here instead, once the wait is over - this watches the file,
+  // not the process: a broken app must not be one that cannot go.
+  WaitForWindowMs = 20000;
 
 function OpenProcess(dwDesiredAccess: Cardinal; bInheritHandle: Boolean; dwProcessId: Cardinal): THandle;
   external 'OpenProcess@kernel32.dll stdcall';
@@ -163,24 +193,27 @@ function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardin
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(hObject: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+function GetCurrentProcessId(): Cardinal;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
 
 var
   // Set once the install has gone through, for DeinitializeSetup.
   InstallDone: Boolean;
 
-// /WAITPID=<pid>: the app that started this update, which closes itself right
-// after. Waiting here rather than relying on /CLOSEAPPLICATIONS alone lets it
-// release the Flipper connection and flush its reports on its own terms
-// instead of being shut down mid-way. A process that is already gone, or one
-// that cannot be opened, is not waited on; a pid reused by another process in
-// the meantime is, for at most WaitForAppMs. Each outcome goes to /LOG, which
-// is where the app looks when an update did not take.
-function InitializeSetup(): Boolean;
+// /WAITPID=<pid>: the app that started this update or uninstall, which closes
+// itself right after. Waiting here rather than relying on /CLOSEAPPLICATIONS
+// alone lets it release the Flipper connection and flush its reports on its
+// own terms instead of being shut down mid-way; an uninstall has no
+// /CLOSEAPPLICATIONS at all, and cannot remove a file the app still holds. A
+// process that is already gone, or one that cannot be opened, is not waited
+// on; a pid reused by another process in the meantime is, for at most
+// WaitForAppMs. Each outcome goes to the log, which is where the app looks
+// when an update did not take.
+procedure WaitForCaller();
 var
   Pid: Integer;
   Process: THandle;
 begin
-  Result := True;
   Pid := StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0);
   if Pid <= 0 then Exit;
   Process := OpenProcess(SYNCHRONIZE, False, Pid);
@@ -199,6 +232,12 @@ begin
   finally
     CloseHandle(Process);
   end;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  WaitForCaller;
+  Result := True;
 end;
 
 function RelaunchRequested(): Boolean;
@@ -248,4 +287,140 @@ begin
   else
     Box := 'UpdateDidNotFinish';
   MsgBox(FmtMessage(CustomMessage(Box), [ExpandConstant('{log}')]), mbError, MB_OK);
+end;
+
+// The uninstall the app's own window started: it asked whether to delete the
+// app's data, and passed the answer.
+function FromApp(): Boolean;
+begin
+  Result := ExpandConstant('{param:FROMAPP|0}') = '1';
+end;
+
+// An uninstall started from Windows - Settings, the Control Panel, this
+// uninstaller run by hand - is handed to the app, whose window asks whether to
+// delete its data too and then runs this uninstaller again with /FROMAPP=1.
+//
+// This one waits only until that window is up, and ends before anyone can
+// answer it: the app's uninstaller must not run while this one is still
+// waiting, as two at once over the same .dat is nothing Inno Setup provides
+// for. It creates the file named by {#ReadySwitch}, and the app deletes it
+// after its window's first frame. Past WaitForWindowMs this deletes it
+// instead, retrying briefly when something holds it, and goes on with the
+// stock uninstall; whichever delete comes first wins, so a window that opens
+// later finds the file gone and closes rather than stand beside this one. So
+// it goes too for a copy that crashes or hangs on the way, and at once for
+// one that is not whole or will not start. The exception is a file still held
+// after the retries: the uninstall goes on, and a window that deletes it once
+// it is let go could stay beside it. A silent uninstall - winget, a script -
+// is asked nothing and keeps the data, as it always did.
+function InitializeUninstall(): Boolean;
+var
+  App, Ready: String;
+  ResultCode, Waited, Tries: Integer;
+  Deleted: Boolean;
+begin
+  Result := True;
+  if FromApp then
+  begin
+    WaitForCaller;
+    Exit;
+  end;
+  if UninstallSilent then Exit;
+  App := ExpandConstant('{app}');
+  if not FileExists(App + '\{#AppExe}') or not FileExists(App + '\{#AotSnapshot}') then
+  begin
+    Log(Format('No whole copy in "%s" to ask; uninstalling here', [App]));
+    Exit;
+  end;
+  Ready := AddBackslash(GetTempDir) + Format('qunleashed-uninstall-window-%d', [GetCurrentProcessId]);
+  if not SaveStringToFile(Ready, '', False) then
+  begin
+    Log(Format('Could not create "%s" for the app''s uninstall window; uninstalling here', [Ready]));
+    Exit;
+  end;
+  if not Exec(App + '\{#AppExe}', '{#UninstallSwitch} ' + AddQuotes('{#ReadySwitch}=' + Ready) + ' ' + AddQuotes('{#UninstallerSwitch}=' + ExpandConstant('{uninstallexe}')), App, SW_SHOWNORMAL, ewNoWait, ResultCode) then
+  begin
+    DeleteFile(Ready);
+    Log(Format('Starting the app''s uninstall window failed: %s; uninstalling here', [SysErrorMessage(ResultCode)]));
+    Exit;
+  end;
+  Waited := 0;
+  while FileExists(Ready) and (Waited < WaitForWindowMs) do
+  begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+  // Deleted here: the window has not said it is open. Gone already: it has,
+  // if only just now. Still there because it could not be deleted - a scanner
+  // holding it for a moment - it is tried again for a while, since a window
+  // that opened later would delete it and stand beside this uninstall.
+  Deleted := DeleteFile(Ready);
+  Tries := 0;
+  while not Deleted and FileExists(Ready) and (Tries < 20) do
+  begin
+    Sleep(100);
+    Deleted := DeleteFile(Ready);
+    Tries := Tries + 1;
+  end;
+  if Deleted then
+    Log(Format('The app''s uninstall window did not open within %d ms; uninstalling here', [WaitForWindowMs]))
+  else if FileExists(Ready) then
+    Log(Format('The app''s uninstall window did not open within %d ms, and "%s" could not be deleted; uninstalling here', [WaitForWindowMs, Ready]))
+  else
+  begin
+    Log(Format('The app''s uninstall window opened after %d ms; it uninstalls from there', [Waited]));
+    Result := False;
+  end;
+end;
+
+// /DELETEDATA=<file>: the app's "also delete settings and cache". The file
+// names one folder or file per line, in UTF-8, and the app decides what goes in
+// it; this only deletes, once the app's own files are gone and nothing of it
+// can hold one open. What will not go is logged and left: the app is already
+// uninstalled, and a leftover cache file is not worth failing that over.
+procedure DeleteAppData();
+var
+  ListFile: String;
+  Paths: TArrayOfString;
+  I: Integer;
+begin
+  ListFile := ExpandConstant('{param:DELETEDATA|}');
+  if ListFile = '' then Exit;
+  if not LoadStringsFromFile(ListFile, Paths) then
+  begin
+    Log(Format('DELETEDATA: could not read "%s"; deleting nothing', [ListFile]));
+    Exit;
+  end;
+  for I := 0 to GetArrayLength(Paths) - 1 do
+  begin
+    if Trim(Paths[I]) <> '' then
+    begin
+      if DirExists(Paths[I]) then
+      begin
+        DelTree(Paths[I], True, True, True);
+        if DirExists(Paths[I]) then
+          Log(Format('DELETEDATA: "%s" is not all gone', [Paths[I]]))
+        else
+          Log(Format('DELETEDATA: deleted "%s"', [Paths[I]]));
+      end
+      else if FileExists(Paths[I]) then
+      begin
+        if DeleteFile(Paths[I]) then
+          Log(Format('DELETEDATA: deleted "%s"', [Paths[I]]))
+        else
+          Log(Format('DELETEDATA: "%s" could not be deleted', [Paths[I]]));
+      end
+      else
+        // Everything listed was there when the app wrote the list, so this is
+        // most likely a path that did not survive the trip: an encoding read
+        // wrong.
+        Log(Format('DELETEDATA: "%s" is not there', [Paths[I]]));
+    end;
+  end;
+  DeleteFile(ListFile);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then DeleteAppData;
 end;

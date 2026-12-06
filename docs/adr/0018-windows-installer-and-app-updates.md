@@ -1,6 +1,8 @@
 # 0018. Windows gets a per-user installer, and the app updates itself from the release's checksum list
 
-Status: Accepted (2026-12-06).
+Status: Accepted (2026-12-06). Amended the same day for #538: one Windows
+download in place of three, with the setup inside it, and the app's own setup
+and uninstall windows - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -33,6 +35,11 @@ knows, and only some types make an unattended per-user install possible.
 job, ships beside the existing EXE and ZIP as
 `qunleashed_<version>_windows_x64_setup.exe`.
 
+**Amended 2026-12-06 (#538): the setup is no longer an asset of its own.** It
+ships inside the one Windows download as `setup.exe`, and the download hands it
+any switch it is started with (§9). Everything below about the setup holds for
+the download.
+
 - **Per user** (`PrivilegesRequired=lowest`, so `{autopf}` is
   `%LOCALAPPDATA%\Programs` and `DefaultDirName={autopf}\qUnleashed` puts
   the app in `%LOCALAPPDATA%\Programs\qUnleashed`). No UAC prompt to install, and none
@@ -60,9 +67,9 @@ software.
 
 `windows/CMakeLists.txt` includes `InstallRequiredSystemLibraries`, so
 `vcruntime140.dll`, `vcruntime140_1.dll` and `msvcp140.dll` are copied into the
-bundle. This is Microsoft's documented app-local deployment. It makes the raw
-ZIP and the portable EXE run on a machine with no Visual C++ Redistributable,
-not just the installer. `windows.ps1` refuses a bundle without those three
+bundle. This is Microsoft's documented app-local deployment. It makes the app
+run unpacked from the download (§9) on a machine with no Visual C++
+Redistributable, not just installed. `windows.ps1` refuses a bundle without those three
 files, because a missing runtime only shows up on a clean machine and none of
 ours is one.
 
@@ -108,7 +115,9 @@ never checks.
 
 ### 5. The handoff: verify, start the installer, close
 
-1. Download the setup to `%TEMP%\qunleashed-update\`. A 404 here means the
+1. Download the release's Windows download - since §9 the one file, which
+   passes the switches below to the setup inside it, waits for it and exits
+   with its code - to `%TEMP%\qunleashed-update\`. A 404 here means the
    release was replaced since the check - `dev` is, on every push - so the app
    checks again and offers the build that replaced it. When checking again
    finds the same file, the release lists a setup that is not there - an
@@ -156,8 +165,7 @@ what closes that, and is not part of this decision.
 ### 6. Where the user sees it
 
 Settings → App updates: the installed version, the status, the channel, and
-the update button (or the release page for a portable copy, or for a release
-with no setup). At the foot of the desktop rail, pinned outside the
+the update button (or the release page for a copy that was not installed). At the foot of the desktop rail, pinned outside the
 destinations' scroll, a button filled with the accent colour appears while a
 newer build is known, and shows a progress ring in place of its icon while the
 update downloads and installs. It opens a prompt with the same update button,
@@ -176,7 +184,12 @@ Two steps need a maintainer, and a third follows from them:
    `wingetcreate new` or `komac new` from the stable setup's URL. Manifest
    points: `InstallerType: inno` and `Scope: user`. No custom switches: winget
    runs an Inno setup silently, and a silent one closes a running copy by
-   itself. A moderator reviews the first one by hand.
+   itself. A moderator reviews the first one by hand. Since §9 the installer
+   URL is the one download, which a tool inspecting it sees as a plain
+   executable rather than an Inno setup, so the manifest states `inno` itself;
+   every switch winget passes for that type starts with `/` and reaches the
+   setup unchanged. Its uninstall runs the entry's `QuietUninstallString`,
+   which is silent, so winget is never shown the app's uninstall window.
 2. **A token.** Komac opens its pull requests from a fork of `winget-pkgs`
    under the token's account. That means a classic personal access token with
    `public_repo` and a fork of `winget-pkgs` on that account, stored as a
@@ -203,6 +216,105 @@ its own way. Turning the check on for them, with the release page as the only
 action, is a one-line change to `AppUpdateController`'s platform test when
 someone wants it.
 
+### 9. One download, with the setup inside it, and the app's own windows
+
+*Added 2026-12-06 (#538).*
+
+A release carries one Windows file, `qunleashed_<version>_windows_x64.exe`.
+It is the self-extracting launcher the portable EXE always was
+(`windows/packaging/launcher.cs`), and the ZIP it carries now holds the setup
+beside the app, as `setup.exe`.
+
+- **Started with a switch** - any argument that begins with `/` - it
+  unpacks only the setup, runs it with the same arguments, waits, and exits
+  with its exit code. That is how the in-app update (§5), winget (§7) and the
+  release job's smoke test drive it, so to all three the download *is* the
+  Inno setup. It shows nothing, unless it cannot run the setup at all and
+  `/RELAUNCH=1` says the app has already closed: then a message box is the
+  only one left to say so.
+- **Started any other way**, it unpacks the app to
+  `%TEMP%\qunleashed-self-<hash>` and starts it, as before. The app finds
+  `setup.exe` beside itself - nothing else puts one there - and, between
+  `_initCore` and `_runApp`, opens a small fixed window in place of itself
+  (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
+  language under the About screen's header:
+  - nothing installed: **Install**, Just run, Cancel;
+  - an older copy, or one whose version cannot be compared: **Update**, Just
+    run, Cancel;
+  - this version or newer: no window - the installed copy starts, and this
+    process ends. When it will not start - its snapshot is missing, or
+    Windows refuses it - the window opens with the reason and offers
+    **Reinstall**, Just run, Cancel; Reinstall installs this version over it
+    whichever is newer.
+
+  An installed copy never asks: it has no `setup.exe` beside it, and its §1
+  marker rules it out even if one appeared there.
+
+  Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then
+  offers to open the installed copy. Just run starts the app in the same
+  process and leaves a marker beside the unpacked executable, so that download
+  stops asking and the next one asks again. The installed copy is read from
+  the uninstall entry (`InstalledCopy`), not from §1's marker, which only says
+  whether *this* copy is installed.
+- **Uninstalling goes through the app too.** Inno's uninstaller, started from
+  Windows and not silently, creates a file, starts `qunleashed.exe
+  --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)
+  and waits up to 20 seconds for the app to delete that file, which it does
+  once its window's first frame is drawn. Then it ends, before anyone can
+  answer the window. When the file stays - a copy that crashes or hangs on the
+  way - it deletes the file itself, retrying for two seconds when something
+  holds it, and goes on with the stock uninstall, so a broken copy can always
+  be removed. Whichever delete comes first wins, so a window that opens later
+  finds the file gone and closes rather than stand beside the stock
+  uninstall; only a file held past the retries lets one stay. It watches the
+  file, not the process: a copy that dies at once still costs the whole
+  wait. The window asks whether the app's settings and cache go too - off by
+  default - then runs the
+  uninstaller that started it again with `/FROMAPP=1 /SILENT /WAITPID=<pid>`,
+  and `/DELETEDATA=<list>` when asked, and closes. It is told which
+  uninstaller rather than looking beside itself, because in a folder another
+  Inno setup used first that is `unins001.exe` or later, and `unins000.exe`
+  there is the other program's. The uninstaller waits for it, removes the
+  app, then deletes what the list names. The app writes the list because it
+  knows its own folders
+  (`appDataToDelete`); the uninstaller does the deleting because the app holds
+  the crash reporter's database open until it exits. What the list holds is
+  the support folder, `%APPDATA%\com.darkflippers\qUnleashed`, and the
+  files and folders the app left in `%TEMP%`, every one named `qunleashed…`.
+  **Never the user's own files**: the app keeps them in a folder named
+  `qUnleashed` wherever they go - the folder the user chose, Documents, or
+  the support folder when Documents would not open - so every folder of that
+  name inside what would go is kept, and nothing on the list is, holds or is
+  inside one. That covers a folder chosen before and since replaced, which
+  nothing else remembers, and one whose choice cannot be read. The folders
+  the app would use today are kept as well, for where a name cannot tell:
+  the files folder is the support folder itself, or holds it. What holds a
+  kept folder is listed by what is in it, the same way down. A link named
+  `qUnleashed` - a files folder moved elsewhere and left as a junction - is
+  kept like a folder, and never followed. A window that cannot open does not
+  start the app instead: it ends, and the uninstaller goes on by itself. A
+  silent uninstall - winget, a script - asks nothing and keeps everything,
+  as it always did.
+- **The app's window rather than a branded Inno wizard.** Branding the wizard
+  would have been an hour's work. The app's own window is what ChameLab does
+  and what was asked for: one design, in the app's theme and language. The
+  stock wizard still appears for anyone who hands the download a switch that
+  is not a silent one.
+- **What only a build needs stays out.** `*.pdb`, `*.lib` and `*.exp` are
+  excluded from the download and the setup alike; nothing loads them.
+- **The release job smoke-tests it** (`windows_smoke_test.ps1`) before anything
+  is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
+  `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall
+  call with a list written by hand, which it deletes, removing the install
+  folder whole. That the app's own list never names the user's files is a unit
+  test (`test/windows_uninstall_test.dart`). By hand only: the windows, which
+  widget tests cover but no job clicks through; the hand-over from an
+  uninstall started from Windows; and `/RELAUNCH`.
+
+The cost is size: the download carries the app twice, loose and inside the
+setup, which roughly doubles it. Fetching the setup when Install is pressed
+would keep it small, at the price of an install that needs a network.
+
 ## Rejected alternatives (and why)
 
 - **MSIX.** Installing one outside the Store requires a code-signing
@@ -221,7 +333,23 @@ someone wants it.
   address, for information the checksum list already has.
 - **A helper copy of the app that waits and then runs the installer**
   (ChameLab's approach). The installer can wait for the PID itself, so there
-  is no second process of ours to get wrong.
+  is no second process of ours to get wrong. The same holds for ChameLab's
+  uninstall helper, a copy of the app in `%TEMP%` that stays to show the
+  result: the uninstaller waits for the app's PID (§9), and its own progress
+  window shows the rest.
+- **An uninstaller that waits for the app's window and acts on its answer.**
+  The hand-off would then leave two uninstallers alive over one
+  `unins*.dat`, which Inno Setup does not provide for. The first waits only
+  until the window is up, and ends before it can be answered; the app starts
+  a second.
+- **An uninstaller that hands off without waiting at all.** It cannot tell a
+  window that opened from a copy that crashed on the way, so a broken copy
+  could never be uninstalled.
+- **An app that creates the file rather than deletes it.** The uninstaller
+  could then not take back a wait it had given up on: a window that opened
+  after the 20 seconds would stand beside the stock uninstall, and answering
+  both would run two uninstallers at once. A file each side deletes is one
+  only the first can delete.
 
 ## Consequences
 
@@ -232,6 +360,10 @@ someone wants it.
   `QUNLEASHED_REQUIRE_SETUP`, so a runner without `ISCC` fails the job instead
   of publishing a release the in-app update cannot use. Locally the setup is
   skipped with a warning.
+
+  **Amended 2026-12-06 (#538):** `ISCC` is required on every machine that
+  builds for Windows, and the switch is gone. The setup is inside the one
+  download now, so a build without it has nothing to install with.
 - **Releases before this one have no setup.** Someone running an older
   portable EXE is pointed at the release page. They have to install once by
   hand, and from then on the app updates itself.
@@ -249,3 +381,13 @@ someone wants it.
 
 Nothing is replaced. The self-extracting EXE and the raw ZIP stay, for people
 who want a portable copy, and the update screen treats them as such.
+
+**Amended 2026-12-06 (#538): replaced after all.** The raw ZIP and the separate
+setup are gone from the release; the one download is the portable copy, through
+Just run, as well as the installer. Releases before 0.19.0 keep the files they
+were published with. Their portable EXE has the one download's name, so the
+check reads it as one, but no copy that has the check is older than 0.19.0, so
+none is ever offered it. The dev builds published before this change look for
+a `_setup.exe` that new releases no longer have, so a copy installed from one
+is sent to the release page once, installs the one download by hand, and
+updates itself from then on.

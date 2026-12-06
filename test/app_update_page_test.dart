@@ -121,19 +121,6 @@ void main() {
       expect(find.text(l10n.appUpdatePortableNote), findsOneWidget);
     });
 
-    testWidgets(
-      'an installed copy offered a release with no setup is told so',
-      (tester) async {
-        server.dev = fakeSums('0.18.2-dev.109780', setup: false);
-        final c = await started(tester);
-        await show(tester, c, const AppUpdatesSettingsPage());
-
-        expect(find.text(l10n.appUpdateInstall), findsNothing);
-        expect(find.text(l10n.appUpdateNoInstallerNote), findsOneWidget);
-        expect(find.text(l10n.appUpdatePortableNote), findsNothing);
-      },
-    );
-
     testWidgets('picking a channel switches to it', (tester) async {
       final c = await started(tester);
       await show(tester, c, const AppUpdatesSettingsPage());

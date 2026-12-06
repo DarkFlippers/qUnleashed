@@ -115,36 +115,72 @@ Future<io.File> atpIndexFile() async {
   return io.File(pathJoin([root.path, kAtpIndexFileName]));
 }
 
+// What the app leaves in the system's temporary folder, by name or by the
+// start of one. Windows' "delete settings and cache" on uninstall removes
+// whatever there starts with an entry of [kAppTempNames], so a new scratch
+// folder there takes its name from a constant in that list - and every one
+// starts with `qunleashed`, because the temporary folder is shared with every
+// other program and a generic prefix would delete theirs too.
+const String kAppUpdateTempName = 'qunleashed-update';
+const String kShareTempName = 'qunleashed_share';
+const String kDroppedTempName = 'qunleashed_dropped';
+const String kDraggedTempName = 'qunleashed_dragged';
+const String kFirmwareTempPrefix = 'qunleashed-fw-';
+const String kManifestTempPrefix = 'qunleashed-manifest-';
+const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
+
+/// What the one Windows download writes when it cannot start the app:
+/// `LaunchErrorFile` in `windows/packaging/launcher.cs`.
+const String kLaunchErrorTempName = 'qunleashed-launch-error.txt';
+
+/// Where the one Windows download unpacks the app to run it, and its setup to
+/// hand switches to - `windows/packaging/launcher.cs`, which a test holds to
+/// these.
+const String kDownloadAppTempPrefix = 'qunleashed-self-';
+const String kDownloadSetupTempPrefix = 'qunleashed-setup-';
+
+/// Everything above, for the uninstall to match against.
+const List<String> kAppTempNames = [
+  kAppUpdateTempName,
+  kShareTempName,
+  kDroppedTempName,
+  kDraggedTempName,
+  kFirmwareTempPrefix,
+  kManifestTempPrefix,
+  kIrDownloadTempPrefix,
+  kDownloadAppTempPrefix,
+  kDownloadSetupTempPrefix,
+  kLaunchErrorTempName,
+];
+
 /// Where the Windows app update downloads its setup, and where that setup
 /// writes its log. Not created here: only an update needs it.
 Future<io.Directory> appUpdateDirectory() async {
   final base = await getTemporaryDirectory();
-  return io.Directory(pathJoin([base.path, 'qunleashed-update']));
+  return io.Directory(pathJoin([base.path, kAppUpdateTempName]));
 }
 
 Future<io.Directory> shareCacheDirectory() async {
   final base = await getTemporaryDirectory();
-  final dir = io.Directory(pathJoin([base.path, 'qunleashed_share']));
+  final dir = io.Directory(pathJoin([base.path, kShareTempName]));
   await dir.create(recursive: true);
   return dir;
 }
 
 /// A fresh folder for files another application dropped onto this one, one
 /// per drop so two drops cannot overwrite each other's files.
-Future<io.Directory> droppedFilesDirectory() => _transferScratch('dropped');
+Future<io.Directory> droppedFilesDirectory() =>
+    _transferScratch(kDroppedTempName);
 
 /// A fresh folder for a file dragged out of the app to be copied into before
 /// another application is handed its path.
-Future<io.Directory> draggedFilesDirectory() => _transferScratch('dragged');
+Future<io.Directory> draggedFilesDirectory() =>
+    _transferScratch(kDraggedTempName);
 
-Future<io.Directory> _transferScratch(String kind) async {
+Future<io.Directory> _transferScratch(String name) async {
   final base = await getTemporaryDirectory();
   final dir = io.Directory(
-    pathJoin([
-      base.path,
-      'qunleashed_$kind',
-      '${DateTime.now().microsecondsSinceEpoch}',
-    ]),
+    pathJoin([base.path, name, '${DateTime.now().microsecondsSinceEpoch}']),
   );
   await dir.create(recursive: true);
   return dir;

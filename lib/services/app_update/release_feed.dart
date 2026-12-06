@@ -26,27 +26,20 @@ enum ReleaseTrack {
   dev,
 }
 
-/// What the Windows build of one release carries.
-enum WindowsAssetKind {
-  /// `qunleashed_<version>_windows_x64_setup.exe`, the installer.
-  setup,
-
-  /// `qunleashed_<version>_windows_x64.exe`, the self-extracting copy that
-  /// runs without installing.
-  portable,
-}
-
-/// One Windows file of a release, with the checksum its `SHA256SUMS` gives.
+/// A release's one Windows download, `qunleashed_<version>_windows_x64.exe`,
+/// with the checksum its `SHA256SUMS` gives.
 ///
-/// Made only by [tryParse], so [version] and [kind] are always the ones
-/// [name] spells and [sha256] is always lower case - the installer compares
-/// it with a computed digest as plain text.
+/// The same file is what a user downloads and what an installed copy runs to
+/// update itself: it carries the setup, and hands the setup's switches to it.
+///
+/// Made only by [tryParse], so [version] is always the one [name] spells and
+/// [sha256] is always lower case - the installer compares it with a computed
+/// digest as plain text.
 class ReleaseAsset {
   const ReleaseAsset._({
     required this.name,
     required this.sha256,
     required this.version,
-    required this.kind,
   });
 
   final String name;
@@ -54,14 +47,13 @@ class ReleaseAsset {
   /// Lower-case hex.
   final String sha256;
   final AppVersion version;
-  final WindowsAssetKind kind;
 
   static final RegExp _name = RegExp(
-    r'^qunleashed_(\d+\.\d+\.\d+(?:-dev\.\d+)?)_windows_x64(_setup)?\.exe$',
+    r'^qunleashed_(\d+\.\d+\.\d+(?:-dev\.\d+)?)_windows_x64\.exe$',
   );
 
-  /// The asset [name] describes, or null when it is not a Windows build of
-  /// the app - the APKs, the macOS image, the raw ZIP.
+  /// The asset [name] describes, or null when it is not the Windows download
+  /// - another platform's file, or a Windows one under any other name.
   static ReleaseAsset? tryParse(String name, String sha256) {
     final match = _name.firstMatch(name);
     if (match == null) return null;
@@ -71,9 +63,6 @@ class ReleaseAsset {
       name: name,
       sha256: sha256.toLowerCase(),
       version: version,
-      kind: match.group(2) == null
-          ? WindowsAssetKind.portable
-          : WindowsAssetKind.setup,
     );
   }
 }
@@ -92,26 +81,22 @@ class ReleaseAsset {
 /// also carries the version (in the file names) and the checksum the download
 /// is verified against, so nothing else has to be fetched.
 class ReleaseManifest {
-  const ReleaseManifest._({this.setup, this.portable, this.skipped = const []});
+  const ReleaseManifest._({this.download, this.skipped = const []});
 
-  final ReleaseAsset? setup;
-  final ReleaseAsset? portable;
+  /// The release's Windows download, or null when it lists none.
+  final ReleaseAsset? download;
 
   /// The lines that could not be read, for a log line that names them.
   final List<String> skipped;
-
-  /// The version this release carries on Windows, or null with no Windows
-  /// files at all.
-  AppVersion? get version => (setup ?? portable)?.version;
 
   // `sha256sum -b` writes `<hash> *<name>`; the text mode `<hash>  <name>` is
   // accepted too, so a by-hand regeneration still reads.
   static final RegExp _line = RegExp(r'^([0-9a-fA-F]{64}) [ *](\S.*)$');
 
   static ReleaseManifest parse(String text) {
-    ReleaseAsset? setup;
-    ReleaseAsset? portable;
+    ReleaseAsset? download;
     final skipped = <String>[];
+    final otherWindows = <String>[];
     for (final raw in const LineSplitter().convert(text)) {
       final line = raw.trim();
       if (line.isEmpty) continue;
@@ -120,50 +105,34 @@ class ReleaseManifest {
         skipped.add(line);
         continue;
       }
-      final asset = ReleaseAsset.tryParse(match.group(2)!, match.group(1)!);
-      if (asset == null) continue;
-      switch (asset.kind) {
-        case WindowsAssetKind.setup:
-          setup ??= asset;
-        case WindowsAssetKind.portable:
-          portable ??= asset;
+      final name = match.group(2)!;
+      final asset = ReleaseAsset.tryParse(name, match.group(1)!);
+      if (asset != null) {
+        download ??= asset;
+      } else if (name.contains('_windows_x64')) {
+        otherWindows.add(line);
       }
     }
-    // Both come from one build job, so they always agree. If they ever do
-    // not, the installer is the one an update runs, so its version is the
-    // release's, and the portable line that disagrees is named in [skipped]
-    // so the mismatch reaches the log.
-    if (setup != null &&
-        portable != null &&
-        portable.version != setup.version) {
-      skipped.add(portable.name);
-      portable = null;
-    }
-    return ReleaseManifest._(
-      setup: setup,
-      portable: portable,
-      skipped: skipped,
-    );
+    // A Windows file under a name this build does not read matters only when
+    // the one it does read is missing: then a rename this build was not taught
+    // would read as "nothing newer", with nothing in the log. Beside the
+    // download it is noise - the 0.18 releases still list their raw ZIP.
+    if (download == null) skipped.addAll(otherWindows);
+    return ReleaseManifest._(download: download, skipped: skipped);
   }
 }
 
 /// A published release the app could move to.
 class ReleaseCandidate {
-  ReleaseCandidate({
-    required this.track,
-    required this.version,
-    required this.setup,
-  }) : assert(
-         setup == null ||
-             (setup.kind == WindowsAssetKind.setup && setup.version == version),
-       );
+  const ReleaseCandidate({required this.track, required this.download});
 
   final ReleaseTrack track;
-  final AppVersion version;
 
-  /// The installer, which an installed copy runs to update itself. Absent from
-  /// every release made before the installer existed.
-  final ReleaseAsset? setup;
+  /// The release's Windows download, which an installed copy runs to update
+  /// itself and a portable one is sent to the release page for.
+  final ReleaseAsset download;
+
+  AppVersion get version => download.version;
 
   /// Where the release is described, for a copy that cannot update itself.
   Uri get pageUrl => switch (track) {
@@ -171,14 +140,14 @@ class ReleaseCandidate {
     ReleaseTrack.dev => Uri.parse('${ReleaseFeed.releasesUrl}/tag/dev'),
   };
 
-  /// Where [asset] downloads from.
+  /// Where [download] comes from.
   ///
   /// Through the track rather than the tag, so this never has to know how a
   /// release is tagged. A release replaced between the check and the
   /// download makes this a 404, which the installer reports as
   /// [ReleaseGoneException].
-  Uri downloadUrl(ReleaseAsset asset) =>
-      Uri.parse('${ReleaseFeed.downloadBase(track)}/${asset.name}');
+  Uri get downloadUrl =>
+      Uri.parse('${ReleaseFeed.downloadBase(track)}/${download.name}');
 }
 
 /// A file the feed named is not there: its release was replaced - the `dev`
@@ -254,15 +223,11 @@ class ReleaseFeed {
       return (candidate: null, problems: ['no dev release: ${gone.url}']);
     }
     final manifest = ReleaseManifest.parse(text);
-    final version = manifest.version;
+    final download = manifest.download;
     return (
-      candidate: version == null
+      candidate: download == null
           ? null
-          : ReleaseCandidate(
-              track: track,
-              version: version,
-              setup: manifest.setup,
-            ),
+          : ReleaseCandidate(track: track, download: download),
       problems: [
         for (final line in manifest.skipped) '${track.name}: skipped "$line"',
       ],

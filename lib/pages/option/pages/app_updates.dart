@@ -152,8 +152,6 @@ String appUpdateStatusText(L10n l10n, AppUpdateController updates) =>
 String? _cannotInstallNote(L10n l10n, AppUpdateController updates) =>
     updates.offer == null || updates.canInstall
     ? null
-    : updates.installed
-    ? l10n.appUpdateNoInstallerNote
     : l10n.appUpdatePortableNote;
 
 bool _failed(AppUpdateStatus status) =>

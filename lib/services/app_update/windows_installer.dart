@@ -24,6 +24,11 @@ typedef StartDetached = Future<void> Function(
   List<String> arguments,
 );
 
+/// The real [StartDetached].
+Future<void> startDetached(String executable, List<String> arguments) async {
+  await Process.start(executable, arguments, mode: ProcessStartMode.detached);
+}
+
 /// A downloaded installer whose bytes are not the ones the release lists.
 class UpdateIntegrityException implements Exception {
   UpdateIntegrityException(this.name, this.expected, this.actual);
@@ -56,12 +61,14 @@ class UpdateHandoffException implements Exception {
 /// Runs a newer installer over the installed copy of the app.
 ///
 /// The other half of `windows/packaging/qunleashed.iss`, which documents the
-/// switches this passes. The sequence is: download the setup into
-/// `%TEMP%\qunleashed-update`, check it against the release's `SHA256SUMS`,
-/// note which version it is for, start it detached, and close the app the
-/// normal way so the Flipper link is released and reports are flushed
-/// (`AppShutdown`). The setup waits for this process to exit (`/WAITPID`),
-/// installs silently, and starts the new version (`/RELAUNCH`).
+/// switches this passes. The sequence is: download the release's Windows file
+/// into `%TEMP%\qunleashed-update`, check it against the release's
+/// `SHA256SUMS`, note which version it is for, start it detached, and close
+/// the app the normal way so the Flipper link is released and reports are
+/// flushed (`AppShutdown`). Given the setup's switches, that file runs the
+/// setup it carries with them and nothing else. The setup waits for this
+/// process to exit (`/WAITPID`), installs silently, and starts the new version
+/// (`/RELAUNCH`).
 ///
 /// A setup that fails after the app has closed has nobody to tell: it runs
 /// with no window, and the app is not running. The note is how the next start
@@ -81,7 +88,7 @@ class WindowsInstaller {
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
        _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
-       _startDetached = startDetached ?? _defaultStart,
+       _startDetached = startDetached ?? _startDetachedForReal,
        _quit = quit ?? windowManager.close,
        _processId = processId ?? pid;
 
@@ -114,20 +121,17 @@ class WindowsInstaller {
     void Function(int received, int? total)? onProgress,
   }) => AppHttp.downloadToFile(uri, path, onProgress: onProgress);
 
-  static Future<void> _defaultStart(
-    String executable,
-    List<String> arguments,
-  ) async {
-    await Process.start(executable, arguments, mode: ProcessStartMode.detached);
-  }
+  // The parameter is named `startDetached` as well, which shadows the
+  // top-level one in the initializer list.
+  static const StartDetached _startDetachedForReal = startDetached;
 
   /// Whether this copy was put here by the installer, and so may replace
   /// itself by running the next one.
   ///
-  /// A portable copy - the self-extracting EXE, which unpacks to a temporary
-  /// folder per version, or an unpacked ZIP - has no such file. Running the
-  /// installer from one would install a second copy somewhere else and leave
-  /// the user starting the old one.
+  /// A portable copy - the download run without installing, which unpacks to
+  /// a temporary folder per download - has no such file. Updating one in place
+  /// would install a second copy somewhere else and leave the user starting
+  /// the old one.
   Future<bool> isInstalled() async {
     final dir = File(_executablePath).parent.path;
     return File(pathJoin([dir, markerName])).exists();
@@ -136,25 +140,21 @@ class WindowsInstaller {
   /// Downloads, verifies and starts [release]'s installer, then closes the
   /// app. [onLaunching] runs between the check and the start.
   ///
-  /// Throws when the release has no installer, the download fails - as
-  /// [ReleaseGoneException] when the file is no longer published - the bytes
-  /// do not match, or the setup cannot be started; the app stays open in each
-  /// case. Throws [UpdateHandoffException] when the setup started and only
-  /// closing the app failed.
+  /// Throws when the download fails - as [ReleaseGoneException] when the file
+  /// is no longer published - the bytes do not match, or the setup cannot be
+  /// started; the app stays open in each case. Throws [UpdateHandoffException]
+  /// when the setup started and only closing the app failed.
   Future<void> install(
     ReleaseCandidate release, {
     void Function(int received, int? total)? onProgress,
     void Function()? onLaunching,
   }) async {
-    final asset = release.setup;
-    if (asset == null) {
-      throw StateError('${release.version} has no Windows installer');
-    }
+    final asset = release.download;
     final dir = await _workDirectory();
     await dir.create(recursive: true);
     final path = pathJoin([dir.path, asset.name]);
     try {
-      await _download(release.downloadUrl(asset), path, onProgress: onProgress);
+      await _download(release.downloadUrl, path, onProgress: onProgress);
     } catch (e, st) {
       final gone = ReleaseGoneException.of(e, release.track);
       if (gone == null) rethrow;
@@ -225,11 +225,16 @@ class WindowsInstaller {
     return report;
   }
 
-  Future<String> _setupLogTail(Directory dir) async {
-    final log = File(pathJoin([dir.path, setupLogName]));
+  Future<String> _setupLogTail(Directory dir) =>
+      logTail(File(pathJoin([dir.path, setupLogName])));
+
+  /// The last [setupLogTailLines] lines of a setup's [log], where Inno Setup
+  /// writes why it stopped; or a few words saying why there are none.
+  static Future<String> logTail(File log) async {
     final List<String> lines;
+    final name = log.uri.pathSegments.last;
     try {
-      if (!await log.exists()) return 'no $setupLogName';
+      if (!await log.exists()) return 'no $name';
       // Tolerant: a setup killed mid-write can leave half a character.
       lines = await log.readAsLines(
         encoding: const Utf8Codec(allowMalformed: true),

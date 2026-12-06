@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform, exit;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
@@ -7,7 +8,14 @@ import 'app/app.dart';
 import 'app/bootstrap.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
+import 'pages/windows_setup/setup_window.dart';
+import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
+import 'services/app_update/windows_installer.dart' show startDetached;
+import 'services/build_identity.dart';
+import 'services/windows_setup/controller.dart';
+import 'services/windows_setup/installed_copy.dart';
+import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
@@ -25,8 +33,183 @@ import 'theme/theme.dart';
 
 bool _appRunning = false;
 
-Future<void> main() async {
-  await _runApp(await _initCore());
+Future<void> main(List<String> args) async {
+  final core = await _initCore();
+  if (await _openSetupWindow(core, args)) return;
+  await _runApp(core);
+}
+
+/// Windows only: the small window the app opens instead of itself. For the
+/// uninstaller, which starts it with
+/// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
+/// for the one Windows download, which unpacked it, what the download does
+/// before the app ([opensInstalled]). True when a window is up, which
+/// ends the process or calls [_runApp] itself ("Just run"). When the
+/// installed copy starts instead, this ends the process and does not return.
+///
+/// Between `_initCore` and `_runApp`: after the theme and language are
+/// loaded, which the window follows, and before the app's window and services
+/// come up for a process that may only install or uninstall. `widgetMain()`
+/// never reaches it. Never throws: what the download's half cannot read falls
+/// through to the app, which is what the download started before this
+/// existed.
+Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
+  if (!Platform.isWindows) return false;
+  if (args.contains(WindowsUninstallController.uninstallSwitch)) {
+    await _openUninstallWindow(core, args);
+    return true;
+  }
+  var resized = false;
+  try {
+    final executable = Platform.resolvedExecutable;
+    if (!await WindowsSetupController.offersSetup(executable)) return false;
+    final stamp = await BuildIdentity.resolve();
+    final current = AppVersion.ofBuild(stamp);
+    final installed = await InstalledCopy.read();
+    String? willNotStart;
+    if (installed != null &&
+        opensInstalled(installed: installed, current: current)) {
+      try {
+        await installed.start(startDetached);
+        await _flushReports(core, '[Setup]');
+        exit(0);
+      } catch (e, st) {
+        willNotStart = '$e';
+        // Warn: the installed copy will not start from here, and likely not
+        // from its Start menu entry either. This download can reinstall it.
+        LogService.warn(
+          '[Setup] the installed copy will not start, offering to reinstall '
+          'it: ${LogService.describe(e, st)}',
+        );
+      }
+    }
+    late final WindowsSetupController controller;
+    final closeButton = CloseThrough('[Setup]', () => controller.cancel());
+    controller = WindowsSetupController(
+      executablePath: executable,
+      installed: installed,
+      installedWillNotStart: willNotStart,
+      onJustRun: () async {
+        await fitWindowToApp();
+        // The app's own shutdown takes the button over.
+        await guarded(
+          '[Setup] giving the close button back to the app',
+          closeButton.release,
+        );
+        try {
+          await _runApp(core);
+        } catch (_) {
+          // The app did not come up whole: on screen without its own
+          // shutdown, or not at all. The X goes through Cancel again, which
+          // at least sends what was reported - the failure among it.
+          await guarded(
+            '[Setup] routing the close button through Cancel',
+            closeButton.install,
+          );
+          rethrow;
+        }
+      },
+      quit: () => exitAfterReports(core.telemetry, '[Setup]'),
+    );
+    resized = true;
+    await fitWindowToSetup();
+    await _showSetupWindow(
+      WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
+      closeButton,
+    );
+    return true;
+  } catch (e, st) {
+    LogService.caught(
+      '[Setup] could not tell what the download should do, running the '
+      'app: ${LogService.describe(e, st)}',
+    );
+    if (resized) {
+      await guarded(
+        '[Setup] giving the window back to the app',
+        fitWindowToApp,
+      );
+    }
+    return false;
+  }
+}
+
+/// This build's version for the window's header; null when it has none.
+String? _versionLabel(BuildStamp stamp) =>
+    AppVersion.ofBuild(stamp)?.label ??
+    (stamp.version.isEmpty ? null : stamp.version);
+
+/// Shows [page] in the setup window, then routes its close button through
+/// [closeButton] - after `runApp`, which is what the button closes.
+Future<void> _showSetupWindow(Widget page, CloseThrough closeButton) async {
+  runApp(
+    WindowsSetupApp(
+      home: page,
+      theme: QAppThemeController.instance,
+      locales: QLocaleController.instance,
+    ),
+  );
+  await guarded(
+    '${closeButton.area} routing the close button through Cancel',
+    closeButton.install,
+  );
+}
+
+/// Sends what this process reported before it ends with no window to
+/// destroy, which ending it would otherwise cut off. Bounded: the process is
+/// on its way out regardless.
+Future<void> _flushReports(AppCore core, String area) => guarded(
+  '$area flush the reports',
+  () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+);
+
+/// The uninstall window, for the uninstaller that started this copy.
+///
+/// Never the app: someone who asked to uninstall is not shown the app
+/// instead. When the window cannot open, this process ends, and the
+/// uninstaller - which waits for [WindowsUninstallController.readySwitch]'s
+/// file to go and sees it stay - uninstalls by itself. The file is deleted
+/// once the window's first frame is drawn, which is when the runner shows it;
+/// when the uninstaller has deleted it first, the window closes again.
+Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
+  final uninstaller = WindowsUninstallController.uninstallerIn(args);
+  final ready = WindowsUninstallController.readyFileIn(args);
+  final WindowsUninstallController controller;
+  try {
+    // The uninstaller passes both. Without its path this window could only
+    // say there is nothing to uninstall here, beside the stock uninstall
+    // that goes on once the wait is over.
+    if (ready != null && uninstaller == null) {
+      throw StateError(
+        'started with ${WindowsUninstallController.readySwitch} but no '
+        '${WindowsUninstallController.uninstallerSwitch}',
+      );
+    }
+    final stamp = await BuildIdentity.resolve();
+    await fitWindowToSetup();
+    controller = WindowsUninstallController(
+      uninstaller: uninstaller,
+      quit: () => exitAfterReports(core.telemetry, '[Uninstall]'),
+    );
+    await _showSetupWindow(
+      WindowsUninstallPage(
+        controller: controller,
+        version: _versionLabel(stamp),
+      ),
+      CloseThrough('[Uninstall]', controller.cancel),
+    );
+  } catch (e, st) {
+    // Warn: the user asked to uninstall and this window, which was to ask
+    // how, is not there. The uninstaller carries on without it.
+    LogService.warn(
+      '[Uninstall] the uninstall window did not open, so the uninstaller '
+      'goes on by itself: ${LogService.describe(e, st)}',
+    );
+    await _flushReports(core, '[Uninstall]');
+    exit(1);
+  }
+  if (ready == null) return;
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await controller.windowIsOpen(ready);
 }
 
 /// What `_initCore` built, for the two entry points that go on to use

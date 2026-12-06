@@ -448,8 +448,8 @@ jobs:
       # The installer's compiler. Taken from the runner image when it has one,
       # installed otherwise, so an image without it cannot break the release.
       # Not pinned: the script needs Inno Setup 6.3 or later (`x64compatible`),
-      # and the path below assumes major version 6. The script that builds the
-      # setup refuses to skip it here (QUNLEASHED_REQUIRE_SETUP below).
+      # and the path below assumes major version 6. The build script refuses
+      # to run without it: the download carries the setup.
       - name: Set up Inno Setup
         shell: pwsh
         run: |
@@ -461,15 +461,21 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
           "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: Build Windows raw ZIP, packaged EXE and installer
+      - name: Build the Windows download
         shell: pwsh
         env:
           # permission_handler_windows pulls in <experimental/coroutine> via C++/WinRT,
           # which the latest MSVC turns into a hard error. cl.exe reads _CL_ for extra
           # options, so this define reaches the plugin compile through MSBuild/CMake.
           _CL_: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
-          QUNLEASHED_REQUIRE_SETUP: "1"
         run: ./.github/scripts/build/windows.ps1
+
+      # Installs, reinstalls and uninstalls the download silently, the way the
+      # app's own update and winget run it, before anything is uploaded: every
+      # installed copy updates itself by running this file.
+      - name: Smoke-test the Windows download
+        shell: pwsh
+        run: ./.github/scripts/build/windows_smoke_test.ps1
 
       # continue-on-error stays on the calling step: it is not a composite
       # action key. This runs after the build and produces nothing a user
@@ -486,9 +492,7 @@ jobs:
         with:
           name: release-assets-windows
           path: |
-            dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
-            dist/qunleashed_*_windows_x64_setup.exe
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
 
@@ -910,9 +914,7 @@ jobs:
             dist/qunleashed_*_linux_x64
             dist/qunleashed_*_linux_arm64
             dist/qunleashed_*_macos_*.dmg
-            dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
-            dist/qunleashed_*_windows_x64_setup.exe
             dist/SHA256SUMS
 
       - name: Set up Python

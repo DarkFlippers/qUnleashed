@@ -434,6 +434,21 @@ Future<io.Directory?> _applicationSupportDirectory() async {
   }
 }
 
+/// Every folder the app's own files could be in - the `qUnleashed` folder in
+/// the chosen folder, in each Documents folder, and in the support folder -
+/// whether or not it exists, and without creating one.
+///
+/// For what must never be deleted with the app's settings and cache: the
+/// folder in use today is one of these, and so is one the app wrote to before
+/// a drive went away or a choice changed.
+Future<List<io.Directory>> possibleDocumentsRoots() async => [
+  for (final parent in [
+    ?_debugDocumentsRoot,
+    for (final candidate in await _candidates()) candidate.parent,
+  ])
+    io.Directory(pathJoin([parent.path, kAppDocumentsFolderName])),
+];
+
 Future<io.Directory> _appFolderIn(io.Directory parent) async {
   final dir = io.Directory(pathJoin([parent.path, kAppDocumentsFolderName]));
   await dir.create(recursive: true);
