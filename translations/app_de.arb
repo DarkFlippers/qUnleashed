@@ -7623,11 +7623,11 @@
   },
   "appUpdateInstalling": "Installation läuft. qUnleashed wird geschlossen und startet von selbst neu.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the installer has started and the app is about to close for it."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
   },
   "appUpdateInstallFailed": "Das Update konnte nicht installiert werden. Versuchen Sie es erneut oder laden Sie es von der Release-Seite herunter.",
   "@appUpdateInstallFailed": {
-    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
   "appUpdatePortableNote": "Diese Kopie läuft ohne Installation und kann sich daher nicht selbst aktualisieren. Laden Sie die neue Version von der Release-Seite herunter und wählen Sie beim Öffnen \"Installieren\": Danach aktualisiert sich qUnleashed in einem Schritt.",
   "@appUpdatePortableNote": {
@@ -7722,6 +7722,10 @@
   "windowsSetupUpdating": "qUnleashed wird aktualisiert…",
   "@windowsSetupUpdating": {
     "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdatingBody": "qUnleashed startet von selbst neu, sobald die Aktualisierung abgeschlossen ist.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
   },
   "windowsSetupReadyTitle": "qUnleashed ist installiert",
   "@windowsSetupReadyTitle": {
