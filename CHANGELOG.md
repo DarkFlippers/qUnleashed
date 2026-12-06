@@ -4,3 +4,4 @@
 ## Other changes
 - Fixed: on Windows, the portable EXE and the ZIP did not start on a PC without the Visual C++ Redistributable, because they did not carry the runtime it provides; both now include it (by @mishamyte | PR #536)
 - Fixed: on Linux, the version line at the foot of the Tools screen showed no build number, and crash reports from every Linux dev build of a version were filed together, because Flutter's Linux build leaves the build number out of the file the app reads it from; the Linux build now writes it in (by @mishamyte | PR #541 | Closes #539)
+- Fixed: on Linux, every start of the app left a complete unpacked copy of it in the temporary folder, which stayed until that folder was cleared, usually at the next restart; the app now removes its copy when it closes, and the next start removes the copies earlier versions left behind (by @mishamyte | Closes #542)
