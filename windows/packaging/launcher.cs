@@ -24,6 +24,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 
 internal static class Launcher
 {
@@ -40,6 +41,9 @@ internal static class Launcher
     // What Inno Setup itself exits with when it cannot start, so a caller
     // that knows the setup's codes reads a launcher failure the same way.
     private const int SetupFailedToStart = 1;
+
+    // qunleashed.iss has the same, for the setup's own boxes.
+    private const string ReleasesUrl = "https://github.com/DarkFlippers/qUnleashed/releases";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBox(IntPtr hWnd, string text, string caption, uint type);
@@ -118,13 +122,12 @@ internal static class Launcher
         }
     }
 
-    // Silent by contract: whoever passed the switches - winget, a script, the
-    // app's own update, which has closed by then - expects no window, and a
-    // box would keep the first two waiting on the exit code. So the reason goes where the setup's own would: the /LOG= file,
-    // which the app reads back after an update that did not take. The one
-    // exception is the app's own update (/RELAUNCH=1). The app has closed
-    // for it, nothing will start it again, and a box is the only way left to
-    // tell the user - the setup's [Code] makes the same call.
+    // Silent by contract: winget and scripts wait on the exit code, and a box
+    // would keep them waiting. So the reason goes where the setup's own would:
+    // the /LOG= file, which the app reads back after an update that did not
+    // take. The exception is the app's own update (/RELAUNCH=1): the app has
+    // closed for it, nothing will start it again, and a box is the only way
+    // left to tell the user - the setup's [Code] makes the same call.
     private static void ReportSetupFailure(string[] args, Exception ex)
     {
         string text = "The qUnleashed download could not start its setup: " + ex;
@@ -158,22 +161,32 @@ internal static class Launcher
     {
         try
         {
-            string workDir = Path.Combine(Path.GetTempPath(), "qunleashed-self-" + GetFileHashPrefix(selfPath));
+            string hash = GetFileHashPrefix(selfPath);
+            string workDir = Path.Combine(Path.GetTempPath(), "qunleashed-self-" + hash);
             string appPath = Path.Combine(workDir, AppExe);
-            string sentinelPath = Path.Combine(workDir, SentinelFile);
 
-            if (!File.Exists(appPath) || !File.Exists(sentinelPath))
+            // One unpacking at a time per download. Unpacking shows nothing for
+            // a few seconds, and a second double-click in that time would find
+            // no sentinel and delete the folder from under the first.
+            using (Mutex unpacking = new Mutex(false, "Local\\qunleashed-self-" + hash))
             {
-                if (Directory.Exists(workDir))
+                try
                 {
-                    Directory.Delete(workDir, true);
+                    unpacking.WaitOne();
                 }
-                Directory.CreateDirectory(workDir);
-                string payloadPath = Path.Combine(workDir, "payload.zip");
-                WritePayload(selfPath, payloadPath);
-                ZipFile.ExtractToDirectory(payloadPath, workDir);
-                File.Delete(payloadPath);
-                File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
+                catch (AbandonedMutexException)
+                {
+                    // Owned now all the same. The one before was killed
+                    // mid-way, and the sentinel says whether it finished.
+                }
+                try
+                {
+                    Unpack(selfPath, workDir, appPath);
+                }
+                finally
+                {
+                    unpacking.ReleaseMutex();
+                }
             }
 
             ProcessStartInfo startInfo = new ProcessStartInfo(appPath)
@@ -191,10 +204,35 @@ internal static class Launcher
         }
         catch (Exception ex)
         {
-            MessageBox(IntPtr.Zero, ex.ToString(), "qUnleashed launch failed", MbIconError);
             Console.Error.WriteLine(ex.ToString());
+            MessageBox(
+                IntPtr.Zero,
+                "qUnleashed could not be started:\n\n" + ex.Message +
+                "\n\nIf it happens again, download it again from " + ReleasesUrl,
+                "qUnleashed",
+                MbIconError);
             return 1;
         }
+    }
+
+    // Unpacks the app into [workDir] unless a finished unpacking is there.
+    private static void Unpack(string selfPath, string workDir, string appPath)
+    {
+        string sentinelPath = Path.Combine(workDir, SentinelFile);
+        if (File.Exists(appPath) && File.Exists(sentinelPath))
+        {
+            return;
+        }
+        if (Directory.Exists(workDir))
+        {
+            Directory.Delete(workDir, true);
+        }
+        Directory.CreateDirectory(workDir);
+        string payloadPath = Path.Combine(workDir, "payload.zip");
+        WritePayload(selfPath, payloadPath);
+        ZipFile.ExtractToDirectory(payloadPath, workDir);
+        File.Delete(payloadPath);
+        File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
     }
 
     // Copies the ZIP after the marker into [payloadPath], streaming: the

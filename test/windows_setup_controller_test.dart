@@ -212,6 +212,7 @@ void main() {
       expect(c.step, SetupStep.failed);
       expect(c.exitCode, 5);
       expect(c.logTail, 'line one\nAborted: no space left');
+      expect(c.error, isNull);
       final warned = keptAbout('[Setup] installing failed');
       expect(warned.single, contains('exited with 5'));
       expect(warned.single, contains('Aborted: no space left'));
@@ -224,8 +225,11 @@ void main() {
       await c.install();
       expect(c.step, SetupStep.failed);
       expect(c.exitCode, isNull);
+      // The window shows this rather than a log that ends in success.
+      expect(c.error, contains('registry unreadable'));
       final warned = keptAbout('[Setup] installing failed').single;
       expect(warned, contains('its uninstall entry could not be read'));
+      expect(warned, contains('registry unreadable'));
       expect(warned, isNot(contains('did not run')));
     });
 
@@ -235,6 +239,7 @@ void main() {
       await c.install();
       expect(c.step, SetupStep.failed);
       expect(c.exitCode, isNull);
+      expect(c.error, isNull);
       expect(c.logTail, 'no ${WindowsSetupController.logName}');
     });
 
@@ -245,6 +250,8 @@ void main() {
         final c = controller();
         await c.install();
         expect(c.step, SetupStep.failed);
+        // Its reason, not a setup log left by some earlier run.
+        expect(c.error, contains('blocked'));
         expect(keptAbout('did not run').single, contains('blocked'));
 
         runError = null;
@@ -252,6 +259,7 @@ void main() {
         expect(c.step, SetupStep.ready);
         expect(c.exitCode, isNull);
         expect(c.logTail, isNull);
+        expect(c.error, isNull);
       },
     );
 
@@ -284,6 +292,9 @@ void main() {
       await c.install();
       await c.openInstalled();
       expect(quits, 0);
+      // Said in the window, not only in the log.
+      expect(c.step, SetupStep.ready);
+      expect(c.error, contains('gone'));
       expect(keptAbout('[Setup] starting').single, contains('gone'));
 
       // Open again, once whatever stood in the way is gone.

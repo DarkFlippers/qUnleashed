@@ -116,6 +116,36 @@ void main() {
       expect(await collect(), isEmpty);
     });
 
+    test('around a files folder chosen before, by its name alone', () async {
+      // A choice since replaced, or one the settings cannot give back: nothing
+      // names it, and the folder the app made there is all there is to go by.
+      // Kept however deep it is, and what is around it goes at every level.
+      final old = await Directory(
+        _join(Directory(_join(support, 'backups')), 'old'),
+      ).create(recursive: true);
+      final files = await Directory(_join(old, 'QUNLEASHED')).create();
+      await File(_join(files, 'dump.nfc')).create();
+      await File(_join(old, 'cache.bin')).create();
+      await File(_join(support, 'backups${Platform.pathSeparator}a.txt'))
+          .create();
+      await File(_join(support, 'settings.json')).create();
+      final irdb = await Directory(_join(temp, '${kIrDownloadTempPrefix}1'))
+          .create();
+      final inTemp = await Directory(_join(irdb, kAppDocumentsFolderName))
+          .create();
+      await File(_join(inTemp, 'keys.txt')).create();
+      await File(_join(irdb, 'part.zip')).create();
+      expect(
+        await collect(),
+        [
+          _join(Directory(_join(support, 'backups')), 'a.txt'),
+          _join(old, 'cache.bin'),
+          _join(support, 'settings.json'),
+          _join(irdb, 'part.zip'),
+        ]..sort(),
+      );
+    });
+
     group('never the user\'s files, wherever the resolver puts them', () {
       // Through the real [possibleDocumentsRoots], so a change to where the
       // files can go is a change to what is kept.
@@ -139,8 +169,8 @@ void main() {
         await File(_join(files, 'dump.nfc')).create();
       }
 
-      /// That nothing listed is one of [keep] that holds files, holds one or
-      /// is inside one.
+      /// That nothing listed is one of [keep] that exists, holds one or is
+      /// inside one.
       void expectNoneOf(List<String> listed, List<Directory> keep) {
         String c(String p) => p.replaceAll(r'\', '/').toLowerCase();
         for (final path in listed) {
@@ -325,6 +355,7 @@ void main() {
         final warned = keptAbout('[Uninstall] the uninstaller did not start');
         expect(warned.single, contains('not found'));
         expect(keptLevelOf(warned.single), KeptLevel.warning);
+        expect(keptAbout('[Uninstall] the list'), isEmpty);
 
         startError = null;
         await c.uninstall();
@@ -342,8 +373,15 @@ void main() {
         final c = controller()..deleteData = true;
         await c.uninstall();
         expect(c.step, UninstallStep.failed);
+        expect(c.error, contains('denied'));
         expect(started, isEmpty);
         expect(quits, 0);
+        // Named as what failed, not as an uninstaller that would not start.
+        final warned = keptAbout(
+          '[Uninstall] the list of what to delete could not be made',
+        );
+        expect(keptLevelOf(warned.single), KeptLevel.warning);
+        expect(keptAbout('[Uninstall] the uninstaller'), isEmpty);
 
         c.deleteData = false;
         await c.uninstall();
@@ -412,21 +450,45 @@ void main() {
       expect(WindowsUninstallController.readyFileIn(['--ready=']), isNull);
     });
 
-    test('says the window is open by creating that file', () async {
-      final ready = _join(root, 'x.ready');
-      await WindowsUninstallController.sayWindowIsOpen(ready);
-      expect(File(ready).existsSync(), isTrue);
+    test('says the window is open by deleting the file it was given', () async {
+      final ready = await File(_join(root, 'ready')).create();
+      expect(
+        await WindowsUninstallController.sayWindowIsOpen(ready.path),
+        isTrue,
+      );
+      expect(ready.existsSync(), isFalse);
+      expect(keptLines, isEmpty);
     });
 
-    test('finds the uninstaller beside the executable, or none', () async {
-      final exe = _join(root, InstalledCopy.executableName);
-      expect(await WindowsUninstallController.uninstallerBeside(exe), isNull);
-      final unins = await File(
-        _join(root, WindowsUninstallController.uninstallerName),
-      ).create();
+    test('a file already gone means the uninstaller went on alone', () async {
+      // It stopped waiting and deleted the file itself, so this window would
+      // stand beside its uninstall: it closes instead, and says why.
       expect(
-        await WindowsUninstallController.uninstallerBeside(exe),
-        unins.path,
+        await WindowsUninstallController.sayWindowIsOpen(_join(root, 'ready')),
+        isFalse,
+      );
+      expect(
+        keptAbout('[Uninstall] the uninstaller stopped waiting').single,
+        isNotEmpty,
+      );
+    });
+
+    test('reads the uninstaller that started it, whatever its number', () {
+      // In a folder another Inno setup used first, it is not unins000.exe.
+      const unins = r'C:\Tools\Анна\unins001.exe';
+      expect(
+        WindowsUninstallController.uninstallerIn([
+          WindowsUninstallController.uninstallSwitch,
+          r'--ready=C:\t\ready',
+          '--uninstaller=$unins',
+        ]),
+        unins,
+      );
+      expect(
+        WindowsUninstallController.uninstallerIn([
+          WindowsUninstallController.uninstallSwitch,
+        ]),
+        isNull,
       );
     });
   });
@@ -450,11 +512,21 @@ void main() {
           '#define ReadySwitch "${WindowsUninstallController.readySwitch}"',
         ),
       );
-      // And that it passes them, rather than only defining them.
       expect(
         iss,
         contains(
-          "'{#UninstallSwitch} ' + AddQuotes('{#ReadySwitch}=' + Ready)",
+          '#define UninstallerSwitch '
+          '"${WindowsUninstallController.uninstallerSwitch}"',
+        ),
+      );
+      // And that it passes them, rather than only defining them - its own
+      // path as Inno Setup names it, not one the app would guess.
+      expect(
+        iss,
+        contains(
+          "'{#UninstallSwitch} ' + AddQuotes('{#ReadySwitch}=' + Ready) + ' ' "
+          "+ AddQuotes('{#UninstallerSwitch}=' + "
+          "ExpandConstant('{uninstallexe}'))",
         ),
       );
     });
@@ -477,13 +549,6 @@ void main() {
       expect(
         File('windows/CMakeLists.txt').readAsStringSync(),
         contains('set(BINARY_NAME "${name.replaceAll('.exe', '')}")'),
-      );
-    });
-
-    test('the uninstaller the smoke test runs', () {
-      expect(
-        File('.github/scripts/build/windows_smoke_test.ps1').readAsStringSync(),
-        contains('"${WindowsUninstallController.uninstallerName}"'),
       );
     });
 

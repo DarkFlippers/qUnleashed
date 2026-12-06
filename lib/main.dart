@@ -59,74 +59,103 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     await _openUninstallWindow(core, args);
     return true;
   }
+  var resized = false;
   try {
     final executable = Platform.resolvedExecutable;
     if (!await WindowsSetupController.offersSetup(executable)) return false;
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
-    switch (decideSetupLaunch(installed: installed, current: current)) {
-      case SetupLaunch.openInstalled:
+    if (installed != null &&
+        decideSetupLaunch(installed: installed, current: current) ==
+            SetupLaunch.openInstalled) {
+      try {
         await Process.start(
-          installed!.executable,
+          installed.executable,
           const [],
           mode: ProcessStartMode.detached,
         );
         exit(0);
-      case SetupLaunch.install || SetupLaunch.update:
-        await fitWindowToSetup();
-        runApp(
-          WindowsSetupApp(
-            home: WindowsSetupPage(
-              controller: WindowsSetupController(
-                executablePath: executable,
-                installed: installed,
-                onJustRun: () async {
-                  await fitWindowToApp();
-                  await _runApp(core);
-                },
-                quit: windowManager.destroy,
-              ),
-              version: current?.label ?? _orNull(stamp.version),
-            ),
-            theme: QAppThemeController.instance,
-            locales: QLocaleController.instance,
-          ),
+      } catch (e, st) {
+        // Warn: the installed copy will not start, so neither will its Start
+        // menu entry. Offered as an update instead - over the same version,
+        // a repair.
+        LogService.warn(
+          '[Setup] the installed copy did not start, offering to repair it: '
+          '${LogService.describe(e, st)}',
         );
-        return true;
+      }
     }
+    resized = true;
+    await fitWindowToSetup();
+    runApp(
+      WindowsSetupApp(
+        home: WindowsSetupPage(
+          controller: WindowsSetupController(
+            executablePath: executable,
+            installed: installed,
+            onJustRun: () async {
+              await fitWindowToApp();
+              await _runApp(core);
+            },
+            quit: () => _closeWindow(core),
+          ),
+          version: current?.label ?? _orNull(stamp.version),
+        ),
+        theme: QAppThemeController.instance,
+        locales: QLocaleController.instance,
+      ),
+    );
+    return true;
   } catch (e, st) {
     LogService.caught(
       '[Setup] could not tell what the download should do, running the '
       'app: ${LogService.describe(e, st)}',
     );
+    if (resized) {
+      await guarded(
+        '[Setup] giving the window back to the app',
+        fitWindowToApp,
+      );
+    }
     return false;
   }
 }
 
 String? _orNull(String s) => s.isEmpty ? null : s;
 
+/// Ends a setup or uninstall window, and with it this process - after what it
+/// reported has been sent, which ending the process would otherwise cut off.
+Future<void> _closeWindow(AppCore core) async {
+  await guarded(
+    '[Setup] flush the reports',
+    () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+  );
+  await windowManager.destroy();
+}
+
 /// The uninstall window, for the uninstaller that started this copy.
 ///
 /// Never the app: someone who asked to uninstall is not shown the app
 /// instead. When the window cannot open, this process ends, and the
 /// uninstaller - which waits for [WindowsUninstallController.readySwitch]'s
-/// file and sees none - uninstalls by itself. The file is written once the
-/// window's first frame is drawn, which is when the runner shows it.
+/// file to go and sees it stay - uninstalls by itself. The file is deleted
+/// once the window's first frame is drawn, which is when the runner shows it;
+/// when the uninstaller has deleted it first, the window closes again.
 Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
+  final uninstaller = WindowsUninstallController.uninstallerIn(args);
+  final WindowsUninstallController controller;
   try {
-    final uninstaller = await WindowsUninstallController.uninstallerBeside(
-      Platform.resolvedExecutable,
-    );
     final stamp = await BuildIdentity.resolve();
     await fitWindowToSetup();
+    controller = WindowsUninstallController(
+      uninstaller: uninstaller,
+      quit: () => _closeWindow(core),
+    );
     runApp(
       WindowsSetupApp(
         home: WindowsUninstallPage(
-          controller: WindowsUninstallController(
-            uninstaller: uninstaller,
-            quit: windowManager.destroy,
-          ),
+          controller: controller,
           version: AppVersion.ofBuild(stamp)?.label ?? _orNull(stamp.version),
         ),
         theme: QAppThemeController.instance,
@@ -147,12 +176,13 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
     exit(1);
   }
   final ready = WindowsUninstallController.readyFileIn(args);
-  if (ready == null) return;
+  // Without an uninstaller this window can only say so, and the one waiting
+  // goes on by itself.
+  if (ready == null || uninstaller == null) return;
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
-  await guarded(
-    '[Uninstall] telling the uninstaller the window is open',
-    () => WindowsUninstallController.sayWindowIsOpen(ready),
-  );
+  if (!await WindowsUninstallController.sayWindowIsOpen(ready)) {
+    await controller.cancel();
+  }
 }
 
 /// What `_initCore` built, for the two entry points that go on to use

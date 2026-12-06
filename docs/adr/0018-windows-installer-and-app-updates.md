@@ -254,34 +254,39 @@ beside the app, as `setup.exe`.
   the uninstall entry (`InstalledCopy`), not from §1's marker, which only says
   whether *this* copy is installed.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
-  Windows and not silently, starts `qunleashed.exe --uninstall
-  --ready=<file>` (`InitializeUninstall`) and waits up to 20 seconds for the
-  app to create that file, which it does once its window's first frame is
-  drawn. Then it ends, before anyone can answer the window; when the file does
-  not come - a copy that crashes or hangs on the way - it goes on with the
-  stock uninstall itself, so a broken copy can always be removed. The window
-  asks whether the app's settings and cache go too - off by default - then
-  runs the uninstaller beside it again with
-  `/FROMAPP=1 /SILENT /WAITPID=<pid>`, and `/DELETEDATA=<list>` when asked,
-  and closes. The uninstaller waits for it, removes the app, then deletes what
+  Windows and not silently, creates a file, starts `qunleashed.exe
+  --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)
+  and waits up to 20 seconds for the app to delete that file, which it does
+  once its window's first frame is drawn. Then it ends, before anyone can
+  answer the window. When the file stays - a copy that crashes or hangs on the
+  way - it deletes the file itself and goes on with the stock uninstall, so a
+  broken copy can always be removed. Whichever delete comes first wins, so a
+  window that opens later finds the file gone and closes rather than stand
+  beside the stock uninstall. It watches the file, not the process: a copy
+  that dies at once still costs the whole wait. The window asks whether the
+  app's settings and cache go too - off by default - then runs the
+  uninstaller that started it again with `/FROMAPP=1 /SILENT /WAITPID=<pid>`,
+  and `/DELETEDATA=<list>` when asked, and closes. It is told which
+  uninstaller rather than looking beside itself, because in a folder another
+  Inno setup used first that is `unins001.exe` or later, and `unins000.exe`
+  there is the other program's. The uninstaller waits for it, removes the app, then deletes what
   the list names. The app writes the list because it knows its own folders
   (`appDataToDelete`); the uninstaller does the deleting because the app holds
   the crash reporter's database open until it exits. What the list holds is
   the support folder, `%APPDATA%\com.darkflippers\qUnleashed`, and the
   files and folders the app left in `%TEMP%`, every one named `qunleashed…`.
-  **Never the user's own files**: nothing on the list is, holds or is inside
-  a `qUnleashed` folder the app could have written to - in the folder they
-  chose, wherever that is, in Documents, or in the support folder, which is
-  why that folder is listed by what is in it when it holds one. A window that
-  cannot open does not start the app instead: it ends, and the uninstaller
-  goes on by itself. A silent uninstall - winget, a script - asks nothing and
-  keeps everything, as it always did.
-
-  A copy that takes more than 20 seconds to draw its window shows it beside
-  the stock uninstaller's own question, and answering both runs two
-  uninstallers at once - the case the wait exists to avoid. It is not
-  handled: a start that slow is a copy close enough to broken that the stock
-  uninstall going ahead is the better half of it.
+  **Never the user's own files**: the app keeps them in a folder named
+  `qUnleashed` wherever they go - the folder the user chose, Documents, or
+  the support folder when Documents would not open - so every folder of that
+  name inside what would go is kept, and nothing on the list is, holds or is
+  inside one. That covers a folder chosen before and since replaced, which
+  nothing else remembers, and one whose choice cannot be read. The folders
+  the app would use today are kept as well, for the one case a name cannot
+  tell: the support folder itself chosen to hold them. What holds a kept
+  folder is listed by what is in it, the same way down. A window that cannot
+  open does not start the app instead: it ends, and the uninstaller goes on
+  by itself. A silent uninstall - winget, a script - asks nothing and keeps
+  everything, as it always did.
 - **The app's window rather than a branded Inno wizard.** Branding the wizard
   would have been an hour's work. The app's own window is what ChameLab does
   and what was asked for: one design, in the app's theme and language. The
@@ -329,9 +334,14 @@ would keep it small, at the price of an install that needs a network.
   `unins000.dat`, which Inno Setup does not provide for. The first waits only
   until the window is up, and ends before it can be answered; the app starts
   a second.
-- **An uninstaller that hands off without waiting at all.** The first version
-  did, and it could not tell a window that opened from a copy that crashed on
-  the way: every uninstall of a broken copy ended with nothing happening.
+- **An uninstaller that hands off without waiting at all.** It cannot tell a
+  window that opened from a copy that crashed on the way, so a broken copy
+  could never be uninstalled.
+- **An app that creates the file rather than deletes it.** The uninstaller
+  could then not take back a wait it had given up on: a window that opened
+  after the 20 seconds would stand beside the stock uninstall, and answering
+  both would run two uninstallers at once. A file each side deletes is one
+  only the first can delete.
 
 ## Consequences
 

@@ -9043,11 +9043,11 @@
   },
   "windowsSetupUpdateTitle": "Update qUnleashed",
   "@windowsSetupUpdateTitle": {
-    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, in one that cannot be compared with this one, or in one that would not start (then the update repairs it). Windows only."
   },
   "windowsSetupUpdateBody": "qUnleashed {installed} is installed. Update it to this version? If it is open, it is closed first.",
   "@windowsSetupUpdateBody": {
-    "description": "Text under the title of the Windows download's first window when an older version is installed. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "description": "Text under the title of the Windows download's first window when an older version is installed, one whose version cannot be compared with this one, or one that would not start (then the update repairs it). {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
     "placeholders": {
       "installed": {
         "type": "String"
@@ -9060,7 +9060,7 @@
   },
   "windowsSetupUpdate": "Update",
   "@windowsSetupUpdate": {
-    "description": "Main button of the Windows download's first window when an older version is installed: replaces it with this version. Windows only."
+    "description": "Main button of the Windows download's first window when an older version is installed, one whose version cannot be compared with this one, or one that would not start (then the update repairs it): replaces it with this version. Windows only."
   },
   "windowsSetupJustRun": "Just run",
   "@windowsSetupJustRun": {
@@ -9072,7 +9072,7 @@
   },
   "windowsSetupUpdating": "Updating qUnleashed…",
   "@windowsSetupUpdating": {
-    "description": "Title of the Windows download's window while it replaces an older installed version, which takes a few seconds. Windows only."
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
   },
   "windowsSetupReadyTitle": "qUnleashed is installed",
   "@windowsSetupReadyTitle": {
@@ -9099,9 +9099,17 @@
       }
     }
   },
-  "windowsSetupFailedBody": "The setup did not finish. Its log ends:",
+  "windowsSetupFailedBody": "The setup did not run, or what it did could not be read:",
   "@windowsSetupFailedBody": {
-    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or finished and left nothing installed. The end of the setup's log, in English, follows below. Windows only."
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "The setup finished, but qUnleashed is not installed. Its log ends:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "It could not be started from here. Try its Start menu entry. The error:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when the 'Open qUnleashed' button could not start the installed app. The error follows below, untranslated: the system's own message, partly in English. Windows only."
   },
   "windowsUninstallTitle": "Uninstall qUnleashed",
   "@windowsUninstallTitle": {
@@ -9123,20 +9131,20 @@
   "@windowsUninstall": {
     "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
   },
-  "windowsUninstallNotInstalledTitle": "Nothing to uninstall",
+  "windowsUninstallNotInstalledTitle": "Nothing to uninstall here",
   "@windowsUninstallNotInstalledTitle": {
-    "description": "Title of the uninstall window when qUnleashed is not installed for this Windows user. Windows only."
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
   },
-  "windowsUninstallNotInstalledBody": "qUnleashed is not installed for this Windows user.",
+  "windowsUninstallNotInstalledBody": "To uninstall qUnleashed, use Windows Settings, under Apps. This window opens from there to ask about its data.",
   "@windowsUninstallNotInstalledBody": {
-    "description": "Text of the uninstall window when qUnleashed is not installed for this Windows user. Windows only."
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
   },
   "windowsUninstallFailedTitle": "Uninstalling did not start",
   "@windowsUninstallFailedTitle": {
-    "description": "Title of the uninstall window when the uninstaller could not be started. Windows only."
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
   },
-  "windowsUninstallFailedBody": "The uninstaller could not be started:",
+  "windowsUninstallFailedBody": "Nothing was removed. The error:",
   "@windowsUninstallFailedBody": {
-    "description": "Text of the uninstall window when the uninstaller could not be started. The error follows below, as Windows wrote it. Windows only."
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }

@@ -490,8 +490,13 @@ import 'ratchet.dart';
 /// its marker beside the executable the Windows download unpacked. The app
 /// still runs, but "Just run" was asked to be remembered and is not: that
 /// download asks again at its next start.
+///
+/// The thirty-eighth is `WindowsUninstallController.sayWindowIsOpen` finding
+/// the uninstaller had stopped waiting for its window. The stock uninstall
+/// goes on without it, as designed, and the window closes; the line is the
+/// record that a copy took that long to open it.
 const Map<String, int> kBudget = {
-  'services': 37,
+  'services': 38,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

@@ -21,6 +21,8 @@ void main() {
   late Directory dir;
   late int exitCode;
   late Completer<void>? holdSetup;
+  late Object? runError;
+  late Object? openError;
   late List<String> started;
   late int quits;
   late int justRuns;
@@ -34,6 +36,8 @@ void main() {
     dir = await Directory.systemTemp.createTemp('qu_setup_window_test_');
     exitCode = 0;
     holdSetup = null;
+    runError = null;
+    openError = null;
     started = [];
     quits = 0;
     justRuns = 0;
@@ -52,9 +56,13 @@ void main() {
         readInstalled: () async => copy,
         run: (executable, args) async {
           await holdSetup?.future;
+          if (runError case final error?) throw error;
           return exitCode;
         },
-        start: (executable, args) async => started.add(executable),
+        start: (executable, args) async {
+          if (openError case final error?) throw error;
+          started.add(executable);
+        },
       );
 
   Future<void> show(WidgetTester tester, WindowsSetupController c) async {
@@ -170,6 +178,47 @@ void main() {
     exitCode = 0;
     await tapUntil(tester, l10n.commonRetry, () => c.step == SetupStep.ready);
     expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+  });
+
+  testWidgets('a setup that did not run says why, not an old log', (
+    tester,
+  ) async {
+    runError = const ProcessException('setup.exe', [], 'blocked by policy', 5);
+    await tester.runAsync(
+      () => File(
+        '${dir.path}${Platform.pathSeparator}${WindowsSetupController.logName}',
+      ).writeAsString('an earlier run'),
+    );
+    final c = controller();
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupInstall,
+      () => c.step == SetupStep.failed,
+    );
+    expect(find.text(l10n.windowsSetupFailedBody), findsOneWidget);
+    expect(find.textContaining('blocked by policy'), findsOneWidget);
+    expect(find.text('an earlier run'), findsNothing);
+  });
+
+  testWidgets('an installed copy that will not open says so', (tester) async {
+    openError = const ProcessException('qunleashed.exe', [], 'gone', 2);
+    final c = controller();
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupInstall,
+      () => c.step == SetupStep.ready,
+    );
+    await tapUntil(tester, l10n.windowsSetupOpen, () => c.error != null);
+    expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+    expect(find.text(l10n.windowsSetupOpenFailed), findsOneWidget);
+    expect(find.textContaining('gone'), findsOneWidget);
+    expect(quits, 0);
+
+    openError = null;
+    await tapUntil(tester, l10n.windowsSetupOpen, () => quits == 1);
+    expect(started, [copy.executable]);
   });
 
   testWidgets('Just run hands over to the app', (tester) async {
@@ -300,10 +349,14 @@ void main() {
       );
       expect(find.text(l10n.windowsUninstallFailedTitle), findsOneWidget);
       expect(find.textContaining('not found'), findsOneWidget);
+      // The choice is there to change before Retry.
+      await tester.tap(find.text(l10n.windowsUninstallDeleteData));
+      await tester.pump();
+      expect(c.deleteData, isTrue);
 
       startError = null;
       await tapUntil(tester, l10n.commonRetry, () => quits == 1);
-      expect(uninstalls, hasLength(1));
+      expect(uninstalls.single.last, startsWith('/DELETEDATA='));
     });
   });
 }

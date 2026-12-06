@@ -53,7 +53,9 @@ enum SetupStep {
   ready,
 
   /// The setup failed: [WindowsSetupController.exitCode] and
-  /// [WindowsSetupController.logTail] say how.
+  /// [WindowsSetupController.logTail] say how when it ran, and
+  /// [WindowsSetupController.error] when it did not run or what it did could
+  /// not be read.
   failed,
 }
 
@@ -134,6 +136,7 @@ class WindowsSetupController extends ChangeNotifier {
   SetupStep _step = SetupStep.choose;
   int? _exitCode;
   String? _logTail;
+  String? _error;
   bool _leaving = false;
 
   /// The installed copy: the one found at the start, then the one the setup
@@ -148,6 +151,13 @@ class WindowsSetupController extends ChangeNotifier {
 
   /// The end of the setup's log, after it failed.
   String? get logTail => _logTail;
+
+  /// Why the last step failed, as the system put it: a setup that did not
+  /// run, or whose uninstall entry could not be read afterwards; or, on
+  /// [SetupStep.ready], an installed copy that would not start. Null for a
+  /// setup that stopped with an [exitCode], or finished and left no copy -
+  /// its log says more.
+  String? get error => _error;
 
   String get _logPath => pathJoin([_directory, logName]);
 
@@ -166,6 +176,7 @@ class WindowsSetupController extends ChangeNotifier {
     _step = SetupStep.installing;
     _exitCode = null;
     _logTail = null;
+    _error = null;
     notifyListeners();
     final int code;
     try {
@@ -177,7 +188,7 @@ class WindowsSetupController extends ChangeNotifier {
         '/LOG=$_logPath',
       ]);
     } catch (e, st) {
-      await _fail('the setup did not run: ${LogService.describe(e, st)}');
+      await _fail('the setup did not run', error: e, stackTrace: st);
       return;
     }
     if (code != 0) {
@@ -189,8 +200,9 @@ class WindowsSetupController extends ChangeNotifier {
       copy = await _readInstalled();
     } catch (e, st) {
       await _fail(
-        'the setup finished, but its uninstall entry could not be read: '
-        '${LogService.describe(e, st)}',
+        'the setup finished, but its uninstall entry could not be read',
+        error: e,
+        stackTrace: st,
       );
       return;
     }
@@ -203,35 +215,53 @@ class WindowsSetupController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _fail(String why, {int? exitCode}) async {
+  /// [error] is what the window shows in place of the log, which for a setup
+  /// that did not run is not this run's, and for an entry that could not be
+  /// read ends in the setup's success.
+  Future<void> _fail(
+    String why, {
+    int? exitCode,
+    Object? error,
+    StackTrace? stackTrace,
+  }) async {
     final tail = await WindowsInstaller.logTail(File(_logPath));
+    final cause = error == null
+        ? ''
+        : ': ${LogService.describe(error, stackTrace ?? StackTrace.empty)}';
     // Warn: the user asked for an install and has none, and the setup's own
     // log is the only account of why.
-    LogService.warn('[Setup] installing failed: $why; $logName ends:\n$tail');
+    LogService.warn(
+      '[Setup] installing failed: $why$cause; $logName ends:\n$tail',
+    );
     _exitCode = exitCode;
     _logTail = tail;
+    _error = error?.toString();
     _step = SetupStep.failed;
     notifyListeners();
   }
 
   /// Starts the installed copy and ends this process.
   ///
-  /// When the copy will not start, the window stays as it was and the reason
-  /// is logged: the Start menu entry is still there to try.
+  /// When the copy will not start, the window stays, says so in [error] and
+  /// points at the Start menu entry, and Open can be tried again.
   Future<void> openInstalled() async {
     final copy = _installed;
     if (_step != SetupStep.ready || copy == null || _leaving) return;
     // Before the start, so a second click while it is under way starts no
     // second copy; given back when it fails, so Open can be tried again.
     _leaving = true;
+    _error = null;
+    notifyListeners();
     try {
       await _start(copy.executable, const []);
     } catch (e, st) {
       _leaving = false;
+      _error = '$e';
       LogService.warn(
         '[Setup] starting ${copy.executable} failed: '
         '${LogService.describe(e, st)}',
       );
+      notifyListeners();
       return;
     }
     await _quit();
@@ -250,8 +280,9 @@ class WindowsSetupController extends ChangeNotifier {
     try {
       await _onJustRun();
     } catch (_) {
-      // The window is still this one: its buttons work again, and the
-      // caller's `guarded` names what failed.
+      // Its buttons work again, and the caller's `guarded` names what failed.
+      // The choice stays remembered, and when the app's window was already up
+      // when it failed, the app is what is on screen.
       _leaving = false;
       rethrow;
     }

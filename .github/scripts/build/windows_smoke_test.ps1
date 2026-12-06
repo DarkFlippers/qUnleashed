@@ -214,7 +214,9 @@ try {
     # /WAITPID for an app that has already gone: the list in UTF-8 with a
     # byte order mark, one path a line. The list is written here by hand; that
     # the app's own never names the user's files is test/windows_uninstall_test.dart.
-    Invoke-Silently "Install again" $Download (Join-Path $LogDir "install-again.log")
+    $log = Join-Path $LogDir "install-again.log"
+    Invoke-Silently "Install again" $Download $log
+    Assert-Logged "Install again" $log
     Assert-Installed "Install again"
     $list = Join-Path $LogDir "delete.txt"
     [System.IO.File]::WriteAllText($list, (@($Settings, $Cache, $Named, $ShareDir) -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))

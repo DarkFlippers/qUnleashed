@@ -312,7 +312,14 @@ class _SetupStep extends StatelessWidget {
       ),
       SetupStep.ready => (
         l10n.windowsSetupReadyTitle,
-        _Text(l10n.windowsSetupReadyBody),
+        switch (c.error) {
+          null => _Text(l10n.windowsSetupReadyBody),
+          final error => _Log(
+            intro: l10n.windowsSetupOpenFailed,
+            text: error,
+            fromEnd: false,
+          ),
+        },
         [
           TextButton(
             onPressed: run('closing the window', c.cancel),
@@ -398,10 +405,22 @@ class _UninstallStep extends StatelessWidget {
       ),
       UninstallStep.failed => _Step(
         title: l10n.windowsUninstallFailedTitle,
-        body: _Log(
-          intro: l10n.windowsUninstallFailedBody,
-          text: c.error ?? '',
-          fromEnd: false,
+        // The choice again, under the error: a list that could not be made
+        // fails the same way on Retry until the box is unticked. The two do
+        // not fit the window together, so the step scrolls as a whole.
+        body: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Log(
+                intro: l10n.windowsUninstallFailedBody,
+                text: c.error ?? '',
+                fromEnd: false,
+                fill: false,
+              ),
+              _DeleteDataChoice(controller: c),
+            ],
+          ),
         ),
         actions: [
           close,
@@ -429,7 +448,7 @@ class _DeleteDataChoice extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.appColors;
     final c = controller;
-    // Fixed once the uninstall is being prepared: the list is being made.
+    // Fixed once Uninstall is pressed: the answer has been taken.
     return InkWell(
       onTap: c.busy ? null : () => c.deleteData = !c.deleteData,
       borderRadius: BorderRadius.circular(6),
@@ -497,8 +516,8 @@ class _Text extends StatelessWidget {
   );
 }
 
-/// Why the setup failed: its exit code when it had one, and the end of its
-/// log.
+/// Why the setup failed: its exit code and the end of its log when it ran,
+/// the error when it did not run or its result could not be read.
 class _Failure extends StatelessWidget {
   const _Failure({required this.controller});
 
@@ -507,22 +526,37 @@ class _Failure extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final code = controller.exitCode;
-    return _Log(
-      intro: code == null
-          ? l10n.windowsSetupFailedBody
-          : l10n.windowsSetupFailedCode(code),
-      text: controller.logTail ?? '',
-      fromEnd: true,
-    );
+    final c = controller;
+    return switch ((c.exitCode, c.error)) {
+      (final int code, _) => _Log(
+        intro: l10n.windowsSetupFailedCode(code),
+        text: c.logTail ?? '',
+        fromEnd: true,
+      ),
+      (null, final String error) => _Log(
+        intro: l10n.windowsSetupFailedBody,
+        text: error,
+        fromEnd: false,
+      ),
+      (null, null) => _Log(
+        intro: l10n.windowsSetupFailedNoCopy,
+        text: c.logTail ?? '',
+        fromEnd: true,
+      ),
+    };
   }
 }
 
-/// [intro], then [text] as a terminal shows it: a log or an error, as the
-/// setup or Windows wrote it whatever the app's language, and selectable to be
+/// [intro], then [text] as a terminal shows it, untranslated - a log as the
+/// setup wrote it, an error as the system reported it - and selectable to be
 /// pasted into a report.
 class _Log extends StatelessWidget {
-  const _Log({required this.intro, required this.text, required this.fromEnd});
+  const _Log({
+    required this.intro,
+    required this.text,
+    required this.fromEnd,
+    this.fill = true,
+  });
 
   final String intro;
   final String text;
@@ -532,35 +566,39 @@ class _Log extends StatelessWidget {
   /// the top.
   final bool fromEnd;
 
+  /// Whether the box takes the height left, scrolling inside it, or only
+  /// what [text] needs, for a step that scrolls as a whole.
+  final bool fill;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.terminalBackground,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SingleChildScrollView(
+        reverse: fromEnd,
+        padding: const EdgeInsets.all(10),
+        child: SelectableText(
+          text,
+          style: TextStyle(
+            color: colors.terminalText,
+            fontFamily: 'monospace',
+            fontSize: 11,
+            height: 1.3,
+          ),
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
       children: [
         _Text(intro),
         const SizedBox(height: 8),
-        Expanded(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: colors.terminalBackground,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: SingleChildScrollView(
-              reverse: fromEnd,
-              padding: const EdgeInsets.all(10),
-              child: SelectableText(
-                text,
-                style: TextStyle(
-                  color: colors.terminalText,
-                  fontFamily: 'monospace',
-                  fontSize: 11,
-                  height: 1.3,
-                ),
-              ),
-            ),
-          ),
-        ),
+        if (fill) Expanded(child: box) else box,
         const SizedBox(height: 12),
       ],
     );
