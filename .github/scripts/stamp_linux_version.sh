@@ -62,7 +62,7 @@ if not isinstance(info, dict):
 info['version'] = name
 info['build_number'] = code
 with open(path, 'w', encoding='utf-8') as f:
-    json.dump(info, f, ensure_ascii=False, separators=(',', ':'))
+    json.dump(info, f, separators=(',', ':'))
 PY
 
 echo "Stamped $file: version $name, build number $code."

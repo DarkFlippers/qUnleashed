@@ -47,15 +47,17 @@ expect_key() {
   [[ "$got" == "$want" ]] && pass "$label" || fail "$label" "want: $want"$'\n'"got:  $got"
 }
 
-# Refused, and the file left as it was.
+# Refused with a message containing $3, and the file left as it was.
 expect_refused() {
-  local label="$1" dir="$2" before out
-  shift 2
+  local label="$1" dir="$2" says="$3" before out
+  shift 3
   before="$(cat "$dir/data/flutter_assets/version.json" 2>/dev/null || true)"
   if out="$(run "$dir" "$@")"; then
     fail "$label: exited zero" "$out"
   elif [[ "$before" != "$(cat "$dir/data/flutter_assets/version.json" 2>/dev/null || true)" ]]; then
     fail "$label: changed the file on the way out"
+  elif ! grep -qF -- "$says" <<<"$out"; then
+    fail "$label: does not say \"$says\"" "$out"
   else
     pass "$label"
   fi
@@ -70,6 +72,13 @@ expect_key "writes the version" "$d" version "str 0.18.2"
 expect_key "keeps the app name" "$d" app_name "str qunleashed"
 expect_key "keeps the package name" "$d" package_name "str qunleashed"
 
+# The whole file, so what ships is written down here: Flutter's own compact
+# form, its keys in its order, the number added last.
+want='{"app_name":"qunleashed","version":"0.18.2","package_name":"qunleashed","build_number":"109801"}'
+got="$(cat "$d/data/flutter_assets/version.json")"
+[[ "$got" == "$want" ]] && pass "writes the file Flutter would have" \
+  || fail "the file differs from Flutter's form" "want: $want"$'\n'"got:  $got"
+
 before="$(cat "$d/data/flutter_assets/version.json")"
 out="$(run "$d" 0.18.2 109801)" || fail "a rerun exited non-zero" "$out"
 [[ "$before" == "$(cat "$d/data/flutter_assets/version.json")" ]] \
@@ -82,13 +91,15 @@ out="$(run "$d" 0.18.2 109801)" || fail "a stale file exited non-zero" "$out"
 expect_key "replaces a build number already there" "$d" build_number "str 109801"
 expect_key "replaces a version already there" "$d" version "str 0.18.2"
 
-expect_refused "refuses a dev version name" "$(bundle dev "$FLUTTER_WROTE")" 0.18.2-dev 109801
-expect_refused "refuses an empty version name" "$(bundle noname "$FLUTTER_WROTE")" "" 109801
-expect_refused "refuses an empty build number" "$(bundle nocode "$FLUTTER_WROTE")" 0.18.2 ""
-expect_refused "refuses a non-numeric build number" "$(bundle alpha "$FLUTTER_WROTE")" 0.18.2 10980a
-expect_refused "refuses a build number with a leading zero" "$(bundle zero "$FLUTTER_WROTE")" 0.18.2 0109801
-expect_refused "refuses invalid JSON" "$(bundle broken '{"app_name":')" 0.18.2 109801
-expect_refused "refuses JSON that is not an object" "$(bundle array '["0.18.2"]')" 0.18.2 109801
+name_error="is not MAJOR.MINOR.PATCH"
+code_error="is not a positive integer"
+expect_refused "refuses a dev version name" "$(bundle dev "$FLUTTER_WROTE")" "$name_error" 0.18.2-dev 109801
+expect_refused "refuses an empty version name" "$(bundle noname "$FLUTTER_WROTE")" "$name_error" "" 109801
+expect_refused "refuses an empty build number" "$(bundle nocode "$FLUTTER_WROTE")" "$code_error" 0.18.2 ""
+expect_refused "refuses a non-numeric build number" "$(bundle alpha "$FLUTTER_WROTE")" "$code_error" 0.18.2 10980a
+expect_refused "refuses a build number with a leading zero" "$(bundle zero "$FLUTTER_WROTE")" "$code_error" 0.18.2 0109801
+expect_refused "refuses invalid JSON" "$(bundle broken '{"app_name":')" "is not valid JSON" 0.18.2 109801
+expect_refused "refuses JSON that is not an object" "$(bundle array '["0.18.2"]')" "is not a JSON object" 0.18.2 109801
 
 d="$TMP/missing"; mkdir -p "$d"
 if out="$(run "$d" 0.18.2 109801)"; then
