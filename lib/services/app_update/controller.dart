@@ -41,8 +41,8 @@ enum AppUpdateStatus {
   installing,
 
   /// The download, its check or the installer's start failed; or the
-  /// release lists a setup that is not there; or, found at the next start,
-  /// the setup ran after the app closed and left this build in place.
+  /// release lists a download that is not there; or, found at the next
+  /// start, the setup ran after the app closed and left this build in place.
   /// [AppUpdateController.offer] is the newest build the last check found,
   /// to try again.
   installFailed,
@@ -144,10 +144,10 @@ class AppUpdateController extends ChangeNotifier {
   double? get progress =>
       _status == AppUpdateStatus.downloading ? _progress : null;
 
-  /// Whether this copy can replace itself with [offer]: it was installed by
-  /// the setup, and the newer release has one. Otherwise the release page is
+  /// Whether this copy can replace itself with [offer]: there is one, and
+  /// this copy was installed by the setup. Otherwise the release page is
   /// where the newer build is, and [ReleaseCandidate.pageUrl] says which.
-  bool get canInstall => _installed && offer?.setup != null;
+  bool get canInstall => _installed && offer != null;
 
   bool get busy =>
       _status == AppUpdateStatus.downloading ||
@@ -320,13 +320,13 @@ class AppUpdateController extends ChangeNotifier {
       _latest = null;
       await _check(false);
       if (_status == AppUpdateStatus.available &&
-          _latest?.setup?.name == release.setup?.name) {
+          _latest?.download.name == release.download.name) {
         // Checking again found the same file: a release whose upload has not
         // finished, or failed after SHA256SUMS went up. Another try would 404
         // the same way, and a release in that state is somebody's to fix.
         LogService.warn(
           '[AppUpdate] ${release.version}: the release still lists '
-          '${release.setup?.name}, which is a 404 (${e.url})',
+          '${release.download.name}, which is a 404 (${e.url})',
         );
         _status = AppUpdateStatus.installFailed;
         notifyListeners();

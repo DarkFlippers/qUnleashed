@@ -6,17 +6,14 @@ import 'package:qunleashed/services/http/app_http.dart';
 
 import 'app_update_fakes.dart';
 
-final _a = 'a' * 64;
 final _b = 'B' * 64;
 final _c = 'c' * 64;
 
 /// A `SHA256SUMS` the way `checksums.sh` writes it: `sha256sum -b`, so a `*`
 /// before every name, one line per asset of every platform.
-String _sums(String version, {bool setup = true, bool portable = true}) => [
+String _sums(String version, {bool windows = true}) => [
   '$_c *qunleashed_${version}_android_universal.apk',
-  if (portable) '$_a *qunleashed_${version}_windows_x64.exe',
-  '$_c *qunleashed_${version}_windows_x64_raw.zip',
-  if (setup) '$_b *qunleashed_${version}_windows_x64_setup.exe',
+  if (windows) '$_b *qunleashed_${version}_windows_x64.exe',
   '$_c *qunleashed_${version}_macos_universal.dmg',
 ].join('\n');
 
@@ -109,64 +106,55 @@ void main() {
   });
 
   group('ReleaseManifest', () {
-    test('finds the installer and the portable copy, and their version', () {
-      final manifest = ReleaseManifest.parse(_sums('0.18.2-dev.109780'));
-      expect(
-        manifest.setup!.name,
-        'qunleashed_0.18.2-dev.109780_windows_x64_setup.exe',
-      );
-      expect(manifest.setup!.kind, WindowsAssetKind.setup);
+    test('finds the Windows download, and its version', () {
+      final download = ReleaseManifest.parse(
+        _sums('0.18.2-dev.109780'),
+      ).download!;
+      expect(download.name, 'qunleashed_0.18.2-dev.109780_windows_x64.exe');
       // Lower-cased, so a comparison with a computed digest is exact.
-      expect(manifest.setup!.sha256, 'b' * 64);
-      expect(
-        manifest.portable!.name,
-        'qunleashed_0.18.2-dev.109780_windows_x64.exe',
-      );
-      expect(manifest.portable!.kind, WindowsAssetKind.portable);
-      expect(manifest.version, const AppVersion(0, 18, 2, devBuild: 109780));
-      expect(manifest.skipped, isEmpty);
+      expect(download.sha256, 'b' * 64);
+      expect(download.version, const AppVersion(0, 18, 2, devBuild: 109780));
     });
 
-    test('a release from before the installer still has a version', () {
-      final manifest = ReleaseManifest.parse(_sums('0.18.1', setup: false));
-      expect(manifest.setup, isNull);
-      expect(manifest.version, const AppVersion(0, 18, 1));
-    });
-
-    test('no Windows files is no version, not an error', () {
-      final manifest = ReleaseManifest.parse(
-        _sums('0.18.1', setup: false, portable: false),
-      );
-      expect(manifest.version, isNull);
+    test('no Windows file is no download, not an error', () {
+      final manifest = ReleaseManifest.parse(_sums('0.18.1', windows: false));
+      expect(manifest.download, isNull);
       expect(manifest.skipped, isEmpty);
     });
 
     test('reads text-mode lines and Windows line endings too', () {
       final manifest = ReleaseManifest.parse(
-        '$_b  qunleashed_0.18.2_windows_x64_setup.exe\r\n',
+        '$_b  qunleashed_0.18.2_windows_x64.exe\r\n',
       );
-      expect(manifest.version, const AppVersion(0, 18, 2));
+      expect(manifest.download!.version, const AppVersion(0, 18, 2));
     });
 
     test('keeps what it can read and names what it could not', () {
       final manifest = ReleaseManifest.parse(
         'not a checksum line\n${_sums('0.18.2')}\n${'d' * 63} *short.exe',
       );
-      expect(manifest.version, const AppVersion(0, 18, 2));
+      expect(manifest.download!.version, const AppVersion(0, 18, 2));
       expect(manifest.skipped, [
         'not a checksum line',
         '${'d' * 63} *short.exe',
       ]);
     });
 
-    test('a portable copy that disagrees with the installer is set aside', () {
-      final manifest = ReleaseManifest.parse(
-        '$_a *qunleashed_0.18.1_windows_x64.exe\n'
-        '$_b *qunleashed_0.18.2_windows_x64_setup.exe',
+    test('another Windows name is news only with no download beside it', () {
+      // The 0.18 releases: the download, and a raw ZIP beside it.
+      final zip = '$_c *qunleashed_0.18.1_windows_x64_raw.zip';
+      var manifest = ReleaseManifest.parse('${_sums('0.18.1')}\n$zip');
+      expect(manifest.download!.version, const AppVersion(0, 18, 1));
+      expect(manifest.skipped, isEmpty);
+
+      // A rename this build was not taught. Read as no download, it would
+      // be "nothing newer" with nothing in the log.
+      final renamed = '$_b *qunleashed_0.19.1_windows_x64_setup.exe';
+      manifest = ReleaseManifest.parse(
+        '${_sums('0.19.1', windows: false)}\n$renamed',
       );
-      expect(manifest.version, const AppVersion(0, 18, 2));
-      expect(manifest.portable, isNull);
-      expect(manifest.skipped, ['qunleashed_0.18.1_windows_x64.exe']);
+      expect(manifest.download, isNull);
+      expect(manifest.skipped, [renamed]);
     });
   });
 
@@ -188,8 +176,8 @@ void main() {
         final feed = ReleaseFeed(fetchText: (uri) async => _sums('0.18.2'));
         final stable = (await feed.read(ReleaseTrack.stable)).candidate!;
         expect(
-          stable.downloadUrl(stable.setup!).toString(),
-          'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/qunleashed_0.18.2_windows_x64_setup.exe',
+          stable.downloadUrl.toString(),
+          'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/qunleashed_0.18.2_windows_x64.exe',
         );
         expect(
           stable.pageUrl.toString(),
@@ -197,8 +185,8 @@ void main() {
         );
         final dev = (await feed.read(ReleaseTrack.dev)).candidate!;
         expect(
-          dev.downloadUrl(dev.setup!).toString(),
-          'https://github.com/DarkFlippers/qUnleashed/releases/download/dev/qunleashed_0.18.2_windows_x64_setup.exe',
+          dev.downloadUrl.toString(),
+          'https://github.com/DarkFlippers/qUnleashed/releases/download/dev/qunleashed_0.18.2_windows_x64.exe',
         );
         expect(
           dev.pageUrl.toString(),

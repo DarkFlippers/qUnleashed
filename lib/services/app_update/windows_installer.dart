@@ -56,12 +56,14 @@ class UpdateHandoffException implements Exception {
 /// Runs a newer installer over the installed copy of the app.
 ///
 /// The other half of `windows/packaging/qunleashed.iss`, which documents the
-/// switches this passes. The sequence is: download the setup into
-/// `%TEMP%\qunleashed-update`, check it against the release's `SHA256SUMS`,
-/// note which version it is for, start it detached, and close the app the
-/// normal way so the Flipper link is released and reports are flushed
-/// (`AppShutdown`). The setup waits for this process to exit (`/WAITPID`),
-/// installs silently, and starts the new version (`/RELAUNCH`).
+/// switches this passes. The sequence is: download the release's Windows file
+/// into `%TEMP%\qunleashed-update`, check it against the release's
+/// `SHA256SUMS`, note which version it is for, start it detached, and close
+/// the app the normal way so the Flipper link is released and reports are
+/// flushed (`AppShutdown`). Given the setup's switches, that file runs the
+/// setup it carries with them and nothing else. The setup waits for this
+/// process to exit (`/WAITPID`), installs silently, and starts the new version
+/// (`/RELAUNCH`).
 ///
 /// A setup that fails after the app has closed has nobody to tell: it runs
 /// with no window, and the app is not running. The note is how the next start
@@ -124,10 +126,10 @@ class WindowsInstaller {
   /// Whether this copy was put here by the installer, and so may replace
   /// itself by running the next one.
   ///
-  /// A portable copy - the self-extracting EXE, which unpacks to a temporary
-  /// folder per version, or an unpacked ZIP - has no such file. Running the
-  /// installer from one would install a second copy somewhere else and leave
-  /// the user starting the old one.
+  /// A portable copy - the download run without installing, which unpacks to
+  /// a temporary folder per version - has no such file. Updating one in place
+  /// would install a second copy somewhere else and leave the user starting
+  /// the old one.
   Future<bool> isInstalled() async {
     final dir = File(_executablePath).parent.path;
     return File(pathJoin([dir, markerName])).exists();
@@ -136,25 +138,21 @@ class WindowsInstaller {
   /// Downloads, verifies and starts [release]'s installer, then closes the
   /// app. [onLaunching] runs between the check and the start.
   ///
-  /// Throws when the release has no installer, the download fails - as
-  /// [ReleaseGoneException] when the file is no longer published - the bytes
-  /// do not match, or the setup cannot be started; the app stays open in each
-  /// case. Throws [UpdateHandoffException] when the setup started and only
-  /// closing the app failed.
+  /// Throws when the download fails - as [ReleaseGoneException] when the file
+  /// is no longer published - the bytes do not match, or the setup cannot be
+  /// started; the app stays open in each case. Throws [UpdateHandoffException]
+  /// when the setup started and only closing the app failed.
   Future<void> install(
     ReleaseCandidate release, {
     void Function(int received, int? total)? onProgress,
     void Function()? onLaunching,
   }) async {
-    final asset = release.setup;
-    if (asset == null) {
-      throw StateError('${release.version} has no Windows installer');
-    }
+    final asset = release.download;
     final dir = await _workDirectory();
     await dir.create(recursive: true);
     final path = pathJoin([dir.path, asset.name]);
     try {
-      await _download(release.downloadUrl(asset), path, onProgress: onProgress);
+      await _download(release.downloadUrl, path, onProgress: onProgress);
     } catch (e, st) {
       final gone = ReleaseGoneException.of(e, release.track);
       if (gone == null) rethrow;

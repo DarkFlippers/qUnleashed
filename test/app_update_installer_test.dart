@@ -11,23 +11,12 @@ import 'package:qunleashed/services/http/app_http.dart';
 final _payload = utf8.encode('pretend this is an installer');
 final _payloadSha = sha256.convert(_payload).toString();
 
-ReleaseCandidate _release({String? sha}) {
-  const version = AppVersion(0, 18, 3);
-  return ReleaseCandidate(
-    track: ReleaseTrack.stable,
-    version: version,
-    setup: ReleaseAsset.tryParse(
-      'qunleashed_0.18.3_windows_x64_setup.exe',
-      sha ?? _payloadSha,
-    ),
-  );
-}
-
-/// A release with no setup, as every one before the installer.
-ReleaseCandidate _portableOnly() => ReleaseCandidate(
+ReleaseCandidate _release({String? sha}) => ReleaseCandidate(
   track: ReleaseTrack.stable,
-  version: const AppVersion(0, 18, 3),
-  setup: null,
+  download: ReleaseAsset.tryParse(
+    'qunleashed_0.18.3_windows_x64.exe',
+    sha ?? _payloadSha,
+  )!,
 );
 
 void main() {
@@ -104,11 +93,11 @@ void main() {
       expect(launching, ['launching']);
       expect(
         downloaded.toString(),
-        'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/qunleashed_0.18.3_windows_x64_setup.exe',
+        'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/qunleashed_0.18.3_windows_x64.exe',
       );
       expect(
         startedExe,
-        '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64_setup.exe',
+        '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64.exe',
       );
       expect(
         startedArgs,
@@ -133,7 +122,7 @@ void main() {
       expect(events, ['download']);
       expect(
         await File(
-          '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64_setup.exe',
+          '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64.exe',
         ).exists(),
         isFalse,
       );
@@ -149,17 +138,6 @@ void main() {
       );
       expect(events, ['download', 'start']);
     });
-
-    test(
-      'a release with no installer is refused before any download',
-      () async {
-        await expectLater(
-          installer().install(_portableOnly()),
-          throwsStateError,
-        );
-        expect(events, isEmpty);
-      },
-    );
   });
 
   group('a download that fails', () {
@@ -361,7 +339,7 @@ void main() {
       await work.create(recursive: true);
       final sep = Platform.pathSeparator;
       final old = File(
-        '${work.path}${sep}qunleashed_0.18.2_windows_x64_setup.exe',
+        '${work.path}${sep}qunleashed_0.18.2_windows_x64.exe',
       );
       final log = File('${work.path}$sep${WindowsInstaller.setupLogName}');
       await old.writeAsString('old');
