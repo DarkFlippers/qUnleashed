@@ -474,9 +474,12 @@ Debian 12 or Ubuntu 23.10, because GLib 2.80 had added
 against 2.80 headers, and 2.72 has never had it
 ([#280](https://github.com/DarkFlippers/qUnleashed/issues/280)).
 
-So the Linux job pins `runs-on: ubuntu-22.04`, and `check_linux_abi.sh`
-asserts the floor after every Linux build. `check_linux_abi.sh --print-floor`
-prints the current numbers rather than repeating them here.
+So the Linux job pins its images, `ubuntu-22.04` for x64 and
+`ubuntu-22.04-arm` for arm64, and `check_linux_abi.sh` asserts the floor after
+every Linux build. Both architectures build on the same release, because the
+floor is one promise; `--check-runner` refuses a pin that splits them.
+`check_linux_abi.sh --print-floor` prints the current numbers rather than
+repeating them here.
 
 Two checks, because the ABI has two halves and neither substitutes for the
 other:
@@ -492,8 +495,9 @@ table in `README.md` in the same breath, because that table is the promise a
 user reads and nothing checks it against the guard.
 
 Two separate things will force the question, on different dates: GitHub
-retiring the `ubuntu-22.04` runner label, and 22.04 leaving Ubuntu's standard
-support in April 2027. Three ways out, in the order they cost:
+retiring the `ubuntu-22.04` or `ubuntu-22.04-arm` runner label, and 22.04
+leaving Ubuntu's standard support in April 2027. Three ways out, in the order
+they cost:
 
 1. **Build in an `ubuntu:22.04` container** on a newer runner. Keeps the promise
    exactly as it stands; costs the container setup on every Linux build.
@@ -653,6 +657,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
+| `.github/scripts/build/linux_launcher.sh` | The front of the Linux asset, which unpacks the app under `$TMPDIR` (`/tmp` by default), runs it and removes the copy. `linux_launcher_test.sh` is its test. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
