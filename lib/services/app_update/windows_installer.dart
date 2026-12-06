@@ -201,9 +201,9 @@ class WindowsInstaller {
     }
   }
 
-  /// What became of the last update this copy started, read once: the note is
-  /// removed whatever it says, as far as it can be. One that cannot be read
-  /// throws and stays, for the next start.
+  /// What became of the last update this copy started. The note is removed
+  /// whatever it says, as far as it can be; one that cannot be read throws
+  /// and stays, for the next start.
   ///
   /// Null when there was none, or when this copy is that version or newer -
   /// the update took. Otherwise the setup ran and left [current] in place, and
@@ -243,7 +243,8 @@ class WindowsInstaller {
     return lines.sublist(from).join('\n');
   }
 
-  /// Deletes [file] when it can: a temp file whose staying costs only disk.
+  /// Deletes [file] when it can. What a file left behind costs is said where
+  /// this is called.
   static Future<void> _deleteIfPossible(FileSystemEntity file) async {
     try {
       await file.delete();

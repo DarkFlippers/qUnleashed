@@ -99,8 +99,9 @@ const Map<String, int> kBudget = {
   // old setups, one that failed its checksum, the last update's log, the note
   // of an update. Each is a file something may still hold for a moment (the
   // setup that installed this version, a scanner reading a fresh download),
-  // nothing waits on the delete, and a file left behind costs disk or, for
-  // the note, repeats a report that is still true.
+  // and nothing waits on the delete. A file left behind costs disk; for the
+  // note, it repeats a report that is still true; for the log, it may be
+  // quoted for a later setup that died before writing its own.
   'services': 11,
   // Was 12. Five went: a display that would not come up and said nothing
   // while the screen sat blank, a preview that failed the same way, a draft

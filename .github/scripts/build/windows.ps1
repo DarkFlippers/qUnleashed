@@ -407,9 +407,9 @@ $IsccCandidates = @(
 $Iscc = $IsccCandidates | Where-Object { -not [string]::IsNullOrWhiteSpace($_) -and (Test-Path $_) } | Select-Object -First 1
 if ([string]::IsNullOrWhiteSpace($Iscc)) {
     if ($env:QUNLEASHED_REQUIRE_SETUP -eq "1") {
-        throw "Inno Setup's ISCC.exe was not found, and this build must produce the installer. Install Inno Setup 6 or set ISCC_PATH."
+        throw "Inno Setup's ISCC.exe was not found, and this build must produce the installer. Install Inno Setup 6.3 or later, or set ISCC_PATH."
     }
-    Write-Warning "Inno Setup not found; skipping the installer. Install Inno Setup 6 or set ISCC_PATH to build it."
+    Write-Warning "Inno Setup not found; skipping the installer. Install Inno Setup 6.3 or later, or set ISCC_PATH, to build it."
     return
 }
 

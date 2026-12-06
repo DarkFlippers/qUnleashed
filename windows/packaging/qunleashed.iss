@@ -121,15 +121,13 @@ Name: "{autoprograms}\qUnleashed"; Filename: "{app}\qunleashed.exe"
 Name: "{autodesktop}\qUnleashed"; Filename: "{app}\qunleashed.exe"; Tasks: desktopicon
 
 [Run]
-; The checkbox at the end of an interactive install.
+; The checkbox at the end of an interactive install. The app's own update
+; starts the app from DeinitializeSetup instead, which says why.
 Filename: "{app}\qunleashed.exe"; Description: "{cm:LaunchProgram,qUnleashed}"; Flags: nowait postinstall skipifsilent
-; The app's own update: silent, and asked to start the new version. A silent
-; install by anyone else - winget, a script - passes no /RELAUNCH and gets no
-; window it did not ask for.
-Filename: "{app}\qunleashed.exe"; Flags: nowait; Check: RelaunchRequested
 
 [CustomMessages]
 UpdateDidNotFinish=The qUnleashed update did not finish, and qUnleashed could not be started again.%n%nWhat the setup did is in:%n%1%n%nThe latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
+UpdateDidNotStart=qUnleashed was updated, but could not be started.%n%nStart it from the Start menu. What the setup did is in:%n%1
 
 [Code]
 const
@@ -195,20 +193,21 @@ begin
   if CurStep = ssDone then InstallDone := True;
 end;
 
-// An update the app started that did not go through. The app has closed, and
-// the [Run] entry that starts the new version runs only on success, so without
-// this the user is left with no window. The copy already installed is started
-// instead, and finds the note the app left; its log line names the update that
-// did not take. When there is no whole copy to start, or Windows will not start
-// it, a message box says so - MsgBox, which /SUPPRESSMSGBOXES does not silence,
-// because nothing else is left to tell the user. A copy that starts and then
-// dies, a file of it replaced and another not, is past what this can see.
+// The app's own update (/RELAUNCH=1) brings the app back here, whether the
+// install went through or not: the new version when it did, and when it did
+// not, the copy already installed, which finds the note the app left and says
+// the update did not take. Not a [Run] entry: one runs only on success, and
+// reports a failed start in a box /SUPPRESSMSGBOXES hides. When there is no
+// whole copy to start, or Windows will not start it, a message box says so -
+// MsgBox, which /SUPPRESSMSGBOXES does not silence, because nothing else is
+// left to tell the user. A copy that starts and then dies, a file of it
+// replaced and another not, is past what this can see.
 procedure DeinitializeSetup();
 var
   App: String;
   ResultCode: Integer;
 begin
-  if InstallDone or not RelaunchRequested then Exit;
+  if not RelaunchRequested then Exit;
   try
     App := ExpandConstant('{app}');
   except
@@ -218,12 +217,18 @@ begin
   begin
     if Exec(App + '\qunleashed.exe', '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
     begin
-      Log('Update did not finish; started the copy already installed');
+      if InstallDone then
+        Log('Started the new version')
+      else
+        Log('Update did not finish; started the copy already installed');
       Exit;
     end;
-    Log(Format('Update did not finish; starting the copy already installed failed: %s', [SysErrorMessage(ResultCode)]));
+    Log(Format('Starting the app failed: %s', [SysErrorMessage(ResultCode)]));
   end
   else
-    Log(Format('Update did not finish, and no whole copy is left to start in "%s"', [App]));
-  MsgBox(FmtMessage(CustomMessage('UpdateDidNotFinish'), [ExpandConstant('{log}')]), mbError, MB_OK);
+    Log(Format('No whole copy to start in "%s"', [App]));
+  if InstallDone then
+    MsgBox(FmtMessage(CustomMessage('UpdateDidNotStart'), [ExpandConstant('{log}')]), mbError, MB_OK)
+  else
+    MsgBox(FmtMessage(CustomMessage('UpdateDidNotFinish'), [ExpandConstant('{log}')]), mbError, MB_OK);
 end;
