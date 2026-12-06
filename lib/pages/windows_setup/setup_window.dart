@@ -12,8 +12,10 @@ import '../../services/windows_setup/uninstall.dart';
 import '../../theme/theme.dart';
 
 /// The size of the setup window, fixed: one choice and its outcome, with room
-/// for the end of a setup log when it fails.
-const Size setupWindowSize = Size(560, 420);
+/// for the end of a setup log when it fails. Tall enough for the uninstall
+/// window's longest step in every language the app has, which at 420 the
+/// note under its checkbox was not.
+const Size setupWindowSize = Size(560, 460);
 
 /// What the native runner creates the window at, and what "Just run" gives
 /// the app back. `windows/runner/main.cpp` holds the same numbers.
@@ -367,6 +369,13 @@ class _SetupStep extends StatelessWidget {
                 ),
               ),
             ),
+            // The app's own update: the app is closing for it, and opening
+            // again is the setup's, not a button's.
+            if (c.update != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: _Text(l10n.windowsSetupUpdatingBody),
+              ),
             if (c.closesWhenInstalled)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
@@ -400,7 +409,8 @@ class _SetupStep extends StatelessWidget {
         _Failure(controller: c),
         [
           closeButton(l10n.commonClose),
-          justRunButton,
+          // Not for the app's own update: its copy goes when this closes.
+          if (c.update == null) justRunButton,
           installButton(l10n.commonRetry),
         ],
       ),

@@ -7,7 +7,9 @@ import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/services/windows_setup/switches.dart';
 
+import 'held_file.dart';
 import 'kept_lines.dart';
 
 InstalledCopy _copy(String? version) => InstalledCopy(
@@ -80,6 +82,24 @@ void main() {
         [dir.path, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
       ).create(recursive: true);
       expect(await copy.whyNotWhole(), isNull);
+    });
+
+    test("the app's own update is what has the download open it", () {
+      // The download runs the setup with no window for any argument starting
+      // with `/`, and an update request has to reach the app instead.
+      final launcher = File('windows/packaging/launcher.cs').readAsStringSync();
+      expect(
+        launcher,
+        contains(
+          'private const string UpdateSwitch = '
+          '"${AppUpdateRequest.updateSwitch}";',
+        ),
+      );
+      // And where it tells the app that no window is coming.
+      expect(
+        launcher,
+        contains('private const string ReadySwitch = "$readySwitch";'),
+      );
     });
 
     test('the setup is where the download unpacks it', () {
@@ -155,43 +175,45 @@ void main() {
 
     String inDir(String name) => '${dir.path}${Platform.pathSeparator}$name';
 
-    WindowsSetupController controller({InstalledCopy? installed}) =>
-        WindowsSetupController(
-          executablePath: exe,
-          installed: installed,
-          onJustRun: () async {
-            justRuns++;
-            final error = justRunError;
-            if (error != null) throw error;
-          },
-          quit: () async {
-            quits++;
-            keptAtQuit.add(keptLines.length);
-          },
-          readInstalled: () async {
-            final error = readError;
-            if (error != null) throw error;
-            return afterInstall;
-          },
-          run: (executable, args) async {
-            ran.add((executable, args));
-            await holdRun?.future;
-            final error = runError;
-            if (error != null) throw error;
-            final log = logWritten;
-            if (log != null) {
-              await File(inDir(WindowsSetupController.logName))
-                  .writeAsString(log);
-            }
-            return exitCode;
-          },
-          start: (executable, args) async {
-            await holdStart?.future;
-            final error = startError;
-            if (error != null) throw error;
-            started.add(executable);
-          },
-        );
+    WindowsSetupController controller({
+      InstalledCopy? installed,
+      AppUpdateRequest? update,
+    }) => WindowsSetupController(
+      executablePath: exe,
+      installed: installed,
+      update: update,
+      onJustRun: () async {
+        justRuns++;
+        final error = justRunError;
+        if (error != null) throw error;
+      },
+      quit: () async {
+        quits++;
+        keptAtQuit.add(keptLines.length);
+      },
+      readInstalled: () async {
+        final error = readError;
+        if (error != null) throw error;
+        return afterInstall;
+      },
+      run: (executable, args) async {
+        ran.add((executable, args));
+        await holdRun?.future;
+        final error = runError;
+        if (error != null) throw error;
+        final log = logWritten;
+        if (log != null) {
+          await File(inDir(WindowsSetupController.logName)).writeAsString(log);
+        }
+        return exitCode;
+      },
+      start: (executable, args) async {
+        await holdStart?.future;
+        final error = startError;
+        if (error != null) throw error;
+        started.add(executable);
+      },
+    );
 
     group('offersSetup', () {
       test('only beside the setup the download unpacks', () async {
@@ -494,6 +516,242 @@ void main() {
       expect(quits, 1);
       expect(ran, isEmpty);
       expect(justRuns, 0);
+    });
+
+    group("the app's own update", () {
+      late File ready;
+      late AppUpdateRequest request;
+
+      setUp(() async {
+        ready = File(inDir('update-window.ready'));
+        await ready.create();
+        request = AppUpdateRequest(
+          appPid: 4242,
+          log: inDir('update.log'),
+          ready: ready.path,
+        );
+      });
+
+      // Until the setup has been run: the ready file goes first, which is
+      // real I/O the fakes do not wait on.
+      Future<void> untilRun(int count) async {
+        for (var i = 0; i < 500 && ran.length < count; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        expect(ran, hasLength(count));
+      }
+
+      test('opens at Updating, as an update', () {
+        final c = controller(update: request);
+        expect(c.step, SetupStep.installing);
+        expect(c.isUpdate, isTrue);
+      });
+
+      test(
+        'tells the app it is up, runs the setup as asked, then closes',
+        () async {
+          holdRun = Completer<void>();
+          final c = controller(update: request);
+          final updating = c.startUpdate();
+          await untilRun(1);
+          // Gone before the setup runs: the app closes for it only then.
+          expect(await ready.exists(), isFalse);
+          expect(ran.single.$1, inDir(WindowsSetupController.setupFileName));
+          expect(ran.single.$2, request.setupSwitches);
+          expect(quits, 0);
+
+          holdRun!.complete();
+          await updating;
+          // Still Updating as it goes: the setup has started the app again.
+          expect(c.step, SetupStep.installing);
+          expect(quits, 1);
+          expect(keptLines, isEmpty);
+        },
+      );
+
+      test('a setup that fails is shown, as for a double-click', () async {
+        // It may have started nothing again - not when it failed before its
+        // own code ran - and this window is then all the user has.
+        exitCode = 5;
+        await File(request.log).writeAsString('Aborted: no space left');
+        final c = controller(update: request);
+        await c.startUpdate();
+        expect(c.step, SetupStep.failed);
+        expect(c.exitCode, 5);
+        expect(c.logTail, 'Aborted: no space left');
+        expect(keptAbout('[Setup] installing failed'), hasLength(1));
+        expect(quits, 0);
+        // Not for an update: its copy goes when this window closes.
+        await c.justRun();
+        expect(justRuns, 0);
+      });
+
+      test('a setup that does not run is shown, and Retry updates', () async {
+        runError = const ProcessException('setup.exe', [], 'blocked', 5);
+        await File(request.log).writeAsString('the log the app named');
+        final c = controller(update: request);
+        await c.startUpdate();
+        expect(c.step, SetupStep.failed);
+        expect(c.error, contains('blocked'));
+        // The log the app reads back, not one beside the setup.
+        expect(c.logTail, 'the log the app named');
+        expect(keptAbout('[Setup] installing failed'), hasLength(1));
+        expect(quits, 0);
+
+        runError = null;
+        await c.install();
+        expect(ran, hasLength(2));
+        expect(ran.last.$2, request.setupSwitches);
+        expect(quits, 1);
+      });
+
+      test('runs once', () async {
+        final c = controller(update: request);
+        await Future.wait([c.startUpdate(), c.startUpdate()]);
+        expect(ran, hasLength(1));
+        expect(quits, 1);
+        // A second one would find the file gone, and say it came too late.
+        expect(keptLines, isEmpty);
+      });
+
+      test('too late for the app, it closes without installing', () async {
+        // The app gave up waiting, took the file back, and says the update
+        // failed: a setup run now would replace the copy under it.
+        await ready.delete();
+        final c = controller(update: request);
+        await c.startUpdate();
+        expect(ran, isEmpty);
+        expect(quits, 1);
+        final line = keptAbout('could not take the update').single;
+        expect(keptLevelOf(line), KeptLevel.caught);
+      });
+
+      test('a ready file held for a moment is taken all the same', () async {
+        // As a scanner reading a file this fresh can hold it.
+        final letGo = await holdFromDeleting(ready);
+        addTearDown(letGo);
+        final released = Future<void>.delayed(
+          const Duration(milliseconds: 300),
+          letGo,
+        );
+        final c = controller(update: request);
+        await c.startUpdate();
+        await released;
+        expect(await ready.exists(), isFalse);
+        expect(ran, hasLength(1));
+        expect(quits, 1);
+        expect(keptLines, isEmpty);
+      });
+
+      test('held past its tries, it closes without installing', () async {
+        // The app may yet take it, and stays open saying the update failed:
+        // a setup run now would replace the copy under it.
+        addTearDown(await holdFromDeleting(ready));
+        final c = controller(update: request);
+        await c.startUpdate();
+        expect(ran, isEmpty);
+        expect(quits, 1);
+        expect(keptAbout('could not take the update'), hasLength(1));
+      });
+
+      test(
+        'closed once while it runs, it waits for the setup, then closes once',
+        () async {
+          // The setup closes the window anyway once it went through: what
+          // this holds is that the press does not close it mid-setup, and
+          // that the two do not close it twice.
+          holdRun = Completer<void>();
+          final c = controller(update: request);
+          final updating = c.startUpdate();
+          await untilRun(1);
+          await c.cancel();
+          expect(c.closesWhenInstalled, isTrue);
+          expect(quits, 0);
+          holdRun!.complete();
+          await updating;
+          expect(quits, 1);
+        },
+      );
+
+      test(
+        'closed twice while it runs, it closes then and only then',
+        () async {
+          holdRun = Completer<void>();
+          final c = controller(update: request);
+          final updating = c.startUpdate();
+          await untilRun(1);
+          await c.cancel();
+          await c.cancel();
+          expect(quits, 1);
+          holdRun!.complete();
+          await updating;
+          expect(quits, 1);
+        },
+      );
+
+      for (final (name, failure) in [
+        (
+          'did not run',
+          () => runError = const ProcessException('setup.exe', [], 'no', 5),
+        ),
+        ('exited with a failure', () => exitCode = 5),
+      ]) {
+        test(
+          'closed once meanwhile, a setup that $name stays on screen',
+          () async {
+            // The app has closed for the update, and a setup that did not run
+            // starts nothing again: closing would leave nothing on screen.
+            failure();
+            holdRun = Completer<void>();
+            final c = controller(update: request);
+            final updating = c.startUpdate();
+            await untilRun(1);
+            await c.cancel();
+            expect(c.closesWhenInstalled, isTrue);
+            holdRun!.complete();
+            await updating;
+            expect(c.step, SetupStep.failed);
+            expect(quits, 0);
+            // Close is the user's own again.
+            await c.cancel();
+            expect(quits, 1);
+          },
+        );
+
+        test('closed once meanwhile, a setup that $name is retried with the '
+            'close forgotten', () async {
+          // Otherwise Retry would say the window closes when done, and one
+          // press would close it in the middle of the setup.
+          failure();
+          holdRun = Completer<void>();
+          final c = controller(update: request);
+          final updating = c.startUpdate();
+          await untilRun(1);
+          await c.cancel();
+          holdRun!.complete();
+          await updating;
+          expect(c.step, SetupStep.failed);
+          runError = null;
+          exitCode = 0;
+          holdRun = Completer<void>();
+          final retrying = c.install();
+          await untilRun(2);
+          expect(c.step, SetupStep.installing);
+          expect(c.closesWhenInstalled, isFalse);
+          await c.cancel();
+          expect(quits, 0);
+          holdRun!.complete();
+          await retrying;
+          expect(quits, 1);
+        });
+      }
+
+      test('without one, there is nothing to start', () async {
+        final c = controller();
+        await c.startUpdate();
+        expect(ran, isEmpty);
+        expect(c.step, SetupStep.choose);
+      });
     });
   });
 }

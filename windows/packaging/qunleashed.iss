@@ -2,9 +2,9 @@
 ;
 ; Built by .github/scripts/build/windows.ps1, which passes every define below
 ; and ships the result inside the one Windows download as setup.exe. Started
-; with any switch, that download runs this setup with the same switches and
-; returns its exit code - windows/packaging/launcher.cs - so everything below
-; about switches holds for the download too.
+; with any argument that begins with `/`, that download runs this setup with
+; the same arguments and returns its exit code - windows/packaging/launcher.cs
+; - so everything below about switches holds for the download too.
 ; docs/adr/0018-windows-installer-and-app-updates.md has the decisions; the
 ; short version of the ones a later edit could break:
 ;
@@ -15,11 +15,13 @@
 ; - Per-user (PrivilegesRequired=lowest), so the app can update itself
 ;   silently with no elevation prompt. {autopf} resolves to
 ;   %LOCALAPPDATA%\Programs for such an install.
-; - The app updates itself by running the newer download with
-;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS
-;   /WAITPID=<its pid> /RELAUNCH=1 /LOG=<file> and then closing.
-;   lib/services/app_update/windows_installer.dart is the other half of that
-;   contract, and reads the log back when an update did not take.
+; - The app updates itself by starting the newer download with --update,
+;   which opens the app's window at "Updating qUnleashed..."; that window runs
+;   this setup with /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+;   /CLOSEAPPLICATIONS /WAITPID=<the app's pid> /RELAUNCH=1 /LOG=<file>, and
+;   the app closes once the window is up.
+;   lib/services/windows_setup/switches.dart is the other half of that
+;   contract, and the app reads the log back when an update did not take.
 ; - An uninstall started from Windows is handed to the app (InitializeUninstall),
 ;   which asks whether to delete its data too and runs this uninstaller again
 ;   with /FROMAPP=1 /SILENT /WAITPID=<its pid> and, when asked to,
@@ -110,7 +112,8 @@ WizardStyle=modern
 ; Manager: asked for in an interactive install, done without asking in a silent
 ; one unless /NOCLOSEAPPLICATIONS says otherwise. The app's own update closes
 ; itself first and passes /WAITPID, so this is the fallback - for a copy that
-; did not close in time, and for a silent install by winget or a script.
+; did not close in time, for the copy a failed update started again when its
+; window retries, and for a silent install by winget or a script.
 CloseApplications=yes
 RestartApplications=no
 ; An uninstall started from Windows logs to %TEMP%, as one given /LOG does:
@@ -200,8 +203,9 @@ var
   // Set once the install has gone through, for DeinitializeSetup.
   InstallDone: Boolean;
 
-// /WAITPID=<pid>: the app that started this update or uninstall, which closes
-// itself right after. Waiting here rather than relying on /CLOSEAPPLICATIONS
+// /WAITPID=<pid>: the app that asked for this update or uninstall, which
+// closes itself right after - for an update, once the window that runs this
+// setup is up. Waiting here rather than relying on /CLOSEAPPLICATIONS
 // alone lets it release the Flipper connection and flush its reports on its
 // own terms instead of being shut down mid-way; an uninstall has no
 // /CLOSEAPPLICATIONS at all, and cannot remove a file the app still holds. A
@@ -256,8 +260,9 @@ end;
 // the update did not take. Not a [Run] entry: one runs only on success, and
 // reports a failed start in a box /SUPPRESSMSGBOXES hides. When there is no
 // whole copy to start, or Windows will not start it, a message box says so -
-// MsgBox, which /SUPPRESSMSGBOXES does not silence, because nothing else is
-// left to tell the user. A copy that starts and then dies, a file of it
+// MsgBox, which /SUPPRESSMSGBOXES does not silence. After an install that
+// went through, the update window only closes, and a dev build from before
+// that window has none; after one that failed, the window shows it too. A copy that starts and then dies, a file of it
 // replaced and another not, is past what this can see.
 procedure DeinitializeSetup();
 var

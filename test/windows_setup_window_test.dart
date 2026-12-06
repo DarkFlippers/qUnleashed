@@ -11,6 +11,7 @@ import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/services/windows_setup/switches.dart';
 import 'package:qunleashed/services/windows_setup/uninstall.dart';
 import 'package:qunleashed/theme/theme.dart';
 
@@ -60,10 +61,12 @@ void main() {
   WindowsSetupController controller({
     InstalledCopy? installed,
     String? willNotStart,
+    AppUpdateRequest? update,
   }) => WindowsSetupController(
     executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
     installed: installed,
     installedWillNotStart: willNotStart,
+    update: update,
     onJustRun: () async => justRuns++,
     quit: () async => quits++,
     readInstalled: () async => afterInstall,
@@ -78,7 +81,12 @@ void main() {
     },
   );
 
-  Future<void> show(WidgetTester tester, WindowsSetupController c) async {
+  /// [settle] false for a step with an open-ended bar, which never settles.
+  Future<void> show(
+    WidgetTester tester,
+    WindowsSetupController c, {
+    bool settle = true,
+  }) async {
     sizeView(tester, setupWindowSize);
     await tester.pumpWidget(
       MaterialApp(
@@ -86,8 +94,14 @@ void main() {
         home: WindowsSetupPage(controller: c, version: '0.19.0-dev · 120'),
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
+
+  AppUpdateRequest update() => AppUpdateRequest(
+    appPid: 4242,
+    log: '${dir.path}${Platform.pathSeparator}setup.log',
+    ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
+  );
 
   // Behind some taps is real file I/O - the log read after a failure, the
   // "Just run" marker - which never completes on the test's fake clock. So
@@ -141,6 +155,8 @@ void main() {
     expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
     expect(find.text(l10n.windowsSetupInstalling), findsNothing);
     expect(find.text(l10n.windowsSetupClosesWhenDone), findsNothing);
+    // Chosen here, so it ends on Open rather than opening by itself.
+    expect(find.text(l10n.windowsSetupUpdatingBody), findsNothing);
 
     await c.cancel();
     await tester.pump();
@@ -154,6 +170,36 @@ void main() {
       }
     });
     expect(quits, 1);
+  });
+
+  testWidgets("the app's own update opens at Updating, with no buttons", (
+    tester,
+  ) async {
+    final c = controller(update: update());
+    // The bar runs until the process ends.
+    await show(tester, c, settle: false);
+    expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
+    expect(find.text(l10n.windowsSetupUpdatingBody), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(ButtonStyleButton), findsNothing);
+  });
+
+  testWidgets("a failed update offers Retry and Close, and not Just run", (
+    tester,
+  ) async {
+    exitCode = 5;
+    final c = controller(update: update());
+    // The ready file and the log are real I/O, which the fake clock never
+    // finishes.
+    await tester.runAsync(() async {
+      await File(c.update!.ready).create();
+      await c.startUpdate();
+    });
+    await show(tester, c);
+    expect(find.text(l10n.windowsSetupFailedTitle), findsOneWidget);
+    expect(find.text(l10n.commonRetry), findsOneWidget);
+    expect(find.text(l10n.commonClose), findsOneWidget);
+    expect(find.text(l10n.windowsSetupJustRun), findsNothing);
   });
 
   testWidgets('a copy missing a file fails the install, for Retry', (

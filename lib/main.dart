@@ -15,6 +15,7 @@ import 'services/app_update/windows_installer.dart' show startDetached;
 import 'services/build_identity.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
+import 'services/windows_setup/switches.dart';
 import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
@@ -41,11 +42,13 @@ Future<void> main(List<String> args) async {
 
 /// Windows only: the small window the app opens instead of itself. For the
 /// uninstaller, which starts it with
-/// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
-/// for the one Windows download, which unpacked it, what the download does
-/// before the app ([opensInstalled]). True when a window is up, which
-/// ends the process or calls [_runApp] itself ("Just run"). When the
-/// installed copy starts instead, this ends the process and does not return.
+/// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); for
+/// the app's own update, which starts the download with
+/// [AppUpdateRequest.updateSwitch] ([_openUpdateWindow]); and for the one
+/// Windows download, which unpacked it, what the download does before the
+/// app ([opensInstalled]). True when a window is up, which ends the process
+/// or calls [_runApp] itself ("Just run"). When the installed copy starts
+/// instead, this ends the process and does not return.
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
 /// loaded, which the window follows, and before the app's window and services
@@ -57,6 +60,10 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   if (!Platform.isWindows) return false;
   if (args.contains(WindowsUninstallController.uninstallSwitch)) {
     await _openUninstallWindow(core, args);
+    return true;
+  }
+  if (args.contains(AppUpdateRequest.updateSwitch)) {
+    await _openUpdateWindow(core, args);
     return true;
   }
   var resized = false;
@@ -133,6 +140,55 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   }
 }
 
+/// The window the app's own update opens, at "Updating qUnleashed…", for the
+/// installed copy that started this download with an [AppUpdateRequest].
+///
+/// Never the app: that copy is still open, waiting for this window, and one
+/// more beside it - unpacked for this once, and removed when it exits - is
+/// not an update. When the window cannot open, this process ends, and the
+/// download tells the waiting app that no window is coming, which then says
+/// the update failed. Once the window's first frame is drawn, which is when
+/// the runner shows it, it takes the update from the app and runs the setup
+/// ([WindowsSetupController.startUpdate]).
+Future<void> _openUpdateWindow(AppCore core, List<String> args) async {
+  final WindowsSetupController controller;
+  try {
+    final update = AppUpdateRequest.tryParse(args);
+    if (update == null) {
+      throw FormatException('an update request without all it needs', args);
+    }
+    final executable = Platform.resolvedExecutable;
+    if (!await WindowsSetupController.offersSetup(executable)) {
+      throw StateError('there is no setup beside $executable');
+    }
+    final stamp = await BuildIdentity.resolve();
+    await fitWindowToSetup();
+    controller = WindowsSetupController(
+      executablePath: executable,
+      // What is installed is the setup's to find: one more thing to read
+      // here is one more way for the window not to open at all.
+      installed: null,
+      update: update,
+      onJustRun: null,
+      quit: () => exitAfterReports(core.telemetry, '[Setup]'),
+    );
+    await _showSetupWindow(
+      WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
+      CloseThrough('[Setup]', controller.cancel),
+    );
+  } catch (e, st) {
+    // Warn: the update did not start. The app is told so by the download,
+    // and says it failed; this is the record of why.
+    LogService.warn(
+      '[Setup] the update window did not open: ${LogService.describe(e, st)}',
+    );
+    await _flushReports(core, '[Setup]');
+    exit(1);
+  }
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await guarded('[Setup] updating', controller.startUpdate);
+}
+
 /// This build's version for the window's header; null when it has none.
 String? _versionLabel(BuildStamp stamp) =>
     AppVersion.ofBuild(stamp)?.label ??
@@ -166,7 +222,7 @@ Future<void> _flushReports(AppCore core, String area) => guarded(
 ///
 /// Never the app: someone who asked to uninstall is not shown the app
 /// instead. When the window cannot open, this process ends, and the
-/// uninstaller - which waits for [WindowsUninstallController.readySwitch]'s
+/// uninstaller - which waits for [readySwitch]'s
 /// file to go and sees it stay - uninstalls by itself. The file is deleted
 /// once the window's first frame is drawn, which is when the runner shows it;
 /// when the uninstaller has deleted it first, the window closes again.
@@ -180,7 +236,7 @@ Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
     // that goes on once the wait is over.
     if (ready != null && uninstaller == null) {
       throw StateError(
-        'started with ${WindowsUninstallController.readySwitch} but no '
+        'started with $readySwitch but no '
         '${WindowsUninstallController.uninstallerSwitch}',
       );
     }

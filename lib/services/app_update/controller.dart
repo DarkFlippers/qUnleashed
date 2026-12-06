@@ -37,11 +37,13 @@ enum AppUpdateStatus {
   /// The installer is downloading.
   downloading,
 
-  /// The installer has started and the app is closing for it.
+  /// The download is verified and starting, and the app closes once its
+  /// update window is up.
   installing,
 
-  /// The download, its check or the installer's start failed; or the
-  /// release lists a download that is not there; or, found at the next
+  /// The download, its check or the installer's start failed, or its
+  /// window did not take the update; or the release lists a download that is not
+  /// there; or, found at the next
   /// start, the setup ran after the app closed and left this build in place.
   /// [AppUpdateController.offer] is the newest build the last check found,
   /// to try again.
@@ -279,7 +281,8 @@ class AppUpdateController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Downloads and runs [offer]'s installer; the app closes once it starts.
+  /// Downloads and runs [offer]'s installer; the app closes once its update
+  /// window is up.
   ///
   /// Only when [canInstall]. Never throws: a failure is
   /// [AppUpdateStatus.installFailed] on screen and a warning in the log.
@@ -332,10 +335,10 @@ class AppUpdateController extends ChangeNotifier {
         notifyListeners();
       }
     } on UpdateHandoffException catch (e) {
-      // The setup is running and waits for this process; past its minute the
-      // Restart Manager closes the app and the update goes ahead. So the
-      // screen keeps saying it is installing - which it is - and this is
-      // the record of why the app did not close by itself.
+      // The update window is up, and its setup waits for this process; past
+      // its minute the Restart Manager closes the app and the update goes
+      // ahead. So the screen keeps saying it is installing - which it is -
+      // and this is the record of why the app did not close by itself.
       LogService.warn('[AppUpdate] ${release.version}: $e');
     } catch (e, st) {
       // Warn rather than caught: the user asked for this and it did not

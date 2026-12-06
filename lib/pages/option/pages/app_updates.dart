@@ -167,7 +167,7 @@ Future<void> _openReleasePage(BuildContext context, ReleaseCandidate release) =>
     );
 
 /// The download's progress: [AppUpdateController.progress], so an open-ended
-/// bar before its size is known and once the setup is running.
+/// bar before its size is known and once it is installing.
 class _UpdateProgress extends StatelessWidget {
   const _UpdateProgress({required this.updates});
 
@@ -306,8 +306,8 @@ class _StatusCard extends StatelessWidget {
 /// they are on. So the update runs from here, over that screen, and the App
 /// updates screen - for the channel, or to check again - is behind the
 /// Settings button. Stays open through the download, drawing its progress,
-/// and through a failure, saying so; once the setup starts, the app closes
-/// from under it. Closing it cancels nothing.
+/// and through a failure, saying so; once the update window is up, the app
+/// closes from under it. Closing it cancels nothing.
 Future<void> showAppUpdatePrompt(
   BuildContext context,
   AppUpdateController updates,

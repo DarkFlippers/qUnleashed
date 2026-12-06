@@ -496,8 +496,15 @@ import 'ratchet.dart';
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that
 /// a copy took that long to open it, or of what else stood in the way.
+///
+/// The thirty-ninth is `WindowsSetupController.startUpdate` unable to take
+/// the app's own update from the app, which waits for its window and gives up
+/// by deleting the file the window would have: usually because it did that
+/// first. The window closes without installing, as designed, and the app
+/// reports the failed update; the line is the record that a window came, and
+/// too late, or of what else stood in the way.
 const Map<String, int> kBudget = {
-  'services': 38,
+  'services': 39,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
