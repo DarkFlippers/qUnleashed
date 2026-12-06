@@ -22,8 +22,9 @@
 ;   contract, and reads the log back when an update did not take.
 ; - An uninstall started from Windows is handed to the app (InitializeUninstall),
 ;   which asks whether to delete its data too and runs this uninstaller again
-;   with /FROMAPP=1 /WAITPID=<its pid> and, when asked to, /DELETEDATA=<list>.
-;   lib/services/windows_setup/uninstall.dart is that half.
+;   with /FROMAPP=1 /SILENT /WAITPID=<its pid> and, when asked to,
+;   /DELETEDATA=<list>. lib/services/windows_setup/uninstall.dart is that half.
+;   A copy whose window does not open in time is uninstalled here as before.
 
 #ifndef AppVersion
   #error Pass /DAppVersion=<the asset version, e.g. 0.18.2-dev.109780>
@@ -68,9 +69,11 @@
 
 #define ReleasesUrl "https://github.com/DarkFlippers/qUnleashed/releases"
 
-; What the app is started with to open its uninstall window. Keep it in step
-; with `WindowsUninstallController.uninstallSwitch`.
+; What the app is started with to open its uninstall window, and to name the
+; file it creates once that window is up. Keep them in step with
+; `WindowsUninstallController.uninstallSwitch` and `.readySwitch`.
 #define UninstallSwitch "--uninstall"
+#define ReadySwitch "--ready"
 
 [Setup]
 AppId={{99F01904-4626-4F6C-8C8B-59D47FD05AF7}
@@ -139,9 +142,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 ; copy that could not start. A file a newer version no longer ships stays until
 ; uninstall, which removes every file any version installed.
 ;
-; The PDBs are for Sentry; the import libraries and export files are for the
-; linker. None of them is loaded at run time, and the largest outweighs the
-; rest of the bundle's plugins together.
+; The PDBs are for Sentry; the libraries and export files are for the linker.
+; None of them is loaded at run time.
 
 [Files]
 ; The whole bundle, never the executable alone: flutter_windows.dll, the plugin
@@ -171,6 +173,10 @@ const
   // releases the Flipper link and flushes its reports first, which is bounded
   // at about ten seconds; past this the Restart Manager takes over.
   WaitForAppMs = 60000;
+  // How long an uninstall started from Windows waits for the app's uninstall
+  // window to say it is open. A copy that crashes or hangs before then is
+  // uninstalled here instead: a broken app must not be one that cannot go.
+  WaitForWindowMs = 20000;
 
 function OpenProcess(dwDesiredAccess: Cardinal; bInheritHandle: Boolean; dwProcessId: Cardinal): THandle;
   external 'OpenProcess@kernel32.dll stdcall';
@@ -178,6 +184,8 @@ function WaitForSingleObject(hHandle: THandle; dwMilliseconds: Cardinal): Cardin
   external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(hObject: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+function GetCurrentProcessId(): Cardinal;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
 
 var
   // Set once the install has gone through, for DeinitializeSetup.
@@ -282,15 +290,20 @@ end;
 // An uninstall started from Windows - Settings, the Control Panel, this
 // uninstaller run by hand - is handed to the app, whose window asks whether to
 // delete its data too and then runs this uninstaller again with /FROMAPP=1.
-// Not waited on: the app's uninstaller runs while this one would still be
-// waiting, and two at once over the same unins000.dat is nothing Inno Setup
-// provides for. A silent uninstall - winget, a script - is asked nothing and
-// keeps the data, as it always did; so is one whose app is not whole, or will
-// not start, for which the stock uninstall goes on here.
+//
+// This one waits only until that window is up - the app creates the file named
+// by {#ReadySwitch} after its first frame - and ends before anyone can answer
+// it: the app's uninstaller must not run while this one is still waiting, as
+// two at once over the same unins000.dat is nothing Inno Setup provides for.
+// When the file does not come - a copy that crashes or hangs on the way, or
+// takes longer than WaitForWindowMs - the stock uninstall goes on here, and so
+// it does for a copy that is not whole or will not start at all. A silent
+// uninstall - winget, a script - is asked nothing and keeps the data, as it
+// always did.
 function InitializeUninstall(): Boolean;
 var
-  App: String;
-  ResultCode: Integer;
+  App, Ready: String;
+  ResultCode, Waited: Integer;
 begin
   Result := True;
   if FromApp then
@@ -305,10 +318,27 @@ begin
     Log(Format('No whole copy in "%s" to ask; uninstalling here', [App]));
     Exit;
   end;
-  if Exec(App + '\{#AppExe}', '{#UninstallSwitch}', App, SW_SHOWNORMAL, ewNoWait, ResultCode) then
-    Result := False
-  else
+  Ready := AddBackslash(GetTempDir) + Format('qunleashed-uninstall-window-%d.ready', [GetCurrentProcessId]);
+  DeleteFile(Ready);
+  if not Exec(App + '\{#AppExe}', '{#UninstallSwitch} ' + AddQuotes('{#ReadySwitch}=' + Ready), App, SW_SHOWNORMAL, ewNoWait, ResultCode) then
+  begin
     Log(Format('Starting the app''s uninstall window failed: %s; uninstalling here', [SysErrorMessage(ResultCode)]));
+    Exit;
+  end;
+  Waited := 0;
+  while not FileExists(Ready) and (Waited < WaitForWindowMs) do
+  begin
+    Sleep(100);
+    Waited := Waited + 100;
+  end;
+  if FileExists(Ready) then
+  begin
+    DeleteFile(Ready);
+    Log(Format('The app''s uninstall window opened after %d ms; it uninstalls from there', [Waited]));
+    Result := False;
+  end
+  else
+    Log(Format('The app''s uninstall window did not open within %d ms; uninstalling here', [WaitForWindowMs]));
 end;
 
 // /DELETEDATA=<file>: the app's "also delete settings and cache". The file

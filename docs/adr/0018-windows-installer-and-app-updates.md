@@ -225,7 +225,7 @@ It is the self-extracting launcher the portable EXE always was
 (`windows/packaging/launcher.cs`), and the ZIP it carries now holds the setup
 beside the app, as `setup.exe`.
 
-- **Started with a switch** - any first argument that begins with `/` - it
+- **Started with a switch** - any argument that begins with `/` - it
   unpacks only the setup, runs it with the same arguments, waits, and exits
   with its exit code. That is how the in-app update (§5), winget (§7) and the
   release job's smoke test drive it, so to all three the download *is* the
@@ -244,6 +244,9 @@ beside the app, as `setup.exe`.
   - this version or newer: no window - the installed copy starts, and this
     process ends.
 
+  An installed copy never asks: it has no `setup.exe` beside it, and its §1
+  marker rules it out even if one appeared there.
+
   Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then
   offers to open the installed copy. Just run starts the app in the same
   process and leaves a marker beside the unpacked executable, so that download
@@ -251,33 +254,49 @@ beside the app, as `setup.exe`.
   the uninstall entry (`InstalledCopy`), not from §1's marker, which only says
   whether *this* copy is installed.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
-  Windows and not silently, starts `qunleashed.exe --uninstall` and ends
-  (`InitializeUninstall`). That window asks whether the app's settings and
-  cache go too - off by default - then runs the uninstaller again with
+  Windows and not silently, starts `qunleashed.exe --uninstall
+  --ready=<file>` (`InitializeUninstall`) and waits up to 20 seconds for the
+  app to create that file, which it does once its window's first frame is
+  drawn. Then it ends, before anyone can answer the window; when the file does
+  not come - a copy that crashes or hangs on the way - it goes on with the
+  stock uninstall itself, so a broken copy can always be removed. The window
+  asks whether the app's settings and cache go too - off by default - then
+  runs the uninstaller beside it again with
   `/FROMAPP=1 /SILENT /WAITPID=<pid>`, and `/DELETEDATA=<list>` when asked,
   and closes. The uninstaller waits for it, removes the app, then deletes what
   the list names. The app writes the list because it knows its own folders
   (`appDataToDelete`); the uninstaller does the deleting because the app holds
   the crash reporter's database open until it exits. What the list holds is
-  the support folder, `%APPDATA%\com.darkflippers\qUnleashed`, and the app's
-  named folders in `%TEMP%`. **Never the user's own files**: the `qUnleashed`
-  folder - in Documents, in a folder they chose, or the fallback inside the
-  support folder, which is why that folder is listed by what is in it when it
-  holds one. A silent uninstall - winget, a script - asks nothing and keeps
-  everything, as it always did.
+  the support folder, `%APPDATA%\com.darkflippers\qUnleashed`, and the
+  files and folders the app left in `%TEMP%`, every one named `qunleashed…`.
+  **Never the user's own files**: nothing on the list is, holds or is inside
+  a `qUnleashed` folder the app could have written to - in the folder they
+  chose, wherever that is, in Documents, or in the support folder, which is
+  why that folder is listed by what is in it when it holds one. A window that
+  cannot open does not start the app instead: it ends, and the uninstaller
+  goes on by itself. A silent uninstall - winget, a script - asks nothing and
+  keeps everything, as it always did.
+
+  A copy that takes more than 20 seconds to draw its window shows it beside
+  the stock uninstaller's own question, and answering both runs two
+  uninstallers at once - the case the wait exists to avoid. It is not
+  handled: a start that slow is a copy close enough to broken that the stock
+  uninstall going ahead is the better half of it.
 - **The app's window rather than a branded Inno wizard.** Branding the wizard
   would have been an hour's work. The app's own window is what ChameLab does
   and what was asked for: one design, in the app's theme and language. The
   stock wizard still appears for anyone who hands the download a switch that
   is not a silent one.
 - **What only a build needs stays out.** `*.pdb`, `*.lib` and `*.exp` are
-  excluded from the download and the setup alike; nothing loads them, and
-  `firebase_core_plugin.lib` alone is 13 MB.
+  excluded from the download and the setup alike; nothing loads them.
 - **The release job smoke-tests it** (`windows_smoke_test.ps1`) before anything
-  is uploaded: install, reinstall, a silent uninstall that keeps the data, and
-  the app's uninstall call, which deletes what its list names and keeps the
-  user's files. The windows themselves are covered by widget tests and by hand;
-  no job clicks through them.
+  is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
+  `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall
+  call with a list written by hand, which it deletes, removing the install
+  folder whole. That the app's own list never names the user's files is a unit
+  test (`test/windows_uninstall_test.dart`). By hand only: the windows, which
+  widget tests cover but no job clicks through; the hand-over from an
+  uninstall started from Windows; and `/RELAUNCH`.
 
 The cost is size: the download carries the app twice, loose and inside the
 setup, which roughly doubles it. Fetching the setup when Install is pressed
@@ -307,8 +326,12 @@ would keep it small, at the price of an install that needs a network.
   window shows the rest.
 - **An uninstaller that waits for the app's window and acts on its answer.**
   The hand-off would then leave two uninstallers alive over one
-  `unins000.dat`, which Inno Setup does not provide for. The first ends at
-  once instead, and the app starts a second.
+  `unins000.dat`, which Inno Setup does not provide for. The first waits only
+  until the window is up, and ends before it can be answered; the app starts
+  a second.
+- **An uninstaller that hands off without waiting at all.** The first version
+  did, and it could not tell a window that opened from a copy that crashed on
+  the way: every uninstall of a broken copy ended with nothing happening.
 
 ## Consequences
 
@@ -344,6 +367,9 @@ who want a portable copy, and the update screen treats them as such.
 **Amended 2026-12-06 (#538): replaced after all.** The raw ZIP and the separate
 setup are gone from the release; the one download is the portable copy, through
 Just run, as well as the installer. Releases before 0.19.0 keep the files they
-were published with, and the update check does not read them: it looks for the
-one download, and names the old files in its log only when a release has
-nothing else.
+were published with. Their portable EXE has the one download's name, so the
+check reads it as one, but no copy that has the check is older than 0.19.0, so
+none is ever offered it. The dev builds published before this change look for
+a `_setup.exe` that new releases no longer have, so a copy installed from one
+is sent to the release page once, installs the one download by hand, and
+updates itself from then on.

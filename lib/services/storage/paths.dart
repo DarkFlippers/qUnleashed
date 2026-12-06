@@ -118,14 +118,16 @@ Future<io.File> atpIndexFile() async {
 // What the app leaves in the system's temporary folder, by name or by the
 // start of one. Windows' "delete settings and cache" on uninstall removes
 // whatever there starts with an entry of [kAppTempNames], so a new scratch
-// folder there takes its name from a constant in that list.
+// folder there takes its name from a constant in that list - and every one
+// starts with `qunleashed`, because the temporary folder is shared with every
+// other program and a generic prefix would delete theirs too.
 const String kAppUpdateTempName = 'qunleashed-update';
 const String kShareTempName = 'qunleashed_share';
 const String kDroppedTempName = 'qunleashed_dropped';
 const String kDraggedTempName = 'qunleashed_dragged';
-const String kFirmwareTempPrefix = 'flipper_fw_';
-const String kManifestTempPrefix = 'qu_manifest_';
-const String kIrDownloadTempPrefix = 'irdb-';
+const String kFirmwareTempPrefix = 'qunleashed-fw-';
+const String kManifestTempPrefix = 'qunleashed-manifest-';
+const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
 
 /// Where the one Windows download unpacks the app to run it, and its setup to
 /// hand switches to - `windows/packaging/launcher.cs`, which a test holds to

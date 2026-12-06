@@ -32,8 +32,8 @@ internal static class Launcher
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private static readonly byte[] Marker = Encoding.ASCII.GetBytes("\r\n__QUNLEASHED_PAYLOAD_BELOW__\r\n");
 
-    // The launcher in front of the marker is tens of kilobytes, its icon
-    // included. A marker this far in is not ours, so the search stops here
+    // The launcher in front of the marker is about 150 KB, nearly all of it
+    // the icon. A marker this far in is not ours, so the search stops here
     // rather than reading the whole download.
     private const int MarkerSearchBytes = 4 * 1024 * 1024;
 
@@ -118,9 +118,9 @@ internal static class Launcher
         }
     }
 
-    // Silent by contract: whoever passed the switches - the app's own update,
-    // winget, a script - is waiting on the exit code, and a box would keep it
-    // waiting. So the reason goes where the setup's own would: the /LOG= file,
+    // Silent by contract: whoever passed the switches - winget, a script, the
+    // app's own update, which has closed by then - expects no window, and a
+    // box would keep the first two waiting on the exit code. So the reason goes where the setup's own would: the /LOG= file,
     // which the app reads back after an update that did not take. The one
     // exception is the app's own update (/RELAUNCH=1). The app has closed
     // for it, nothing will start it again, and a box is the only way left to

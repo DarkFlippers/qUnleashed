@@ -109,6 +109,22 @@ void main() {
     expect(find.text(l10n.windowsSetupUpdate), findsOneWidget);
   });
 
+  testWidgets('a copy whose version cannot be read is not named as one', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      controller(
+        installed: InstalledCopy(directory: copy.directory, version: null),
+      ),
+    );
+    expect(find.text(l10n.windowsSetupUpdateTitle), findsOneWidget);
+    expect(
+      find.text(l10n.windowsSetupUpdateBodyUnknownVersion),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Install shows it running, then Open starts the copy', (
     tester,
   ) async {
@@ -168,11 +184,7 @@ void main() {
   });
 
   group('the uninstall window', () {
-    final installed = InstalledCopy(
-      directory: copy.directory,
-      version: copy.version,
-      uninstaller: r'C:\Programs\qUnleashed\unins000.exe',
-    );
+    const installed = r'C:\Programs\qUnleashed\unins000.exe';
     late List<List<String>> uninstalls;
     late Object? startError;
 
@@ -181,19 +193,21 @@ void main() {
       startError = null;
     });
 
-    WindowsUninstallController uninstall({InstalledCopy? copy}) =>
-        WindowsUninstallController(
-          installed: copy,
-          quit: () async => quits++,
-          dataToDelete: () async => [r'C:\data'],
-          workDirectory: () async => dir,
-          processId: 1,
-          start: (executable, args) async {
-            final error = startError;
-            if (error != null) throw error;
-            uninstalls.add(args);
-          },
-        );
+    WindowsUninstallController uninstall({
+      String? uninstaller,
+      Future<List<String>> Function()? data,
+    }) => WindowsUninstallController(
+      uninstaller: uninstaller,
+      quit: () async => quits++,
+      dataToDelete: data ?? () async => [r'C:\data'],
+      workDirectory: () async => dir,
+      processId: 1,
+      start: (executable, args) async {
+        final error = startError;
+        if (error != null) throw error;
+        uninstalls.add(args);
+      },
+    );
 
     Future<void> showUninstall(
       WidgetTester tester,
@@ -215,7 +229,7 @@ void main() {
     testWidgets('asks first, and keeps the data unless told otherwise', (
       tester,
     ) async {
-      final c = uninstall(copy: installed);
+      final c = uninstall(uninstaller: installed);
       await showUninstall(tester, c);
       expect(find.text('0.19.0-dev · 100'), findsOneWidget);
       expect(find.text(l10n.windowsUninstallTitle), findsOneWidget);
@@ -237,6 +251,34 @@ void main() {
       expect(uninstalls.single.last, startsWith('/DELETEDATA='));
     });
 
+    testWidgets('takes no answer while the uninstall is being prepared', (
+      tester,
+    ) async {
+      final listing = Completer<List<String>>();
+      final c = uninstall(uninstaller: installed, data: () => listing.future)
+        ..deleteData = true;
+      await showUninstall(tester, c);
+      await tester.runAsync(() async {
+        unawaited(c.uninstall());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+      expect(c.busy, isTrue);
+      final button = find.widgetWithText(FilledButton, l10n.windowsUninstall);
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(tester.widget<Checkbox>(find.byType(Checkbox)).onChanged, isNull);
+      await tester.tap(find.text(l10n.windowsUninstallDeleteData));
+      await tester.pump();
+      expect(c.deleteData, isTrue);
+      await tester.runAsync(() async {
+        listing.complete([r'C:\data']);
+        while (quits == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      expect(uninstalls.single.last, startsWith('/DELETEDATA='));
+    });
+
     testWidgets('with nothing installed, only closes', (tester) async {
       await showUninstall(tester, uninstall());
       expect(find.text(l10n.windowsUninstallNotInstalledTitle), findsOneWidget);
@@ -249,7 +291,7 @@ void main() {
       tester,
     ) async {
       startError = const ProcessException('unins000.exe', [], 'not found', 2);
-      final c = uninstall(copy: installed);
+      final c = uninstall(uninstaller: installed);
       await showUninstall(tester, c);
       await tapUntil(
         tester,

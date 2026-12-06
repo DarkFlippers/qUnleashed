@@ -41,38 +41,25 @@ Future<void> main(List<String> args) async {
 
 /// Windows only: the small window the app opens instead of itself. For the
 /// uninstaller, which starts it with
-/// [WindowsUninstallController.uninstallSwitch]; and for the one Windows
-/// download, which unpacked it, what the download does before the app
-/// ([decideSetupLaunch]). True when it took over - a window is up and ends
-/// the process or calls [_runApp] itself ("Just run"), or the installed copy
-/// was started instead and this process is ending.
+/// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
+/// for the one Windows download, which unpacked it, what the download does
+/// before the app ([decideSetupLaunch]). True when it took over - a window is
+/// up and ends the process or calls [_runApp] itself ("Just run"), or the
+/// installed copy was started instead and this process is ending.
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
 /// loaded, which the window follows, and before the app's window and services
 /// come up for a process that may only install or uninstall. `widgetMain()`
-/// never reaches it. Never throws: what it cannot read falls through to the
-/// app, which is what the download started before this existed.
+/// never reaches it. Never throws: what the download's half cannot read falls
+/// through to the app, which is what the download started before this
+/// existed.
 Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
   if (!Platform.isWindows) return false;
+  if (args.contains(WindowsUninstallController.uninstallSwitch)) {
+    await _openUninstallWindow(core, args);
+    return true;
+  }
   try {
-    if (args.contains(WindowsUninstallController.uninstallSwitch)) {
-      final installed = await InstalledCopy.read();
-      await fitWindowToSetup();
-      runApp(
-        WindowsSetupApp(
-          home: WindowsUninstallPage(
-            controller: WindowsUninstallController(
-              installed: installed,
-              quit: windowManager.destroy,
-            ),
-            version: installed?.version?.label ?? '',
-          ),
-          theme: QAppThemeController.instance,
-          locales: QLocaleController.instance,
-        ),
-      );
-      return true;
-    }
     final executable = Platform.resolvedExecutable;
     if (!await WindowsSetupController.offersSetup(executable)) return false;
     final stamp = await BuildIdentity.resolve();
@@ -100,7 +87,7 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
                 },
                 quit: windowManager.destroy,
               ),
-              version: current?.label ?? stamp.version,
+              version: current?.label ?? _orNull(stamp.version),
             ),
             theme: QAppThemeController.instance,
             locales: QLocaleController.instance,
@@ -115,6 +102,57 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     );
     return false;
   }
+}
+
+String? _orNull(String s) => s.isEmpty ? null : s;
+
+/// The uninstall window, for the uninstaller that started this copy.
+///
+/// Never the app: someone who asked to uninstall is not shown the app
+/// instead. When the window cannot open, this process ends, and the
+/// uninstaller - which waits for [WindowsUninstallController.readySwitch]'s
+/// file and sees none - uninstalls by itself. The file is written once the
+/// window's first frame is drawn, which is when the runner shows it.
+Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
+  try {
+    final uninstaller = await WindowsUninstallController.uninstallerBeside(
+      Platform.resolvedExecutable,
+    );
+    final stamp = await BuildIdentity.resolve();
+    await fitWindowToSetup();
+    runApp(
+      WindowsSetupApp(
+        home: WindowsUninstallPage(
+          controller: WindowsUninstallController(
+            uninstaller: uninstaller,
+            quit: windowManager.destroy,
+          ),
+          version: AppVersion.ofBuild(stamp)?.label ?? _orNull(stamp.version),
+        ),
+        theme: QAppThemeController.instance,
+        locales: QLocaleController.instance,
+      ),
+    );
+  } catch (e, st) {
+    // Warn: the user asked to uninstall and this window, which was to ask
+    // how, is not there. The uninstaller carries on without it.
+    LogService.warn(
+      '[Uninstall] the uninstall window did not open, so the uninstaller '
+      'goes on by itself: ${LogService.describe(e, st)}',
+    );
+    await guarded(
+      '[Uninstall] flush the reports',
+      () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+    );
+    exit(1);
+  }
+  final ready = WindowsUninstallController.readyFileIn(args);
+  if (ready == null) return;
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await guarded(
+    '[Uninstall] telling the uninstaller the window is open',
+    () => WindowsUninstallController.sayWindowIsOpen(ready),
+  );
 }
 
 /// What `_initCore` built, for the two entry points that go on to use

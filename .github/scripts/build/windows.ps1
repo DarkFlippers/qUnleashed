@@ -142,9 +142,9 @@ $StubExe = Join-Path $TempDir "launcher.exe"
 $Marker = [System.Text.Encoding]::ASCII.GetBytes("`r`n__QUNLEASHED_PAYLOAD_BELOW__`r`n")
 
 # Required, on a developer's machine too: without the setup the download can
-# neither install nor update anything, and the app finds its update by this
-# file's name, so a release that shipped one would send every installed copy
-# to the release page to download by hand.
+# neither install nor update anything. An installed copy would still find it
+# by name, download it, close itself for the update, and be left with the
+# launcher's "could not start its setup" box and no app running.
 $IsccCandidates = @(
     $env:ISCC_PATH,
     (Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1),
@@ -195,9 +195,9 @@ try {
     # this directory so one upload covers the whole application; they are for
     # Sentry, not for a download, and they outweigh the thing being shipped.
     # The upload step runs after this script and reads the directory, not the
-    # archive, so excluding them here costs nothing. The import libraries and
-    # export files are for the linker - firebase_core_plugin.lib alone is
-    # 13 MB - and nothing loads them. qunleashed.iss excludes the same three.
+    # archive, so excluding them here costs nothing. The libraries and export
+    # files are for the linker, and nothing loads them. qunleashed.iss
+    # excludes the same three.
     #
     # `-Exclude` has to go on `Get-ChildItem`: `Compress-Archive` has no
     # exclusion of its own. Top-level entries are what the old `"*"` glob

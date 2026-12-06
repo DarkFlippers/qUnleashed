@@ -6,39 +6,81 @@ import 'package:path_provider/path_provider.dart';
 import '../../components/path.dart';
 import '../app_update/windows_installer.dart' show StartDetached;
 import '../logging.dart';
-import '../storage/documents_root.dart' show kAppDocumentsFolderName;
+import '../storage/documents_root.dart'
+    show kAppDocumentsFolderName, possibleDocumentsRoots;
 import '../storage/paths.dart' show kAppTempNames;
-import 'installed_copy.dart';
 
 /// What "also delete settings and cache" removes: the app's support folder,
 /// and what the app left in the temporary folder ([kAppTempNames]).
 ///
-/// Never the user's own files. Those are in a `qUnleashed` folder - in
-/// Documents, in a folder they chose, or, when Documents would not open,
-/// inside [support] itself. That last one is why [support] is listed by what
-/// is in it, less that folder, whenever it holds one.
+/// Never the user's own files, wherever they are. Nothing listed is one of
+/// [keep] that exists, is inside one, or holds one - compared without case,
+/// so on a filesystem that has it this keeps more, never less. [keep] is
+/// everywhere those files could be ([possibleDocumentsRoots]): a folder the
+/// user chose can be anywhere, the support folder included, and that is also
+/// where they go when Documents would not open. That last place is kept
+/// whether or not [keep] names it. [support] is listed whole unless it holds
+/// a kept folder; then what is in it is listed, less what holds one.
+///
+/// Only one that exists, because one that does not holds no files: kept
+/// anyway, the support folder's own `qUnleashed` - always a place they could
+/// go - would leave every uninstall an empty support folder behind.
 Future<List<String>> appDataToDelete({
   required Directory support,
   required Directory temp,
+  required List<Directory> keep,
 }) async {
+  final kept = <String>[
+    for (final dir in keep)
+      if (await dir.exists()) _comparable(dir.path),
+  ];
+  final inSupport = await support.exists()
+      ? await support.list(followLinks: false).toList()
+      : const <FileSystemEntity>[];
+  for (final e in inSupport) {
+    if (_name(e).toLowerCase() == kAppDocumentsFolderName.toLowerCase()) {
+      kept.add(_comparable(e.path));
+    }
+  }
+
+  bool within(String path) {
+    final p = _comparable(path);
+    return kept.any((k) => p == k || p.startsWith('$k/'));
+  }
+
+  bool overlaps(String path) {
+    final p = _comparable(path);
+    return within(path) || kept.any((k) => k.startsWith('$p/'));
+  }
+
   final out = <String>[];
   if (await support.exists()) {
-    final entries = await support.list(followLinks: false).toList();
-    bool userFiles(FileSystemEntity e) =>
-        _name(e).toLowerCase() == kAppDocumentsFolderName.toLowerCase();
-    if (entries.any(userFiles)) {
-      out.addAll(entries.where((e) => !userFiles(e)).map((e) => e.path));
-    } else {
+    if (!overlaps(support.path)) {
       out.add(support.path);
+    } else if (!within(support.path)) {
+      out.addAll([
+        for (final e in inSupport)
+          if (!overlaps(e.path)) e.path,
+      ]);
     }
   }
   if (await temp.exists()) {
     await for (final e in temp.list(followLinks: false)) {
-      final name = _name(e);
-      if (kAppTempNames.any(name.startsWith)) out.add(e.path);
+      if (kAppTempNames.any(_name(e).startsWith) && !overlaps(e.path)) {
+        out.add(e.path);
+      }
     }
   }
   return out;
+}
+
+/// [path] in one spelling: forward slashes, no trailing one, no case.
+String _comparable(String path) {
+  var p = path.replaceAll(r'\', '/').toLowerCase();
+  while (p.length > 1 && p.endsWith('/')) {
+    p = p.substring(0, p.length - 1);
+  }
+  return p;
 }
 
 String _name(FileSystemEntity e) =>
@@ -47,6 +89,7 @@ String _name(FileSystemEntity e) =>
 Future<List<String>> _defaultDataToDelete() async => appDataToDelete(
   support: await getApplicationSupportDirectory(),
   temp: await getTemporaryDirectory(),
+  keep: await possibleDocumentsRoots(),
 );
 
 Future<Directory> _defaultWorkDirectory() async => Directory(
@@ -61,7 +104,7 @@ enum UninstallStep {
   /// Uninstall, with or without the data, or Cancel.
   confirm,
 
-  /// No installed copy, or none that names its uninstaller.
+  /// No uninstaller beside this copy: it was not installed by the setup.
   notInstalled,
 
   /// The uninstaller would not start: [WindowsUninstallController.error]
@@ -72,11 +115,11 @@ enum UninstallStep {
 /// The uninstall window's state, and what its buttons do.
 ///
 /// Inno Setup's uninstaller, started from Windows, starts the installed copy
-/// with [uninstallSwitch] and ends (`InitializeUninstall` in
-/// `windows/packaging/qunleashed.iss`). This asks whether the data goes too,
-/// runs that uninstaller again with `/FROMAPP=1`, which it then carries out
-/// itself, and ends this process: the uninstaller waits for it (`/WAITPID`),
-/// because nothing it holds open can be removed.
+/// with [uninstallSwitch], waits for [readySwitch]'s file, and ends
+/// (`InitializeUninstall` in `windows/packaging/qunleashed.iss`). This asks
+/// whether the data goes too, runs that uninstaller again with `/FROMAPP=1`,
+/// which it then carries out itself, and ends this process: the uninstaller
+/// waits for it (`/WAITPID`), because nothing it holds open can be removed.
 ///
 /// The data is deleted by the uninstaller and not here, for the same reason:
 /// this process has the crash reporter's database open in the support folder.
@@ -84,7 +127,7 @@ enum UninstallStep {
 /// `/DELETEDATA`.
 class WindowsUninstallController extends ChangeNotifier {
   WindowsUninstallController({
-    required this.installed,
+    required this.uninstaller,
     required this._quit,
     Future<List<String>> Function()? dataToDelete,
     Future<Directory> Function()? workDirectory,
@@ -94,7 +137,7 @@ class WindowsUninstallController extends ChangeNotifier {
        _workDirectory = workDirectory ?? _defaultWorkDirectory,
        _start = start ?? _defaultStart,
        _pid = processId ?? pid,
-       _step = installed?.uninstaller == null
+       _step = uninstaller == null
            ? UninstallStep.notInstalled
            : UninstallStep.confirm;
 
@@ -102,17 +145,57 @@ class WindowsUninstallController extends ChangeNotifier {
   /// `UninstallSwitch` in qunleashed.iss is the same, which a test holds.
   static const String uninstallSwitch = '--uninstall';
 
+  /// `--ready=<file>`: the file to create once this window is up. The
+  /// uninstaller that started it waits for that file, and uninstalls by
+  /// itself when it does not appear: a copy too broken to open this window
+  /// can still be removed. `ReadySwitch` in qunleashed.iss, held by a test.
+  static const String readySwitch = '--ready';
+
+  /// Inno Setup's uninstaller, beside the executable it installed.
+  static const String uninstallerName = 'unins000.exe';
+
   /// In the temporary folder: the uninstaller's log, and the list of what to
   /// delete. Not in [kAppTempNames], so the list is not on itself.
   static const String workDirectoryName = 'qunleashed-uninstall';
   static const String logName = 'uninstall.log';
   static const String deleteListName = 'delete.txt';
 
-  static Future<void> _defaultStart(String executable, List<String> args) =>
-      Process.start(executable, args, mode: ProcessStartMode.detached);
+  /// The file [readySwitch] names in [args], or null.
+  static String? readyFileIn(List<String> args) {
+    const prefix = '$readySwitch=';
+    for (final arg in args) {
+      if (arg.startsWith(prefix) && arg.length > prefix.length) {
+        return arg.substring(prefix.length);
+      }
+    }
+    return null;
+  }
 
-  /// The copy being uninstalled; null when none is installed.
-  final InstalledCopy? installed;
+  /// Tells the uninstaller waiting on [readyFile] that this window is up, so
+  /// it ends rather than uninstalling by itself.
+  static Future<void> sayWindowIsOpen(String readyFile) =>
+      File(readyFile).writeAsString('');
+
+  /// The uninstaller beside [executablePath], when there is one.
+  static Future<String?> uninstallerBeside(String executablePath) async {
+    final file = File(
+      pathJoin([File(executablePath).parent.path, uninstallerName]),
+    );
+    return await file.exists() ? file.path : null;
+  }
+
+  /// From the temporary folder rather than this process's own, which is the
+  /// install folder: a process started there would hold it until it ended.
+  static Future<void> _defaultStart(String executable, List<String> args) =>
+      Process.start(
+        executable,
+        args,
+        mode: ProcessStartMode.detached,
+        workingDirectory: Directory.systemTemp.path,
+      );
+
+  /// The uninstaller to start; null when this copy has none.
+  final String? uninstaller;
 
   final Future<void> Function() _quit;
   final Future<List<String>> Function() _dataToDelete;
@@ -131,10 +214,14 @@ class WindowsUninstallController extends ChangeNotifier {
   /// Why the uninstaller would not start, after it would not.
   String? get error => _error;
 
+  /// Whether the uninstall is being prepared: the window takes no other
+  /// answer meanwhile.
+  bool get busy => _busy;
+
   /// Whether the app's settings and cache go too. Off unless asked for.
   bool get deleteData => _deleteData;
   set deleteData(bool value) {
-    if (value == _deleteData) return;
+    if (value == _deleteData || _busy) return;
     _deleteData = value;
     notifyListeners();
   }
@@ -143,10 +230,12 @@ class WindowsUninstallController extends ChangeNotifier {
   ///
   /// `/SILENT` rather than `/VERYSILENT`: this window is gone by the time the
   /// uninstaller works, and its progress window is what says it is working.
+  /// `/SILENT` is also what keeps it from asking "are you sure" again.
   Future<void> uninstall() async {
-    final uninstaller = installed?.uninstaller;
+    final uninstaller = this.uninstaller;
     if (uninstaller == null || _busy || _leaving) return;
     _busy = true;
+    notifyListeners();
     try {
       final work = await _workDirectory();
       await work.create(recursive: true);
@@ -166,6 +255,8 @@ class WindowsUninstallController extends ChangeNotifier {
         await list.writeAsString('﻿${(await _dataToDelete()).join('\r\n')}');
         args.add('/DELETEDATA=${list.path}');
       }
+      // Cancel may have been pressed while the list was being made.
+      if (_leaving) return;
       await _start(uninstaller, args);
     } catch (e, st) {
       final why = LogService.describe(e, st);

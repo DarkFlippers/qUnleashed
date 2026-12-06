@@ -14,7 +14,8 @@ enum SetupLaunch {
   /// Nothing is installed: Install, Just run or Cancel.
   install,
 
-  /// An older copy is installed: Update, Just run or Cancel.
+  /// A copy is installed that is older, or whose version - or this build's -
+  /// cannot be read: Update, Just run or Cancel.
   update,
 
   /// The installed copy is this version or newer, so that one starts instead
@@ -100,10 +101,16 @@ class WindowsSetupController extends ChangeNotifier {
   /// setup beside it, and nothing else does - and "Just run" has not been
   /// chosen for that download. False for an installed copy and for
   /// `flutter run`, which start the app as always.
+  ///
+  /// An installed copy is ruled out by its marker as well as by having no
+  /// setup: one that found a setup beside itself would find itself installed,
+  /// at its own version, and hand over to itself for ever.
   static Future<bool> offersSetup(String executablePath) async {
     final dir = File(executablePath).parent.path;
-    return await File(pathJoin([dir, setupFileName])).exists() &&
-        !await File(pathJoin([dir, justRunMarkerName])).exists();
+    Future<bool> has(String name) => File(pathJoin([dir, name])).exists();
+    return await has(setupFileName) &&
+        !await has(justRunMarkerName) &&
+        !await has(WindowsInstaller.markerName);
   }
 
   static Future<int> _defaultRun(String executable, List<String> args) async =>
@@ -136,13 +143,17 @@ class WindowsSetupController extends ChangeNotifier {
   SetupStep get step => _step;
 
   /// The setup's exit code when it failed with one; null when it did not
-  /// start, or finished and left no copy behind.
+  /// start, or finished and no installed copy could be found.
   int? get exitCode => _exitCode;
 
   /// The end of the setup's log, after it failed.
   String? get logTail => _logTail;
 
   String get _logPath => pathJoin([_directory, logName]);
+
+  /// Where Install and Just run are offered.
+  bool get _choosing =>
+      !_leaving && (_step == SetupStep.choose || _step == SetupStep.failed);
 
   /// Runs the setup silently, and waits.
   ///
@@ -151,34 +162,45 @@ class WindowsSetupController extends ChangeNotifier {
   /// beforehand. No `/WAITPID` and no `/RELAUNCH` - those are for the app's
   /// own update, where the app is the one being replaced.
   Future<void> install() async {
-    if (_step == SetupStep.installing || _leaving) return;
+    if (!_choosing) return;
     _step = SetupStep.installing;
     _exitCode = null;
     _logTail = null;
     notifyListeners();
+    final int code;
     try {
-      final code = await _run(pathJoin([_directory, setupFileName]), [
+      code = await _run(pathJoin([_directory, setupFileName]), [
         '/VERYSILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/CLOSEAPPLICATIONS',
         '/LOG=$_logPath',
       ]);
-      if (code != 0) {
-        await _fail('the setup exited with $code', exitCode: code);
-        return;
-      }
-      final copy = await _readInstalled();
-      if (copy == null) {
-        await _fail('the setup finished, but no installed copy was found');
-        return;
-      }
-      _installed = copy;
-      _step = SetupStep.ready;
-      notifyListeners();
     } catch (e, st) {
       await _fail('the setup did not run: ${LogService.describe(e, st)}');
+      return;
     }
+    if (code != 0) {
+      await _fail('the setup exited with $code', exitCode: code);
+      return;
+    }
+    final InstalledCopy? copy;
+    try {
+      copy = await _readInstalled();
+    } catch (e, st) {
+      await _fail(
+        'the setup finished, but its uninstall entry could not be read: '
+        '${LogService.describe(e, st)}',
+      );
+      return;
+    }
+    if (copy == null) {
+      await _fail('the setup finished, but no installed copy was found');
+      return;
+    }
+    _installed = copy;
+    _step = SetupStep.ready;
+    notifyListeners();
   }
 
   Future<void> _fail(String why, {int? exitCode}) async {
@@ -198,23 +220,26 @@ class WindowsSetupController extends ChangeNotifier {
   /// is logged: the Start menu entry is still there to try.
   Future<void> openInstalled() async {
     final copy = _installed;
-    if (copy == null || _leaving) return;
+    if (_step != SetupStep.ready || copy == null || _leaving) return;
+    // Before the start, so a second click while it is under way starts no
+    // second copy; given back when it fails, so Open can be tried again.
+    _leaving = true;
     try {
       await _start(copy.executable, const []);
     } catch (e, st) {
+      _leaving = false;
       LogService.warn(
         '[Setup] starting ${copy.executable} failed: '
         '${LogService.describe(e, st)}',
       );
       return;
     }
-    _leaving = true;
     await _quit();
   }
 
   /// Remembers the choice for this download, then hands over to the app.
   Future<void> justRun() async {
-    if (_step == SetupStep.installing || _leaving) return;
+    if (!_choosing) return;
     _leaving = true;
     try {
       await File(pathJoin([_directory, justRunMarkerName])).writeAsString('');
@@ -222,7 +247,14 @@ class WindowsSetupController extends ChangeNotifier {
       // The app still runs; the download only asks again next time.
       LogService.caught('[Setup] could not remember "Just run": $e');
     }
-    await _onJustRun();
+    try {
+      await _onJustRun();
+    } catch (_) {
+      // The window is still this one: its buttons work again, and the
+      // caller's `guarded` names what failed.
+      _leaving = false;
+      rethrow;
+    }
   }
 
   /// Closes the window, and with it this process.

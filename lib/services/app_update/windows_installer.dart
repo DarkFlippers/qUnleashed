@@ -127,7 +127,7 @@ class WindowsInstaller {
   /// itself by running the next one.
   ///
   /// A portable copy - the download run without installing, which unpacks to
-  /// a temporary folder per version - has no such file. Updating one in place
+  /// a temporary folder per download - has no such file. Updating one in place
   /// would install a second copy somewhere else and leave the user starting
   /// the old one.
   Future<bool> isInstalled() async {

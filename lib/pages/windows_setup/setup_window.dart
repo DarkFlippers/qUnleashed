@@ -83,8 +83,8 @@ class WindowsSetupPage extends StatelessWidget {
 
   final WindowsSetupController controller;
 
-  /// This build's version, for the header; empty when it has none.
-  final String version;
+  /// This build's version, for the header; null when it has none.
+  final String? version;
 
   @override
   Widget build(BuildContext context) => _Frame(
@@ -107,8 +107,8 @@ class WindowsUninstallPage extends StatelessWidget {
 
   final WindowsUninstallController controller;
 
-  /// The installed copy's version, for the header; empty when it has none.
-  final String version;
+  /// This copy's version, for the header; null when it has none.
+  final String? version;
 
   @override
   Widget build(BuildContext context) => _Frame(
@@ -124,7 +124,7 @@ class WindowsUninstallPage extends StatelessWidget {
 class _Frame extends StatelessWidget {
   const _Frame({required this.version, required this.child});
 
-  final String version;
+  final String? version;
   final Widget child;
 
   @override
@@ -177,8 +177,9 @@ class _Step extends StatelessWidget {
   );
 }
 
-/// What a button does, as `onPressed`. Every action here never rejects, and
-/// `guarded` names it in the log if one ever does.
+/// What a button does, as `onPressed`. The controllers catch their own
+/// failures, apart from closing the window and handing over to the app;
+/// `guarded` names whichever one rejects.
 VoidCallback _run(String what, Future<void> Function() action) =>
     () => guarded(what, action);
 
@@ -186,7 +187,7 @@ VoidCallback _run(String what, Future<void> Function() action) =>
 class _Header extends StatelessWidget {
   const _Header({required this.version});
 
-  final String version;
+  final String? version;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -224,7 +225,7 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              if (version.isNotEmpty) ...[
+              if (version case final version?) ...[
                 const SizedBox(height: 12),
                 Text(
                   version,
@@ -253,7 +254,7 @@ class _SetupStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final c = controller;
-    final installedLabel = c.installed?.version?.label ?? '';
+    final installedLabel = c.installed?.version?.label;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
     final (String title, Widget body, List<Widget> actions) = switch (c.step) {
@@ -261,10 +262,13 @@ class _SetupStep extends StatelessWidget {
         c.isUpdate
             ? l10n.windowsSetupUpdateTitle
             : l10n.windowsSetupInstallTitle,
-        _Text(
-          c.isUpdate
-              ? l10n.windowsSetupUpdateBody(installedLabel)
-              : l10n.windowsSetupInstallBody,
+        // Scrolls rather than overflows, like the uninstall window's.
+        SingleChildScrollView(
+          child: _Text(switch ((c.isUpdate, installedLabel)) {
+            (false, _) => l10n.windowsSetupInstallBody,
+            (true, final String label) => l10n.windowsSetupUpdateBody(label),
+            (true, null) => l10n.windowsSetupUpdateBodyUnknownVersion,
+          }),
         ),
         [
           TextButton(
@@ -382,7 +386,7 @@ class _UninstallStep extends StatelessWidget {
           ),
           FilledButton(
             autofocus: true,
-            onPressed: run('uninstalling', c.uninstall),
+            onPressed: c.busy ? null : run('uninstalling', c.uninstall),
             child: Text(l10n.windowsUninstall),
           ),
         ],
@@ -403,7 +407,7 @@ class _UninstallStep extends StatelessWidget {
           close,
           FilledButton(
             autofocus: true,
-            onPressed: run('uninstalling', c.uninstall),
+            onPressed: c.busy ? null : run('uninstalling', c.uninstall),
             child: Text(l10n.commonRetry),
           ),
         ],
@@ -425,8 +429,9 @@ class _DeleteDataChoice extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.appColors;
     final c = controller;
+    // Fixed once the uninstall is being prepared: the list is being made.
     return InkWell(
-      onTap: () => c.deleteData = !c.deleteData,
+      onTap: c.busy ? null : () => c.deleteData = !c.deleteData,
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
@@ -435,7 +440,9 @@ class _DeleteDataChoice extends StatelessWidget {
           children: [
             Checkbox(
               value: c.deleteData,
-              onChanged: (value) => c.deleteData = value ?? false,
+              onChanged: c.busy
+                  ? null
+                  : (value) => c.deleteData = value ?? false,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),
@@ -511,8 +518,9 @@ class _Failure extends StatelessWidget {
   }
 }
 
-/// [intro], then [text] as a terminal shows it: a log or an error, in English
-/// whatever the app's language, and selectable to be pasted into a report.
+/// [intro], then [text] as a terminal shows it: a log or an error, as the
+/// setup or Windows wrote it whatever the app's language, and selectable to be
+/// pasted into a report.
 class _Log extends StatelessWidget {
   const _Log({required this.intro, required this.text, required this.fromEnd});
 

@@ -3,14 +3,21 @@ param(
     [string]$Download
 )
 
-# Installs, reinstalls and uninstalls the Windows download the way the app's
-# own update and winget run it - silently, through the download's switches,
-# which it hands to the setup it carries - and checks what each step left on
-# the machine. Then installs again and uninstalls the way the app's uninstall
-# window does, with its list of data to delete. Run by the release job right after windows.ps1, on a runner
-# where nothing is installed, before anything is uploaded: every installed
-# copy updates itself by running this file, so one that cannot install is
-# worse than none.
+# Installs, reinstalls and uninstalls the Windows download silently, through
+# the download's switches, which it hands to the setup it carries - the way
+# winget runs it, and for the reinstall with the app's own update's
+# /CLOSEAPPLICATIONS and /WAITPID as well, less /RELAUNCH, which would start
+# the app on a runner with no one to close it. Then installs again and
+# uninstalls the way the app's uninstall window does, with its list of data to
+# delete. Checks what each step left on the machine, and that each wrote its
+# log where it was told to: in a folder whose name has a space and Cyrillic in
+# it, as a profile's often does, which the download has to pass on intact. Run
+# by the release job right after windows.ps1, on a runner where nothing is
+# installed, before anything is uploaded: every installed copy updates itself
+# by running this file, so one that cannot install is worse than none.
+#
+# Not covered here, and by hand only: an uninstall started from Windows, which
+# hands over to the app's window (InitializeUninstall), and /RELAUNCH.
 #
 # Not run on a developer's machine unless asked: it installs into, and then
 # removes, the same %LOCALAPPDATA%\Programs\qUnleashed a real install uses,
@@ -37,7 +44,11 @@ $Version = $Matches[1]
 $UninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{99F01904-4626-4F6C-8C8B-59D47FD05AF7}_is1"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\qUnleashed"
 $Shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "qUnleashed.lnk"
-$LogDir = Join-Path ([System.IO.Path]::GetTempPath()) "qunleashed-smoke-$PID"
+# "smoke test" with a space, then a Cyrillic word, spelled by code point:
+# Windows PowerShell reads a script with no byte order mark in the ANSI code
+# page, so this one stays ASCII.
+$Cyrillic = -join @([char]0x0442, [char]0x0435, [char]0x0441, [char]0x0442)
+$LogDir = Join-Path ([System.IO.Path]::GetTempPath()) "qunleashed smoke $Cyrillic $PID"
 # Where the app keeps its settings: `getApplicationSupportDirectory`, from the
 # company and product names in windows/runner/Runner.rc.
 $SupportDir = Join-Path $env:APPDATA "com.darkflippers\qUnleashed"
@@ -68,6 +79,27 @@ function Invoke-Silently([string]$Step, [string]$File, [string]$Log, [string]$Sw
     if ($process.ExitCode -ne 0) {
         throw "${Step}: exit code $($process.ExitCode)."
     }
+}
+
+# That [Log] was written where it was asked for, which is the download passing
+# the path on whole. An uninstaller's copy writes it a moment after the
+# uninstaller itself has exited, so it is waited for.
+function Assert-Logged([string]$Step, [string]$Log) {
+    $deadline = (Get-Date).AddMinutes(1)
+    while (-not (Test-Path -LiteralPath $Log) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not (Test-Path -LiteralPath $Log)) {
+        throw "${Step}: no log at $Log."
+    }
+}
+
+# The pid of a process that has exited, for a /WAITPID with nothing to wait
+# for: the app's own update always names one, and it is often gone already.
+function Get-GonePid {
+    $gone = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "exit" -WindowStyle Hidden -PassThru
+    $gone.WaitForExit()
+    return $gone.Id
 }
 
 function Assert-Installed([string]$Step) {
@@ -119,6 +151,15 @@ function Assert-Uninstalled([string]$Step) {
     if (Test-Path $Shortcut) {
         throw "${Step}: the Start menu shortcut is still there."
     }
+    # The folder too: anything holding it - a process started in it - leaves
+    # it behind, empty.
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Test-Path $InstallDir) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+    }
+    if (Test-Path $InstallDir) {
+        throw "${Step}: $InstallDir is still there."
+    }
     Write-Host "${Step}: removed."
 }
 
@@ -147,31 +188,40 @@ function Assert-Present([string]$Step, [string[]]$Paths) {
 }
 
 try {
-    Invoke-Silently "Install" $Download (Join-Path $LogDir "install.log")
+    $log = Join-Path $LogDir "install.log"
+    Invoke-Silently "Install" $Download $log
+    Assert-Logged "Install" $log
     Assert-Installed "Install"
 
     # Over itself, as an update to the same version and as winget's repair.
-    Invoke-Silently "Reinstall" $Download (Join-Path $LogDir "reinstall.log")
+    $log = Join-Path $LogDir "reinstall.log"
+    Invoke-Silently "Reinstall" $Download $log "/VERYSILENT /CLOSEAPPLICATIONS /WAITPID=$(Get-GonePid)"
+    Assert-Logged "Reinstall" $log
     Assert-Installed "Reinstall"
 
     # Silent, as winget and scripts run it: nothing is asked, and the app's
     # data stays.
     New-AppData
-    Invoke-Silently "Uninstall" (Join-Path $InstallDir "unins000.exe") (Join-Path $LogDir "uninstall.log")
+    $log = Join-Path $LogDir "uninstall.log"
+    Invoke-Silently "Uninstall" (Join-Path $InstallDir "unins000.exe") $log
     Assert-Uninstalled "Uninstall"
+    Assert-Logged "Uninstall" $log
     Assert-Present "Uninstall" @($Settings, $Cache, $Named, $UserFile, $Shared)
     Write-Host "Uninstall: the data stayed."
 
     # As the app's uninstall window runs it with "Also delete its settings and
-    # cache" ticked - lib/services/windows_setup/uninstall.dart - less the
-    # /WAITPID, since no app is running to wait for: the list in UTF-8 with a
-    # byte order mark, one path a line. The user's own files are not on it.
+    # cache" ticked - lib/services/windows_setup/uninstall.dart - with a
+    # /WAITPID for an app that has already gone: the list in UTF-8 with a
+    # byte order mark, one path a line. The list is written here by hand; that
+    # the app's own never names the user's files is test/windows_uninstall_test.dart.
     Invoke-Silently "Install again" $Download (Join-Path $LogDir "install-again.log")
     Assert-Installed "Install again"
     $list = Join-Path $LogDir "delete.txt"
     [System.IO.File]::WriteAllText($list, (@($Settings, $Cache, $Named, $ShareDir) -join "`r`n"), (New-Object System.Text.UTF8Encoding $true))
-    Invoke-Silently "Uninstall from the app" (Join-Path $InstallDir "unins000.exe") (Join-Path $LogDir "uninstall-from-app.log") "/FROMAPP=1 /SILENT `"/DELETEDATA=$list`""
+    $log = Join-Path $LogDir "uninstall-from-app.log"
+    Invoke-Silently "Uninstall from the app" (Join-Path $InstallDir "unins000.exe") $log "/FROMAPP=1 /SILENT /WAITPID=$(Get-GonePid) `"/DELETEDATA=$list`""
     Assert-Uninstalled "Uninstall from the app"
+    Assert-Logged "Uninstall from the app" $log
     $deadline = (Get-Date).AddMinutes(1)
     while ((Test-Path -LiteralPath $list) -and (Get-Date) -lt $deadline) {
         Start-Sleep -Milliseconds 500

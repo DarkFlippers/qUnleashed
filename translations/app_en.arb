@@ -9043,7 +9043,7 @@
   },
   "windowsSetupUpdateTitle": "Update qUnleashed",
   "@windowsSetupUpdateTitle": {
-    "description": "Title of the Windows download's first window when an older version of qUnleashed is already installed. Windows only."
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
   },
   "windowsSetupUpdateBody": "qUnleashed {installed} is installed. Update it to this version? If it is open, it is closed first.",
   "@windowsSetupUpdateBody": {
@@ -9053,6 +9053,10 @@
         "type": "String"
       }
     }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed is installed. Update it to this version? If it is open, it is closed first.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
   },
   "windowsSetupUpdate": "Update",
   "@windowsSetupUpdate": {
@@ -9133,6 +9137,6 @@
   },
   "windowsUninstallFailedBody": "The uninstaller could not be started:",
   "@windowsUninstallFailedBody": {
-    "description": "Text of the uninstall window when the uninstaller could not be started. The error, in English, follows below. Windows only."
+    "description": "Text of the uninstall window when the uninstaller could not be started. The error follows below, as Windows wrote it. Windows only."
   }
 }

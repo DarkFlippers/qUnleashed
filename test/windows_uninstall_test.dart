@@ -1,18 +1,23 @@
 // The app's half of a Windows uninstall: what "also delete settings and
 // cache" lists, how the uninstaller is started, and that the packaging files
 // agree with both.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/storage/documents_root.dart'
-    show kAppDocumentsFolderName;
+    show
+        debugUseDocumentsCandidates,
+        kAppDocumentsFolderName,
+        possibleDocumentsRoots;
 import 'package:qunleashed/services/storage/paths.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
 import 'package:qunleashed/services/windows_setup/uninstall.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'documents_root_fakes.dart';
 import 'kept_lines.dart';
 
 String _join(Directory dir, String name) =>
@@ -38,8 +43,9 @@ void main() {
       temp = await Directory(_join(root, 'temp')).create();
     });
 
-    Future<List<String>> collect() async =>
-        (await appDataToDelete(support: support, temp: temp))..sort();
+    Future<List<String>> collect({List<Directory> keep = const []}) async =>
+        (await appDataToDelete(support: support, temp: temp, keep: keep))
+          ..sort();
 
     test('the support folder whole, when it holds no user files', () async {
       await File(_join(support, 'shared_preferences.json')).create();
@@ -49,7 +55,8 @@ void main() {
 
     test('around the user files the fallback put in it', () async {
       // Where the files go when Documents will not open, and where they stay.
-      // Matched without case: Windows paths do not have one.
+      // Kept even when nothing names it, and matched without case: Windows
+      // paths do not have one.
       await File(_join(support, 'shared_preferences.json')).create();
       await Directory(_join(support, 'sentry-native')).create();
       await Directory(_join(support, 'QUNLEASHED')).create();
@@ -79,6 +86,8 @@ void main() {
         'qunleashed',
         'qu_setup_window_test_1',
         'other-app',
+        'irdb-1.zip',
+        'flipper_fw_1',
         WindowsUninstallController.workDirectoryName,
       ]) {
         await Directory(_join(temp, name)).create();
@@ -93,41 +102,131 @@ void main() {
       );
     });
 
+    test('every temporary name is the app\'s own', () {
+      // The temporary folder is every program's: a generic prefix there
+      // deletes another program's files with this one's.
+      for (final name in kAppTempNames) {
+        expect(name, startsWith('qunleashed'));
+      }
+    });
+
     test('nothing, when neither folder is there', () async {
       await support.delete();
       await temp.delete();
       expect(await collect(), isEmpty);
     });
-  });
 
-  group('InstalledCopy.uninstallerOf', () {
-    test('reads the path out of the command', () {
-      const exe =
-          r'C:\Users\Анна Ш\AppData\Local\Programs\qUnleashed\unins000.exe';
-      expect(InstalledCopy.uninstallerOf('"$exe"'), exe);
-      expect(InstalledCopy.uninstallerOf(' "$exe" /SILENT '), exe);
-      expect(InstalledCopy.uninstallerOf(exe), exe);
-    });
+    group('never the user\'s files, wherever the resolver puts them', () {
+      // Through the real [possibleDocumentsRoots], so a change to where the
+      // files can go is a change to what is kept.
+      Future<List<Directory>> roots({Directory? chosen}) async {
+        SharedPreferences.setMockInitialValues({
+          if (chosen != null) 'storage.documents.root': chosen.path,
+        });
+        useStubPathProvider(StubPathProvider(support: support.path));
+        final documents = await Directory(_join(root, 'Documents')).create();
+        debugUseDocumentsCandidates([documents]);
+        addTearDown(() => debugUseDocumentsCandidates(null));
+        return possibleDocumentsRoots();
+      }
 
-    test('is null for none', () {
-      expect(InstalledCopy.uninstallerOf(null), isNull);
-      expect(InstalledCopy.uninstallerOf('  '), isNull);
-      expect(InstalledCopy.uninstallerOf('""'), isNull);
+      /// The app's folder in [parent], with a file in it: the app makes the
+      /// folder when it first writes there, and only then is there anything
+      /// to keep.
+      Future<void> filesIn(Directory parent) async {
+        final files = await Directory(_join(parent, kAppDocumentsFolderName))
+            .create();
+        await File(_join(files, 'dump.nfc')).create();
+      }
+
+      /// That nothing listed is one of [keep] that holds files, holds one or
+      /// is inside one.
+      void expectNoneOf(List<String> listed, List<Directory> keep) {
+        String c(String p) => p.replaceAll(r'\', '/').toLowerCase();
+        for (final path in listed) {
+          for (final dir in keep.where((d) => d.existsSync())) {
+            final (p, k) = (c(path), c(dir.path));
+            expect(
+              p == k || p.startsWith('$k/') || k.startsWith('$p/'),
+              isFalse,
+              reason: '$path is, holds or is in $dir',
+            );
+          }
+        }
+      }
+
+      test(
+        'the resolver names the chosen, Documents and support folders',
+        () async {
+          final chosen = await Directory(_join(root, 'Chosen')).create();
+          final keep = await roots(chosen: chosen);
+          expect(keep.map((d) => d.path), [
+            _join(chosen, kAppDocumentsFolderName),
+            _join(Directory(_join(root, 'Documents')), kAppDocumentsFolderName),
+            _join(support, kAppDocumentsFolderName),
+          ]);
+        },
+      );
+
+      test('the support folder chosen to hold them', () async {
+        // Choosing the support folder's parent makes the support folder the
+        // user's own `qUnleashed` folder - by name, on Windows.
+        final named = await Directory(_join(root, kAppDocumentsFolderName))
+            .create();
+        support = named;
+        await File(_join(support, 'dump.nfc')).create();
+        final keep = await roots(chosen: root);
+        final listed = await collect(keep: keep);
+        expect(listed, isEmpty);
+      });
+
+      test('a folder chosen inside the support folder', () async {
+        final cache = await Directory(_join(support, 'http_cache')).create();
+        await filesIn(cache);
+        await File(_join(support, 'shared_preferences.json')).create();
+        final keep = await roots(chosen: cache);
+        final listed = await collect(keep: keep);
+        expect(listed, [_join(support, 'shared_preferences.json')]);
+        expectNoneOf(listed, keep);
+      });
+
+      test('a folder chosen inside an app temporary folder', () async {
+        final share = await Directory(_join(temp, kShareTempName)).create();
+        await filesIn(share);
+        final update = await Directory(_join(temp, kAppUpdateTempName))
+            .create();
+        final keep = await roots(chosen: share);
+        final listed = await collect(keep: keep);
+        expect(listed, [support.path, update.path]..sort());
+        expectNoneOf(listed, keep);
+      });
+
+      test('a support folder inside the user\'s files', () async {
+        final chosen = await Directory(_join(root, 'Chosen')).create();
+        support = await Directory(
+          _join(Directory(_join(chosen, kAppDocumentsFolderName)), 'inner'),
+        ).create(recursive: true);
+        await File(_join(support, 'settings.json')).create();
+        final keep = await roots(chosen: chosen);
+        expect(await collect(keep: keep), isEmpty);
+      });
+
+      test('a chosen folder never written to keeps nothing back', () async {
+        // Its `qUnleashed` was never made, so there is nothing in it to keep.
+        final cache = await Directory(_join(support, 'http_cache')).create();
+        final keep = await roots(chosen: cache);
+        expect(await collect(keep: keep), [support.path]);
+      });
     });
   });
 
   group('WindowsUninstallController', () {
     const uninstaller = r'C:\Programs\qUnleashed\unins000.exe';
-    final copy = InstalledCopy(
-      directory: r'C:\Programs\qUnleashed',
-      version: AppVersion.tryParse('0.19.0-dev.100'),
-      uninstaller: uninstaller,
-    );
     late Directory work;
     late List<(String, List<String>)> started;
     late Object? startError;
     late int quits;
-    late List<String> data;
+    late Future<List<String>> Function() data;
 
     setUp(() {
       work = Directory(
@@ -136,44 +235,39 @@ void main() {
       started = [];
       startError = null;
       quits = 0;
-      data = [r'C:\Users\Анна\AppData\Roaming\com.darkflippers\qUnleashed'];
+      data = () async => [
+        r'C:\Users\Анна\AppData\Roaming\com.darkflippers\qUnleashed',
+      ];
       recordKeptLines();
     });
 
-    WindowsUninstallController controller({InstalledCopy? installed}) =>
-        WindowsUninstallController(
-          installed: installed,
-          quit: () async => quits++,
-          dataToDelete: () async => data,
-          workDirectory: () async => work,
-          processId: 4242,
-          start: (executable, args) async {
-            final error = startError;
-            if (error != null) throw error;
-            started.add((executable, args));
-          },
-        );
-
-    test(
-      'with no copy, or none naming its uninstaller, has nothing to do',
-      () async {
-        for (final installed in [
-          null,
-          InstalledCopy(directory: copy.directory, version: copy.version),
-        ]) {
-          final c = controller(installed: installed);
-          expect(c.step, UninstallStep.notInstalled);
-          await c.uninstall();
-          expect(started, isEmpty);
-          expect(quits, 0);
-        }
+    WindowsUninstallController controller({
+      String? uninstaller = uninstaller,
+    }) => WindowsUninstallController(
+      uninstaller: uninstaller,
+      quit: () async => quits++,
+      dataToDelete: () => data(),
+      workDirectory: () async => work,
+      processId: 4242,
+      start: (executable, args) async {
+        final error = startError;
+        if (error != null) throw error;
+        started.add((executable, args));
       },
     );
+
+    test('with no uninstaller beside it, has nothing to do', () async {
+      final c = controller(uninstaller: null);
+      expect(c.step, UninstallStep.notInstalled);
+      await c.uninstall();
+      expect(started, isEmpty);
+      expect(quits, 0);
+    });
 
     test(
       'starts the uninstaller for the app\'s own uninstall, then ends',
       () async {
-        final c = controller(installed: copy);
+        final c = controller();
         expect(c.step, UninstallStep.confirm);
         expect(c.deleteData, isFalse);
         await c.uninstall();
@@ -196,8 +290,12 @@ void main() {
     );
 
     test('with the data, passes the list of it, in UTF-8', () async {
-      data = [...data, r'C:\Users\Анна\AppData\Local\Temp\qunleashed_share'];
-      final c = controller(installed: copy);
+      final paths = [
+        ...await data(),
+        r'C:\Users\Анна\AppData\Local\Temp\qunleashed_share',
+      ];
+      data = () async => paths;
+      final c = controller();
       var notified = 0;
       c.addListener(() => notified++);
       c.deleteData = true;
@@ -210,7 +308,7 @@ void main() {
       // A byte order mark, then the lines as Inno Setup's
       // LoadStringsFromFile splits them.
       expect(bytes.take(3), [0xEF, 0xBB, 0xBF]);
-      expect(utf8.decode(bytes.skip(3).toList()), data.join('\r\n'));
+      expect(utf8.decode(bytes.skip(3).toList()), paths.join('\r\n'));
       expect(quits, 1);
     });
 
@@ -218,9 +316,10 @@ void main() {
       'an uninstaller that will not start says why, and can be tried again',
       () async {
         startError = const ProcessException(uninstaller, [], 'not found', 2);
-        final c = controller(installed: copy);
+        final c = controller();
         await c.uninstall();
         expect(c.step, UninstallStep.failed);
+        expect(c.busy, isFalse);
         expect(c.error, contains('not found'));
         expect(quits, 0);
         final warned = keptAbout('[Uninstall] the uninstaller did not start');
@@ -234,8 +333,30 @@ void main() {
       },
     );
 
+    test(
+      'a list that cannot be made fails the uninstall, and does not drop it',
+      () async {
+        // Not "uninstall anyway, deleting nothing": the user asked for the
+        // data to go, and would not know it had stayed.
+        data = () async => throw const FileSystemException('denied');
+        final c = controller()..deleteData = true;
+        await c.uninstall();
+        expect(c.step, UninstallStep.failed);
+        expect(started, isEmpty);
+        expect(quits, 0);
+
+        c.deleteData = false;
+        await c.uninstall();
+        expect(
+          started.single.$2.any((a) => a.startsWith('/DELETEDATA')),
+          isFalse,
+        );
+        expect(quits, 1);
+      },
+    );
+
     test('one start at a time', () async {
-      final c = controller(installed: copy);
+      final c = controller();
       final first = c.uninstall();
       await c.uninstall();
       await first;
@@ -243,13 +364,70 @@ void main() {
       expect(quits, 1);
     });
 
+    test(
+      'while the list is made, the answer is fixed and Cancel wins',
+      () async {
+        final listing = Completer<List<String>>();
+        data = () => listing.future;
+        final c = controller()..deleteData = true;
+        var notified = 0;
+        c.addListener(() => notified++);
+        final pending = c.uninstall();
+        expect(c.busy, isTrue);
+        expect(notified, 1, reason: 'the window disables its answers');
+        c.deleteData = false;
+        expect(c.deleteData, isTrue);
+
+        await c.cancel();
+        listing.complete(['C:\\x']);
+        await pending;
+        expect(started, isEmpty);
+        expect(quits, 1);
+      },
+    );
+
     test('cancel ends once, and nothing starts after it', () async {
-      final c = controller(installed: copy);
+      final c = controller();
       await c.cancel();
       await c.cancel();
       await c.uninstall();
       expect(quits, 1);
       expect(started, isEmpty);
+    });
+
+    test('reads the ready file the uninstaller names', () {
+      expect(
+        WindowsUninstallController.readyFileIn([
+          WindowsUninstallController.uninstallSwitch,
+          r'--ready=C:\Users\Анна Ш\AppData\Local\Temp\x.ready',
+        ]),
+        r'C:\Users\Анна Ш\AppData\Local\Temp\x.ready',
+      );
+      expect(
+        WindowsUninstallController.readyFileIn([
+          WindowsUninstallController.uninstallSwitch,
+        ]),
+        isNull,
+      );
+      expect(WindowsUninstallController.readyFileIn(['--ready=']), isNull);
+    });
+
+    test('says the window is open by creating that file', () async {
+      final ready = _join(root, 'x.ready');
+      await WindowsUninstallController.sayWindowIsOpen(ready);
+      expect(File(ready).existsSync(), isTrue);
+    });
+
+    test('finds the uninstaller beside the executable, or none', () async {
+      final exe = _join(root, InstalledCopy.executableName);
+      expect(await WindowsUninstallController.uninstallerBeside(exe), isNull);
+      final unins = await File(
+        _join(root, WindowsUninstallController.uninstallerName),
+      ).create();
+      expect(
+        await WindowsUninstallController.uninstallerBeside(exe),
+        unins.path,
+      );
     });
   });
 
@@ -258,7 +436,7 @@ void main() {
     // job, so the names both halves use are checked here, from the Dart side.
     final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
 
-    test('the switch the uninstaller starts the app with', () {
+    test('the switches the uninstaller starts the app with', () {
       expect(
         iss,
         contains(
@@ -266,18 +444,47 @@ void main() {
           '"${WindowsUninstallController.uninstallSwitch}"',
         ),
       );
+      expect(
+        iss,
+        contains(
+          '#define ReadySwitch "${WindowsUninstallController.readySwitch}"',
+        ),
+      );
+      // And that it passes them, rather than only defining them.
+      expect(
+        iss,
+        contains(
+          "'{#UninstallSwitch} ' + AddQuotes('{#ReadySwitch}=' + Ready)",
+        ),
+      );
     });
 
     test('the switches the app starts the uninstaller with', () {
-      // FROMAPP to carry it out rather than hand it back, WAITPID to wait for
-      // the app, DELETEDATA for the list.
-      for (final param in [
-        '{param:FROMAPP|0}',
-        '{param:WAITPID|0}',
-        '{param:DELETEDATA|}',
-      ]) {
-        expect(iss, contains(param));
-      }
+      // FROMAPP=1 to carry it out rather than hand it back, WAITPID to wait
+      // for the app, DELETEDATA for the list.
+      expect(iss, contains("ExpandConstant('{param:FROMAPP|0}') = '1'"));
+      expect(iss, contains('{param:WAITPID|0}'));
+      expect(iss, contains('{param:DELETEDATA|}'));
+    });
+
+    test('the executable every half starts', () {
+      const name = InstalledCopy.executableName;
+      expect(iss, contains('#define AppExe "$name"'));
+      expect(
+        File('windows/packaging/launcher.cs').readAsStringSync(),
+        contains('AppExe = "$name"'),
+      );
+      expect(
+        File('windows/CMakeLists.txt').readAsStringSync(),
+        contains('set(BINARY_NAME "${name.replaceAll('.exe', '')}")'),
+      );
+    });
+
+    test('the uninstaller the smoke test runs', () {
+      expect(
+        File('.github/scripts/build/windows_smoke_test.ps1').readAsStringSync(),
+        contains('"${WindowsUninstallController.uninstallerName}"'),
+      );
     });
 
     test('the temporary folders the download unpacks into', () {

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/app_update/app_version.dart';
+import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
@@ -96,7 +98,10 @@ void main() {
     late int exitCode;
     late InstalledCopy? afterInstall;
     late Object? runError;
+    late Object? readError;
     late Object? startError;
+    late Object? justRunError;
+    late Completer<void>? holdStart;
     late String? logWritten;
 
     setUp(() async {
@@ -109,7 +114,10 @@ void main() {
       exitCode = 0;
       afterInstall = _copy('0.19.0-dev.120');
       runError = null;
+      readError = null;
       startError = null;
+      justRunError = null;
+      holdStart = null;
       logWritten = null;
       recordKeptLines();
     });
@@ -124,9 +132,17 @@ void main() {
         WindowsSetupController(
           executablePath: exe,
           installed: installed,
-          onJustRun: () async => justRuns++,
+          onJustRun: () async {
+            justRuns++;
+            final error = justRunError;
+            if (error != null) throw error;
+          },
           quit: () async => quits++,
-          readInstalled: () async => afterInstall,
+          readInstalled: () async {
+            final error = readError;
+            if (error != null) throw error;
+            return afterInstall;
+          },
           run: (executable, args) async {
             ran.add((executable, args));
             final error = runError;
@@ -139,6 +155,7 @@ void main() {
             return exitCode;
           },
           start: (executable, args) async {
+            await holdStart?.future;
             final error = startError;
             if (error != null) throw error;
             started.add(executable);
@@ -156,6 +173,14 @@ void main() {
         await File(inDir(WindowsSetupController.setupFileName)).create();
         await controller().justRun();
         expect(justRuns, 1);
+        expect(await WindowsSetupController.offersSetup(exe), isFalse);
+      });
+
+      test('and never for an installed copy, setup or not', () async {
+        // Which would find itself installed at its own version, and hand
+        // over to itself for ever.
+        await File(inDir(WindowsSetupController.setupFileName)).create();
+        await File(inDir(WindowsInstaller.markerName)).create();
         expect(await WindowsSetupController.offersSetup(exe), isFalse);
       });
     });
@@ -191,6 +216,17 @@ void main() {
       expect(warned.single, contains('exited with 5'));
       expect(warned.single, contains('Aborted: no space left'));
       expect(keptLevelOf(warned.single), KeptLevel.warning);
+    });
+
+    test('an entry that cannot be read after the setup says so', () async {
+      readError = const FileSystemException('registry unreadable');
+      final c = controller();
+      await c.install();
+      expect(c.step, SetupStep.failed);
+      expect(c.exitCode, isNull);
+      final warned = keptAbout('[Setup] installing failed').single;
+      expect(warned, contains('its uninstall entry could not be read'));
+      expect(warned, isNot(contains('did not run')));
     });
 
     test('a setup that leaves no copy behind has failed', () async {
@@ -242,13 +278,55 @@ void main() {
       expect(quits, 1);
     });
 
-    test('a copy that will not start leaves the window open', () async {
+    test('a copy that will not start leaves the window working', () async {
       startError = const ProcessException('qunleashed.exe', [], 'gone', 2);
       final c = controller();
       await c.install();
       await c.openInstalled();
       expect(quits, 0);
       expect(keptAbout('[Setup] starting').single, contains('gone'));
+
+      // Open again, once whatever stood in the way is gone.
+      startError = null;
+      await c.openInstalled();
+      expect(started, [afterInstall!.executable]);
+      expect(quits, 1);
+      expect(c.step, SetupStep.ready);
+    });
+
+    test('open twice starts one copy', () async {
+      final c = controller();
+      await c.install();
+      holdStart = Completer<void>();
+      final first = c.openInstalled();
+      await c.openInstalled();
+      await c.cancel();
+      holdStart!.complete();
+      await first;
+      expect(started, hasLength(1));
+      expect(quits, 1);
+    });
+
+    test('each button works only where its step offers it', () async {
+      final c = controller(installed: _copy('0.19.0-dev.100'));
+      // Open is for the copy the setup made, not the older one found first.
+      await c.openInstalled();
+      expect(started, isEmpty);
+
+      await c.install();
+      expect(c.step, SetupStep.ready);
+      await c.install();
+      await c.justRun();
+      expect(ran, hasLength(1));
+      expect(justRuns, 0);
+    });
+
+    test('a hand-over that fails gives the buttons back', () async {
+      justRunError = StateError('no window');
+      final c = controller();
+      await expectLater(c.justRun(), throwsStateError);
+      await c.cancel();
+      expect(quits, 1);
     });
 
     test('cancel ends once, and nothing runs after it', () async {
