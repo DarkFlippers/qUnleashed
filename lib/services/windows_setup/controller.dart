@@ -168,7 +168,8 @@ class WindowsSetupController extends ChangeNotifier {
   /// left a copy missing a file ([missingFile]).
   int? get exitCode => _exitCode;
 
-  /// The end of the setup's log, after the setup itself failed.
+  /// The end of the setup's log, after the setup failed or finished and left
+  /// no copy.
   String? get logTail => _logTail;
 
   /// Why the last step failed, as the system put it: a setup that did not

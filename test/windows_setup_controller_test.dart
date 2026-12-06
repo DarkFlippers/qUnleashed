@@ -420,18 +420,36 @@ void main() {
       final c = controller();
       final installing = c.install();
       await c.cancel();
+      // Where a hung setup stands, as its log says.
+      await File(inDir(WindowsSetupController.logName))
+          .writeAsString('Closing applications: qunleashed.exe');
       await c.cancel();
       expect(quits, 1);
       final warned = keptAbout(
         '[Setup] closed while the setup was still running',
       );
-      // With where the setup had got to, and before the window went, which
-      // would take the report with it.
-      expect(warned.single, contains(WindowsSetupController.logName));
+      // With where the setup had got to and for how long, and before the
+      // window went, which would take the report with it.
+      expect(warned.single, contains('Closing applications: qunleashed.exe'));
+      expect(warned.single, contains(' s in;'));
       expect(keptAtQuit, [1]);
 
       holdRun!.complete();
       await installing;
+      expect(quits, 1);
+    });
+
+    test('a setup that ends while the second close reads its log', () async {
+      // The close reads the log before it goes, and the setup may finish in
+      // between: one close, not one from each.
+      holdRun = Completer<void>();
+      final c = controller();
+      final installing = c.install();
+      await c.cancel();
+      final second = c.cancel();
+      holdRun!.complete();
+      await installing;
+      await second;
       expect(quits, 1);
     });
 
