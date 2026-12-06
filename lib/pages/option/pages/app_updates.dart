@@ -127,7 +127,7 @@ class _ChannelList extends StatelessWidget {
 
 /// What [updates] is doing, as one sentence: the status line of the App
 /// updates screen and of the update prompt, and the rail badge's label while
-/// an update installs.
+/// an update downloads or installs.
 String appUpdateStatusText(L10n l10n, AppUpdateController updates) =>
     switch (updates.status) {
       AppUpdateStatus.idle => l10n.appUpdateNotChecked,
@@ -159,8 +159,8 @@ bool _failed(AppUpdateStatus status) =>
     status == AppUpdateStatus.checkFailed ||
     status == AppUpdateStatus.installFailed;
 
-/// The download's progress; an open-ended bar before its size is known and
-/// once the setup is running.
+/// The download's progress: [AppUpdateController.progress], so an open-ended
+/// bar before its size is known and once the setup is running.
 class _UpdateProgress extends StatelessWidget {
   const _UpdateProgress({required this.updates});
 
@@ -170,9 +170,7 @@ class _UpdateProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     return LinearProgressIndicator(
-      value: updates.status == AppUpdateStatus.downloading
-          ? updates.progress
-          : null,
+      value: updates.progress,
       color: colors.accent,
       backgroundColor: colors.divider,
     );
@@ -303,12 +301,13 @@ class _StatusCard extends StatelessWidget {
 /// Offers [updates]' newer build over whatever screen is open: what the rail
 /// badge opens.
 ///
-/// The badge is the one sign of a newer build a Windows user gets, and
-/// following it should not take them away from the screen they are on. So the
-/// update runs from here, over that screen, and the App updates screen - for
-/// the channel, or to check again - is behind the Settings button. Stays open through the download, drawing
-/// its progress, and through a failure, saying so; once the setup starts, the
-/// app closes from under it. Closing it cancels nothing.
+/// The badge is the one sign of a newer build a Windows user sees without
+/// going looking, and following it should not take them away from the screen
+/// they are on. So the update runs from here, over that screen, and the App
+/// updates screen - for the channel, or to check again - is behind the
+/// Settings button. Stays open through the download, drawing its progress,
+/// and through a failure, saying so; once the setup starts, the app closes
+/// from under it. Closing it cancels nothing.
 Future<void> showAppUpdatePrompt(
   BuildContext context,
   AppUpdateController updates,
@@ -322,8 +321,8 @@ class _AppUpdatePrompt extends StatelessWidget {
 
   final AppUpdateController updates;
 
-  /// Closes the prompt, then opens [release]'s page from the navigator, which
-  /// outlives the prompt's own context.
+  /// Closes the prompt, then opens [release]'s page from the navigator's
+  /// context rather than the prompt's, which is on its way out.
   static void _openReleasePage(
     NavigatorState navigator,
     ReleaseCandidate release,
@@ -346,8 +345,8 @@ class _AppUpdatePrompt extends StatelessWidget {
       final offer = updates.offer;
       // What the prompt is about: the newer build, or the one installing. Null
       // once neither is there - the release went away, and the check after it
-      // found nothing newer or failed - and the prompt then says only how that
-      // went.
+      // is running, found nothing newer, or failed - and the prompt then says
+      // only that.
       final release = offer ?? updates.installing;
       final note = _cannotInstallNote(l10n, updates);
       final navigator = Navigator.of(context);
@@ -385,7 +384,9 @@ class _AppUpdatePrompt extends StatelessWidget {
             // The failure says "or download it from the release page", and
             // for a failure that repeats on every try - a checksum the
             // published file never matches, a file the release lists and does
-            // not have - that page is the only way on.
+            // not have - that page is the only way on. Only beside Update:
+            // when this copy cannot install, the release page is the main
+            // button already.
             if (status == AppUpdateStatus.installFailed &&
                 offer != null &&
                 updates.canInstall)

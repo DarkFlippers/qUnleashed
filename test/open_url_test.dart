@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/open_url.dart';
+import 'package:qunleashed/services/logging.dart';
 
 import 'kept_lines.dart';
 
@@ -106,7 +107,9 @@ void main() {
 
       await tap(tester, TargetPlatform.windows);
 
-      expect(lines('no application opened $_url'), hasLength(1));
+      final said = lines('no application opened $_url');
+      expect(said, hasLength(1));
+      expect(keptLevelOf(said.single), KeptLevel.warning);
     });
 
     // The fallback is the point: reporting the in-app attempt as well would
@@ -129,7 +132,7 @@ void main() {
   });
 
   // Desktop opens through the external launcher alone, which is where the
-  // answer is now read: one that says yes must not be reported either.
+  // answer is read: one that says yes must not be reported either.
   testWidgets('a link that opens on desktop says nothing', (tester) async {
     launcher(fails: false);
 

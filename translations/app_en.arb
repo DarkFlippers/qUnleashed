@@ -1473,7 +1473,7 @@
 
   "commonClose": "Close",
   "@commonClose": {
-    "description": "Tooltip of the button that dismisses a toast or panel."
+    "description": "Label or tooltip of a button that dismisses a toast, panel or dialog."
   },
 
 
@@ -8967,12 +8967,12 @@
 
   "appUpdateDownloading": "Downloading the update…",
   "@appUpdateDownloading": {
-    "description": "Status on the App updates screen and in the update prompt, and the label of the side bar's update button, while the installer downloads, before its size is known."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads, before its size is known."
   },
 
   "appUpdateDownloadingPercent": "Downloading the update: {percent}%",
   "@appUpdateDownloadingPercent": {
-    "description": "Status on the App updates screen and in the update prompt, and the label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
     "placeholders": {
       "percent": {
         "type": "int"
@@ -8982,7 +8982,7 @@
 
   "appUpdateInstalling": "Installing. qUnleashed will close and open again by itself.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the label of the side bar's update button, once the installer has started and the app is about to close for it."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the installer has started and the app is about to close for it."
   },
 
   "appUpdateInstallFailed": "The update could not be installed. Try again, or download it from the release page.",
@@ -8997,7 +8997,7 @@
 
   "appUpdateNoInstallerNote": "This release has no installer to update with. Download it from the release page.",
   "@appUpdateNoInstallerNote": {
-    "description": "Note on the App updates screen and in the update prompt, when this copy was installed but the newer release has no setup file - a release made before the installer existed."
+    "description": "Note on the App updates screen and in the update prompt when this copy was installed but the newer release has no setup file - a release made before the installer existed."
   },
   "appUpdateCheckNow": "Check now",
   "@appUpdateCheckNow": {
@@ -9016,7 +9016,7 @@
 
   "appUpdateRailTooltip": "Update available: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found, and the title of the prompt that button opens. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found, until an update starts; and the title of the prompt that button opens, also while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
@@ -9031,6 +9031,6 @@
 
   "appUpdatePromptSettings": "Settings",
   "@appUpdatePromptSettings": {
-    "description": "Button in the update prompt, opened from the side bar, that opens Settings > App updates, where the update channel is chosen."
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
   }
 }

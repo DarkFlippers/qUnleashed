@@ -240,6 +240,7 @@ void main() {
     });
 
     testWidgets('while the update installs, is its progress', (tester) async {
+      final semantics = tester.ensureSemantics();
       installer.gate = Completer<void>();
       final c = await started(tester);
       await show(tester, c, const AppUpdateRailBadge());
@@ -247,11 +248,22 @@ void main() {
       unawaited(c.install());
       await tester.pump();
       expect(find.byIcon(Icons.system_update_alt_rounded), findsNothing);
-      final ring = tester.widget<CircularProgressIndicator>(
-        find.byType(CircularProgressIndicator),
-      );
-      expect(ring.value, 1.0);
+      CircularProgressIndicator ring() =>
+          tester.widget(find.byType(CircularProgressIndicator));
+      final colors = tester.element(find.byType(AppUpdateRailBadge)).appColors;
+      expect(ring().value, 1.0);
+      expect(ring().color, colors.onAccent);
       expect(find.byTooltip(l10n.appUpdateDownloadingPercent(100)), findsOne);
+      // The label says the percentage already; the ring does not say it again.
+      expect(
+        tester.getSemantics(find.byType(FlipperRailButton)),
+        isSemantics(
+          label: l10n.appUpdateDownloadingPercent(100),
+          value: '',
+          isButton: true,
+          hasTapAction: true,
+        ),
+      );
 
       // Nothing on screen is animating, so the first pump only runs the
       // install on to its launch, which asks for a frame; the second draws it.
@@ -260,6 +272,8 @@ void main() {
       await tester.pump();
       expect(c.status, AppUpdateStatus.installing);
       expect(find.byTooltip(l10n.appUpdateInstalling), findsOneWidget);
+      expect(ring().value, isNull);
+      semantics.dispose();
     });
   });
 
@@ -320,6 +334,14 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
+      expect(
+        tester
+            .widget<LinearProgressIndicator>(
+              find.byType(LinearProgressIndicator),
+            )
+            .value,
+        isNull,
+      );
     });
 
     testWidgets('closing it cancels nothing, and reopened it names the '
@@ -394,6 +416,25 @@ void main() {
       expect(find.text(l10n.appUpdatePromptLater), findsNothing);
     });
 
+    testWidgets('a release gone, and a check after it that fails, stops '
+        'being named', (tester) async {
+      final c = await openPrompt(tester);
+      // Offline by the time the 404 sends it to check again: the release that
+      // went away must not stay on offer, or Update would only 404 again.
+      installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+      server.error = StateError('offline');
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pumpAndSettle();
+
+      expect(c.status, AppUpdateStatus.checkFailed);
+      expect(c.offer, isNull);
+      expect(find.text(title), findsNothing);
+      expect(find.text(l10n.settingsAppUpdatesTitle), findsOneWidget);
+      expect(find.text(l10n.appUpdateCheckFailed), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.text(l10n.commonClose), findsOneWidget);
+    });
+
     testWidgets('a failed install says so, can be tried again, and links the '
         'release page', (tester) async {
       installer.failure = StateError('no setup');
@@ -427,6 +468,16 @@ void main() {
       final semantics = tester.ensureSemantics();
       final c = await started(tester);
       await show(tester, c, const AppUpdateRailBadge());
+      // One node, which a keyboard user's focus lands on as well.
+      expect(
+        tester.getSemantics(find.byType(FlipperRailButton)),
+        isSemantics(
+          label: title,
+          isButton: true,
+          hasTapAction: true,
+          isFocusable: true,
+        ),
+      );
       tester.semantics.tap(find.semantics.byLabel(title));
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget);

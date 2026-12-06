@@ -31,33 +31,35 @@ class AppUpdateRailBadge extends StatelessWidget {
     final label = updates.busy
         ? appUpdateStatusText(context.l10n, updates)
         : context.l10n.appUpdateRailTooltip(release.version.label);
+    // One node for a screen reader, the way Material's own buttons make it:
+    // this label, with the button's tap and keyboard focus merged in. Not the
+    // tooltip, which says the same, nor the ring's percentage, which the
+    // label already gives.
     return Tooltip(
       message: label,
-      // The tap again here, because excluding the children's semantics -
-      // which keeps the ring's percentage from being read twice - also drops
-      // the button's own tap action, and a screen reader's "activate" would
-      // then do nothing.
+      excludeFromSemantics: true,
       child: Semantics(
-        label: label,
+        container: true,
         button: true,
-        excludeSemantics: true,
-        onTap: () => showAppUpdatePrompt(context, updates),
+        label: label,
         child: FlipperRailButton(
           item: FlipperRailItem(
-            icon: updates.busy
-                ? SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(
-                      value: updates.progress,
-                      strokeWidth: 2.5,
+            icon: ExcludeSemantics(
+              child: updates.busy
+                  ? SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        value: updates.progress,
+                        strokeWidth: 2.5,
+                        color: colors.onAccent,
+                      ),
+                    )
+                  : Icon(
+                      Icons.system_update_alt_rounded,
+                      size: 22,
                       color: colors.onAccent,
                     ),
-                  )
-                : Icon(
-                    Icons.system_update_alt_rounded,
-                    size: 22,
-                    color: colors.onAccent,
-                  ),
+            ),
             color: colors.accent,
             selected: false,
             filled: true,
