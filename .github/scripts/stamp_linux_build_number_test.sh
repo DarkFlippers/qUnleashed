@@ -63,8 +63,9 @@ expect_refused() {
   fi
 }
 
-# Only where taking the permission away holds: root and Windows ignore it, and
-# the file would simply be read or written. The release runner is neither.
+# Only where taking the permission away holds: root ignores both bits and
+# Windows the read bit, so the file would simply be read or written there.
+# CI's runner is neither.
 expect_refused_without() {
   local bit="$1" says="$2" d
   d="$(bundle "no-$bit" "$FLUTTER_WROTE")"
