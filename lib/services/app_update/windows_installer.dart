@@ -7,7 +7,9 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../components/path.dart';
 import '../http/app_http.dart';
+import '../logging.dart';
 import '../storage/paths.dart';
+import '../windows_setup/switches.dart';
 import 'app_version.dart';
 import 'release_feed.dart';
 
@@ -60,21 +62,21 @@ class UpdateHandoffException implements Exception {
 
 /// Runs a newer installer over the installed copy of the app.
 ///
-/// The other half of `windows/packaging/qunleashed.iss`, which documents the
-/// switches this passes. The sequence is: download the release's Windows file
-/// into `%TEMP%\qunleashed-update`, check it against the release's
-/// `SHA256SUMS`, note which version it is for, start it detached, and close
-/// the app the normal way so the Flipper link is released and reports are
-/// flushed (`AppShutdown`). Given the setup's switches, that file runs the
-/// setup it carries with them and nothing else. The setup waits for this
-/// process to exit (`/WAITPID`), installs silently, and starts the new version
-/// (`/RELAUNCH`).
+/// The sequence is: download the release's Windows file into
+/// `%TEMP%\qunleashed-update`, check it against the release's `SHA256SUMS`,
+/// note which version it is for, start it detached with an [AppUpdateRequest],
+/// wait for its window to say it is up, and close the app the normal way so
+/// the Flipper link is released and reports are flushed (`AppShutdown`).
+/// That file opens its window at "Updating qUnleashed…" and runs the setup it
+/// carries with [AppUpdateRequest.setupSwitches], which `qunleashed.iss`
+/// documents: the setup waits for this process to exit (`/WAITPID`),
+/// installs silently, and starts the new version (`/RELAUNCH`).
 ///
-/// A setup that fails after the app has closed has nobody to tell: it runs
-/// with no window, and the app is not running. The note is how the next start
-/// finds out - [takeUnfinishedUpdate].
+/// A setup that fails starts the copy still installed instead, which finds
+/// the note and says so - [takeUnfinishedUpdate]. The note is also how a
+/// window that never opened is found out.
 ///
-/// The app is closed only once the setup has started. A setup that cannot be
+/// The app is closed only once the download has started. One that cannot be
 /// started - an antivirus or Smart App Control refusing an unsigned file -
 /// leaves the app running with the failure on screen.
 class WindowsInstaller {
@@ -85,6 +87,7 @@ class WindowsInstaller {
     StartDetached? startDetached,
     Future<void> Function()? quit,
     int? processId,
+    this.windowWait = const Duration(seconds: 30),
   }) : _executablePath = executablePath ?? Platform.resolvedExecutable,
        _workDirectory = workDirectory ?? appUpdateDirectory,
        _download = download ?? _defaultDownload,
@@ -96,13 +99,24 @@ class WindowsInstaller {
   /// `MarkerName` in `qunleashed.iss`; the two must agree.
   static const String markerName = '.qunleashed-installation';
 
-  /// The setup's own log, beside the download. The setup runs with no window,
-  /// so after a failed update this file is the only account of what it did.
+  /// The setup's own log, beside the download. The setup shows nothing of its
+  /// own, and the window over it closes when it ends, so after a failed
+  /// update this file is the only account of what it did.
   static const String setupLogName = 'setup.log';
 
   /// The version an update was started for, written just before the setup
   /// starts and read back by [takeUnfinishedUpdate].
   static const String pendingName = 'pending-update.txt';
+
+  /// [AppUpdateRequest.ready]'s file, which the download's window deletes once
+  /// it is on screen.
+  static const String readyName = 'update-window.ready';
+
+  /// How long the app stays open for the download's window. Past it the app
+  /// closes all the same: the window is slow - an antivirus scanning what
+  /// it unpacked - or not coming, and either way the setup is waiting for
+  /// this process.
+  final Duration windowWait;
 
   /// How much of [setupLogName] a failed update reports: the end, where Inno
   /// Setup writes why it stopped.
@@ -138,12 +152,14 @@ class WindowsInstaller {
   }
 
   /// Downloads, verifies and starts [release]'s installer, then closes the
-  /// app. [onLaunching] runs between the check and the start.
+  /// app once its window is up. [onLaunching] runs between the check and the
+  /// start.
   ///
   /// Throws when the download fails - as [ReleaseGoneException] when the file
-  /// is no longer published - the bytes do not match, or the setup cannot be
-  /// started; the app stays open in each case. Throws [UpdateHandoffException]
-  /// when the setup started and only closing the app failed.
+  /// is no longer published - the bytes do not match, or the download cannot
+  /// be started; the app stays open in each case. Throws
+  /// [UpdateHandoffException] when it started and only closing the app
+  /// failed.
   Future<void> install(
     ReleaseCandidate release, {
     void Function(int received, int? total)? onProgress,
@@ -178,27 +194,49 @@ class WindowsInstaller {
     await _deleteIfPossible(File(log));
     final pending = File(pathJoin([dir.path, pendingName]));
     await pending.writeAsString(release.version.toString(), flush: true);
+    final ready = File(pathJoin([dir.path, readyName]));
+    await ready.writeAsString('', flush: true);
+    final request = AppUpdateRequest(
+      appPid: _processId,
+      log: log,
+      ready: ready.path,
+    );
     try {
-      await _startDetached(path, [
-        '/VERYSILENT',
-        '/SUPPRESSMSGBOXES',
-        '/NORESTART',
-        '/CLOSEAPPLICATIONS',
-        '/WAITPID=$_processId',
-        '/RELAUNCH=1',
-        '/LOG=$log',
-      ]);
+      await _startDetached(path, request.toArgs());
     } catch (_) {
       // Best effort, so the start's own error is the one thrown. A note left
       // behind reports at the next start an update to this version that did
       // not take - which is true.
       await _deleteIfPossible(pending);
+      await _deleteIfPossible(ready);
       rethrow;
     }
+    await _waitForWindow(ready);
     try {
       await _quit();
     } catch (e) {
       throw UpdateHandoffException(e);
+    }
+  }
+
+  /// Waits for the download's window to delete [ready], for at most
+  /// [windowWait]: the app stays on screen, saying it is installing, until
+  /// the window that goes on from there is.
+  Future<void> _waitForWindow(File ready) async {
+    final clock = Stopwatch()..start();
+    while (await ready.exists()) {
+      if (clock.elapsed >= windowWait) {
+        // Caught: the setup is waiting for this process either way, and an
+        // update that does not take is reported from the note at the next
+        // start. A window this slow is still worth knowing of.
+        LogService.caught(
+          '[AppUpdate] the update window did not open within '
+          '${windowWait.inSeconds} s; closing for the setup all the same',
+        );
+        await _deleteIfPossible(ready);
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
   }
 
@@ -267,10 +305,11 @@ class WindowsInstaller {
   /// setup that installed it, so nothing else would ever remove them. The log
   /// is kept: it is the record of the last update, and a few kilobytes.
   ///
-  /// Best effort, file by file. A setup still finishing its own exit holds
-  /// its file open for a moment after the new version starts, so a file that
-  /// will not go is expected now and then; it costs only disk, and the next
-  /// start tries again. Throws only when the folder cannot be listed.
+  /// Best effort, file by file. The download that started the new version
+  /// is usually still running when it starts - removing what it unpacked,
+  /// once its window has closed - so the last one tends to stay until the
+  /// start after; it costs only disk, and every start tries again. Throws
+  /// only when the folder cannot be listed.
   Future<void> removeOldDownloads() async {
     final dir = await _workDirectory();
     if (!await dir.exists()) return;

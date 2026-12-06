@@ -11,6 +11,7 @@ import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/windows_setup/controller.dart';
 import 'package:qunleashed/services/windows_setup/installed_copy.dart';
+import 'package:qunleashed/services/windows_setup/switches.dart';
 import 'package:qunleashed/services/windows_setup/uninstall.dart';
 import 'package:qunleashed/theme/theme.dart';
 
@@ -60,10 +61,12 @@ void main() {
   WindowsSetupController controller({
     InstalledCopy? installed,
     String? willNotStart,
+    AppUpdateRequest? update,
   }) => WindowsSetupController(
     executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
     installed: installed,
     installedWillNotStart: willNotStart,
+    update: update,
     onJustRun: () async => justRuns++,
     quit: () async => quits++,
     readInstalled: () async => afterInstall,
@@ -141,6 +144,8 @@ void main() {
     expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
     expect(find.text(l10n.windowsSetupInstalling), findsNothing);
     expect(find.text(l10n.windowsSetupClosesWhenDone), findsNothing);
+    // Chosen here, so it ends on Open rather than opening by itself.
+    expect(find.text(l10n.windowsSetupUpdatingBody), findsNothing);
 
     await c.cancel();
     await tester.pump();
@@ -154,6 +159,30 @@ void main() {
       }
     });
     expect(quits, 1);
+  });
+
+  testWidgets("the app's own update opens at Updating, with no buttons", (
+    tester,
+  ) async {
+    final c = controller(
+      update: AppUpdateRequest(
+        appPid: 4242,
+        log: '${dir.path}${Platform.pathSeparator}setup.log',
+        ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
+      ),
+    );
+    // One frame: the bar runs until the process ends, so nothing settles.
+    sizeView(tester, setupWindowSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        home: WindowsSetupPage(controller: c, version: '0.19.0-dev · 120'),
+      ),
+    );
+    expect(find.text(l10n.windowsSetupUpdating), findsOneWidget);
+    expect(find.text(l10n.windowsSetupUpdatingBody), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(ButtonStyleButton), findsNothing);
   });
 
   testWidgets('a copy missing a file fails the install, for Retry', (

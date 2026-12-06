@@ -9090,6 +9090,10 @@
   "@windowsSetupUpdating": {
     "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
   },
+  "windowsSetupUpdatingBody": "qUnleashed opens again by itself when the update is done.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
+  },
   "windowsSetupReadyTitle": "qUnleashed is installed",
   "@windowsSetupReadyTitle": {
     "description": "Title of the Windows download's window once installing or updating has finished. Windows only."

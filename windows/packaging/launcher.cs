@@ -3,13 +3,18 @@
 // setup beside it as setup.exe. Built by .github/scripts/build/windows.ps1;
 // docs/adr/0018-windows-installer-and-app-updates.md has the decisions.
 //
-// Two ways in, told apart by the arguments alone:
+// Three ways in, told apart by the arguments alone:
 //
 // - With the setup's switches - any argument that starts with `/`, such as
 //   /VERYSILENT - it runs setup.exe with the same arguments and exits with its
-//   exit code, showing nothing of its own. That is how the app updates itself
-//   (lib/services/app_update/windows_installer.dart) and how winget installs
-//   it. The app takes no argument of that shape.
+//   exit code, showing nothing of its own. That is how winget installs it,
+//   and how the app updated itself before it had a window for it. The app
+//   takes no argument of that shape.
+// - With UpdateSwitch, the app's own update
+//   (lib/services/app_update/windows_installer.dart), it unpacks the app into
+//   a folder of its own and runs it there, with the same arguments: the app
+//   opens its window at "Updating qUnleashed…" and runs setup.exe from beside
+//   itself. The folder is removed once the app has exited.
 // - With anything else, it unpacks the app into %TEMP% once per download and
 //   runs it there.
 //
@@ -32,6 +37,10 @@ internal static class Launcher
     private const string SetupExe = "setup.exe";
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private const string PayloadFile = "payload.zip";
+
+    // AppUpdateRequest.updateSwitch in lib/services/windows_setup/switches.dart,
+    // which a test holds.
+    private const string UpdateSwitch = "--update";
 
     // Folders in %TEMP%: kDownloadAppTempPrefix and kDownloadSetupTempPrefix
     // in lib/services/storage/paths.dart, so "delete settings and cache"
@@ -65,7 +74,15 @@ internal static class Launcher
     private static int Main(string[] args)
     {
         string selfPath = Assembly.GetExecutingAssembly().Location;
-        return IsSetupInvocation(args) ? RunSetup(selfPath, args) : RunApp(selfPath, args);
+        if (IsSetupInvocation(args))
+        {
+            return RunSetup(selfPath, args);
+        }
+        if (Array.IndexOf(args, UpdateSwitch) >= 0)
+        {
+            return RunUpdate(selfPath, args);
+        }
+        return RunApp(selfPath, args);
     }
 
     private static bool IsSetupInvocation(string[] args)
@@ -80,12 +97,34 @@ internal static class Launcher
         return false;
     }
 
+    // A folder of its own in %TEMP%, for what runs once and is then removed:
+    // kDownloadSetupTempPrefix in lib/services/storage/paths.dart, so "delete
+    // settings and cache" takes one left behind.
+    private static string NewWorkDir()
+    {
+        return Path.Combine(Path.GetTempPath(), SetupTempPrefix + Guid.NewGuid().ToString("N"));
+    }
+
+    // Best effort: a scanner may still hold a file this fresh, and %TEMP% is
+    // the user's to clear.
+    private static void RemoveWorkDir(string workDir)
+    {
+        try
+        {
+            Directory.Delete(workDir, true);
+        }
+        catch (Exception)
+        {
+            // Left for "delete settings and cache", or the user.
+        }
+    }
+
     // Unpacks setup.exe alone into a folder of its own, runs it with [args],
     // waits, and removes the folder. The setup runs from there because it
     // cannot run from inside this file.
     private static int RunSetup(string selfPath, string[] args)
     {
-        string workDir = Path.Combine(Path.GetTempPath(), SetupTempPrefix + Guid.NewGuid().ToString("N"));
+        string workDir = NewWorkDir();
         try
         {
             Directory.CreateDirectory(workDir);
@@ -121,15 +160,35 @@ internal static class Launcher
         }
         finally
         {
-            try
-            {
-                Directory.Delete(workDir, true);
-            }
-            catch (Exception)
-            {
-                // Best effort: a scanner may still hold a file this fresh, and
-                // %TEMP% is the user's to clear.
-            }
+            RemoveWorkDir(workDir);
+        }
+    }
+
+    // The app's own update: the whole app unpacked into a folder of its own,
+    // run there with [args], and the folder removed once it has exited. Not
+    // RunApp's folder, which stays for the next double-click: this download
+    // runs once, and the copy is a hundred megabytes nothing else would clear.
+    // The app starts in %TEMP% rather than in the folder, so nothing it starts
+    // - the setup, and the app the setup starts again - holds the folder.
+    private static int RunUpdate(string selfPath, string[] args)
+    {
+        string workDir = NewWorkDir();
+        try
+        {
+            Directory.CreateDirectory(workDir);
+            string payloadPath = Path.Combine(workDir, PayloadFile);
+            WritePayload(selfPath, payloadPath);
+            ZipFile.ExtractToDirectory(payloadPath, workDir);
+            File.Delete(payloadPath);
+            return RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
+        }
+        catch (Exception ex)
+        {
+            return ReportAppFailure(ex);
+        }
+        finally
+        {
+            RemoveWorkDir(workDir);
         }
     }
 
@@ -200,44 +259,53 @@ internal static class Launcher
                 }
             }
 
-            ProcessStartInfo startInfo = new ProcessStartInfo(appPath)
-            {
-                UseShellExecute = false,
-                WorkingDirectory = workDir,
-                Arguments = JoinArguments(args)
-            };
-
-            using (Process process = Process.Start(startInfo))
-            {
-                process.WaitForExit();
-                return process.ExitCode;
-            }
+            return RunAndWait(appPath, workDir, args);
         }
         catch (Exception ex)
         {
-            // In full where it can be found again - a winexe has no console
-            // to write it to - and the box says where.
-            string saved = "";
-            try
-            {
-                // In here too: a TEMP that cannot be read may be the very
-                // failure being reported.
-                string details = Path.Combine(Path.GetTempPath(), LaunchErrorFile);
-                File.WriteAllText(details, ex.ToString());
-                saved = "\n\nThe details are in " + details;
-            }
-            catch (Exception)
-            {
-                // The box still says what went wrong, if not in full.
-            }
-            MessageBox(
-                IntPtr.Zero,
-                "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
-                "\n\nIf it happens again, download it again from " + ReleasesUrl,
-                "qUnleashed",
-                MbIconError);
-            return 1;
+            return ReportAppFailure(ex);
         }
+    }
+
+    private static int RunAndWait(string appPath, string workingDirectory, string[] args)
+    {
+        ProcessStartInfo startInfo = new ProcessStartInfo(appPath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = workingDirectory,
+            Arguments = JoinArguments(args)
+        };
+        using (Process process = Process.Start(startInfo))
+        {
+            process.WaitForExit();
+            return process.ExitCode;
+        }
+    }
+
+    // The app could not be unpacked or started. In full where it can be found
+    // again - a winexe has no console to write it to - and the box says where.
+    private static int ReportAppFailure(Exception ex)
+    {
+        string saved = "";
+        try
+        {
+            // In here too: a TEMP that cannot be read may be the very failure
+            // being reported.
+            string details = Path.Combine(Path.GetTempPath(), LaunchErrorFile);
+            File.WriteAllText(details, ex.ToString());
+            saved = "\n\nThe details are in " + details;
+        }
+        catch (Exception)
+        {
+            // The box still says what went wrong, if not in full.
+        }
+        MessageBox(
+            IntPtr.Zero,
+            "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
+            "\n\nIf it happens again, download it again from " + ReleasesUrl,
+            "qUnleashed",
+            MbIconError);
+        return 1;
     }
 
     // Unpacks the app into [workDir] unless a finished unpacking is there.

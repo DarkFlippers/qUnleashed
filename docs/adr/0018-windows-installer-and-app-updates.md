@@ -116,8 +116,8 @@ never checks.
 ### 5. The handoff: verify, start the installer, close
 
 1. Download the release's Windows download - since §9 the one file, which
-   passes the switches below to the setup inside it, waits for it and exits
-   with its code - to `%TEMP%\qunleashed-update\`. A 404 here means the
+   opens the window below and runs the setup inside it - to
+   `%TEMP%\qunleashed-update\`. A 404 here means the
    release was replaced since the check - `dev` is, on every push - so the app
    checks again and offers the build that replaced it. When checking again
    finds the same file, the release lists a setup that is not there - an
@@ -128,12 +128,29 @@ never checks.
 3. Remove the last update's `setup.log`, so a setup that dies before it
    opens its own is not reported with an old one, and write
    `pending-update.txt` beside the setup, naming the version.
-4. Start it detached, with
+4. Create `update-window.ready` beside it and start it detached, with
+   `--update --app-pid=<pid> --log=<file> --ready=<that file>`
+   (`lib/services/windows_setup/switches.dart`). No argument starts with `/`,
+   so the download runs the app - unpacked into a folder of its own, removed
+   once it exits - and the app opens its window at "Updating qUnleashed…",
+   with a progress bar and a line saying it opens again by itself. Once the
+   window's first frame is drawn it deletes the file, and runs the setup
+   beside it with
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /WAITPID=<pid> /RELAUNCH=1 /LOG=<file>`.
-5. Close through `windowManager.close()`, the same graceful path as the
-   window's close button: the Flipper is disconnected and telemetry flushed.
-   If closing fails, the setup's own wait runs out and the Restart Manager
+   When the setup exits, however it went, the window closes: the setup has
+   started the app again. A setup that does not run at all is shown in the
+   window, with Retry.
+5. Wait for the file to go - for at most 30 seconds, past which the window
+   is slow or not coming and the setup is waiting either way - then close
+   through `windowManager.close()`, the same graceful path as the window's
+   close button: the Flipper is disconnected and telemetry flushed. Until
+   then the app says it is installing, so the screen is never empty. If
+   closing fails, the setup's own wait runs out and the Restart Manager
    closes the app instead, so the screen stays on "installing".
+
+Until 0.19.0 the app passed the setup's switches to the download itself, and
+the setup ran with nothing on screen until the app came back; the download
+still takes them, for winget and for builds from before the window.
 
 `/WAITPID` and `/RELAUNCH` are this installer's own parameters (`[Code]`).
 The installer waits up to 60 seconds for the process to exit before it

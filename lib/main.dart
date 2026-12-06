@@ -15,6 +15,7 @@ import 'services/app_update/windows_installer.dart' show startDetached;
 import 'services/build_identity.dart';
 import 'services/windows_setup/controller.dart';
 import 'services/windows_setup/installed_copy.dart';
+import 'services/windows_setup/switches.dart';
 import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
@@ -43,8 +44,9 @@ Future<void> main(List<String> args) async {
 /// uninstaller, which starts it with
 /// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); and
 /// for the one Windows download, which unpacked it, what the download does
-/// before the app ([opensInstalled]). True when a window is up, which
-/// ends the process or calls [_runApp] itself ("Just run"). When the
+/// before the app ([opensInstalled]), or the app's own update when it
+/// started the download with an [AppUpdateRequest]. True when a window is up,
+/// which ends the process or calls [_runApp] itself ("Just run"). When the
 /// installed copy starts instead, this ends the process and does not return.
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
@@ -65,7 +67,11 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     if (!await WindowsSetupController.offersSetup(executable)) return false;
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
-    final installed = await InstalledCopy.read();
+    final update = AppUpdateRequest.tryParse(args);
+    // The update opens at "Updating…": what is installed is the setup's to
+    // find, and one more thing that could fail here would start the app in
+    // place of the update, with the old version already on its way out.
+    final installed = update == null ? await InstalledCopy.read() : null;
     String? willNotStart;
     if (installed != null &&
         opensInstalled(installed: installed, current: current)) {
@@ -89,6 +95,7 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       executablePath: executable,
       installed: installed,
       installedWillNotStart: willNotStart,
+      update: update,
       onJustRun: () async {
         await fitWindowToApp();
         // The app's own shutdown takes the button over.
@@ -117,6 +124,16 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
       closeButton,
     );
+    if (update != null) {
+      // Not awaited: what goes wrong from here is the window's to show, not
+      // the catch below's, which would start the app beside it.
+      unawaited(
+        guarded('[Setup] updating', () async {
+          await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+          await controller.startUpdate();
+        }),
+      );
+    }
     return true;
   } catch (e, st) {
     LogService.caught(

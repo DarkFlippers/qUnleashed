@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,9 @@ import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/http/app_http.dart';
+import 'package:qunleashed/services/windows_setup/switches.dart';
+
+import 'kept_lines.dart';
 
 final _payload = utf8.encode('pretend this is an installer');
 final _payloadSha = sha256.convert(_payload).toString();
@@ -28,6 +32,7 @@ void main() {
   late Uri? downloaded;
 
   setUp(() async {
+    recordKeptLines();
     root = await Directory.systemTemp.createTemp('qu_update_test_');
     work = Directory('${root.path}${Platform.pathSeparator}work');
     events = [];
@@ -47,11 +52,16 @@ void main() {
     Object? quitError,
     String? exe,
     Future<void> Function()? atStart,
+    // The download's window: deletes the ready file this long after the
+    // start, or never when null.
+    Duration? windowOpensAfter = Duration.zero,
+    Duration windowWait = const Duration(seconds: 5),
   }) => WindowsInstaller(
     executablePath:
         exe ?? '${root.path}${Platform.pathSeparator}qunleashed.exe',
     workDirectory: () async => work,
     processId: 4242,
+    windowWait: windowWait,
     download: (uri, path, {onProgress}) async {
       events.add('download');
       downloaded = uri;
@@ -64,6 +74,13 @@ void main() {
       if (startError != null) throw startError;
       startedExe = exe;
       startedArgs = args;
+      if (windowOpensAfter case final after?) {
+        final ready = File(AppUpdateRequest.tryParse(args)!.ready);
+        Timer(after, () {
+          events.add('window');
+          ready.deleteSync();
+        });
+      }
     },
     quit: () async {
       events.add('quit');
@@ -89,7 +106,7 @@ void main() {
         _release(),
         onLaunching: () => launching.add('launching'),
       );
-      expect(events, ['download', 'start', 'quit']);
+      expect(events, ['download', 'start', 'window', 'quit']);
       expect(launching, ['launching']);
       expect(
         downloaded.toString(),
@@ -99,18 +116,45 @@ void main() {
         startedExe,
         '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64.exe',
       );
+      final request = AppUpdateRequest.tryParse(startedArgs)!;
+      expect(request.appPid, 4242);
       expect(
-        startedArgs,
-        containsAll([
-          '/VERYSILENT',
-          '/SUPPRESSMSGBOXES',
-          '/NORESTART',
-          '/CLOSEAPPLICATIONS',
-          '/WAITPID=4242',
-          '/RELAUNCH=1',
-          '/LOG=${work.path}${Platform.pathSeparator}${WindowsInstaller.setupLogName}',
-        ]),
+        request.log,
+        '${work.path}${Platform.pathSeparator}${WindowsInstaller.setupLogName}',
       );
+      expect(
+        request.ready,
+        '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyName}',
+      );
+      // Any argument starting with `/` would have the download run the setup
+      // with no window, as it did before there was one.
+      expect(startedArgs.where((a) => a.startsWith('/')), isEmpty);
+      expect(startedArgs, request.toArgs());
+    });
+
+    test(
+      'stays open until the window is up, saying it is installing',
+      () async {
+        await installer(windowOpensAfter: const Duration(milliseconds: 300))
+            .install(_release());
+        expect(events, ['download', 'start', 'window', 'quit']);
+        expect(keptLines, isEmpty);
+      },
+    );
+
+    test('closes all the same when the window is not up in time', () async {
+      await installer(
+        windowOpensAfter: null,
+        windowWait: const Duration(milliseconds: 300),
+      ).install(_release());
+      expect(events, ['download', 'start', 'quit']);
+      expect(
+        await File(
+          '${work.path}${Platform.pathSeparator}${WindowsInstaller.readyName}',
+        ).exists(),
+        isFalse,
+      );
+      expect(keptLines.single, contains('did not open within'));
     });
 
     test('bytes that do not match the release are deleted and never run', () async {
@@ -187,6 +231,11 @@ void main() {
       );
       await expectLater(subject.install(_release()), throwsA(anything));
       expect(await pending().exists(), isFalse);
+      // And so is the file for a window that will not come.
+      expect(
+        await File('${work.path}$sep${WindowsInstaller.readyName}').exists(),
+        isFalse,
+      );
     });
 
     test(
@@ -226,7 +275,7 @@ void main() {
         subject.install(_release()),
         throwsA(isA<UpdateHandoffException>()),
       );
-      expect(events, ['download', 'start', 'quit']);
+      expect(events, ['download', 'start', 'window', 'quit']);
     });
 
     test('an update that took reports nothing, and the note goes', () async {
@@ -310,8 +359,12 @@ void main() {
       );
     });
 
-    test('reads every switch of its own the app passes', () async {
-      await installer().install(_release());
+    test('reads every switch of its own the update passes', () {
+      final startedArgs = const AppUpdateRequest(
+        appPid: 4242,
+        log: 'setup.log',
+        ready: 'update-window.ready',
+      ).setupSwitches;
       // Inno Setup's own switches; the rest are the script's, read in [Code].
       const builtIn = {
         'VERYSILENT',
