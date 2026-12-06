@@ -60,8 +60,8 @@ class UpdateHandoffException implements Exception {
       'failed: $cause';
 }
 
-/// The download started, but its update window did not come up: [why] is
-/// what the download said, or how long the app waited. Nothing was
+/// The download started, but its update window did not take the update:
+/// [why] is what the download said, or how long the app waited. Nothing was
 /// installed, and the app stays open.
 class UpdateWindowException implements Exception {
   UpdateWindowException(this.why);
@@ -90,13 +90,15 @@ class UpdateWindowException implements Exception {
 /// without taking it, and a window that finds it gone closes without
 /// installing. So one of the two goes on - the window with the update, or
 /// the app with the failure on screen - and the user is never left with
-/// neither. Only a file held past both sides' tries lets both go on: the app
-/// then says the update failed, and a window that takes the file later
-/// installs all the same, the Restart Manager closing the app for it.
+/// neither. Only a file held past the app's tries, and let go before the
+/// window's run out, lets both go on: the app says the update failed, and
+/// the window, deleting the file once it is let go, installs all the same,
+/// the Restart Manager closing the app for it. Held past the window's tries
+/// too, the window closes without installing.
 ///
 /// A setup that fails is shown in the window, with Retry. When its own code
-/// ran, it also starts the copy still installed, which finds the note and
-/// says so - [takeUnfinishedUpdate].
+/// ran, it also starts the copy still installed, which - the first time -
+/// finds the note and says so: [takeUnfinishedUpdate].
 class WindowsInstaller {
   WindowsInstaller({
     String? executablePath,
@@ -130,7 +132,7 @@ class WindowsInstaller {
 
   /// [AppUpdateRequest.ready]'s file for an [attempt], which the download's
   /// window deletes once it is on screen. Empty, unless the download writes
-  /// into it why there is no window.
+  /// into it why no window will take it.
   static String readyNameOf(String attempt) => 'update-window-$attempt.ready';
 
   /// How long the app waits for the download's window before it gives up on
@@ -145,11 +147,12 @@ class WindowsInstaller {
 
   final String _executablePath;
 
-  /// What sets an update's files apart from an earlier one's. After an
-  /// attempt that gave up, its download may still be running - and its
-  /// window still coming - when the user tries again: the running download
-  /// cannot be written over, and neither of them may take the new attempt's
-  /// file for its own.
+  /// What sets an update's download and ready file apart from an earlier
+  /// attempt's. After one that gave up, its download may still be running -
+  /// and its window still coming - when the user tries again: the running
+  /// download cannot be written over, and neither of them may take the new
+  /// attempt's ready file for its own. The note and the log stay shared:
+  /// they are the last attempt's.
   final String Function() _newAttempt;
 
   static String _timestamp() => '${DateTime.now().millisecondsSinceEpoch}';
@@ -259,11 +262,12 @@ class WindowsInstaller {
   ///
   /// Throws [UpdateWindowException] once it has deleted [ready] itself, which
   /// a window opening later finds and closes without installing: when the
-  /// download wrote into it why there is no window, or past [windowWait].
-  /// The delete is tried again for a moment while the file is held, as the
-  /// window tries its own. Held past that, it throws all the same - there is
-  /// then no telling whether a window will take it, and an app that stays is
-  /// the one outcome that never leaves the user with nothing.
+  /// download wrote into it why no window will take it, or past
+  /// [windowWait]. The delete is tried again for a moment while the file is
+  /// held, as the window tries its own. Held past that, it throws all the
+  /// same, and says so - there is then no telling whether a window will take
+  /// it, and an app that stays is the one outcome that never leaves the user
+  /// with nothing.
   Future<void> _waitForWindow(File ready) async {
     final clock = Stopwatch()..start();
     while (true) {
@@ -287,15 +291,21 @@ class WindowsInstaller {
         for (var tries = 0; ; tries++) {
           try {
             await ready.delete();
-            break;
+            throw UpdateWindowException(why);
           } on FileSystemException {
             // Gone after all: the window took it a moment before.
             if (!await ready.exists()) return;
-            if (tries >= 20) break;
+            if (tries >= 20) {
+              // The record of the one outcome where both may go on, which
+              // would otherwise read as a window that never came.
+              throw UpdateWindowException(
+                '$why; ${ready.path} could not be taken back, so a window '
+                'opening later may still install, and close the app',
+              );
+            }
           }
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
-        throw UpdateWindowException(why);
       }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
@@ -373,13 +383,14 @@ class WindowsInstaller {
     }
   }
 
-  /// Removes installers left by an earlier update, and the ready files of
-  /// attempts that never took theirs, keeping the setup's log.
+  /// Removes installers left by an earlier update, keeping the setup's log.
   ///
-  /// Each installer is tens of megabytes, and the new version starts from
-  /// inside the setup that installed it, so nothing else would ever remove
-  /// them. The log is kept: it is the record of the last update, and a few
-  /// kilobytes.
+  /// Each is tens of megabytes, and the new version starts from inside the
+  /// setup that installed it, so nothing else would ever remove them. The log
+  /// is kept: it is the record of the last update, and a few kilobytes. So
+  /// are ready files, which only a hold on both sides leaves, empty: one may
+  /// be the claim of an update another copy of the app is waiting on, and
+  /// removing it would read as its window taking it.
   ///
   /// Best effort, file by file. The download that started the new version
   /// is usually still running when it starts - removing what it unpacked,
@@ -390,8 +401,7 @@ class WindowsInstaller {
     final dir = await _workDirectory();
     if (!await dir.exists()) return;
     await for (final entry in dir.list()) {
-      final name = entry.path.toLowerCase();
-      if (entry is File && (name.endsWith('.exe') || name.endsWith('.ready'))) {
+      if (entry is File && entry.path.toLowerCase().endsWith('.exe')) {
         await _deleteIfPossible(entry);
       }
     }

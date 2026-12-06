@@ -42,7 +42,7 @@ enum AppUpdateStatus {
   installing,
 
   /// The download, its check or the installer's start failed, or its
-  /// window did not open; or the release lists a download that is not
+  /// window did not take the update; or the release lists a download that is not
   /// there; or, found at the next
   /// start, the setup ran after the app closed and left this build in place.
   /// [AppUpdateController.offer] is the newest build the last check found,

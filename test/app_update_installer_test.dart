@@ -209,7 +209,7 @@ void main() {
             windowOpensAfter: null,
             downloadSays: (
               const Duration(milliseconds: 200),
-              'The update window ended with code 1 before it opened.',
+              'The update window ended with code 1 without taking the update.',
             ),
             windowWait: const Duration(seconds: 5),
           ).install(_release()),
@@ -217,7 +217,7 @@ void main() {
             isA<UpdateWindowException>().having(
               (e) => e.why,
               'why',
-              'The update window ended with code 1 before it opened.',
+              'The update window ended with code 1 without taking the update.',
             ),
           ),
         );
@@ -251,6 +251,37 @@ void main() {
         expect(await ready().exists(), isFalse);
       });
 
+      test('held past its tries, it stays, and says the file was', () async {
+        // The one outcome where a window may still install after the app
+        // said the update failed: the record has to say so.
+        late Future<void> released;
+        await expectLater(
+          installer(
+            windowOpensAfter: null,
+            windowWait: const Duration(milliseconds: 300),
+            atStart: () async {
+              final held = await holdFromDeleting(
+                ready(),
+                const Duration(seconds: 4),
+              );
+              released = held.released;
+            },
+          ).install(_release()),
+          throwsA(
+            isA<UpdateWindowException>().having(
+              (e) => e.why,
+              'why',
+              allOf(
+                contains('did not open within'),
+                contains('could not be taken back'),
+              ),
+            ),
+          ),
+        );
+        await released;
+        expect(events, ['download', 'start']);
+      });
+
       test('cannot be waited on, and leaves no note', () async {
         // Something in the way of the file the window would delete.
         await Directory(ready().path).create(recursive: true);
@@ -263,20 +294,22 @@ void main() {
       });
     });
 
-    test('bytes that do not match the release are deleted and never run', () async {
-      final subject = installer(bytes: utf8.encode('something else'));
-      await expectLater(
-        subject.install(_release()),
-        throwsA(isA<UpdateIntegrityException>()),
-      );
-      expect(events, ['download']);
-      expect(
-        await File(
-          '${work.path}${Platform.pathSeparator}qunleashed_0.18.3_windows_x64.exe',
-        ).exists(),
-        isFalse,
-      );
-    });
+    test(
+      'bytes that do not match the release are deleted and never run',
+      () async {
+        final subject = installer(bytes: utf8.encode('something else'));
+        await expectLater(
+          subject.install(_release()),
+          throwsA(isA<UpdateIntegrityException>()),
+        );
+        expect(events, ['download']);
+        // Whatever the download was named.
+        expect(
+          await work.list().where((e) => e.path.endsWith('.exe')).toList(),
+          isEmpty,
+        );
+      },
+    );
 
     test('a setup that cannot start leaves the app open', () async {
       final subject = installer(
@@ -495,21 +528,22 @@ void main() {
   });
 
   group('removeOldDownloads', () {
-    test('removes installers and keeps the setup log', () async {
+    test('removes installers, and keeps the log and ready files', () async {
       await work.create(recursive: true);
       final sep = Platform.pathSeparator;
       final old = File('${work.path}${sep}qunleashed_0.18.2_windows_x64.exe');
-      final stale = File(
+      final ready = File(
         '${work.path}$sep${WindowsInstaller.readyNameOf('1')}',
       );
       final log = File('${work.path}$sep${WindowsInstaller.setupLogName}');
       await old.writeAsString('old');
-      await stale.writeAsString('');
+      await ready.writeAsString('');
       await log.writeAsString('log');
       await installer().removeOldDownloads();
       expect(await old.exists(), isFalse);
-      // A ready file no window took, and the app could not take back.
-      expect(await stale.exists(), isFalse);
+      // Maybe the claim of an update another copy of the app is waiting on,
+      // which would read its removal as the window taking it.
+      expect(await ready.exists(), isTrue);
       expect(await log.exists(), isTrue);
     });
 

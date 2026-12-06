@@ -186,8 +186,9 @@ class WindowsSetupController extends ChangeNotifier {
   String? get missingFile => _missingFile;
   String? _missingFile;
 
-  /// Whether the title bar's close was pressed while the setup ran: the
-  /// window closes once it has finished, and says so.
+  /// Whether a close pressed while the setup ran is still pending: the
+  /// window closes once the setup has finished, and says so. Cleared when the
+  /// app's own update fails, which stays on screen instead ([_fail]).
   bool get closesWhenInstalled => _closeWhenInstalled;
 
   /// Where the app's own update reads it back, for one; beside the setup
@@ -283,8 +284,9 @@ class WindowsSetupController extends ChangeNotifier {
   /// Closes once the setup went through: it has started the new version.
   /// One that failed is shown, with Close and Retry. It may also have
   /// started the copy still installed, which then says the update did not
-  /// take - but not when it failed before its own code ran, and this window
-  /// is then all the user has.
+  /// take - but not when it failed before its own code ran, nor after a
+  /// Retry, when that copy has read the note already: this window is then
+  /// all the user has.
   Future<void> _runUpdate(AppUpdateRequest request) async {
     final code = await _setupExitCode(request.setupSwitches);
     if (code == null) return;

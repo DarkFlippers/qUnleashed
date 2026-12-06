@@ -8987,7 +8987,7 @@
 
   "appUpdateInstallFailed": "The update could not be installed. Try again, or download it from the release page.",
   "@appUpdateInstallFailed": {
-    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not open, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
 
   "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",

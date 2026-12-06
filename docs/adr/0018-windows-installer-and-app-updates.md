@@ -160,13 +160,17 @@ near, or at once when the download writes into it that the window ended
 without taking it, or could not be unpacked or started. It then stays open,
 shows the update as failed, and removes the note, since nothing was
 installed. A window that comes later finds the file gone and closes without
-installing. Both sides try a held file again for two seconds; only one held
-past both lets both go on - the app saying the update failed, and the
-window installing all the same, the Restart Manager closing the app for it.
+installing. Both sides try a held file again for two seconds. Only one held
+past the app's tries, and let go before the window's run out, lets both go
+on - the app saying the update failed, and saying the file was held, and the
+window installing all the same, the Restart Manager closing the app for it;
+held past the window's tries too, the window closes without installing.
 The window never falls back to running the app it unpacked, which would put
-a copy that disappears when it exits beside the old one. Each attempt has
-files of its own, so a window still coming from one that gave up cannot
-take a later attempt's.
+a copy that disappears when it exits beside the old one. Each attempt
+downloads to, and waits on, a file of its own, so a window still coming
+from one that gave up cannot take a later attempt's. The app's start
+removes old downloads but never a ready file, which may be the claim of an
+update another copy of the app is waiting on.
 
 From #551 until this window, 0.19.0 dev builds passed the setup's switches
 to the download itself, and the setup ran with nothing on screen until the
@@ -191,10 +195,12 @@ or Windows will not start it, a message box says whether the install went
 through (`UpdateDidNotStart`) or not (`UpdateDidNotFinish`), and names the
 setup's log and the release page. The copy that starts reads
 `pending-update.txt`: if it is older than the version the note names, or
-the note names no version, the update did not take, and the app warns with the end of the setup's log. If
-the check that follows offers any newer build, the screen shows the update as
-failed. The note is removed once read, as far as it can be; one that cannot
-be read stays for the next start.
+the note names no version, the update did not take, and the app warns with
+the end of the setup's log. If the check that follows offers any newer
+build, the screen shows the update as failed. The note is removed once read,
+as far as it can be; one that cannot be read stays for the next start. So
+only the first copy a failed update starts reports it: after a Retry fails
+too, the window is the account.
 
 A portable copy, one without the marker, is never replaced in place. It is
 offered the release page instead.

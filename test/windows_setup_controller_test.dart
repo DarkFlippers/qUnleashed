@@ -644,7 +644,7 @@ void main() {
       test('held past its tries, it closes without installing', () async {
         // The app may yet take it, and stays open saying the update failed:
         // a setup run now would replace the copy under it.
-        final held = await holdFromDeleting(ready, const Duration(seconds: 3));
+        final held = await holdFromDeleting(ready, const Duration(seconds: 4));
         final c = controller(update: request);
         await c.startUpdate();
         await held.released;
