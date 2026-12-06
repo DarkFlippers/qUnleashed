@@ -162,7 +162,7 @@ void main() {
         final running = c.checkNow();
         await pumpEventQueue();
         expect(c.status, AppUpdateStatus.checking);
-        expect(c.offer, isNotNull, reason: 'the badge stays while it checks');
+        expect(c.offer, isNotNull, reason: 'still on offer while it checks');
         hold.complete();
         await running;
       },
@@ -317,7 +317,7 @@ void main() {
       );
       expect(seen, contains(AppUpdateStatus.downloading));
       expect(c.status, AppUpdateStatus.installing);
-      expect(c.offer, isNull, reason: 'nothing to tap while it installs');
+      expect(c.offer, isNull, reason: 'no update button while it installs');
     });
 
     test(

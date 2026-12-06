@@ -160,8 +160,8 @@ bool _failed(AppUpdateStatus status) =>
     status == AppUpdateStatus.checkFailed ||
     status == AppUpdateStatus.installFailed;
 
-/// Opens [release]'s page outside the app: where a copy that cannot install
-/// the newer build, or failed to, gets it instead.
+/// Opens [release]'s page outside the app, where its files can be downloaded
+/// by hand.
 Future<void> _openReleasePage(BuildContext context, ReleaseCandidate release) =>
     guarded(
       '[AppUpdate] opening the release page',
@@ -334,8 +334,9 @@ class _AppUpdatePrompt extends StatelessWidget {
       height: 1.25,
     );
 
-    // Closes the prompt first, so what follows runs from the navigator's
-    // context rather than the prompt's, which is on its way out.
+    // Pops the prompt, then hands [next] the navigator's context rather than
+    // the prompt's: the prompt's route stops being current the instant it is
+    // popped, and `pushPage` refuses to push from a route that is not.
     void closeThen(void Function(BuildContext) next) {
       navigator.pop();
       next(navigator.context);
@@ -419,8 +420,8 @@ class _AppUpdatePrompt extends StatelessWidget {
               ),
               child: Text(l10n.appUpdatePromptSettings),
             ),
-            // Kept through the install, disabled. Removed, it would let Settings
-            // move into the place the user just pressed.
+            // Kept through the install, disabled. Removed, it would let
+            // Settings move into the place the user just pressed.
             if (updates.canInstall || updates.busy)
               FilledButton(
                 onPressed: updates.canInstall

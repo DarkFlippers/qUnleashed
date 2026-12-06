@@ -25,8 +25,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_update_fakes.dart';
 import 'view_size.dart';
 
-/// Where the release-page links lead for the dev channel. Tests run as
-/// Android, where a link outside the app is offered as a menu naming it.
+/// Where the release-page links lead for a release on the dev track, which is
+/// what these tests offer. Tests run as Android, where a link opened with
+/// `inApp: false` is offered as a menu naming it.
 const _releasePage =
     'https://github.com/DarkFlippers/qUnleashed/releases/tag/dev';
 

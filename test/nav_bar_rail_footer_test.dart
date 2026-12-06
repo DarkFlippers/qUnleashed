@@ -50,9 +50,8 @@ void main() {
     );
   }
 
-  testWidgets('sits at the foot of the rail, not under the last destination', (
-    tester,
-  ) async {
+  testWidgets('sits at the foot of the rail on a layer of its own, not under '
+      'the last destination', (tester) async {
     await pumpRail(tester, destinations: 3);
     // Three destinations end near the top; the footer is 8 above the bottom.
     expect(tester.getBottomLeft(find.byKey(_footer)).dy, 600 - 8);

@@ -56,8 +56,9 @@ class FlipperRailItem {
   final bool selected;
   final VoidCallback onTap;
 
-  /// The button's tooltip, and what a screen reader says for it. The
-  /// destinations pass none today, and are drawn with neither.
+  /// The button's tooltip, and what a screen reader says for it, in place of
+  /// anything [icon] says. Null draws neither and leaves [icon]'s own
+  /// semantics in place - as the destinations are drawn.
   final String? label;
 
   /// Drawn on solid [color] rather than a tint of it: for the one button in
@@ -67,8 +68,8 @@ class FlipperRailItem {
 }
 
 /// Root chrome around the tab bodies. A window wider than it is tall gets the
-/// desktop side rail (icons only, no labels); anything else keeps the mobile
-/// bottom bar with its four labelled tabs.
+/// desktop side rail (icons only, no text under them); anything else keeps the
+/// mobile bottom bar with its four labelled tabs.
 class FlipperRootScaffold extends StatelessWidget {
   const FlipperRootScaffold({
     super.key,
@@ -217,7 +218,7 @@ class _SideRail extends StatelessWidget {
               ),
             ),
             // Its own layer: the update badge's ring repaints every frame
-            // while it spins, and nothing else in the rail needs to.
+            // while it spins, and nothing around it needs to.
             if (footer != null) RepaintBoundary(child: footer),
             const SizedBox(height: 8),
           ],
