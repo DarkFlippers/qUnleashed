@@ -60,6 +60,11 @@ for tool in strip "$OBJDUMP"; do
   fi
 done
 
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required, to write the build number into version.json." >&2
+  exit 1
+fi
+
 # Is this an ELF image? Four magic bytes, read in bash rather than by asking a
 # tool, so that "not an ELF file" is decided by the file itself and not by
 # whether a tool happened to succeed. A name pattern would miss the runner,
@@ -297,6 +302,18 @@ if ! has_debug_info "$BUILD_DIR/$APP_NAME"; then
   echo "::error::$BUILD_DIR/$APP_NAME lost its .debug_info while packaging. The" >&2
   echo "::error::Sentry upload step reads that bundle, not the archive." >&2
   exit 1
+fi
+
+# Flutter's Linux build leaves the build number out of version.json, which is
+# where the app reads it from - the stamp script says why. Into the staged copy,
+# right before it is archived, so the bundle the Sentry step reads stays as the
+# build left it. Always in CI, where a missing number is refused rather than
+# shipped again (#539); a local build has none unless it was given one.
+if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
+  "$ROOT_DIR/.github/scripts/stamp_linux_build_number.sh" \
+    "$STAGE_DIR" "${QUNLEASHED_VERSION_CODE:-}"
+else
+  echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
 tar -C "$STAGE_DIR" -czf "$ARCHIVE" .

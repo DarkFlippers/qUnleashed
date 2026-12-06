@@ -64,6 +64,10 @@ jobs:
       - name: Test the Linux ABI floor guard
         run: .github/scripts/check_linux_abi_test.sh
 
+      # Its only caller is the Linux build, which no pull request runs. #539
+      - name: Test the Linux build number stamp
+        run: .github/scripts/stamp_linux_build_number_test.sh
+
       # This one is not a test of the guard but the guard itself, and it is the
       # only part of the #280 fix a pull request can see: nothing here builds
       # Linux, so a change of `runs-on` back to a floating label would
