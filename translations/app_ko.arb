@@ -7623,11 +7623,11 @@
   },
   "appUpdateInstalling": "설치 중입니다. qUnleashed가 닫혔다가 자동으로 다시 열립니다.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the installer has started and the app is about to close for it."
+    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
   },
   "appUpdateInstallFailed": "업데이트를 설치할 수 없습니다. 다시 시도하거나 릴리스 페이지에서 다운로드하세요.",
   "@appUpdateInstallFailed": {
-    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
   "appUpdatePortableNote": "이 사본은 설치 없이 실행 중이므로 스스로 업데이트할 수 없습니다. 릴리스 페이지에서 새 버전을 다운로드하고, 열리면 \"설치\"를 선택하세요. 그다음부터는 한 번에 업데이트됩니다.",
   "@appUpdatePortableNote": {
@@ -7722,6 +7722,10 @@
   "windowsSetupUpdating": "qUnleashed 업데이트 중…",
   "@windowsSetupUpdating": {
     "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdatingBody": "업데이트가 끝나면 qUnleashed가 자동으로 다시 열립니다.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
   },
   "windowsSetupReadyTitle": "qUnleashed 설치 완료",
   "@windowsSetupReadyTitle": {
