@@ -1473,7 +1473,7 @@
 
   "commonClose": "Close",
   "@commonClose": {
-    "description": "Label or tooltip of a button that dismisses a toast, panel or dialog."
+    "description": "Label or tooltip of a button that closes a toast, panel, dialog or screen."
   },
 
 
@@ -9016,7 +9016,7 @@
 
   "appUpdateRailTooltip": "Update available: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found, until an update starts; and the title of the prompt that button opens, also while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found, except while an update downloads or installs; and the title of the prompt that button opens, also while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"

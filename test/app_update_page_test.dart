@@ -217,6 +217,8 @@ void main() {
       await tester.runAsync(c.checkNow);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
+      // Nothing opens by itself: the prompt waits for the badge to be pressed.
+      expect(find.byType(AlertDialog), findsNothing);
       expect(
         find.byTooltip(l10n.appUpdateRailTooltip('0.18.2-dev · 109780')),
         findsOneWidget,
@@ -263,6 +265,12 @@ void main() {
           isButton: true,
           hasTapAction: true,
         ),
+      );
+      // The tooltip says what the label says, and is left out rather than
+      // read a second time from a node above.
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip.isNotEmpty),
+        findsNothing,
       );
 
       // Nothing on screen is animating, so the first pump only runs the
@@ -342,6 +350,7 @@ void main() {
             .value,
         isNull,
       );
+      expect(install(tester).onPressed, isNull);
     });
 
     testWidgets('closing it cancels nothing, and reopened it names the '
@@ -483,6 +492,12 @@ void main() {
           hasTapAction: true,
           isFocusable: true,
         ),
+      );
+      // The tooltip says what the label says, and is left out rather than
+      // read a second time from a node above.
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip.isNotEmpty),
+        findsNothing,
       );
       tester.semantics.tap(find.semantics.byLabel(title));
       await tester.pumpAndSettle();

@@ -163,10 +163,9 @@ newer build is known, and shows a progress ring in place of its icon while the
 update downloads and installs. It opens a prompt with the same update button,
 so the update runs from any screen without leaving it - the badge, then Update
 and restart - and the App updates screen is behind the prompt's Settings
-button. A background check never shows
-"checking", and a background failure never replaces an update already found
-with an error. Nothing opens by itself: a prompt that appears unasked would
-land in the middle of a Flipper operation.
+button. A background check never shows "checking", and a background failure
+never replaces an update already found with an error. Nothing opens by itself:
+a prompt that appears unasked would land in the middle of a Flipper operation.
 
 ### 7. winget (not yet done)
 
