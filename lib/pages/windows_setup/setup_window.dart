@@ -300,15 +300,15 @@ class _SetupStep extends StatelessWidget {
     final update = c.isUpdate && !repair;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
-    Widget close(String label) => TextButton(
+    Widget closeButton(String label) => TextButton(
       onPressed: run('closing the window', c.cancel),
       child: Text(label),
     );
-    final justRun = OutlinedButton(
+    final justRunButton = OutlinedButton(
       onPressed: run('just running', c.justRun),
       child: Text(l10n.windowsSetupJustRun),
     );
-    Widget install(String label) => FilledButton(
+    Widget installButton(String label) => FilledButton(
       autofocus: true,
       onPressed: run('installing', c.install),
       child: Text(label),
@@ -337,9 +337,9 @@ class _SetupStep extends StatelessWidget {
           ),
         },
         [
-          close(l10n.commonCancel),
-          justRun,
-          install(
+          closeButton(l10n.commonCancel),
+          justRunButton,
+          installButton(
             repair
                 ? l10n.windowsSetupReinstall
                 : update
@@ -387,7 +387,7 @@ class _SetupStep extends StatelessWidget {
           ),
         },
         [
-          close(l10n.commonClose),
+          closeButton(l10n.commonClose),
           FilledButton(
             autofocus: true,
             onPressed: run('opening the installed copy', c.openInstalled),
@@ -398,7 +398,11 @@ class _SetupStep extends StatelessWidget {
       SetupStep.failed => (
         l10n.windowsSetupFailedTitle,
         _Failure(controller: c),
-        [close(l10n.commonClose), justRun, install(l10n.commonRetry)],
+        [
+          closeButton(l10n.commonClose),
+          justRunButton,
+          installButton(l10n.commonRetry),
+        ],
       ),
     };
     return _Step(title: title, body: body, actions: actions);
@@ -416,12 +420,12 @@ class _UninstallStep extends StatelessWidget {
     final c = controller;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Uninstall] $what', action);
-    Widget close(String label) => TextButton(
+    Widget closeButton(String label) => TextButton(
       onPressed: run('closing the window', c.cancel),
       child: Text(label),
     );
     // Off while the uninstall is being prepared.
-    Widget uninstall(String label) => FilledButton(
+    Widget uninstallButton(String label) => FilledButton(
       autofocus: true,
       onPressed: c.busy ? null : run('uninstalling', c.uninstall),
       child: Text(label),
@@ -441,12 +445,15 @@ class _UninstallStep extends StatelessWidget {
             ],
           ),
         ),
-        actions: [close(l10n.commonCancel), uninstall(l10n.windowsUninstall)],
+        actions: [
+          closeButton(l10n.commonCancel),
+          uninstallButton(l10n.windowsUninstall),
+        ],
       ),
       UninstallStep.notInstalled => _Step(
         title: l10n.windowsUninstallNotInstalledTitle,
         body: _Text(l10n.windowsUninstallNotInstalledBody),
-        actions: [close(l10n.commonClose)],
+        actions: [closeButton(l10n.commonClose)],
       ),
       UninstallStep.failed => _Step(
         title: l10n.windowsUninstallFailedTitle,
@@ -467,7 +474,10 @@ class _UninstallStep extends StatelessWidget {
             ],
           ),
         ),
-        actions: [close(l10n.commonClose), uninstall(l10n.commonRetry)],
+        actions: [
+          closeButton(l10n.commonClose),
+          uninstallButton(l10n.commonRetry),
+        ],
       ),
     };
   }
