@@ -141,15 +141,18 @@ fi
 
 # Flutter's Linux build drops --build-name and --build-number on the way to
 # version.json, which is where the app reads both from - the stamp script says
-# how. Into the bundle itself, before anything copies it, so the archive and
-# the bundle the Sentry step reads carry the same file. #539
+# how. Into the bundle itself, before the staging copy below, so the archive is
+# built from the stamped file; the check after that copy holds it to this. #539
 #
-# CI always derives the number, so its absence there is a broken pipeline
-# rather than a build to let through: that is the release that reported no
-# build number. A local build has no number to write.
+# CI always derives the number, so its absence there is a broken pipeline, and
+# letting it through would ship #539's symptom again by another route.
+#
+# QUNLEASHED_VERSION_NAME and not `$VERSION_NAME` above, which is the asset
+# version and carries a dev build's suffix.
 if [[ -n "${QUNLEASHED_VERSION_CODE:-}" ]]; then
-  "$ROOT_DIR/.github/scripts/stamp_linux_version.sh" \
-    "$BUILD_DIR" "${QUNLEASHED_VERSION_NAME:-}" "$QUNLEASHED_VERSION_CODE"
+  "$ROOT_DIR/.github/scripts/stamp_linux_version.sh" "$BUILD_DIR" \
+    "${QUNLEASHED_VERSION_NAME:?is unset while QUNLEASHED_VERSION_CODE is set; derive_version.sh writes both}" \
+    "$QUNLEASHED_VERSION_CODE"
 elif [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   echo "::error::QUNLEASHED_VERSION_CODE is unset, so this build would report" >&2
   echo "::error::no build number. derive_version.sh has to run first." >&2
@@ -167,8 +170,9 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 #
 # Release compiles with `-g` now (linux/CMakeLists.txt), so the bundle Flutter
 # just wrote carries DWARF. The Sentry upload step needs that and reads
-# `$BUILD_DIR` itself, after this script has finished - so the bundle is left
-# exactly as the build left it, and the archive is built from a stripped copy.
+# `$BUILD_DIR` itself, after this script has finished - so no binary in the
+# bundle is touched (only version.json is, by the stamp above), and the archive
+# is built from a stripped copy.
 #
 # The positive check comes first and is the important one. #310 was not a
 # bundle that shipped too much; it was a toolchain that produced nothing and a
@@ -268,6 +272,21 @@ if (( ${#staged[@]} < 2 )) || [[ ! -f "$STAGE_DIR/$APP_NAME" ]]; then
   echo "::error::its root. The layout changed and the checks below would cover" >&2
   echo "::error::almost nothing. Fix the staging before trusting a green build." >&2
   exit 1
+fi
+
+# The same kind of tripwire, for the stamp. The archive is built from this copy,
+# so this is the file a user runs, and nothing else reads it before the release:
+# package_info_plus answers a missing number with an empty string, not an
+# error. A stamp moved below the copy, or a CI refusal above that went, shows
+# here and nowhere else. #539
+if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
+  shipped="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("build_number", ""))' \
+    "$STAGE_DIR/data/flutter_assets/version.json")"
+  if [[ -z "$shipped" || "$shipped" != "${QUNLEASHED_VERSION_CODE:-}" ]]; then
+    echo "::error::The staged version.json carries build number '$shipped', not" >&2
+    echo "::error::'${QUNLEASHED_VERSION_CODE:-<unset>}'. The stamp has to run before the copy. #539" >&2
+    exit 1
+  fi
 fi
 
 # `--strip-debug`, not the default `strip`: the symbol tables have to survive

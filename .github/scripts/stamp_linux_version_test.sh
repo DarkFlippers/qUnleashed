@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Covers stamp_linux_version.sh. It runs only inside the Linux release build,
-# which no pull request runs, so without this a regression would surface as a
-# release reporting no build number again.
+# Covers stamp_linux_version.sh. It runs only inside the Linux build, which no
+# pull request runs, so without this a regression would be found by main's next
+# dev build: a failed Linux job, which holds back publishing for every
+# platform, or a build that reports no version or no build number.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,13 +18,13 @@ fail() {
   failures=$((failures + 1))
 }
 
-run() { bash "$SCRIPT" "$@" 2>&1; }
+# Executed rather than handed to bash, the way linux.sh calls it, so a lost
+# executable bit fails here and not in the release job.
+run() { "$SCRIPT" "$@" 2>&1; }
 
-# What Flutter 3.47 writes for this app, byte for byte: the 0.18.2 Linux asset
-# carried exactly this.
+# What Flutter 3.47.1 wrote into the 0.18.2 Linux asset, byte for byte.
 FLUTTER_WROTE='{"app_name":"qunleashed","version":"0.18.2","package_name":"qunleashed"}'
 
-# A fresh bundle with the given version.json content.
 bundle() {
   local dir="$TMP/$1"
   mkdir -p "$dir/data/flutter_assets"
@@ -84,8 +85,9 @@ out="$(run "$d" 0.18.2 109801)" || fail "a rerun exited non-zero" "$out"
 [[ "$before" == "$(cat "$d/data/flutter_assets/version.json")" ]] \
   && pass "rerunning is byte-identical" || fail "output changed on rerun"
 
-# Pubspec and tag agree in CI, so this only happens if that guard is gone - and
-# then the build's own name is the one to report.
+# The arguments win over whatever the file holds. The build number half can
+# happen: a stale `+N` left in pubspec is ignored by derive_version.sh but
+# written into version.json by Flutter.
 d="$(bundle stale '{"app_name":"qunleashed","version":"0.18.1","build_number":"1","package_name":"qunleashed"}')"
 out="$(run "$d" 0.18.2 109801)" || fail "a stale file exited non-zero" "$out"
 expect_key "replaces a build number already there" "$d" build_number "str 109801"
@@ -101,6 +103,26 @@ expect_refused "refuses a build number with a leading zero" "$(bundle zero "$FLU
 expect_refused "refuses invalid JSON" "$(bundle broken '{"app_name":')" "is not valid JSON" 0.18.2 109801
 expect_refused "refuses JSON that is not an object" "$(bundle array '["0.18.2"]')" "is not a JSON object" 0.18.2 109801
 
+# Only where taking the permission away holds: root, and Windows, ignore it,
+# and the file would simply be read or written. The release runner is neither.
+d="$(bundle readonly "$FLUTTER_WROTE")"
+chmod a-w "$d/data/flutter_assets/version.json"
+if [[ -w "$d/data/flutter_assets/version.json" ]]; then
+  printf '  skip  %s\n' "refuses a version.json it cannot write (permissions not enforced here)"
+else
+  expect_refused "refuses a version.json it cannot write, and says so" "$d" "cannot be written" 0.18.2 109801
+fi
+chmod u+w "$d/data/flutter_assets/version.json"
+
+d="$(bundle unreadable "$FLUTTER_WROTE")"
+chmod a-r "$d/data/flutter_assets/version.json"
+if [[ -r "$d/data/flutter_assets/version.json" ]]; then
+  printf '  skip  %s\n' "refuses a version.json it cannot read (permissions not enforced here)"
+else
+  expect_refused "refuses a version.json it cannot read, and says so" "$d" "cannot be read" 0.18.2 109801
+fi
+chmod u+r "$d/data/flutter_assets/version.json"
+
 d="$TMP/missing"; mkdir -p "$d"
 if out="$(run "$d" 0.18.2 109801)"; then
   fail "a bundle with no version.json exited zero" "$out"
@@ -111,7 +133,7 @@ else
 fi
 
 # By its usage line, not by `set -u` tripping over `$3`, which also exits
-# non-zero and says nothing about what was missing.
+# non-zero but names only `$3`, not which argument it was.
 if out="$(run "$TMP/flutter" 0.18.2)"; then
   fail "two arguments exited zero" "$out"
 elif grep -q "^Usage: " <<<"$out"; then

@@ -65,7 +65,9 @@ jobs:
         run: .github/scripts/check_linux_abi_test.sh
 
       # The Linux build is the only caller and no pull request runs it, so a
-      # broken stamp would otherwise ship a release with no build number. #539
+      # broken stamp would otherwise be found by main's next dev build: a
+      # failed Linux job, which holds back every platform, or a build that
+      # reports no version or no build number. #539
       - name: Test the Linux version stamp
         run: .github/scripts/stamp_linux_version_test.sh
 
