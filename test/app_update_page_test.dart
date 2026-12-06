@@ -35,10 +35,7 @@ void main() {
     installer = FakeInstaller();
   });
 
-  Future<AppUpdateController> started(
-    WidgetTester tester, {
-    bool platform = true,
-  }) async {
+  AppUpdateController unstarted({bool platform = true}) {
     final c = AppUpdateController(
       readStamp: () async => fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: server.fetch),
@@ -47,6 +44,14 @@ void main() {
       platformSupported: platform,
     );
     addTearDown(c.dispose);
+    return c;
+  }
+
+  Future<AppUpdateController> started(
+    WidgetTester tester, {
+    bool platform = true,
+  }) async {
+    final c = unstarted(platform: platform);
     await tester.runAsync(c.start);
     return c;
   }
@@ -217,7 +222,8 @@ void main() {
       await tester.runAsync(c.checkNow);
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
-      // Nothing opens by itself: the prompt waits for the badge to be pressed.
+      // Nothing opens by itself, here after a check the user asked for: the
+      // prompt waits for the badge to be pressed.
       expect(find.byType(AlertDialog), findsNothing);
       expect(
         find.byTooltip(l10n.appUpdateRailTooltip('0.18.2-dev · 109780')),
@@ -239,6 +245,19 @@ void main() {
         tester.widget<Icon>(find.byIcon(Icons.system_update_alt_rounded)).color,
         colors.onAccent,
       );
+    });
+
+    testWidgets('opens nothing when a background check finds an update', (
+      tester,
+    ) async {
+      final c = unstarted();
+      await show(tester, c, const AppUpdateRailBadge());
+      expect(find.byType(FlipperRailButton), findsNothing);
+      // The check at start is a quiet one, the kind that runs unattended.
+      await tester.runAsync(c.start);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.system_update_alt_rounded), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
     });
 
     testWidgets('while the update installs, is its progress', (tester) async {
@@ -291,6 +310,8 @@ void main() {
       await show(tester, c, const AppUpdateRailBadge());
       await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
       await tester.pumpAndSettle();
+      // The type the tests that say no prompt opened look for.
+      expect(find.byType(AlertDialog), findsOneWidget);
       return c;
     }
 

@@ -1,4 +1,4 @@
-// Where the desktop rail draws its footer, the update badge, and how its
+// Where the desktop rail draws its footer (the update badge), and how its
 // buttons tell a selected destination from that badge.
 //
 // It used to follow the last destination inside the rail's scroll, so it sat
@@ -86,50 +86,54 @@ void main() {
     );
   });
 
-  testWidgets('tints a selected destination, and fills only the badge', (
-    tester,
-  ) async {
-    FlipperRailItem item({bool selected = false, bool filled = false}) =>
-        FlipperRailItem(
-          icon: const Icon(Icons.circle),
-          color: Colors.red,
-          selected: selected,
-          filled: filled,
-          onTap: () {},
-        );
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        home: Scaffold(
-          body: Column(
-            children: [
-              FlipperRailButton(key: const Key('plain'), item: item()),
-              FlipperRailButton(
-                key: const Key('selected'),
-                item: item(selected: true),
-              ),
-              FlipperRailButton(
-                key: const Key('filled'),
-                item: item(filled: true),
-              ),
-            ],
+  for (final (brightness, tint) in [
+    (Brightness.dark, 0.20),
+    (Brightness.light, 0.14),
+  ]) {
+    testWidgets('tints a selected destination in the ${brightness.name} '
+        'theme, and fills only the badge', (tester) async {
+      FlipperRailItem item({bool selected = false, bool filled = false}) =>
+          FlipperRailItem(
+            icon: const Icon(Icons.circle),
+            color: Colors.red,
+            selected: selected,
+            filled: filled,
+            onTap: () {},
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(brightness, const Color(0xFFCC241D)),
+          home: Scaffold(
+            body: Column(
+              children: [
+                FlipperRailButton(key: const Key('plain'), item: item()),
+                FlipperRailButton(
+                  key: const Key('selected'),
+                  item: item(selected: true),
+                ),
+                FlipperRailButton(
+                  key: const Key('filled'),
+                  item: item(filled: true),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    Color? fillOf(String key) => tester
-        .widget<Material>(
-          find
-              .descendant(
-                of: find.byKey(Key(key)),
-                matching: find.byType(Material),
-              )
-              .first,
-        )
-        .color;
-    expect(fillOf('plain'), Colors.transparent);
-    // The dark theme's tint: a solid fill is the badge's alone.
-    expect(fillOf('selected'), Colors.red.withValues(alpha: 0.20));
-    expect(fillOf('filled'), Colors.red);
-  });
+      );
+      Color? fillOf(String key) => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byKey(Key(key)),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      expect(fillOf('plain'), Colors.transparent);
+      // The theme's tint: a solid fill is the badge's alone.
+      expect(fillOf('selected'), Colors.red.withValues(alpha: tint));
+      expect(fillOf('filled'), Colors.red);
+    });
+  }
 }
