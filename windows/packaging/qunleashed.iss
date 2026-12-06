@@ -127,7 +127,7 @@ Filename: "{app}\qunleashed.exe"; Description: "{cm:LaunchProgram,qUnleashed}"; 
 
 [CustomMessages]
 UpdateDidNotFinish=The qUnleashed update did not finish, and qUnleashed could not be started again.%n%nWhat the setup did is in:%n%1%n%nThe latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
-UpdateDidNotStart=qUnleashed was updated, but could not be started.%n%nStart it from the Start menu. What the setup did is in:%n%1
+UpdateDidNotStart=qUnleashed was updated, but could not be started.%n%nWhat the setup did is in:%n%1%n%nTry the Start menu entry. If it does not start either, the latest version can be downloaded from https://github.com/DarkFlippers/qUnleashed/releases
 
 [Code]
 const

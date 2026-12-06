@@ -134,10 +134,11 @@ passes neither, so it waits for nothing and launches nothing.
 A setup that fails after the app has closed has nobody to tell. When the app
 asked for a relaunch, the setup's `DeinitializeSetup` starts the app either
 way: the new version after an install that went through, the copy already
-installed after one that did not. With no whole copy to start - or the setup
-stopped before it knew the install folder - or one Windows will not start,
-it shows a message box naming its log and the release page. The copy that starts reads `pending-update.txt`: if it
-is older than the version the note names, or the note names no version, the
+installed after one that did not. When there is no whole copy to start - or,
+after a failed update, the setup stopped before it knew the install folder -
+or Windows will not start it, a message box says which of the two it was and
+names the setup's log and the release page. The copy that starts reads
+`pending-update.txt`: if it is older than the version the note names, or the note names no version, the
 update did not take, and the app warns with the end of the setup's log. If
 the check that follows offers any newer build, the screen shows the update as
 failed. The note is removed once read, as far as it can be; one that cannot
