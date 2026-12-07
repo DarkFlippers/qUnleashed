@@ -288,8 +288,8 @@ class _AppShellState extends State<AppShell> {
     // controller is in this same merge.
     //
     // The rail setting is in the merge for the same reason: pressing the
-    // button at the top of the side bar redraws the bar and the page beside
-    // it, and nothing of the shell's own.
+    // button at the top of the side bar redraws the bar and resizes the page
+    // beside it, and rebuilds nothing of the shell's own.
     final rail = widget.rail;
     final repaint = Listenable.merge([
       device,

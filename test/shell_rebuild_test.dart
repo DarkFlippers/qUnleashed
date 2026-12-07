@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/app/nav_bar.dart';
+import 'package:qunleashed/app/rail_settings.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/pages/archive/overview/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
@@ -19,7 +20,8 @@ import 'view_size.dart';
 /// five-second device-info poll (#407), archive activity (#410) and the
 /// reporting switch (#415). The poll cases fire `setRecovering`; the archive
 /// case fires `notifyListeners` on the controller; the switch case calls
-/// `setShareLogs`. 'the visible slot survives a layout flip' fires none of
+/// `setShareLogs`. A fourth, the side bar's remembered fold, was built into
+/// the same listener from the start and has a case of its own. 'the visible slot survives a layout flip' fires none of
 /// them — it covers the locals the #407 hoist created, which a layout flip is
 /// what moves.
 ///
@@ -101,8 +103,10 @@ import 'view_size.dart';
 /// rebuild or an identity witness cannot say which source the shell answered.
 ///
 /// A case built on a *value* witness could — the value is the claim, whatever
-/// fired. None here is, and the note at the foot of this file says why the one
-/// that wants to be cannot.
+/// fired. None of the device cases rests on one alone, and the note at the
+/// foot of this file says why the one that wants to be cannot; the wide case
+/// has a drawn line beside its identity witness, which says the tick arrived
+/// but not which source it came by.
 ///
 /// When the first draft ran, the archive side of that was a whole-shell
 /// `setState` in `_AppShellState._onArchiveChanged`, so the device cases
@@ -153,6 +157,8 @@ void main() {
     WidgetTester tester,
     Size size, {
     DiagnosticsSettings? diagnostics,
+    RailSettings? rail,
+    bool settle = true,
   }) async {
     sizeView(tester, size);
 
@@ -163,9 +169,10 @@ void main() {
         diagnostics: diagnostics ?? DiagnosticsSettings(),
         permissions: PermissionCenter(),
         device: device,
+        rail: rail,
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
     return (device, client);
   }
 
@@ -189,13 +196,15 @@ void main() {
   FlipperRootScaffold scaffoldIn(WidgetTester tester) =>
       tester.widget<FlipperRootScaffold>(find.byType(FlipperRootScaffold));
 
-  /// How many rail destinations are drawn as selected.
+  /// How many of the rail destinations handed to the scaffold are drawn as
+  /// selected - not the device one, which the scaffold builds itself.
   ///
   /// `_railItem` sets `selected` from `slot == target`, so this is the rail's
-  /// view of which slot is current. Exactly one, always - and it is a second
-  /// witness on the same `slot` local the stack's index comes from, which is
-  /// what catches `_railGroups(colors, _slot)`: on a wide layout with the
-  /// archive slot selected, no rail destination matches it at all.
+  /// view of which slot is current: one, or none on the device slot and the
+  /// narrow overview. It is a second witness on the same `slot` local the
+  /// stack's index comes from, which is what catches
+  /// `_railGroups(context, colors, _slot)`: on a wide layout with the archive
+  /// slot selected, no rail destination matches it at all.
   int selectedRailItems(WidgetTester tester) =>
       scaffoldIn(tester).railGroups
           .expand((group) => group.items)
@@ -308,7 +317,8 @@ void main() {
     // `notifierOf` rather than `of`, so the subscription sits on the
     // `ListenableBuilder` and not on `_AppShellState`.
     //
-    // **The witness is `railGroups`.** `_railGroups(colors, slot)` returns a
+    // **The witness is `railGroups`.** `_railGroups(context, colors, slot)`
+    // returns a
     // fresh list on every `_AppShellState.build`, and the builder below does not
     // call it — it closes over the result. So the same list instance means
     // the shell's own `build` did not re-run, and a new one means it did,
@@ -339,7 +349,8 @@ void main() {
     // **The witness has to be alive, or it proves nothing.** A `_railGroups`
     // that memoised its result would satisfy the line above forever, whatever
     // the shell did - and memoising it is a plausible next optimisation, since
-    // it depends only on `colors` and `slot`. So something that really does
+    // it depends only on `colors`, `slot` and the language. So something that
+    // really does
     // rebuild the shell has to move the identity. A tab tap is that something,
     // and it pins the other half of the hoist at the same time: `currentTab`
     // moved out of the builder in this change, so a tap that no longer
@@ -560,9 +571,10 @@ void main() {
     // case has a value witness of its own, the drawn line, and the stack
     // surviving is the claim beside it.
     //
-    // Not because the stack is bigger: at first pump `_mounted` is
-    // {device, archive, tools} and `_page` blanks the archive slot when wide,
-    // so this layout has two real pages against the narrow layout's three.
+    // The case is here for the layout, not because its stack is bigger: at
+    // first pump `_mounted` is {device, archive, tools} and `_page` blanks
+    // the archive slot when wide, so this layout has two real pages against
+    // the narrow layout's three. An earlier draft claimed the opposite.
     final (device, _) = await pumpApp(tester, const Size(1200, 800));
 
     final stackBefore = pageStack(tester);
@@ -595,8 +607,9 @@ void main() {
   testWidgets('the side bar button folds the names, remembers it, and '
       'rebuilds the bar and not the shell', (tester) async {
     // The fourth source. The rail setting is in the shell's merged listenable
-    // beside the two controllers, so a press redraws the scaffold - which is
-    // the whole visible effect - and nothing of `_AppShellState.build`'s.
+    // beside the device controller and the archive's sync status, so a press
+    // redraws the scaffold - which is the whole visible effect - and nothing
+    // of `_AppShellState.build`'s.
     final (device, _) = await pumpApp(tester, const Size(1200, 800));
 
     final groupsBefore = scaffoldIn(tester).railGroups;
@@ -637,6 +650,39 @@ void main() {
     expect(pageStack(tester), same(stackBefore));
 
     await closeDevice(tester, device);
+  });
+
+  testWidgets('a side bar folded at the last launch opens folded', (
+    tester,
+  ) async {
+    // `main()` reads the store before the first frame and hands it through
+    // `QUnleashedApp` to the shell. A link dropped anywhere on that path
+    // leaves every press of the button working for the session it was made
+    // in and forgotten at the next launch, which no other case starts.
+    SharedPreferences.setMockInitialValues(const {'nav.rail_expanded': false});
+    final rail = RailSettings();
+    await rail.load();
+
+    final (device, _) = await pumpApp(
+      tester,
+      const Size(1200, 800),
+      rail: rail,
+      settle: false,
+    );
+
+    // On the first frame, so not open and then folding.
+    expect(scaffoldIn(tester).railExpanded, isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(FlipperRailButton),
+        matching: find.text(l10nGlobal.navTools),
+      ),
+      findsNothing,
+    );
+
+    await tester.pumpAndSettle();
+    await closeDevice(tester, device);
+    rail.dispose();
   });
 
   testWidgets('an archive notification reaches the archive page and nothing '

@@ -59,15 +59,16 @@ class FlipperRailItem {
   final VoidCallback onTap;
 
   /// What the item is called: drawn beside [icon] while the bar is expanded,
-  /// the button's tooltip while it is not, and what a screen reader says for
-  /// it either way, in place of anything [icon] says.
+  /// and, with [detail] after it, the button's tooltip while it is not and
+  /// what a screen reader says for it either way, in place of anything [icon]
+  /// says.
   ///
   /// It used to be optional, and every destination left it out: the bar was
   /// fourteen icons with no text, no tooltip and nothing for a screen reader,
   /// so the only way to learn what one was for was to open it.
   final String label;
 
-  /// A second line under [label] while the bar is expanded, and said after it
+  /// A line or two under [label] while the bar is expanded, and said after it
   /// always. The device destination's link state: the dot on its icon draws
   /// that in four classes, and this spells all eight.
   final String? detail;
@@ -82,19 +83,6 @@ class FlipperRailItem {
     final detail = this.detail;
     return detail == null ? label : '$label, $detail';
   }
-
-  FlipperRailItem _thenTap(VoidCallback after) => FlipperRailItem(
-    icon: icon,
-    label: label,
-    color: color,
-    selected: selected,
-    filled: filled,
-    detail: detail,
-    onTap: () {
-      after();
-      onTap();
-    },
-  );
 }
 
 /// Side bar destinations drawn together, with a divider between one group
@@ -169,15 +157,21 @@ class FlipperRootScaffold extends StatelessWidget {
   /// nothing for it.
   final Widget? railFooter;
 
-  /// The narrowest window whose side bar may show names.
+  /// The narrowest window whose side bar may show names, between the screen's
+  /// cutouts.
   ///
   /// With the names shown the bar is [_SideRail.expandedWidth] wide, and 800
   /// leaves the page about 580 - wider than any phone the pages are laid out
   /// for, and past the 560 at which the device page switches to its wide
   /// header. It is also macOS's default window width, so a Mac window opens
   /// with the names. Below it the bar keeps its icons and the button at its
-  /// top opens the names over the page, which is where a phone held sideways
-  /// lands.
+  /// top opens the names over the page.
+  ///
+  /// **The insets come off first**, because the bar adds the left one to its
+  /// own width and the page keeps the right one: a phone 852 long held
+  /// sideways, with 59 of cutout either side, would otherwise pass and leave
+  /// its page about 513. So most phones held sideways get the drawer, and
+  /// only the longest of them the names.
   static const double expandableRailWidth = 800;
 
   static bool isWide(BuildContext context) {
@@ -188,20 +182,35 @@ class FlipperRootScaffold extends StatelessWidget {
   /// Whether a wide window has room for the side bar's names. See
   /// [expandableRailWidth].
   static bool canExpandRail(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= expandableRailWidth;
+      MediaQuery.sizeOf(context).width -
+          MediaQuery.paddingOf(context).horizontal >=
+      expandableRailWidth;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final groups = [
+      FlipperRailGroup([_deviceRailItem(context)]),
+      ...railGroups,
+    ];
+    // **In every layout, though only one can open it.** A `Scaffold` keeps
+    // whether its drawer is open in its own state, and changes it only when
+    // the drawer reports closing. A drawer dropped from the tree while open
+    // never reports it, so the flag stayed set, and the next layout that had
+    // a drawer drew it open by itself: open it, maximise the window, restore
+    // it - or turn a phone held sideways upright and back. Kept here, it
+    // stays open across the change instead, and closes the usual ways.
+    //
+    // Nothing else can open it: there is no edge to drag it out by, and the
+    // pages' app bars sit in scaffolds of their own, so none of them grows a
+    // button for it.
+    final drawer = _RailDrawer(groups: groups);
     if (isWide(context)) {
       final expandable = canExpandRail(context);
-      final groups = [
-        FlipperRailGroup([_deviceRailItem(context)]),
-        ...railGroups,
-      ];
       return Scaffold(
         backgroundColor: colors.background,
-        drawer: expandable ? null : _RailDrawer(groups: groups),
+        drawer: drawer,
+        drawerEnableOpenDragGesture: false,
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -230,6 +239,8 @@ class FlipperRootScaffold extends StatelessWidget {
     }
     return Scaffold(
       backgroundColor: colors.background,
+      drawer: drawer,
+      drawerEnableOpenDragGesture: false,
       body: child,
       bottomNavigationBar: Container(
         color: colors.card,
@@ -305,21 +316,44 @@ class FlipperRootScaffold extends StatelessWidget {
 Color _selectedTint(Color color, QAppColors colors) =>
     color.withValues(alpha: colors.isDark ? 0.20 : 0.14);
 
-/// Whether the side bar around a [FlipperRailButton] shows names.
+/// A side bar button's inset from the bar's edges, either side and above and
+/// below.
+const double _railButtonInset = 7;
+
+/// The box a side bar button's icon is centred in.
+const double _railIconWidth = 44;
+const double _railIconHeight = 40;
+
+/// What the side bar around a [FlipperRailButton] is doing: whether it shows
+/// names, and, in the drawer, what to do before a destination's own tap.
 ///
-/// Absent means it does not, which is how a button pumped on its own draws -
-/// and how every one of them drew before the bar could show names.
-class _RailExpanded extends InheritedWidget {
-  const _RailExpanded({required this.expanded, required super.child});
+/// Absent means no names and nothing before the tap, which is how a button
+/// pumped on its own draws - and how every one of them drew before the bar
+/// could show names.
+class _RailScope extends InheritedWidget {
+  const _RailScope({
+    required this.expanded,
+    this.beforeTap,
+    required super.child,
+  });
 
   final bool expanded;
 
-  static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_RailExpanded>()?.expanded ??
+  /// The drawer's close: choosing a destination there puts the drawer away
+  /// and then goes. Here rather than in a copy of each item, so a field added
+  /// to [FlipperRailItem] cannot be left out of the copy.
+  final VoidCallback? beforeTap;
+
+  static bool expandedOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RailScope>()?.expanded ??
       false;
 
+  /// Read at the tap, so it registers no dependency.
+  static VoidCallback? beforeTapOf(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_RailScope>()?.beforeTap;
+
   @override
-  bool updateShouldNotify(_RailExpanded oldWidget) =>
+  bool updateShouldNotify(_RailScope oldWidget) =>
       oldWidget.expanded != expanded;
 }
 
@@ -334,15 +368,14 @@ class _SideRail extends StatelessWidget {
   });
 
   /// The bar's width inside its right border with the names folded away: a
-  /// 44-wide button and 7 either side of it. The border is outside this,
-  /// because an expanded button's row of icon and name needs all 58 to start
-  /// from; the bar used to be 58 *with* the border, and its 44-wide buttons
-  /// were drawn in 43.
-  static const double collapsedWidth = 58;
+  /// button's icon box and its inset either side. The border is outside this
+  /// so the buttons get the whole of it: the bar used to be 58 *with* the
+  /// border, and its 44-wide buttons were drawn in 43.
+  static const double collapsedWidth = _railIconWidth + 2 * _railButtonInset;
 
   /// The same, with the names shown. The longest name in any of the nine
-  /// languages is thirteen characters - "Інфрачервоний", "RFID 125 kHz" - and
-  /// takes about 105 of the [_RailItemText.width] this leaves it.
+  /// languages is thirteen characters - "Інфрачервоний" - and takes about 105
+  /// of the [_RailItemText.width] this leaves it.
   static const double expandedWidth = 220;
 
   final bool expanded;
@@ -356,35 +389,45 @@ class _SideRail extends StatelessWidget {
     final footer = this.footer;
     // A notch or a cutout on the left of a phone held sideways is the bar's
     // to clear, and it used to come out of the 58: the `SafeArea` below left
-    // its buttons the rest. The inset is added to the width instead.
-    final inset = MediaQuery.paddingOf(context).left;
-    return AnimatedContainer(
-      duration: MediaQuery.disableAnimationsOf(context)
-          ? Duration.zero
-          : const Duration(milliseconds: 200),
-      curve: Curves.easeOutCubic,
-      width: (expanded ? expandedWidth : collapsedWidth) + inset + 1,
-      clipBehavior: Clip.hardEdge,
-      decoration: BoxDecoration(
-        color: colors.card,
-        border: Border(right: BorderSide(color: colors.divider)),
-      ),
-      child: SafeArea(
-        right: false,
-        child: _RailExpanded(
-          expanded: expanded,
-          child: Column(
-            children: [
-              const SizedBox(height: 8),
-              // Above the scroll, so the way to the names is never scrolled
-              // out of reach.
-              toggle,
-              Expanded(child: _RailDestinations(groups: groups)),
-              // Its own layer: the update badge's ring repaints every frame
-              // while it spins, and nothing around it needs to.
-              if (footer != null) RepaintBoundary(child: footer),
-              const SizedBox(height: 8),
-            ],
+    // its buttons the rest. The inset is added to the width instead - and
+    // outside the animated part of it, because a cutout is not the user's
+    // doing: turned to put its cutout on the left, a phone's bar grew by the
+    // inset over a fifth of a second while its buttons had lost it at once,
+    // and were squeezed below their 44 for every frame of that.
+    return ColoredBox(
+      color: colors.card,
+      child: Padding(
+        padding: EdgeInsets.only(left: MediaQuery.paddingOf(context).left),
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          width: (expanded ? expandedWidth : collapsedWidth) + 1,
+          clipBehavior: Clip.hardEdge,
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: colors.divider)),
+          ),
+          child: SafeArea(
+            left: false,
+            right: false,
+            child: _RailScope(
+              expanded: expanded,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  // Above the scroll, so the way to the names is never
+                  // scrolled out of reach.
+                  toggle,
+                  Expanded(child: _RailDestinations(groups: groups)),
+                  // Its own layer: the update badge's ring repaints every
+                  // frame while it spins, and nothing around it needs to.
+                  if (footer != null) RepaintBoundary(child: footer),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -408,25 +451,18 @@ class _RailDrawer extends StatelessWidget {
       backgroundColor: colors.card,
       child: SafeArea(
         right: false,
-        child: _RailExpanded(
+        child: _RailScope(
           expanded: true,
+          beforeTap: close,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 8),
               _RailToggle(
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 onPressed: (_) => close(),
               ),
-              Expanded(
-                child: _RailDestinations(
-                  groups: [
-                    for (final group in groups)
-                      FlipperRailGroup([
-                        for (final item in group.items) item._thenTap(close),
-                      ], title: group.title),
-                  ],
-                ),
-              ),
+              Expanded(child: _RailDestinations(groups: groups)),
               const SizedBox(height: 8),
             ],
           ),
@@ -444,7 +480,7 @@ class _RailDestinations extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final expanded = _RailExpanded.of(context);
+    final expanded = _RailScope.expandedOf(context);
     // Scrolls when the destinations outgrow a short window, but a collapsed
     // bar is too narrow to give a scrollbar its own lane, and an expanded one
     // would draw it over the names.
@@ -519,15 +555,18 @@ class _RailToggle extends StatelessWidget {
   final void Function(BuildContext context) onPressed;
 
   /// Whether what it folds is open, for a screen reader; null where it opens
-  /// something else instead.
+  /// or closes the drawer instead.
   final bool? expandedState;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final expanded = _RailExpanded.of(context);
+    final expanded = _RailScope.expandedOf(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _railButtonInset,
+        vertical: 3,
+      ),
       child: Row(
         children: [
           Tooltip(
@@ -545,8 +584,8 @@ class _RailToggle extends StatelessWidget {
                 child: InkWell(
                   onTap: () => onPressed(context),
                   child: SizedBox(
-                    width: 44,
-                    height: 40,
+                    width: _railIconWidth,
+                    height: _railIconHeight,
                     child: Icon(
                       Icons.menu_rounded,
                       size: 22,
@@ -589,14 +628,12 @@ class FlipperRailButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final expanded = _RailExpanded.of(context);
-    final icon = SizedBox(
-      width: 44,
-      height: 40,
-      child: Center(child: item.icon),
-    );
+    final expanded = _RailScope.expandedOf(context);
     final button = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: _railButtonInset,
+        vertical: 3,
+      ),
       child: Material(
         color: item.filled
             ? item.color
@@ -606,16 +643,25 @@ class FlipperRailButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: item.onTap,
+          onTap: () {
+            _RailScope.beforeTapOf(context)?.call();
+            item.onTap();
+          },
+          // **A row with the names folded away too**, the icon at its start.
+          // The bar is still at its expanded width on the first frame of the
+          // fold, and an icon alone was stretched across it and centred - so
+          // every icon jumped right and slid back while the bar narrowed.
           child: ExcludeSemantics(
-            child: expanded
-                ? Row(
-                    children: [
-                      icon,
-                      Expanded(child: _RailItemText(item: item)),
-                    ],
-                  )
-                : icon,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: _railIconWidth,
+                  height: _railIconHeight,
+                  child: Center(child: item.icon),
+                ),
+                if (expanded) Expanded(child: _RailItemText(item: item)),
+              ],
+            ),
           ),
         ),
       ),
@@ -655,9 +701,10 @@ class _RailItemText extends StatelessWidget {
 
   final FlipperRailItem item;
 
-  /// [_SideRail.expandedWidth] less a button's 7 either side and its 44 of
-  /// icon. The text's own 2 and 10 either side are inside this.
-  static const double width = _SideRail.expandedWidth - 14 - 44;
+  /// [_SideRail.expandedWidth] less a button's inset either side and its
+  /// icon box. The text's own 2 and 10 either side are inside this.
+  static const double width =
+      _SideRail.expandedWidth - 2 * _railButtonInset - _railIconWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -698,9 +745,10 @@ class _RailItemText extends StatelessWidget {
                 ),
               ),
               // Two lines, not one: these are the eight link states, and #425
-              // is what a cut costs them - "Connecting" and "Connected" share
-              // their first six or seven characters in every language, and
-              // German's "Verbindung wird hergestellt" is wider than the bar.
+              // is what a cut costs them - "Syncing" and "Synced" share their
+              // first nine to thirteen characters in seven of the nine
+              // languages, and German's "Verbindung wird hergestellt" takes
+              // more than one line of this column.
               if (detail != null)
                 _RailText(
                   detail,
@@ -718,9 +766,10 @@ class _RailItemText extends StatelessWidget {
 /// Text in the side bar, which a screen replay may show.
 ///
 /// Every string through here is chrome: a translated name, a group title, the
-/// app's name, or one of the eight link states, which are translated
-/// constants too. Not the Flipper's own name, which the device page shows and
-/// this bar does not. ADR 0013 §6.4.
+/// app's name, one of the eight link states, which are translated constants
+/// too, or the update badge's status - a translated sentence around the app's
+/// own version or a download percentage. Not the Flipper's own name, which
+/// the device page shows and this bar does not. ADR 0013 §6.4.
 class _RailText extends StatelessWidget with VisibleSurface {
   const _RailText(this.text, {required this.maxLines, required this.style});
 
@@ -873,10 +922,10 @@ class _BottomTab extends StatelessWidget with VisibleSurface {
 /// on a 360 dp phone with no cutout, 64 on a 320. Cut at a fixed size in that
 /// box, the device states stop telling each other apart. `deviceStateSyncing`
 /// and `deviceStateSynced` share nine to thirteen leading characters in seven
-/// of the eight locales, so an ellipsis that eats the tail leaves the same
+/// of the nine locales, so an ellipsis that eats the tail leaves the same
 /// word on screen for "a sync is running" and "the sync has finished" and the
 /// bar reads as if nothing happened; `deviceStateConnecting` and
-/// `deviceStateConnected` share six or seven in all eight, English included.
+/// `deviceStateConnected` share six to eight in five, English included.
 /// #425
 ///
 /// **Measured off Roboto Bold's own advance widths** plus the quarter of
@@ -1014,7 +1063,8 @@ class TabLabel extends StatelessWidget {
 /// The dot [_StatusDot] draws, so a test can read its colour.
 ///
 /// A key rather than a semantics value: what the dot says is already
-/// announced as the tab's label (see `_announced`), and a second
+/// announced with the tab's label - `_announced` in the bottom bar,
+/// [FlipperRailItem.announcement] in the side bar - and a second
 /// announcement for the same fact would be read out twice.
 @visibleForTesting
 const Key deviceStatusDotKey = ValueKey('deviceStatusDot');

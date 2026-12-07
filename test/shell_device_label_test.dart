@@ -20,12 +20,13 @@ import 'fake_device.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
-/// The one string in the bottom bar, and what each of its six branches is read
-/// from.
+/// The link state as a sentence - announced by the bottom bar's device tab and
+/// drawn under the side bar's device destination - and what each of its six
+/// branches is read from.
 ///
-/// `_AppShellState._deviceLabel` is the only thing in the shell that depends on
-/// either controller, which makes it the justification for both of them being
-/// in the shell's merged listenable at all. Its `connected` branch is where all
+/// `_AppShellState._deviceLabel`, with `_deviceStatus` beside it, is what in
+/// the shell depends on either controller, which makes it the justification
+/// for both of them being in the shell's merged listenable at all. Its `connected` branch is where all
 /// the interesting reads are:
 ///
 /// ```dart
@@ -62,9 +63,9 @@ void main() {
 
   /// The whole app at a phone width, with a real device controller, settled.
   ///
-  /// 360 rather than a desktop window because `FlipperRootScaffold` ignores
-  /// `deviceLabel` entirely when `isWide` - the label this file is about is
-  /// only drawn on the bottom bar. #407.
+  /// 360, a phone, though the width changes nothing here: every case reads
+  /// `FlipperRootScaffold.deviceLabel` as a property, which both layouts are
+  /// handed. #407.
   ///
   /// `pumpAndSettle` is safe here and nowhere below: the two animations that
   /// repeat are both conditional - the file-list toolbar's spin and the

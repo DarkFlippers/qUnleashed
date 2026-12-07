@@ -3,7 +3,7 @@
 
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
 
   "languageName": "English",
@@ -53,7 +53,7 @@
 
   "navMenuExpand": "Expand menu",
   "@navMenuExpand": {
-    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
   },
 
   "navMenuCollapse": "Collapse menu",
@@ -63,42 +63,42 @@
 
   "deviceStateNoDevice": "No device",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, when no Flipper has ever been paired."
   },
 
   "deviceStateDisconnected": "Disconnected",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, when a known Flipper is not currently connected."
   },
 
   "deviceStateConnecting": "Connecting",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, while the link to the Flipper is being established."
   },
 
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
 
   "deviceStateRecovering": "Recovering",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, while the Flipper firmware is being repaired."
   },
 
   "deviceStateSyncing": "Syncing",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, while the archive is being read from the Flipper."
   },
 
   "deviceStateSynced": "Synced",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, when the archive finished syncing."
   },
 
   "deviceStateConnected": "Connected",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most, and read out with the Device tab, when the Flipper is connected."
   },
 
   "themeModeFirmware": "Match firmware",
@@ -8977,12 +8977,12 @@
 
   "appUpdateDownloading": "Downloading the update…",
   "@appUpdateDownloading": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads, before its size is known."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip and screen-reader label otherwise - while the installer downloads, before its size is known."
   },
 
   "appUpdateDownloadingPercent": "Downloading the update: {percent}%",
   "@appUpdateDownloadingPercent": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip and screen-reader label otherwise - while the installer downloads. {percent} is a whole number from 0 to 100.",
     "placeholders": {
       "percent": {
         "type": "int"
@@ -8992,7 +8992,7 @@
 
   "appUpdateInstalling": "Installing. qUnleashed will close and open again by itself.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip and screen-reader label otherwise - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
   },
 
   "appUpdateInstallFailed": "The update could not be installed. Try again, or download it from the release page.",
@@ -9021,7 +9021,7 @@
 
   "appUpdateRailTooltip": "Update available: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip and screen-reader label otherwise. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"

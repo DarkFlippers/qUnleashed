@@ -43,7 +43,9 @@ mixin SensitiveSurface on Widget {}
 ///
 ///  * **Chrome** - a label that is a translated constant. `_BottomTab` in
 ///    `app/nav_bar.dart` carries it, and so does `_RailText` beside it, the
-///    side bar's names - the bar was icons alone until it could show them.
+///    side bar's names - the bar was icons alone until it could show them -
+///    and with them the update badge's status, whose only values are the
+///    app's own version and a download percentage.
 ///    Buttons are covered by a type rule in `telemetry/options.dart` instead,
 ///    since they are the framework's and cannot be given a mixin.
 ///  * **Device identity the project has decided it is willing to see** - the

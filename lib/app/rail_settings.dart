@@ -21,8 +21,9 @@ import '../services/settings/store.dart';
 /// there is no button on screen until the read is over.
 class RailSettings extends PrefsBackedSettings {
   static const String _prefExpanded = 'nav.rail_expanded';
+  static const bool _defaultExpanded = true;
 
-  bool _expanded = true;
+  bool _expanded = _defaultExpanded;
 
   /// Whether the names are shown. What the bar draws also depends on the
   /// window: one too narrow for the names keeps the icons whatever this says.
@@ -30,20 +31,24 @@ class RailSettings extends PrefsBackedSettings {
 
   @override
   void readFrom(PrefsReader reader) {
-    _expanded = reader.or<bool>(_prefExpanded, true);
+    _expanded = reader.or<bool>(_prefExpanded, _defaultExpanded);
     reader.report('[Rail]');
   }
 
   /// Losing this costs one press of the button, so it is a line and not a
-  /// notice - `warn`, as the sibling stores write it, because `lib/app` is not
-  /// in `test/caught_budget_test.dart`'s map.
+  /// notice.
+  ///
+  /// `warn` and not `caught`, for the reason `ArchiveSortSettings` gives:
+  /// `lib/app` is not in `test/caught_budget_test.dart`'s map, so `caught`
+  /// here is a red suite and a budget raised for a log line, and the sibling
+  /// stores write this same line at `warn`.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn('[Rail] load failed: ${LogService.describe(error, stack)}');
   }
 
   @override
-  void resetFields() => _expanded = true;
+  void resetFields() => _expanded = _defaultExpanded;
 
   Future<void> setExpanded(bool value) async {
     if (_expanded == value) return;

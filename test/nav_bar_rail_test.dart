@@ -21,6 +21,9 @@ const Size _wide = Size(1280, 720);
 /// [FlipperRootScaffold.expandableRailWidth].
 const Size _narrowWide = Size(760, 480);
 
+/// Taller than wide, so the bottom bar.
+const Size _portrait = Size(480, 760);
+
 void main() {
   late List<String> tapped;
   late List<bool> toggled;
@@ -80,7 +83,7 @@ void main() {
     if (settle) await tester.pumpAndSettle();
   }
 
-  /// The side bar's own width, border included.
+  /// The side bar's own width, border included and any cutout beside it not.
   double railWidth(WidgetTester tester) =>
       tester.getSize(find.byType(AnimatedContainer).first).width;
 
@@ -107,7 +110,7 @@ void main() {
       expect(find.byTooltip('${_en.navDevice}, Synced'), findsNothing);
     });
 
-    testWidgets('is as wide as the names need', (tester) async {
+    testWidgets('is its expanded width', (tester) async {
       await pumpRail(tester);
       expect(railWidth(tester), 221);
     });
@@ -118,13 +121,51 @@ void main() {
       expect(toggled, [false]);
       expect(tapped, isEmpty, reason: 'the button is not a destination');
     });
+
+    testWidgets('the device destination goes to the device page, and is '
+        'heard as selected there', (tester) async {
+      // Built by the scaffold rather than handed in with the rest, so the
+      // destinations the shell passes cannot stand in for it.
+      final semantics = tester.ensureSemantics();
+      await pumpRail(tester);
+      await tester.tap(find.text(_en.navDevice));
+      expect(tapped, ['device']);
+
+      await pumpRail(tester, tab: FlipperRootTab.device);
+      expect(
+        tester.getSemantics(
+          find
+              .ancestor(
+                of: find.byType(FlipperRailIcon),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        ),
+        isSemantics(
+          label: '${_en.navDevice}, Synced',
+          isButton: true,
+          isSelected: true,
+          hasSelectedState: true,
+          hasTapAction: true,
+          isFocusable: true,
+        ),
+      );
+      semantics.dispose();
+    });
   });
 
   group('with the names folded away', () {
     testWidgets('draws the icons alone', (tester) async {
       await pumpRail(tester, expanded: false);
 
-      for (final name in ['Files', 'NFC', 'Tools', 'Archive', 'Synced']) {
+      for (final name in [
+        'Files',
+        'NFC',
+        'Tools',
+        'Archive',
+        'Synced',
+        _en.appTitle,
+      ]) {
         expect(find.text(name), findsNothing, reason: name);
       }
       expect(railWidth(tester), 59);
@@ -187,46 +228,65 @@ void main() {
     });
   }
 
-  testWidgets('a screen reader hears whether the names are shown', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await pumpRail(tester);
-    expect(find.semantics.byLabel(_en.navMenuCollapse), findsOne);
-    expect(
-      tester.getSemantics(
-        find
-            .ancestor(
-              of: find.byIcon(Icons.menu_rounded),
-              matching: find.byType(Semantics),
-            )
-            .first,
-      ),
-      isSemantics(
-        label: _en.navMenuCollapse,
-        isButton: true,
-        hasExpandedState: true,
-        isExpanded: true,
-        hasTapAction: true,
-      ),
-    );
-    semantics.dispose();
-  });
+  for (final expanded in [true, false]) {
+    testWidgets('a screen reader hears that the names are '
+        '${expanded ? 'shown' : 'folded away'}', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpRail(tester, expanded: expanded);
+      final label = expanded ? _en.navMenuCollapse : _en.navMenuExpand;
+      expect(find.semantics.byLabel(label), findsOne);
+      expect(
+        tester.getSemantics(
+          find
+              .ancestor(
+                of: find.byIcon(Icons.menu_rounded),
+                matching: find.byType(Semantics),
+              )
+              .first,
+        ),
+        isSemantics(
+          label: label,
+          isButton: true,
+          hasExpandedState: true,
+          isExpanded: expanded,
+          hasTapAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+  }
 
-  testWidgets('folding and unfolding never lays a name out too wide', (
+  testWidgets('folding and unfolding moves no icon and rewraps no name', (
     tester,
   ) async {
     // The bar animates its width, and every frame of that is a width the
-    // names were not laid out for. A `RenderFlex` overflow or an unbounded
-    // `OverflowBox` is an exception in a test, so frame by frame is the
-    // check.
+    // names were not laid out for, so the check is each frame's - the settle
+    // runs the animation in steps too coarse to see either fault.
+    //
+    // The names are laid out once at the bar's end width - 162, less the
+    // text's own 12 - and uncovered as the bar grows. An icon keeps its place
+    // at the start of its button: drawn alone in a button still stretched to
+    // the expanded width, it was centred there on the fold's first frame.
     await pumpRail(tester);
+    double iconLeft() => tester.getTopLeft(find.byIcon(Icons.circle).first).dx;
+    final left = iconLeft();
+
     for (final expanded in [false, true, false]) {
-      await pumpRail(tester, expanded: expanded);
-      for (var i = 0; i < 16; i++) {
+      await pumpRail(tester, expanded: expanded, settle: false);
+      for (var frame = 0; frame < 16; frame++) {
+        final at = '${expanded ? 'unfolding' : 'folding'}, frame $frame';
+        expect(tester.takeException(), isNull, reason: at);
+        expect(iconLeft(), left, reason: at);
+        for (final name in find.text('NFC').evaluate()) {
+          expect(
+            (name.renderObject! as RenderBox).constraints.maxWidth,
+            150,
+            reason: at,
+          );
+        }
         await tester.pump(const Duration(milliseconds: 16));
-        expect(tester.takeException(), isNull, reason: 'frame $i');
       }
+      await tester.pumpAndSettle();
     }
   });
 
@@ -261,13 +321,15 @@ void main() {
   testWidgets('keeps a notch on the left out of the buttons', (tester) async {
     // A phone held sideways has its notch or cutout on the left, and the
     // bar's `SafeArea` used to take it out of the 58 - the buttons were left
-    // the rest. It is added to the width instead.
+    // the rest. It is added to the width instead, beside the part that
+    // animates.
     await pumpRail(
       tester,
       expanded: false,
       padding: const EdgeInsets.only(left: 40),
     );
-    expect(railWidth(tester), 59 + 40);
+    expect(tester.getTopLeft(find.byType(AnimatedContainer).first).dx, 40);
+    expect(railWidth(tester), 59);
     expect(
       tester
           .getSize(
@@ -286,6 +348,26 @@ void main() {
       await pumpRail(tester, size: _narrowWide);
       expect(find.text('Files'), findsNothing);
       expect(railWidth(tester), 59);
+    });
+
+    testWidgets('which is under 800 between the cutouts', (tester) async {
+      Future<bool> namesAt(Size size, [EdgeInsets padding = EdgeInsets.zero]) =>
+          pumpRail(
+            tester,
+            size: size,
+            padding: padding,
+          ).then((_) => find.text('Files').evaluate().isNotEmpty);
+
+      expect(await namesAt(const Size(800, 600)), isTrue);
+      expect(await namesAt(const Size(799, 600)), isFalse);
+      // A long phone held sideways: 852 of screen, 734 between its cutouts.
+      expect(
+        await namesAt(
+          const Size(852, 393),
+          const EdgeInsets.symmetric(horizontal: 59),
+        ),
+        isFalse,
+      );
     });
 
     testWidgets('the button opens the names over the page and leaves the '
@@ -341,11 +423,43 @@ void main() {
     });
   });
 
-  testWidgets('a wide window has no drawer to open', (tester) async {
-    // The names have a column of their own there; a drawer as well would be a
-    // second way to the same place, and a stray edge swipe would open it.
-    await pumpRail(tester);
-    final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
-    expect(scaffold.drawer, isNull);
-  });
+  for (final size in [_wide, _narrowWide, _portrait]) {
+    testWidgets('no edge swipe opens the drawer at ${size.width.round()}x'
+        '${size.height.round()}', (tester) async {
+      // The drawer is in every layout, so the window can change shape under
+      // an open one; only the narrow side bar's button is a way to it.
+      await pumpRail(tester, size: size);
+      await tester.dragFrom(
+        Offset(2, size.height / 2),
+        Offset(size.width / 2, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
+    });
+  }
+
+  for (final (shape, size) in [('a wide', _wide), ('an upright', _portrait)]) {
+    testWidgets('an open drawer stays open when the window turns $shape '
+        'one, and stays shut once closed there', (tester) async {
+      // A drawer dropped from the tree while open leaves its `Scaffold`
+      // believing it is open, and the next layout with a drawer drew it open
+      // by itself: open it, maximise the window and restore it, or turn a
+      // phone upright and back.
+      await pumpRail(tester, size: _narrowWide);
+      final strings = MaterialLocalizations.of(
+        tester.element(find.byType(FlipperRootScaffold)),
+      );
+      await tester.tap(toggle(strings.openAppDrawerTooltip));
+      await tester.pumpAndSettle();
+
+      await pumpRail(tester, size: size);
+      expect(find.byType(Drawer), findsOneWidget);
+      await tester.tap(toggle(strings.closeButtonTooltip));
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
+
+      await pumpRail(tester, size: _narrowWide);
+      expect(find.byType(Drawer), findsNothing);
+    });
+  }
 }

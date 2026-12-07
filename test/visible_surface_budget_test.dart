@@ -13,7 +13,7 @@
 // own file doc, record that enumerating surfaces failed here once already:
 // two of seven were found only on a second review pass.
 //
-// So a fifth marker should be a deliberate act rather than a line in a diff
+// So the next marker should be a deliberate act rather than a line in a diff
 // nobody reads twice. Raising the number below is that act. What it cannot
 // see is the `ButtonStyleButton` rule in `telemetry/options.dart`, which is a
 // type rule and has no site in `lib/` to count - that one is pinned by
@@ -29,7 +29,9 @@ import 'ratchet.dart';
 /// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants and
 /// the device label, itself a switch over constants; and `_RailText`, the
 /// side bar's names, group titles and app name, which are translated
-/// constants, and the same device label. Never the Flipper's own name.
+/// constants, the same device label, and the update badge's status - a
+/// translated sentence around the app's own version or a download
+/// percentage. Never the Flipper's own name.
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
 /// title.
 /// `lib/pages/devices` - `FlipperInfoLine`, the label/value row the device
