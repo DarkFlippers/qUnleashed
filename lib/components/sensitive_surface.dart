@@ -42,8 +42,8 @@ mixin SensitiveSurface on Widget {}
 /// Two kinds of thing carry it, and they are not the same claim:
 ///
 ///  * **Chrome** - a label that is a translated constant. `_BottomTab` in
-///    `app/nav_bar.dart` is the one that carries it; `_RailButton` beside it
-///    renders an icon and no text, so a marker there would do nothing.
+///    `app/nav_bar.dart` carries it, and so does `_RailText` beside it, the
+///    side bar's names - the bar was icons alone until it could show them.
 ///    Buttons are covered by a type rule in `telemetry/options.dart` instead,
 ///    since they are the framework's and cannot be given a mixin.
 ///  * **Device identity the project has decided it is willing to see** - the

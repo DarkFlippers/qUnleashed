@@ -33,22 +33,32 @@
 
   "navDevice": "Device",
   "@navDevice": {
-    "description": "Bottom navigation tab that opens the device screen. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, and in the tab's accessibility label."
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
   },
 
   "navArchive": "Archive",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
 
   "navApps": "Apps",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
 
   "navTools": "Tools",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+
+  "navMenuExpand": "Expand menu",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+
+  "navMenuCollapse": "Collapse menu",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
 
   "deviceStateNoDevice": "No device",
@@ -6276,7 +6286,7 @@
 
   "fmFiles": "Files",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
 
   "fmNoMatches": "No matches",
@@ -7582,7 +7592,7 @@
 
   "archiveDeleted": "Deleted",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
 
   "archiveNoFilesFilter": "No files matching filter",
@@ -7602,7 +7612,7 @@
 
   "archiveFavorites": "Favorites",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
 
   "archiveConnectToLaunch": "Connect a device to launch apps",

@@ -61,6 +61,8 @@ void main() {
           deviceLabel: deviceLabel,
           deviceStatus: status,
           railGroups: const [],
+          railExpanded: true,
+          onRailExpandedChanged: (_) {},
           child: const SizedBox.shrink(),
         ),
       ),
@@ -155,30 +157,45 @@ void main() {
     expect(distinct, hasLength(1), reason: '$frames');
   });
 
-  testWidgets('the rail draws no dot', (tester) async {
-    // The wide layout is icons with no labels and has never shown the state;
-    // #429 is about the bottom bar, and putting the dot on the rail too is a
-    // change of its own rather than a consequence of this one.
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, const Size(900, 450));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: const FlipperRootScaffold(
-          currentTab: FlipperRootTab.device,
-          onTabSelected: _ignore,
-          deviceLabel: 'Synced',
-          deviceStatus: DeviceTabStatus.ready,
-          railGroups: [],
-          child: SizedBox.shrink(),
-        ),
-      ),
-    );
-
-    expect(find.byKey(deviceStatusDotKey), findsNothing);
-  });
+  // The side bar draws the same dot. It drew none until it could show names,
+  // so a wide window said whether a Flipper was connected only on the device
+  // page; `nav_bar_rail_test.dart` has the words that go with it.
+  for (final expanded in [true, false]) {
+    testWidgets('the side bar draws the same dot in the same colours, '
+        '${expanded ? 'with' : 'without'} names', (tester) async {
+      for (final (status, pick)
+          in <(DeviceTabStatus, Color Function(QAppColors))>[
+            (DeviceTabStatus.absent, (c) => c.textMuted),
+            (DeviceTabStatus.working, (c) => c.info),
+            (DeviceTabStatus.ready, (c) => c.success),
+            (DeviceTabStatus.attention, (c) => c.danger),
+          ]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        sizeView(tester, const Size(1200, 700));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _theme,
+            localizationsDelegates: L10n.localizationsDelegates,
+            supportedLocales: L10n.supportedLocales,
+            home: FlipperRootScaffold(
+              currentTab: FlipperRootTab.device,
+              onTabSelected: _ignore,
+              deviceLabel: 'Synced',
+              deviceStatus: status,
+              railGroups: const [],
+              railExpanded: expanded,
+              onRailExpandedChanged: _ignoreBool,
+              child: const SizedBox.shrink(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(dotColor(tester), pick(colors(tester)), reason: '$status');
+      }
+    });
+  }
 }
 
 void _ignore(FlipperRootTab _) {}
+
+void _ignoreBool(bool _) {}

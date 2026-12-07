@@ -8,6 +8,7 @@ import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firmware_fixture.dart';
 import 'view_size.dart';
@@ -41,14 +42,15 @@ import 'view_size.dart';
 ///
 /// `AppShell` holds the whole app: a `FlipperRootScaffold` whose `child` is an
 /// `IndexedStack` carrying every tab the user has visited, all of them still
-/// mounted. The only thing in there that depends on either controller is
-/// `deviceLabel` — one string in the bottom bar, read from the device's
-/// `connectionState`, `device` and `deviceLoading` and, in the `connected`
-/// case alone, the archive's `syncStatus` — and the **wide layout does not
-/// draw even that**: `FlipperRootScaffold.build` ignores
-/// `deviceLabel` entirely when `isWide`, so on a desktop window nothing
-/// inside the notification-dependent region displays a value either
-/// controller can change.
+/// mounted. The only things in there that depend on either controller are
+/// `deviceLabel` and `deviceStatus` — one string and one dot, read from the
+/// device's `connectionState`, `device` and `deviceLoading` and, in the
+/// `connected` case alone, the archive's `syncStatus` — drawn on the bottom
+/// bar's device tab or the side bar's device destination. The wide layout
+/// drew neither until the side bar could show names; it draws both now, so
+/// on a wide window the device destination is the one thing in the
+/// notification-dependent region that displays a value either controller can
+/// change.
 ///
 /// The two listener sources are not symmetric any more, and the archive case
 /// turns on it. The shell listens to the **whole** device controller, so a
@@ -196,7 +198,7 @@ void main() {
   /// archive slot selected, no rail destination matches it at all.
   int selectedRailItems(WidgetTester tester) =>
       scaffoldIn(tester).railGroups
-          .expand((group) => group)
+          .expand((group) => group.items)
           .where((item) => item.selected)
           .length;
 
@@ -548,23 +550,28 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('on a wide window, where the label is not even drawn', (
+  testWidgets('on a wide window, where the side bar draws the label', (
     tester,
   ) async {
-    // `FlipperRootScaffold.build` takes the `isWide` branch and never reads
-    // `deviceLabel` - nor `currentTab`, nor `onTabSelected` - so on this
-    // layout a tick rebuilt the scaffold for a value nothing displays. That
-    // is what makes the stack surviving the only thing worth asserting here.
+    // Until the side bar could show names, `FlipperRootScaffold.build` took
+    // the `isWide` branch and never read `deviceLabel` at all, so on this
+    // layout a tick rebuilt the scaffold for a value nothing displayed. The
+    // side bar draws it now, under the device destination's name - so this
+    // case has a value witness of its own, the drawn line, and the stack
+    // surviving is the claim beside it.
     //
     // Not because the stack is bigger: at first pump `_mounted` is
     // {device, archive, tools} and `_page` blanks the archive slot when wide,
     // so this layout has two real pages against the narrow layout's three.
-    // The first draft claimed the opposite, and the claim was the reason the
-    // case existed - the surviving reason is the first clause.
     final (device, _) = await pumpApp(tester, const Size(1200, 800));
 
     final stackBefore = pageStack(tester);
     final labelBefore = scaffoldIn(tester).deviceLabel;
+    Finder drawn(String label) => find.descendant(
+      of: find.byType(FlipperRailButton),
+      matching: find.text(label),
+    );
+    expect(drawn(labelBefore), findsOneWidget);
 
     device.setRecovering(true);
     await tester.pumpAndSettle();
@@ -572,9 +579,61 @@ void main() {
     // The same pair as the narrow case. `setRecovering` early-returns when
     // the flag already matches, so without a control this case would pass
     // having observed nothing - and read as green coverage of the layout
-    // where the stack matters most. The label still changes here even though
-    // this layout does not draw it.
-    expect(scaffoldIn(tester).deviceLabel, isNot(labelBefore));
+    // where the stack matters most.
+    final labelAfter = scaffoldIn(tester).deviceLabel;
+    expect(labelAfter, isNot(labelBefore));
+    expect(
+      drawn(labelAfter),
+      findsOneWidget,
+      reason: 'the side bar still says what it said before the tick',
+    );
+    expect(pageStack(tester), same(stackBefore));
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('the side bar button folds the names, remembers it, and '
+      'rebuilds the bar and not the shell', (tester) async {
+    // The fourth source. The rail setting is in the shell's merged listenable
+    // beside the two controllers, so a press redraws the scaffold - which is
+    // the whole visible effect - and nothing of `_AppShellState.build`'s.
+    final (device, _) = await pumpApp(tester, const Size(1200, 800));
+
+    final groupsBefore = scaffoldIn(tester).railGroups;
+    final stackBefore = pageStack(tester);
+    Finder drawn(String name) => find.descendant(
+      of: find.byType(FlipperRailButton),
+      matching: find.text(name),
+    );
+    expect(drawn(l10nGlobal.navTools), findsOneWidget);
+    expect(scaffoldIn(tester).railExpanded, isTrue);
+
+    // Through the scaffold's callback, as `showArchive` selects a tab: §1's
+    // notice sheet is up in every case here (see the file doc), and its
+    // barrier takes a tap anywhere else. The button's own wiring to this
+    // callback is `nav_bar_rail_test.dart`'s.
+    expect(find.byTooltip(l10nGlobal.navMenuCollapse), findsOneWidget);
+    scaffoldIn(tester).onRailExpandedChanged(false);
+    await tester.pumpAndSettle();
+
+    // The control: the press reached the bar at all.
+    expect(scaffoldIn(tester).railExpanded, isFalse);
+    expect(
+      drawn(l10nGlobal.navTools),
+      findsNothing,
+      reason: 'the names are still drawn after the press',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getBool('nav.rail_expanded'),
+      isFalse,
+      reason: 'the press was not written, so the next launch opens the names',
+    );
+    expect(
+      scaffoldIn(tester).railGroups,
+      same(groupsBefore),
+      reason: '_AppShellState.build re-ran for a press the bar alone draws',
+    );
     expect(pageStack(tester), same(stackBefore));
 
     await closeDevice(tester, device);

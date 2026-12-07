@@ -27,7 +27,9 @@ import 'ratchet.dart';
 /// What each area holds. Raise one only with a line saying what was shown.
 ///
 /// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants and
-/// the device label, itself a switch over constants.
+/// the device label, itself a switch over constants; and `_RailText`, the
+/// side bar's names, group titles and app name, which are translated
+/// constants, and the same device label. Never the Flipper's own name.
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
 /// title.
 /// `lib/pages/devices` - `FlipperInfoLine`, the label/value row the device
@@ -35,7 +37,7 @@ import 'ratchet.dart';
 /// info` map the firmware answers with. That one is open-ended by nature: the
 /// decision was the dump, not a reviewed field list.
 const Map<String, int> kBudget = {
-  'app': 1,
+  'app': 2,
   'components': 1,
   'pages/devices': 1,
 };
