@@ -36,6 +36,13 @@ class Win32Window {
   // |Show| is called. Returns true if the window was created successfully.
   bool Create(const std::wstring& title, const Point& origin, const Size& size);
 
+  // Creates the window at |frame|, in physical pixels and screen coordinates,
+  // as-is: the frame was measured on the monitor it puts the window back on,
+  // so it is not scaled. A window born there has that monitor's DPI from the
+  // start, rather than being moved onto it and rescaled. The window is
+  // invisible until |Show| is called.
+  bool Create(const std::wstring& title, const RECT& frame);
+
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();
 
@@ -73,6 +80,10 @@ class Win32Window {
 
  private:
   friend class WindowClassRegistrar;
+
+  // What both |Create|s do once they know the frame in physical pixels.
+  bool CreateAt(const std::wstring& title, int x, int y, int width,
+                int height);
 
   // OS callback called by message pump. Handles the WM_NCCREATE message which
   // is passed when the non-client area is being created and enables automatic

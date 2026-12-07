@@ -42,6 +42,7 @@ class AppShutdown with WindowListener {
     this._client,
     this._telemetry, {
     LinkService? links,
+    this._keepWindowSize,
     void Function(int code)? exitProcess,
   }) : _links = links ?? LinkService.instance,
        _exit = exitProcess ?? exit;
@@ -61,6 +62,12 @@ class AppShutdown with WindowListener {
   /// see that it is suspended; the app passes nothing and gets the singleton
   /// every other caller uses.
   final LinkService _links;
+
+  /// Keeps the window's size for the next run, on Linux (`LinuxWindowSize`);
+  /// null elsewhere, where the runner keeps it. Called on the way out because
+  /// a resize is kept only once the window has settled, and the exit below
+  /// would cut off one made just before quitting.
+  final Future<void> Function()? _keepWindowSize;
 
   /// `dart:io`'s [exit] in the app, a recorder in a test - calling the real one
   /// there would take the test runner down with it.
@@ -119,6 +126,15 @@ class AppShutdown with WindowListener {
     // and the process would then die holding a handle it had just acquired.
     // Which is the symptom this class exists to remove.
     _links.suspended = true;
+
+    // Bounded like every step here: what the window was is worth a second,
+    // and not the quit.
+    if (_keepWindowSize case final keep?) {
+      await guarded(
+        '[Shutdown] keep the window size',
+        () => keep().timeout(const Duration(seconds: 1)),
+      );
+    }
 
     // disconnectAll is the step that hands the port back, and the one worth a
     // budget of its own: it tears sessions down one at a time, and each USB

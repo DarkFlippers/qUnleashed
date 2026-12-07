@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
+import 'app/linux_window_size.dart';
 import 'app/rail_settings.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
@@ -382,6 +383,18 @@ Future<void> _runApp(AppCore core) async {
   // default when the store will not open.
   final rail = RailSettings();
   await rail.load();
+  // The size the last run left the window at, before the first frame, which
+  // is when the runner shows it. Linux only: Windows and macOS put the window
+  // back in their runners, before Dart runs. Bounded, because a call here
+  // that is never answered would keep the window from appearing at all.
+  final windowSize = Platform.isLinux ? LinuxWindowSize() : null;
+  if (windowSize != null) {
+    await guarded(
+      '[Window] putting the window size back',
+      () => windowSize.restore().timeout(const Duration(seconds: 2)),
+    );
+    windowSize.install();
+  }
   // Wrapped rather than wrapping inside `app.dart`, so the file that builds
   // the UI still names no Sentry type - §2's import rule - and so the recorder
   // has one stable mount point above every route.
@@ -414,6 +427,10 @@ Future<void> _runApp(AppCore core) async {
   unawaited(guarded('[AppUpdate] first check', appUpdate.start));
   // Here and not in _initCore: widgetMain() never reaches _runApp and has no
   // window to hook, and _initCore must never throw. See AppShutdown.
-  await AppShutdown(client, core.telemetry).install();
+  await AppShutdown(
+    client,
+    core.telemetry,
+    keepWindowSize: windowSize?.keep,
+  ).install();
   await HomeWidgetSettings.instance.sync();
 }

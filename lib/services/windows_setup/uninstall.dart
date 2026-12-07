@@ -13,7 +13,11 @@ import '../storage/paths.dart' show kAppTempNames;
 import 'switches.dart';
 
 /// What "also delete settings and cache" removes: the app's support folder,
-/// and what the app left in the temporary folder ([kAppTempNames]).
+/// and what the app left in the temporary folder ([kAppTempNames]). The
+/// window's size and place go too, but they are in the registry, where no
+/// path in this list can name them: the uninstaller deletes that key itself
+/// whenever it is given a list it can read (`DeleteAppData` in
+/// `windows/packaging/qunleashed.iss`).
 ///
 /// Never the user's own files. The app keeps them in a folder named
 /// [kAppDocumentsFolderName] wherever they go - Documents, a folder the user
