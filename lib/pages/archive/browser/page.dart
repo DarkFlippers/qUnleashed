@@ -170,6 +170,11 @@ class _FileManagerPageState extends State<FileManagerPage>
     await _ctrl.open(path);
   }
 
+  /// Whether back has a step to take on this page before it leaves it: a
+  /// selection to clear, a search to close or a folder to go up - the steps
+  /// [_handleBack] takes, in its order.
+  bool get _hasBackStep => selectionMode || _ctrl.isSearching || _ctrl.canGoUp;
+
   Future<bool> _handleBack() async {
     if (selectionMode) {
       exitSelection();
@@ -1097,13 +1102,24 @@ class _FileManagerPageState extends State<FileManagerPage>
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final accent = colors.accent;
-    return PagePopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final shouldPop = await _handleBack();
-        if (shouldPop && context.mounted) Navigator.of(context).pop();
-      },
+    // **Refusing only while back has a step to take here**, so that with none
+    // left back leaves this page as it leaves any other: a pushed Files
+    // closes, and in the shell, where Files is a page of the first route, back
+    // goes to the system. It used to refuse every pop and pop the route itself
+    // once at the root - which in the shell was the only route there was, so
+    // back on the root of storage took the whole app off the screen.
+    //
+    // On the controller, which moves the folder and the search; `setState`,
+    // which moves the selection, rebuilds this anyway.
+    return ListenableBuilder(
+      listenable: _ctrl,
+      builder: (context, page) => PagePopScope(
+        canPop: !_hasBackStep,
+        onPopInvokedWithResult: (didPop, _) async {
+          if (!didPop) await _handleBack();
+        },
+        child: page!,
+      ),
       child: AnimatedBuilder(
         animation: _ctrl,
         builder: (context, _) {
@@ -1116,8 +1132,7 @@ class _FileManagerPageState extends State<FileManagerPage>
               ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
           final portrait =
               MediaQuery.orientationOf(context) == Orientation.portrait;
-          final showLeading =
-              selectionMode || _ctrl.isSearching || _ctrl.canGoUp || canDismiss;
+          final showLeading = _hasBackStep || canDismiss;
           return Scaffold(
             backgroundColor: colors.background,
             appBar: AppBar(
