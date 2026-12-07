@@ -13,22 +13,22 @@ import '../services/settings/persist.dart';
 /// The Linux window's size, and whether it was maximized, kept from one run
 /// to the next.
 ///
-/// Linux only. Windows and macOS keep theirs in their runners, where the
-/// window is created where it was rather than moved there once it exists:
-/// `windows/runner/window_placement.h` says why that matters on Windows, and
-/// on macOS the window is on screen before Dart runs at all. Neither applies
-/// here. The GTK runner shows the window at Flutter's first frame, so a size
-/// set before `runApp` is never seen being set, and GTK measures a window in
-/// the same logical pixels on every monitor.
+/// Linux only. Windows and macOS keep theirs in their runners, which put the
+/// window back before it is first shown: `windows/runner/window_placement.h`
+/// says why that is the runner's job on Windows, and on macOS Dart starts only
+/// as the window goes on screen. Neither applies here. The GTK runner shows
+/// the window at Flutter's first frame, so a size set before `runApp` is never
+/// seen being set, and window_manager hands GTK the size as it is, with no
+/// monitor's scale applied.
 ///
 /// The size and not the place. GNOME leaves placing a window to its window
-/// manager, and its own apps keep only the size; under Wayland an app can
-/// neither read nor set where its window is.
+/// manager, and its own apps never keep the position; under Wayland an app
+/// can neither read nor set where its window is.
 class LinuxWindowSize with WindowListener {
   LinuxWindowSize({this._settle = const Duration(milliseconds: 500)});
 
   /// Where it is kept: `1280x720`, `1280x720 maximized`, or `maximized`
-  /// alone when the window has not been anything else yet.
+  /// alone when no unmaximized size has been seen yet.
   @visibleForTesting
   static const prefsKey = 'linux_window_size';
 
@@ -97,8 +97,8 @@ class LinuxWindowSize with WindowListener {
     _pending?.cancel();
     _pending = null;
     final maximized = await windowManager.isMaximized();
-    // A maximized window's size is the screen's: the one to keep is the
-    // size it had before, which unmaximizing gives back.
+    // A maximized window fills the work area: the size to keep is the one it
+    // had before, which unmaximizing gives back.
     if (!maximized) _restored = await windowManager.getSize();
     final value = _format(_restored, maximized: maximized);
     if (value == null || value == _kept) return;
@@ -111,14 +111,18 @@ class LinuxWindowSize with WindowListener {
   }
 }
 
-/// Smaller than this is not a window anybody left: a value written by hand,
-/// or by something other than this file. The Windows runner draws the line
-/// at the same place (`kSmallestEdge` in `windows/runner/window_placement.cpp`).
+/// Narrower or shorter than this is a value written by hand, or a window
+/// dragged down to little more than its title bar: neither is worth putting
+/// back, and the window opens at the runner's default instead. The Windows
+/// runner's `kSmallestEdge` is the same number, counted in physical pixels.
 const _smallestEdge = 100;
 
 const _maximized = 'maximized';
 
-final _sizePattern = RegExp(r'^(\d{1,5})x(\d{1,5})$');
+/// At most four digits an edge, so at most 9999 logical pixels: wider than
+/// an 8K screen at 100%, and short of what a corrupted value could ask GTK
+/// for.
+final _sizePattern = RegExp(r'^(\d{1,4})x(\d{1,4})$');
 
 String? _format(Size? size, {required bool maximized}) {
   final parts = [

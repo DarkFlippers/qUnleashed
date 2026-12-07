@@ -4,7 +4,8 @@ import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
 
-  /// The name the window's frame is kept under between runs.
+  /// The name the window's frame is kept under between runs. Renamed, every
+  /// Mac forgets where its window was.
   private static let frameName: NSWindow.FrameAutosaveName = "MainWindow"
 
   override func awakeFromNib() {
@@ -19,9 +20,10 @@ class MainFlutterWindow: NSWindow {
     // back over it, and before the window is first drawn, so nothing jumps.
     // test/window_placement_guard_test.dart holds the order.
     // Read back first, then named, which keeps it saved from then on. False
-    // from the first is a run with nothing kept yet, and the window stays
-    // where the xib puts it; from the second, a name another window holds,
-    // and nothing is kept.
+    // from the first is nothing kept yet, or nothing AppKit could use, and
+    // the window stays where the xib puts it; from the second, a name AppKit
+    // would not take - one another window holds - and this run's frame is
+    // not kept.
     _ = self.setFrameUsingName(MainFlutterWindow.frameName)
     _ = self.setFrameAutosaveName(MainFlutterWindow.frameName)
 

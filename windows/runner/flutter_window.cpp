@@ -3,7 +3,6 @@
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
-#include "window_placement.h"
 
 namespace {
 
@@ -46,7 +45,9 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
 
-  // The frame |Create| gave the window, which no move reports.
+  // The frame |Create| gave the window. A window first shown maximized reports
+  // only its maximized frame until it is restored, and this is the frame
+  // Restore gives back.
   GetWindowRect(GetHandle(), &restored_frame_);
 
   RECT frame = GetClientArea();
@@ -75,9 +76,14 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::ShowFirst() {
-  // Not the setup window, which a maximize would stretch over the screen: Dart
-  // has fixed it at its own size by now.
-  if (start_maximized_ && HasResizableFrame(GetHandle())) {
+  // Not the setup, update or uninstall window, which Dart has fixed at its own
+  // size by now, and which a maximize would stretch over the screen. Decided
+  // here, once, for the whole run: after "Just run" the window is the app's,
+  // resizable again but at the default size in the middle of the screen, and
+  // saved it would put the installed app there too - every copy shares the
+  // one key.
+  remember_ = HasResizableFrame(GetHandle());
+  if (start_maximized_ && remember_) {
     ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
   } else {
     Show();
@@ -96,10 +102,9 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
-  // Before Flutter and its plugins see the message: while the app holds the
-  // close back for its own shutdown, window_manager answers WM_CLOSE itself
-  // and it goes no further.
-  RememberPlacement(hwnd, message, wparam);
+  // Before Flutter and its plugins see the message: window_manager answers
+  // WM_EXITSIZEMOVE itself, and it goes no further.
+  RememberPlacement(hwnd, message);
 
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
@@ -120,39 +125,42 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
 }
 
-void FlutterWindow::RememberPlacement(HWND hwnd,
-                                      UINT const message,
-                                      WPARAM const wparam) {
+// Saved as it changes rather than at the close, so that a run that never
+// closes its window - killed, crashed, ended by a sign-out or by the
+// installer's Restart Manager - still leaves its last place behind.
+void FlutterWindow::RememberPlacement(HWND hwnd, UINT const message) {
   switch (message) {
+    // A drag reports every step of the way, and only where it stops matters.
+    case WM_ENTERSIZEMOVE:
+      dragging_ = true;
+      return;
+    case WM_EXITSIZEMOVE:
+      dragging_ = false;
+      break;
     case WM_WINDOWPOSCHANGED:
       // Neither the maximized frame nor the minimized one, parked off screen.
-      // Windows sets the style before it moves the window for either, which
-      // is how WM_SIZE, sent from this message, tells SIZE_MAXIMIZED apart.
+      // By this message IsZoomed and IsIconic describe the window as it now
+      // is.
       if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {
         GetWindowRect(hwnd, &restored_frame_);
       }
-      return;
-    // Closing: the X, Alt+F4, the taskbar, and the app's own update quitting
-    // through `windowManager.close`. Here and not at WM_DESTROY, because
-    // Dart's shutdown ends the process itself (`exitAfterReports` in
-    // lib/app/shutdown.dart), racing the runner's own teardown.
-    case WM_CLOSE:
-    // The end of a move or resize by hand, so that a run that never closes -
-    // killed, or crashed - still leaves its last place behind.
-    case WM_EXITSIZEMOVE:
-      break;
-    // Signing out or shutting down, which closes no window. FALSE when the
-    // session goes on after all.
-    case WM_ENDSESSION:
-      if (!wparam) {
+      if (dragging_) {
         return;
       }
       break;
     default:
       return;
   }
-  if (!HasResizableFrame(hwnd)) {
+  if (!remember_) {
     return;
   }
-  SaveWindowPlacement({restored_frame_, IsOrRestoresMaximized(hwnd)});
+  const bool maximized = IsOrRestoresMaximized(hwnd);
+  const WindowPlacement placement{
+      maximized ? OntoMonitorOf(hwnd, restored_frame_) : restored_frame_,
+      maximized};
+  if (saved_ == placement) {
+    return;
+  }
+  SaveWindowPlacement(placement);
+  saved_ = placement;
 }

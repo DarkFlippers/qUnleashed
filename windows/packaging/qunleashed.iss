@@ -433,7 +433,9 @@ begin
       Log('DELETEDATA: the window placement could not be deleted');
     RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\com.darkflippers\qUnleashed');
     RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\com.darkflippers');
-  end;
+  end
+  else
+    Log('DELETEDATA: no window placement kept');
   DeleteFile(ListFile);
 end;
 

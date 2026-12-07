@@ -27,10 +27,11 @@ const Size appWindowSize = Size(1280, 720);
 /// Before the first frame: the runner shows the window only once Flutter
 /// draws into it, so the app's size is never on screen.
 ///
-/// Not resizable is also how the runner tells this window from the app's:
-/// it keeps no size or place for a window the user cannot resize, and does
-/// not show one maximized when the app was left maximized
-/// (`HasResizableFrame` in `windows/runner/flutter_window.cpp`).
+/// Not resizable is also how the runner tells this window from the app's: a
+/// run whose window the user cannot resize when it is first shown keeps no
+/// size or place - not even after "Just run" gives the window to the app -
+/// and is not shown maximized when the app was left maximized (`ShowFirst` in
+/// `windows/runner/flutter_window.cpp`).
 Future<void> fitWindowToSetup() async {
   await windowManager.ensureInitialized();
   await windowManager.setResizable(false);

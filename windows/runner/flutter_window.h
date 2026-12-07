@@ -5,8 +5,10 @@
 #include <flutter/flutter_view_controller.h>
 
 #include <memory>
+#include <optional>
 
 #include "win32_window.h"
+#include "window_placement.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -29,11 +31,12 @@ class FlutterWindow : public Win32Window {
 
  private:
   // Follows the frame Restore would give the window back, and saves it with
-  // whether the window is maximized at the moments worth keeping
-  // (window_placement.h).
-  void RememberPlacement(HWND hwnd, UINT const message, WPARAM const wparam);
+  // whether the window is maximized whenever either changes - a drag once,
+  // where it stops (window_placement.h).
+  void RememberPlacement(HWND hwnd, UINT const message);
 
-  // The first time the window is shown.
+  // The first time the window is shown, which is also when this run decides
+  // whether it keeps the window's placement at all.
   void ShowFirst();
 
   // The project to run.
@@ -44,8 +47,18 @@ class FlutterWindow : public Win32Window {
 
   bool start_maximized_ = false;
 
+  // Whether this run keeps the window's placement: decided by ShowFirst.
+  bool remember_ = false;
+
+  // Between the start and the end of a move or resize the user is dragging.
+  bool dragging_ = false;
+
   // The window's frame the last time it was neither maximized nor minimized.
   RECT restored_frame_{};
+
+  // What this run saved last, so that a message that changed nothing writes
+  // nothing.
+  std::optional<WindowPlacement> saved_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

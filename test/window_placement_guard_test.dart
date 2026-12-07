@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 /// is Dart, and `linux_window_size_test.dart` covers it). `ci.yml` builds
 /// neither `windows/` nor `macos/`, and nothing runs RunnerTests, so a
 /// mistake in either reaches the first dev build after the merge, and the
-/// mistakes below would not even fail that build: each one compiles and
-/// quietly stops the window being remembered, or its key being deleted. So
+/// mistakes below would not even fail that build: each one compiles, and most
+/// quietly stop the window being remembered, or its key being deleted. So
 /// this reads the sources, the way `macos_renderer_guard_test.dart` does.
 
 const _placementHeader = 'windows/runner/window_placement.h';
@@ -46,6 +46,17 @@ int _at(String source, String needle, String path) {
   return at;
 }
 
+/// The C++ function that [signature] opens, up to the brace that closes it
+/// at the start of a line.
+String _function(String source, String signature, String path) {
+  final start = _at(source, signature, path);
+  final end = source.indexOf('\n}', start);
+  expect(end, isNot(-1), reason: 'no end to `$signature` in $path');
+  return source.substring(start, end);
+}
+
+int _count(String source, String needle) => needle.allMatches(source).length;
+
 void main() {
   test('the uninstaller deletes the key the runner writes', () {
     final match = RegExp(r'kWindowPlacementKey\[\]\s*=\s*L"([^"]+)"')
@@ -70,59 +81,86 @@ void main() {
       isNotNull,
       reason: 'no DeleteAppData procedure in $_installer',
     );
-    // Deleted where "also delete settings and cache" is carried out, and
-    // nowhere it would happen without that choice.
+    final body = deleteAppData!.group(0)!;
+    // Deleted where "also delete settings and cache" is carried out. Both
+    // the check and the delete name the runner's key: a delete behind a check
+    // for some other key never runs.
+    for (final call in [
+      "RegKeyExists(HKEY_CURRENT_USER, '$key')",
+      "RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, '$key')",
+    ]) {
+      expect(
+        body,
+        contains(call),
+        reason:
+            '$_installer no longer calls $call with the rest of the app '
+            "data, so an uninstall that was asked to delete settings leaves "
+            "the window's size and place behind",
+      );
+    }
+    final keyName = key.split(r'\').last;
     expect(
-      deleteAppData!.group(0),
-      contains("RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, '$key')"),
+      _count(installer, '$keyName\''),
+      _count(body, "'$key'"),
       reason:
-          '$_installer no longer deletes $key with the rest of the app '
-          "data, so an uninstall that was asked to delete settings leaves the "
-          "window's size and place behind",
+          'a key ending in $keyName is named in $_installer other than as '
+          '$key inside DeleteAppData',
     );
   });
 
-  test('the close is seen before window_manager swallows it', () {
+  test('the end of a drag is seen before window_manager answers it', () {
     final source = _codeOnly(_read(_flutterWindow));
-    final handler = _at(
+    final handler = _function(
       source,
       'FlutterWindow::MessageHandler(',
       _flutterWindow,
     );
-    final remember = _at(
-      source.substring(handler),
-      'RememberPlacement(hwnd, message, wparam);',
-      _flutterWindow,
-    );
-    final plugins = _at(
-      source.substring(handler),
-      'HandleTopLevelWindowProc(',
-      _flutterWindow,
-    );
-    // While the app holds the close back for its own shutdown, the plugin
-    // answers WM_CLOSE itself and the message goes no further, so a save
-    // placed after it would never see the window being closed.
+    // window_manager answers WM_EXITSIZEMOVE itself and the message goes no
+    // further, so a save placed after it would never see a drag end.
     expect(
-      remember,
-      lessThan(plugins),
+      _at(handler, 'RememberPlacement(hwnd, message);', _flutterWindow),
+      lessThan(_at(handler, 'HandleTopLevelWindowProc(', _flutterWindow)),
       reason:
           'in $_flutterWindow, RememberPlacement has to run before '
-          'HandleTopLevelWindowProc, which ends WM_CLOSE when the app has '
-          'prevent-close on',
+          'HandleTopLevelWindowProc, which ends WM_EXITSIZEMOVE',
     );
+  });
+
+  test('the frame Create gave the window is the one it starts from', () {
+    final source = _codeOnly(_read(_flutterWindow));
+    final onCreate = _function(
+      source,
+      'bool FlutterWindow::OnCreate()',
+      _flutterWindow,
+    );
+    // A window shown maximized reports no other frame until it is restored,
+    // so without this one a run that starts and ends maximized saves an
+    // empty frame, and the next opens at the default, unmaximized.
+    _at(
+      onCreate,
+      'GetWindowRect(GetHandle(), &restored_frame_);',
+      _flutterWindow,
+    );
+    // The flutter template's own `this->Show()` here would show the window
+    // the same way every time, maximized or not.
+    _at(onCreate, 'this->ShowFirst();', _flutterWindow);
   });
 
   test('the runner creates the window where the last run left it', () {
     final source = _codeOnly(_read(_runnerMain));
     final load = _at(source, 'LoadWindowPlacement()', _runnerMain);
-    final maximized = _at(source, 'SetStartMaximized(', _runnerMain);
+    final maximized = _at(
+      source,
+      'SetStartMaximized(saved->maximized)',
+      _runnerMain,
+    );
     final create = _at(
       source,
       'window.Create(L"qUnleashed", saved->frame)',
       _runnerMain,
     );
-    // Told before `Create`, which starts the engine: whatever shows the
-    // window the first time finds the flag already set.
+    // Told before `Create`, which starts the engine, so that the flag is set
+    // whenever the first frame comes.
     expect(load, lessThan(maximized));
     expect(
       maximized,
@@ -132,6 +170,39 @@ void main() {
   });
 
   test('the setup window is still one the runner does not remember', () {
+    final runner = _codeOnly(_read(_flutterWindow));
+    final showFirst = _function(
+      runner,
+      'void FlutterWindow::ShowFirst()',
+      _flutterWindow,
+    );
+    // Decided once, when the window is first shown, and nowhere after: the
+    // window "Just run" hands to the app is resizable again, at the default
+    // size, and saved it would move the installed app there too.
+    expect(
+      _at(
+        showFirst,
+        'remember_ = HasResizableFrame(GetHandle());',
+        _flutterWindow,
+      ),
+      lessThan(_at(showFirst, 'SW_SHOWMAXIMIZED', _flutterWindow)),
+    );
+    _at(showFirst, 'start_maximized_ && remember_', _flutterWindow);
+    expect(
+      _count(runner, 'remember_ ='),
+      1,
+      reason: 'only ShowFirst decides whether $_flutterWindow keeps a run',
+    );
+    final remember = _function(
+      runner,
+      'void FlutterWindow::RememberPlacement(',
+      _flutterWindow,
+    );
+    expect(
+      _at(remember, 'if (!remember_)', _flutterWindow),
+      lessThan(_at(remember, 'SaveWindowPlacement(', _flutterWindow)),
+    );
+
     final source = _codeOnly(_read(_setupWindow));
     final fit = RegExp(
       r'Future<void> fitWindowToSetup\(\) async \{.*?\n\}',
@@ -154,8 +225,18 @@ void main() {
   test('macOS reads the kept frame back before it names it', () {
     final source = _codeOnly(_read(_macWindow));
     final xib = _at(source, 'self.setFrame(windowFrame', _macWindow);
-    final read = _at(source, 'setFrameUsingName(', _macWindow);
-    final name = _at(source, 'setFrameAutosaveName(', _macWindow);
+    // Both under the one name: read back from one and kept under another,
+    // nothing kept is ever read.
+    final read = _at(
+      source,
+      'setFrameUsingName(MainFlutterWindow.frameName)',
+      _macWindow,
+    );
+    final name = _at(
+      source,
+      'setFrameAutosaveName(MainFlutterWindow.frameName)',
+      _macWindow,
+    );
     expect(
       xib,
       lessThan(read),

@@ -1,9 +1,14 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/linux_window_size.dart';
+import 'package:qunleashed/services/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:window_manager/window_manager.dart';
+
+import 'kept_lines.dart';
 
 /// A store that counts the writes reaching it, and refuses them when told to:
 /// what `setMockInitialValues` cannot show, since a value written twice reads
@@ -113,8 +118,7 @@ void main() {
     test('puts the size back, then maximizes', () async {
       keptBefore('1000x700 maximized');
       await LinuxWindowSize().restore();
-      // The size first: it is the one unmaximizing gives back, and set after
-      // the maximize it would be the maximized window's.
+      // The size first: it is the one unmaximizing gives back.
       expect(calls, ['ensureInitialized', 'setSize 1000.0x700.0', 'maximize']);
     });
 
@@ -136,9 +140,18 @@ void main() {
       expect(calls, isEmpty);
     });
 
+    test('a size at the smallest edge is put back', () async {
+      keptBefore('100x100');
+      await LinuxWindowSize().restore();
+      expect(calls, ['ensureInitialized', 'setSize 100.0x100.0']);
+    });
+
     for (final raw in <Object>[
       '50x50',
       '1000x50',
+      '50x1000',
+      '99x700',
+      '10000x700',
       'abc',
       '',
       '1000 x 700',
@@ -157,6 +170,18 @@ void main() {
         },
       );
     }
+
+    // Kept for reading later and not alerted on: one launch at the default
+    // size costs the user nothing they cannot drag back.
+    test('a kept size it cannot read is reported, as caught', () async {
+      recordKeptLines();
+      keptBefore('1000 x 700');
+      await LinuxWindowSize().restore();
+      final lines = keptAbout('[Window] ignored a kept size');
+      expect(lines, isNotEmpty);
+      expect(lines.first, contains('"1000 x 700"'));
+      expect(keptLevelOf(lines.first), KeptLevel.caught);
+    });
   });
 
   group('keeping', () {
@@ -164,12 +189,14 @@ void main() {
       keptBefore(null);
       installed();
 
-      for (final width in [900.0, 950.0, 1000.0]) {
+      // Longer than the settle, so a wait that started at the first step
+      // and did not start over would have ended mid-drag.
+      for (var width = 900.0; width <= 1000; width += 25) {
         size = Size(width, 600);
         await window('resize');
-        await tester.pump(const Duration(milliseconds: 100));
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(calls, isEmpty, reason: 'still moving at $width');
       }
-      expect(calls, isEmpty, reason: 'still moving');
 
       await tester.pump(settle);
       expect(calls, ['isMaximized', 'getSize']);
@@ -187,7 +214,7 @@ void main() {
       await window('maximize');
       await tester.pump(settle);
 
-      // Not asked: a maximized window's size is the screen's.
+      // Not asked: a maximized window fills the work area.
       expect(calls, ['isMaximized']);
       expect(await keptNow(), '1000x700 maximized');
     });
@@ -199,12 +226,14 @@ void main() {
       final memory = installed();
       await memory.restore();
 
+      // Not quite the size restored: what the window manager gave back is
+      // read, rather than the size remembered.
       maximized = false;
-      size = const Size(1000, 700);
+      size = const Size(1010, 700);
       await window('unmaximize');
       await tester.pump(settle);
 
-      expect(await keptNow(), '1000x700');
+      expect(await keptNow(), '1010x700');
     });
 
     testWidgets('maximized before any other size, it keeps that alone', (
@@ -266,5 +295,42 @@ void main() {
       await tester.pump(settle);
       expect(calls, ['isMaximized', 'getSize']);
     });
+  });
+
+  // `_runApp` is where it comes together, and pumping it is not on offer, so
+  // this reads the source, the way `rail_settings_test.dart` checks the side
+  // bar's read. A weak test; stronger than the nothing it replaces.
+  test('main() puts it back before the app is up, and keeps it to the end', () {
+    // `_runApp`'s own body: the setup window has a `runApp` of its own
+    // further up the file.
+    final whole = File('lib/main.dart').readAsStringSync();
+    final start = whole.indexOf('Future<void> _runApp(');
+    expect(start, isNonNegative, reason: '_runApp has moved');
+    final source = whole.substring(start);
+    final run = source.indexOf(RegExp(r'(?<![\w])runApp\('));
+    expect(run, isNonNegative);
+
+    // Unguarded, a store or channel that throws takes `_runApp` down before
+    // the window is ever shown; unbounded, one that never answers does.
+    final restore = RegExp(
+      r"guarded\(\s*'\[Window\][^']*',\s*\(\) => windowSize\.restore\(\)"
+      r'\.timeout\(',
+    ).firstMatch(source);
+    expect(
+      restore,
+      isNotNull,
+      reason: 'the restore is no longer guarded and bounded',
+    );
+    expect(
+      restore!.start,
+      lessThan(run),
+      reason: 'the first frame is drawn before the size is put back',
+    );
+    expect(source, contains('windowSize.install();'));
+    expect(
+      source,
+      contains('keepWindowSize: windowSize?.keep'),
+      reason: 'a resize just before quitting is lost with the process',
+    );
   });
 }

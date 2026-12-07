@@ -18,10 +18,14 @@
 // scale, with nothing converted.
 struct WindowPlacement {
   // The frame Restore gives the window back: its size and place when it is
-  // neither maximized nor minimized.
+  // neither maximized nor minimized. A window snapped to half the screen is
+  // neither, so its snapped frame is the one kept, and the next run opens it
+  // there.
   RECT frame;
   bool maximized;
 };
+
+bool operator==(const WindowPlacement& a, const WindowPlacement& b);
 
 // Under HKEY_CURRENT_USER, named after Runner.rc's CompanyName and
 // ProductName. The uninstaller deletes it along with the rest of the app's
@@ -32,10 +36,9 @@ inline constexpr wchar_t kWindowPlacementKey[] =
 
 // The placement the last run saved, moved wholly onto the monitor it overlaps.
 //
-// Empty when nothing was saved, when what was saved is not a frame a window
-// could have had, or when no monitor overlaps it any more - one unplugged
-// since, or a resolution lowered - and the window then opens where it always
-// did.
+// Empty when nothing was saved, when what was saved is not a frame worth
+// putting back, or when no monitor overlaps it any more - one unplugged since,
+// or a resolution lowered - and the window then opens where it always did.
 std::optional<WindowPlacement> LoadWindowPlacement();
 
 // Keeps |placement| for the next run.
@@ -44,7 +47,17 @@ std::optional<WindowPlacement> LoadWindowPlacement();
 // run its place and nothing more, and there is nobody to tell.
 void SaveWindowPlacement(const WindowPlacement& placement);
 
-// |frame| made to fit |area|: no larger than it, then moved inside it.
+// |frame| made to fit |area|: shrunk to it where it is larger, then moved
+// wholly inside it.
 RECT FitInto(const RECT& frame, const RECT& area);
+
+// |frame| carried onto the monitor |hwnd| is on, when it is on another one:
+// at the same place in that monitor's work area, scaled by the two monitors'
+// DPI, and fitted into it.
+//
+// For a maximized window, whose restore frame Windows can move to another
+// monitor without ever showing it there - Win+Shift+Arrow, or the monitor it
+// was on unplugged - so no move reports it.
+RECT OntoMonitorOf(HWND hwnd, const RECT& frame);
 
 #endif  // RUNNER_WINDOW_PLACEMENT_H_
