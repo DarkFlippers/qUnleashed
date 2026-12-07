@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/app.dart';
+import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/theme/snow/scope.dart';
@@ -15,8 +16,9 @@ import 'firmware_fixture.dart';
 /// over the screen and never takes a touch or the user's place in the app,
 /// and that it stops costing anything once it is not on screen.
 ///
-/// **A timer that outlives the snow layer fails every widget test here**, not
-/// any one assertion: flutter_test checks for pending timers once the tree is
+/// **A timer that outlives the snow layer fails every widget test here that
+/// mounts the layer**, not any one assertion: flutter_test checks for pending
+/// timers once the tree is
 /// torn down, and a tick after the layer is gone writes to a disposed
 /// notifier. That is what holds the layer to cancelling its timer when it
 /// goes.
@@ -243,7 +245,9 @@ void main() {
         brightness,
         const Color(0xFFCC241D),
       ).extension<QAppColors>()!.background.computeLuminance();
-      for (final flake in flakes(tester)) {
+      final drawn = flakes(tester);
+      expect(drawn, isNotEmpty, reason: '$brightness: no snow to compare');
+      for (final flake in drawn) {
         final opaque = flake.color.withValues(alpha: 1).computeLuminance();
         expect(
           (opaque - background).abs(),
@@ -297,7 +301,13 @@ void main() {
   group('the app', () {
     setUp(resetFirmwareState);
 
-    Future<void> pumpApp(WidgetTester tester, {SnowSettings? snow}) async {
+    /// The caller ends with [closeDevice], for the reason
+    /// `permission_gate_test.dart`'s `pumpApp` gives: the binding checks for
+    /// live timers before any `tearDown` runs.
+    Future<DeviceController> pumpApp(
+      WidgetTester tester, {
+      SnowSettings? snow,
+    }) async {
       final (device, client) = mountedDevice();
       await tester.pumpWidget(
         QUnleashedApp(
@@ -309,16 +319,16 @@ void main() {
         ),
       );
       await tester.pump();
-      addTearDown(() => closeDevice(tester, device));
+      return device;
     }
 
     // Whether snow is falling depends on today's date here - `_withSnow`
     // gives the overlay the real clock - so these look for the overlay and
     // the scope, never for the layer.
-    testWidgets('puts the snow around every route, and hands down the switch', (
+    testWidgets('puts the snow around every route, and the switch in reach', (
       tester,
     ) async {
-      await pumpApp(tester, snow: settings);
+      final device = await pumpApp(tester, snow: settings);
 
       expect(
         find.ancestor(
@@ -329,14 +339,16 @@ void main() {
       );
       final page = tester.element(find.byType(Scaffold).first);
       expect(SnowScope.maybeOf(page), same(settings));
+      await closeDevice(tester, device);
     });
 
     testWidgets('has none of it when it is handed no settings', (tester) async {
-      await pumpApp(tester);
+      final device = await pumpApp(tester);
 
       expect(find.byType(Snowfall), findsNothing);
       final page = tester.element(find.byType(Scaffold).first);
       expect(SnowScope.maybeOf(page), isNull);
+      await closeDevice(tester, device);
     });
   });
 

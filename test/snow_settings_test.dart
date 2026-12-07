@@ -15,7 +15,7 @@ import 'unopenable_prefs.dart';
 /// Remembering whether the user wants the holiday snow, and the switch on the
 /// Theme screen that says so.
 ///
-/// Not a `static final instance` - `main()` builds it (ADR 0002) - so each
+/// Not a `static final instance` - `_runApp` builds it (ADR 0002) - so each
 /// test builds its own and there is no state to `reset()` between them.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

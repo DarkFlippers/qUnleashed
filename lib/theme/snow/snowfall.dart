@@ -288,10 +288,9 @@ class _SnowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Not finite only if the layer were ever given unbounded constraints,
-    // which `Positioned.fill` in a window-sized `Stack` does not do. Checked
-    // anyway, because a throw here would take the whole app's frame down,
-    // thirty times a second.
+    // Infinite only under tight infinite constraints, which layout refuses
+    // in a debug build. In a release one `round()` below would throw on it,
+    // and a throw in paint is reported once per paint - thirty a second.
     if (!size.isFinite || size.isEmpty) return;
     final t = elapsed.value.inMicroseconds / Duration.microsecondsPerSecond;
     final count = (size.width * size.height / _areaPerFlake).round().clamp(

@@ -79,7 +79,7 @@ class QUnleashedApp extends StatefulWidget {
   /// pumping the app gets the default, the names shown.
   final RailSettings? rail;
 
-  /// Whether snow falls in the holiday season, read by `main()` before the
+  /// Whether snow falls in the holiday season, read by `_runApp` before the
   /// first frame.
   ///
   /// Not built here when absent, like [appUpdate]: without one no snow falls

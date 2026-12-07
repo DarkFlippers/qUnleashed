@@ -9,7 +9,7 @@ import '../../services/settings/store.dart';
 /// On until the user turns it off. The season itself is not a setting:
 /// `isSnowSeason` decides when, this decides whether.
 ///
-/// Not a `static final instance`: `main()` builds it and hands it to the
+/// Not a `static final instance`: `_runApp` builds it and hands it to the
 /// app, which gives it to the overlay directly and to the Theme screen through
 /// `SnowScope`. ADR 0002.
 ///
