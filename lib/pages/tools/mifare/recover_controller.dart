@@ -384,16 +384,7 @@ class RecoverController extends ChangeNotifier {
     // native buffer until the process ends.
     if (_disposed) return;
     _known.dispose();
-    try {
-      _known = _knownKeyFilter(_storage!.knownKeys);
-    } catch (e, st) {
-      // A build without the engine still runs; it just does the work it could
-      // have skipped. Degrading here must never cost a key.
-      LogService.warn(
-        '[Recover] known-key filter unavailable: ${LogService.describe(e, st)}',
-      );
-      _known = const NoKnownKeys();
-    }
+    _known = _filterOver(_storage!.knownKeys, 'known-key filter');
 
     // Plan the work up front so progress is meaningful across both logs.
     final readerGroups = readerText == null
@@ -433,6 +424,7 @@ class RecoverController extends ChangeNotifier {
         sectorName: n.sectorName,
         keyName: n.keyName,
         key: key,
+        // Split off before the plan was made, so never counted as a unit.
         counted: false,
       );
     });
@@ -541,6 +533,8 @@ class RecoverController extends ChangeNotifier {
       keyName: first.keyName,
       key: key,
       note: note,
+      // The unit here is a line, which the loop below finishes itself - one
+      // the dictionary answered included - whether or not it adds a row.
       counted: false,
     );
 
@@ -550,10 +544,12 @@ class RecoverController extends ChangeNotifier {
       if (!found.add(key)) return;
       record(key);
       inHand.dispose();
-      inHand = _readerKeysFound(found);
+      inHand = _filterOver(
+        found.map((k) => formatMifareKey(k.toInt())),
+        'filter over found reader keys',
+      );
     }
 
-    var fromDictionary = false;
     var attacked = false;
     var stopped = false;
     try {
@@ -573,7 +569,7 @@ class RecoverController extends ChangeNotifier {
           }
           final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
           if (known == null) continue;
-          opened = fromDictionary = true;
+          opened = true;
           add(known);
         }
         if (!opened) {
@@ -588,29 +584,31 @@ class RecoverController extends ChangeNotifier {
     }
     // What the footnote says of these: a sector key the dictionary held and
     // that was not attacked again. One that took an attack as well does not
-    // qualify, however many of its keys were already known.
-    if (fromDictionary && !attacked) _skippedKnown++;
+    // qualify, however many of its keys were already known. With nothing
+    // attacked, every key found came from the dictionary.
+    if (!attacked && found.isNotEmpty) _skippedKnown++;
     if (found.isEmpty) {
       // Cut short, it is not "not found": a line not reached might have held
       // the key. Still a row, though - this sector was being worked on, and
-      // leaving it off the summary reads as though it never was.
+      // leaving it off the summary reads as though it never was. The
+      // hardnested string, on purpose: no translation of it names an attack.
       record(null, note: stopped ? l10n.mfHardnestedStopped : null);
     }
   }
 
-  /// A filter over the keys one sector key has yielded so far this run.
+  /// A filter over [keys], or one that matches nothing when it cannot be
+  /// built - [what] names it in the warning.
   ///
-  /// Degrades to the dictionary check and brute force rather than failing:
-  /// this only saves time, and the throw it would otherwise be is caught by
-  /// `_start`, which ends the run before the dictionary write - so nothing
-  /// found so far would be saved.
-  KnownKeyFilter _readerKeysFound(Set<BigInt> found) {
+  /// A filter only saves time: without one the run still does the work, it
+  /// just does the work it could have skipped. Degrading here must never cost
+  /// a key, and a throw would - it reaches `_start`, which ends the run before
+  /// the dictionary write, so nothing found so far would be saved.
+  KnownKeyFilter _filterOver(Iterable<String> keys, String what) {
     try {
-      return _knownKeyFilter(found.map((k) => formatMifareKey(k.toInt())));
+      return _knownKeyFilter(keys);
     } catch (e, st) {
       LogService.warn(
-        '[Recover] filter over found reader keys unavailable: '
-        '${LogService.describe(e, st)}',
+        '[Recover] $what unavailable: ${LogService.describe(e, st)}',
       );
       return const NoKnownKeys();
     }
@@ -981,11 +979,8 @@ class RecoverController extends ChangeNotifier {
     required String keyName,
     BigInt? key,
     String? note,
-    // False wherever a row is not the end of a planned unit. A static-encrypted
-    // sector key the dictionary already answers is split off before the plan
-    // is made; a stopped hardnested group finished nothing; and the reader
-    // path's unit is a line, which it finishes itself - one the dictionary
-    // answered included - whether or not that line adds a row.
+    // False wherever a row does not finish a planned unit; each such caller
+    // says why.
     bool counted = true,
   }) {
     final keyHex = key == null ? null : formatMifareKey(key.toInt());

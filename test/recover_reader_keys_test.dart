@@ -283,12 +283,11 @@ void main() {
 
   group('a Stop part way through a sector', () {
     test('says it was stopped, not that nothing was found', () async {
-      late final RecoverController controller;
-      final run = await recover(
-        [line(1, 2), line(2, 3), line(3, 3)],
-        onAttack: () => controller.stop(),
-        withController: (c) => controller = c,
-      );
+      final run = await recover([
+        line(1, 2),
+        line(2, 3),
+        line(3, 3),
+      ], stopOnAttack: true);
 
       expect(run.reader.attacked, 1);
       final row = run.rowsOn('0', 'a').single;
@@ -298,12 +297,11 @@ void main() {
     });
 
     test('keeps a key it already had, and says nothing more', () async {
-      late final RecoverController controller;
-      final run = await recover(
-        [line(1, 1), line(2, 3), line(3, 3)],
-        onAttack: () => controller.stop(),
-        withController: (c) => controller = c,
-      );
+      final run = await recover([
+        line(1, 1),
+        line(2, 3),
+        line(3, 3),
+      ], stopOnAttack: true);
 
       expect(run.reader.attacked, 1);
       expect(run.rowsOn('0', 'a').map((e) => (e.key, e.note)), [
@@ -316,12 +314,12 @@ void main() {
     // run never reached was not stopped, it was not started - and a row for
     // every such sector would bury the one that matters.
     test('leaves the sectors it never reached off the summary', () async {
-      late final RecoverController controller;
-      final run = await recover(
-        [line(1, 2), line(2, 3), line(1, 1, sector: 1), line(1, 1, sector: 2)],
-        onAttack: () => controller.stop(),
-        withController: (c) => controller = c,
-      );
+      final run = await recover([
+        line(1, 2),
+        line(2, 3),
+        line(1, 1, sector: 1),
+        line(1, 1, sector: 2),
+      ], stopOnAttack: true);
 
       expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
         ('0', null, l10n.mfHardnestedStopped),
@@ -501,22 +499,22 @@ ReaderParts buildRun(
   );
 }
 
-/// Runs [lines] to the end, with the page kept open throughout.
+/// Runs [lines] to the end, with the page kept open throughout - or, with
+/// [stopOnAttack], until the user presses Stop during the first brute force.
 Future<ReaderParts> recover(
   List<String> lines, {
   String dictionary = '',
-  void Function()? onAttack,
-  void Function(RecoverController controller)? withController,
+  bool stopOnAttack = false,
   bool foundKeysFilterFails = false,
 }) async {
-  final parts = buildRun(
+  late final ReaderParts parts;
+  parts = buildRun(
     lines,
     dictionary: dictionary,
-    onAttack: onAttack == null ? null : (_) => onAttack(),
+    onAttack: stopOnAttack ? (_) => parts.controller.stop() : null,
     foundKeysFilterFails: foundKeysFilterFails,
   );
   addTearDown(parts.controller.dispose);
-  withController?.call(parts.controller);
 
   await parts.controller.start();
 
