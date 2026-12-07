@@ -14,3 +14,4 @@
 - Back: **A page out of sight no longer takes it, and Files at its root no longer closes the app** (by @mishamyte | PR #558)
 - Device: **Decide the info card from the page's width, so the details stay reachable beside the side bar** (by @mishamyte | PR #559)
 - Infrared: **Back steps out of a folder or a search before it closes the library** (by @mishamyte | PR #563 | Closes #561)
+- Desktop: **Remember the window's size and place between runs** (by @mishamyte | PR #564)
