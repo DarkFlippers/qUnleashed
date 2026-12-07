@@ -13,11 +13,11 @@
 # mechanical, and they are what actually went wrong.
 #
 # Deliberately NOT checked: whether a given pull request added a bullet. Most
-# changes here should not - #295 was CI only, #281 was a Crowdin sync, and the
-# submodule bumps and test-only branches are the bulk of the history. A gate
-# that is wrong that often needs a bypass label, and a bypass label used daily
-# stops being read. The prompt to think about it belongs in the pull request
-# template, where unleashed-firmware puts its own disclosure gate.
+# changes here should not - #295 was CI only, #281 was a Crowdin sync, and
+# test-only branches are the bulk of the history - and whether a dependency or
+# submodule bump should depends on what it moved. A gate that is wrong that
+# often needs a bypass label, and a bypass label used daily stops being read.
+# The judgement is written down in docs/changelog-rules.md instead.
 #
 #   check_changelog.sh [path-to-changelog] [path-to-pubspec]
 #
