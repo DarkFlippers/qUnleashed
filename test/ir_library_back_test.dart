@@ -26,6 +26,10 @@ void main() {
   NavigatorState navigator(WidgetTester tester) =>
       tester.state<NavigatorState>(find.byType(Navigator));
 
+  /// The app bar's title at the root, and the only place this text is drawn:
+  /// inside a folder the title is the folder's name.
+  final atRoot = find.text('Flipper-IRDB');
+
   /// The library pushed over another page, as the categories page pushes it,
   /// listing [_Library].
   Future<DeviceController> pushLibrary(WidgetTester tester) async {
@@ -58,14 +62,18 @@ void main() {
       isTrue,
       reason: 'back closed the library from a folder',
     );
-    expect(find.text('TVs'), findsOneWidget, reason: 'back is the step up');
+    expect(atRoot, findsOneWidget, reason: 'back is the step up');
     expect(find.text('Sony.ir'), findsNothing, reason: 'back is the step up');
 
     await tester.binding.handlePopRoute();
     await settle(tester);
     // The route, not the page: the page is on screen until the route's exit
     // has run, and how long that takes is not what this is about.
-    expect(navigator(tester).canPop(), isFalse);
+    expect(
+      navigator(tester).canPop(),
+      isFalse,
+      reason: 'back at the root kept the library',
+    );
 
     await closeDevice(tester, device);
   });
@@ -86,12 +94,45 @@ void main() {
       isTrue,
       reason: 'back closed the library over a search',
     );
-    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(
+      tester.widget<TextField>(search).controller!.text,
+      isEmpty,
+      reason: 'back left the search in its field',
+    );
     expect(find.text('TVs'), findsOneWidget, reason: 'the listing is back');
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(navigator(tester).canPop(), isFalse);
+    expect(
+      navigator(tester).canPop(),
+      isFalse,
+      reason: 'back with no search kept the library',
+    );
+
+    await closeDevice(tester, device);
+  });
+
+  // The order of the two steps: a search started inside a folder is the
+  // nearer one, so back clears it and leaves the folder where it was.
+  testWidgets('back with a search up inside a folder clears the search and '
+      'keeps the folder', (tester) async {
+    final device = await pushLibrary(tester);
+    await tester.tap(find.text('TVs'));
+    await settle(tester);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'sony');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await settle(tester);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(
+      tester.widget<TextField>(search).controller!.text,
+      isEmpty,
+      reason: 'back left the search in its field',
+    );
+    expect(atRoot, findsNothing, reason: 'back went up past the search');
+    expect(find.text('Sony.ir'), findsOneWidget, reason: 'TVs is listed');
 
     await closeDevice(tester, device);
   });
@@ -128,7 +169,8 @@ class _Library implements IrLibApi {
 }
 
 /// The controller over [_Library], started without the settings or the disk:
-/// `initialize` reads both, and builds a real [IrLibApi] in place of this one.
+/// `initialize` reads both, and builds a real [IrLibApi] in place of
+/// [_Library].
 class _Controller extends IrLibController {
   _Controller(FlipperClient client) : super(client: client, api: _Library());
 
