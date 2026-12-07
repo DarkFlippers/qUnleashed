@@ -12,6 +12,9 @@
 /// generating tens of thousands of candidates and uploading them - it is a
 /// rounding error. The whole dictionary is tried in one FFI call per nonce so
 /// the per-call overhead is paid once rather than once per key.
+///
+/// The reader path also builds one over the keys a sector key has yielded
+/// during a run, so a later line opened by one of them is not cracked again.
 library;
 
 import 'dart:ffi';
@@ -161,9 +164,9 @@ class NativeKnownKeyFilter implements KnownKeyFilter {
 
   /// Native memory is process-scoped, so it outlives the run that took it.
   /// After this the matchers answer null rather than reading freed memory.
-  /// Defence in depth: every current caller matches synchronously before its
-  /// first await, so none can straddle a disposal - but that is a property of
-  /// the call sites, not of this class.
+  /// Defence in depth: every current caller checks that the run is still
+  /// going and matches with no await in between, so none can straddle a
+  /// disposal - but that is a property of the call sites, not of this class.
   @override
   void dispose() {
     if (_disposed) return;

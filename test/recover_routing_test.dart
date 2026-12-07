@@ -151,7 +151,7 @@ void main() {
 
     // All six values are the line's identity. Drop any one from the dedupe key
     // and the two lines that differ only there collapse into one - which is a
-    // key lost, not a repeat removed.
+    // line lost, and with it any key only that line could give.
     for (final (field, other) in <(String, MfKey32Nonce)>[
       ('nt0', reader(nt0: 1)),
       ('nr0', reader(nr0: 1)),
@@ -180,7 +180,8 @@ void main() {
       ]);
     });
 
-    // The sample line from the firmware's own format, as the parser reads it.
+    // The sample line KeyNonceParser documents, in the firmware's format, as
+    // the parser reads it.
     test('a real log line read twice is one line', () {
       const line =
           'Sec 2 key A cuid 2a234f80 nt0 55721809 nr0 ce9985f6 ar0 772f55be '

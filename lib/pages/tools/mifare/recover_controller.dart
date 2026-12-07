@@ -523,60 +523,85 @@ class RecoverController extends ChangeNotifier {
   /// Works through every line of one sector key, reporting each distinct key
   /// among them once - and "not found" only when no line yielded one.
   ///
-  /// A line whose half opens with a key already in hand is not attacked: it is
-  /// that key, or a mix of it and another, and a mix cannot crack. The keys in
-  /// hand are this sector key's finds so far, then the dictionaries - the first
-  /// is what keeps a reader that used one key on fifty lines to one attack.
+  /// Each half of a line is one authentication, and is checked on its own:
+  /// against the keys this sector key has yielded so far, then against the
+  /// dictionaries. A line with either half opened is not attacked - it is that
+  /// key, or a mix of it and another, and a mix cannot crack. The first check
+  /// is what keeps a reader that used one key on fifty lines to one attack; the
+  /// second half is what finds a known key that only ever shared a line.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
-    void record(BigInt? key) => _recordKey(
+    void record(BigInt? key, {String? note}) => _recordKey(
       source: RecoverSource.reader,
       kind: RecoverKind.mfkey32,
       cuid: first.uid,
       sectorName: first.sectorName,
       keyName: first.keyName,
       key: key,
+      note: note,
       counted: false,
     );
 
     final found = <BigInt>{};
     KnownKeyFilter inHand = const NoKnownKeys();
+    void add(BigInt key) {
+      if (!found.add(key)) return;
+      record(key);
+      inHand.dispose();
+      inHand = _readerKeysFound(found);
+    }
+
+    var fromDictionary = false;
+    var attacked = false;
+    var stopped = false;
     try {
       for (final n in group) {
-        // No "not found" row for a group cut short: a line not reached might
-        // have held the key, and the summary already says the run was stopped.
-        if (_stopping) return;
-        var key = _opens(inHand, n);
-        var fromDictionary = false;
-        if (key == null) {
-          key = _opens(_known, n);
-          fromDictionary = key != null;
-          key ??= await _mfRecoverer.bruteforceKey(n);
+        if (_stopping) {
+          stopped = true;
+          break;
         }
-        if (key != null && found.add(key)) {
-          if (fromDictionary) _skippedKnown++;
-          record(key);
-          inHand.dispose();
-          inHand = _readerKeysFound(found);
+        var opened = false;
+        for (final (nt, nr, ar) in [
+          (n.nt0, n.nr0, n.ar0),
+          (n.nt1, n.nr1, n.ar1),
+        ]) {
+          if (inHand.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar) != null) {
+            opened = true;
+            continue;
+          }
+          final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
+          if (known == null) continue;
+          opened = fromDictionary = true;
+          add(known);
+        }
+        if (!opened) {
+          attacked = true;
+          final key = await _mfRecoverer.bruteforceKey(n);
+          if (key != null) add(key);
         }
         _tick();
       }
     } finally {
       inHand.dispose();
     }
-    if (found.isEmpty) record(null);
+    // What the footnote says of these: a sector key the dictionary held and
+    // that was not attacked again. One that took an attack as well does not
+    // qualify, however many of its keys were already known.
+    if (fromDictionary && !attacked) _skippedKnown++;
+    if (found.isEmpty) {
+      // Cut short, it is not "not found": a line not reached might have held
+      // the key. Still a row, though - this sector was being worked on, and
+      // leaving it off the summary reads as though it never was.
+      record(null, note: stopped ? l10n.mfHardnestedStopped : null);
+    }
   }
-
-  /// The key in [filter] that opens either half of [n], or null.
-  static BigInt? _opens(KnownKeyFilter filter, MfKey32Nonce n) =>
-      filter.readerMatch(uid: n.uid, nt: n.nt0, nr: n.nr0, ar: n.ar0) ??
-      filter.readerMatch(uid: n.uid, nt: n.nt1, nr: n.nr1, ar: n.ar1);
 
   /// A filter over the keys one sector key has yielded so far this run.
   ///
-  /// Degrades to brute force rather than failing: this only saves time, and
-  /// the throw it would otherwise be is caught by `_start`, which ends the run
-  /// before the dictionary write - so nothing found so far would be saved.
+  /// Degrades to the dictionary check and brute force rather than failing:
+  /// this only saves time, and the throw it would otherwise be is caught by
+  /// `_start`, which ends the run before the dictionary write - so nothing
+  /// found so far would be saved.
   KnownKeyFilter _readerKeysFound(Set<BigInt> found) {
     try {
       return _knownKeyFilter(found.map((k) => formatMifareKey(k.toInt())));
@@ -943,8 +968,9 @@ class RecoverController extends ChangeNotifier {
   // ---- helpers ----
 
   /// Formats [key], registers it against the user dict when present (deciding
-  /// new-vs-known now), appends the summary entry and advances progress - the
-  /// shared tail of the three single-key phases (reader / weak / hardnested).
+  /// new-vs-known now), appends the summary entry and, when [counted], advances
+  /// progress - the shared tail of the single-key phases (reader / weak /
+  /// hardnested) and of the static-encrypted keys a dictionary already holds.
   void _recordKey({
     required RecoverSource source,
     required RecoverKind kind,
@@ -953,10 +979,11 @@ class RecoverController extends ChangeNotifier {
     required String keyName,
     BigInt? key,
     String? note,
-    // A key found in the dictionary rather than cracked was never planned as a
-    // unit, so it must not advance a counter sized without it. The reader path
-    // passes false as well: its unit is a line, which it finishes itself
-    // whether or not that line adds a row.
+    // False wherever a row is not the end of a planned unit. A static-encrypted
+    // sector key the dictionary already answers is split off before the plan
+    // is made; a stopped hardnested group finished nothing; and the reader
+    // path's unit is a line, which it finishes itself - one the dictionary
+    // answered included - whether or not that line adds a row.
     bool counted = true,
   }) {
     final keyHex = key == null ? null : formatMifareKey(key.toInt());

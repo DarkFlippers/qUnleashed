@@ -21,8 +21,8 @@ List<T> _dedupeBy<T>(Iterable<T> items, String Function(T) keyOf) {
 /// against - uid, sector and key type - in the order each first appears,
 /// dropping only a line repeated nonce for nonce.
 ///
-/// Not one line per sector key, which is what the tag log gets: a reader's
-/// lines are not copies of one answer. Every authentication draws a fresh
+/// Not one line per sector key, which is what the tag log's two-sample and
+/// static-encrypted lines get: a reader's lines are not copies of one answer. Every authentication draws a fresh
 /// nonce, a reader may try several keys on one sector, and the firmware pairs
 /// two attempts by sector and key type rather than by key, so one line can hold
 /// halves of two keys. The log is only appended to, so lines from readers met

@@ -5,26 +5,29 @@ import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 import 'recover_controller_test.dart'
     show FakeReaderApi, FakeTagApi, FakeUploadClient;
 
-/// Every key a reader used against an emulated card, and only once each.
+/// Every key recoverable from the lines a reader left, and each only once.
 ///
 /// The lines of one sector key in `.mfkey32.log` are not copies of each other.
-/// Every authentication draws a fresh nonce, a reader may try several keys on
-/// one sector, and the firmware pairs two consecutive attempts by sector and
-/// key type rather than by key - so one line can hold halves of two keys and
-/// crack to nothing. The log is only ever appended to, so lines from readers
-/// met weeks apart sit side by side under the same card UID.
+/// Every authentication carries a fresh nonce, a reader may try several keys
+/// on one sector, and the firmware pairs two consecutive attempts by sector
+/// and key type rather than by key - so one line can hold halves of two keys
+/// and crack to nothing. The log is only ever appended to, so lines from
+/// readers met weeks apart sit side by side under the same card UID.
 ///
 /// Keeping the first line per sector key, as the run used to, lost a key in
-/// each of those three ways and reported success anyway.
+/// each of those three ways, and nothing said a line had gone unexamined.
 ///
 /// The fakes below model a line the way the crypto behaves: each half of a
-/// line is opened by one key, carried here in its `nr` field, and a line cracks
-/// only when both halves were made with the same key.
+/// line is one authentication made with one key, and a line cracks only when
+/// both halves were made with the same key. The key is carried in a half's
+/// `nr`, and its `ar` is tied to the card, the nonce and the key, so a check
+/// handed the wrong field of the right half answers nothing.
 void main() {
   group('a reader that used more than one key on a sector', () {
     test('has both keys kept', () async {
@@ -69,15 +72,49 @@ void main() {
       final rows = run.rowsOn('0', 'a');
       expect(rows, hasLength(1));
       expect(rows.single.key, isNull);
+      expect(rows.single.note, isNull);
     });
 
     // Either half opened by a key already in hand means the line is that key or
     // a mix of it and another - and a mix cannot crack. Attacking it anyway is
-    // the one part of a multi-key sector that costs time and finds nothing.
+    // the one avoidable cost of a multi-key sector.
     test('is not attacked when either half is a key already found', () async {
       final run = await recover([line(1, 1), line(2, 1), line(1, 3)]);
 
       expect(run.reader.attacked, 1);
+    });
+
+    test('gives up a dictionary key from either half', () async {
+      final dictionary = '${keyHex(1)}\n';
+      final first = await recover([line(1, 2)], dictionary: dictionary);
+      final second = await recover([line(2, 1)], dictionary: dictionary);
+
+      for (final run in [first, second]) {
+        expect(run.reader.attacked, 0);
+        expect(run.controller.entries.map((e) => (e.key, e.isNew)), [
+          (keyHex(1), false),
+        ]);
+      }
+    });
+
+    // Each half is checked on its own, so a known key sharing a line with a
+    // key already found is still seen - whichever line came first.
+    test('reports the same keys whichever order its lines come in', () async {
+      final dictionary = '${keyHex(1)}\n';
+      final forward = await recover([
+        line(1, 2),
+        line(2, 2),
+      ], dictionary: dictionary);
+      final backward = await recover([
+        line(2, 2),
+        line(1, 2),
+      ], dictionary: dictionary);
+
+      expect(forward.keysOn('0', 'a'), unorderedEquals([keyHex(1), keyHex(2)]));
+      expect(
+        backward.keysOn('0', 'a'),
+        unorderedEquals([keyHex(1), keyHex(2)]),
+      );
     });
   });
 
@@ -111,7 +148,7 @@ void main() {
       );
     });
 
-    test('a key already in the dictionary is not attacked at all', () async {
+    test('a key already in the dictionary is not attacked again', () async {
       final run = await recover([
         line(1, 1),
         line(1, 1),
@@ -124,10 +161,44 @@ void main() {
         (keyHex(2), true),
       ]);
       expect(
-        (run.controller.state as RecoverSaved).skippedKnown,
-        1,
-        reason: 'one sector key was skipped, though three lines held it',
+        run.controller.doneUnits,
+        run.controller.totalUnits,
+        reason: 'a line the dictionary answered is still a finished line',
       );
+    });
+  });
+
+  // The footnote says "N sector keys were already in your dictionary and were
+  // not attacked again" - so it counts sector keys, and only untouched ones.
+  group('the already-known count', () {
+    test('counts a sector key once, however many keys it held', () async {
+      final run = await recover([
+        line(1, 1),
+        line(2, 2),
+        line(1, 1),
+      ], dictionary: '${keyHex(1)}\n${keyHex(2)}\n');
+
+      expect(run.reader.attacked, 0);
+      expect(run.skippedKnown, 1);
+    });
+
+    test('counts each sector key on its own', () async {
+      final run = await recover([
+        line(1, 1),
+        line(1, 1, sector: 1),
+      ], dictionary: '${keyHex(1)}\n');
+
+      expect(run.skippedKnown, 2);
+    });
+
+    test('leaves out a sector key that was attacked as well', () async {
+      final run = await recover([
+        line(1, 1),
+        line(2, 2),
+      ], dictionary: '${keyHex(1)}\n');
+
+      expect(run.reader.attacked, 1);
+      expect(run.skippedKnown, 0);
     });
   });
 
@@ -153,20 +224,20 @@ void main() {
     expect(run.controller.doneUnits, 4);
   });
 
-  test('sectors and key types are kept apart', () async {
+  test('cards, sectors and key types are kept apart', () async {
     final run = await recover([
       line(1, 1),
       line(1, 1, keyType: 'B'),
       line(1, 1, sector: 1),
+      line(2, 2, uid: 0x22222222),
     ]);
 
-    expect(run.keysOn('0', 'a'), [keyHex(1)]);
+    expect(run.keysOn('0', 'a'), [keyHex(1), keyHex(2)]);
     expect(run.keysOn('0', 'b'), [keyHex(1)]);
     expect(run.keysOn('1', 'a'), [keyHex(1)]);
     expect(
-      run.reader.attacked,
-      3,
-      reason: 'a key found on one sector key is not assumed for another',
+      run.controller.entries.where((e) => e.key == keyHex(2)).single.cuid,
+      0x22222222,
     );
   });
 
@@ -192,55 +263,117 @@ void main() {
     expect(run.reader.attacked, 3, reason: 'every line is attacked instead');
   });
 
-  test('a Stop part way through a sector does not call it not found', () async {
-    late final RecoverController controller;
-    final run = await recover(
-      [line(1, 2), line(2, 3), line(3, 3)],
-      onAttack: () => controller.stop(),
-      wire: (c) => controller = c,
-    );
+  group('a Stop part way through a sector', () {
+    test('says it was stopped, not that nothing was found', () async {
+      late final RecoverController controller;
+      final run = await recover(
+        [line(1, 2), line(2, 3), line(3, 3)],
+        onAttack: () => controller.stop(),
+        withController: (c) => controller = c,
+      );
 
-    expect(run.reader.attacked, 1);
-    expect(run.controller.entries, isEmpty);
-    expect((run.controller.state as RecoverSaved).stopped, isTrue);
+      expect(run.reader.attacked, 1);
+      final row = run.rowsOn('0', 'a').single;
+      expect(row.key, isNull);
+      expect(row.note, l10n.mfHardnestedStopped);
+      expect(run.stopped, isTrue);
+    });
+
+    test('keeps a key it already had, and says nothing more', () async {
+      late final RecoverController controller;
+      final run = await recover(
+        [line(1, 1), line(2, 3), line(3, 3)],
+        onAttack: () => controller.stop(),
+        withController: (c) => controller = c,
+      );
+
+      expect(run.reader.attacked, 1);
+      expect(run.rowsOn('0', 'a').map((e) => (e.key, e.note)), [
+        (keyHex(1), null),
+      ]);
+      expect(run.saved, [keyHex(1)]);
+    });
+  });
+
+  // Backing out of the page abandons the run: the dictionary write is a
+  // read-modify-write over a client the page no longer owns.
+  test('a page closed part way through a sector writes nothing', () async {
+    late final RecoverController controller;
+    final parts = buildRun(
+      [line(1, 1), line(2, 3), line(3, 3)],
+      onAttack: (attacked) {
+        if (attacked == 2) controller.dispose();
+      },
+    );
+    controller = parts.controller;
+
+    await controller.start();
+
+    expect(parts.reader.attacked, 2, reason: 'no line after the page went');
+    expect(parts.client.framesSent, 0, reason: 'and no dictionary write');
+    expect(parts.filters.where((f) => !f.disposed), isEmpty);
   });
 }
 
 /// A distinct number for every line built, so no two are exact repeats unless
-/// a test reuses one on purpose - the way a real reader draws a fresh nonce for
-/// every authentication.
+/// a test reuses one on purpose - the way every real authentication carries a
+/// fresh nonce.
 var _nonce = 0;
+
+/// The `ar` a half made with key [id] carries, tied to the card and the nonce
+/// as the real one is through the cipher.
+int _ar(int uid, int nt, int id) => (uid ^ nt ^ (id * 0x9E3779B1)) & 0xFFFFFFFF;
+
+/// Whether a half was made with key [id].
+bool _madeWith(int uid, int nt, int nr, int ar, int id) =>
+    nr == id && ar == _ar(uid, nt, id);
 
 /// One `.mfkey32.log` line whose first half was made with key [first] and
 /// second half with key [second].
-String line(int first, int second, {int sector = 0, String keyType = 'A'}) {
+String line(
+  int first,
+  int second, {
+  int sector = 0,
+  String keyType = 'A',
+  int uid = 0x11111111,
+}) {
   String hex(int value) => value.toRadixString(16).padLeft(8, '0');
   final n = ++_nonce;
-  return 'Sec $sector key $keyType cuid 11111111 '
-      'nt0 ${hex(0x10000 + n)} nr0 ${hex(first)} ar0 ${hex(0x20000 + n)} '
-      'nt1 ${hex(0x30000 + n)} nr1 ${hex(second)} ar1 ${hex(0x40000 + n)}';
+  final nt0 = 0x10000 + n;
+  final nt1 = 0x30000 + n;
+  return 'Sec $sector key $keyType cuid ${hex(uid)} '
+      'nt0 ${hex(nt0)} nr0 ${hex(first)} ar0 ${hex(_ar(uid, nt0, first))} '
+      'nt1 ${hex(nt1)} nr1 ${hex(second)} ar1 ${hex(_ar(uid, nt1, second))}';
 }
 
 BigInt keyOf(int id) => BigInt.from(0xA0A1A2A30000 + id);
 String keyHex(int id) => formatMifareKey(keyOf(id).toInt());
 
-/// Cracks a line only when both halves carry the same key, as mfkey32 does.
+/// Cracks a line only when both halves were made with the same key, as
+/// mfkey32 does.
 class FakeReaderCrack implements MfKey32Recoverer {
   FakeReaderCrack({this.onAttack});
 
-  final void Function()? onAttack;
+  final void Function(int attacked)? onAttack;
   int attacked = 0;
 
   @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) async {
+  Future<BigInt?> bruteforceKey(MfKey32Nonce n) async {
+    // Counted on its own line: as the argument of `?.call` it would not be
+    // evaluated at all whenever onAttack is null.
     attacked++;
-    onAttack?.call();
-    return nonce.nr0 == nonce.nr1 ? keyOf(nonce.nr0) : null;
+    onAttack?.call(attacked);
+    final id = n.nr0;
+    final clean =
+        _madeWith(n.uid, n.nt0, n.nr0, n.ar0, id) &&
+        _madeWith(n.uid, n.nt1, n.nr1, n.ar1, id);
+    return clean ? keyOf(id) : null;
   }
 }
 
-/// Opens a half whose key is among the keys it was built over, the way the
-/// native trial does - one crypto1 pass per key, against one half at a time.
+/// Opens a half made with one of the keys it was built over, the way the
+/// native trial does - one pass per key, against one half at a time - and
+/// answers nothing once disposed, as the native one does.
 class FakeReaderKeys implements KnownKeyFilter {
   FakeReaderKeys(Iterable<String> keys) : keys = keys.toSet();
 
@@ -253,7 +386,11 @@ class FakeReaderKeys implements KnownKeyFilter {
     required int nt,
     required int nr,
     required int ar,
-  }) => keys.contains(formatMifareKey(keyOf(nr).toInt())) ? keyOf(nr) : null;
+  }) {
+    if (disposed) return null;
+    final known = keys.contains(keyHex(nr)) && _madeWith(uid, nt, nr, ar, nr);
+    return known ? keyOf(nr) : null;
+  }
 
   @override
   BigInt? nestedMatch({required int cuid, required int nt, required int ks}) =>
@@ -263,19 +400,20 @@ class FakeReaderKeys implements KnownKeyFilter {
   void dispose() => disposed = true;
 }
 
-typedef ReaderRun = ({
+typedef ReaderParts = ({
   RecoverController controller,
+  FakeUploadClient client,
   FakeReaderCrack reader,
   List<FakeReaderKeys> filters,
 });
 
-Future<ReaderRun> recover(
+/// A controller over a reader log of [lines], not yet started.
+ReaderParts buildRun(
   List<String> lines, {
   String dictionary = '',
-  void Function()? onAttack,
-  void Function(RecoverController controller)? wire,
+  void Function(int attacked)? onAttack,
   bool foundKeysFilterFails = false,
-}) async {
+}) {
   final client = FakeUploadClient(
     '',
     byPath: {
@@ -301,16 +439,38 @@ Future<ReaderRun> recover(
       return filter;
     },
   );
-  addTearDown(controller.dispose);
-  wire?.call(controller);
-
-  await controller.start();
-
-  expect(controller.state, isA<RecoverSaved>());
-  return (controller: controller, reader: reader, filters: filters);
+  return (
+    controller: controller,
+    client: client,
+    reader: reader,
+    filters: filters,
+  );
 }
 
-extension on ReaderRun {
+/// Runs [lines] to the end, with the page kept open throughout.
+Future<ReaderParts> recover(
+  List<String> lines, {
+  String dictionary = '',
+  void Function()? onAttack,
+  void Function(RecoverController controller)? withController,
+  bool foundKeysFilterFails = false,
+}) async {
+  final parts = buildRun(
+    lines,
+    dictionary: dictionary,
+    onAttack: onAttack == null ? null : (_) => onAttack(),
+    foundKeysFilterFails: foundKeysFilterFails,
+  );
+  addTearDown(parts.controller.dispose);
+  withController?.call(parts.controller);
+
+  await parts.controller.start();
+
+  expect(parts.controller.state, isA<RecoverSaved>());
+  return parts;
+}
+
+extension on ReaderParts {
   List<RecoverEntry> rowsOn(String sector, String keyType) => controller.entries
       .where((e) => e.sectorName == sector && e.keyName == keyType)
       .toList();
@@ -318,5 +478,8 @@ extension on ReaderRun {
   List<String?> keysOn(String sector, String keyType) =>
       rowsOn(sector, keyType).map((e) => e.key).toList();
 
-  List<String> get saved => (controller.state as RecoverSaved).keys;
+  RecoverSaved get _saved => controller.state as RecoverSaved;
+  List<String> get saved => _saved.keys;
+  int get skippedKnown => _saved.skippedKnown;
+  bool get stopped => _saved.stopped;
 }
