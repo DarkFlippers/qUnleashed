@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/app/nav_bar.dart';
+import 'package:qunleashed/app/rail_settings.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/pages/archive/overview/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firmware_fixture.dart';
 import 'view_size.dart';
@@ -18,9 +20,10 @@ import 'view_size.dart';
 /// five-second device-info poll (#407), archive activity (#410) and the
 /// reporting switch (#415). The poll cases fire `setRecovering`; the archive
 /// case fires `notifyListeners` on the controller; the switch case calls
-/// `setShareLogs`. 'the visible slot survives a layout flip' fires none of
-/// them — it covers the locals the #407 hoist created, which a layout flip is
-/// what moves.
+/// `setShareLogs`. A fourth, the side bar's remembered fold, was built into
+/// the same listener from the start and has a case of its own. 'the visible
+/// slot survives a layout flip' fires none of them — it covers the locals the
+/// #407 hoist created, which a layout flip is what moves.
 ///
 /// The third reached the shell by a different route, which is why it is here
 /// rather than in a file of its own: not a listener the shell added, but an
@@ -36,19 +39,20 @@ import 'view_size.dart';
 /// that fixture's own doc now says so for all fourteen of its callers.
 /// Measured here: `loaded=true` and one `BottomSheet`. It costs these cases
 /// nothing, because every witness is read off a widget rather than tapped, and
-/// the last case below taps it on purpose. A case added at a shorter height
-/// should expect to meet it.
+/// 'and the notice it raises moves the switch the app is holding' taps it on
+/// purpose. A case added at a shorter height should expect to meet it.
 ///
 /// `AppShell` holds the whole app: a `FlipperRootScaffold` whose `child` is an
 /// `IndexedStack` carrying every tab the user has visited, all of them still
-/// mounted. The only thing in there that depends on either controller is
-/// `deviceLabel` — one string in the bottom bar, read from the device's
-/// `connectionState`, `device` and `deviceLoading` and, in the `connected`
-/// case alone, the archive's `syncStatus` — and the **wide layout does not
-/// draw even that**: `FlipperRootScaffold.build` ignores
-/// `deviceLabel` entirely when `isWide`, so on a desktop window nothing
-/// inside the notification-dependent region displays a value either
-/// controller can change.
+/// mounted. The only things in there that depend on either controller are
+/// `deviceLabel` and `deviceStatus` — one string and one dot, read from the
+/// device's `connectionState`, `device` and `deviceLoading` and, in the
+/// `connected` case alone, the archive's `syncStatus` — drawn on the bottom
+/// bar's device tab or the side bar's device destination. The wide layout
+/// drew neither until the side bar could show names; it draws both now, so
+/// on a wide window the device destination is the one thing in the
+/// notification-dependent region that displays a value either controller can
+/// change.
 ///
 /// The two listener sources are not symmetric any more, and the archive case
 /// turns on it. The shell listens to the **whole** device controller, so a
@@ -98,17 +102,19 @@ import 'view_size.dart';
 /// `connecting`. So `arrive()`'s event reaches both, and a case built on a
 /// rebuild or an identity witness cannot say which source the shell answered.
 ///
-/// A case built on a *value* witness could — the value is the claim, whatever
-/// fired. None here is, and the note at the foot of this file says why the one
-/// that wants to be cannot.
+/// A case built on a *value* witness does not need to know — the value is the
+/// claim, whatever fired. None of the device cases rests on one alone, and the
+/// note at the foot of this file says why the one that wants to be cannot. The
+/// wide case's value witness is drawn, not only carried, and like every device
+/// case its tick is `setRecovering`, so its source is known by construction.
 ///
 /// When the first draft ran, the archive side of that was a whole-shell
 /// `setState` in `_AppShellState._onArchiveChanged`, so the device cases
-/// failed outright. #410 removed that listener, which is why the last two
-/// cases exist.
+/// failed outright. #410 removed that listener, which is why 'an archive
+/// notification reaches the archive page and nothing else' exists.
 ///
 /// So the device cases fire `setRecovering`, which notifies the device
-/// controller alone, and the archive cases fire `notifyListeners()` on the
+/// controller alone, and the archive case fires `notifyListeners()` on the
 /// controller itself.
 ///
 /// Not `setDfuPresent` for the device half, which was the second attempt: the
@@ -151,6 +157,8 @@ void main() {
     WidgetTester tester,
     Size size, {
     DiagnosticsSettings? diagnostics,
+    RailSettings? rail,
+    bool settle = true,
   }) async {
     sizeView(tester, size);
 
@@ -161,9 +169,10 @@ void main() {
         diagnostics: diagnostics ?? DiagnosticsSettings(),
         permissions: PermissionCenter(),
         device: device,
+        rail: rail,
       ),
     );
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
     return (device, client);
   }
 
@@ -187,16 +196,24 @@ void main() {
   FlipperRootScaffold scaffoldIn(WidgetTester tester) =>
       tester.widget<FlipperRootScaffold>(find.byType(FlipperRootScaffold));
 
-  /// How many rail destinations are drawn as selected.
+  /// [text] as the side bar draws it on a destination.
+  Finder drawn(String text) => find.descendant(
+    of: find.byType(FlipperRailButton),
+    matching: find.text(text),
+  );
+
+  /// How many of the rail destinations handed to the scaffold are drawn as
+  /// selected - not the device one, which the scaffold builds itself.
   ///
   /// `_railItem` sets `selected` from `slot == target`, so this is the rail's
-  /// view of which slot is current. Exactly one, always - and it is a second
-  /// witness on the same `slot` local the stack's index comes from, which is
-  /// what catches `_railGroups(colors, _slot)`: on a wide layout with the
-  /// archive slot selected, no rail destination matches it at all.
+  /// view of which slot is current: one, or none on the device slot and the
+  /// narrow overview. It is a second witness on the same `slot` local the
+  /// stack's index comes from, which is what catches
+  /// `_railGroups(context, colors, _slot)`: on a wide layout with the archive
+  /// slot selected, no rail destination matches it at all.
   int selectedRailItems(WidgetTester tester) =>
       scaffoldIn(tester).railGroups
-          .expand((group) => group)
+          .expand((group) => group.items)
           .where((item) => item.selected)
           .length;
 
@@ -306,11 +323,12 @@ void main() {
     // `notifierOf` rather than `of`, so the subscription sits on the
     // `ListenableBuilder` and not on `_AppShellState`.
     //
-    // **The witness is `railGroups`.** `_railGroups(colors, slot)` returns a
-    // fresh list on every `_AppShellState.build`, and the builder below does not
-    // call it — it closes over the result. So the same list instance means
-    // the shell's own `build` did not re-run, and a new one means it did,
-    // independently of the `child:` plumbing the case above tests.
+    // **The witness is `railGroups`.** `_railGroups(context, colors, slot)`
+    // returns a fresh list on every `_AppShellState.build`, and the builder
+    // below does not call it — it closes over the result. So the same list
+    // instance means the shell's own `build` did not re-run, and a new one
+    // means it did, independently of the `child:` plumbing the case above
+    // tests.
     //
     // The first draft compared `ListenableBuilder` instances found with
     // `find.byType(...).first`, and two mutations walked straight through it:
@@ -337,7 +355,8 @@ void main() {
     // **The witness has to be alive, or it proves nothing.** A `_railGroups`
     // that memoised its result would satisfy the line above forever, whatever
     // the shell did - and memoising it is a plausible next optimisation, since
-    // it depends only on `colors` and `slot`. So something that really does
+    // it depends only on `colors`, `slot` and the language. So something that
+    // really does
     // rebuild the shell has to move the identity. A tab tap is that something,
     // and it pins the other half of the hoist at the same time: `currentTab`
     // moved out of the builder in this change, so a tap that no longer
@@ -498,8 +517,8 @@ void main() {
     // `_visibleSlot(wide)`, not `_slot`: wide turns the archive slot into
     // favourites and narrow turns an archive-detail slot back into archive,
     // because `_page` blanks a slot that does not belong to the current
-    // layout. So `index: slot` and `railGroups(colors, slot)` are both
-    // load-bearing, and `index: _slot` - a one-token slip the hoist newly
+    // layout. So `index: slot` and `_railGroups(context, colors, slot)` are
+    // both load-bearing, and `index: _slot` - a one-token slip the hoist newly
     // makes possible - is a blank content pane rather than a wrong tab.
     //
     // A review ran exactly that mutation against the whole suite and it was
@@ -548,23 +567,25 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('on a wide window, where the label is not even drawn', (
+  testWidgets('on a wide window, where the side bar draws the label', (
     tester,
   ) async {
-    // `FlipperRootScaffold.build` takes the `isWide` branch and never reads
-    // `deviceLabel` - nor `currentTab`, nor `onTabSelected` - so on this
-    // layout a tick rebuilt the scaffold for a value nothing displays. That
-    // is what makes the stack surviving the only thing worth asserting here.
+    // Until the side bar could show names, `FlipperRootScaffold.build` took
+    // the `isWide` branch and never read `deviceLabel` at all, so on this
+    // layout a tick rebuilt the scaffold for a value nothing displayed. The
+    // side bar draws it now, under the device destination's name - so this
+    // case has a value witness of its own, the drawn line, and the stack
+    // surviving is the claim beside it.
     //
-    // Not because the stack is bigger: at first pump `_mounted` is
-    // {device, archive, tools} and `_page` blanks the archive slot when wide,
-    // so this layout has two real pages against the narrow layout's three.
-    // The first draft claimed the opposite, and the claim was the reason the
-    // case existed - the surviving reason is the first clause.
+    // The case is here for the layout, not because its stack is bigger: at
+    // first pump `_mounted` is {device, archive, tools} and `_page` blanks
+    // the archive slot when wide, so this layout has two real pages against
+    // the narrow layout's three. An earlier draft claimed the opposite.
     final (device, _) = await pumpApp(tester, const Size(1200, 800));
 
     final stackBefore = pageStack(tester);
     final labelBefore = scaffoldIn(tester).deviceLabel;
+    expect(drawn(labelBefore), findsOneWidget);
 
     device.setRecovering(true);
     await tester.pumpAndSettle();
@@ -572,12 +593,90 @@ void main() {
     // The same pair as the narrow case. `setRecovering` early-returns when
     // the flag already matches, so without a control this case would pass
     // having observed nothing - and read as green coverage of the layout
-    // where the stack matters most. The label still changes here even though
-    // this layout does not draw it.
-    expect(scaffoldIn(tester).deviceLabel, isNot(labelBefore));
+    // where the stack matters most.
+    final labelAfter = scaffoldIn(tester).deviceLabel;
+    expect(labelAfter, isNot(labelBefore));
+    expect(
+      drawn(labelAfter),
+      findsOneWidget,
+      reason: 'the side bar still says what it said before the tick',
+    );
     expect(pageStack(tester), same(stackBefore));
 
     await closeDevice(tester, device);
+  });
+
+  testWidgets('folding the names through the scaffold is remembered, and '
+      'rebuilds the bar and not the shell', (tester) async {
+    // The fourth source. The rail setting is in the shell's merged listenable
+    // beside the device controller and the archive's sync status, so a fold
+    // redraws the scaffold - which is the whole visible effect - and nothing
+    // of `_AppShellState.build`'s.
+    final (device, _) = await pumpApp(tester, const Size(1200, 800));
+
+    final groupsBefore = scaffoldIn(tester).railGroups;
+    final stackBefore = pageStack(tester);
+    expect(drawn(l10nGlobal.navTools), findsOneWidget);
+    expect(scaffoldIn(tester).railExpanded, isTrue);
+
+    // Through the scaffold's callback, as `showArchive` selects a tab: §1's
+    // notice sheet is up in every case here (see the file doc), and its
+    // barrier takes a tap anywhere else. The button's own wiring to this
+    // callback is `nav_bar_rail_test.dart`'s.
+    expect(find.byTooltip(l10nGlobal.navMenuCollapse), findsOneWidget);
+    scaffoldIn(tester).onRailExpandedChanged(false);
+    await tester.pumpAndSettle();
+
+    // The control: the fold reached the bar at all.
+    expect(scaffoldIn(tester).railExpanded, isFalse);
+    expect(
+      drawn(l10nGlobal.navTools),
+      findsNothing,
+      reason: 'the names are still drawn after the fold',
+    );
+    final prefs = await SharedPreferences.getInstance();
+    expect(
+      prefs.getBool('nav.rail_expanded'),
+      isFalse,
+      reason: 'the fold was not written, so the next launch opens the names',
+    );
+    expect(
+      scaffoldIn(tester).railGroups,
+      same(groupsBefore),
+      reason: '_AppShellState.build re-ran for a fold the bar alone draws',
+    );
+    expect(pageStack(tester), same(stackBefore));
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a side bar folded at the last launch opens folded', (
+    tester,
+  ) async {
+    // `main()` reads the store before the first frame and hands it through
+    // `QUnleashedApp` to the shell. A link dropped on that path leaves every
+    // press of the button working for the session it was made in and
+    // forgotten at the next launch, which no other case starts. This holds
+    // `QUnleashedApp` to the shell; `main()`'s half is the source check in
+    // `rail_settings_test.dart`.
+    SharedPreferences.setMockInitialValues(const {'nav.rail_expanded': false});
+    final rail = RailSettings();
+    await rail.load();
+
+    final (device, _) = await pumpApp(
+      tester,
+      const Size(1200, 800),
+      rail: rail,
+      settle: false,
+    );
+
+    // On the first frame, so not open and then folding.
+    expect(scaffoldIn(tester).railExpanded, isFalse);
+    expect(drawn(l10nGlobal.navTools), findsNothing);
+
+    await tester.pumpAndSettle();
+    await closeDevice(tester, device);
+    rail.dispose();
   });
 
   testWidgets('an archive notification reaches the archive page and nothing '

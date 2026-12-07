@@ -18,6 +18,7 @@ const _footer = Key('footer');
 FlipperRailItem _item({bool selected = false, bool filled = false}) =>
     FlipperRailItem(
       icon: const Icon(Icons.circle),
+      label: 'item',
       color: Colors.red,
       selected: selected,
       filled: filled,
@@ -28,6 +29,7 @@ void main() {
   Future<void> pumpRail(
     WidgetTester tester, {
     required int destinations,
+    bool expanded = false,
   }) async {
     sizeView(tester, const Size(1000, 600));
     await tester.pumpWidget(
@@ -41,36 +43,45 @@ void main() {
           deviceLabel: 'Synced',
           deviceStatus: DeviceTabStatus.ready,
           railGroups: [
-            [for (var i = 0; i < destinations; i++) _item()],
+            FlipperRailGroup([for (var i = 0; i < destinations; i++) _item()]),
           ],
+          railExpanded: expanded,
+          onRailExpandedChanged: (_) {},
           railFooter: const SizedBox(key: _footer, width: 44, height: 40),
           child: const SizedBox.shrink(),
         ),
       ),
     );
+    await tester.pumpAndSettle();
   }
 
-  testWidgets('sits at the foot of the rail on a layer of its own, not under '
-      'the last destination', (tester) async {
-    await pumpRail(tester, destinations: 3);
-    // Three destinations end near the top; the footer is 8 above the bottom.
-    expect(tester.getBottomLeft(find.byKey(_footer)).dy, 600 - 8);
-    // On a layer of its own: the badge's ring, spinning, repaints only that.
-    final layer = tester.widget<RepaintBoundary>(
-      find
-          .ancestor(
-            of: find.byKey(_footer),
-            matching: find.byType(RepaintBoundary),
-          )
-          .first,
-    );
-    expect(layer.child?.key, _footer);
-  });
+  for (final expanded in [false, true]) {
+    final names = expanded ? 'with names' : 'without names';
+
+    testWidgets('sits at the foot of the rail on a layer of its own, not under '
+        'the last destination, $names', (tester) async {
+      await pumpRail(tester, destinations: 3, expanded: expanded);
+      // Three destinations end near the top; the footer is 8 above the
+      // bottom.
+      expect(tester.getBottomLeft(find.byKey(_footer)).dy, 600 - 8);
+      // On a layer of its own: the badge's ring, spinning, repaints only that.
+      final layer = tester.widget<RepaintBoundary>(
+        find
+            .ancestor(
+              of: find.byKey(_footer),
+              matching: find.byType(RepaintBoundary),
+            )
+            .first,
+      );
+      expect(layer.child?.key, _footer);
+    });
+  }
 
   testWidgets('stays in view while the destinations scroll past it', (
     tester,
   ) async {
-    // 20 destinations of 46 each overflow a 600-high window.
+    // 20 destinations of 46 each, plus the device one and the toggle above
+    // them, overflow a 600-high window.
     await pumpRail(tester, destinations: 20);
     expect(tester.getBottomLeft(find.byKey(_footer)).dy, 600 - 8);
 

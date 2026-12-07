@@ -12,6 +12,7 @@ import '../services/permissions/scope.dart';
 import '../services/telemetry/settings.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
+import 'rail_settings.dart';
 import 'shell.dart';
 
 class QUnleashedApp extends StatefulWidget {
@@ -23,6 +24,7 @@ class QUnleashedApp extends StatefulWidget {
     this.navigatorObservers = const [],
     this.device,
     this.appUpdate,
+    this.rail,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -68,6 +70,11 @@ class QUnleashedApp extends StatefulWidget {
   /// is drawn.
   final AppUpdateController? appUpdate;
 
+  /// Whether the side bar of a wide window shows its names, read by `main()`
+  /// before the first frame. Built here when nobody does, unread - so a test
+  /// pumping the app gets the default, the names shown.
+  final RailSettings? rail;
+
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
 }
@@ -82,11 +89,15 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
   late final DeviceController _device =
       widget.device ?? DeviceController(client: widget.client);
 
+  /// Held in state for the same reason as [_device].
+  late final RailSettings _rail = widget.rail ?? RailSettings();
+
   @override
   void dispose() {
     // Only what this built. A controller handed in belongs to whoever handed
     // it over, and tearing down someone else's fixture from here is how a
     // test comes to fail in its teardown rather than its body.
+    if (widget.rail == null) _rail.dispose();
     if (widget.device == null) {
       _device.dispose();
       // Moved up with the controller. Only reached when the app itself goes,
@@ -129,7 +140,7 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               ),
             ),
           ),
-          home: AppShell(client: widget.client),
+          home: AppShell(client: widget.client, rail: _rail),
         );
       },
     );
