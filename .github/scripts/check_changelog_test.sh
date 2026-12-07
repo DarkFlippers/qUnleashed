@@ -3,10 +3,10 @@
 #
 # A format gate has two failure modes and the quiet one is worse: a gate that
 # blocks everything gets noticed on the first push, while a gate that permits
-# the drift it exists to catch looks green for weeks. A case that pins a rule
-# names the mutation it would catch, because the guard's whole value is that it
-# fails on the two things that actually shipped - a version line disagreeing
-# with pubspec, and a bullet crediting nobody.
+# the drift it exists to catch looks green for weeks. Where a case names a
+# mutation, it was run against that mutation and failed, because the guard's
+# whole value is that it fails on the two things that actually shipped - a
+# version line disagreeing with pubspec, and a bullet crediting nobody.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
