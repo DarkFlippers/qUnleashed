@@ -33,6 +33,7 @@ import 'services/home_widget/settings.dart';
 import 'services/logging.dart';
 import 'services/telemetry/settings.dart';
 import 'services/telemetry/telemetry.dart';
+import 'theme/snow/settings.dart';
 import 'theme/theme.dart';
 
 bool _appRunning = false;
@@ -383,6 +384,10 @@ Future<void> _runApp(AppCore core) async {
   // default when the store will not open.
   final rail = RailSettings();
   await rail.load();
+  // Read before the first frame for the same reason: snow the user turned
+  // off would otherwise fall until the read lands, at every launch.
+  final snow = SnowSettings();
+  await snow.load();
   // Linux only: Windows and macOS put the window back in their runners,
   // before Dart runs. Bounded for the reason `LinuxWindowSize.restore` gives.
   final windowSize = Platform.isLinux ? LinuxWindowSize() : null;
@@ -416,6 +421,7 @@ Future<void> _runApp(AppCore core) async {
         navigatorObservers: core.telemetry.navigatorObservers,
         appUpdate: appUpdate,
         rail: rail,
+        snow: snow,
       ),
     ),
   );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../theme/snow/scope.dart';
+import '../../../theme/snow/settings.dart';
 import '../../../theme/theme.dart';
 
 class ThemeSettingsPage extends StatelessWidget {
@@ -14,7 +16,12 @@ class ThemeSettingsPage extends StatelessWidget {
     QThemeMode.light => s.themeModeLightSubtitle,
   };
 
-  Widget _tile(BuildContext context, QThemeMode mode, bool selected) {
+  Widget _row(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required Widget trailing,
+  }) {
     final colors = context.appColors;
     return Row(
       children: [
@@ -24,7 +31,7 @@ class ThemeSettingsPage extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                mode.label,
+                title,
                 style: TextStyle(
                   color: colors.textPrimary,
                   fontSize: 14,
@@ -34,7 +41,7 @@ class ThemeSettingsPage extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                _subtitle(context.l10n, mode),
+                subtitle,
                 style: TextStyle(
                   color: colors.textMuted,
                   fontSize: 12,
@@ -45,15 +52,39 @@ class ThemeSettingsPage extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Icon(
-            selected ? Icons.check_circle : Icons.circle_outlined,
-            size: 22,
-            color: selected ? colors.accent : colors.textMuted,
-          ),
-        ),
+        trailing,
       ],
+    );
+  }
+
+  Widget _modeTile(BuildContext context, QThemeMode mode, bool selected) {
+    final colors = context.appColors;
+    return _row(
+      context,
+      title: mode.label,
+      subtitle: _subtitle(context.l10n, mode),
+      trailing: Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: Icon(
+          selected ? Icons.check_circle : Icons.circle_outlined,
+          size: 22,
+          color: selected ? colors.accent : colors.textMuted,
+        ),
+      ),
+    );
+  }
+
+  Widget _snowTile(BuildContext context, SnowSettings snow) {
+    return _row(
+      context,
+      title: context.l10n.themeSnow,
+      subtitle: context.l10n.themeSnowSubtitle,
+      trailing: Switch(
+        value: snow.enabled,
+        activeThumbColor: context.appColors.accent,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        onChanged: snow.setEnabled,
+      ),
     );
   }
 
@@ -64,6 +95,9 @@ class ThemeSettingsPage extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final colors = context.appColors;
+        // Null in a test that built no settings, and then there is no switch
+        // to draw - see `SnowScope`.
+        final snow = SnowScope.maybeOf(context);
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
@@ -79,8 +113,17 @@ class ThemeSettingsPage extends StatelessWidget {
                 onTap: (mode) =>
                     () => controller.setThemeMode(mode),
                 itemBuilder: (context, mode) =>
-                    _tile(context, mode, controller.themeMode == mode),
+                    _modeTile(context, mode, controller.themeMode == mode),
               ),
+              if (snow != null) ...[
+                const SizedBox(height: 10),
+                GroupedCardList<SnowSettings>(
+                  items: [snow],
+                  onTap: (snow) =>
+                      () => snow.setEnabled(!snow.enabled),
+                  itemBuilder: _snowTile,
+                ),
+              ],
             ],
           ),
         );

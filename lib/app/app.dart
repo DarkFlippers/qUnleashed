@@ -11,6 +11,9 @@ import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
 import '../services/telemetry/settings.dart';
 import '../services/localization/l10n.dart';
+import '../theme/snow/scope.dart';
+import '../theme/snow/settings.dart';
+import '../theme/snow/snowfall.dart';
 import '../theme/theme.dart';
 import 'rail_settings.dart';
 import 'shell.dart';
@@ -25,6 +28,7 @@ class QUnleashedApp extends StatefulWidget {
     this.device,
     this.appUpdate,
     this.rail,
+    this.snow,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -74,6 +78,14 @@ class QUnleashedApp extends StatefulWidget {
   /// before the first frame. Built here when nobody does, unread - so a test
   /// pumping the app gets the default, the names shown.
   final RailSettings? rail;
+
+  /// Whether snow falls in the holiday season, read by `main()` before the
+  /// first frame.
+  ///
+  /// Not built here when absent, like [appUpdate]: without one no snow falls
+  /// and Settings draws no switch for it. A widget test pumping the app in
+  /// December would otherwise never settle, because the snow never stops.
+  final SnowSettings? snow;
 
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
@@ -136,13 +148,25 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               notifier: widget.diagnostics,
               child: PermissionScope(
                 notifier: widget.permissions,
-                child: _withAppUpdate(child!),
+                child: _withAppUpdate(_withSnow(child!)),
               ),
             ),
           ),
           home: AppShell(client: widget.client, rail: _rail),
         );
       },
+    );
+  }
+
+  /// Around the Navigator and nothing else, so it falls over every route.
+  /// Whether [QUnleashedApp.snow] was given never changes for the life of
+  /// this state, so the Navigator's parent does not either.
+  Widget _withSnow(Widget child) {
+    final snow = widget.snow;
+    if (snow == null) return child;
+    return SnowScope(
+      notifier: snow,
+      child: Snowfall(settings: snow, child: child),
     );
   }
 
