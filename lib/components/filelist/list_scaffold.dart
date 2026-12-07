@@ -125,11 +125,11 @@ class ArchiveListScaffold extends StatelessWidget {
     return PagePopScope(
       canPop: picking == null,
       // `picking?.onClose()`, so nothing happens when there is no selection to
-      // leave. Not only tidiness: `app/shell.dart` mounts several of these
-      // pages on one route in the wide layout, and a route's `popDisposition`
-      // refuses the pop if *any* registered entry does - so a page with
-      // nothing selected sees `didPop: false` whenever a neighbour is
-      // selecting.
+      // leave. Not only tidiness: a route's `popDisposition` refuses the pop
+      // if *any* registered entry does, and every entry then hears
+      // `didPop: false` - so a page with nothing selected hears it whenever
+      // another page on its route refuses. `PagePopScope` keeps the pages the
+      // shell hides out of it; this keeps the one it shows safe.
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) picking?.onClose();
       },

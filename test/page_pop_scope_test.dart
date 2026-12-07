@@ -1,5 +1,6 @@
-// The pages that refuse back for a reason of their own, and the side bar's
-// drawer out over them.
+// The pages that refuse back for a reason of their own, and the two times they
+// let it through: out of sight in the shell's stack, and with the side bar's
+// drawer out over them. `files_back_test.dart` has Files in the whole app.
 //
 // A drawer closes on back through an entry on the shell's route, and the route
 // asks its pages' `PopScope`s first: one refusal and every refusing page hears
@@ -59,6 +60,54 @@ void main() {
     await tester.pump();
     expect(canPop(tester, PagePopScope), isFalse);
     expect(heard, isEmpty, reason: 'nothing was popped');
+  });
+
+  testWidgets('a page the stack does not show neither refuses back nor hears '
+      'it, and refuses again once shown', (tester) async {
+    // The shell keeps every page it has shown mounted in an `IndexedStack`,
+    // and a hidden page's scope is still on the route.
+    final shown = ValueNotifier(1);
+    addTearDown(shown.dispose);
+    final heard = <String>[];
+    Widget page(String name) => PagePopScope(
+      key: ValueKey(name),
+      canPop: false,
+      onPopInvokedWithResult: (_, _) => heard.add(name),
+      child: const SizedBox.expand(),
+    );
+    bool letsThrough(String name) => (tester.widget(
+      find.descendant(
+        of: find.byKey(ValueKey(name), skipOffstage: false),
+        matching: find.byWidgetPredicate(
+          (w) => w is PopScope,
+          skipOffstage: false,
+        ),
+        skipOffstage: false,
+      ),
+    ) as PopScope).canPop;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: shown,
+          builder: (_, index, _) => IndexedStack(
+            index: index,
+            children: [page('first'), page('second')],
+          ),
+        ),
+      ),
+    );
+    expect(letsThrough('first'), isTrue, reason: 'it is out of sight');
+    expect(letsThrough('second'), isFalse);
+
+    // The page shown refuses, and the route tells every page on it.
+    await tester.binding.handlePopRoute();
+    expect(heard, ['second'], reason: 'the page out of sight heard it too');
+
+    shown.value = 0;
+    await tester.pump();
+    expect(letsThrough('first'), isFalse, reason: 'it is shown now');
+    expect(letsThrough('second'), isTrue);
   });
 
   testWidgets('and with no drawer above it at all, refuses as it says', (

@@ -25,7 +25,17 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 
 /// A [PopScope] for a page in the shell's own route that refuses back for a
 /// reason of its own - a folder to walk up, a selection to clear - and lets it
-/// through while a drawer is out over it.
+/// through while the page is out of sight, or a drawer is out over it.
+///
+/// **A page out of sight still has its [PopScope] on the route.** The shell
+/// keeps every page it has shown mounted in an [IndexedStack], so Files, once
+/// visited, went on refusing back from behind every other destination: back
+/// on the device page walked Files up a folder nobody could see, and reached
+/// the system only once Files was at its root. The stack tells each child
+/// whether it is the one shown, through [Visibility.of], and a page it hides
+/// here neither refuses nor hears. Not hearing is the half that needs saying:
+/// when any page on a route refuses, the route tells every page on it, the
+/// ones that let the pop through included.
 ///
 /// **A drawer closes on back through an entry on the route, and the route
 /// asks its pages first.** `ModalRoute.popDisposition` returns "do not pop"
@@ -43,8 +53,8 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 /// Escape on a desktop never had the problem: it closes the drawer through
 /// the scaffold, not through the route.
 ///
-/// Only this widget rebuilds when the drawer comes and goes, not the page:
-/// [child] is the page's own, built before it.
+/// Only this widget rebuilds when the drawer comes and goes or the page is
+/// shown and hidden, not the page: [child] is the page's own, built before it.
 class PagePopScope extends StatelessWidget {
   const PagePopScope({
     super.key,
@@ -58,9 +68,12 @@ class PagePopScope extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: canPop || DrawerOverPage.of(context),
-    onPopInvokedWithResult: onPopInvokedWithResult,
-    child: child,
-  );
+  Widget build(BuildContext context) {
+    final inSight = Visibility.of(context);
+    return PopScope<Object?>(
+      canPop: canPop || !inSight || DrawerOverPage.of(context),
+      onPopInvokedWithResult: inSight ? onPopInvokedWithResult : null,
+      child: child,
+    );
+  }
 }
