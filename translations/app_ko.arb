@@ -532,6 +532,14 @@
   "@themeModeLightSubtitle": {
     "description": "Explanation under the \"Always light\" theme option."
   },
+  "themeSnow": "연말연시 눈",
+  "@themeSnow": {
+    "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
+  },
+  "themeSnowSubtitle": "겨울 연휴 동안 앱 위로 눈이 내립니다.",
+  "@themeSnowSubtitle": {
+    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
+  },
   "appsModeAuto": "자동",
   "@appsModeAuto": {
     "description": "Catalog mode option: let the app choose how to get apps for this firmware."
@@ -2966,6 +2974,14 @@
   "@toolCommandLineSubtitle": {
     "description": "Explanation of the command line tool."
   },
+  "toolDeviceLogs": "기기 로그",
+  "@toolDeviceLogs": {
+    "description": "Tool that shows the Flipper's own log as it happens, and the title of its page."
+  },
+  "toolDeviceLogsSubtitle": "기기 로그를 보고 파일로 저장합니다",
+  "@toolDeviceLogsSubtitle": {
+    "description": "Explanation of the device logs tool."
+  },
   "toolPixelDraw": "Pixel Draw",
   "@toolPixelDraw": {
     "description": "Tool for drawing Flipper animations. Product name inside this app."
@@ -3051,7 +3067,7 @@
   },
   "cliWriteFailed": "[전송되지 않음: {error}]",
   "@cliWriteFailed": {
-    "description": "Written into the CLI terminal, in red, when a keystroke or Ctrl-C could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when a keystroke, Ctrl-C or a command could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3060,7 +3076,7 @@
   },
   "cliStartFailed": "[CLI 세션을 열 수 없었습니다: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. The terminal stays black and accepts nothing after this. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3069,11 +3085,55 @@
   },
   "cliDisconnected": "[연결 끊김]",
   "@cliDisconnected": {
-    "description": "Written into the CLI terminal, in red, when the device goes away. Explains why the terminal has stopped responding to input."
+    "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
   "cliSendCtrlC": "Ctrl+C 보내기",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
+  },
+  "logsLevelError": "오류",
+  "@logsLevelError": {
+    "description": "Choice on the device logs page: show only errors."
+  },
+  "logsLevelWarning": "경고",
+  "@logsLevelWarning": {
+    "description": "Choice on the device logs page: show warnings and errors."
+  },
+  "logsLevelInfo": "정보",
+  "@logsLevelInfo": {
+    "description": "Choice on the device logs page, and the default: show information, warnings and errors."
+  },
+  "logsStart": "시작",
+  "@logsStart": {
+    "description": "Button on the device logs page that starts the log again after it was stopped."
+  },
+  "logsStop": "중지",
+  "@logsStop": {
+    "description": "Button on the device logs page that stops the log. Lines already shown stay."
+  },
+  "logsWaiting": "기기 로그를 기다리는 중…",
+  "@logsWaiting": {
+    "description": "Shown in the empty device logs page while the log is running but the device has said nothing yet."
+  },
+  "logsStopped": "로그가 중지되었습니다",
+  "@logsStopped": {
+    "description": "Shown in the empty device logs page after the user stopped the log, or after it failed to start."
+  },
+  "logsNotStarted": "[기기가 로그를 시작하지 않았습니다 - 다시 시도하려면 \"시작\"을 탭하세요]",
+  "@logsNotStarted": {
+    "description": "Written into the device logs page, in red, when the device did not answer the command that starts its log. Keep it short and bracketed like the other inline notices; Start is the play button in the top bar (logsStart)."
+  },
+  "logsSaveTitle": "기기 로그 저장",
+  "@logsSaveTitle": {
+    "description": "Title of the file picker when saving the device log to a file."
+  },
+  "logsSaved": "로그를 저장했습니다",
+  "@logsSaved": {
+    "description": "Toast after the device log was saved to a file."
+  },
+  "logsSaveFailed": "로그를 저장하지 못했습니다",
+  "@logsSaveFailed": {
+    "description": "Toast when the device log could not be saved to a file."
   },
   "paintTitle": "Pixel Draw",
   "@paintTitle": {
