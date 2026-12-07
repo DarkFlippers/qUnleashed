@@ -435,8 +435,9 @@ class _StatusBlock extends StatelessWidget {
         // keys" after a Stop is a statement about two sectors, not twelve.
         // Without it a part-finished run and a complete one read identically.
         if (state case RecoverSaved(stopped: true)) ...[
-          // Only once a plan exists: a Stop during the download has no steps to
-          // have got through, and the headline already says so.
+          // Only once a plan exists: a Stop before it - during the download or
+          // the dictionary load - has no steps to have got through, and the
+          // headline already says so.
           if (totalUnits > 0)
             _Footnote(l10n.mfStoppedEarly(controller.doneUnits, totalUnits)),
           // The way back. A Stop lands in the same terminal state a finished

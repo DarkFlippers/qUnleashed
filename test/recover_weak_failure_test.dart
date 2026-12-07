@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
+import 'package:qunleashed/pages/tools/mifare/nested_api.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
 import 'kept_lines.dart';
 import 'recover_controller_test.dart'
@@ -27,7 +29,10 @@ void main() {
           'nt1 dddddddd ks1 44444444 par1 1111 dist 0\n';
       final key = BigInt.parse('A0A1A2A3A4A5', radix: 16);
       final controller = RecoverController(
-        client: FakeUploadClient(log),
+        client: FakeUploadClient(
+          '',
+          byPath: {pathNestedLog: log, mfClassicKeyDict.user: ''},
+        ),
         mfApi: FakeReaderApi(),
         nestedApi: FakeTagApi(exists: true),
         nestedRecoverer: _FailsOnSector('1', key),

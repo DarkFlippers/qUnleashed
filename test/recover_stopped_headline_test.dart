@@ -95,8 +95,9 @@ void main() {
   });
 
   // The dictionaries are read after the logs and before the plan. A Stop
-  // there used to plan the run anyway and then attack nothing, which read as
-  // "No new keys added - stopped at 0 of 3 steps".
+  // there used to plan the run anyway and then attack nothing - which, with
+  // the headline going by the plan, would read "No new keys added" over
+  // "Stopped at 0 of 3 steps".
   testWidgets('a Stop while the dictionaries load says nothing was attempted', (
     tester,
   ) async {

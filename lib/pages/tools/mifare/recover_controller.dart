@@ -120,6 +120,9 @@ class RecoverController extends ChangeNotifier {
   // not be generated/written) though the run still completes - the summary then
   // shows a partial-failure headline instead of a clean success.
   bool _hadFailure = false;
+  // Whether an attack has found the native engine missing. Never reset: a
+  // build without the library is still without it when the run is repeated.
+  bool _engineMissing = false;
 
   int _totalUnits = 0;
   int _doneUnits = 0;
@@ -173,8 +176,9 @@ class RecoverController extends ChangeNotifier {
   ///
   /// Honoured per step, not instantly, and the step differs by attack: the
   /// hardnested attack polls [_stopping] through its `isCancelled` callback and
-  /// returns [HardnestedOutcome.stopped]; the reader loop checks once per nonce;
-  /// the weak loop once per batch of four.
+  /// returns [HardnestedOutcome.stopped]; the reader loop checks once per line
+  /// and once per pair of attempts it tries; the weak loop once per batch of
+  /// four.
   ///
   /// The one thing it does interrupt mid-step is the static-encrypted candidate
   /// upload, which is cancelled in flight - that card's half-written dictionary
@@ -639,11 +643,7 @@ class RecoverController extends ChangeNotifier {
       //
       // Not after a failure: an engine that failed on a line would fail on
       // every pair as well.
-      final pending = [
-        if (failure == null)
-          for (final h in loose)
-            if (!opens(h)) h,
-      ];
+      final pending = failure == null ? loose : const <_ReaderHalf>[];
       var labelled = false;
       pairing:
       for (var a = 0; a < pending.length; a++) {
@@ -739,16 +739,27 @@ class RecoverController extends ChangeNotifier {
     Object e,
     StackTrace st,
   ) {
-    LogService.error(
-      '[Recover] $attack attack failed on $sectorName/$keyName: $e\n$st',
-    );
     _hadFailure = true;
     // Only a load failure means the build is at fault; anything else is this
     // sector key failing, and saying otherwise sends the user after the wrong
     // fix.
-    return e is NativeEngineUnavailable
-        ? l10n.mfAttackUnavailable
-        : l10n.mfAttackFailed;
+    if (e is NativeEngineUnavailable) {
+      // Said once. Every sector key after this one fails the same way, and a
+      // line for each - naming its own sector, so the fold cannot merge them -
+      // is a burst that pushes real errors out of Sentry.
+      if (!_engineMissing) {
+        _engineMissing = true;
+        LogService.error(
+          '[Recover] native engine unavailable, first for the $attack attack '
+          'on $sectorName/$keyName: $e\n$st',
+        );
+      }
+      return l10n.mfAttackUnavailable;
+    }
+    LogService.error(
+      '[Recover] $attack attack failed on $sectorName/$keyName: $e\n$st',
+    );
+    return l10n.mfAttackFailed;
   }
 
   /// A filter over [keys], or one that matches nothing when it cannot be

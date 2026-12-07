@@ -376,8 +376,9 @@ void main() {
 
     // Attempts 1 2 | 3 1 | 2 3. Three line attacks, then: 1 with 3 (no), 1
     // with 1 (key 1); 2 with 3 (no), 2 with 2 (key 2) - passing the second 1,
-    // which key 1 now opens; 3 with 3 (key 3) - passing the 1 and the 2. Each
-    // half passed is an attack that could only repeat a key already found.
+    // which key 1 now opens; 3 with 3 (key 3) - passing its own line's 1, and
+    // the 2 key 2 opens. Each half a key opens and is passed is an attack that
+    // could only repeat a key already found.
     test('does not pair an attempt a key already found opens', () async {
       final run = await recover([line(1, 2), line(3, 1), line(2, 3)]);
 
@@ -394,6 +395,21 @@ void main() {
       expect(run.keysOn('0', 'a'), [keyHex(1)]);
       // 1 with 3, 1 with 1; 2 with 3, 4 and 5; 3 with 4 and 5.
       expect(run.reader.attacked, 3 + 7);
+    });
+
+    // The likeliest reader of all: one alternating a stock key with its own.
+    // Every line has a half the dictionary opens, so no line is attacked and
+    // only pairing can find the other key.
+    test('pairs the halves a dictionary key left over', () async {
+      final run = await recover([
+        line(1, 2),
+        line(1, 2),
+      ], dictionary: '${keyHex(1)}\n');
+
+      expect(run.keysOn('0', 'a'), [keyHex(1), keyHex(2)]);
+      expect(run.reader.lineAttacks, 0);
+      expect(run.reader.attacked, 1);
+      expect(run.skippedKnown, 0, reason: 'a pairing is an attack');
     });
 
     test('says what it is doing while it pairs', () async {
@@ -418,6 +434,29 @@ void main() {
           'label',
           l10n.mfPairingReaderAttempts,
         ),
+      );
+    });
+
+    // Attempts 1 2 | 3 1 pair five times; the sixth attack is the next
+    // sector's line, which must not still read as pairing.
+    test('stops saying so once it is done', () async {
+      late final RecoverController controller;
+      RecoverState? after;
+      final parts = buildRun(
+        [line(1, 2), line(3, 1), line(5, 5, sector: 1)],
+        onAttack: (attacked) {
+          if (attacked == 6) after = controller.state;
+        },
+      );
+      controller = parts.controller;
+      addTearDown(controller.dispose);
+
+      await controller.start();
+
+      expect(parts.reader.lineAttacks, 3);
+      expect(
+        after,
+        isA<RecoverCalculating>().having((s) => s.label, 'label', isNull),
       );
     });
 
@@ -481,6 +520,23 @@ void main() {
       expect(keptAbout('[Recover] mfkey32 attack failed on 1/a'), isNotEmpty);
     });
 
+    test('during pairing costs its sector key, not the run', () async {
+      recordKeptLines();
+      // Two line attacks on sector 0, then the first of its pairs throws.
+      final parts = failOn(3, [line(1, 2), line(3, 1), line(4, 4, sector: 1)]);
+      addTearDown(parts.controller.dispose);
+
+      await parts.controller.start();
+
+      expect(parts.reader.attacked, 4, reason: 'no pair after the throw');
+      expect((parts.controller.state as RecoverSaved).keys, [keyHex(4)]);
+      expect(
+        parts.controller.entries.map((e) => (e.sectorName, e.key, e.note)),
+        [('0', null, l10n.mfAttackFailed), ('1', keyHex(4), null)],
+      );
+      expect(keptAbout('[Recover] mfkey32 attack failed on 0/a'), isNotEmpty);
+    });
+
     test('says when the engine is missing from the build', () async {
       final parts = failOn(1, [
         line(1, 2),
@@ -491,6 +547,27 @@ void main() {
 
       expect(parts.controller.entries.map((e) => (e.key, e.note)), [
         (null, l10n.mfAttackUnavailable),
+      ]);
+    });
+
+    // A line for each sector key would name its own sector, so the fold could
+    // not merge them: one line here is said once, not said twice and folded.
+    test('reports a missing engine once, however many keys it costs', () async {
+      recordKeptLines();
+      final parts = buildRun([
+        line(1, 2),
+        line(3, 4, sector: 1),
+      ], onAttack: (_) => throw const NativeEngineUnavailable('no library'));
+      addTearDown(parts.controller.dispose);
+
+      await parts.controller.start();
+
+      expect(parts.controller.entries.map((e) => (e.sectorName, e.note)), [
+        ('0', l10n.mfAttackUnavailable),
+        ('1', l10n.mfAttackUnavailable),
+      ]);
+      expect(keptAbout('[Recover] native engine unavailable'), [
+        contains('attack on 0/a'),
       ]);
     });
 

@@ -4738,7 +4738,7 @@
   },
   "mfStoppedNothingYet": "Stopped before any key was attempted.",
   "@mfStoppedNothingYet": {
-    "description": "Headline after the user pressed Stop while the logs were still downloading, so no attack had begun and nothing was recovered."
+    "description": "Headline after the user pressed Stop before the work was planned - while the logs were downloading or the key dictionaries were loading - so no attack had begun and nothing was recovered."
   },
   "mfStoppedEarly": "Stopped at {done} of {total} steps.",
   "@mfStoppedEarly": {
