@@ -283,11 +283,11 @@ class AppUpdateController extends ChangeNotifier {
         // The check still answered, from what it could read. These are what
         // it could not: no dev release at the moment, a checksum line this
         // build does not understand, one track of two that failed. Kept,
-        // because the last two would otherwise show at most as "could not be
-        // read", or as an update nobody saw - and with the build it still
-        // offers from a track it could not
-        // read, so that an Update that then finds it gone does not read as
-        // a contradiction.
+        // because the screen shows neither of the last two as what it is - a
+        // line it does not understand reads as nothing newer, a failed track
+        // at most as "could not be read" - and with the build it still offers
+        // from a track it could not read, so that an Update that then finds
+        // it gone does not read as a contradiction.
         LogService.caught(
           '[AppUpdate] ${channel.name} channel, ${read.problems.length} '
           'problem(s): ${read.problems.take(3).join(' | ')}'
