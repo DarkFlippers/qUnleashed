@@ -55,8 +55,9 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 /// Escape on a desktop never had the problem: it closes the drawer through
 /// the scaffold, not through the route.
 ///
-/// Only this widget rebuilds when the drawer comes and goes or the page is
-/// shown and hidden, not the page: [child] is the page's own, built before it.
+/// Only this widget depends on the drawer and on [Visibility.of], not the
+/// page: [child] is the page's own, built before it, so a drawer coming and
+/// going rebuilds only this.
 class PagePopScope extends StatelessWidget {
   const PagePopScope({
     super.key,

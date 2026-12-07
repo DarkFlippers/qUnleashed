@@ -3,8 +3,8 @@
 // drawer out over them. `files_back_test.dart` has Files in the whole app.
 //
 // A drawer closes on back through an entry on the shell's route, and the route
-// asks its pages' `PopScope`s first: one refusal and every refusing page hears
-// the back as its own, while the drawer stays open. Files and the three
+// asks its pages' `PopScope`s first: one refusal and every page on it hears
+// the back - the refusing ones as their own - while the drawer stays open. Files and the three
 // archive lists are mounted in the shell's stack, so on a phone held sideways
 // back walked Files up a folder a press - or cleared a selection - behind an
 // open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
