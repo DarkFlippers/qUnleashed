@@ -600,7 +600,7 @@ void main() {
           localPath: original.path,
         ),
       );
-      // The copy on the phone comes first, and it is real file I/O, which a
+      // The local copy comes first, and it is real file I/O, which a
       // microtask pump does not wait out.
       for (var i = 0; i < 400 && !client.writeStarted; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 5));

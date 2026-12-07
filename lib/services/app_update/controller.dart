@@ -51,9 +51,10 @@ enum AppUpdateStatus {
   installFailed,
 
   /// Update found the build on offer no longer published, and its track
-  /// still cannot be read: what replaces it is not up yet. The `dev` release
-  /// is deleted and published again on every push to `main`, and is missing
-  /// for the minutes between. Nothing is on offer until a check finds it.
+  /// still cannot be read - usually because what replaces it is not up yet:
+  /// the `dev` release is deleted and published again on every push to
+  /// `main`, and is missing for the minutes between. Every check says so
+  /// until one reads that track again; nothing is on offer until then.
   withdrawn,
 }
 
@@ -118,6 +119,12 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateChannel _channel = AppUpdateChannel.stable;
   AppUpdateStatus _status = AppUpdateStatus.idle;
   ReleaseCandidate? _latest;
+
+  /// A release Update found no longer published, while its track cannot be
+  /// read: every check until then says [AppUpdateStatus.withdrawn], not that
+  /// nothing is newer, or the one the user runs because the status told them
+  /// to would answer "the newest version".
+  ReleaseCandidate? _withdrawn;
   double? _progress;
 
   /// Whether this build checks at all: Windows, and a build CI made. A `local`
@@ -240,6 +247,7 @@ class AppUpdateController extends ChangeNotifier {
     if (!supported || channel == _channel || busy) return;
     _channel = channel;
     _latest = null;
+    _withdrawn = null;
     _status = AppUpdateStatus.idle;
     _generation++;
     notifyListeners();
@@ -247,10 +255,7 @@ class AppUpdateController extends ChangeNotifier {
     await _check(false);
   }
 
-  /// Reads the channel and says what it found. [gone] is a release Update
-  /// just found no longer published, so that its track still unread says
-  /// [AppUpdateStatus.withdrawn] and not that nothing is newer.
-  Future<void> _check(bool quiet, {ReleaseCandidate? gone}) async {
+  Future<void> _check(bool quiet) async {
     if (!supported || busy || _disposed) return;
     // A background check never replaces one the user is watching: it would
     // drop the answer they asked for, and its own quiet failure would leave
@@ -293,14 +298,17 @@ class AppUpdateController extends ChangeNotifier {
         );
       }
       final found = kept ?? candidate;
+      final withdrawn = _withdrawn;
       if (found != null && found.version > _current!) {
         _latest = found;
+        _withdrawn = null;
         _status = AppUpdateStatus.available;
-      } else if (gone != null && read.unread.contains(gone.track)) {
+      } else if (withdrawn != null && read.unread.contains(withdrawn.track)) {
         _latest = null;
         _status = AppUpdateStatus.withdrawn;
       } else {
         _latest = null;
+        _withdrawn = null;
         _status = AppUpdateStatus.upToDate;
       }
     } catch (e, st) {
@@ -328,8 +336,9 @@ class AppUpdateController extends ChangeNotifier {
   /// A release replaced since the check - the `dev` one is, on every push to
   /// `main` - no longer has the file it named, and the download is a 404.
   /// That is answered by checking again, which offers the build that replaced
-  /// it once that is up, and is [AppUpdateStatus.withdrawn] until then. A
-  /// release that still lists the missing file is a failed install.
+  /// it once that is up; while its track cannot be read, that check and every
+  /// one after it says [AppUpdateStatus.withdrawn]. A release that still lists
+  /// the missing file is a failed install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;
@@ -360,7 +369,8 @@ class AppUpdateController extends ChangeNotifier {
       );
       _status = AppUpdateStatus.idle;
       _latest = null;
-      await _check(false, gone: release);
+      _withdrawn = release;
+      await _check(false);
       if (_status == AppUpdateStatus.available &&
           _latest?.download.name == release.download.name) {
         // Checking again found the same file: a release whose upload has not

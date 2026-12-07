@@ -352,12 +352,12 @@ void main() {
         feed.dev = null;
         await c.checkNow();
         expect(c.offer!.version, found);
-        expect(keptAbout('still offering'), isNotEmpty);
+        expect(keptAbout('still offering $found'), isNotEmpty);
       });
 
       test('lets go of a build Update finds gone, and says what replaces it '
-          'is not up yet', () async {
-        final c = controller();
+          'is not up yet until it is', () async {
+        final c = controller(interval: const Duration(milliseconds: 1));
         await c.start();
         feed.dev = null;
         await c.checkNow();
@@ -367,6 +367,14 @@ void main() {
         await c.install();
         expect(c.status, AppUpdateStatus.withdrawn);
         expect(c.offer, isNull);
+
+        // Checked again before it is up, as the status says to, it says the
+        // same - by hand, and in the background.
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.withdrawn);
+        await feed.askedAtLeast(feed.asked.length + 4);
+        await pumpEventQueue();
+        expect(c.status, AppUpdateStatus.withdrawn);
 
         // Up, it is found like any other.
         feed.dev = fakeSums('0.18.2-dev.109900');
@@ -385,6 +393,8 @@ void main() {
 
         installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
         feed.dev = fakeSums('0.18.2-dev.109000');
+        // The other track unread says nothing about this one.
+        feed.stableError = AppHttpException(503, 'stable');
         await c.install();
         expect(c.status, AppUpdateStatus.upToDate);
         expect(c.offer, isNull);

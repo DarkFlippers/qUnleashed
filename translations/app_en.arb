@@ -8991,7 +8991,7 @@
   },
   "appUpdateWithdrawn": "This update is no longer published, and the build replacing it is not up yet. Check again in a few minutes.",
   "@appUpdateWithdrawn": {
-    "description": "Status on the App updates screen and in the update prompt when Update found that the build on offer had been taken down, and its replacement is not published yet. Development builds are replaced on every change, which takes a few minutes."
+    "description": "Status on the App updates screen and in the update prompt after the user pressed Update and restart and the build on offer turned out to have been taken down, while the server still has nothing in its place - usually because its replacement is not published yet. Development builds are replaced on every change, which takes a few minutes."
   },
 
   "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",

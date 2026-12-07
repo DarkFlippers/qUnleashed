@@ -14,7 +14,8 @@ enum FlipperWork {
   fileTransfer,
 
   /// A firmware update, from its start until the Flipper begins installing
-  /// it - over USB, until it is back on the cable.
+  /// it - over USB, until it is back on the cable; a DFU recovery, until the
+  /// flash is done.
   firmwareUpdate,
 
   /// Apps installed, updated, removed or restored, the whole queue of them.
