@@ -374,6 +374,17 @@ void main() {
       expect(run.reader.attacked, 1);
     });
 
+    // Attempts 1 2 | 3 1 | 2 3. Three line attacks, then: 1 with 3 (no), 1
+    // with 1 (key 1); 2 with 3 (no), 2 with 2 (key 2) - passing the second 1,
+    // which key 1 now opens; 3 with 3 (key 3) - passing the 1 and the 2. Each
+    // half passed is an attack that could only repeat a key already found.
+    test('does not pair an attempt a key already found opens', () async {
+      final run = await recover([line(1, 2), line(3, 1), line(2, 3)]);
+
+      expect(run.keysOn('0', 'a'), [keyHex(1), keyHex(2), keyHex(3)]);
+      expect(run.reader.attacked, 3 + 5);
+    });
+
     test('says what it is doing while it pairs', () async {
       late final RecoverController controller;
       RecoverState? during;
@@ -489,13 +500,15 @@ void main() {
       expect((parts.controller.state as RecoverSaved).hasFailures, isTrue);
     });
 
+    // Two failed lines before the throw leave four halves that could be paired
+    // with each other - four more attacks on an engine that just broke.
     test('is not tried again on the halves it left', () async {
-      final parts = failOn(2, [line(1, 2), line(3, 1)]);
+      final parts = failOn(3, [line(1, 2), line(3, 4), line(5, 6)]);
       addTearDown(parts.controller.dispose);
 
       await parts.controller.start();
 
-      expect(parts.reader.attacked, 2, reason: 'no pairing after it');
+      expect(parts.reader.attacked, 3, reason: 'no pairing after it');
     });
   });
 
