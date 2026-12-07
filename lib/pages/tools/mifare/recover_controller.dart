@@ -26,6 +26,10 @@ import 'recover_models.dart';
 import 'recover_routing.dart';
 import 'static_encrypted_recoverer.dart';
 
+/// One authentication from a reader line: [at] is its place in the order the
+/// reader made them, two per line.
+typedef _ReaderHalf = ({int at, int nt, int nr, int ar});
+
 /// Unified "Recover MIFARE Keys" flow: pulls whichever of `.mfkey32.log`
 /// (reader) and `.nested.log` (tag) exist, auto-routes each entry to the right
 /// attack (mfkey32 / nested — weak or static nonce / static-encrypted /
@@ -530,6 +534,9 @@ class RecoverController extends ChangeNotifier {
   /// is what keeps a reader that used one key on fifty lines to one attack.
   /// Checking the other half even when one is already open is what finds a
   /// known key that only ever shared a line with another.
+  ///
+  /// The halves still unopened once every line has been through are then
+  /// paired across lines - see the comment there.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
     void record(BigInt? key, {String? note}) => _recordKey(
@@ -557,35 +564,141 @@ class RecoverController extends ChangeNotifier {
       );
     }
 
+    bool opens(_ReaderHalf h) =>
+        inHand.readerMatch(uid: first.uid, nt: h.nt, nr: h.nr, ar: h.ar) !=
+        null;
+
     var attacked = false;
     var stopped = false;
+    String? failure;
+    // Halves no key has opened yet, in the order the reader made them.
+    final loose = <_ReaderHalf>[];
     try {
-      for (final n in group) {
+      for (var i = 0; i < group.length; i++) {
+        final n = group[i];
         if (_stopping) {
           stopped = true;
           break;
         }
         var opened = false;
-        for (final (nt, nr, ar) in [
+        final unopened = <_ReaderHalf>[];
+        for (final (j, (nt, nr, ar)) in [
           (n.nt0, n.nr0, n.ar0),
           (n.nt1, n.nr1, n.ar1),
-        ]) {
-          if (inHand.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar) != null) {
+        ].indexed) {
+          final half = (at: 2 * i + j, nt: nt, nr: nr, ar: ar);
+          if (opens(half)) {
             opened = true;
             continue;
           }
           final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
-          if (known == null) continue;
+          if (known == null) {
+            unopened.add(half);
+            continue;
+          }
           opened = true;
           add(known);
         }
         if (!opened) {
           attacked = true;
-          final key = await _mfRecoverer.bruteforceKey(n);
-          if (key != null) add(key);
+          final BigInt? key;
+          try {
+            key = await _mfRecoverer.bruteforceKey(n);
+          } catch (e, st) {
+            failure = _attackFailed(
+              'mfkey32',
+              first.sectorName,
+              first.keyName,
+              e,
+              st,
+            );
+            // This line and the rest are given up: an engine that failed on
+            // one would only fail again on each, and log it every time.
+            _tick(group.length - i);
+            break;
+          }
+          if (key != null) {
+            add(key);
+            unopened.clear();
+          }
         }
+        loose.addAll(unopened);
         _tick();
       }
+
+      // A line whose halves used two different keys cannot crack, and a reader
+      // cycling through its keys leaves nothing else: every line of the sector
+      // mixed. The attempts that share a key are then on different lines, so
+      // the halves still unopened are tried against each other.
+      //
+      // Each only against the next few, nearest first. A reader that cycles
+      // repeats a key after as many attempts as it has keys, so a short reach
+      // is enough - and every pair tried costs a crack and carries the same
+      // small chance of a false key as a line does, so a long one would cost
+      // both for halves that, used once, no pair can open.
+      //
+      // Not after a failure: an engine that failed on a line would fail on
+      // every pair as well.
+      final pending = [
+        if (failure == null)
+          for (final h in loose)
+            if (!opens(h)) h,
+      ];
+      var labelled = false;
+      pairing:
+      for (var a = 0; a < pending.length; a++) {
+        final h = pending[a];
+        if (opens(h)) continue;
+        for (var b = a + 1; b < pending.length; b++) {
+          final other = pending[b];
+          if (other.at - h.at > _pairReach) break;
+          // Its own line's other half: both unopened means that line was
+          // attacked as it stood, so this pair is that attack again.
+          if (other.at ~/ 2 == h.at ~/ 2) continue;
+          if (opens(other)) continue;
+          if (_stopping) {
+            stopped = true;
+            break pairing;
+          }
+          if (!labelled) {
+            labelled = true;
+            // Past the last line's tick: the counter would otherwise sit at
+            // that line with nothing saying what is still being worked on.
+            _emit(RecoverCalculating(label: l10n.mfPairingReaderAttempts));
+          }
+          attacked = true;
+          final BigInt? key;
+          try {
+            key = await _mfRecoverer.bruteforceKey(
+              MfKey32Nonce(
+                sectorName: first.sectorName,
+                keyName: first.keyName,
+                uid: first.uid,
+                nt0: h.nt,
+                nr0: h.nr,
+                ar0: h.ar,
+                nt1: other.nt,
+                nr1: other.nr,
+                ar1: other.ar,
+              ),
+            );
+          } catch (e, st) {
+            failure = _attackFailed(
+              'mfkey32',
+              first.sectorName,
+              first.keyName,
+              e,
+              st,
+            );
+            break pairing;
+          }
+          if (key != null) {
+            add(key);
+            break;
+          }
+        }
+      }
+      if (labelled) _emit(const RecoverCalculating());
     } finally {
       inHand.dispose();
     }
@@ -599,8 +712,43 @@ class RecoverController extends ChangeNotifier {
       // the key. Still a row, though - this sector was being worked on, and
       // leaving it off the summary reads as though it never was. The
       // hardnested string, on purpose: no translation of it names an attack.
-      record(null, note: stopped ? l10n.mfHardnestedStopped : null);
+      record(
+        null,
+        note: failure ?? (stopped ? l10n.mfHardnestedStopped : null),
+      );
     }
+  }
+
+  /// How many attempts later a half is still tried against an unopened one.
+  ///
+  /// A reader that cycles through up to this many keys repeats each within
+  /// reach. Beyond it, a sector key with many unopened halves - a reader trying
+  /// a list of keys once each, which nothing can recover - would cost a crack
+  /// for every pair.
+  static const _pairReach = 8;
+
+  /// Records an attack that threw, and returns the note its row carries.
+  ///
+  /// The loss of one sector key, not of the run. Left to propagate, the throw
+  /// reached `_start`, which ends the run before the dictionary write - so
+  /// every key found until then, in any phase, was never saved.
+  String _attackFailed(
+    String attack,
+    String sectorName,
+    String keyName,
+    Object e,
+    StackTrace st,
+  ) {
+    LogService.error(
+      '[Recover] $attack attack failed on $sectorName/$keyName: $e\n$st',
+    );
+    _hadFailure = true;
+    // Only a load failure means the build is at fault; anything else is this
+    // sector key failing, and saying otherwise sends the user after the wrong
+    // fix.
+    return e is NativeEngineUnavailable
+        ? l10n.mfAttackUnavailable
+        : l10n.mfAttackFailed;
   }
 
   /// A filter over [keys], or one that matches nothing when it cannot be
@@ -636,7 +784,15 @@ class RecoverController extends ChangeNotifier {
             ks: n.samples[0].ks,
           );
           if (known != null) _skippedKnown++;
-          final key = known ?? await _nestedRecoverer.recoverKey(n);
+          var key = known;
+          String? note;
+          if (key == null) {
+            try {
+              key = await _nestedRecoverer.recoverKey(n);
+            } catch (e, st) {
+              note = _attackFailed('nested', n.sectorName, n.keyName, e, st);
+            }
+          }
           _recordKey(
             source: RecoverSource.tag,
             kind: weakKind(n),
@@ -644,6 +800,7 @@ class RecoverController extends ChangeNotifier {
             sectorName: n.sectorName,
             keyName: n.keyName,
             key: key,
+            note: note,
           );
         }),
       );

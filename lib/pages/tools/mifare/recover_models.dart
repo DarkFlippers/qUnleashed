@@ -31,7 +31,8 @@ enum RecoverKind {
 ///
 /// A reader sector key the run reached has one row per distinct key recovered
 /// from its lines, or a single keyless row when none was - noted as stopped
-/// when a Stop cut its lines short. A tag sector key has at most one row, and
+/// when a Stop cut its lines short, or as failed when an attack on them threw.
+/// A tag sector key has at most one row, and
 /// a static-encrypted card's candidate dictionary at most one.
 class RecoverEntry {
   const RecoverEntry({
