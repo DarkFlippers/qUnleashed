@@ -34,6 +34,9 @@ class FakeReleaseServer {
   /// Thrown for the stable track's requests only.
   Object? stableError;
 
+  /// Thrown for the dev track's requests only.
+  Object? devError;
+
   /// Holds the next request - that one only - until completed, so a test can
   /// let a later request overtake it.
   Completer<void>? holdNext;
@@ -54,7 +57,7 @@ class FakeReleaseServer {
     holdNext = null;
     if (hold != null) await hold.future;
     final isDev = uri == ReleaseFeed.manifestUrl(ReleaseTrack.dev);
-    final failure = error ?? (isDev ? null : stableError);
+    final failure = error ?? (isDev ? devError : stableError);
     if (failure != null) throw failure;
     final body = isDev ? dev : stable;
     if (body == null) throw AppHttpException(404, uri.toString());

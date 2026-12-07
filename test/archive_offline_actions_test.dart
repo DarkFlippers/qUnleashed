@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
@@ -6,6 +7,7 @@ import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/services/archive/storage.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/logging.dart';
 
 import 'archive_fakes.dart';
@@ -110,6 +112,28 @@ class _DeletingFlipper with FlipperRpcFake, ArchiveRpcFake {
 class _RecordingStorage extends ArchiveStorage {
   final List<String> hardDeleted = [];
   final Set<String> throwFor = {};
+
+  /// What a local read answers by file name, in place of the disk - for a
+  /// restore that has to get as far as its write. A name not here is read
+  /// from the disk as before.
+  final Map<String, List<int>> localBytes = {};
+
+  @override
+  Future<List<int>?> readBytes(
+    String deviceName,
+    ArchiveCategory cat,
+    String fileName, {
+    String? flipperDir,
+    String subFolder = '',
+  }) async =>
+      localBytes[fileName] ??
+      await super.readBytes(
+        deviceName,
+        cat,
+        fileName,
+        flipperDir: flipperDir,
+        subFolder: subFolder,
+      );
 
   @override
   Future<void> hardDelete(
@@ -511,6 +535,101 @@ void main() {
             'the category, not the file name: forty files would be forty '
             'distinct bodies',
       );
+    });
+  });
+
+  // The app's own update closes the app, so it asks first while a write to the
+  // Flipper is out (#549). Held at the write, because a count read only once
+  // the action has ended is empty with the counting gone too.
+  group('a write, to the update that would stop it', () {
+    for (final (name, restore) in <(String, Future<void> Function(ArchiveKey))>[
+      ('a bulk restore', (k) => ctrl.restoreKeys([k])),
+      ('a single restore', (k) => ctrl.restoreKey(k)),
+    ]) {
+      test('$name counts as a file transfer while it writes', () async {
+        storage.localBytes['b.sub'] = const [1, 2, 3];
+        final gate = client.writeGate = Completer<void>();
+
+        final restoring = restore(key('b', deleted: true));
+        await pumpEventQueue();
+
+        expect(
+          client.writeStarted,
+          isTrue,
+          reason: 'the restore never reached the write, so nothing is held',
+        );
+        expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+        gate.complete();
+        await restoring;
+
+        expect(client.writeSettled, isTrue);
+        expect(client.activity.running, isEmpty);
+      });
+    }
+
+    test('a duplicate counts as a file transfer while it writes', () async {
+      final dir = io.Directory.systemTemp.createTempSync('archive_duplicate');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final original = io.File('${dir.path}${io.Platform.pathSeparator}a.sub')
+        ..writeAsBytesSync(const [1, 2, 3]);
+      final gate = client.writeGate = Completer<void>();
+
+      final duplicating = ctrl.duplicateKey(
+        ArchiveKey(
+          name: 'a',
+          category: ArchiveCategory.subghz,
+          state: ArchiveKeyState.synced,
+          localPath: original.path,
+        ),
+      );
+      // The local copy comes first, and it is real file I/O, which a
+      // microtask pump does not wait out.
+      for (var i = 0; i < 400 && !client.writeStarted; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(
+        client.writeStarted,
+        isTrue,
+        reason: 'the duplicate never reached the write, so nothing is held',
+      );
+      expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+      gate.complete();
+      await duplicating;
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('a saved key counts as a file transfer while it writes', () async {
+      final gate = client.writeGate = Completer<void>();
+
+      final saving = ctrl.writeKeyBytes(key('a'), const [1, 2, 3]);
+      await pumpEventQueue();
+
+      expect(client.writeStarted, isTrue);
+      expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+      gate.complete();
+      expect(await saving, isTrue);
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('a save the Flipper refused stops counting once it has', () async {
+      final gate = client.writeGate = Completer<void>();
+      // Not `LinkDropped`: this fake calls that a drop, and the library would
+      // restart the write rather than fail it.
+      client.writeFailure = StateError('ERROR_STORAGE_FULL');
+
+      final saving = ctrl.writeKeyBytes(key('a'), const [1, 2, 3]);
+      await pumpEventQueue();
+
+      expect(client.writeStarted, isTrue);
+      expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+      gate.complete();
+      expect(await saving, isFalse);
+      expect(client.activity.running, isEmpty);
     });
   });
 }

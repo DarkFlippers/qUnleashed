@@ -18,6 +18,7 @@ import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,14 +36,18 @@ void main() {
   late FakeReleaseServer server;
   late FakeInstaller installer;
 
+  late FlipperActivity activity;
+
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     server = FakeReleaseServer();
     installer = FakeInstaller();
+    activity = FlipperActivity();
   });
 
   AppUpdateController unstarted({bool platform = true}) {
     final c = AppUpdateController(
+      activity: activity,
       readStamp: () async => fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: server.fetch),
       settings: AppUpdateSettings(),
@@ -82,6 +87,15 @@ void main() {
 
   final l10n = l10nGlobal;
 
+  /// Keeps [work] running on the app's activity until the test ends.
+  void busyWith(FlipperWork work) {
+    final hold = Completer<void>();
+    // Let go of, not waited for, when the test ends: it started on the
+    // test's fake clock, which has stopped by then.
+    activity.run(work, () => hold.future).ignore();
+    addTearDown(hold.complete);
+  }
+
   group('the screen', () {
     testWidgets('an installed copy offers the update and runs it', (
       tester,
@@ -107,6 +121,64 @@ void main() {
       expect(installer.runs, hasLength(1));
       expect(find.text(l10n.appUpdateInstalling), findsOneWidget);
       expect(find.text(l10n.appUpdateInstall), findsNothing);
+    });
+
+    group('while the app is busy with the Flipper', () {
+      // Updating closes the app, and what it is doing ends with it (#549).
+      testWidgets('Update asks first, naming what it would stop', (
+        tester,
+      ) async {
+        busyWith(FlipperWork.keyRecovery);
+        busyWith(FlipperWork.appInstall);
+        busyWith(FlipperWork.firmwareUpdate);
+        busyWith(FlipperWork.fileTransfer);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.appUpdateStopsTitle), findsOneWidget);
+        expect(
+          find.text(
+            '${l10n.appUpdateStopsBody}\n'
+            '•  ${l10n.appUpdateStopsFileTransfer}\n'
+            '•  ${l10n.appUpdateStopsFirmwareUpdate}\n'
+            '•  ${l10n.appUpdateStopsAppInstall}\n'
+            '•  ${l10n.appUpdateStopsKeyRecovery}',
+          ),
+          findsOneWidget,
+        );
+        expect(installer.runs, isEmpty);
+      });
+
+      testWidgets('Cancel updates nothing', (tester) async {
+        busyWith(FlipperWork.firmwareUpdate);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.commonCancel));
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.appUpdateStopsTitle), findsNothing);
+        expect(installer.runs, isEmpty);
+        expect(c.status, AppUpdateStatus.available);
+      });
+
+      testWidgets('Update anyway updates', (tester) async {
+        busyWith(FlipperWork.appInstall);
+        final c = await started(tester);
+        await show(tester, c, const AppUpdatesSettingsPage());
+
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await tester.tap(find.text(l10n.appUpdateStopsConfirm));
+          await pumpEventQueue();
+        });
+        await tester.pump();
+        expect(installer.runs, hasLength(1));
+      });
     });
 
     testWidgets('a portable copy is sent to the release page instead', (
@@ -406,14 +478,19 @@ void main() {
       expect(install(tester).onPressed, isNotNull);
     });
 
-    // The 404 sends it to check again. Whether that finds nothing newer - no
-    // dev release at all for the moment, and the stable one older than this
-    // build - or fails, the release that went away must not stay on offer, or
-    // Update would only 404 again.
+    // The 404 sends it to check again. Whether that finds no dev release at
+    // all for the moment, one with nothing newer, or fails, the release that
+    // went away must not stay on offer, or Update would only 404 again.
     for (final (situation, arrange, status, says) in [
       (
-        'nothing replaces it',
+        'nothing replaces it yet',
         () => server.dev = null,
+        AppUpdateStatus.incomplete,
+        l10n.appUpdateIncomplete,
+      ),
+      (
+        'what replaces it is not newer',
+        () => server.dev = fakeSums('0.18.2-dev.109000'),
         AppUpdateStatus.upToDate,
         l10n.appUpdateUpToDate,
       ),
@@ -525,6 +602,24 @@ void main() {
       expect(find.text(title, skipOffstage: false), findsNothing);
       expect(find.byType(AppUpdatesSettingsPage), findsOneWidget);
       expect(find.text(l10n.appUpdateChannelGroup), findsOneWidget);
+    });
+
+    testWidgets('asks first while the app is busy with the Flipper, and '
+        'stays open when told not to', (tester) async {
+      await openPrompt(tester);
+      busyWith(FlipperWork.appInstall);
+
+      await tester.tap(find.text(l10n.appUpdateInstall));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.appUpdateStopsTitle), findsOneWidget);
+      expect(
+        find.textContaining(l10n.appUpdateStopsAppInstall),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(l10n.commonCancel));
+      await tester.pumpAndSettle();
+      expect(installer.runs, isEmpty);
+      expect(find.text(title), findsOneWidget);
     });
 
     testWidgets('Later closes it, and the badge stays', (tester) async {

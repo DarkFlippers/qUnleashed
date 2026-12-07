@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../services/flipper_activity.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import '../../../services/progress_throttle.dart';
@@ -257,7 +258,7 @@ class RecoverController extends ChangeNotifier {
     _running = true;
     try {
       await traced('mifare.recover', (trace) async {
-        await _run(trace);
+        await _client.activity.run(FlipperWork.keyRecovery, () => _run(trace));
         trace.note('units', _totalUnits);
         // `_hadFailure` is set by the per-unit paths, which report themselves
         // and carry on - so the run can finish having recovered nothing. A
@@ -501,7 +502,7 @@ class RecoverController extends ChangeNotifier {
         if (_running || _disposed) return;
         _running = true;
         try {
-          await _saveKeys();
+          await _client.activity.run(FlipperWork.keyRecovery, _saveKeys);
         } catch (e, st) {
           LogService.error('[Recover] save retry failed: $e\n$st');
           _emit(const RecoverError(RecoverErrorType.saveFailed));
