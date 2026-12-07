@@ -102,9 +102,9 @@ void main() {
   /// Builds the header at [width] and [textScale] and returns what it threw.
   ///
   /// [infoEntries] is the branch's other half and is passed rather than
-  /// defaulted, because what the page sends depends on the *window* while
-  /// [width] here is the header's own: `const []` below 560, three entries
-  /// above it, connected or not.
+  /// defaulted, because the header is built here without the page that
+  /// chooses it. The page reads the same width as [width]: `const []` below
+  /// 560, three entries from 560 up, connected or not.
   Future<Object?> render(
     WidgetTester tester,
     double width, {
@@ -546,11 +546,13 @@ void main() {
   // mockup to the left edge at every width the text fits in, which is a
   // redesign of the header rather than a fix to it.
   //
-  // At 520 with the entries a disconnected wide window sends - three of them,
-  // values `-` - because that is the widest the narrow row is reachable at and
-  // it leaves 117 px of slack for the assertion to read. It is also the only
-  // case here that holds the branch itself: three entries present and the row
-  // drawn anyway, which is what "width alone decides" means.
+  // At 520 with three entries, values `-`, as a disconnected page would send
+  // them - which it does not below 560, reading the same width the header
+  // does, but did while it read the window's. 520 because that is the widest
+  // the narrow row is reachable at and it leaves 117 px of slack for the
+  // assertion to read. It is also the only case here that holds the branch
+  // itself: three entries present and the row drawn anyway, which is what
+  // "width alone decides" means.
   testWidgets('the narrow header stays centred while the text fits', (
     tester,
   ) async {
