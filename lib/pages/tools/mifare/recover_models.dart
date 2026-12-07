@@ -28,6 +28,9 @@ enum RecoverKind {
 
 /// One row of the grouped recovery summary (grouped in the UI by
 /// source → card (cuid) → sector/key).
+///
+/// A reader sector key can have several rows, one per distinct key the reader
+/// used on it; a tag sector key has one.
 class RecoverEntry {
   const RecoverEntry({
     required this.source,

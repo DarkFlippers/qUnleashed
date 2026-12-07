@@ -205,8 +205,8 @@ class RecoverController extends ChangeNotifier {
   /// hang of at least 2 s on the macOS main thread.
   Listenable get entriesChanged => _entries;
 
-  /// Total recovery units this run (reader keys + weak/static pairs + hardnested
-  /// groups + one for the static-encrypted batch). Drives the "N of M" readout.
+  /// Total recovery units this run (reader lines + weak/static pairs + hardnested
+  /// groups + one per static-encrypted card). Drives the "N of M" readout.
   int get totalUnits => _totalUnits;
 
   /// Where the copy of the previous dictionary stands. Only meaningful
@@ -395,9 +395,13 @@ class RecoverController extends ChangeNotifier {
     }
 
     // Plan the work up front so progress is meaningful across both logs.
-    final readerNonces = readerText == null
-        ? const <MfKey32Nonce>[]
-        : dedupeReaderNonces(KeyNonceParser.parse(readerText));
+    final readerGroups = readerText == null
+        ? const <List<MfKey32Nonce>>[]
+        : groupReaderNonces(KeyNonceParser.parse(readerText));
+    // Every line is a unit, not every sector key: a line answered by a key in
+    // hand is over at once, but which lines those are is only known as the
+    // group is worked through.
+    final readerLines = readerGroups.fold(0, (sum, g) => sum + g.length);
     final tagLog = NestedNonceParser.parse(tagText ?? '');
     final tagNonces = tagLog.nonces;
     if (tagLog.droppedLines > 0) _reportDroppedNonces(tagLog);
@@ -435,11 +439,13 @@ class RecoverController extends ChangeNotifier {
     // sectors and a run can hold several cards; counting them as a single step
     // left the readout still for the longest stretch of the run.
     final staticCards = staticSingles.map((n) => n.cuid).toSet().length;
-    _totalUnits =
-        readerNonces.length + weak.length + hardGroups.length + staticCards;
+    _totalUnits = readerLines + weak.length + hardGroups.length + staticCards;
     _emit(const RecoverCalculating());
 
-    await _recoverReader(readerNonces);
+    for (final group in readerGroups) {
+      if (_stopping) break;
+      await _recoverReader(group);
+    }
     await _recoverWeak(weak);
     for (final group in hardGroups) {
       // break, not return: a stopped run still has to reach the write below,
@@ -514,28 +520,72 @@ class RecoverController extends ChangeNotifier {
 
   // ---- reader (mfkey32) ----
 
-  Future<void> _recoverReader(List<MfKey32Nonce> nonces) async {
-    for (final n in nonces) {
-      if (_stopping) return;
-      // Already in a dictionary: record it as known and skip the attack. The
-      // row reads the same either way, so the only visible difference is that
-      // the run gets there sooner.
-      final known = _known.readerMatch(
-        uid: n.uid,
-        nt: n.nt0,
-        nr: n.nr0,
-        ar: n.ar0,
+  /// Works through every line of one sector key, reporting each distinct key
+  /// among them once - and "not found" only when no line yielded one.
+  ///
+  /// A line whose half opens with a key already in hand is not attacked: it is
+  /// that key, or a mix of it and another, and a mix cannot crack. The keys in
+  /// hand are this sector key's finds so far, then the dictionaries - the first
+  /// is what keeps a reader that used one key on fifty lines to one attack.
+  Future<void> _recoverReader(List<MfKey32Nonce> group) async {
+    final first = group.first;
+    void record(BigInt? key) => _recordKey(
+      source: RecoverSource.reader,
+      kind: RecoverKind.mfkey32,
+      cuid: first.uid,
+      sectorName: first.sectorName,
+      keyName: first.keyName,
+      key: key,
+      counted: false,
+    );
+
+    final found = <BigInt>{};
+    KnownKeyFilter inHand = const NoKnownKeys();
+    try {
+      for (final n in group) {
+        // No "not found" row for a group cut short: a line not reached might
+        // have held the key, and the summary already says the run was stopped.
+        if (_stopping) return;
+        var key = _opens(inHand, n);
+        var fromDictionary = false;
+        if (key == null) {
+          key = _opens(_known, n);
+          fromDictionary = key != null;
+          key ??= await _mfRecoverer.bruteforceKey(n);
+        }
+        if (key != null && found.add(key)) {
+          if (fromDictionary) _skippedKnown++;
+          record(key);
+          inHand.dispose();
+          inHand = _readerKeysFound(found);
+        }
+        _tick();
+      }
+    } finally {
+      inHand.dispose();
+    }
+    if (found.isEmpty) record(null);
+  }
+
+  /// The key in [filter] that opens either half of [n], or null.
+  static BigInt? _opens(KnownKeyFilter filter, MfKey32Nonce n) =>
+      filter.readerMatch(uid: n.uid, nt: n.nt0, nr: n.nr0, ar: n.ar0) ??
+      filter.readerMatch(uid: n.uid, nt: n.nt1, nr: n.nr1, ar: n.ar1);
+
+  /// A filter over the keys one sector key has yielded so far this run.
+  ///
+  /// Degrades to brute force rather than failing: this only saves time, and
+  /// the throw it would otherwise be is caught by `_start`, which ends the run
+  /// before the dictionary write - so nothing found so far would be saved.
+  KnownKeyFilter _readerKeysFound(Set<BigInt> found) {
+    try {
+      return _knownKeyFilter(found.map((k) => formatMifareKey(k.toInt())));
+    } catch (e, st) {
+      LogService.warn(
+        '[Recover] filter over found reader keys unavailable: '
+        '${LogService.describe(e, st)}',
       );
-      if (known != null) _skippedKnown++;
-      final key = known ?? await _mfRecoverer.bruteforceKey(n);
-      _recordKey(
-        source: RecoverSource.reader,
-        kind: RecoverKind.mfkey32,
-        cuid: n.uid,
-        sectorName: n.sectorName,
-        keyName: n.keyName,
-        key: key,
-      );
+      return const NoKnownKeys();
     }
   }
 
@@ -904,7 +954,9 @@ class RecoverController extends ChangeNotifier {
     BigInt? key,
     String? note,
     // A key found in the dictionary rather than cracked was never planned as a
-    // unit, so it must not advance a counter sized without it.
+    // unit, so it must not advance a counter sized without it. The reader path
+    // passes false as well: its unit is a line, which it finishes itself
+    // whether or not that line adds a row.
     bool counted = true,
   }) {
     final keyHex = key == null ? null : formatMifareKey(key.toInt());
