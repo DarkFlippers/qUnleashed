@@ -208,6 +208,26 @@ refuses "a second bold span" "$(changelog_with '## Main changes
 - Tools: **A thing** and **Another** (by @mishamyte)
 ## Other changes
 - Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: letting any bracket follow the title.
+refuses "a note in brackets before the credit" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Tools: **A thing** (Windows only) (by @mishamyte)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: crediting from the end of the line when the title held,
+# which lets a first bracket carry a second pull request past the PR rule.
+refuses "a second credit ahead of the real one" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Tools: **A thing** (by @mishamyte | PR #260, #261) (by @mishamyte | PR #1)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "no well-formed credit"
+# Mutation it catches: skipping the credit when the title failed, which would
+# leave the second fault for the next push.
+refuses "a bullet wrong in its title is still checked for its credit" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Tools: A thing (by mishamyte)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "no well-formed credit"
 accepts "a title that starts with a digit" "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Tools: **64-bit ARM builds** (by @mishamyte)

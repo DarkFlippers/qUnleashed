@@ -130,15 +130,23 @@ handle='@[A-Za-z0-9][A-Za-z0-9_-]*'
 authors="$handle(, $handle)*"
 prs="( \| PR #[0-9]+)?"
 issues="( \| (Closes|Fixes) #[0-9]+(, #[0-9]+)*)?"
-attribution="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)\$"
+credit="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)"
+credit_whole="^$credit\$"
+credit_ends="$credit\$"
 # Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined. The
 # capital is `[[:upper:]]` because `[A-Z]` is a collation range in some
 # locales and would let a lower-case letter through; the area takes either
 # case, so its `[A-Za-z]` loses nothing. A single `*` may sit in a title
-# (`*.sub`), a `**` may not - it would end the bold early. The title ends at
-# the credit or at the end of the line, so a bullet missing its credit is
-# reported once, for that, and not again for its title.
-titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*( \(|$)'
+# (`*.sub`), a `**` may not - it would end the bold early.
+#
+# After the title comes a bracket that opens a credit - `(by ` or `(OFW PR ` -
+# or nothing; group 2 captures it, and the credit check reads that and only
+# that, whole. So a note in brackets between the two is refused as a title
+# fault, and a second bracket ahead of the real credit cannot carry anything
+# past the credit's rules. A bullet missing its credit is reported once, for
+# that, and not again for its title. A title that fails is still credited from
+# the end of the line, so a bullet wrong in both is told both on one push.
+titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*( \((by |OFW PR ).*)?$'
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -151,10 +159,16 @@ while IFS= read -r numbered; do
     complain "Line $line_no must open with an area and a colon, as in '- <Area>: **<Title>** (by @name)': $line"
     continue
   fi
-  if [[ ! "$line" =~ $titled ]]; then
+  if [[ "$line" =~ $titled ]]; then
+    # `-` because a group that took no part may be unset, and `set -u` is on.
+    after_title="${BASH_REMATCH[2]-}"
+    after_title="${after_title# }"
+    [[ "$after_title" =~ $credit_whole ]] && credited=1 || credited=0
+  else
     complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
+    [[ "$line" =~ $credit_ends ]] && credited=1 || credited=0
   fi
-  if [[ ! "$line" =~ $attribution ]]; then
+  if (( ! credited )); then
     complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' - one pull request - and '| Closes #2' or '| Closes #2, #3': $line"
   fi
 done < <(grep -nE '^-[[:space:]]' "$changelog")
@@ -166,7 +180,7 @@ if grep -qE '[[:space:]]+$' "$changelog"; then
 fi
 
 if (( problems )); then
-  echo "::error::CHANGELOG.md: $problems problem(s). See docs/releasing.md for the shape." >&2
+  echo "::error::CHANGELOG.md: $problems problem(s). See docs/changelog-rules.md for the shape." >&2
   exit 1
 fi
 

@@ -146,6 +146,11 @@ Before saying a change is finished:
    not.
 5. If the change touches a submodule, its own CI must be green too, and the
    submodule bump is a separate commit here.
+6. A change a user could notice has a `CHANGELOG.md` entry in the same pull
+   request. **You must read [`docs/changelog-rules.md`](docs/changelog-rules.md)
+   before writing or editing one** - the shape is enforced by
+   `check_changelog.sh`, and which pull requests need an entry is judgement no
+   check makes.
 
 Claims about test or analyzer state are made after running them, not from
 memory. Report failures with the output.
