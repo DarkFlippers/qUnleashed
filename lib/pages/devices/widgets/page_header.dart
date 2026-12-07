@@ -41,8 +41,8 @@ class DevicePageHeader extends StatelessWidget {
   /// Unbounded, the hero started at the page's left edge while the cards
   /// were centred, so on a page wider than the column the two drifted apart
   /// by half of the difference, and the button sat in the page's far corner
-  /// rather than over the cards' edge. The centred row of the other layouts
-  /// sits where it did either way.
+  /// rather than over the cards' edge. The centred row is drawn only under
+  /// 560, where the column is the whole page anyway.
   final double contentMaxWidth;
 
   /// The inset the button hangs off the header's corner by, spelt once.

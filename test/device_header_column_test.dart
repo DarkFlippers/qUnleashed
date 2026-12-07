@@ -55,8 +55,7 @@ void main() {
   testWidgets('on a page wider than the column the header keeps the place '
       'over the cards that it has on a narrow one, and the band its whole '
       'width', (tester) async {
-    // A Flipper connected, so the header draws the hero with the Full Info
-    // button beside it.
+    // A Flipper connected, so the hero has the Full Info button beside it.
     sizeView(tester, const Size(1000, 900));
     final (device, client) = mountedDevice();
     await tester.pumpWidget(wrapWithDevice(const DeviceTab(), device));
