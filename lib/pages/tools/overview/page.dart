@@ -12,6 +12,7 @@ import '../../../services/assembler/controller.dart';
 import '../paint/manager/page.dart';
 import '../remote/desktop/page.dart';
 import '../remote/cli/page.dart';
+import '../remote/logs/page.dart';
 import '../infrared/categories_page.dart';
 import '../mifare/recover_page.dart';
 import '../ulc/ulc_page.dart';
@@ -53,6 +54,15 @@ class ToolsPage extends StatelessWidget {
             title: s.toolCommandLine,
             description: s.toolCommandLineSubtitle,
             onTap: _openCliPage,
+          ),
+        // USB only, like the CLI it runs on.
+        if (!Platform.isIOS)
+          ToolItemModel(
+            iconAsset: 'assets/ic/app/logs.svg',
+            iconColor: const Color(0xFF8BC34A),
+            title: s.toolDeviceLogs,
+            description: s.toolDeviceLogsSubtitle,
+            routeBuilder: _buildDeviceLogsPage,
           ),
         ToolItemModel(
           iconAsset: 'assets/ic/app/paint-large.svg',
@@ -316,6 +326,11 @@ Future<void> _openFliblerPage(BuildContext context) async {
 
 Widget _buildRemoteControlPage(BuildContext context) =>
     RemoteControlPage(client: DeviceScope.clientOf(context));
+
+Widget _buildDeviceLogsPage(BuildContext context) => DeviceLogsPage(
+  client: DeviceScope.clientOf(context),
+  links: LinkService.instance,
+);
 
 Future<void> _openCliPage(BuildContext context) async {
   final client = DeviceScope.clientOf(context);

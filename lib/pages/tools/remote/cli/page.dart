@@ -22,6 +22,8 @@ import '../../../../services/logging.dart';
 const _kBackgroundColor = Color(0xFF000000);
 const _kForegroundColor = Color(0xFFE0E0E0);
 
+/// `DeviceLogsPage` (tools/remote/logs) copies this page's session handling,
+/// so a fix here belongs there too.
 class CliPage extends StatefulWidget {
   const CliPage({super.key, required this.client, required this.links});
 
