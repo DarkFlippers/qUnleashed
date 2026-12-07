@@ -18,3 +18,4 @@
 - Device: **Decide the info card from the page's width, so the details stay reachable beside the side bar** (by @mishamyte | PR #559)
 - Infrared: **Back steps out of a folder or a search before it closes the library** (by @mishamyte | PR #563 | Closes #561)
 - Desktop: **Remember the window's size and place between runs** (by @mishamyte | PR #564)
+- Tools: **Recover MIFARE Keys tries every line a reader logged for a sector, not only the first** (by @mishamyte | PR #569)

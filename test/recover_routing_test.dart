@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/tools/mifare/key_nonce_parser.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
@@ -41,16 +42,22 @@ MfKey32Nonce reader({
   int uid = 0x33333333,
   String sectorName = '0',
   String keyName = 'A',
+  int nt0 = 0,
+  int nr0 = 0,
+  int ar0 = 0,
+  int nt1 = 0,
+  int nr1 = 0,
+  int ar1 = 0,
 }) => MfKey32Nonce(
   sectorName: sectorName,
   keyName: keyName,
   uid: uid,
-  nt0: 0,
-  nr0: 0,
-  ar0: 0,
-  nt1: 0,
-  nr1: 0,
-  ar1: 0,
+  nt0: nt0,
+  nr0: nr0,
+  ar0: ar0,
+  nt1: nt1,
+  nr1: nr1,
+  ar1: ar1,
 );
 
 void main() {
@@ -120,24 +127,71 @@ void main() {
     });
   });
 
-  group('dedupeReaderNonces', () {
-    test('collapses duplicate uid/sector/key, keeping the first', () {
-      final first = reader(uid: 9, sectorName: '2', keyName: 'A');
-      final result = dedupeReaderNonces([
-        first,
-        reader(uid: 9, sectorName: '2', keyName: 'A'),
+  // A reader's lines for one sector key are not copies of one answer: every
+  // authentication draws a fresh nonce, and a reader may use several keys on
+  // one sector. Only a line repeated nonce for nonce adds nothing.
+  group('groupReaderNonces', () {
+    test('keeps two lines for one sector key when their nonces differ', () {
+      final k1 = reader(nt0: 0x11, nr0: 0x12, ar0: 0x13);
+      final k2 = reader(nt0: 0x21, nr0: 0x22, ar0: 0x23);
+
+      expect(groupReaderNonces([k1, k2]), [
+        [k1, k2],
       ]);
-      expect(result, hasLength(1));
-      expect(identical(result.single, first), isTrue);
     });
 
-    test('keeps distinct sectors and keys', () {
-      final result = dedupeReaderNonces([
-        reader(uid: 9, sectorName: '2', keyName: 'A'),
-        reader(uid: 9, sectorName: '2', keyName: 'B'),
-        reader(uid: 9, sectorName: '3', keyName: 'A'),
+    test('collapses an exact repeat to the first copy', () {
+      final first = reader(nt0: 0x11, nr1: 0x12);
+      final result = groupReaderNonces([first, reader(nt0: 0x11, nr1: 0x12)]);
+
+      expect(result, hasLength(1));
+      expect(result.single, hasLength(1));
+      expect(identical(result.single.single, first), isTrue);
+    });
+
+    // All six values are the line's identity. Drop any one from the dedupe key
+    // and the two lines that differ only there collapse into one - which is a
+    // line lost, and with it any key only that line could give.
+    for (final (field, other) in <(String, MfKey32Nonce)>[
+      ('nt0', reader(nt0: 1)),
+      ('nr0', reader(nr0: 1)),
+      ('ar0', reader(ar0: 1)),
+      ('nt1', reader(nt1: 1)),
+      ('nr1', reader(nr1: 1)),
+      ('ar1', reader(ar1: 1)),
+    ]) {
+      test('a line that differs only in $field is not a repeat', () {
+        expect(groupReaderNonces([reader(), other]).single, hasLength(2));
+      });
+    }
+
+    test('groups by card, sector and key type, in order of first sight', () {
+      final s2a = reader(uid: 9, sectorName: '2', keyName: 'A');
+      final s2b = reader(uid: 9, sectorName: '2', keyName: 'B');
+      final s3a = reader(uid: 9, sectorName: '3', keyName: 'A');
+      final otherCard = reader(uid: 8, sectorName: '2', keyName: 'A');
+      final s2aAgain = reader(uid: 9, sectorName: '2', keyName: 'A', nt0: 1);
+
+      expect(groupReaderNonces([s2a, s2b, s3a, otherCard, s2aAgain]), [
+        [s2a, s2aAgain],
+        [s2b],
+        [s3a],
+        [otherCard],
       ]);
-      expect(result, hasLength(3));
+    });
+
+    // The sample line KeyNonceParser documents, in the firmware's format, as
+    // the parser reads it.
+    test('a real log line read twice is one line', () {
+      const line =
+          'Sec 2 key A cuid 2a234f80 nt0 55721809 nr0 ce9985f6 ar0 772f55be '
+          'nt1 a27173f2 nr1 e386b505 ar1 5fa65203';
+      final result = groupReaderNonces(KeyNonceParser.parse('$line\n$line\n'));
+
+      expect(result, hasLength(1));
+      final only = result.single.single;
+      expect((only.uid, only.sectorName, only.keyName), (0x2a234f80, '2', 'a'));
+      expect(only.ar1, 0x5fa65203);
     });
   });
 

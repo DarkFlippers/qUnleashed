@@ -4715,7 +4715,7 @@
   },
   "mfHardnestedStopped": "Stopped before this key was recovered.",
   "@mfHardnestedStopped": {
-    "description": "Summary row for a sector whose hardnested attack was interrupted by the user pressing Stop. Not a failure - the nonces are kept and the attack can be run again."
+    "description": "Summary row for a sector key whose attack was interrupted by the user pressing Stop before it found a key - a hardnested attack, or the lines a reader left for that sector. Not a failure - the nonces are kept and the attack can be run again."
   },
   "mfCandidatesStopped": "Stopped before the candidate keys were saved.",
   "@mfCandidatesStopped": {

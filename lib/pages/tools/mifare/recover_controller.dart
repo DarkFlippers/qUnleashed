@@ -205,8 +205,9 @@ class RecoverController extends ChangeNotifier {
   /// hang of at least 2 s on the macOS main thread.
   Listenable get entriesChanged => _entries;
 
-  /// Total recovery units this run (reader keys + weak/static pairs + hardnested
-  /// groups + one for the static-encrypted batch). Drives the "N of M" readout.
+  /// Total recovery units this run (reader lines + weak/static pairs +
+  /// hardnested groups + one per static-encrypted card). Drives the "N of M"
+  /// readout.
   int get totalUnits => _totalUnits;
 
   /// Where the copy of the previous dictionary stands. Only meaningful
@@ -383,21 +384,16 @@ class RecoverController extends ChangeNotifier {
     // native buffer until the process ends.
     if (_disposed) return;
     _known.dispose();
-    try {
-      _known = _knownKeyFilter(_storage!.knownKeys);
-    } catch (e, st) {
-      // A build without the engine still runs; it just does the work it could
-      // have skipped. Degrading here must never cost a key.
-      LogService.warn(
-        '[Recover] known-key filter unavailable: ${LogService.describe(e, st)}',
-      );
-      _known = const NoKnownKeys();
-    }
+    _known = _filterOver(_storage!.knownKeys, 'known-key filter');
 
     // Plan the work up front so progress is meaningful across both logs.
-    final readerNonces = readerText == null
-        ? const <MfKey32Nonce>[]
-        : dedupeReaderNonces(KeyNonceParser.parse(readerText));
+    final readerGroups = readerText == null
+        ? const <List<MfKey32Nonce>>[]
+        : groupReaderNonces(KeyNonceParser.parse(readerText));
+    // Every line is a unit, not every sector key: a line answered by a key in
+    // hand is over at once, but which lines those are is only known as the
+    // group is worked through.
+    final readerLines = readerGroups.fold(0, (sum, g) => sum + g.length);
     final tagLog = NestedNonceParser.parse(tagText ?? '');
     final tagNonces = tagLog.nonces;
     if (tagLog.droppedLines > 0) _reportDroppedNonces(tagLog);
@@ -428,6 +424,7 @@ class RecoverController extends ChangeNotifier {
         sectorName: n.sectorName,
         keyName: n.keyName,
         key: key,
+        // Split off before the plan was made, so never counted as a unit.
         counted: false,
       );
     });
@@ -435,11 +432,13 @@ class RecoverController extends ChangeNotifier {
     // sectors and a run can hold several cards; counting them as a single step
     // left the readout still for the longest stretch of the run.
     final staticCards = staticSingles.map((n) => n.cuid).toSet().length;
-    _totalUnits =
-        readerNonces.length + weak.length + hardGroups.length + staticCards;
+    _totalUnits = readerLines + weak.length + hardGroups.length + staticCards;
     _emit(const RecoverCalculating());
 
-    await _recoverReader(readerNonces);
+    for (final group in readerGroups) {
+      if (_stopping) break;
+      await _recoverReader(group);
+    }
     await _recoverWeak(weak);
     for (final group in hardGroups) {
       // break, not return: a stopped run still has to reach the write below,
@@ -514,28 +513,104 @@ class RecoverController extends ChangeNotifier {
 
   // ---- reader (mfkey32) ----
 
-  Future<void> _recoverReader(List<MfKey32Nonce> nonces) async {
-    for (final n in nonces) {
-      if (_stopping) return;
-      // Already in a dictionary: record it as known and skip the attack. The
-      // row reads the same either way, so the only visible difference is that
-      // the run gets there sooner.
-      final known = _known.readerMatch(
-        uid: n.uid,
-        nt: n.nt0,
-        nr: n.nr0,
-        ar: n.ar0,
+  /// Works through every line of one sector key, reporting each distinct key
+  /// among them once - and "not found" only when no line yielded one.
+  ///
+  /// Each half of a line is one authentication, and is checked on its own:
+  /// against the keys this sector key has yielded so far, then against the
+  /// dictionaries. A line with either half opened is not attacked - it is that
+  /// key, or a mix of it and another, and a mix cannot crack. The first check
+  /// is what keeps a reader that used one key on fifty lines to one attack.
+  /// Checking the other half even when one is already open is what finds a
+  /// known key that only ever shared a line with another.
+  Future<void> _recoverReader(List<MfKey32Nonce> group) async {
+    final first = group.first;
+    void record(BigInt? key, {String? note}) => _recordKey(
+      source: RecoverSource.reader,
+      kind: RecoverKind.mfkey32,
+      cuid: first.uid,
+      sectorName: first.sectorName,
+      keyName: first.keyName,
+      key: key,
+      note: note,
+      // The unit here is a line, which the loop below finishes itself - one
+      // the dictionary answered included - whether or not it adds a row.
+      counted: false,
+    );
+
+    final found = <BigInt>{};
+    KnownKeyFilter inHand = const NoKnownKeys();
+    void add(BigInt key) {
+      if (!found.add(key)) return;
+      record(key);
+      inHand.dispose();
+      inHand = _filterOver(
+        found.map((k) => formatMifareKey(k.toInt())),
+        'filter over found reader keys',
       );
-      if (known != null) _skippedKnown++;
-      final key = known ?? await _mfRecoverer.bruteforceKey(n);
-      _recordKey(
-        source: RecoverSource.reader,
-        kind: RecoverKind.mfkey32,
-        cuid: n.uid,
-        sectorName: n.sectorName,
-        keyName: n.keyName,
-        key: key,
+    }
+
+    var attacked = false;
+    var stopped = false;
+    try {
+      for (final n in group) {
+        if (_stopping) {
+          stopped = true;
+          break;
+        }
+        var opened = false;
+        for (final (nt, nr, ar) in [
+          (n.nt0, n.nr0, n.ar0),
+          (n.nt1, n.nr1, n.ar1),
+        ]) {
+          if (inHand.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar) != null) {
+            opened = true;
+            continue;
+          }
+          final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
+          if (known == null) continue;
+          opened = true;
+          add(known);
+        }
+        if (!opened) {
+          attacked = true;
+          final key = await _mfRecoverer.bruteforceKey(n);
+          if (key != null) add(key);
+        }
+        _tick();
+      }
+    } finally {
+      inHand.dispose();
+    }
+    // What the footnote says of these: a sector key the dictionary held and
+    // that was not attacked again. One that took an attack as well does not
+    // qualify, however many of its keys were already known. With nothing
+    // attacked, every key found came from the dictionary.
+    if (!attacked && found.isNotEmpty) _skippedKnown++;
+    if (found.isEmpty) {
+      // Cut short, it is not "not found": a line not reached might have held
+      // the key. Still a row, though - this sector was being worked on, and
+      // leaving it off the summary reads as though it never was. The
+      // hardnested string, on purpose: no translation of it names an attack.
+      record(null, note: stopped ? l10n.mfHardnestedStopped : null);
+    }
+  }
+
+  /// A filter over [keys], or one that matches nothing when it cannot be
+  /// built - [what] names it in the warning.
+  ///
+  /// A filter only saves time: without one the run does the work it could
+  /// have skipped. Degrading here must never cost a key, and a throw would -
+  /// it reaches `_start`, which ends the run before the dictionary write, so
+  /// nothing found so far would be saved.
+  KnownKeyFilter _filterOver(Iterable<String> keys, String what) {
+    try {
+      return _knownKeyFilter(keys);
+    } catch (e, st) {
+      LogService.warn(
+        '[Recover] $what unavailable: ${LogService.describe(e, st)}',
       );
+      return const NoKnownKeys();
     }
   }
 
@@ -893,8 +968,9 @@ class RecoverController extends ChangeNotifier {
   // ---- helpers ----
 
   /// Formats [key], registers it against the user dict when present (deciding
-  /// new-vs-known now), appends the summary entry and advances progress - the
-  /// shared tail of the three single-key phases (reader / weak / hardnested).
+  /// new-vs-known now), appends the summary entry and, when [counted], advances
+  /// progress - the shared tail of the single-key phases (reader / weak /
+  /// hardnested) and of the static-encrypted keys a dictionary already holds.
   void _recordKey({
     required RecoverSource source,
     required RecoverKind kind,
@@ -903,8 +979,8 @@ class RecoverController extends ChangeNotifier {
     required String keyName,
     BigInt? key,
     String? note,
-    // A key found in the dictionary rather than cracked was never planned as a
-    // unit, so it must not advance a counter sized without it.
+    // False wherever a row does not finish a planned unit; each such caller
+    // says why.
     bool counted = true,
   }) {
     final keyHex = key == null ? null : formatMifareKey(key.toInt());

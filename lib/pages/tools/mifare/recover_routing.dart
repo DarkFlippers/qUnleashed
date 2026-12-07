@@ -17,11 +17,32 @@ List<T> _dedupeBy<T>(Iterable<T> items, String Function(T) keyOf) {
   return byKey.values.toList(growable: false);
 }
 
-/// Collapses reader (`.mfkey32.log`) nonces that target the same uid/sector/key,
-/// keeping the first. A card read repeatedly yields many identical nonces;
-/// recovering each once is enough.
-List<MfKey32Nonce> dedupeReaderNonces(List<MfKey32Nonce> nonces) =>
-    _dedupeBy(nonces, (n) => '${n.uid}-${n.sectorName}-${n.keyName}');
+/// Groups reader (`.mfkey32.log`) lines by the sector key they were logged
+/// against - uid, sector and key type - in the order each first appears,
+/// dropping only a line repeated nonce for nonce.
+///
+/// Not one line per sector key, which is what the tag log's two-sample and
+/// static-encrypted lines get: a reader's lines are not copies of one answer.
+/// Every authentication draws a fresh nonce, a reader may try several keys on
+/// one sector, and the firmware pairs two attempts by sector and key type
+/// rather than by key, so one line can hold halves of two keys. The log is
+/// only appended to, so lines from readers met weeks apart also share a group
+/// whenever they share a card UID.
+List<List<MfKey32Nonce>> groupReaderNonces(Iterable<MfKey32Nonce> nonces) {
+  final groups = <String, List<MfKey32Nonce>>{};
+  for (final n in nonces) {
+    groups
+        .putIfAbsent('${n.uid}-${n.sectorName}-${n.keyName}', () => [])
+        .add(n);
+  }
+  return [
+    for (final group in groups.values)
+      _dedupeBy(
+        group,
+        (n) => '${n.nt0}-${n.nr0}-${n.ar0}-${n.nt1}-${n.nr1}-${n.ar1}',
+      ),
+  ];
+}
 
 /// Collapses tag lines that target the same card/sector/key, keeping the first.
 ///
