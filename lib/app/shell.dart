@@ -366,9 +366,9 @@ class _AppShellState extends State<AppShell> {
   /// Builds one slot. A page belonging to the other layout is left out of the
   /// stack entirely: the overview screen is for the narrow layout only, the
   /// rail pages for the wide one, a phone held sideways included. In the stack
-  /// it would only ever be hidden - where `PagePopScope` no
-  /// longer lets it keep back from the page shown, which was the first reason
-  /// it was left out - and it would still be built.
+  /// it would only ever be hidden - where `PagePopScope` no longer lets it keep
+  /// back from the page shown, which was the first reason it was left out - and
+  /// it would still be built.
   Widget _page(int slot, bool wide) {
     if (!_mounted.contains(slot)) return const SizedBox.shrink();
     if (wide && slot == _slotArchive) return const SizedBox.shrink();

@@ -143,6 +143,7 @@ void main() {
       findsOneWidget,
       reason: 'Files was walked up a folder out of sight',
     );
+    expect(told.last, isTrue, reason: 'Files is shown in /ext again');
 
     await closeDevice(tester, device);
   });
@@ -151,6 +152,7 @@ void main() {
       'goes to the system with the app still on screen', (tester) async {
     final (:device, :pops, :told) = await pumpShell(tester);
     await goTo(tester, l10nGlobal.fmFiles);
+    expect(told.last, isTrue, reason: '/ext has a folder above it');
 
     await tester.binding.handlePopRoute();
     await settle(tester);

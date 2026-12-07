@@ -7,8 +7,9 @@
 // the back - the refusing ones as their own - while the drawer stays open.
 // Files and the three archive lists are mounted in the shell's stack, so on a
 // phone held sideways back walked Files up a folder a press - or cleared a
-// selection - behind an open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
-// holds that Files, and the frame the three archive lists share, step aside.
+// selection - behind an open drawer. `nav_bar_rail_test.dart` holds the
+// drawer's half; this file holds that Files, and the frame the three archive
+// lists share, step aside.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/filelist/list_scaffold.dart';
