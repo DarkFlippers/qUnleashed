@@ -125,52 +125,13 @@ with pubspec - so the two move together or `main` is red either way:
 
 ## The changelog
 
-`CHANGELOG.md` is the release notes, and it holds **one** set: everything
-since the last stable release, accumulating across the dev builds in between.
-There is no "changes since 0.14.1" line, because a dev build is not a
-predecessor anybody installed on purpose - the question the file answers is
-"what is new since the last release", and the answer runs until the next one.
-
-Write the entry **in the pull request that makes the change**, not at release
-time. A release should be a tag on notes that are already written;
-reconstructing six weeks of them from commit messages is how 0.12.1 ended up
-with none at all.
-
-The shape, which `check_changelog.sh` enforces:
-
-```markdown
-## Main changes
-- Version: 0.16.0
-- Tools: **A headline in bold** - what it does, and what it cost (by @mishamyte | PR #264 | Closes #142)
-## Other changes
-- Fixed: the smaller ones, same shape (by @apfxtech)
-```
-
-**A bullet is one line, however long.** The credit has to be the last thing on
-it, so a bullet wrapped across two lines fails with "no well-formed credit" -
-the guard reads line by line and cannot see a continuation.
-
-- **Two sections.** `## Main changes` is what somebody would install the build
-  for; `## Other changes` is everything else. `Main` bolds its headline.
-- **`- ` bullets**, never `* `, and every bullet opens with an area and a
-  colon - `Tools:`, `Archive:`, `Connection:`, `Fixed:`.
-- **Every bullet credits somebody**, last on the line:
-  `(by @user)`, plus `| PR #1` when there is one and `| Closes #2` or
-  `| Fixes #2` when it closed an issue. Several are allowed - `PR #260, #261`.
-  A change pushed straight to `main` has no pull request to cite and carries
-  just the author. The form is unleashed-firmware's, which also uses
-  `(OFW PR 4462 | by @kormax)` for something taken from upstream.
-- **One author per bullet**, and the guard enforces it: `(by @a, @b)` and
-  `(by @a | and @b)` are both refused. Two people's work is two bullets, which
-  is what makes the credit worth reading.
-- **Areas may carry a hyphen, a dot, a plus or a space** - `Sub-GHz:`,
-  `Pixel Draw:` - but must start with a letter.
-
-What the guard does **not** check is whether a pull request added an entry at
-all. Most should not - a CI fix, a Crowdin sync, a submodule bump or a
-test-only branch has nothing a user would read - and a gate that is wrong that
-often needs a bypass label, which then gets used without being read. Judgement
-stays with the author and the review.
+`CHANGELOG.md` is the release notes, written in the pull request that makes
+each change. **What goes in it, and in what shape, is in
+[`changelog-rules.md`](changelog-rules.md)** - read it before writing or
+editing an entry. `check_changelog.sh` enforces the shape on every pull
+request and push to `main`. The rest of this runbook is what happens to the
+file around a release: reading it before the tag, publishing it, and resetting
+it for the next cycle.
 
 ## The bot that opens the next cycle
 
@@ -655,6 +616,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/derive_version.sh` | The one place a trigger becomes a build identity: version, number, channel, three commits. Everything above is this script. |
 | `.github/scripts/derive_version_test.sh` | Its tests. Run it directly; it needs no Flutter. |
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
+| `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
 | `.github/scripts/build/linux_launcher.sh` | The front of the Linux asset, which unpacks the app under `$TMPDIR` (`/tmp` by default), runs it and removes the copy. `linux_launcher_test.sh` is its test. |

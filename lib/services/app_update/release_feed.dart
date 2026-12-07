@@ -178,9 +178,15 @@ class ReleaseGoneException implements Exception {
 /// than 2xx.
 typedef FetchText = Future<String> Function(Uri uri);
 
-/// What a read of the feed found: the release on offer, if any, and what went
-/// wrong on the way without stopping it, one sentence each, for the log.
-typedef ReleaseRead = ({ReleaseCandidate? candidate, List<String> problems});
+/// What a read of the feed found: the release on offer, if any; what went
+/// wrong on the way without stopping it, one sentence each, for the log; and
+/// the tracks it could not read at all, whose silence says nothing about
+/// what they offer.
+typedef ReleaseRead = ({
+  ReleaseCandidate? candidate,
+  List<String> problems,
+  Set<ReleaseTrack> unread,
+});
 
 /// Reads the published releases.
 class ReleaseFeed {
@@ -207,12 +213,12 @@ class ReleaseFeed {
   /// What [track] offers on Windows, or null when it has no Windows files.
   ///
   /// A 404 on the `dev` track is "no dev release right now", noted in
-  /// [ReleaseRead.problems] rather than thrown: that prerelease is deleted and
-  /// published again on every push to `main`, so there is none while the
-  /// release job uploads, and none at all after a job that failed between the
-  /// two. `releases/latest` always exists, so a 404 there means the latest
-  /// release has no `SHA256SUMS` - a release made by hand - and throws like any
-  /// other failure.
+  /// [ReleaseRead.problems] and [ReleaseRead.unread] rather than thrown: that
+  /// prerelease is deleted and published again on every push to `main`, so
+  /// there is none while the release job uploads, and none at all after a job
+  /// that failed between the two. `releases/latest` always exists, so a 404
+  /// there means the latest release has no `SHA256SUMS` - a release made by
+  /// hand - and throws like any other failure.
   Future<ReleaseRead> read(ReleaseTrack track) async {
     final String text;
     try {
@@ -220,7 +226,11 @@ class ReleaseFeed {
     } catch (e) {
       final gone = ReleaseGoneException.of(e, track);
       if (gone == null || track != ReleaseTrack.dev) rethrow;
-      return (candidate: null, problems: ['no dev release: ${gone.url}']);
+      return (
+        candidate: null,
+        problems: ['no dev release: ${gone.url}'],
+        unread: const {ReleaseTrack.dev},
+      );
     }
     final manifest = ReleaseManifest.parse(text);
     final download = manifest.download;
@@ -231,14 +241,16 @@ class ReleaseFeed {
       problems: [
         for (final line in manifest.skipped) '${track.name}: skipped "$line"',
       ],
+      unread: const <ReleaseTrack>{},
     );
   }
 
   /// The newest release [channel] offers, read from every track it covers.
   ///
   /// One track failing does not hide the other: Development still offers a
-  /// dev build while the latest release cannot be read, and the failure is
-  /// one of the [ReleaseRead.problems]. Throws only when every track failed.
+  /// dev build while the latest release cannot be read, the failure is one
+  /// of the [ReleaseRead.problems], and the track is in
+  /// [ReleaseRead.unread]. Throws only when every track failed.
   Future<ReleaseRead> newest(AppUpdateChannel channel) async {
     final tracks = switch (channel) {
       AppUpdateChannel.stable => const [ReleaseTrack.stable],
@@ -253,17 +265,20 @@ class ReleaseFeed {
     }
     ReleaseCandidate? best;
     final problems = <String>[];
+    final unread = <ReleaseTrack>{};
     for (final o in outcomes) {
       final read = o.read;
       if (read == null) {
         problems.add('${o.track.name}: ${o.error}');
+        unread.add(o.track);
         continue;
       }
       problems.addAll(read.problems);
+      unread.addAll(read.unread);
       final c = read.candidate;
       if (c != null && (best == null || c.version > best.version)) best = c;
     }
-    return (candidate: best, problems: problems);
+    return (candidate: best, problems: problems, unread: unread);
   }
 
   Future<

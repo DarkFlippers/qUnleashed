@@ -17,6 +17,7 @@ import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 
 /// Which answer "Recover MIFARE Keys" gives before it cracks anything.
 ///
@@ -100,6 +101,7 @@ class FakeTagApi implements NestedApi {
 void main() {
   _unitAccountingGroup();
   _stopGroup();
+  _activityGroup();
   late FakeRecoverClient client;
   late FakeReaderApi reader;
   late FakeTagApi tag;
@@ -1406,6 +1408,105 @@ void _stopGroup() {
         greaterThan(1),
         reason: 'the second run has to actually attack',
       );
+    });
+  });
+}
+
+/// What the app's own update is told is running, which it asks about first
+/// because closing the app ends a recovery with it (#549).
+///
+/// Read while the run is parked or from inside the write, because a count read
+/// only once it has ended is empty with the counting gone too.
+void _activityGroup() {
+  group('a recovery, to the app update that would stop it', () {
+    test('a run counts as key recovery while it runs', () async {
+      final client = FakeUploadClient(
+        'Sec 5 key A cuid e37aa759 nt0 db7df8ae ks0 77ff617e par0 1111\n',
+      );
+      final hard = FakeParkedHardnested();
+      final controller = RecoverController(
+        client: client,
+        mfApi: FakeReaderApi(),
+        nestedApi: FakeTagApi(exists: true),
+        hardnestedRecoverer: hard,
+        knownKeyFilter: (_) => FakeKnownKeys(),
+      );
+      addTearDown(controller.dispose);
+
+      final run = controller.start();
+      await hard.parked.future;
+
+      expect(client.activity.running, [FlipperWork.keyRecovery]);
+
+      hard.release.complete();
+      await run;
+
+      expect(client.activity.running, isEmpty);
+    });
+
+    group('a retried save', () {
+      const log =
+          'Sec 3 key A cuid e37aa759 nt0 db7df8ae ks0 77ff617e par0 1111 '
+          'dist 0\n';
+
+      /// A run whose dictionary write was refused, so there is a save to
+      /// retry - the setup 'writes again without redoing the run' uses.
+      Future<({RecoverController controller, FakeUploadClient client})>
+      failedSave() async {
+        final client = FakeUploadClient(log)
+          ..refuseWrite = (p) => p == mfClassicKeyDict.user;
+        final controller = RecoverController(
+          client: client,
+          mfApi: FakeReaderApi(),
+          nestedApi: FakeTagApi(exists: true),
+          staticRecoverer: FakeStaticRecoverer([dictOf(0xe37aa759, 50)]),
+          knownKeyFilter: (_) =>
+              FakeKnownKeys(nested: BigInt.parse('A0A1A2A3A4A5', radix: 16)),
+        );
+        addTearDown(controller.dispose);
+        await controller.start();
+        expect(
+          controller.state,
+          isA<RecoverError>(),
+          reason: 'the fixture has to leave a save to retry',
+        );
+        return (controller: controller, client: client);
+      }
+
+      test('counts as key recovery while it writes', () async {
+        final failed = await failedSave();
+        final client = failed.client;
+        final during = <List<FlipperWork>>[];
+        client
+          ..refuseWrite = null
+          ..onFrameSent = (_) => during.add(client.activity.running);
+
+        await failed.controller.retrySave();
+
+        expect(failed.controller.state, isA<RecoverSaved>());
+        expect(during, isNotEmpty, reason: 'the retry has to reach the card');
+        expect(during, everyElement([FlipperWork.keyRecovery]));
+        expect(client.activity.running, isEmpty);
+      });
+
+      test('stops counting once a refused one has ended', () async {
+        final failed = await failedSave();
+        final client = failed.client;
+        final during = <List<FlipperWork>>[];
+        // Asked of every frame the write sends, so it doubles as the moment
+        // to read what is running - before it refuses the one that matters.
+        client.refuseWrite = (p) {
+          during.add(client.activity.running);
+          return p == mfClassicKeyDict.user;
+        };
+
+        await failed.controller.retrySave();
+
+        expect(failed.controller.state, isA<RecoverError>());
+        expect(during, isNotEmpty);
+        expect(during, everyElement([FlipperWork.keyRecovery]));
+        expect(client.activity.running, isEmpty);
+      });
     });
   });
 }

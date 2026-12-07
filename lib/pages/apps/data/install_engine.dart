@@ -1,3 +1,4 @@
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 
@@ -110,73 +111,76 @@ class InstallEngine extends ChangeNotifier {
     if (_taskWorkerRunning) return;
     _taskWorkerRunning = true;
     try {
-      while (_taskQueue.isNotEmpty) {
-        if (!isReady && _taskQueue.first.needsLink) break;
-        if (_sinceLastTask.isRunning) {
-          final wait = kTaskCooldown - _sinceLastTask.elapsed;
-          if (wait > Duration.zero) await Future<void>.delayed(wait);
-          _sinceLastTask
-            ..stop()
-            ..reset();
-        }
-        if (_taskQueue.isEmpty) break;
-        final task = _taskQueue.removeAt(0);
-        var ok = false;
-        var requeued = false;
-        try {
-          // Every queued task is device work, and this is where it starts, so
-          // this is where it binds: the frames it sends, the pings that pace
-          // them and the cleanup that follows a cancelled one all keep going to
-          // the Flipper it began against, however many the user swaps in
-          // meanwhile. What it may then write into the registries is a separate
-          // question, and the scope token answers that one.
-          ok = await client.runTask(
-            FlipperRequestPriority.background,
-            task.run,
-          );
-        } on _LinkDroppedException {
-          task.attempts += 1;
-          task.needsLink = true;
-          requeued =
-              task.attempts <= _maxLinkRetries &&
-              _actions.containsKey(task.alias) &&
-              !_cancelling.contains(task.alias);
-          if (requeued) {
-            _taskQueue.insert(0, task);
-          } else {
-            _preparedInstalls.remove(task.alias);
-            if (_clearAction(task.alias)) notifyListeners();
-          }
-        } on FlipperWriteCancelledException {
-          _preparedInstalls.remove(task.alias);
-          if (_clearAction(task.alias)) notifyListeners();
-        } on _DeviceChangedException {
-          // Not a failure: the task reached the device it was for, and the
-          // registries describe a different one now. handleReset has already
-          // emptied the queue and the action map; this only keeps the task from
-          // reporting itself into a Flipper that never asked for it.
-          _preparedInstalls.remove(task.alias);
-          // LogService.info(
-          //   '[InstallEngine] task "${task.alias}" dropped: device changed',
-          // );
-          if (_clearAction(task.alias)) notifyListeners();
-        } catch (e) {
-          // Install and uninstall each catch their own and end at
-          // _failAction, so what reaches here is restore - one tap, not a
-          // batch. The bool handed to task.done is discarded by every caller
-          // but one, and a corrupted upload arrives as a StateError this
-          // engine raised itself, which flipperlib never saw.
-          LogService.warn('[InstallEngine] task "${task.alias}" failed: $e');
-          if (_clearAction(task.alias)) notifyListeners();
-        }
-        if (requeued) continue;
-        if (!task.done.isCompleted) task.done.complete(ok);
-        _sinceLastTask
-          ..reset()
-          ..start();
-      }
+      // The whole queue, the pauses between its tasks included: the app's
+      // own update would cut it short anywhere in it.
+      await client.activity.run(FlipperWork.appInstall, _runTasks);
     } finally {
       _taskWorkerRunning = false;
+    }
+  }
+
+  Future<void> _runTasks() async {
+    while (_taskQueue.isNotEmpty) {
+      if (!isReady && _taskQueue.first.needsLink) break;
+      if (_sinceLastTask.isRunning) {
+        final wait = kTaskCooldown - _sinceLastTask.elapsed;
+        if (wait > Duration.zero) await Future<void>.delayed(wait);
+        _sinceLastTask
+          ..stop()
+          ..reset();
+      }
+      if (_taskQueue.isEmpty) break;
+      final task = _taskQueue.removeAt(0);
+      var ok = false;
+      var requeued = false;
+      try {
+        // Every queued task is device work, and this is where it starts, so
+        // this is where it binds: the frames it sends, the pings that pace
+        // them and the cleanup that follows a cancelled one all keep going to
+        // the Flipper it began against, however many the user swaps in
+        // meanwhile. What it may then write into the registries is a separate
+        // question, and the scope token answers that one.
+        ok = await client.runTask(FlipperRequestPriority.background, task.run);
+      } on _LinkDroppedException {
+        task.attempts += 1;
+        task.needsLink = true;
+        requeued =
+            task.attempts <= _maxLinkRetries &&
+            _actions.containsKey(task.alias) &&
+            !_cancelling.contains(task.alias);
+        if (requeued) {
+          _taskQueue.insert(0, task);
+        } else {
+          _preparedInstalls.remove(task.alias);
+          if (_clearAction(task.alias)) notifyListeners();
+        }
+      } on FlipperWriteCancelledException {
+        _preparedInstalls.remove(task.alias);
+        if (_clearAction(task.alias)) notifyListeners();
+      } on _DeviceChangedException {
+        // Not a failure: the task reached the device it was for, and the
+        // registries describe a different one now. handleReset has already
+        // emptied the queue and the action map; this only keeps the task from
+        // reporting itself into a Flipper that never asked for it.
+        _preparedInstalls.remove(task.alias);
+        // LogService.info(
+        //   '[InstallEngine] task "${task.alias}" dropped: device changed',
+        // );
+        if (_clearAction(task.alias)) notifyListeners();
+      } catch (e) {
+        // Install and uninstall each catch their own and end at
+        // _failAction, so what reaches here is restore - one tap, not a
+        // batch. The bool handed to task.done is discarded by every caller
+        // but one, and a corrupted upload arrives as a StateError this
+        // engine raised itself, which flipperlib never saw.
+        LogService.warn('[InstallEngine] task "${task.alias}" failed: $e');
+        if (_clearAction(task.alias)) notifyListeners();
+      }
+      if (requeued) continue;
+      if (!task.done.isCompleted) task.done.complete(ok);
+      _sinceLastTask
+        ..reset()
+        ..start();
     }
   }
 

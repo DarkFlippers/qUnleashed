@@ -93,6 +93,7 @@ class DeviceTab extends StatelessWidget {
           onOpenFullInfo: ctrl.isConnected
               ? () => _openFullInfo(context)
               : null,
+          contentMaxWidth: _contentMaxWidth,
         ),
         Expanded(
           child: ScrollConfiguration(

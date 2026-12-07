@@ -1,13 +1,15 @@
-// The pages that refuse back for a reason of their own, and the side bar's
-// drawer out over them.
+// The pages that refuse back for a reason of their own, and the two times they
+// let it through: out of sight in the shell's stack, and with the side bar's
+// drawer out over them. `files_back_test.dart` has Files in the whole app.
 //
 // A drawer closes on back through an entry on the shell's route, and the route
-// asks its pages' `PopScope`s first: one refusal and every refusing page hears
-// the back as its own, while the drawer stays open. Files and the three
-// archive lists are mounted in the shell's stack, so on a phone held sideways
-// back walked Files up a folder a press - or cleared a selection - behind an
-// open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
-// holds that Files, and the frame the three archive lists share, step aside.
+// asks its pages' `PopScope`s first: one refusal and every page on it hears
+// the back - the refusing ones as their own - while the drawer stays open.
+// Files and the three archive lists are mounted in the shell's stack, so on a
+// phone held sideways back walked Files up a folder a press - or cleared a
+// selection - behind an open drawer. `nav_bar_rail_test.dart` holds the
+// drawer's half; this file holds that Files, and the frame the three archive
+// lists share, step aside.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/filelist/list_scaffold.dart';
@@ -24,12 +26,17 @@ void main() {
   setUp(() => drawerOpen = ValueNotifier(false));
   tearDown(() => drawerOpen.dispose());
 
-  /// Whether the outermost `PopScope` under [page] lets a pop through.
-  bool canPop(WidgetTester tester, Type page) => (tester.widget(
+  /// Whether the outermost `PopScope` under [page] lets a pop through, shown
+  /// or not.
+  bool canPop(WidgetTester tester, Finder page) => (tester.widget(
     find
         .descendant(
-          of: find.byType(page),
-          matching: find.byWidgetPredicate((w) => w is PopScope),
+          of: page,
+          matching: find.byWidgetPredicate(
+            (w) => w is PopScope,
+            skipOffstage: false,
+          ),
+          skipOffstage: false,
         )
         .first,
   ) as PopScope).canPop;
@@ -49,16 +56,56 @@ void main() {
         ),
       ),
     );
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, PagePopScope), isTrue);
+    expect(canPop(tester, find.byType(PagePopScope)), isTrue);
 
     drawerOpen.value = false;
     await tester.pump();
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
     expect(heard, isEmpty, reason: 'nothing was popped');
+  });
+
+  testWidgets('a page the stack does not show neither refuses back nor hears '
+      'it, and refuses again once shown', (tester) async {
+    // The shell keeps every page it has shown mounted in an `IndexedStack`,
+    // and a hidden page's scope is still on the route.
+    final shown = ValueNotifier(1);
+    addTearDown(shown.dispose);
+    final heard = <String>[];
+    Widget page(String name) => PagePopScope(
+      key: ValueKey(name),
+      canPop: false,
+      onPopInvokedWithResult: (_, _) => heard.add(name),
+      child: const SizedBox.expand(),
+    );
+    bool letsThrough(String name) =>
+        canPop(tester, find.byKey(ValueKey(name), skipOffstage: false));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<int>(
+          valueListenable: shown,
+          builder: (_, index, _) => IndexedStack(
+            index: index,
+            children: [page('first'), page('second')],
+          ),
+        ),
+      ),
+    );
+    expect(letsThrough('first'), isTrue, reason: 'it is out of sight');
+    expect(letsThrough('second'), isFalse);
+
+    // The page shown refuses, and the route tells every page on it.
+    await tester.binding.handlePopRoute();
+    expect(heard, ['second'], reason: 'the page out of sight heard it too');
+
+    shown.value = 0;
+    await tester.pump();
+    expect(letsThrough('first'), isFalse, reason: 'it is shown now');
+    expect(letsThrough('second'), isTrue);
   });
 
   testWidgets('and with no drawer above it at all, refuses as it says', (
@@ -73,7 +120,7 @@ void main() {
         ),
       ),
     );
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
   });
 
   testWidgets('Files steps aside for the drawer', (tester) async {
@@ -88,11 +135,15 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(canPop(tester, FileManagerPage), isFalse, reason: 'its folders');
+    expect(
+      canPop(tester, find.byType(FileManagerPage)),
+      isFalse,
+      reason: 'its folders',
+    );
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, FileManagerPage), isTrue);
+    expect(canPop(tester, find.byType(FileManagerPage)), isTrue);
 
     await closeDevice(tester, device);
   });
@@ -120,13 +171,13 @@ void main() {
       ),
     );
     expect(
-      canPop(tester, ArchiveListScaffold),
+      canPop(tester, find.byType(ArchiveListScaffold)),
       isFalse,
       reason: 'its selection',
     );
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, ArchiveListScaffold), isTrue);
+    expect(canPop(tester, find.byType(ArchiveListScaffold)), isTrue);
   });
 }
