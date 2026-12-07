@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../../services/flipper_activity.dart';
 import '../../../../services/logging.dart';
 import '../../../../services/native.dart';
 import 'faaccrack_recoverer.dart';
@@ -438,7 +439,10 @@ class SeedController extends ChangeNotifier {
   /// Not bound to a session, unlike the three operations above: the sweep runs
   /// in an isolate on this machine and issues no requests, so there would be
   /// nothing for a session to hold.
-  Future<void> search() async {
+  Future<void> search() =>
+      _client.activity.run(FlipperWork.keyRecovery, _search);
+
+  Future<void> _search() async {
     final capture = _capture;
     if (capture == null) return;
 
@@ -693,8 +697,12 @@ class SeedController extends ChangeNotifier {
   ///
   /// [replace] is the answer to [SeedFailure.nameTaken] or
   /// [SeedFailure.nameUnchecked] coming back: the page asks, and calls again.
-  Future<void> save(String baseName, {bool replace = false}) =>
-      _task(() => _save(baseName, replace: replace));
+  Future<void> save(String baseName, {bool replace = false}) => _task(
+    () => _client.activity.run(
+      FlipperWork.fileTransfer,
+      () => _save(baseName, replace: replace),
+    ),
+  );
 
   Future<void> _save(String baseName, {required bool replace}) async {
     final capture = _capture;

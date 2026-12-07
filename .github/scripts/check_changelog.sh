@@ -12,12 +12,8 @@
 # a version that disagrees with pubspec, a `Closes` with no number - those are
 # mechanical, and they are what actually went wrong.
 #
-# Deliberately NOT checked: whether a given pull request added a bullet. Most
-# changes here should not - #295 was CI only, #281 was a Crowdin sync, and the
-# submodule bumps and test-only branches are the bulk of the history. A gate
-# that is wrong that often needs a bypass label, and a bypass label used daily
-# stops being read. The prompt to think about it belongs in the pull request
-# template, where unleashed-firmware puts its own disclosure gate.
+# Deliberately NOT checked: whether a given pull request added a bullet. That
+# is judgement, and docs/changelog-rules.md says why and how to make it.
 #
 #   check_changelog.sh [path-to-changelog] [path-to-pubspec]
 #
@@ -115,18 +111,26 @@ if grep -qE '^\*[[:space:]]' "$changelog"; then
   complain "Bullets use '- ', not '* '. Lines: $(grep -nE '^\*[[:space:]]' "$changelog" | cut -d: -f1 | paste -sd, -)."
 fi
 
-# --- every bullet names an area, and credits somebody ------------------------
+# --- every bullet names an area, its title, and credits somebody -------------
 #
-# `Area: text (by @name | PR #1 | Closes #2)`. PR and the issue clause are
-# optional - a change pushed straight to main has no pull request to cite, and
-# most have no issue - but the author is not, because crediting everybody was
-# the point of adopting this from unleashed-firmware. Grouped citations are
-# allowed (`PR #260, #261`) since one bullet often merges several changes.
+# `- Area: **Title** (by @a, @b | PR #1 | Closes #2, #3)`, as
+# docs/changelog-rules.md sets out.
 
 handle='@[A-Za-z0-9][A-Za-z0-9_-]*'
-prs="( \| PR #[0-9]+(, #[0-9]+)*)?"
+authors="$handle(, $handle)*"
+prs="( \| PR #[0-9]+)?"
 issues="( \| (Closes|Fixes) #[0-9]+(, #[0-9]+)*)?"
-attribution="\((by $handle|OFW PR [0-9]+ \| by $handle)$prs$issues\)\$"
+credit="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)\$"
+# Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined. The
+# capital is `[[:upper:]]` because `[A-Z]` is a collation range in some
+# locales; the area takes either case, so its `[A-Za-z]` loses nothing. A
+# single `*` may sit in a title (`*.sub`), a `**` may not.
+title_head='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*'
+# What may follow a sound title: a bracket opening a credit, one bracket that
+# is a credit gone wrong, or nothing. Anything else - a note before the credit
+# - is the title's fault; the rest are the credit's, told once.
+titled="$title_head( \\((by |OFW PR ).*| \\([^()]*\\))?\$"
+titled_credit="$title_head $credit"
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -136,11 +140,20 @@ while IFS= read -r numbered; do
   [[ "$line" == "- Version: "* ]] && continue
 
   if [[ ! "$line" =~ ^-\ [A-Za-z][A-Za-z0-9/.+\ -]*:\ [^\([:space:]] ]]; then
-    complain "Line $line_no must read '- <Area>: <what changed>': $line"
+    complain "Line $line_no must open with an area and a colon, as in '- <Area>: **<Title>** (by @name)': $line"
     continue
   fi
-  if [[ ! "$line" =~ $attribution ]]; then
-    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)', optionally '| PR #1' and '| Closes #2': $line"
+  # A sound title is credited from the title on, so nothing can sit between
+  # the two; a broken one from the end of the line, so a bullet wrong in both
+  # is told both on one push.
+  if [[ "$line" =~ $titled ]]; then
+    credited_by="$titled_credit"
+  else
+    complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
+    credited_by="$credit"
+  fi
+  if [[ ! "$line" =~ $credited_by ]]; then
+    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' - one pull request - and '| Closes #2' or '| Closes #2, #3': $line"
   fi
 done < <(grep -nE '^-[[:space:]]' "$changelog")
 
@@ -151,7 +164,7 @@ if grep -qE '[[:space:]]+$' "$changelog"; then
 fi
 
 if (( problems )); then
-  echo "::error::CHANGELOG.md: $problems problem(s). See docs/releasing.md for the shape." >&2
+  echo "::error::CHANGELOG.md: $problems problem(s). See docs/changelog-rules.md for the shape." >&2
   exit 1
 fi
 

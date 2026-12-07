@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 
 import '../build_identity.dart';
+import '../flipper_activity.dart';
 import '../guarded.dart';
 import '../logging.dart';
 import '../progress_throttle.dart';
@@ -48,6 +49,14 @@ enum AppUpdateStatus {
   /// [AppUpdateController.offer] is the newest build the last check found,
   /// to try again.
   installFailed,
+
+  /// The check found nothing newer, but could not read every release it
+  /// looks at, so it cannot say there is nothing. Most often the `dev`
+  /// release, deleted and published again on every push to `main` and
+  /// missing for the minutes between - when a check at start lands there,
+  /// and when Update finds the build it offered gone and checks again.
+  /// Nothing is on offer (#548).
+  incomplete,
 }
 
 /// Tells the user about a newer build of the app, and on Windows installs it.
@@ -67,6 +76,7 @@ enum AppUpdateStatus {
 /// the screens read the fields below and listen.
 class AppUpdateController extends ChangeNotifier {
   AppUpdateController({
+    required this._activity,
     Future<BuildStamp> Function()? readStamp,
     ReleaseFeed? feed,
     AppUpdateSettings? settings,
@@ -80,6 +90,7 @@ class AppUpdateController extends ChangeNotifier {
        _installer = installer ?? WindowsInstaller(),
        _platformSupported = platformSupported ?? Platform.isWindows;
 
+  final FlipperActivity _activity;
   final Future<BuildStamp> Function() _readStamp;
   final ReleaseFeed _feed;
   final AppUpdateSettings _settings;
@@ -217,6 +228,12 @@ class AppUpdateController extends ChangeNotifier {
     }
   }
 
+  /// What is running now that updating would stop: the app closes for the
+  /// setup, and what it is doing with the Flipper ends with it. Read when
+  /// Update is pressed; [install] does not ask, the buttons that start it
+  /// do while this is not empty.
+  List<FlipperWork> get wouldStop => _activity.running;
+
   /// Checks now, for the user who asked.
   Future<void> checkNow() => _check(false);
 
@@ -247,25 +264,44 @@ class AppUpdateController extends ChangeNotifier {
     try {
       final read = await _feed.newest(channel);
       if (generation != _generation || _disposed) return;
+      // A track that could not be read is no evidence that what it offered
+      // went away: the dev release is deleted and published again on every
+      // push to `main`, and is missing for the minutes between. A build
+      // already found there stays on offer; one that really is gone, Update
+      // finds out about, and checks again ([install]).
+      final candidate = read.candidate;
+      final known = _latest;
+      final kept =
+          known != null &&
+              read.unread.contains(known.track) &&
+              (candidate == null || known.version > candidate.version)
+          ? known
+          : null;
+      final found = kept ?? candidate;
+      final newer = found != null && found.version > _current! ? found : null;
       if (read.problems.isNotEmpty) {
         // The check still answered, from what it could read. These are what
         // it could not: no dev release at the moment, a checksum line this
         // build does not understand, one track of two that failed. Kept,
-        // because the last two would otherwise show only as an update nobody
-        // saw.
+        // because the screen shows neither of the last two as what it is - a
+        // line it does not understand reads as nothing newer, a failed track
+        // at most as "could not be read" - and with the build it still offers
+        // from a track it could not read, so that an Update that then finds
+        // it gone does not read as a contradiction.
         LogService.caught(
           '[AppUpdate] ${channel.name} channel, ${read.problems.length} '
-          'problem(s): ${read.problems.take(3).join(' | ')}',
+          'problem(s): ${read.problems.take(3).join(' | ')}'
+          '${kept == null ? '' : '; still offering ${kept.version}'}',
         );
       }
-      final found = read.candidate;
-      if (found != null && found.version > _current!) {
-        _latest = found;
-        _status = AppUpdateStatus.available;
-      } else {
-        _latest = null;
-        _status = AppUpdateStatus.upToDate;
-      }
+      _latest = newer;
+      // Nothing newer is an answer only from every track: one that could not
+      // be read is silent, not empty.
+      _status = newer != null
+          ? AppUpdateStatus.available
+          : read.unread.isNotEmpty
+          ? AppUpdateStatus.incomplete
+          : AppUpdateStatus.upToDate;
     } catch (e, st) {
       if (generation != _generation || _disposed) return;
       LogService.caught(
@@ -282,7 +318,8 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   /// Downloads and runs [offer]'s installer; the app closes once its update
-  /// window is up.
+  /// window is up. It does not ask first: its callers do, while [wouldStop]
+  /// is not empty.
   ///
   /// Only when [canInstall]. Never throws: a failure is
   /// [AppUpdateStatus.installFailed] on screen and a warning in the log.
@@ -290,7 +327,10 @@ class AppUpdateController extends ChangeNotifier {
   /// A release replaced since the check - the `dev` one is, on every push to
   /// `main` - no longer has the file it named, and the download is a 404.
   /// That is answered by checking again, which offers the build that replaced
-  /// it. A release that still lists the missing file is a failed install.
+  /// it once that is up. Until then it is [AppUpdateStatus.incomplete] if no
+  /// other release offers anything newer, or [AppUpdateStatus.checkFailed] if
+  /// every read failed outright. A release that still lists the missing file
+  /// is a failed install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;

@@ -1,3 +1,4 @@
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 
@@ -832,7 +833,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
           '/$newName',
         );
         try {
-          await _client.storageWriteChunked(newRemotePath, bytes);
+          await _client.activity.run(
+            FlipperWork.fileTransfer,
+            () => _client.storageWriteChunked(newRemotePath, bytes),
+          );
         } catch (e) {
           // The local copy is already made, and the key built below copies
           // the original's state - so a duplicate of a synced key reports
@@ -1807,7 +1811,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> restoreKey(ArchiveKey key) => _task(() => _restoreKey(key));
+  Future<void> restoreKey(ArchiveKey key) => _task(
+    () =>
+        _client.activity.run(FlipperWork.fileTransfer, () => _restoreKey(key)),
+  );
 
   Future<void> _restoreKey(ArchiveKey key) async {
     _lastFailure = null;
@@ -1836,8 +1843,12 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// Restores every deleted key in [keys] back to the device. Each key is marked
   /// as restored (and so drops out of the deleted list) the moment its own write
   /// succeeds, so the list empties one file at a time rather than all at once.
-  Future<void> restoreKeys(Iterable<ArchiveKey> keys) =>
-      _task(() => _restoreKeys(keys));
+  Future<void> restoreKeys(Iterable<ArchiveKey> keys) => _task(
+    () => _client.activity.run(
+      FlipperWork.fileTransfer,
+      () => _restoreKeys(keys),
+    ),
+  );
 
   Future<void> _restoreKeys(Iterable<ArchiveKey> keys) async {
     _lastFailure = null;
@@ -1996,13 +2007,16 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     final throttle = ProgressThrottle();
     try {
-      await _client.storageWriteChunked(
-        k.remotePath,
-        bytes,
-        onProgress: (p) {
-          _busyProgress = p.clamp(0.0, 1.0);
-          if (throttle.shouldEmit(_busyProgress)) notifyListeners();
-        },
+      await _client.activity.run(
+        FlipperWork.fileTransfer,
+        () => _client.storageWriteChunked(
+          k.remotePath,
+          bytes,
+          onProgress: (p) {
+            _busyProgress = p.clamp(0.0, 1.0);
+            if (throttle.shouldEmit(_busyProgress)) notifyListeners();
+          },
+        ),
       );
       return true;
     } catch (e) {

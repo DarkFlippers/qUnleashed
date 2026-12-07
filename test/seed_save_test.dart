@@ -26,6 +26,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_capture_format.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_controller.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 
 import 'seed_fakes.dart';
 
@@ -201,6 +202,41 @@ void main() {
         expect(controller.saving, isFalse);
       },
     );
+
+    // The app's own update closes the app, so it asks first while a file is
+    // being written to the Flipper (#549). Read from inside the write, because
+    // a count read only once the save has ended is empty with the counting
+    // gone too. A file transfer and not key recovery: the search that found
+    // the seed is over, and what is left to lose is a half-written file.
+    test('counts as a file transfer while it writes', () async {
+      final client = SeedFakeClient();
+      final controller = await saveableSeedController(client);
+      final during = <List<FlipperWork>>[];
+      client.onWrite = () => during.add(client.activity.running);
+
+      await controller.save('garage');
+
+      expect(controller.savedTo, '/ext/subghz/garage.sub');
+      expect(during, isNotEmpty, reason: 'the save has to reach the Flipper');
+      expect(during, everyElement([FlipperWork.fileTransfer]));
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('stops counting once a refused one has ended', () async {
+      final client = SeedFakeClient();
+      final controller = await saveableSeedController(client);
+      final during = <List<FlipperWork>>[];
+      client
+        ..writeThrows = StateError('card full')
+        ..onWrite = () => during.add(client.activity.running);
+
+      await controller.save('garage');
+
+      expect(controller.error, SeedFailure.saveFailed);
+      expect(during, isNotEmpty);
+      expect(during, everyElement([FlipperWork.fileTransfer]));
+      expect(client.activity.running, isEmpty);
+    });
   });
 
   group('refusing to clobber', () {
