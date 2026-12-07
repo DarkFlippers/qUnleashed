@@ -34,13 +34,15 @@ class DevicePageHeader extends StatelessWidget {
   final VoidCallback? onOpenFullInfo;
 
   /// How wide what is in the band may be: the page's own column, so the
-  /// mockup and the button line up with the cards below them. The band itself
-  /// is the page's width whatever this says.
+  /// hero and the Full Info button keep the place over the cards that they
+  /// have on a narrow page. The band itself is the page's width whatever this
+  /// says.
   ///
-  /// Unbounded, the mockup sat at the page's left edge while the cards were
-  /// centred, so on a page wider than the column the two drifted apart by
-  /// half of the difference - 240 on a page 1600 wide - and the button sat
-  /// in the page's far corner rather than over the cards' edge.
+  /// Unbounded, the hero started at the page's left edge while the cards
+  /// were centred, so on a page wider than the column the two drifted apart
+  /// by half of the difference, and the button sat in the page's far corner
+  /// rather than over the cards' edge. The centred row of the other layouts
+  /// sits where it did either way.
   final double contentMaxWidth;
 
   /// The inset the button hangs off the header's corner by, spelt once.
