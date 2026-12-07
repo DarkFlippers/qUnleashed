@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
+import '../page_pop_scope.dart';
 import '../selection.dart';
 import 'toolbar.dart';
 
@@ -53,8 +54,9 @@ extension ArchiveSelectionControl<T extends StatefulWidget>
 }
 
 /// The frame the three archive overview pages are built in: a `PopScope` that
-/// swallows a back gesture while selecting, and an app bar whose bottom slot
-/// holds either the browsing toolbar or the selection one.
+/// swallows a back gesture while selecting - and lets it through to the side
+/// bar's drawer while that is open ([PagePopScope]) - and an app bar whose
+/// bottom slot holds either the browsing toolbar or the selection one.
 ///
 /// #404. The category, deleted and favourites pages had this written out three
 /// times - the same five app-bar cosmetics, the same 50-pixel slot, the same
@@ -119,7 +121,7 @@ class ArchiveListScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final picking = selection;
-    return PopScope(
+    return PagePopScope(
       canPop: picking == null,
       // `picking?.onClose()`, so nothing happens when there is no selection to
       // leave. Not only tidiness: `app/shell.dart` mounts several of these

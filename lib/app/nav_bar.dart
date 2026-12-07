@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
 import '../components/icon.dart';
+import '../components/page_pop_scope.dart';
 import '../components/sensitive_surface.dart';
 import '../services/localization/l10n.dart';
 import '../theme/theme.dart';
@@ -107,7 +108,7 @@ class FlipperRailGroup {
 /// choice reaches whoever remembers it. A window too narrow for the names
 /// keeps the icons, and the same button opens the names over the page
 /// instead.
-class FlipperRootScaffold extends StatelessWidget {
+class FlipperRootScaffold extends StatefulWidget {
   const FlipperRootScaffold({
     super.key,
     required this.child,
@@ -168,7 +169,7 @@ class FlipperRootScaffold extends StatelessWidget {
   /// top opens the names over the page.
   ///
   /// **The insets come off first**, because the bar adds the left one to its
-  /// own width and the page keeps the right one: a phone 852 long held
+  /// own width and the right one is the page's to clear: a phone 852 long held
   /// sideways, with 59 of cutout either side, would otherwise pass and leave
   /// its page about 513. So most phones held sideways get the drawer, and
   /// only the longest of them the names.
@@ -187,30 +188,61 @@ class FlipperRootScaffold extends StatelessWidget {
       expandableRailWidth;
 
   @override
+  State<FlipperRootScaffold> createState() => _FlipperRootScaffoldState();
+}
+
+class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
+  /// Whether the drawer is out, for the pages that refuse back: see
+  /// [PagePopScope]. The scaffold reports it as the drawer opens and closes.
+  final _drawerOpen = ValueNotifier<bool>(false);
+
+  void _onDrawerChanged(bool open) => _drawerOpen.value = open;
+
+  @override
+  void dispose() {
+    _drawerOpen.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final FlipperRootScaffold(
+      :child,
+      :currentTab,
+      :onTabSelected,
+      :deviceLabel,
+      :deviceStatus,
+      :railGroups,
+      :railExpanded,
+      :onRailExpandedChanged,
+      :railFooter,
+    ) = widget;
     final colors = context.appColors;
     final groups = [
       FlipperRailGroup([_deviceRailItem(context)]),
       ...railGroups,
     ];
     // **In every layout, though only one can open it.** A `Scaffold` keeps
-    // whether its drawer is open in its own state, and changes it only when
-    // the drawer reports closing. A drawer dropped from the tree while open
-    // never reports it, so the flag stayed set, and the next layout that had
-    // a drawer drew it open by itself: open it, maximise the window, restore
-    // it - or turn a phone held sideways upright and back. Kept here, it
-    // stays open across the change instead, and closes the usual ways.
+    // whether its drawer is open in its own state, and clears it on the
+    // drawer's close report. A drawer dropped from the tree while open sends
+    // that report from its `dispose`, after its key is unregistered, and the
+    // `Scaffold` discards it - so the flag stayed set, and the next layout
+    // that had a drawer drew it open by itself: open it, maximise the window,
+    // restore it - or turn a phone held sideways upright and back. Kept here,
+    // it stays open across the change instead, and closes the usual ways.
     //
     // Nothing else can open it: there is no edge to drag it out by, and the
     // pages' app bars sit in scaffolds of their own, so none of them grows a
     // button for it.
     final drawer = _RailDrawer(groups: groups);
-    if (isWide(context)) {
-      final expandable = canExpandRail(context);
-      return Scaffold(
+    final Widget scaffold;
+    if (FlipperRootScaffold.isWide(context)) {
+      final expandable = FlipperRootScaffold.canExpandRail(context);
+      scaffold = Scaffold(
         backgroundColor: colors.background,
         drawer: drawer,
         drawerEnableOpenDragGesture: false,
+        onDrawerChanged: _onDrawerChanged,
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -236,51 +268,54 @@ class FlipperRootScaffold extends StatelessWidget {
           ],
         ),
       );
-    }
-    return Scaffold(
-      backgroundColor: colors.background,
-      drawer: drawer,
-      drawerEnableOpenDragGesture: false,
-      body: child,
-      bottomNavigationBar: Container(
-        color: colors.card,
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 8),
-            child: Row(
-              children: [
-                _BottomTabSlot(
-                  icon: _DeviceNavIcon(status: deviceStatus),
-                  label: context.l10n.navDevice,
-                  announce: deviceLabel,
-                  selected: currentTab == FlipperRootTab.device,
-                  onTap: () => onTabSelected(FlipperRootTab.device),
-                ),
-                _BottomTabSlot(
-                  icon: const _NavIcon(asset: 'assets/ic/app/files.svg'),
-                  label: context.l10n.navArchive,
-                  selected: currentTab == FlipperRootTab.archive,
-                  onTap: () => onTabSelected(FlipperRootTab.archive),
-                ),
-                _BottomTabSlot(
-                  icon: const _NavIcon(asset: 'assets/ic/app/apps.svg'),
-                  label: context.l10n.navApps,
-                  selected: currentTab == FlipperRootTab.apps,
-                  onTap: () => onTabSelected(FlipperRootTab.apps),
-                ),
-                _BottomTabSlot(
-                  icon: const _NavIcon(asset: 'assets/ic/appcat/tools.svg'),
-                  label: context.l10n.navTools,
-                  selected: currentTab == FlipperRootTab.tools,
-                  onTap: () => onTabSelected(FlipperRootTab.tools),
-                ),
-              ],
+    } else {
+      scaffold = Scaffold(
+        backgroundColor: colors.background,
+        drawer: drawer,
+        drawerEnableOpenDragGesture: false,
+        onDrawerChanged: _onDrawerChanged,
+        body: child,
+        bottomNavigationBar: Container(
+          color: colors.card,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 8),
+              child: Row(
+                children: [
+                  _BottomTabSlot(
+                    icon: _DeviceNavIcon(status: deviceStatus),
+                    label: context.l10n.navDevice,
+                    announce: deviceLabel,
+                    selected: currentTab == FlipperRootTab.device,
+                    onTap: () => onTabSelected(FlipperRootTab.device),
+                  ),
+                  _BottomTabSlot(
+                    icon: const _NavIcon(asset: 'assets/ic/app/files.svg'),
+                    label: context.l10n.navArchive,
+                    selected: currentTab == FlipperRootTab.archive,
+                    onTap: () => onTabSelected(FlipperRootTab.archive),
+                  ),
+                  _BottomTabSlot(
+                    icon: const _NavIcon(asset: 'assets/ic/app/apps.svg'),
+                    label: context.l10n.navApps,
+                    selected: currentTab == FlipperRootTab.apps,
+                    onTap: () => onTabSelected(FlipperRootTab.apps),
+                  ),
+                  _BottomTabSlot(
+                    icon: const _NavIcon(asset: 'assets/ic/appcat/tools.svg'),
+                    label: context.l10n.navTools,
+                    selected: currentTab == FlipperRootTab.tools,
+                    onTap: () => onTabSelected(FlipperRootTab.tools),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
+    return DrawerOverPage(open: _drawerOpen, child: scaffold);
   }
 
   /// The device destination, built here rather than handed in with the rest,
@@ -288,6 +323,8 @@ class FlipperRootScaffold extends StatelessWidget {
   /// built outside the shell's listener, and this follows the device. The
   /// bottom bar's device tab is built here for the same reason.
   FlipperRailItem _deviceRailItem(BuildContext context) {
+    final FlipperRootScaffold(:currentTab, :deviceStatus, :deviceLabel) =
+        widget;
     final colors = context.appColors;
     final selected = currentTab == FlipperRootTab.device;
     return FlipperRailItem(
@@ -307,7 +344,7 @@ class FlipperRootScaffold extends StatelessWidget {
       detail: deviceLabel,
       color: colors.accent,
       selected: selected,
-      onTap: () => onTabSelected(FlipperRootTab.device),
+      onTap: () => widget.onTabSelected(FlipperRootTab.device),
     );
   }
 }
@@ -767,8 +804,8 @@ class _RailItemText extends StatelessWidget {
 ///
 /// Every string through here is chrome: a translated name, a group title, the
 /// app's name, one of the eight link states, which are translated constants
-/// too, or the update badge's status - a translated sentence around the app's
-/// own version or a download percentage. Not the Flipper's own name, which
+/// too, or the update badge's status - a translated sentence around a
+/// qUnleashed release version from the update feed, or a download percentage. Not the Flipper's own name, which
 /// the device page shows and this bar does not. ADR 0013 §6.4.
 class _RailText extends StatelessWidget with VisibleSurface {
   const _RailText(this.text, {required this.maxLines, required this.style});

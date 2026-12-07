@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
+import 'package:qunleashed/components/page_pop_scope.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
 
@@ -50,6 +51,7 @@ void main() {
     EdgeInsets padding = EdgeInsets.zero,
     bool disableAnimations = false,
     bool settle = true,
+    Widget page = const SizedBox.shrink(),
   }) async {
     sizeView(tester, size);
     await tester.pumpWidget(
@@ -76,7 +78,7 @@ void main() {
           ],
           railExpanded: expanded,
           onRailExpandedChanged: toggled.add,
-          child: const SizedBox.shrink(),
+          child: page,
         ),
       ),
     );
@@ -115,7 +117,7 @@ void main() {
       expect(railWidth(tester), 221);
     });
 
-    testWidgets('the button folds the names away', (tester) async {
+    testWidgets('the button asks to fold the names away', (tester) async {
       await pumpRail(tester);
       await tester.tap(toggle(_en.navMenuCollapse));
       expect(toggled, [false]);
@@ -184,7 +186,7 @@ void main() {
       }
     });
 
-    testWidgets('the button brings the names back', (tester) async {
+    testWidgets('the button asks to bring the names back', (tester) async {
       await pumpRail(tester, expanded: false);
       await tester.tap(toggle(_en.navMenuExpand));
       expect(toggled, [true]);
@@ -264,7 +266,9 @@ void main() {
     // runs the animation in steps too coarse to see either fault.
     //
     // The names are laid out once at the bar's end width - 162, less the
-    // text's own 12 - and uncovered as the bar grows. An icon keeps its place
+    // text's own 12 - and uncovered as the bar grows; they leave the tree on
+    // the fold's first frame, so the unfold is where that is seen. An icon
+    // keeps its place
     // at the start of its button: drawn alone in a button still stretched to
     // the expanded width, it was centred there on the fold's first frame.
     await pumpRail(tester);
@@ -407,6 +411,43 @@ void main() {
       expect(find.byType(Drawer), findsNothing);
     });
 
+    testWidgets('back closes it before a page that refuses back hears it', (
+      tester,
+    ) async {
+      // Files refuses every pop so that back walks up its folders, and it
+      // stays mounted once visited - so back walked it up a folder a press
+      // behind the open drawer, because a route asks its pages' vetoes before
+      // its drawer's entry. `PagePopScope` is how such a page steps aside.
+      final heard = <bool>[];
+      await pumpRail(
+        tester,
+        size: _narrowWide,
+        page: PagePopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) => heard.add(didPop),
+          child: const SizedBox.expand(),
+        ),
+      );
+      await tester.tap(
+        toggle(
+          MaterialLocalizations.of(
+            tester.element(find.byType(FlipperRootScaffold)),
+          ).openAppDrawerTooltip,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(Drawer), findsNothing);
+      expect(heard, isEmpty, reason: "the page heard the drawer's back");
+
+      // The control: with the drawer shut, back is the page's again.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(heard, [false]);
+    });
+
     testWidgets('and its own button closes it', (tester) async {
       await pumpRail(tester, size: _narrowWide);
       final strings = MaterialLocalizations.of(
@@ -442,7 +483,8 @@ void main() {
     testWidgets('an open drawer stays open when the window turns $shape '
         'one, and stays shut once closed there', (tester) async {
       // A drawer dropped from the tree while open leaves its `Scaffold`
-      // believing it is open, and the next layout with a drawer drew it open
+      // believing it is open - its close report comes from its `dispose`,
+      // too late to be heard - and the next layout with a drawer drew it open
       // by itself: open it, maximise the window and restore it, or turn a
       // phone upright and back.
       await pumpRail(tester, size: _narrowWide);

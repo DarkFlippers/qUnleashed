@@ -21,9 +21,9 @@ import 'view_size.dart';
 /// reporting switch (#415). The poll cases fire `setRecovering`; the archive
 /// case fires `notifyListeners` on the controller; the switch case calls
 /// `setShareLogs`. A fourth, the side bar's remembered fold, was built into
-/// the same listener from the start and has a case of its own. 'the visible slot survives a layout flip' fires none of
-/// them — it covers the locals the #407 hoist created, which a layout flip is
-/// what moves.
+/// the same listener from the start and has a case of its own. 'the visible
+/// slot survives a layout flip' fires none of them — it covers the locals the
+/// #407 hoist created, which a layout flip is what moves.
 ///
 /// The third reached the shell by a different route, which is why it is here
 /// rather than in a file of its own: not a listener the shell added, but an
@@ -39,7 +39,7 @@ import 'view_size.dart';
 /// that fixture's own doc now says so for all fourteen of its callers.
 /// Measured here: `loaded=true` and one `BottomSheet`. It costs these cases
 /// nothing, because every witness is read off a widget rather than tapped, and
-/// the last case below taps it on purpose. A case added at a shorter height
+/// the fourth case taps it on purpose. A case added at a shorter height
 /// should expect to meet it.
 ///
 /// `AppShell` holds the whole app: a `FlipperRootScaffold` whose `child` is an
@@ -102,11 +102,11 @@ import 'view_size.dart';
 /// `connecting`. So `arrive()`'s event reaches both, and a case built on a
 /// rebuild or an identity witness cannot say which source the shell answered.
 ///
-/// A case built on a *value* witness could — the value is the claim, whatever
-/// fired. None of the device cases rests on one alone, and the note at the
-/// foot of this file says why the one that wants to be cannot; the wide case
-/// has a drawn line beside its identity witness, which says the tick arrived
-/// but not which source it came by.
+/// A case built on a *value* witness does not need to know — the value is the
+/// claim, whatever fired. None of the device cases rests on one alone, and the
+/// note at the foot of this file says why the one that wants to be cannot; the
+/// wide case has a drawn line beside its identity witness, and its tick is
+/// `setRecovering`, so its source is known by construction.
 ///
 /// When the first draft ran, the archive side of that was a whole-shell
 /// `setState` in `_AppShellState._onArchiveChanged`, so the device cases
@@ -318,9 +318,8 @@ void main() {
     // `ListenableBuilder` and not on `_AppShellState`.
     //
     // **The witness is `railGroups`.** `_railGroups(context, colors, slot)`
-    // returns a
-    // fresh list on every `_AppShellState.build`, and the builder below does not
-    // call it — it closes over the result. So the same list instance means
+    // returns a fresh list on every `_AppShellState.build`, and the builder
+    // below does not call it — it closes over the result. So the same list instance means
     // the shell's own `build` did not re-run, and a new one means it did,
     // independently of the `child:` plumbing the case above tests.
     //
@@ -511,7 +510,7 @@ void main() {
     // `_visibleSlot(wide)`, not `_slot`: wide turns the archive slot into
     // favourites and narrow turns an archive-detail slot back into archive,
     // because `_page` blanks a slot that does not belong to the current
-    // layout. So `index: slot` and `railGroups(colors, slot)` are both
+    // layout. So `index: slot` and `_railGroups(context, colors, slot)` are both
     // load-bearing, and `index: _slot` - a one-token slip the hoist newly
     // makes possible - is a blank content pane rather than a wrong tab.
     //
@@ -604,10 +603,10 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('the side bar button folds the names, remembers it, and '
+  testWidgets('folding the names through the scaffold is remembered, and '
       'rebuilds the bar and not the shell', (tester) async {
     // The fourth source. The rail setting is in the shell's merged listenable
-    // beside the device controller and the archive's sync status, so a press
+    // beside the device controller and the archive's sync status, so a fold
     // redraws the scaffold - which is the whole visible effect - and nothing
     // of `_AppShellState.build`'s.
     final (device, _) = await pumpApp(tester, const Size(1200, 800));
@@ -629,18 +628,18 @@ void main() {
     scaffoldIn(tester).onRailExpandedChanged(false);
     await tester.pumpAndSettle();
 
-    // The control: the press reached the bar at all.
+    // The control: the fold reached the bar at all.
     expect(scaffoldIn(tester).railExpanded, isFalse);
     expect(
       drawn(l10nGlobal.navTools),
       findsNothing,
-      reason: 'the names are still drawn after the press',
+      reason: 'the names are still drawn after the fold',
     );
     final prefs = await SharedPreferences.getInstance();
     expect(
       prefs.getBool('nav.rail_expanded'),
       isFalse,
-      reason: 'the press was not written, so the next launch opens the names',
+      reason: 'the fold was not written, so the next launch opens the names',
     );
     expect(
       scaffoldIn(tester).railGroups,
@@ -656,9 +655,11 @@ void main() {
     tester,
   ) async {
     // `main()` reads the store before the first frame and hands it through
-    // `QUnleashedApp` to the shell. A link dropped anywhere on that path
-    // leaves every press of the button working for the session it was made
-    // in and forgotten at the next launch, which no other case starts.
+    // `QUnleashedApp` to the shell. A link dropped on that path leaves every
+    // press of the button working for the session it was made in and
+    // forgotten at the next launch, which no other case starts. This holds
+    // `QUnleashedApp` to the shell; `main()`'s half is the source check in
+    // `rail_settings_test.dart`.
     SharedPreferences.setMockInitialValues(const {'nav.rail_expanded': false});
     final rail = RailSettings();
     await rail.load();

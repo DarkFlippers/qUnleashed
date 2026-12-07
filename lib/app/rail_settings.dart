@@ -38,10 +38,11 @@ class RailSettings extends PrefsBackedSettings {
   /// Losing this costs one press of the button, so it is a line and not a
   /// notice.
   ///
-  /// `warn` and not `caught`, for the reason `ArchiveSortSettings` gives:
-  /// `lib/app` is not in `test/caught_budget_test.dart`'s map, so `caught`
-  /// here is a red suite and a budget raised for a log line, and the sibling
-  /// stores write this same line at `warn`.
+  /// `warn` and not `caught`: `lib/app` is not in
+  /// `test/caught_budget_test.dart`'s map, so it is allowed none, and `caught`
+  /// here is a red suite and a budget raised for a log line. `DeviceSettings`,
+  /// `HomeWidgetSettings`, `MapSettings` and `DiagnosticsSettings` write this
+  /// line at `warn` too.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn('[Rail] load failed: ${LogService.describe(error, stack)}');

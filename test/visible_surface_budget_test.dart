@@ -26,11 +26,11 @@ import 'ratchet.dart';
 
 /// What each area holds. Raise one only with a line saying what was shown.
 ///
-/// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants and
-/// the device label, itself a switch over constants; and `_RailText`, the
-/// side bar's names, group titles and app name, which are translated
-/// constants, the same device label, and the update badge's status - a
-/// translated sentence around the app's own version or a download
+/// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants;
+/// and `_RailText`, the side bar's names, group titles and app name, which
+/// are translated constants, the device label, itself a switch over
+/// constants, and the update badge's status - a translated sentence around a
+/// qUnleashed release version from the update feed, or a download
 /// percentage. Never the Flipper's own name.
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
 /// title.
