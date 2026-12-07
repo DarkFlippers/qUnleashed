@@ -383,6 +383,13 @@ class RecoverController extends ChangeNotifier {
     // loading, and it will not run again - so a filter built now would hold its
     // native buffer until the process ends.
     if (_disposed) return;
+    // A Stop while the dictionaries loaded ends where one during the download
+    // does: nothing planned, nothing attacked, nothing to save. Planning anyway
+    // reported "stopped at 0 of N steps" for a run that never began one.
+    if (_cancelled) {
+      _emit(const RecoverSaved(keys: [], stopped: true));
+      return;
+    }
     _known.dispose();
     _known = _filterOver(_storage!.knownKeys, 'known-key filter');
 

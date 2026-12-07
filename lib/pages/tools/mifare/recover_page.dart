@@ -393,7 +393,13 @@ class _StatusBlock extends StatelessWidget {
         :final stopped,
       ) =>
         (
-          _savedTitle(keys.length, hasCandidates, hasFailures, stopped),
+          _savedTitle(
+            keys.length,
+            hasCandidates,
+            hasFailures,
+            stopped,
+            planned: totalUnits > 0,
+          ),
           null,
           null,
         ),
@@ -501,16 +507,17 @@ class _StatusBlock extends StatelessWidget {
     int newKeys,
     bool hasCandidates,
     bool hadFailure,
-    bool stopped,
-  ) {
+    bool stopped, {
+    required bool planned,
+  }) {
     final String base;
-    // A Stop that landed before anything was attacked has no count to report
-    // and no plan to report it against - the step footnote below would read
-    // "0 of 0". "No new keys added" would be true and useless: it is the same
-    // sentence a finished run that found nothing shows.
-    if (stopped && newKeys == 0 && !hasCandidates && !hadFailure) {
-      return l10n.mfStoppedNothingYet;
-    }
+    // A Stop that landed before the work was planned - during the download or
+    // the dictionary load - has no count to report and no plan to report it
+    // against: the step footnote below is not shown. "No new keys added" would
+    // be true and useless, the same sentence a finished run that found nothing
+    // shows. Only then, though: any later Stop lands during an attack, and the
+    // footnote says how far the run got.
+    if (stopped && !planned) return l10n.mfStoppedNothingYet;
     if (newKeys > 0) {
       // Candidates named alongside the count rather than instead of it. An
       // `else if` here used to drop them from the headline entirely whenever a
