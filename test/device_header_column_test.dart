@@ -59,27 +59,32 @@ void main() {
     sizeView(tester, const Size(1000, 900));
     final (device, client) = mountedDevice();
     await tester.pumpWidget(wrapWithDevice(const DeviceTab(), device));
-    client.arriveWithDevice(
-      info: const {
-        'hardware_name': archiveTestDevice,
-        'firmware_version': '1.3.4',
-        'hardware_uid': 'A1B2C3D4',
-      },
-    );
+    client.arriveWithDevice();
     await settle(tester);
 
-    final narrow = cardsColumn(tester);
-    expect(narrow.width, 1000, reason: 'the page is narrower than the column');
-    final heroIn = hero(tester).left - narrow.left;
-    final buttonIn = cardSurface(tester).right - button(tester).right;
+    // The hero's offset from the cards' column, and the button's gap to the
+    // first card's edge.
+    (double, double) place() => (
+      hero(tester).left - cardsColumn(tester).left,
+      cardSurface(tester).right - button(tester).right,
+    );
+
+    expect(
+      cardsColumn(tester).width,
+      1000,
+      reason: 'the page is narrower than the column',
+    );
+    final narrow = place();
 
     sizeView(tester, const Size(1600, 900));
     await settle(tester);
 
-    final wide = cardsColumn(tester);
-    expect(wide.width, lessThan(1600), reason: 'the page is wider than it');
-    expect(hero(tester).left - wide.left, heroIn);
-    expect(cardSurface(tester).right - button(tester).right, buttonIn);
+    expect(
+      cardsColumn(tester).width,
+      lessThan(1600),
+      reason: 'the page is wider than the column',
+    );
+    expect(place(), narrow);
     expect(tester.getRect(find.byType(DevicePageHeader)).width, 1600);
 
     await closeDevice(tester, device);
