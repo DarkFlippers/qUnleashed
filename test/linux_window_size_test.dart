@@ -2,7 +2,25 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/linux_window_size.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:window_manager/window_manager.dart';
+
+/// A store that counts the writes reaching it, and refuses them when told to:
+/// what `setMockInitialValues` cannot show, since a value written twice reads
+/// back the same as one written once. Through the platform interface, the way
+/// `refusing_prefs.dart` does it.
+class _CountingStore extends InMemorySharedPreferencesStore {
+  _CountingStore(super.data, {required this.refuse}) : super.withData();
+
+  final bool refuse;
+  int writes = 0;
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    writes++;
+    return refuse ? false : super.setValue(valueType, key, value);
+  }
+}
 
 /// The Linux window's size, kept between runs.
 ///
@@ -58,6 +76,20 @@ void main() {
 
   Future<Object?> keptNow() async =>
       (await SharedPreferences.getInstance()).get(LinuxWindowSize.prefsKey);
+
+  _CountingStore countingWrites({String? kept, bool refuse = false}) {
+    final store = _CountingStore({
+      // The legacy API reads only keys under this prefix.
+      'flutter.${LinuxWindowSize.prefsKey}': ?kept,
+    }, refuse: refuse);
+    SharedPreferencesStorePlatform.instance = store;
+    SharedPreferences.resetStatic();
+    addTearDown(() {
+      SharedPreferences.setMockInitialValues(const {});
+      SharedPreferences.resetStatic();
+    });
+    return store;
+  }
 
   LinuxWindowSize installed() {
     final memory = LinuxWindowSize(settle: settle);
@@ -186,6 +218,39 @@ void main() {
       await tester.pump(settle);
 
       expect(await keptNow(), 'maximized');
+    });
+
+    // An event that leaves the size as it was writes nothing: the preferences
+    // file is rewritten whole on every write.
+    testWidgets('a size it already keeps is not written again', (tester) async {
+      final store = countingWrites(kept: '1000x700');
+      final memory = installed();
+      await memory.restore();
+
+      size = const Size(1000, 700);
+      await window('resize');
+      await tester.pump(settle);
+      expect(store.writes, 0, reason: 'the size the last run kept');
+
+      size = const Size(1100, 700);
+      await window('resize');
+      await tester.pump(settle);
+      await window('resize');
+      await tester.pump(settle);
+      expect(store.writes, 1, reason: 'one change, kept once');
+    });
+
+    testWidgets('a write the store refused is tried again', (tester) async {
+      final store = countingWrites(refuse: true);
+      installed();
+
+      size = const Size(1000, 700);
+      await window('resize');
+      await tester.pump(settle);
+      await window('resize');
+      await tester.pump(settle);
+
+      expect(store.writes, 2);
     });
 
     testWidgets('keep does not wait for the window to settle', (tester) async {
