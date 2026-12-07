@@ -510,7 +510,7 @@ const Map<String, int> kBudget = {
   // download runs the app, as it did before the setup window existed, instead
   // of offering to install it. At most once per start of a download.
   'main.dart': 1,
-  // `LinuxWindowSize.restore` unable to read the size the last run kept, so
+  // `LinuxWindowSize.restore` refusing the size the last run kept, so
   // the window opens at the default size instead of the one it was left at.
   // Not a value of the wrong type - `PrefsReader` reports those - but a
   // string that is not a size this build would keep: written by hand, or by a

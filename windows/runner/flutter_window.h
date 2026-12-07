@@ -19,7 +19,8 @@ class FlutterWindow : public Win32Window {
 
   // Whether the window comes up maximized when Flutter draws its first frame,
   // which is when it is first shown: for a window the last run left
-  // maximized. Ignored for a window not resizable by then - the setup window.
+  // maximized. Ignored for a window not resizable by then - the setup, update
+  // and uninstall windows.
   // Call it before |Create|.
   void SetStartMaximized(bool maximized);
 
@@ -58,8 +59,10 @@ class FlutterWindow : public Win32Window {
   RECT restored_frame_{};
 
   // What this run saved last, so that a message that changed nothing writes
-  // nothing. A write the registry refused is not recorded, and the next
-  // message tries it again.
+  // nothing. Emptied when the registry refuses a write, so the next
+  // WM_WINDOWPOSCHANGED outside a drag, or the next drag's end, writes the
+  // placement as it is by then - even one equal to the last saved, which the
+  // refused write may have left half overwritten.
   std::optional<WindowPlacement> saved_;
 };
 

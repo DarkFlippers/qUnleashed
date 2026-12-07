@@ -33,21 +33,22 @@ String _read(String path) {
 
 /// [source] without its comments, so that prose naming a call, or a call
 /// switched off, cannot stand in for the call: whole-line `//` and `;`
-/// comments, and block comments - `/* */` in C++, Swift and Dart, `{ }` and
-/// `(* *)` in the installer's Pascal, where braces are how a block is
-/// usually switched off.
+/// comments first, then block comments - `/* */` in C++, Swift and Dart,
+/// `{ }` and `(* *)` in the .iss. Over the whole .iss the brace pattern also
+/// takes Inno constants like `{app}` and `{#AppExe}`, which no checked key
+/// uses. Comments trailing code on the same line stay.
 String _codeOnly(String source, {bool pascal = false}) {
   final blocks = pascal
       ? RegExp(r'\{[^}]*\}|\(\*.*?\*\)', dotAll: true)
       : RegExp(r'/\*.*?\*/', dotAll: true);
   return source
-      .replaceAll(blocks, '')
       .split('\n')
       .where((line) {
         final trimmed = line.trimLeft();
         return !trimmed.startsWith('//') && !trimmed.startsWith(';');
       })
-      .join('\n');
+      .join('\n')
+      .replaceAll(blocks, '');
 }
 
 /// Where [needle] is in [source], failing the test when it is not there.
@@ -164,15 +165,22 @@ void main() {
     );
     // A maximized window carried to another monitor takes its frame along.
     _at(remember, 'OntoMonitorOf(hwnd, restored_frame_)', _flutterWindow);
-    // A write the registry refused is not taken for one it kept.
+    // A write the registry refused is not taken for one it kept: recorded
+    // only when SaveWindowPlacement says the registry took every value, which
+    // it can say only while each write is checked and none is skipped.
     _at(
       remember,
-      'if (SaveWindowPlacement(placement)) {\n    saved_ = placement;',
+      'if (SaveWindowPlacement(placement)) {\n    saved_ = placement;\n'
+      '  } else {\n    saved_.reset();',
       _flutterWindow,
     );
-    // One place saves, behind the decision ShowFirst makes once: a save
-    // added anywhere else - at WM_CLOSE, say - would keep the runs it must
-    // not.
+    final placement = _codeOnly(_read(_placementSource));
+    expect(_count(placement, 'saved &= WriteLong('), 4);
+    _at(placement, 'return saved;', _placementSource);
+    _at(placement, ') == ERROR_SUCCESS;', _placementSource);
+    // One call in this file, so the `if (!remember_)` check in "the setup
+    // window..." covers every save: one added elsewhere - at WM_CLOSE, say -
+    // would escape it and could keep the setup window's run.
     expect(
       _count(runner, 'SaveWindowPlacement('),
       1,
@@ -185,12 +193,9 @@ void main() {
     );
 
     // A maximize on the same monitor changes the flag and not the frame:
-    // compared on the frame alone, it would never be written.
-    _at(
-      _codeOnly(_read(_placementSource)),
-      'a.maximized == b.maximized',
-      _placementSource,
-    );
+    // compared on the frame alone, it would not be written until the frame
+    // next changed.
+    _at(placement, 'a.maximized == b.maximized', _placementSource);
 
     // Neither set until something sets it. Remembering from the start, the
     // setup window would be saved while Dart sizes it, before its first
@@ -201,11 +206,13 @@ void main() {
     _at(header, 'bool dragging_ = false;', _flutterWindowHeader);
   });
 
-  // The guards above read window_manager 0.5's Windows plugin, which answers
-  // messages through the runner's HandleTopLevelWindowProc. 0.6 ships no
-  // Windows plugin of its own and drives the window through nativeapi, so
-  // the ordering they check may stop being the one that matters. An upgrade
-  // is the moment to read them again.
+  // The Windows guards in this file assume window_manager 0.5's Windows
+  // plugin: it sees the runner's messages through HandleTopLevelWindowProc,
+  // answers WM_EXITSIZEMOVE there, and clears WS_THICKFRAME in
+  // setResizable. 0.6 has no Windows plugin; it works through nativeapi,
+  // which hooks the window procedure and so sees every message before
+  // MessageHandler does, and the order checked here stops being the one
+  // that matters. An upgrade is the moment to read them again.
   test('window_manager is still the line these guards were written for', () {
     final entry = RegExp(
       r'\n  window_manager:\n(?:    .*\n)*?    version: "([^"]+)"',

@@ -164,5 +164,7 @@ void FlutterWindow::RememberPlacement(HWND hwnd, UINT const message) {
   }
   if (SaveWindowPlacement(placement)) {
     saved_ = placement;
+  } else {
+    saved_.reset();
   }
 }

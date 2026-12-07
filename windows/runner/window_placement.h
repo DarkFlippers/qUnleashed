@@ -17,8 +17,9 @@
 // window is created straight on the monitor it was left on, at that monitor's
 // scale, with nothing converted.
 struct WindowPlacement {
-  // The window's frame the last time it was neither maximized nor minimized:
-  // what Restore gives a maximized window back. A window snapped to half the
+  // The window's frame the last time it was neither maximized nor minimized -
+  // what Restore gives a maximized window back - carried onto the monitor a
+  // maximized window is on now (OntoMonitorOf). A window snapped to half the
   // screen counts as neither, so its snapped frame is kept, and the next run
   // opens an ordinary window over that half.
   RECT frame;

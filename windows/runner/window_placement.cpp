@@ -152,8 +152,8 @@ bool SaveWindowPlacement(const WindowPlacement& placement) {
     return false;
   }
   const RECT& frame = placement.frame;
-  // Every value tried, even after one fails: what is written is the nearest
-  // to the window there can be.
+  // `&=` and not `&&`: each value is written even after an earlier one
+  // fails, so the registry keeps as much of the placement as it takes.
   bool saved = WriteLong(key, kLeft, frame.left);
   saved &= WriteLong(key, kTop, frame.top);
   saved &= WriteLong(key, kWidth, frame.right - frame.left);

@@ -120,11 +120,13 @@ class LinuxWindowSize with WindowListener {
 /// Narrower or shorter than this is a value written by hand, or a window
 /// dragged down to little more than its title bar: neither is worth keeping
 /// or putting back. The Windows runner's `kSmallestEdge` is the same number,
-/// counted in physical pixels.
+/// counted in physical pixels, though it refuses such a frame only when it
+/// reads it back.
 const _smallestEdge = 100;
 
 /// Wider than an 8K screen at 100%, and a cap on what a corrupted value can
-/// ask GTK for. A window stretched wider across several screens is not kept.
+/// ask GTK for. A window stretched past it across several screens is not
+/// kept: the last size that fits stays kept.
 const _largestEdge = 9999;
 
 bool _fits(int width, int height) =>
