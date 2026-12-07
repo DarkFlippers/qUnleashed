@@ -10,3 +10,4 @@
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
+- Device page: **Line the header up with the cards on a wide window** (by @mishamyte | PR #557)
