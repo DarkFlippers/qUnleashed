@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/snow/scope.dart';
 import '../../../theme/snow/settings.dart';
@@ -74,6 +75,14 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
+  /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
+  /// switch and the row both drop the future, and `persistSetting` not
+  /// rejecting is not something to depend on.
+  static Future<void> _setSnow(SnowSettings snow, bool next) => guarded(
+    '[Theme] turning snow ${next ? 'on' : 'off'}',
+    () => snow.setEnabled(next),
+  );
+
   Widget _snowTile(BuildContext context, SnowSettings snow) {
     return _row(
       context,
@@ -83,7 +92,7 @@ class ThemeSettingsPage extends StatelessWidget {
         value: snow.enabled,
         activeThumbColor: context.appColors.accent,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onChanged: snow.setEnabled,
+        onChanged: (next) => _setSnow(snow, next),
       ),
     );
   }
@@ -120,7 +129,7 @@ class ThemeSettingsPage extends StatelessWidget {
                 GroupedCardList<SnowSettings>(
                   items: [snow],
                   onTap: (snow) =>
-                      () => snow.setEnabled(!snow.enabled),
+                      () => _setSnow(snow, !snow.enabled),
                   itemBuilder: _snowTile,
                 ),
               ],

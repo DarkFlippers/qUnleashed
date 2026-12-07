@@ -11,7 +11,8 @@ import 'settings.dart';
 /// included, in the device's own time.
 ///
 /// January 14 so the Orthodox Christmas and the old New Year are inside it as
-/// well as the Western ones.
+/// well as the Western ones. The Theme screen says "the winter holidays"
+/// rather than these dates, so moving them needs no translation to follow.
 bool isSnowSeason(DateTime date) =>
     date.month == DateTime.december ||
     (date.month == DateTime.january && date.day <= 14);
@@ -60,26 +61,13 @@ class _SnowfallState extends State<Snowfall> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.settings.addListener(_changed);
-  }
-
-  @override
-  void didUpdateWidget(Snowfall oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.settings != widget.settings) {
-      oldWidget.settings.removeListener(_changed);
-      widget.settings.addListener(_changed);
-    }
   }
 
   @override
   void dispose() {
-    widget.settings.removeListener(_changed);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
-
-  void _changed() => setState(() {});
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -88,30 +76,33 @@ class _SnowfallState extends State<Snowfall> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final falling =
-        widget.settings.enabled &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        isSnowSeason(widget.now());
-    return Stack(
-      alignment: Alignment.topLeft,
-      fit: StackFit.passthrough,
-      children: [
-        widget.child,
-        if (falling)
-          Positioned.fill(
-            child: IgnorePointer(
-              child: RepaintBoundary(
-                child: _SnowLayer(
-                  key: Snowfall.layerKey,
-                  color: context.appColors.isDark ? _onDark : _onLight,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.settings,
+    builder: (context, _) {
+      final falling =
+          widget.settings.enabled &&
+          !MediaQuery.disableAnimationsOf(context) &&
+          isSnowSeason(widget.now());
+      return Stack(
+        alignment: Alignment.topLeft,
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          if (falling)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: _SnowLayer(
+                    key: Snowfall.layerKey,
+                    color: context.appColors.isDark ? _onDark : _onLight,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
-    );
-  }
+        ],
+      );
+    },
+  );
 
   static const Color _onDark = Color(0xD9FFFFFF);
 
@@ -282,6 +273,13 @@ class _SnowPainter extends CustomPainter {
   final ValueListenable<Duration> elapsed;
   final Color color;
 
+  /// Each flake's colour. A painter is built only when the layer is, so this
+  /// is worked out once per theme rather than for every flake in every frame.
+  late final List<Color> _colors = [
+    for (final flake in flakes)
+      color.withValues(alpha: color.a * flake.opacity),
+  ];
+
   /// One flake per this many square pixels: about thirty on a phone, and the
   /// most on a large desktop window.
   static const double _areaPerFlake = 11000;
@@ -298,7 +296,8 @@ class _SnowPainter extends CustomPainter {
       _Flake.most,
     );
     final paint = Paint();
-    for (final flake in flakes.take(count)) {
+    for (var i = 0; i < count; i++) {
+      final flake = flakes[i];
       // The span is taller than the screen by a flake, so one leaves the
       // bottom wholly before it comes back in at the top.
       final span = size.height + 2 * flake.radius;
@@ -308,14 +307,11 @@ class _SnowPainter extends CustomPainter {
               flake.drift * t +
               flake.sway * math.sin(flake.swayRate * t + flake.phase)) %
           size.width;
-      paint.color = color.withValues(alpha: color.a * flake.opacity);
+      paint.color = _colors[i];
       canvas.drawCircle(Offset(x, y), flake.radius, paint);
     }
   }
 
   @override
-  bool shouldRepaint(_SnowPainter oldDelegate) =>
-      oldDelegate.color != color ||
-      oldDelegate.flakes != flakes ||
-      oldDelegate.elapsed != elapsed;
+  bool shouldRepaint(_SnowPainter oldDelegate) => oldDelegate.color != color;
 }

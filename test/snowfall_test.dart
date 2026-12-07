@@ -18,13 +18,18 @@ import 'firmware_fixture.dart';
 ///
 /// **A timer that outlives the snow layer fails every widget test here that
 /// mounts the layer**, not any one assertion: flutter_test checks for pending
-/// timers once the tree is
-/// torn down, and a tick after the layer is gone writes to a disposed
-/// notifier. That is what holds the layer to cancelling its timer when it
+/// timers once the tree is torn down, and a tick after the layer is gone
+/// writes to a disposed notifier. That is what holds the layer to cancelling its timer when it
 /// goes.
 void main() {
   final december = DateTime(2026, 12, 24, 18);
   final layer = find.byKey(Snowfall.layerKey);
+
+  /// The overlay's own `Stack`: what is under the snow, then the snow.
+  final overlay = find.descendant(
+    of: find.byType(Snowfall),
+    matching: find.byType(Stack),
+  );
 
   late SnowSettings settings;
 
@@ -38,7 +43,7 @@ void main() {
   /// The app's own arrangement: the overlay in `MaterialApp.builder`, around
   /// the Navigator.
   Widget app({
-    DateTime? date,
+    DateTime Function()? now,
     bool reduceMotion = false,
     Brightness brightness = Brightness.dark,
     Widget home = const Text('home'),
@@ -51,7 +56,7 @@ void main() {
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
       child: Snowfall(
         settings: settings,
-        now: () => date ?? december,
+        now: now ?? () => december,
         child: child!,
       ),
     ),
@@ -94,7 +99,7 @@ void main() {
   });
 
   testWidgets('and not outside it', (tester) async {
-    await tester.pumpWidget(app(date: DateTime(2026, 7, 1)));
+    await tester.pumpWidget(app(now: () => DateTime(2026, 7, 1)));
     expect(layer, findsNothing);
     expect(find.text('home'), findsOneWidget);
   });
@@ -162,51 +167,43 @@ void main() {
     expect(taps, 1);
   });
 
-  /// Every flake the overlay paints, in order, read off its `Stack` - so
-  /// what is under the snow is painted first, and a flake drawn underneath
-  /// an opaque screen would come before it.
-  List<({Offset at, double radius, Color color})> flakes(WidgetTester tester) {
-    final circles = <({Offset at, double radius, Color color})>[];
-    final stack = tester.renderObject(
-      find.descendant(of: find.byType(Snowfall), matching: find.byType(Stack)),
-    );
+  /// Every paint call under the overlay, in the order they were made.
+  List<(Symbol, List<dynamic>)> paintCalls(WidgetTester tester) {
+    final calls = <(Symbol, List<dynamic>)>[];
     expect(
-      stack,
+      tester.renderObject(overlay),
       paints..everything((method, args) {
-        if (method == #drawCircle) {
-          circles.add((
-            at: args[0] as Offset,
-            radius: args[1] as double,
-            color: (args[2] as Paint).color,
-          ));
-        }
+        calls.add((method, args));
         return true;
       }),
     );
-    return circles;
+    return calls;
   }
+
+  /// Every flake the overlay paints, in order.
+  List<({Offset at, double radius, Color color})> flakes(WidgetTester tester) =>
+      [
+        for (final (method, args) in paintCalls(tester))
+          if (method == #drawCircle)
+            (
+              at: args[0] as Offset,
+              radius: args[1] as double,
+              color: (args[2] as Paint).color,
+            ),
+      ];
 
   testWidgets('flakes are drawn over the screen, and move', (tester) async {
     const screen = Color(0xFF123456);
     await tester.pumpWidget(app(home: const ColoredBox(color: screen)));
-    final stack = tester.renderObject(
-      find.descendant(of: find.byType(Snowfall), matching: find.byType(Stack)),
+    // `Paint` keeps its colour at a lower precision than `Color`, so the
+    // screen's is matched by its 32-bit value.
+    final calls = paintCalls(tester);
+    final screenAt = calls.indexWhere(
+      (c) =>
+          c.$1 == #drawRect &&
+          (c.$2[1] as Paint).color.toARGB32() == screen.toARGB32(),
     );
-    var screenAt = -1;
-    var firstFlakeAt = -1;
-    var call = 0;
-    expect(
-      stack,
-      paints..everything((method, args) {
-        if (method == #drawRect &&
-            (args[1] as Paint).color.toARGB32() == screen.toARGB32()) {
-          if (screenAt < 0) screenAt = call;
-        }
-        if (method == #drawCircle && firstFlakeAt < 0) firstFlakeAt = call;
-        call++;
-        return true;
-      }),
-    );
+    final firstFlakeAt = calls.indexWhere((c) => c.$1 == #drawCircle);
     expect(screenAt, isNonNegative, reason: 'the screen was painted');
     expect(
       firstFlakeAt,
@@ -359,14 +356,7 @@ void main() {
       ),
     );
     var today = DateTime(2026, 11, 30, 23);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        builder: (context, child) =>
-            Snowfall(settings: settings, now: () => today, child: child!),
-        home: const Text('home'),
-      ),
-    );
+    await tester.pumpWidget(app(now: () => today));
     expect(layer, findsNothing);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

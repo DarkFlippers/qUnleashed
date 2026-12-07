@@ -661,9 +661,9 @@
     "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
   },
 
-  "themeSnowSubtitle": "Snow falls over the app from December 1 to January 14.",
+  "themeSnowSubtitle": "Snow falls over the app during the winter holidays.",
   "@themeSnowSubtitle": {
-    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The dates are when the snow falls; it does not fall at other times of the year, or when the system asks for reduced motion."
+    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
   },
 
   "appsModeAuto": "Automatic",
