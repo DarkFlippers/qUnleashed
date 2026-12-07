@@ -123,9 +123,18 @@ void main() {
     await tester.enterText(search, 'sony');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await settle(tester);
+    // The results' header, not the remote: the folder lists `Sony.ir` too.
+    final results = find.text('1 result for "sony"');
+    expect(results, findsOneWidget, reason: 'nothing was found');
 
     await tester.binding.handlePopRoute();
     await settle(tester);
+    expect(
+      navigator(tester).canPop(),
+      isTrue,
+      reason: 'back closed the library over a search',
+    );
+    expect(results, findsNothing, reason: 'back left the results up');
     expect(
       tester.widget<TextField>(search).controller!.text,
       isEmpty,

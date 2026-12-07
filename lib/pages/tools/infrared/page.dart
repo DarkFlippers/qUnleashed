@@ -36,8 +36,9 @@ class IrLibPage extends StatefulWidget {
 
   /// The library's controller, made elsewhere - for a test, which has to say
   /// where the library is listed from. The page owns it all the same: it
-  /// initializes it and disposes of it. The app passes none, and the page makes
-  /// its own for [client].
+  /// initializes it and disposes of it. A send goes to the controller's own
+  /// client, and [client] is then not read. The app passes none, and the page
+  /// makes its own for [client].
   final IrLibController? controller;
 
   @override
