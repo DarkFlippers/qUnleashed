@@ -352,7 +352,7 @@ void main() {
     expect(parts.reader.attacked, 2, reason: 'no line after the page went');
     // A precondition rather than the point: the dictionary filter, then one
     // over K1 and one over K1 and K2 prove the second attack's key, which
-    // arrived after the page went, was handled - so the check above had
+    // arrived after the page went, was handled - so the crash check above had
     // something to watch.
     expect(parts.filters, hasLength(3));
     expect(parts.filters.where((f) => !f.disposed), isEmpty);
