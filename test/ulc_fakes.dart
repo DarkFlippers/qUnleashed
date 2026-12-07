@@ -95,7 +95,7 @@ class UlcFakeClient implements FlipperClient {
 
   /// Runs as each write frame arrives, refused or not - from inside the
   /// operation that sent it, for a test that reads what was in flight then.
-  void Function(String path)? onWrite;
+  void Function()? onWrite;
 
   /// Broadcast, like the real one, and never closed: the controller subscribes
   /// for the life of the page so that a binding going dead reaches the widget
@@ -154,7 +154,7 @@ class UlcFakeClient implements FlipperClient {
       if (!frame.hasStorageWriteRequest()) return;
       final request = frame.storageWriteRequest;
       calls.add('write(${request.path})');
-      onWrite?.call(request.path);
+      onWrite?.call();
       final boom = writeThrows[request.path];
       if (boom != null) {
         // The file goes first. The firmware opens the target with

@@ -50,14 +50,13 @@ enum AppUpdateStatus {
   /// to try again.
   installFailed,
 
-  /// Update found the build on offer no longer published, and its track
-  /// still cannot be read - usually because what replaces it is not up yet:
-  /// the `dev` release is deleted and published again on every push to
-  /// `main`, and is missing for the minutes between. Every check says so
-  /// until one reads that track again or finds a newer build on the other,
-  /// or the channel changes; one that fails outright says it failed
-  /// meanwhile. Nothing is on offer while it says so.
-  withdrawn,
+  /// The check found nothing newer, but could not read every release it
+  /// looks at, so it cannot say there is nothing. Most often the `dev`
+  /// release, deleted and published again on every push to `main` and
+  /// missing for the minutes between - when a check at start lands there,
+  /// and when Update finds the build it offered gone and checks again.
+  /// Nothing is on offer (#548).
+  incomplete,
 }
 
 /// Tells the user about a newer build of the app, and on Windows installs it.
@@ -121,13 +120,6 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateChannel _channel = AppUpdateChannel.stable;
   AppUpdateStatus _status = AppUpdateStatus.idle;
   ReleaseCandidate? _latest;
-
-  /// A release Update found no longer published, while its track cannot be
-  /// read: a check that finds nothing newer meanwhile says
-  /// [AppUpdateStatus.withdrawn], not that nothing is newer, or the one the
-  /// user runs because the status told them to would answer "the newest
-  /// version". Forgotten with the channel it was found on.
-  ReleaseCandidate? _withdrawn;
   double? _progress;
 
   /// Whether this build checks at all: Windows, and a build CI made. A `local`
@@ -250,7 +242,6 @@ class AppUpdateController extends ChangeNotifier {
     if (!supported || channel == _channel || busy) return;
     _channel = channel;
     _latest = null;
-    _withdrawn = null;
     _status = AppUpdateStatus.idle;
     _generation++;
     notifyListeners();
@@ -288,40 +279,28 @@ class AppUpdateController extends ChangeNotifier {
           : null;
       final found = kept ?? candidate;
       final newer = found != null && found.version > _current! ? found : null;
-      final pending = _withdrawn;
-      final withdrawn =
-          newer == null &&
-              pending != null &&
-              read.unread.contains(pending.track)
-          ? pending
-          : null;
       if (read.problems.isNotEmpty) {
         // The check still answered, from what it could read. These are what
         // it could not: no dev release at the moment, a checksum line this
         // build does not understand, one track of two that failed. Kept,
         // because the last two would otherwise show only as an update nobody
-        // saw - and with the build it still offers, or still says is
-        // withdrawn, from a track it could not read, so that what the
-        // screen says can be matched to the build it is about.
+        // saw - and with the build it still offers from a track it could not
+        // read, so that an Update that then finds it gone does not read as
+        // a contradiction.
         LogService.caught(
           '[AppUpdate] ${channel.name} channel, ${read.problems.length} '
           'problem(s): ${read.problems.take(3).join(' | ')}'
-          '${kept == null ? '' : '; still offering ${kept.version}'}'
-          '${withdrawn == null ? '' : '; ${withdrawn.version} withdrawn'}',
+          '${kept == null ? '' : '; still offering ${kept.version}'}',
         );
       }
-      if (newer != null) {
-        _latest = newer;
-        _withdrawn = null;
-        _status = AppUpdateStatus.available;
-      } else if (withdrawn != null) {
-        _latest = null;
-        _status = AppUpdateStatus.withdrawn;
-      } else {
-        _latest = null;
-        _withdrawn = null;
-        _status = AppUpdateStatus.upToDate;
-      }
+      _latest = newer;
+      // Nothing newer is an answer only from every track: one that could not
+      // be read is silent, not empty.
+      _status = newer != null
+          ? AppUpdateStatus.available
+          : read.unread.isNotEmpty
+          ? AppUpdateStatus.incomplete
+          : AppUpdateStatus.upToDate;
     } catch (e, st) {
       if (generation != _generation || _disposed) return;
       LogService.caught(
@@ -347,10 +326,9 @@ class AppUpdateController extends ChangeNotifier {
   /// A release replaced since the check - the `dev` one is, on every push to
   /// `main` - no longer has the file it named, and the download is a 404.
   /// That is answered by checking again, which offers the build that replaced
-  /// it once that is up; while its track cannot be read and nothing newer is
-  /// found, that check and the ones after it say [AppUpdateStatus.withdrawn],
-  /// or [AppUpdateStatus.checkFailed] for one that fails outright. A release
-  /// that still lists the missing file is a failed install.
+  /// it once that is up, and is [AppUpdateStatus.incomplete] while its track
+  /// cannot be read. A release that still lists the missing file is a failed
+  /// install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;
@@ -381,7 +359,6 @@ class AppUpdateController extends ChangeNotifier {
       );
       _status = AppUpdateStatus.idle;
       _latest = null;
-      _withdrawn = release;
       await _check(false);
       if (_status == AppUpdateStatus.available &&
           _latest?.download.name == release.download.name) {

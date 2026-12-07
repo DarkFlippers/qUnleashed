@@ -341,8 +341,29 @@ void main() {
         feed.stable = fakeSums('0.18.1');
         feed.dev = null;
         await c.checkNow();
-        expect(c.status, AppUpdateStatus.upToDate);
+        expect(c.status, AppUpdateStatus.incomplete);
         expect(c.offer, isNull);
+      });
+
+      test(
+        'with nothing found before, does not say nothing is newer',
+        () async {
+          // A check at start that lands while the dev release is replaced: the
+          // release is older, and the dev track is silent, not empty.
+          feed.dev = null;
+          final c = controller();
+          await c.start();
+          expect(c.status, AppUpdateStatus.incomplete);
+          expect(c.offer, isNull);
+        },
+      );
+
+      test('nor when it is the release that could not be read', () async {
+        feed.dev = fakeSums('0.18.2-dev.109000');
+        feed.stableError = AppHttpException(503, 'stable');
+        final c = controller();
+        await c.start();
+        expect(c.status, AppUpdateStatus.incomplete);
       });
 
       test('says so in the log, with the build it still offers', () async {
@@ -355,9 +376,8 @@ void main() {
         expect(keptAbout('still offering $found'), isNotEmpty);
       });
 
-      test('lets go of a build Update finds gone, and says what replaces it '
-          'is not up yet until it is', () async {
-        recordKeptLines();
+      test('lets go of a build Update finds gone, and does not say nothing is '
+          'newer until its track is read', () async {
         final c = controller(interval: const Duration(milliseconds: 1));
         await c.start();
         feed.dev = null;
@@ -366,18 +386,16 @@ void main() {
 
         installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
         await c.install();
-        expect(c.status, AppUpdateStatus.withdrawn);
+        expect(c.status, AppUpdateStatus.incomplete);
         expect(c.offer, isNull);
 
         // Checked again before it is up, as the status says to, it says the
-        // same - by hand, and in the background - and the log names it.
-        clearKeptLines();
+        // same - by hand, and in the background.
         await c.checkNow();
-        expect(c.status, AppUpdateStatus.withdrawn);
-        expect(keptAbout('$found withdrawn'), isNotEmpty);
+        expect(c.status, AppUpdateStatus.incomplete);
         await feed.askedAtLeast(feed.asked.length + 4);
         await pumpEventQueue();
-        expect(c.status, AppUpdateStatus.withdrawn);
+        expect(c.status, AppUpdateStatus.incomplete);
 
         // Up, it is found like any other.
         feed.dev = fakeSums('0.18.2-dev.109900');
@@ -396,8 +414,6 @@ void main() {
 
         installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
         feed.dev = fakeSums('0.18.2-dev.109000');
-        // The other track unread says nothing about this one.
-        feed.stableError = AppHttpException(503, 'stable');
         await c.install();
         expect(c.status, AppUpdateStatus.upToDate);
         expect(c.offer, isNull);

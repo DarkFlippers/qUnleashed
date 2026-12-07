@@ -818,7 +818,7 @@ void main() {
       await built.controller.open(built.controller.files.single);
       await built.controller.crack();
       final during = <List<FlipperWork>>[];
-      client.onWrite = (_) => during.add(client.activity.running);
+      client.onWrite = () => during.add(client.activity.running);
 
       await built.controller.save();
 

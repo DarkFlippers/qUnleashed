@@ -1999,10 +1999,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> writeKeyBytes(ArchiveKey k, List<int> bytes) => _client.activity
-      .run(FlipperWork.fileTransfer, () => _writeKeyBytes(k, bytes));
-
-  Future<bool> _writeKeyBytes(ArchiveKey k, List<int> bytes) async {
+  Future<bool> writeKeyBytes(ArchiveKey k, List<int> bytes) async {
     _lastFailure = null;
     if (_refusedWithoutDevice('save', l10n.archiveConnectToSave)) return false;
     _busyPath = k.remotePath;
@@ -2010,13 +2007,16 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     final throttle = ProgressThrottle();
     try {
-      await _client.storageWriteChunked(
-        k.remotePath,
-        bytes,
-        onProgress: (p) {
-          _busyProgress = p.clamp(0.0, 1.0);
-          if (throttle.shouldEmit(_busyProgress)) notifyListeners();
-        },
+      await _client.activity.run(
+        FlipperWork.fileTransfer,
+        () => _client.storageWriteChunked(
+          k.remotePath,
+          bytes,
+          onProgress: (p) {
+            _busyProgress = p.clamp(0.0, 1.0);
+            if (throttle.shouldEmit(_busyProgress)) notifyListeners();
+          },
+        ),
       );
       return true;
     } catch (e) {

@@ -485,8 +485,8 @@ void main() {
       (
         'nothing replaces it yet',
         () => server.dev = null,
-        AppUpdateStatus.withdrawn,
-        l10n.appUpdateWithdrawn,
+        AppUpdateStatus.incomplete,
+        l10n.appUpdateIncomplete,
       ),
       (
         'what replaces it is not newer',

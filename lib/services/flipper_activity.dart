@@ -38,27 +38,23 @@ enum FlipperWork {
 /// from a widget a new parameter would have to be threaded through. The app
 /// has one client for its whole life, so its activity is the app's.
 class FlipperActivity {
-  final Map<FlipperWork, int> _running = {};
+  /// One entry per run, so two of a kind stay named until both have ended.
+  final List<FlipperWork> _running = [];
 
   /// What is running now, in [FlipperWork]'s order, each once however many
   /// of it are.
   List<FlipperWork> get running => [
     for (final work in FlipperWork.values)
-      if (_running.containsKey(work)) work,
+      if (_running.contains(work)) work,
   ];
 
   /// Runs [body] as [work]: counted from now until it ends, however it ends.
   Future<T> run<T>(FlipperWork work, Future<T> Function() body) async {
-    _running[work] = (_running[work] ?? 0) + 1;
+    _running.add(work);
     try {
       return await body();
     } finally {
-      final left = _running[work]! - 1;
-      if (left == 0) {
-        _running.remove(work);
-      } else {
-        _running[work] = left;
-      }
+      _running.remove(work);
     }
   }
 }

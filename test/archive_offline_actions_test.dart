@@ -542,34 +542,15 @@ void main() {
   // Flipper is out (#549). Held at the write, because a count read only once
   // the action has ended is empty with the counting gone too.
   group('a write, to the update that would stop it', () {
-    test('a restore counts as a file transfer while it writes', () async {
-      storage.localBytes['b.sub'] = const [1, 2, 3];
-      final gate = client.writeGate = Completer<void>();
-
-      final restoring = ctrl.restoreKeys([key('b', deleted: true)]);
-      await pumpEventQueue();
-
-      expect(
-        client.writeStarted,
-        isTrue,
-        reason: 'the restore never reached the write, so nothing is held',
-      );
-      expect(client.activity.running, [FlipperWork.fileTransfer]);
-
-      gate.complete();
-      await restoring;
-
-      expect(client.writeSettled, isTrue);
-      expect(client.activity.running, isEmpty);
-    });
-
-    test(
-      'a single restore counts as a file transfer while it writes',
-      () async {
+    for (final (name, restore) in <(String, Future<void> Function(ArchiveKey))>[
+      ('a restore of several', (k) => ctrl.restoreKeys([k])),
+      ('a single restore', (k) => ctrl.restoreKey(k)),
+    ]) {
+      test('$name counts as a file transfer while it writes', () async {
         storage.localBytes['b.sub'] = const [1, 2, 3];
         final gate = client.writeGate = Completer<void>();
 
-        final restoring = ctrl.restoreKey(key('b', deleted: true));
+        final restoring = restore(key('b', deleted: true));
         await pumpEventQueue();
 
         expect(
@@ -581,9 +562,11 @@ void main() {
 
         gate.complete();
         await restoring;
+
+        expect(client.writeSettled, isTrue);
         expect(client.activity.running, isEmpty);
-      },
-    );
+      });
+    }
 
     test('a duplicate counts as a file transfer while it writes', () async {
       final dir = io.Directory.systemTemp.createTempSync('archive_duplicate');

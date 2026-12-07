@@ -212,7 +212,7 @@ void main() {
       final client = SeedFakeClient();
       final controller = await saveableSeedController(client);
       final during = <List<FlipperWork>>[];
-      client.onWrite = (_) => during.add(client.activity.running);
+      client.onWrite = () => during.add(client.activity.running);
 
       await controller.save('garage');
 
@@ -228,7 +228,7 @@ void main() {
       final during = <List<FlipperWork>>[];
       client
         ..writeThrows = StateError('card full')
-        ..onWrite = (_) => during.add(client.activity.running);
+        ..onWrite = () => during.add(client.activity.running);
 
       await controller.save('garage');
 

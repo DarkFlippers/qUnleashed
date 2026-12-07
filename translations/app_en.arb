@@ -8989,9 +8989,9 @@
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
   },
-  "appUpdateWithdrawn": "This update is no longer published, and the build replacing it is not up yet. Check again in a few minutes.",
-  "@appUpdateWithdrawn": {
-    "description": "Status on the App updates screen and in the update prompt after the user pressed Update and restart and the build on offer turned out to have been taken down, while the app still cannot find anything in its place - usually because its replacement is not published yet. Development builds are replaced on every change, which takes a few minutes."
+  "appUpdateIncomplete": "Some releases could not be read just now, so a newer version may be out. Check again in a few minutes.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
   },
 
   "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",
