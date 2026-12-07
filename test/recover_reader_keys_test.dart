@@ -385,6 +385,17 @@ void main() {
       expect(run.reader.attacked, 3 + 5);
     });
 
+    // Attempts 1 2 | 3 1 | 4 5. Key 1 comes from the first pairing, which
+    // opens the fourth attempt too - so that one is not then paired with the 4
+    // and the 5 after it, two attacks that could only find key 1 again.
+    test('does not start a pairing from an attempt already opened', () async {
+      final run = await recover([line(1, 2), line(3, 1), line(4, 5)]);
+
+      expect(run.keysOn('0', 'a'), [keyHex(1)]);
+      // 1 with 3, 1 with 1; 2 with 3, 4 and 5; 3 with 4 and 5.
+      expect(run.reader.attacked, 3 + 7);
+    });
+
     test('says what it is doing while it pairs', () async {
       late final RecoverController controller;
       RecoverState? during;
