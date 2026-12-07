@@ -36,7 +36,8 @@ String _read(String path) {
 /// comments first, then block comments - `/* */` in C++, Swift and Dart,
 /// `{ }` and `(* *)` in the .iss. Over the whole .iss the brace pattern also
 /// takes Inno constants like `{app}` and `{#AppExe}`, which no checked key
-/// uses. Comments trailing code on the same line stay.
+/// uses. `//` and `;` comments trailing code stay, and a `{` or `/*` in one
+/// still opens a block.
 String _codeOnly(String source, {bool pascal = false}) {
   final blocks = pascal
       ? RegExp(r'\{[^}]*\}|\(\*.*?\*\)', dotAll: true)
@@ -166,26 +167,51 @@ void main() {
     // A maximized window carried to another monitor takes its frame along.
     _at(remember, 'OntoMonitorOf(hwnd, restored_frame_)', _flutterWindow);
     // A write the registry refused is not taken for one it kept: recorded
-    // only when SaveWindowPlacement says the registry took every value, which
-    // it can say only while each write is checked and none is skipped.
+    // only when SaveWindowPlacement says the registry took every value, and
+    // the placement saved before it forgotten, since the refused write may
+    // have half overwritten it.
     _at(
       remember,
       'if (SaveWindowPlacement(placement)) {\n    saved_ = placement;\n'
       '  } else {\n    saved_.reset();',
       _flutterWindow,
     );
+    // Which it can say only while each of the five writes is checked, none
+    // is skipped, and nothing reports success on its own. Joined with `&=`,
+    // so a refused value does not stop the rest (window_placement.cpp).
     final placement = _codeOnly(_read(_placementSource));
-    expect(_count(placement, 'saved &= WriteLong('), 4);
-    _at(placement, 'return saved;', _placementSource);
-    _at(placement, ') == ERROR_SUCCESS;', _placementSource);
-    // One call in this file, so the `if (!remember_)` check in "the setup
-    // window..." covers every save: one added elsewhere - at WM_CLOSE, say -
-    // would escape it and could keep the setup window's run.
-    expect(
-      _count(runner, 'SaveWindowPlacement('),
-      1,
-      reason: 'a second save in $_flutterWindow',
+    final save = _function(
+      placement,
+      'bool SaveWindowPlacement(',
+      _placementSource,
     );
+    _at(save, 'bool saved = WriteLong(key, kLeft,', _placementSource);
+    expect(_count(save, 'saved &= WriteLong('), 4);
+    expect(_count(save, 'WriteLong('), 5);
+    expect(_count(save, 'return true'), 0);
+    _at(save, 'return saved;', _placementSource);
+    _at(
+      _function(placement, 'bool WriteLong(', _placementSource),
+      ') == ERROR_SUCCESS;',
+      _placementSource,
+    );
+    // One call in the runner, so the `if (!remember_)` check in "the setup
+    // window..." covers every save: one added elsewhere - at WM_CLOSE, or in
+    // main.cpp after the message loop - would escape it and could keep the
+    // setup window's run.
+    final saves = Directory('windows/runner')
+        .listSync()
+        .whereType<File>()
+        .where(
+          (file) =>
+              file.path.endsWith('.cpp') &&
+              !file.path.endsWith('window_placement.cpp'),
+        )
+        .map(
+          (file) => _count(_codeOnly(_read(file.path)), 'SaveWindowPlacement('),
+        )
+        .fold(0, (total, count) => total + count);
+    expect(saves, 1, reason: 'a second save in windows/runner');
     expect(
       _count(runner, 'ShowFirst();'),
       1,
