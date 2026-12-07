@@ -3,7 +3,7 @@
 
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
 
   "languageName": "English",
@@ -33,62 +33,72 @@
 
   "navDevice": "Device",
   "@navDevice": {
-    "description": "Bottom navigation tab that opens the device screen. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, and in the tab's accessibility label."
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
   },
 
   "navArchive": "Archive",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
 
   "navApps": "Apps",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
 
   "navTools": "Tools",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+
+  "navMenuExpand": "Expand menu",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+
+  "navMenuCollapse": "Collapse menu",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
 
   "deviceStateNoDevice": "No device",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when no Flipper has ever been paired. Also shown in place of the Flipper's name under page titles and on the device page when no name is known."
   },
 
   "deviceStateDisconnected": "Disconnected",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when a known Flipper is not currently connected."
   },
 
   "deviceStateConnecting": "Connecting",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the link to the Flipper is being established."
   },
 
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
 
   "deviceStateRecovering": "Recovering",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper firmware is being repaired."
   },
 
   "deviceStateSyncing": "Syncing",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the archive is being read from the Flipper."
   },
 
   "deviceStateSynced": "Synced",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the archive finished syncing."
   },
 
   "deviceStateConnected": "Connected",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the Flipper is connected."
   },
 
   "themeModeFirmware": "Match firmware",
@@ -543,6 +553,61 @@
     "description": "Body of the confirmation dialog before emptying a storage area."
   },
 
+  "storageRootElsewhereTitle": "Your files are not in Documents",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+
+  "storageRootElsewhereBody": "qUnleashed could not use the Documents folder when it set this up, so it keeps your keys, dumps and IR library in {folder}. You can choose another folder instead.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootPickRefused": "qUnleashed could not create its folder in {folder}, so your files stay where they are. Try another folder, or one you know can be written to.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootChangedForNow": "qUnleashed will keep its files in {folder} until you close the app - this choice could not be saved. Files already saved stay where they are.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "storageRootChoose": "Choose a folder",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+
+  "storageRootPickTitle": "Choose where qUnleashed keeps its files",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+
+  "storageRootChanged": "qUnleashed will keep its files in {folder}. Files already saved stay where they are; restart the app to use the new folder everywhere.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
   "storageCleared": "{area} cleared",
   "@storageCleared": {
     "description": "Toast shown after a storage area was emptied. {area} is the area name.",
@@ -581,6 +646,16 @@
   "themeModeLightSubtitle": "Always use the light theme.",
   "@themeModeLightSubtitle": {
     "description": "Explanation under the \"Always light\" theme option."
+  },
+
+  "themeSnow": "Holiday snow",
+  "@themeSnow": {
+    "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
+  },
+
+  "themeSnowSubtitle": "Snow falls over the app during the winter holidays.",
+  "@themeSnowSubtitle": {
+    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
   },
 
   "appsModeAuto": "Automatic",
@@ -1393,7 +1468,7 @@
 
   "commonClose": "Close",
   "@commonClose": {
-    "description": "Tooltip of the button that dismisses a toast or panel."
+    "description": "Label or tooltip of a button that closes a panel, sheet, card, dialog or screen."
   },
 
 
@@ -2219,6 +2294,16 @@
   "connectForget": "Forget",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
+  },
+
+  "connectWaiting": "Waiting for Flipper…",
+  "@connectWaiting": {
+    "description": "Subtitle of a remembered Bluetooth device that is out of range: the app connects to it by itself when it comes back in range."
+  },
+
+  "connectStopWaiting": "Stop waiting",
+  "@connectStopWaiting": {
+    "description": "Tooltip of the button on a device row that stops the app waiting for that device to come back in range."
   },
 
   "deviceActionRemote": "Remote",
@@ -3492,6 +3577,16 @@
     "description": "Explanation of the command line tool."
   },
 
+  "toolDeviceLogs": "Device logs",
+  "@toolDeviceLogs": {
+    "description": "Tool that shows the Flipper's own log as it happens, and the title of its page."
+  },
+
+  "toolDeviceLogsSubtitle": "Watch your device''s log and save it to a file",
+  "@toolDeviceLogsSubtitle": {
+    "description": "Explanation of the device logs tool."
+  },
+
   "toolPixelDraw": "Pixel Draw",
   "@toolPixelDraw": {
     "description": "Tool for drawing Flipper animations. Product name inside this app."
@@ -3594,7 +3689,7 @@
 
   "cliWriteFailed": "[not sent: {error}]",
   "@cliWriteFailed": {
-    "description": "Written into the CLI terminal, in red, when a keystroke or Ctrl-C could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when a keystroke, Ctrl-C or a command could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3604,7 +3699,7 @@
 
   "cliStartFailed": "[could not open the CLI session: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. The terminal stays black and accepts nothing after this. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3614,12 +3709,66 @@
 
   "cliDisconnected": "[disconnected]",
   "@cliDisconnected": {
-    "description": "Written into the CLI terminal, in red, when the device goes away. Explains why the terminal has stopped responding to input."
+    "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
 
   "cliSendCtrlC": "Send Ctrl+C",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
+  },
+
+  "logsLevelError": "Error",
+  "@logsLevelError": {
+    "description": "Choice on the device logs page: show only errors."
+  },
+
+  "logsLevelWarning": "Warning",
+  "@logsLevelWarning": {
+    "description": "Choice on the device logs page: show warnings and errors."
+  },
+
+  "logsLevelInfo": "Info",
+  "@logsLevelInfo": {
+    "description": "Choice on the device logs page, and the default: show information, warnings and errors."
+  },
+
+  "logsStart": "Start",
+  "@logsStart": {
+    "description": "Button on the device logs page that starts the log again after it was stopped."
+  },
+
+  "logsStop": "Stop",
+  "@logsStop": {
+    "description": "Button on the device logs page that stops the log. Lines already shown stay."
+  },
+
+  "logsWaiting": "Waiting for the device''s log…",
+  "@logsWaiting": {
+    "description": "Shown in the empty device logs page while the log is running but the device has said nothing yet."
+  },
+
+  "logsStopped": "The log is stopped",
+  "@logsStopped": {
+    "description": "Shown in the empty device logs page after the user stopped the log, or after it failed to start."
+  },
+  "logsNotStarted": "[the device did not start its log - tap Start to try again]",
+  "@logsNotStarted": {
+    "description": "Written into the device logs page, in red, when the device did not answer the command that starts its log. Keep it short and bracketed like the other inline notices; Start is the play button in the top bar (logsStart)."
+  },
+
+  "logsSaveTitle": "Save the device log",
+  "@logsSaveTitle": {
+    "description": "Title of the file picker when saving the device log to a file."
+  },
+
+  "logsSaved": "Log saved",
+  "@logsSaved": {
+    "description": "Toast after the device log was saved to a file."
+  },
+
+  "logsSaveFailed": "Could not save the log",
+  "@logsSaveFailed": {
+    "description": "Toast when the device log could not be saved to a file."
   },
 
   "paintTitle": "Pixel Draw",
@@ -6176,7 +6325,7 @@
 
   "fmFiles": "Files",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
 
   "fmNoMatches": "No matches",
@@ -6301,6 +6450,16 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+
+  "fmDropUnreadable": "{count, plural, one{A dropped file could not be read, so it was not uploaded.} other{{count} dropped files could not be read, so they were not uploaded.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -7472,7 +7631,7 @@
 
   "archiveDeleted": "Deleted",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
 
   "archiveNoFilesFilter": "No files matching filter",
@@ -7492,7 +7651,7 @@
 
   "archiveFavorites": "Favorites",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
 
   "archiveConnectToLaunch": "Connect a device to launch apps",
@@ -8775,5 +8934,500 @@
   "permissionSettingsOpenFailed": "Could not open system settings. Open Settings, find qUnleashed, and change it there.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
+  },
+
+  "toolUlcRecovery": "Recover Ultralight-C Keys",
+  "@toolUlcRecovery": {"description": "Title of the Ultralight-C key recovery tool on the tools overview page."},
+
+  "toolUlcRecoverySubtitle": "Find the key of a counterfeit card the Flipper read",
+  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool."},
+
+  "ulcTitle": "Recover Ultralight-C Keys",
+  "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
+
+  "ulcCardsTitle": "Cards waiting",
+  "@ulcCardsTitle": {"description": "Header above the list of cards the Flipper has collected challenges for."},
+
+  "ulcNoCards": "No cards waiting on this Flipper",
+  "@ulcNoCards": {"description": "Shown when the device holds no Ultralight-C challenge files."},
+
+  "ulcNoCardsHint": "Read an Ultralight-C card in the NFC app, then choose Recover Key. Until you send the key back, the card has no key on it - so it is best to finish in one sitting.",
+  "@ulcNoCardsHint": {"description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."},
+
+  "ulcRefreshed": "{count, plural, =0{No cards waiting} one{1 card waiting} other{{count} cards waiting}}",
+  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the cards found.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcRestoreWaiting": "Key ready to restore",
+  "@ulcRestoreWaiting": {"description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."},
+
+  "ulcCard": "Card",
+  "@ulcCard": {"description": "Label for the card''s UID."},
+
+  "ulcChip": "Chip",
+  "@ulcChip": {"description": "Label for the counterfeit chip the firmware identified."},
+
+  "ulcGenerator": "Generator",
+  "@ulcGenerator": {"description": "Label for which nonce generator the card''s challenges come from."},
+
+  "ulcCollected": "Collected",
+  "@ulcCollected": {"description": "Row label for how many challenges the file carries."},
+
+  "ulcChallengesHeld": "{count, plural, one{{count} challenge} other{{count} challenges}}",
+  "@ulcChallengesHeld": {"description": "How many nonces the challenge file carries.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcStart": "Recover the key",
+  "@ulcStart": {"description": "Button that starts the four searches."},
+
+  "ulcResume": "Resume",
+  "@ulcResume": {"description": "Button that continues a search that was stopped part way, keeping the segments already found."},
+
+  "ulcStop": "Stop",
+  "@ulcStop": {"description": "Button that stops the running search."},
+
+  "ulcStopTitle": "Stop the search?",
+  "@ulcStopTitle": {"description": "Title of the dialog confirming a stop."},
+
+  "ulcStopMessage": "The parts of the key already found are kept, so carrying on later does not search for them again.",
+  "@ulcStopMessage": {"description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."},
+
+  "ulcLeave": "Leave",
+  "@ulcLeave": {"description": "Confirm label for leaving the page mid-search."},
+
+  "ulcLeaveMessage": "Leaving stops the search and discards the parts of the key already found, so starting again searches for them from the beginning. Stopping without leaving keeps them.",
+  "@ulcLeaveMessage": {"description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."},
+
+  "ulcStopCancel": "Keep searching",
+  "@ulcStopCancel": {"description": "Button that dismisses the stop dialog."},
+
+  "ulcBack": "Back to the list",
+  "@ulcBack": {"description": "Button that closes the open card."},
+
+  "ulcLoading": "Reading the card''s challenges...",
+  "@ulcLoading": {"description": "Shown while a challenge file is being read off the device."},
+
+  "ulcSearchStep": "Search {step} of {total}",
+  "@ulcSearchStep": {"description": "Which of the four segment searches is running.", "placeholders": {"step": {"type": "int"}, "total": {"type": "int"}}},
+
+  "ulcSearchSegment": "filling bytes {first}-{last} of the key",
+  "@ulcSearchSegment": {"description": "Which bytes of the key the running search is recovering.", "placeholders": {"first": {"type": "int"}, "last": {"type": "int"}}},
+
+  "ulcOverall": "Overall",
+  "@ulcOverall": {"description": "Label for the whole-recovery progress bar."},
+
+  "ulcThreads": "{count, plural, one{{count} thread} other{{count} threads}}",
+  "@ulcThreads": {"description": "How many worker threads the engine started.", "placeholders": {"count": {"type": "int"}}},
+
+  "ulcElapsed": "{time} elapsed",
+  "@ulcElapsed": {"description": "How long the search has been running, as m:ss.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcRemaining": "about {time} left",
+  "@ulcRemaining": {"description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcStopping": "Stopping...",
+  "@ulcStopping": {"description": "Shown between a stop being asked for and the engine returning."},
+
+  "ulcKeyFound": "Key recovered",
+  "@ulcKeyFound": {"description": "Header of the result card once all sixteen bytes are in."},
+
+  "ulcTook": "Found in {time}",
+  "@ulcTook": {"description": "How long the recovery took, as m:ss.", "placeholders": {"time": {"type": "String"}}},
+
+  "ulcParityNote": "The lowest bit of every byte is clear. The card ignores those bits, so this key works on it - it is just not written exactly the way the card''s own key is.",
+  "@ulcParityNote": {"description": "Explains why the recovered key is not literally the original."},
+
+  "ulcRetryDict": "Add it to the dictionary again",
+  "@ulcRetryDict": {"description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."},
+  "ulcSave": "Send to the Flipper",
+  "@ulcSave": {"description": "Button that writes the restore file and adds the key to the dictionary."},
+
+  "ulcSaved": "Written to {path}",
+  "@ulcSaved": {"description": "Confirms where the restore file was written.", "placeholders": {"path": {"type": "String"}}},
+
+  "ulcSavedHint": "Read the card in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the card, proves it, and then clears both files.",
+  "@ulcSavedHint": {"description": "Tells the user what to do on the device once the key has been sent."},
+
+  "ulcDictAdded": "Added to the Ultralight-C dictionary",
+  "@ulcDictAdded": {"description": "Shown when the recovered key was new to the device''s key dictionaries."},
+
+  "ulcDictAlready": "Already in the Ultralight-C dictionary",
+  "@ulcDictAlready": {"description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."},
+
+  "ulcErrList": "Could not read the folder on the Flipper. Check the SD card and the connection.",
+  "@ulcErrList": {"description": "Error when the challenge folder could not be listed."},
+
+  "ulcErrRead": "Could not read that file off the Flipper.",
+  "@ulcErrRead": {"description": "Error when a challenge file could not be downloaded."},
+
+  "ulcErrHeader": "Not a challenge file this app can read. A newer firmware may write a version this build does not know.",
+  "@ulcErrHeader": {"description": "Error for a challenge file with an unknown type or version."},
+
+  "ulcErrUid": "The UID in that file is missing or malformed.",
+  "@ulcErrUid": {"description": "Error for a challenge file whose UID field is unusable."},
+
+  "ulcErrUidMismatch": "That file holds a different card''s UID, so it was renamed or copied. The key it produced would belong to another card.",
+  "@ulcErrUidMismatch": {"description": "Error for a challenge file whose contents do not match its name."},
+
+  "ulcErrWiped": "That file does not say how much of the key was collected.",
+  "@ulcErrWiped": {"description": "Error for a challenge file with a missing or impossible page count."},
+
+  "ulcErrNonce": "One of the card''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
+  "@ulcErrNonce": {"description": "Error for a challenge file with a missing, short or all-zero nonce."},
+
+  "ulcErrUnfinished": "This card is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
+  "@ulcErrUnfinished": {"description": "Error for a card whose challenge collection was interrupted."},
+
+  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the card is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
+  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."},
+
+  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same card. Collect them again.",
+  "@ulcErrNothingMatched": {"description": "Error when an exhaustive search found no key."},
+
+  "ulcErrNothingMatchedLate": "Searched everything for this part of the key and found nothing, which means an earlier part was wrong. All four parts have been dropped, so starting again searches from the beginning.",
+  "@ulcErrNothingMatchedLate": {"description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."},
+
+  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this card to recover. Read it in the NFC app and choose Recover Key again.",
+  "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
+
+  "ulcErrEngineFault": "The recovery engine is not available in this build.",
+  "@ulcErrEngineFault": {"description": "Error when the native library is missing, or refused its arguments."},
+
+  "ulcErrSave": "Could not write the restore file. The key is still here - try again.",
+  "@ulcErrSave": {"description": "Error when the restore file could not be written to the device."},
+
+  "ulcErrDict": "The key is on the Flipper, but it could not be added to the dictionary.",
+  "@ulcErrDict": {"description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."},
+
+  "ulcNotConnected": "This Flipper is no longer connected. Reconnect to send the key.",
+  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."},
+
+  "settingsAppUpdatesTitle": "App updates",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen; also the title of the update prompt opened from the side bar when it names no version. Windows only."
+  },
+
+  "settingsAppUpdatesSubtitle": "Version and update channel",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+
+  "settingsAppUpdatesAvailable": "Version {version} is ready to install",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateInstalledVersion": "Installed: {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen and of the update prompt opened from the side bar. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateChannelGroup": "Update channel",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+
+  "appUpdateChannelStable": "Stable",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+
+  "appUpdateChannelStableSubtitle": "Releases only.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+
+  "appUpdateChannelDev": "Development",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+
+  "appUpdateChannelDevSubtitle": "Every build between releases too. Newer, and less tested.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+
+  "appUpdateNotChecked": "Not checked yet.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+
+  "appUpdateChecking": "Checking for updates…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen and in the update prompt while a check the user asked for runs."
+  },
+
+  "appUpdateUpToDate": "You have the newest version on this channel.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen and in the update prompt when nothing newer was found."
+  },
+
+  "appUpdateAvailable": "Version {version} is available.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. The update prompt says the same in its title instead. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdateCheckFailed": "Could not check for updates. Check the internet connection and try again.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the check failed."
+  },
+
+  "appUpdateDownloading": "Downloading the update…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads, before its size is known."
+  },
+
+  "appUpdateDownloadingPercent": "Downloading the update: {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+
+  "appUpdateInstalling": "Installing. qUnleashed will close and open again by itself.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+  },
+
+  "appUpdateInstallFailed": "The update could not be installed. Try again, or download it from the release page.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdateIncomplete": "Some releases could not be read just now, so a newer version may be out. Check again later.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time, or longer when publishing it failed; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
+  },
+
+  "appUpdatePortableNote": "This copy runs without being installed, so it cannot update itself. Download the new version from the release page and choose Install when it opens: from then on it updates in one step.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
+  },
+  "appUpdateCheckNow": "Check now",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+
+  "appUpdateInstall": "Update and restart",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
+  },
+
+  "appUpdateStopsTitle": "Update now?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+
+  "appUpdateStopsBody": "qUnleashed closes to update, which stops:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+
+  "appUpdateStopsConfirm": "Update anyway",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+
+  "appUpdateStopsFileTransfer": "A file transfer",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
+  },
+
+  "appUpdateStopsFirmwareUpdate": "The firmware update",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+
+  "appUpdateStopsAppInstall": "Installing apps",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+
+  "appUpdateStopsKeyRecovery": "Key recovery",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
+
+  "appUpdateOpenReleasePage": "Open the release page",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
+  },
+
+  "appUpdateRailTooltip": "Update available: {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip otherwise; a screen reader reads it either way. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+
+  "appUpdatePromptLater": "Later",
+  "@appUpdatePromptLater": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt. Before an update starts it leaves the update for later, and the side bar keeps offering it; while an update downloads it only hides the prompt and cancels nothing."
+  },
+
+  "appUpdatePromptSettings": "Settings",
+  "@appUpdatePromptSettings": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
+  },
+
+  "windowsSetupInstallTitle": "Install qUnleashed",
+  "@windowsSetupInstallTitle": {
+    "description": "Title of the small window the Windows download opens when qUnleashed is not installed yet. The user chooses between installing it and running it once without installing. Windows only."
+  },
+  "windowsSetupInstallBody": "Installed, qUnleashed has a Start menu entry and keeps itself up to date. You can also run it from this download without installing anything.",
+  "@windowsSetupInstallBody": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is not installed yet. Explains what installing gives, and that the other choice runs the app without installing it. Windows only."
+  },
+  "windowsSetupInstall": "Install",
+  "@windowsSetupInstall": {
+    "description": "Main button of the Windows download's first window: installs qUnleashed for this user. Windows only."
+  },
+  "windowsSetupUpdateTitle": "Update qUnleashed",
+  "@windowsSetupUpdateTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+  },
+  "windowsSetupUpdateBody": "qUnleashed {installed} is installed. Update it to this version? If it is open, it is closed first.",
+  "@windowsSetupUpdateBody": {
+    "description": "Text under the title of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed is installed. Update it to this version? If it is open, it is closed first.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
+  },
+  "windowsSetupUpdate": "Update",
+  "@windowsSetupUpdate": {
+    "description": "Main button of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one: replaces it with this version. Windows only."
+  },
+  "windowsSetupRepairTitle": "qUnleashed could not be started",
+  "@windowsSetupRepairTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+  },
+  "windowsSetupRepairBody": "The installed copy did not start. Install this version over it? The files you saved and your settings stay. The error:",
+  "@windowsSetupRepairBody": {
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+  },
+  "windowsSetupReinstall": "Reinstall",
+  "@windowsSetupReinstall": {
+    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupClosesWhenDone": "The window closes when the setup has finished. Close it again to close it now.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
+  "windowsSetupJustRun": "Just run",
+  "@windowsSetupJustRun": {
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+  },
+  "windowsSetupInstalling": "Installing qUnleashed…",
+  "@windowsSetupInstalling": {
+    "description": "Title of the Windows download's window while it installs qUnleashed, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdating": "Updating qUnleashed…",
+  "@windowsSetupUpdating": {
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdatingBody": "qUnleashed opens again by itself when the update is done.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
+  },
+  "windowsSetupReadyTitle": "qUnleashed is installed",
+  "@windowsSetupReadyTitle": {
+    "description": "Title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupReadyBody": "You will find it in the Start menu, and from now on it updates itself.",
+  "@windowsSetupReadyBody": {
+    "description": "Text under the title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupOpen": "Open qUnleashed",
+  "@windowsSetupOpen": {
+    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+  },
+  "windowsSetupFailedTitle": "Installing did not finish",
+  "@windowsSetupFailedTitle": {
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
+  },
+  "windowsSetupFailedCode": "The setup stopped with code {code}. Its log ends:",
+  "@windowsSetupFailedCode": {
+    "description": "Text in the Windows download's window when installing failed with an exit code. {code} is a number. The end of the setup's log, in English, follows below. Windows only.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "windowsSetupFailedBody": "The setup did not run, or what it did could not be read:",
+  "@windowsSetupFailedBody": {
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "The setup finished, but qUnleashed is not installed. Its log ends:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "It could not be started from here. Try its Start menu entry. The error:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed was installed, but a file it needs is missing - antivirus software may have removed it. Retry installs it again.",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
+  },
+  "windowsUninstallTitle": "Uninstall qUnleashed",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed and its Start menu entry are removed from this computer. If qUnleashed is open in another window, close it first.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "Also delete its settings and cache",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "The files you saved with qUnleashed, such as dumps and keys, stay where they are.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "Uninstall",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "Nothing to uninstall here",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "To uninstall qUnleashed, use Windows Settings, under Apps. This window opens from there to ask about its data.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
+  },
+  "windowsUninstallFailedTitle": "Uninstalling did not start",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
+  },
+  "windowsUninstallFailedBody": "Nothing was removed. The error:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }

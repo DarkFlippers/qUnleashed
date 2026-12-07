@@ -36,11 +36,17 @@ import 'native_sources.dart';
 /// The bridges whose exported symbols Dart resolves at runtime. They all share
 /// the macro, so they all carry the same risk the day one of them stops being
 /// built as a shared library.
+///
+/// `ulcbrute.h` is the odd one out: that library has no separate bridge
+/// translation unit - its entry points are the library - so the macro is
+/// defined in its header and applied to the definitions directly. The check
+/// below reads a file for the `#define`, so a header serves.
 const _bridges = [
   'lib/modules/cpp/mfkey32/mfkey32_bridge.c',
   'lib/modules/cpp/mfkey32/nested_bridge.c',
   'lib/modules/cpp/hardnested/qunleashed_hardnested_bridge.c',
   'lib/modules/cpp/faaccrack/faaccrack_bridge.c',
+  'lib/modules/cpp/ulcbrute/ulcbrute.h',
 ];
 
 /// The sources the Apple Runner targets must still compile. Dropping one is

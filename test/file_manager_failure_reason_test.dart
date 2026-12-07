@@ -5,6 +5,7 @@ import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/browser/controller.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 
 /// Why an operation in the file manager failed, and how long that survives.
 ///
@@ -20,6 +21,10 @@ class _RefusingFlipper implements FlipperClient {
 
   /// Raised instead of answering a listing, when set.
   Object? listRefuses;
+
+  /// Runs as a write reaches the Flipper, refused or not - the one moment a
+  /// case can read what the app thinks is in flight.
+  void Function()? onWrite;
 
   @override
   bool get isConnected => true;
@@ -53,6 +58,7 @@ class _RefusingFlipper implements FlipperClient {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    onWrite?.call();
     if (refuses != null) throw refuses!;
     await send((_) async {});
     return const [];
@@ -204,6 +210,41 @@ void main() {
       expect(reason, contains('ERROR_STORAGE_FULL'));
       expect(ctrl.lastFailure, reason);
       expect(ctrl.error, isNull, reason: 'which is why it could not be this');
+    });
+  });
+
+  // The app's own update closes the app, so it asks first while a transfer is
+  // out (#549). Read from inside the write, because a count taken only once
+  // the transfer has ended is empty with the counting gone too.
+  group('a transfer, to the update that would stop it', () {
+    test('counts as a file transfer while it runs', () async {
+      final during = <List<FlipperWork>>[];
+      client.onWrite = () => during.add(client.activity.running);
+
+      expect(await ctrl.writeBytes('/ext/big.bin', const [1, 2, 3]), isTrue);
+
+      expect(
+        during,
+        [
+          [FlipperWork.fileTransfer],
+        ],
+        reason: 'the write has to reach the Flipper for this to mean anything',
+      );
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('stops counting once a refused one has ended', () async {
+      final during = <List<FlipperWork>>[];
+      client
+        ..refuses = StateError('ERROR_STORAGE_FULL')
+        ..onWrite = () => during.add(client.activity.running);
+
+      expect(await ctrl.writeBytes('/ext/big.bin', const [1, 2, 3]), isFalse);
+
+      expect(during, [
+        [FlipperWork.fileTransfer],
+      ]);
+      expect(client.activity.running, isEmpty);
     });
   });
 }

@@ -2,7 +2,7 @@
   "@@locale": "hr",
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
   "languageName": "Hrvatski",
   "@languageName": {
@@ -24,49 +24,61 @@
   "@languageSystemDefaultSubtitle": {
     "description": "Explanation under the System default entry of the language list."
   },
+  "navDevice": "Uređaj",
+  "@navDevice": {
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
+  },
   "navArchive": "Arhiva",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
   "navApps": "Aplikacije",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
   "navTools": "Alati",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+  "navMenuExpand": "Proširi izbornik",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+  "navMenuCollapse": "Sažmi izbornik",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
   "deviceStateNoDevice": "Nema uređaja",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when no Flipper has ever been paired. Also shown in place of the Flipper's name under page titles and on the device page when no name is known."
   },
   "deviceStateDisconnected": "Odspojeno",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when a known Flipper is not currently connected."
   },
   "deviceStateConnecting": "Spajanje",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the link to the Flipper is being established."
   },
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
   "deviceStateRecovering": "Oporavak",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper firmware is being repaired."
   },
   "deviceStateSyncing": "Sinkronizacija",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the archive is being read from the Flipper."
   },
   "deviceStateSynced": "Sinkronizirano",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the archive finished syncing."
   },
   "deviceStateConnected": "Spojeno",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the Flipper is connected."
   },
   "themeModeFirmware": "Prema firmveru",
   "@themeModeFirmware": {
@@ -438,6 +450,54 @@
   "@storageClearBody": {
     "description": "Body of the confirmation dialog before emptying a storage area."
   },
+  "storageRootElsewhereTitle": "Vaše datoteke nisu u mapi Documents",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+  "storageRootElsewhereBody": "qUnleashed pri postavljanju nije mogao koristiti mapu Documents, pa vaše ključeve, dumpove i biblioteku daljinskih drži u {folder}. Umjesto toga možete odabrati drugu mapu.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootPickRefused": "qUnleashed nije mogao stvoriti svoju mapu u {folder}, pa vaše datoteke ostaju gdje jesu. Pokušajte s drugom mapom ili s onom u koju se sigurno može pisati.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChangedForNow": "qUnleashed će držati svoje datoteke u {folder} dok ne zatvorite aplikaciju – ovaj odabir nije bilo moguće spremiti. Već spremljene datoteke ostaju gdje jesu.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChoose": "Odaberi mapu",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+  "storageRootPickTitle": "Odaberite gdje qUnleashed drži svoje datoteke",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+  "storageRootChanged": "qUnleashed će držati svoje datoteke u {folder}. Već spremljene datoteke ostaju gdje jesu; ponovno pokrenite aplikaciju kako bi se nova mapa koristila posvuda.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "storageCleared": "{area} očišćeno",
   "@storageCleared": {
     "description": "Toast shown after a storage area was emptied. {area} is the area name.",
@@ -471,6 +531,14 @@
   "themeModeLightSubtitle": "Uvijek koristi svijetlu temu.",
   "@themeModeLightSubtitle": {
     "description": "Explanation under the \"Always light\" theme option."
+  },
+  "themeSnow": "Blagdanski snijeg",
+  "@themeSnow": {
+    "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
+  },
+  "themeSnowSubtitle": "Tijekom zimskih blagdana po aplikaciji pada snijeg.",
+  "@themeSnowSubtitle": {
+    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
   },
   "appsModeAuto": "Automatski",
   "@appsModeAuto": {
@@ -1158,7 +1226,7 @@
   },
   "commonClose": "Zatvori",
   "@commonClose": {
-    "description": "Tooltip of the button that dismisses a toast or panel."
+    "description": "Label or tooltip of a button that closes a panel, sheet, card, dialog or screen."
   },
   "openInApp": "Otvori u aplikaciji",
   "@openInApp": {
@@ -1328,6 +1396,14 @@
   "@connectUnreachableUsbBody": {
     "description": "Body of the unreachable error over USB."
   },
+  "connectServicesMissingTitle": "Usluge Flippera nisu pronađene",
+  "@connectServicesMissingTitle": {
+    "description": "Title of the connection error when the device connected but offered none of the Flipper Bluetooth services."
+  },
+  "connectServicesMissingBody": "Uređaj se spojio, ali nije ponudio usluge Flippera. Isključite i ponovno uključite Bluetooth u postavkama sustava, zatim se ponovno spojite. Ako to ne pomogne, zaboravite uređaj u postavkama Bluetootha na sustavu i ponovno ga uparite.",
+  "@connectServicesMissingBody": {
+    "description": "Body of the error when no Flipper services were found on a connected device. Usually a stale Bluetooth service cache, so the two remedies are ordered cheapest first."
+  },
   "connectScanFailed": "Traženje uređaja nije se moglo dovršiti",
   "@connectScanFailed": {
     "description": "Toast shown when the device scan in the connection picker fails part-way. The list on screen is short rather than empty, so it needs saying."
@@ -1340,6 +1416,14 @@
         "type": "String"
       }
     }
+  },
+  "connectPlatformFaultTitle": "Telefon je prijavio pogrešku",
+  "@connectPlatformFaultTitle": {
+    "description": "Title of the connection-failed dialog when the phone's own Bluetooth software failed rather than the Flipper or the link - an internal fault with nothing for the user to change. Keep it short; it is a dialog title."
+  },
+  "connectPlatformFaultBody": "Ovo je kvar u softveru vašeg telefona, a ne u vašem Flipperu ili vezi. Pokušajte se ponovno spojiti i ponovno pokrenite aplikaciju ako se to nastavi događati.",
+  "@connectPlatformFaultBody": {
+    "description": "Body of the connection-failed dialog for a fault inside the phone's Bluetooth software. Deliberately says nothing about Bluetooth settings, range or the Flipper, because none of those is the cause and every other message in this dialog already covers them. 'Flipper' is the product name and stays in Latin script."
   },
   "connectFailedTitle": "Spajanje nije uspjelo",
   "@connectFailedTitle": {
@@ -1356,6 +1440,10 @@
   "pickerSelectUsbDevice": "Odaberite USB uređaj",
   "@pickerSelectUsbDevice": {
     "description": "Title of the dialog listing Flippers reachable over USB."
+  },
+  "pickerUsbOnlyReason": "Bluetooth uređaji nisu navedeni: ovaj zaslon treba USB vezu",
+  "@pickerUsbOnlyReason": {
+    "description": "Line under the title of the USB-only device picker, saying why no Bluetooth device is in the list. Shown whenever the picker is narrowed to USB; today the command line is the only screen that narrows it, because a Bluetooth link cannot carry a terminal session."
   },
   "pickerSelectDevice": "Odaberite uređaj",
   "@pickerSelectDevice": {
@@ -1799,6 +1887,10 @@
   "@connectSearch": {
     "description": "Button that starts scanning for Flippers."
   },
+  "connectSearchSubtitle": "Traži i Bluetooth uređaje",
+  "@connectSearchSubtitle": {
+    "description": "Subtitle of the Search row. The rows under it are plugged-in Flippers plus Bluetooth ones already connected once, so until then nothing on the page says Bluetooth is available at all."
+  },
   "connectActive": "Aktivan",
   "@connectActive": {
     "description": "Badge on the device that is currently connected."
@@ -1810,6 +1902,14 @@
   "connectForget": "Zaboravi",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
+  },
+  "connectWaiting": "Čekanje Flippera…",
+  "@connectWaiting": {
+    "description": "Subtitle of a remembered Bluetooth device that is out of range: the app connects to it by itself when it comes back in range."
+  },
+  "connectStopWaiting": "Prestani čekati",
+  "@connectStopWaiting": {
+    "description": "Tooltip of the button on a device row that stops the app waiting for that device to come back in range."
   },
   "deviceActionRemote": "Daljinski",
   "@deviceActionRemote": {
@@ -2874,6 +2974,14 @@
   "@toolCommandLineSubtitle": {
     "description": "Explanation of the command line tool."
   },
+  "toolDeviceLogs": "Zapisnik uređaja",
+  "@toolDeviceLogs": {
+    "description": "Tool that shows the Flipper's own log as it happens, and the title of its page."
+  },
+  "toolDeviceLogsSubtitle": "Pratite zapisnik uređaja i spremite ga u datoteku",
+  "@toolDeviceLogsSubtitle": {
+    "description": "Explanation of the device logs tool."
+  },
   "toolPixelDraw": "Pixel Draw",
   "@toolPixelDraw": {
     "description": "Tool for drawing Flipper animations. Product name inside this app."
@@ -2959,7 +3067,7 @@
   },
   "cliWriteFailed": "[nije poslano: {error}]",
   "@cliWriteFailed": {
-    "description": "Written into the CLI terminal, in red, when a keystroke or Ctrl-C could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when a keystroke, Ctrl-C or a command could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -2968,7 +3076,7 @@
   },
   "cliStartFailed": "[nije moguće otvoriti CLI sesiju: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. The terminal stays black and accepts nothing after this. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -2977,11 +3085,55 @@
   },
   "cliDisconnected": "[odspojeno]",
   "@cliDisconnected": {
-    "description": "Written into the CLI terminal, in red, when the device goes away. Explains why the terminal has stopped responding to input."
+    "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
   "cliSendCtrlC": "Pošalji Ctrl+C",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
+  },
+  "logsLevelError": "Greška",
+  "@logsLevelError": {
+    "description": "Choice on the device logs page: show only errors."
+  },
+  "logsLevelWarning": "Upozorenje",
+  "@logsLevelWarning": {
+    "description": "Choice on the device logs page: show warnings and errors."
+  },
+  "logsLevelInfo": "Informacije",
+  "@logsLevelInfo": {
+    "description": "Choice on the device logs page, and the default: show information, warnings and errors."
+  },
+  "logsStart": "Pokreni",
+  "@logsStart": {
+    "description": "Button on the device logs page that starts the log again after it was stopped."
+  },
+  "logsStop": "Zaustavi",
+  "@logsStop": {
+    "description": "Button on the device logs page that stops the log. Lines already shown stay."
+  },
+  "logsWaiting": "Čekanje zapisnika uređaja…",
+  "@logsWaiting": {
+    "description": "Shown in the empty device logs page while the log is running but the device has said nothing yet."
+  },
+  "logsStopped": "Zapisnik je zaustavljen",
+  "@logsStopped": {
+    "description": "Shown in the empty device logs page after the user stopped the log, or after it failed to start."
+  },
+  "logsNotStarted": "[uređaj nije pokrenuo zapisnik - dodirnite \"Pokreni\" za novi pokušaj]",
+  "@logsNotStarted": {
+    "description": "Written into the device logs page, in red, when the device did not answer the command that starts its log. Keep it short and bracketed like the other inline notices; Start is the play button in the top bar (logsStart)."
+  },
+  "logsSaveTitle": "Spremanje zapisnika uređaja",
+  "@logsSaveTitle": {
+    "description": "Title of the file picker when saving the device log to a file."
+  },
+  "logsSaved": "Zapisnik spremljen",
+  "@logsSaved": {
+    "description": "Toast after the device log was saved to a file."
+  },
+  "logsSaveFailed": "Spremanje zapisnika nije uspjelo",
+  "@logsSaveFailed": {
+    "description": "Toast when the device log could not be saved to a file."
   },
   "paintTitle": "Pixel Draw",
   "@paintTitle": {
@@ -5126,7 +5278,7 @@
   },
   "fmFiles": "Datoteke",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
   "fmNoMatches": "Nema podudaranja",
   "@fmNoMatches": {
@@ -5235,6 +5387,15 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+  "fmDropUnreadable": "{count, plural, one{{count} ispuštena datoteka nije se mogla pročitati pa nije poslana.} few{{count} ispuštene datoteke nisu se mogle pročitati pa nisu poslane.} other{{count} ispuštenih datoteka nije se moglo pročitati pa nisu poslane.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -6209,7 +6370,7 @@
   },
   "archiveDeleted": "Izbrisano",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
   "archiveNoFilesFilter": "Nema datoteka koje odgovaraju filtru",
   "@archiveNoFilesFilter": {
@@ -6225,7 +6386,7 @@
   },
   "archiveFavorites": "Favoriti",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
   "archiveConnectToLaunch": "Spojite uređaj da biste pokretali aplikacije",
   "@archiveConnectToLaunch": {
@@ -6334,6 +6495,34 @@
   "archiveDeleteFailed": "Brisanje nije uspjelo",
   "@archiveDeleteFailed": {
     "description": "Toast shown when deleting one or more archive keys failed. Followed by the reason, joined with fmFailedBecause."
+  },
+  "archiveDeleteStoppedEarly": "uređaj se odspojio nakon brisanja {deleted} od {total}",
+  "@archiveDeleteStoppedEarly": {
+    "description": "Reason shown under archiveDeleteFailed when the link to the device was down, or dropped and did not come back, so part of the selection was never attempted. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. {deleted} is what actually went, {total} the files the delete had something to do for - the remainder was either refused, in which case its cause is appended in brackets, or never asked for, so a user who sees this should try again. The appended causes are untranslated error text from the device or the operating system.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveDeleteSummary": "{failed} od {total} nije potpuno izbrisano",
+  "@archiveDeleteSummary": {
+    "description": "Reason shown under archiveDeleteFailed when the link held but some files could not be deleted - the device refused them, or the copy on this phone could not be removed after the device copy already went, which is why it says 'not fully'. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. Bracketed causes follow it, untranslated error text with a count each, e.g. 'Delete failed: 2 of 5 not fully deleted (Bad state: ERROR_STORAGE_DENIED x1, FileSystemException: Deletion failed (errno 13) x1)'.",
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveNoLocalCopy": "kopija na ovom telefonu više ne postoji",
+  "@archiveNoLocalCopy": {
+    "description": "Reason shown under archiveRestoreFailed when a deleted entry cannot be restored to the device because the file it kept on the phone is no longer there. Lowercase: it is appended to 'Restore failed' with fmFailedBecause."
   },
   "archiveRenameFailed": "Preimenovanje nije uspjelo",
   "@archiveRenameFailed": {
@@ -7144,5 +7333,575 @@
   "permissionSettingsOpenFailed": "Nije bilo moguće otvoriti postavke sustava. Otvorite Postavke, pronađite qUnleashed i promijenite to tamo.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
+  },
+  "toolUlcRecovery": "Oporavak Ultralight-C ključeva",
+  "@toolUlcRecovery": {
+    "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
+  },
+  "toolUlcRecoverySubtitle": "Pronađite ključ krivotvorene kartice koju je Flipper pročitao",
+  "@toolUlcRecoverySubtitle": {
+    "description": "One-line description of the Ultralight-C key recovery tool."
+  },
+  "ulcTitle": "Oporavak Ultralight-C ključeva",
+  "@ulcTitle": {
+    "description": "Title of the Ultralight-C key recovery page."
+  },
+  "ulcCardsTitle": "Kartice na čekanju",
+  "@ulcCardsTitle": {
+    "description": "Header above the list of cards the Flipper has collected challenges for."
+  },
+  "ulcNoCards": "Na ovom Flipperu nema kartica na čekanju",
+  "@ulcNoCards": {
+    "description": "Shown when the device holds no Ultralight-C challenge files."
+  },
+  "ulcNoCardsHint": "Pročitajte Ultralight-C karticu u aplikaciji NFC, zatim odaberite \"Recover Key\". Dok ne vratite ključ, kartica nema ključ – zato je najbolje završiti u jednom navratu.",
+  "@ulcNoCardsHint": {
+    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+  },
+  "ulcRefreshed": "{count, plural, =0{Nema kartica na čekanju} one{{count} kartica na čekanju} few{{count} kartice na čekanju} other{{count} kartica na čekanju}}",
+  "@ulcRefreshed": {
+    "description": "Toast after a manual refresh, counting the cards found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcRestoreWaiting": "Ključ spreman za vraćanje",
+  "@ulcRestoreWaiting": {
+    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+  },
+  "ulcCard": "Kartica",
+  "@ulcCard": {
+    "description": "Label for the card''s UID."
+  },
+  "ulcChip": "Čip",
+  "@ulcChip": {
+    "description": "Label for the counterfeit chip the firmware identified."
+  },
+  "ulcGenerator": "Generator",
+  "@ulcGenerator": {
+    "description": "Label for which nonce generator the card''s challenges come from."
+  },
+  "ulcCollected": "Prikupljeno",
+  "@ulcCollected": {
+    "description": "Row label for how many challenges the file carries."
+  },
+  "ulcChallengesHeld": "{count, plural, one{{count} izazov} few{{count} izazova} other{{count} izazova}}",
+  "@ulcChallengesHeld": {
+    "description": "How many nonces the challenge file carries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcStart": "Oporavi ključ",
+  "@ulcStart": {
+    "description": "Button that starts the four searches."
+  },
+  "ulcResume": "Nastavi",
+  "@ulcResume": {
+    "description": "Button that continues a search that was stopped part way, keeping the segments already found."
+  },
+  "ulcStop": "Zaustavi",
+  "@ulcStop": {
+    "description": "Button that stops the running search."
+  },
+  "ulcStopTitle": "Zaustaviti pretraživanje?",
+  "@ulcStopTitle": {
+    "description": "Title of the dialog confirming a stop."
+  },
+  "ulcStopMessage": "Već pronađeni dijelovi ključa se čuvaju, pa ih nastavak kasnije neće ponovno tražiti.",
+  "@ulcStopMessage": {
+    "description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."
+  },
+  "ulcLeave": "Napusti",
+  "@ulcLeave": {
+    "description": "Confirm label for leaving the page mid-search."
+  },
+  "ulcLeaveMessage": "Napuštanje zaustavlja pretraživanje i odbacuje već pronađene dijelove ključa, pa ih novo pokretanje traži od početka. Zaustavljanje bez napuštanja ih čuva.",
+  "@ulcLeaveMessage": {
+    "description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."
+  },
+  "ulcStopCancel": "Nastavi tražiti",
+  "@ulcStopCancel": {
+    "description": "Button that dismisses the stop dialog."
+  },
+  "ulcBack": "Natrag na popis",
+  "@ulcBack": {
+    "description": "Button that closes the open card."
+  },
+  "ulcLoading": "Čitanje izazova kartice...",
+  "@ulcLoading": {
+    "description": "Shown while a challenge file is being read off the device."
+  },
+  "ulcSearchStep": "Pretraživanje {step} od {total}",
+  "@ulcSearchStep": {
+    "description": "Which of the four segment searches is running.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcSearchSegment": "popunjavanje bajtova {first}-{last} ključa",
+  "@ulcSearchSegment": {
+    "description": "Which bytes of the key the running search is recovering.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcOverall": "Ukupno",
+  "@ulcOverall": {
+    "description": "Label for the whole-recovery progress bar."
+  },
+  "ulcThreads": "{count, plural, one{{count} nit} few{{count} niti} other{{count} niti}}",
+  "@ulcThreads": {
+    "description": "How many worker threads the engine started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcElapsed": "proteklo {time}",
+  "@ulcElapsed": {
+    "description": "How long the search has been running, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcRemaining": "još oko {time}",
+  "@ulcRemaining": {
+    "description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcStopping": "Zaustavljanje...",
+  "@ulcStopping": {
+    "description": "Shown between a stop being asked for and the engine returning."
+  },
+  "ulcKeyFound": "Ključ oporavljen",
+  "@ulcKeyFound": {
+    "description": "Header of the result card once all sixteen bytes are in."
+  },
+  "ulcTook": "Pronađen za {time}",
+  "@ulcTook": {
+    "description": "How long the recovery took, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcParityNote": "Najniži bit svakog bajta je očišćen. Kartica zanemaruje te bitove, pa ovaj ključ na njoj radi – samo nije zapisan točno onako kao vlastiti ključ kartice.",
+  "@ulcParityNote": {
+    "description": "Explains why the recovered key is not literally the original."
+  },
+  "ulcRetryDict": "Ponovno dodaj u rječnik",
+  "@ulcRetryDict": {
+    "description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."
+  },
+  "ulcSave": "Pošalji na Flipper",
+  "@ulcSave": {
+    "description": "Button that writes the restore file and adds the key to the dictionary."
+  },
+  "ulcSaved": "Zapisano u {path}",
+  "@ulcSaved": {
+    "description": "Confirms where the restore file was written.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcSavedHint": "Pročitajte karticu u aplikaciji NFC i odaberite \"Finish Key Recovery\". Flipper zapisuje ključ na karticu, provjerava ga i zatim briše obje datoteke.",
+  "@ulcSavedHint": {
+    "description": "Tells the user what to do on the device once the key has been sent."
+  },
+  "ulcDictAdded": "Dodano u Ultralight-C rječnik",
+  "@ulcDictAdded": {
+    "description": "Shown when the recovered key was new to the device''s key dictionaries."
+  },
+  "ulcDictAlready": "Već je u Ultralight-C rječniku",
+  "@ulcDictAlready": {
+    "description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."
+  },
+  "ulcErrList": "Nije moguće pročitati mapu na Flipperu. Provjerite SD karticu i vezu.",
+  "@ulcErrList": {
+    "description": "Error when the challenge folder could not be listed."
+  },
+  "ulcErrRead": "Nije moguće pročitati tu datoteku s Flippera.",
+  "@ulcErrRead": {
+    "description": "Error when a challenge file could not be downloaded."
+  },
+  "ulcErrHeader": "Ovo nije datoteka izazova koju ova aplikacija može pročitati. Noviji firmver možda zapisuje verziju koju ova verzija aplikacije ne poznaje.",
+  "@ulcErrHeader": {
+    "description": "Error for a challenge file with an unknown type or version."
+  },
+  "ulcErrUid": "UID u toj datoteci nedostaje ili je neispravan.",
+  "@ulcErrUid": {
+    "description": "Error for a challenge file whose UID field is unusable."
+  },
+  "ulcErrUidMismatch": "Ta datoteka sadrži UID druge kartice, dakle preimenovana je ili kopirana. Ključ dobiven iz nje pripadao bi drugoj kartici.",
+  "@ulcErrUidMismatch": {
+    "description": "Error for a challenge file whose contents do not match its name."
+  },
+  "ulcErrWiped": "Ta datoteka ne navodi koliko je ključa prikupljeno.",
+  "@ulcErrWiped": {
+    "description": "Error for a challenge file with a missing or impossible page count."
+  },
+  "ulcErrNonce": "Jedan od izazova kartice nedostaje ili je oštećen. Prikupite ih ponovno – oštećeni izazov daje pogrešan ključ umjesto nikakvog.",
+  "@ulcErrNonce": {
+    "description": "Error for a challenge file with a missing, short or all-zero nonce."
+  },
+  "ulcErrUnfinished": "Ova kartica je obrađena samo djelomično. Pročitajte je u aplikaciji NFC i ponovno odaberite \"Recover Key\" kako biste dovršili prikupljanje.",
+  "@ulcErrUnfinished": {
+    "description": "Error for a card whose challenge collection was interrupted."
+  },
+  "ulcErrNoGenerator": "Ovi izazovi ne odgovaraju nijednom generatoru koji ova aplikacija poznaje. To ne dokazuje da je kartica originalna – nepopisana krivotvorina ili pogrešno prikupljeni izazovi izgledaju isto. Pokušajte ih ponovno prikupiti.",
+  "@ulcErrNoGenerator": {
+    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+  },
+  "ulcErrNothingMatched": "Pretraženo je sve i ništa nije pronađeno, pa izazovi vjerojatno nisu svi s iste kartice. Prikupite ih ponovno.",
+  "@ulcErrNothingMatched": {
+    "description": "Error when an exhaustive search found no key."
+  },
+  "ulcErrNothingMatchedLate": "Za ovaj dio ključa pretraženo je sve i ništa nije pronađeno, što znači da je neki raniji dio bio pogrešan. Sva četiri dijela su odbačena, pa novo pokretanje traži od početka.",
+  "@ulcErrNothingMatchedLate": {
+    "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
+  },
+  "ulcErrZeroKey": "Svako pretraživanje vratilo je ključ od samih nula, pa na ovoj kartici nema ključa za oporavak. Pročitajte je u aplikaciji NFC i ponovno odaberite \"Recover Key\".",
+  "@ulcErrZeroKey": {
+    "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
+  },
+  "ulcErrEngineFault": "Pogon za oporavak nije dostupan u ovoj verziji.",
+  "@ulcErrEngineFault": {
+    "description": "Error when the native library is missing, or refused its arguments."
+  },
+  "ulcErrSave": "Nije moguće zapisati datoteku za vraćanje. Ključ je još ovdje – pokušajte ponovno.",
+  "@ulcErrSave": {
+    "description": "Error when the restore file could not be written to the device."
+  },
+  "ulcErrDict": "Ključ je na Flipperu, ali ga nije bilo moguće dodati u rječnik.",
+  "@ulcErrDict": {
+    "description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."
+  },
+  "ulcNotConnected": "Ovaj Flipper više nije spojen. Ponovno se spojite da biste poslali ključ.",
+  "@ulcNotConnected": {
+    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+  },
+  "settingsAppUpdatesTitle": "Ažuriranja aplikacije",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen; also the title of the update prompt opened from the side bar when it names no version. Windows only."
+  },
+  "settingsAppUpdatesSubtitle": "Verzija i kanal ažuriranja",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+  "settingsAppUpdatesAvailable": "Verzija {version} spremna je za instalaciju",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateInstalledVersion": "Instalirano: {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen and of the update prompt opened from the side bar. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChannelGroup": "Kanal ažuriranja",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+  "appUpdateChannelStable": "Stabilni",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+  "appUpdateChannelStableSubtitle": "Samo izdanja.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+  "appUpdateChannelDev": "Razvojni",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+  "appUpdateChannelDevSubtitle": "I svaki build između izdanja. Noviji, ali manje testiran.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+  "appUpdateNotChecked": "Još nije provjereno.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+  "appUpdateChecking": "Traženje ažuriranja…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen and in the update prompt while a check the user asked for runs."
+  },
+  "appUpdateUpToDate": "Imate najnoviju verziju u ovom kanalu.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen and in the update prompt when nothing newer was found."
+  },
+  "appUpdateAvailable": "Dostupna je verzija {version}.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. The update prompt says the same in its title instead. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateCheckFailed": "Provjera ažuriranja nije uspjela. Provjerite internetsku vezu i pokušajte ponovno.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the check failed."
+  },
+  "appUpdateDownloading": "Preuzimanje ažuriranja…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads, before its size is known."
+  },
+  "appUpdateDownloadingPercent": "Preuzimanje ažuriranja: {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateInstalling": "Instalacija je u tijeku. qUnleashed će se zatvoriti i sam ponovno otvoriti.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+  },
+  "appUpdateInstallFailed": "Ažuriranje nije moguće instalirati. Pokušajte ponovno ili ga preuzmite sa stranice izdanja.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdateIncomplete": "Neka izdanja trenutačno nije bilo moguće pročitati pa je možda već dostupna novija verzija. Provjerite ponovno kasnije.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time, or longer when publishing it failed; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
+  },
+  "appUpdatePortableNote": "Ova kopija radi bez instalacije, pa se ne može sama ažurirati. Preuzmite novu verziju sa stranice izdanja i, kad se otvori, odaberite \"Instaliraj\": nakon toga qUnleashed se ažurira u jednom koraku.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
+  },
+  "appUpdateCheckNow": "Provjeri sada",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+  "appUpdateInstall": "Ažuriraj i ponovno pokreni",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
+  },
+  "appUpdateStopsTitle": "Ažurirati sada?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+  "appUpdateStopsBody": "qUnleashed se zatvara radi ažuriranja, pa će se prekinuti:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+  "appUpdateStopsConfirm": "Ipak ažuriraj",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+  "appUpdateStopsFileTransfer": "Prijenos datoteka",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
+  },
+  "appUpdateStopsFirmwareUpdate": "Ažuriranje firmvera",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+  "appUpdateStopsAppInstall": "Instalacija aplikacija",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+  "appUpdateStopsKeyRecovery": "Oporavak ključeva",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
+  "appUpdateOpenReleasePage": "Otvori stranicu izdanja",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
+  },
+  "appUpdateRailTooltip": "Dostupno ažuriranje: {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip otherwise; a screen reader reads it either way. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdatePromptLater": "Kasnije",
+  "@appUpdatePromptLater": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt. Before an update starts it leaves the update for later, and the side bar keeps offering it; while an update downloads it only hides the prompt and cancels nothing."
+  },
+  "appUpdatePromptSettings": "Postavke",
+  "@appUpdatePromptSettings": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
+  },
+  "windowsSetupInstallTitle": "Instalacija aplikacije qUnleashed",
+  "@windowsSetupInstallTitle": {
+    "description": "Title of the small window the Windows download opens when qUnleashed is not installed yet. The user chooses between installing it and running it once without installing. Windows only."
+  },
+  "windowsSetupInstallBody": "Nakon instalacije qUnleashed ima stavku u izborniku Start i sam se ažurira. Možete ga pokrenuti i izravno iz ovog preuzimanja, bez instaliranja.",
+  "@windowsSetupInstallBody": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is not installed yet. Explains what installing gives, and that the other choice runs the app without installing it. Windows only."
+  },
+  "windowsSetupInstall": "Instaliraj",
+  "@windowsSetupInstall": {
+    "description": "Main button of the Windows download's first window: installs qUnleashed for this user. Windows only."
+  },
+  "windowsSetupUpdateTitle": "Ažuriranje aplikacije qUnleashed",
+  "@windowsSetupUpdateTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+  },
+  "windowsSetupUpdateBody": "qUnleashed {installed} je instaliran. Ažurirati ga na ovu verziju? Ako je otvoren, najprije će se zatvoriti.",
+  "@windowsSetupUpdateBody": {
+    "description": "Text under the title of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed je instaliran. Ažurirati ga na ovu verziju? Ako je otvoren, najprije će se zatvoriti.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
+  },
+  "windowsSetupUpdate": "Ažuriraj",
+  "@windowsSetupUpdate": {
+    "description": "Main button of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one: replaces it with this version. Windows only."
+  },
+  "windowsSetupRepairTitle": "qUnleashed nije moguće pokrenuti",
+  "@windowsSetupRepairTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+  },
+  "windowsSetupRepairBody": "Instalirana kopija nije se pokrenula. Instalirati ovu verziju preko nje? Vaše spremljene datoteke i postavke ostaju. Greška:",
+  "@windowsSetupRepairBody": {
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+  },
+  "windowsSetupReinstall": "Ponovno instaliraj",
+  "@windowsSetupReinstall": {
+    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupClosesWhenDone": "Prozor će se zatvoriti kad instalacija završi. Zatvorite ga ponovno da biste ga odmah zatvorili.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
+  "windowsSetupJustRun": "Samo pokreni",
+  "@windowsSetupJustRun": {
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+  },
+  "windowsSetupInstalling": "Instalacija aplikacije qUnleashed je u tijeku…",
+  "@windowsSetupInstalling": {
+    "description": "Title of the Windows download's window while it installs qUnleashed, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdating": "Ažuriranje aplikacije qUnleashed je u tijeku…",
+  "@windowsSetupUpdating": {
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdatingBody": "qUnleashed će se sam ponovno otvoriti kad ažuriranje završi.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
+  },
+  "windowsSetupReadyTitle": "qUnleashed je instaliran",
+  "@windowsSetupReadyTitle": {
+    "description": "Title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupReadyBody": "Pronaći ćete ga u izborniku Start, a od sada se ažurira sam.",
+  "@windowsSetupReadyBody": {
+    "description": "Text under the title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupOpen": "Otvori qUnleashed",
+  "@windowsSetupOpen": {
+    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+  },
+  "windowsSetupFailedTitle": "Instalacija nije dovršena",
+  "@windowsSetupFailedTitle": {
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
+  },
+  "windowsSetupFailedCode": "Instalacijski program zaustavio se s kodom {code}. Kraj njegova zapisnika:",
+  "@windowsSetupFailedCode": {
+    "description": "Text in the Windows download's window when installing failed with an exit code. {code} is a number. The end of the setup's log, in English, follows below. Windows only.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "windowsSetupFailedBody": "Instalacijski program nije se pokrenuo ili nije moguće pročitati što je učinio:",
+  "@windowsSetupFailedBody": {
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "Instalacijski program je završio, ali qUnleashed nije instaliran. Kraj njegova zapisnika:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "Odavde ga nije moguće pokrenuti. Pokušajte preko stavke u izborniku Start. Greška:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed je instaliran, ali nedostaje datoteka koja mu je potrebna — možda ju je uklonio antivirusni program. \"Pokušaj ponovno\" instalira ga još jednom.",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
+  },
+  "windowsUninstallTitle": "Deinstalacija aplikacije qUnleashed",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed i njegova stavka u izborniku Start uklanjaju se s ovog računala. Ako je qUnleashed otvoren u drugom prozoru, najprije ga zatvorite.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "Izbriši i njegove postavke i predmemoriju",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "Datoteke koje ste spremili u aplikaciji qUnleashed, poput dumpova i ključeva, ostaju gdje jesu.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "Deinstaliraj",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "Ovdje nema ništa za deinstalaciju",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "Da biste deinstalirali qUnleashed, upotrijebite Postavke sustava Windows, odjeljak Aplikacije. Odande se otvara ovaj prozor da bi pitao o podacima.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
+  },
+  "windowsUninstallFailedTitle": "Deinstalacija nije pokrenuta",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
+  },
+  "windowsUninstallFailedBody": "Ništa nije uklonjeno. Greška:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }

@@ -1,0 +1,14 @@
+Filetype: Flipper Ultralight-C key recovery
+Version: 1
+# Ultralight-C counterfeit key recovery. The card's key is ERASED up to the
+# number of wiped pages below; these nonces are the only way to recover it.
+UID len: 7
+UID: 04 15 91 0A 59 96 12
+Chip: 2
+# USCUID-UL v1
+Wiped pages: 4
+Challenge 100: 64 D6 D0 AB 1F CF 7A 1F
+Challenge 75: AA 10 F8 23 47 58 E0 40
+Challenge 50: FC 57 A9 38 D1 1E 14 A3
+Challenge 25: F0 E7 AB 12 06 A4 3F 95
+Challenge 0: 4E CE 7A A0 52 77 0B B2

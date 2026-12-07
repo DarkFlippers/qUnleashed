@@ -23,10 +23,11 @@ on:
     # might reach the app - translations among them, since they are compiled in
     # - is left out of this list.
     #
-    # This key also carries `tags`, so the filter may be in scope for a release
-    # tag as well - and a filtered push produces no run, which
-    # `assert-published` cannot catch. #291 is settling it; `docs/releasing.md`
-    # warns against tagging a docs-only commit in the meantime.
+    # This key also carries `tags`, and the filter does not reach them: GitHub
+    # does not evaluate path filters for a tag push. 0.18.1 was tagged on a
+    # commit that changed only CHANGELOG.md, and the tag built while the same
+    # commit's push to `main` did not (#291). A release can be tagged on its
+    # own notes.
     paths-ignore:
       - "docs/**"
       - "**/*.md"
@@ -270,16 +271,34 @@ jobs:
   # reported on. Debian 12 is at or above it on every library that matters, so
   # this covers that too.
   #
-  # Two things will make that stale, on different dates: GitHub retiring this
+  # Two things will make that stale, on different dates: GitHub retiring either
   # runner label, and 22.04 leaving standard support in April 2027.
   # check_linux_abi.sh holds the numbers and lists the ways out;
   # docs/releasing.md is where the decision goes. Neither is this comment's to
   # make.
+  #
+  # arm64 is built on an arm64 runner because Flutter will not build a Linux
+  # arm64 app on an x64 host, and on the same Ubuntu, because the floor is one
+  # promise for both (#500). `check_linux_abi.sh --check-runner` reads every
+  # `runner` below and refuses legs on different releases. `arch` is the suffix
+  # build/linux.sh derives from `uname -m`, so a leg on the wrong machine finds
+  # no asset to upload and fails there.
   build-linux:
-    name: Build Linux release
+    name: Build Linux release (${{ matrix.arch }})
     needs: guard
     if: ${{ github.server_url == 'https://github.com' }}
-    runs-on: ubuntu-22.04
+    strategy:
+      # The release needs both legs anyway, since `publish` waits on this job.
+      # Without this, a failing leg cancels the other, and the run no longer
+      # shows whether the failure was specific to one architecture.
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
 
     steps:
@@ -368,8 +387,8 @@ jobs:
       - name: Upload Linux release asset
         uses: actions/upload-artifact@v4
         with:
-          name: release-assets-linux
-          path: dist/qunleashed_*_linux_x64
+          name: release-assets-linux-${{ matrix.arch }}
+          path: dist/qunleashed_*_linux_${{ matrix.arch }}
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
 
@@ -429,7 +448,23 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: .github/scripts/derive_version.sh -- "$RELEASE_TAG"
 
-      - name: Build Windows raw ZIP and packaged EXE
+      # The installer's compiler. Taken from the runner image when it has one,
+      # installed otherwise, so an image without it cannot break the release.
+      # Not pinned: the script needs Inno Setup 6.3 or later (`x64compatible`),
+      # and the path below assumes major version 6. The build script refuses
+      # to run without it: the download carries the setup.
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+            if ($LASTEXITCODE -ne 0) { throw "choco install innosetup failed with $LASTEXITCODE" }
+          }
+          if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
+          "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the Windows download
         shell: pwsh
         env:
           # permission_handler_windows pulls in <experimental/coroutine> via C++/WinRT,
@@ -437,6 +472,14 @@ jobs:
           # options, so this define reaches the plugin compile through MSBuild/CMake.
           _CL_: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
         run: ./.github/scripts/build/windows.ps1
+
+      # Installs, reinstalls and uninstalls the download silently, the way
+      # winget runs it and with the switches the app's own update window
+      # passes its setup, before anything is uploaded: every installed copy
+      # updates itself by running this file.
+      - name: Smoke-test the Windows download
+        shell: pwsh
+        run: ./.github/scripts/build/windows_smoke_test.ps1
 
       # continue-on-error stays on the calling step: it is not a composite
       # action key. This runs after the build and produces nothing a user
@@ -453,7 +496,6 @@ jobs:
         with:
           name: release-assets-windows
           path: |
-            dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
@@ -875,8 +917,8 @@ jobs:
             dist/qunleashed_*_android_*.apk
             dist/qunleashed_*_ios_*.ipa
             dist/qunleashed_*_linux_x64
+            dist/qunleashed_*_linux_arm64
             dist/qunleashed_*_macos_*.dmg
-            dist/qunleashed_*_windows_x64_raw.zip
             dist/qunleashed_*_windows_x64.exe
             dist/SHA256SUMS
 

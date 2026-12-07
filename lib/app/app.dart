@@ -3,13 +3,19 @@ import 'package:flutter/material.dart';
 
 import '../pages/devices/controllers/device.dart';
 import '../pages/devices/device_scope.dart';
+import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
+import '../services/app_update/controller.dart';
 import '../services/localization/controller.dart';
 import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
 import '../services/telemetry/settings.dart';
 import '../services/localization/l10n.dart';
+import '../theme/snow/scope.dart';
+import '../theme/snow/settings.dart';
+import '../theme/snow/snowfall.dart';
 import '../theme/theme.dart';
+import 'rail_settings.dart';
 import 'shell.dart';
 
 class QUnleashedApp extends StatefulWidget {
@@ -20,6 +26,9 @@ class QUnleashedApp extends StatefulWidget {
     required this.permissions,
     this.navigatorObservers = const [],
     this.device,
+    this.appUpdate,
+    this.rail,
+    this.snow,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -56,6 +65,29 @@ class QUnleashedApp extends StatefulWidget {
   /// supply its own. Built here when nobody does.
   final DeviceController? device;
 
+  /// The app's own update check, on its way to Settings and the desktop rail
+  /// through [AppUpdateScope].
+  ///
+  /// Not built here when absent, unlike [device]: `main()` builds it and calls
+  /// `start()`, which reads preferences and starts a timer, and a widget test
+  /// pumping the app has no use for either. Without one, nothing about updates
+  /// is drawn.
+  final AppUpdateController? appUpdate;
+
+  /// Whether the side bar of a wide window shows its names, read by `main()`
+  /// before the first frame. Built here when nobody does, unread - so a test
+  /// pumping the app gets the default, the names shown.
+  final RailSettings? rail;
+
+  /// Whether snow falls in the holiday season, read by `_runApp` before the
+  /// first frame.
+  ///
+  /// Not built here when absent, like [appUpdate]: without one no snow falls
+  /// and Settings draws no switch for it. Built here, every widget test that
+  /// pumps the app would run with snow from December 1 to January 14 and
+  /// without it the rest of the year.
+  final SnowSettings? snow;
+
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
 }
@@ -70,11 +102,15 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
   late final DeviceController _device =
       widget.device ?? DeviceController(client: widget.client);
 
+  /// Held in state for the same reason as [_device].
+  late final RailSettings _rail = widget.rail ?? RailSettings();
+
   @override
   void dispose() {
     // Only what this built. A controller handed in belongs to whoever handed
     // it over, and tearing down someone else's fixture from here is how a
     // test comes to fail in its teardown rather than its body.
+    if (widget.rail == null) _rail.dispose();
     if (widget.device == null) {
       _device.dispose();
       // Moved up with the controller. Only reached when the app itself goes,
@@ -113,13 +149,32 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               notifier: widget.diagnostics,
               child: PermissionScope(
                 notifier: widget.permissions,
-                child: child!,
+                child: _withAppUpdate(_withSnow(child!)),
               ),
             ),
           ),
-          home: AppShell(client: widget.client),
+          home: AppShell(client: widget.client, rail: _rail),
         );
       },
     );
+  }
+
+  /// Around what `MaterialApp` hands `builder` - the Navigator, in its
+  /// `FocusScope` - so it falls over every route. [QUnleashedApp.snow] is set
+  /// once, by `_runApp`, so whether this wraps [child] or not does not change
+  /// under it.
+  Widget _withSnow(Widget child) {
+    final snow = widget.snow;
+    if (snow == null) return child;
+    return SnowScope(
+      notifier: snow,
+      child: Snowfall(settings: snow, child: child),
+    );
+  }
+
+  Widget _withAppUpdate(Widget child) {
+    final appUpdate = widget.appUpdate;
+    if (appUpdate == null) return child;
+    return AppUpdateScope(notifier: appUpdate, child: child);
   }
 }

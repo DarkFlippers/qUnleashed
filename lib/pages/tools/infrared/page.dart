@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../components/dialogs/storage_permission.dart';
 import '../../../components/permission_notice.dart';
@@ -28,19 +27,27 @@ import 'package:flipperlib/flipperlib.dart';
 const _infraredAsset = 'assets/ic/fileformat/ir.svg';
 
 class IrLibPage extends StatefulWidget {
-  const IrLibPage({super.key, required this.client});
+  const IrLibPage({super.key, required this.client, this.controller});
 
   /// The Flipper a send from this library goes to. Required rather than
   /// defaulted: every route into here is built with a context that has a
   /// DeviceScope above it. ADR 0002.
   final FlipperClient client;
 
+  /// The library's controller, made elsewhere - for a test, which has to say
+  /// where the library is listed from. The page owns it all the same: it
+  /// initializes it and disposes of it. A send goes to the controller's own
+  /// client, and [client] is then not read. The app passes none, and the page
+  /// makes its own for [client].
+  final IrLibController? controller;
+
   @override
   State<IrLibPage> createState() => _IrLibPageState();
 }
 
 class _IrLibPageState extends State<IrLibPage> {
-  late final IrLibController _ctrl = IrLibController(client: widget.client);
+  late final IrLibController _ctrl =
+      widget.controller ?? IrLibController(client: widget.client);
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
@@ -94,16 +101,18 @@ class _IrLibPageState extends State<IrLibPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    return PopScope(
-      canPop: _canPop,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        _handlePop();
-      },
-      child: AnimatedBuilder(
-        animation: _ctrl,
-        builder: (context, _) {
-          return Scaffold(
+    // **The `PopScope` inside the builder**, so `canPop` is read again when the
+    // folder or the search moves: nothing runs this `build` again then. #561.
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        return PopScope(
+          canPop: _canPop,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            _handlePop();
+          },
+          child: Scaffold(
             backgroundColor: colors.background,
             appBar: QPageAppBar(
               client: DeviceScope.clientOf(context),
@@ -159,9 +168,9 @@ class _IrLibPageState extends State<IrLibPage> {
                 ],
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -306,14 +315,11 @@ class _IrEntryCard extends StatelessWidget {
                           color: badge.foreground,
                           size: 22,
                         )
-                      : SvgPicture.asset(
+                      : QSvg(
                           _infraredAsset,
                           width: 22,
                           height: 22,
-                          colorFilter: ColorFilter.mode(
-                            badge.foreground,
-                            BlendMode.srcIn,
-                          ),
+                          color: badge.foreground,
                         ),
                 ),
                 const SizedBox(width: 12),

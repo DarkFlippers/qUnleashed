@@ -1,14 +1,42 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flipperlib/flipperlib.dart'
+    show FlipperClient, FlipperRequestPriority;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/git_source.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 
 import 'firmware_fixture.dart';
 import 'view_size.dart';
+
+/// A Flipper whose task queue holds every task until [release] completes.
+///
+/// The queue is the one point inside `sendToDevice` a test can hold: past it
+/// the send returns at once unless something was built, and nothing can be
+/// built here without the ufbt toolchain.
+class _QueuedFlipper implements FlipperClient {
+  /// Completes once a task has reached the queue.
+  final queued = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<T> runTask<T>(
+    FlipperRequestPriority priority,
+    Future<T> Function() body,
+  ) async {
+    if (!queued.isCompleted) queued.complete();
+    await release.future;
+    return body();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('repository links', () {
@@ -142,4 +170,25 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('flibler_recent_sources'), hasLength(1));
   });
+
+  // The app's own update closes the app, so it asks first while a build is
+  // being sent (#549). Read while the send is held, because a count read only
+  // once it has ended is empty with the counting gone too.
+  test(
+    'sending to the device counts as a file transfer from when it is queued',
+    () async {
+      final client = _QueuedFlipper();
+      final controller = FliblerProjectController(client: client);
+      addTearDown(controller.dispose);
+
+      final sending = controller.sendToDevice();
+      await client.queued.future;
+
+      expect(client.activity.running, [FlipperWork.fileTransfer]);
+
+      client.release.complete();
+      expect(await sending, isFalse, reason: 'nothing was built to send');
+      expect(client.activity.running, isEmpty);
+    },
+  );
 }

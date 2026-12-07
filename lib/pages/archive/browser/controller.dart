@@ -8,6 +8,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../components/path.dart';
+import '../../../services/flipper_activity.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart';
 import '../../../services/logging.dart';
@@ -412,7 +413,10 @@ class FileManagerController extends ChangeNotifier {
       if (queued) _batch = t;
       _notify();
       try {
-        return await body(t);
+        return await _client.activity.run(
+          FlipperWork.fileTransfer,
+          () => body(t),
+        );
       } finally {
         _active.remove(t);
         if (identical(_batch, t)) _batch = null;

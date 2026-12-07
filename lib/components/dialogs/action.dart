@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../services/localization/l10n.dart';
 import '../../theme/colors/display.dart';
 import '../../theme/theme.dart';
+import '../icon.dart';
 
 const double _kDialogWidth = 268;
 const double _kOuterPadding = 16;
@@ -151,14 +151,7 @@ class _FlipperScreenShell extends StatelessWidget {
           child: SizedBox(
             width: imageSize.width,
             height: imageSize.height,
-            child: SvgPicture.asset(
-              imageAssetPath,
-              fit: BoxFit.contain,
-              colorFilter: ColorFilter.mode(
-                display.foreground,
-                BlendMode.srcIn,
-              ),
-            ),
+            child: QSvg(imageAssetPath, color: display.foreground),
           ),
         ),
       ),

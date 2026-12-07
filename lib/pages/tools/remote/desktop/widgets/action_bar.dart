@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../../components/icon.dart';
 import '../../../../../services/localization/l10n.dart';
@@ -191,13 +190,7 @@ class _Pill extends StatelessWidget {
               SizedBox(
                 width: 22,
                 height: 22,
-                child: SvgPicture.asset(
-                  asset!,
-                  colorFilter: ColorFilter.mode(
-                    badge.foreground,
-                    BlendMode.srcIn,
-                  ),
-                ),
+                child: QSvg(asset!, color: badge.foreground),
               )
             else if (icon != null)
               Icon(icon, size: 22, color: badge.foreground),

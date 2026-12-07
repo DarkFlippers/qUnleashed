@@ -295,6 +295,8 @@ class NativeFaaccrackRecoverer implements FaaccrackRecoverer {
   static bool _layoutMatches(DynamicLibrary library) =>
       _layoutOk ??= _checkLayout(library);
 
+  // Logged from the spawned isolate; `spawnAttackIsolate` forwards those lines
+  // to the calling one, so this arrives in a release build.
   static bool _checkLayout(DynamicLibrary library) {
     int sizeFrom(String symbol) => lookupNativeFunction(
       () => library.lookupFunction<_Uint32Native, _Uint32Dart>(symbol),

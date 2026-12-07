@@ -64,12 +64,22 @@ jobs:
       - name: Test the Linux ABI floor guard
         run: .github/scripts/check_linux_abi_test.sh
 
+      # Its only caller is the Linux build, which no pull request runs. #539
+      - name: Test the Linux build number stamp
+        run: .github/scripts/stamp_linux_build_number_test.sh
+
       # This one is not a test of the guard but the guard itself, and it is the
       # only part of the #280 fix a pull request can see: nothing here builds
       # Linux, so a change of `runs-on` back to a floating label would
       # otherwise go green and be caught by the run that publishes.
       - name: Check the Linux build image is pinned
         run: .github/scripts/check_linux_abi.sh --check-runner
+
+      # The launcher is the first thing a Linux user runs, and nothing else
+      # runs it before they do. Until #542 it left a whole unpacked app in /tmp
+      # on every launch, and every launch still worked, so nothing reported it.
+      - name: Test the Linux launcher
+        run: .github/scripts/linux_launcher_test.sh
 
       # The guard itself only ever runs on a tagged release, on macOS. This runs
       # its logic here so it is not first trusted at the moment it matters.
@@ -103,6 +113,13 @@ jobs:
       # generated engine, and it needs no Flutter.
       - name: Check the SubGHz seed-recovery engine
         run: .github/scripts/check_faaccrack_engine.sh
+
+      # Why: the script's own header. The only thing anywhere that runs the
+      # Ultralight-C engine - and the only thing that would notice it returning
+      # a wrong key, which from the app looks exactly like a card that is not
+      # recoverable. Needs no Flutter.
+      - name: Check the Ultralight-C recovery engine
+        run: .github/scripts/check_ulcbrute_engine.sh
 
       # The sync's own compile check reports through this. Its pull requests
       # run no jobs of their own (#40), so a mistake in the summariser would

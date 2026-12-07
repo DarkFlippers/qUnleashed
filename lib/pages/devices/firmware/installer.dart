@@ -10,8 +10,10 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../services/connection/link_service.dart';
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/progress_throttle.dart';
+import '../../../services/storage/paths.dart' show kFirmwareTempPrefix;
 import '../../../services/telemetry/traced.dart';
 import 'source.dart';
 import 'update_state.dart';
@@ -79,9 +81,12 @@ class FirmwareInstaller {
     required void Function(UpdateState) onState,
   }) => traced('firmware.install', (trace) async {
     trace.note('source', source.isRemote ? 'remote' : 'local');
-    final state = await client.runTask(
-      FlipperRequestPriority.background,
-      () => _install(source: source, client: client, onState: onState),
+    final state = await client.activity.run(
+      FlipperWork.firmwareUpdate,
+      () => client.runTask(
+        FlipperRequestPriority.background,
+        () => _install(source: source, client: client, onState: onState),
+      ),
     );
     trace.note('outcome', state.runtimeType.toString());
     if (state is UpdateError) trace.failed();
@@ -93,7 +98,7 @@ class FirmwareInstaller {
     required FlipperClient client,
     required void Function(UpdateState) onState,
   }) async {
-    final tempDir = io.Directory.systemTemp.createTempSync('flipper_fw_');
+    final tempDir = io.Directory.systemTemp.createTempSync(kFirmwareTempPrefix);
     // The wait for the Flipper to come back happens after this directory is
     // gone: an install runs for as long as it runs - half an hour on a large
     // firmware - and an unpacked bundle has no business sitting on disk for

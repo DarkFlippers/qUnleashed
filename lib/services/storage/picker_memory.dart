@@ -39,7 +39,16 @@ enum PickerPlace {
   flibler('flibler_last_folder', _FirstFolder.home),
 
   /// Pixel editor projects, animations and the images imported into them.
-  paint('picker_last_paint', _FirstFolder.pictures);
+  paint('picker_last_paint', _FirstFolder.pictures),
+
+  /// Where the app keeps its own folder, picked on Settings → Storage when
+  /// Documents would not hold one (#514).
+  ///
+  /// Its own place rather than [disk]: this pick is answered once and then
+  /// remembered in a setting of its own, so letting it move where *file*
+  /// picks open would send the next key export into the parent of the app's
+  /// data folder.
+  storageRoot('picker_last_storage_root', _FirstFolder.home);
 
   const PickerPlace(this._prefsKey, this._first);
 

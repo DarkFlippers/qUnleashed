@@ -4,6 +4,8 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 
 import 'nav_bar.dart';
+import 'rail_settings.dart';
+import 'update_badge.dart';
 import '../components/archive/category.dart';
 import '../components/open_url.dart';
 import '../components/permission_notice.dart';
@@ -33,12 +35,17 @@ import '../services/permissions/scope.dart';
 import '../theme/theme.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.client});
+  const AppShell({super.key, required this.client, required this.rail});
 
   /// The Flipper the archive this shell owns talks to. Handed down rather
   /// than resolved here: `main.dart` calls itself the one place the client is
   /// resolved, and it only is if everything below takes one. ADR 0002.
   final FlipperClient client;
+
+  /// Whether the side bar of a wide window shows its names. Read before the
+  /// first frame by `main()`, which is why it is handed in rather than owned
+  /// and loaded here: see [RailSettings].
+  final RailSettings rail;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -246,22 +253,24 @@ class _AppShellState extends State<AppShell> {
     // positions survived either way. What they paid was a `build` per mounted
     // page, twelve times a minute.
     //
-    // The only thing in here that depends on either controller is
-    // `deviceLabel` - one string, drawn in the bottom bar - and the wide
-    // layout does not draw even that: `FlipperRootScaffold` ignores
-    // `deviceLabel`, `currentTab` and `onTabSelected` entirely when `isWide`,
-    // so on desktop a tick was rebuilding the whole app for a value nothing
-    // displayed. #407, #410.
+    // The only things in here that depend on either controller are
+    // `deviceLabel` and `deviceStatus` - one string and one dot, drawn on the
+    // device tab of the bottom bar or the device destination of the side bar.
+    // Until the side bar drew the device's state, the wide layout drew
+    // neither, so on desktop a tick was rebuilding the whole app for a value
+    // nothing displayed. #407, #410.
     final pages = IndexedStack(
       index: slot,
       children: [for (var i = 0; i < _slotCount; i++) _page(i, wide)],
     );
 
     // Out here with it: neither depends on either controller, and
-    // `_railGroups` builds a fresh list of lists, with a `FlipperRailIcon` per
-    // item, every time it is called. Inside the builder they were recomputed
-    // on every tick along with the label.
-    final railGroups = _railGroups(colors, slot);
+    // `_railGroups` builds a fresh list of groups, with a `FlipperRailIcon`
+    // per item, every time it is called. Inside the builder they were
+    // recomputed on every tick along with the label. The device destination
+    // is the one that does follow the device, which is why the scaffold
+    // builds it and it is not in here.
+    final railGroups = _railGroups(context, colors, slot);
     final currentTab = _tabOf(slot);
 
     // **Only the sync status, not the archive controller.** `_deviceLabel`
@@ -277,7 +286,16 @@ class _AppShellState extends State<AppShell> {
     // would have stopped the bar following a sync - lagging to the next
     // five-second device tick rather than freezing, because the device
     // controller is in this same merge.
-    final repaint = Listenable.merge([device, _archiveController.syncStatus]);
+    //
+    // The rail setting is in the merge for the same reason: pressing the
+    // button at the top of the side bar redraws the bar and resizes the page
+    // beside it, and rebuilds nothing of the shell's own.
+    final rail = widget.rail;
+    final repaint = Listenable.merge([
+      device,
+      _archiveController.syncStatus,
+      rail,
+    ]);
 
     return ListenableBuilder(
       listenable: repaint,
@@ -289,6 +307,17 @@ class _AppShellState extends State<AppShell> {
           deviceLabel: _deviceLabel(device),
           deviceStatus: _deviceStatus(device),
           railGroups: railGroups,
+          railExpanded: rail.expanded,
+          // `setExpanded` never rejects - `persistSetting` logs a refused
+          // write and returns - and `guarded` is for the label, not the
+          // error. #23.
+          onRailExpandedChanged: (expanded) => unawaited(
+            guarded(
+              '[Rail] remembering whether the names are shown',
+              () => rail.setExpanded(expanded),
+            ),
+          ),
+          railFooter: const AppUpdateRailBadge(),
           child: child!,
         );
       },
@@ -335,9 +364,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// Builds one slot. A page belonging to the other layout is left out of the
-  /// stack entirely: the overview screen is mobile only, the rail pages desktop
-  /// only, and an off-layout page would still register its [PopScope] on the
-  /// route and swallow the system back gesture.
+  /// stack entirely: the overview screen is for the narrow layout only, the
+  /// rail pages for the wide one, a phone held sideways included. In the stack
+  /// it would only ever be hidden - where `PagePopScope` no longer lets it keep
+  /// back from the page shown, which was the first reason it was left out - and
+  /// it would still be built.
   Widget _page(int slot, bool wide) {
     if (!_mounted.contains(slot)) return const SizedBox.shrink();
     if (wide && slot == _slotArchive) return const SizedBox.shrink();
@@ -373,24 +404,28 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  List<List<FlipperRailItem>> _railGroups(QAppColors colors, int slot) {
+  /// The side bar's destinations below the device one, which the scaffold
+  /// builds itself because it follows the device.
+  ///
+  /// The archive's entries are a group under the archive's name: on this
+  /// layout there is no overview page to carry it, and without the heading
+  /// "Deleted" and "Favorites" read as if they were about something other
+  /// than the archive.
+  List<FlipperRailGroup> _railGroups(
+    BuildContext context,
+    QAppColors colors,
+    int slot,
+  ) {
+    final strings = context.l10n;
     return [
-      [
-        _railItem(
-          colors,
-          slot,
-          _slotDevice,
-          colors.accent,
-          asset: 'assets/ic/device/flipper.svg',
-        ),
-      ],
-      [
+      FlipperRailGroup(title: strings.navArchive, [
         _railItem(
           colors,
           slot,
           _slotFiles,
           const Color(0xFF8BC34A),
           asset: 'assets/ic/app/files.svg',
+          label: strings.fmFiles,
         ),
         for (final cat in ArchiveCategory.values)
           _railItem(
@@ -399,6 +434,7 @@ class _AppShellState extends State<AppShell> {
             _slotCategory + cat.index,
             cat.color,
             asset: cat.asset,
+            label: cat.title,
           ),
         _railItem(
           colors,
@@ -406,6 +442,7 @@ class _AppShellState extends State<AppShell> {
           _slotDeleted,
           const Color(0xFF8D8D8D),
           asset: 'assets/ic/fileformat/deleted.svg',
+          label: strings.archiveDeleted,
         ),
         _railItem(
           colors,
@@ -413,15 +450,17 @@ class _AppShellState extends State<AppShell> {
           _slotFavorites,
           const Color(0xFFFFC107),
           asset: 'assets/ic/fileformat/favorites.svg',
+          label: strings.archiveFavorites,
         ),
-      ],
-      [
+      ]),
+      FlipperRailGroup([
         _railItem(
           colors,
           slot,
           _slotApps,
           colors.accent,
           asset: 'assets/ic/app/apps.svg',
+          label: strings.navApps,
         ),
         _railItem(
           colors,
@@ -429,8 +468,9 @@ class _AppShellState extends State<AppShell> {
           _slotTools,
           colors.accent,
           asset: 'assets/ic/appcat/tools.svg',
+          label: strings.navTools,
         ),
-      ],
+      ]),
     ];
   }
 
@@ -440,11 +480,13 @@ class _AppShellState extends State<AppShell> {
     int target,
     Color color, {
     required String asset,
+    required String label,
   }) {
     final selected = slot == target;
     final tint = selected ? color : colors.textMuted;
     return FlipperRailItem(
       icon: FlipperRailIcon(asset: asset, color: tint),
+      label: label,
       color: color,
       selected: selected,
       onTap: () => _select(target),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/theme.dart';
+import '../page_pop_scope.dart';
 import '../selection.dart';
 import 'toolbar.dart';
 
@@ -53,8 +54,9 @@ extension ArchiveSelectionControl<T extends StatefulWidget>
 }
 
 /// The frame the three archive overview pages are built in: a `PopScope` that
-/// swallows a back gesture while selecting, and an app bar whose bottom slot
-/// holds either the browsing toolbar or the selection one.
+/// swallows a back gesture while selecting - and lets it through to the side
+/// bar's drawer while that is open ([PagePopScope]) - and an app bar whose
+/// bottom slot holds either the browsing toolbar or the selection one.
 ///
 /// #404. The category, deleted and favourites pages had this written out three
 /// times - the same five app-bar cosmetics, the same 50-pixel slot, the same
@@ -94,7 +96,8 @@ class ArchiveListScaffold extends StatelessWidget {
   final Widget toolbar;
 
   /// Non-null exactly while a selection is up, which is also what decides
-  /// whether the back gesture is swallowed.
+  /// whether the back gesture is swallowed - unless the side bar's drawer is
+  /// out, which back closes first.
   final SelectionControl? selection;
 
   /// Trailing app-bar widgets - the sync button and the count badge.
@@ -118,14 +121,14 @@ class ArchiveListScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final picking = selection;
-    return PopScope(
+    return PagePopScope(
       canPop: picking == null,
       // `picking?.onClose()`, so nothing happens when there is no selection to
-      // leave. Not only tidiness: `app/shell.dart` mounts several of these
-      // pages on one route in the wide layout, and a route's `popDisposition`
-      // refuses the pop if *any* registered entry does - so a page with
-      // nothing selected sees `didPop: false` whenever a neighbour is
-      // selecting.
+      // leave. Not only tidiness: a route's `popDisposition` refuses the pop
+      // if *any* registered entry does, and every entry then hears
+      // `didPop: false` - so a page with nothing selected hears it whenever
+      // another page on its route refuses. `PagePopScope` covers the pages
+      // the shell hides; this covers the page shown.
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) picking?.onClose();
       },

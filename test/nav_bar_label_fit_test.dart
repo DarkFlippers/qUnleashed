@@ -150,7 +150,8 @@ void main() {
   /// Pumps the bar with [deviceLabel] on a [width] dp window.
   ///
   /// Portrait unless [landscape], because `FlipperRootScaffold.isWide` reads
-  /// `MediaQuery` and a landscape window gets the icons-only rail. From an
+  /// `MediaQuery` and a landscape window gets the side bar - with names from
+  /// 800 up, and icons and a drawer below that. From an
   /// empty tree each time: a `RenderFlex` reports an overflow once per render
   /// object, and `pumpWidget` reuses the elements, so a second overflow in the
   /// same case would pass unseen.
@@ -181,6 +182,8 @@ void main() {
           deviceLabel: deviceLabel,
           deviceStatus: DeviceTabStatus.ready,
           railGroups: const [],
+          railExpanded: true,
+          onRailExpandedChanged: (_) {},
           child: const SizedBox.shrink(),
         ),
       ),
@@ -447,11 +450,15 @@ void main() {
   // string nobody can reach, which is `_deviceLabel`'s business and that
   // file's subject.
 
-  // The wide layout has no labels to fit, and the fit would not save them if
-  // it had: the rail is 58 wide.
-  testWidgets('the rail draws no label at all', (tester) async {
+  // The wide layout's side bar draws names, but not through this fit: a
+  // quarter of a phone is what the fit is for, and the side bar gives its
+  // names a column of their own and two lines - `nav_bar_rail_test.dart` has
+  // the column's width. So the fit's floor and its cut never reach a name
+  // there.
+  testWidgets('the side bar draws its names without the fit', (tester) async {
     await pumpBar(tester, deviceLabel: 'Synced', width: 900, landscape: true);
-    expect(find.text('Synced'), findsNothing);
+    expect(find.text('Synced'), findsOneWidget);
+    expect(find.byType(TabLabel), findsNothing);
   });
 
   // Every locale, because what fits is a property of the translations.

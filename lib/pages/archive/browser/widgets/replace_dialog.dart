@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../components/format.dart';
 import '../../../../components/path.dart';
 import '../../../../services/localization/l10n.dart';
+import '../../../../components/icon.dart';
 import '../../../../components/name_rule.dart';
 import '../../../../theme/theme.dart';
 import '../controller.dart';
@@ -191,11 +191,11 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
         if (!_many)
           TextButton.icon(
             onPressed: _startRename,
-            icon: SvgPicture.asset(
+            icon: QSvg(
               'assets/ic/action/edit.svg',
               width: 18,
               height: 18,
-              colorFilter: ColorFilter.mode(colors.accent, BlendMode.srcIn),
+              color: colors.accent,
             ),
             label: Text(
               l.fmRename,

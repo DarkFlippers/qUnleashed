@@ -68,6 +68,15 @@ const nativeBindingPath = 'lib/services/native.dart';
 /// the first three words of.
 const hardnestedProgressHeaderPath = '$hardnestedDir/qunleashed_hn_progress.h';
 
+/// The Ultralight-C key recovery library, whose progress channel is field for
+/// field faaccrack's so that [nativeBindingPath] serves all three engines with
+/// one mirror. That equality is the whole reason it needs a guard: it is a
+/// claim the C header makes in a comment and nothing else would notice losing.
+const ulcbruteDir = 'lib/modules/cpp/ulcbrute';
+const ulcbruteHeaderPath = '$ulcbruteDir/ulcbrute.h';
+
+String ulcbruteHeader() => File(ulcbruteHeaderPath).readAsStringSync();
+
 /// The engine, the header, the notes and the keep list.
 String faaccrackEngine() => File(faaccrackEnginePath).readAsStringSync();
 String faaccrackHeader() => File(faaccrackHeaderPath).readAsStringSync();

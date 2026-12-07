@@ -2,7 +2,7 @@
   "@@locale": "be",
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
   "languageName": "Беларуская",
   "@languageName": {
@@ -24,49 +24,61 @@
   "@languageSystemDefaultSubtitle": {
     "description": "Explanation under the System default entry of the language list."
   },
+  "navDevice": "Прылада",
+  "@navDevice": {
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
+  },
   "navArchive": "Архіў",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
   "navApps": "Праграмы",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
   "navTools": "Інструменты",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+  "navMenuExpand": "Разгарнуць меню",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+  "navMenuCollapse": "Згарнуць меню",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
   "deviceStateNoDevice": "Няма прылады",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when no Flipper has ever been paired. Also shown in place of the Flipper's name under page titles and on the device page when no name is known."
   },
   "deviceStateDisconnected": "Адлучана",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when a known Flipper is not currently connected."
   },
   "deviceStateConnecting": "Падлучэнне",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the link to the Flipper is being established."
   },
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
   "deviceStateRecovering": "Аднаўленне",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper firmware is being repaired."
   },
   "deviceStateSyncing": "Сінхранізацыя",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the archive is being read from the Flipper."
   },
   "deviceStateSynced": "Сінхранізавана",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the archive finished syncing."
   },
   "deviceStateConnected": "Падлучана",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the Flipper is connected."
   },
   "themeModeFirmware": "Як прашыўка",
   "@themeModeFirmware": {
@@ -438,6 +450,54 @@
   "@storageClearBody": {
     "description": "Body of the confirmation dialog before emptying a storage area."
   },
+  "storageRootElsewhereTitle": "Вашы файлы не ў тэчцы Documents",
+  "@storageRootElsewhereTitle": {
+    "description": "Heading of the notice on Settings - Storage shown when the app could not create its folder in the user's Documents folder and is keeping files somewhere else. Says where the files are, not which system call failed."
+  },
+  "storageRootElsewhereBody": "Падчас наладжвання qUnleashed не змог выкарыстаць тэчку Documents, таму трымае вашы ключы, дампы і бібліятэку пультаў у {folder}. Вы можаце выбраць іншую тэчку.",
+  "@storageRootElsewhereBody": {
+    "description": "Body of that notice. The reassurance is the point - the files exist and are reachable, just not where the rest of the app's text says. TRANSLATORS: {folder} is a literal filesystem path and is not translated. Past tense is deliberate: once the app is set up outside Documents it stays there on purpose and stops checking Documents at all, so a present-tense 'cannot be used' would be false the moment the Documents folder came back - and would send the user to check a folder that is fine. Do not mention permissions either: there is none to grant here.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootPickRefused": "qUnleashed не змог стварыць сваю тэчку ў {folder}, таму вашы файлы застаюцца там, дзе былі. Паспрабуйце іншую тэчку ці тую, у якую дакладна можна запісваць.",
+  "@storageRootPickRefused": {
+    "description": "Shown when the folder the user picked was stored but then would not hold the app's folder - a read-only drive, a share that dropped, a folder the picker accepted and the system refuses. Without it the app announced whichever folder it fell back to as if that were the user's choice. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChangedForNow": "qUnleashed будзе трымаць файлы ў {folder}, пакуль вы не закрыеце праграму, — гэты выбар не ўдалося захаваць. Ужо захаваныя файлы застаюцца на месцы.",
+  "@storageRootChangedForNow": {
+    "description": "Shown instead of storageRootChanged when the choice applied but could not be written to the settings store, so the next launch will not remember it. Saying 'everywhere' there would leave the user's newest keys in a folder the app has forgotten. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "storageRootChoose": "Выбраць тэчку",
+  "@storageRootChoose": {
+    "description": "Button on that notice. Opens the system folder picker."
+  },
+  "storageRootPickTitle": "Выберыце, дзе qUnleashed будзе трымаць файлы",
+  "@storageRootPickTitle": {
+    "description": "Title of the system folder picker opened by that button. Desktop only - Android and iOS pickers drop a title."
+  },
+  "storageRootChanged": "qUnleashed будзе трымаць файлы ў {folder}. Ужо захаваныя файлы застаюцца на месцы; перазапусціце праграму, каб новая тэчка выкарыстоўвалася ўсюды.",
+  "@storageRootChanged": {
+    "description": "Confirmation after the user picks a folder. Both halves are deliberate: nothing is moved, and screens already open still hold the old path until a restart. TRANSLATORS: {folder} is a literal filesystem path.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "storageCleared": "{area} ачышчана",
   "@storageCleared": {
     "description": "Toast shown after a storage area was emptied. {area} is the area name.",
@@ -471,6 +531,14 @@
   "themeModeLightSubtitle": "Заўсёды выкарыстоўваць светлую тэму.",
   "@themeModeLightSubtitle": {
     "description": "Explanation under the \"Always light\" theme option."
+  },
+  "themeSnow": "Святочны снег",
+  "@themeSnow": {
+    "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
+  },
+  "themeSnowSubtitle": "Падчас зімовых свят над праграмай ідзе снег.",
+  "@themeSnowSubtitle": {
+    "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
   },
   "appsModeAuto": "Аўтаматычна",
   "@appsModeAuto": {
@@ -1158,7 +1226,7 @@
   },
   "commonClose": "Закрыць",
   "@commonClose": {
-    "description": "Tooltip of the button that dismisses a toast or panel."
+    "description": "Label or tooltip of a button that closes a panel, sheet, card, dialog or screen."
   },
   "openInApp": "Адкрыць у праграме",
   "@openInApp": {
@@ -1328,6 +1396,14 @@
   "@connectUnreachableUsbBody": {
     "description": "Body of the unreachable error over USB."
   },
+  "connectServicesMissingTitle": "Службы Flipper не знойдзены",
+  "@connectServicesMissingTitle": {
+    "description": "Title of the connection error when the device connected but offered none of the Flipper Bluetooth services."
+  },
+  "connectServicesMissingBody": "Прылада падлучылася, але не прапанавала службы Flipper. Выключыце і ўключыце Bluetooth у сістэмных наладах, потым падлучыцеся зноў. Калі гэта не дапаможа, выдаліце прыладу ў сістэмных наладах Bluetooth і зноў выканайце спарванне.",
+  "@connectServicesMissingBody": {
+    "description": "Body of the error when no Flipper services were found on a connected device. Usually a stale Bluetooth service cache, so the two remedies are ordered cheapest first."
+  },
   "connectScanFailed": "Не ўдалося завершыць пошук прылад",
   "@connectScanFailed": {
     "description": "Toast shown when the device scan in the connection picker fails part-way. The list on screen is short rather than empty, so it needs saying."
@@ -1340,6 +1416,14 @@
         "type": "String"
       }
     }
+  },
+  "connectPlatformFaultTitle": "Тэлефон паведаміў пра памылку",
+  "@connectPlatformFaultTitle": {
+    "description": "Title of the connection-failed dialog when the phone's own Bluetooth software failed rather than the Flipper or the link - an internal fault with nothing for the user to change. Keep it short; it is a dialog title."
+  },
+  "connectPlatformFaultBody": "Гэта збой у праграмным забеспячэнні вашага тэлефона, а не ў Flipper ці падлучэнні. Паспрабуйце падлучыцца зноў, а калі гэта паўтараецца, перазапусціце праграму.",
+  "@connectPlatformFaultBody": {
+    "description": "Body of the connection-failed dialog for a fault inside the phone's Bluetooth software. Deliberately says nothing about Bluetooth settings, range or the Flipper, because none of those is the cause and every other message in this dialog already covers them. 'Flipper' is the product name and stays in Latin script."
   },
   "connectFailedTitle": "Не ўдалося падлучыцца",
   "@connectFailedTitle": {
@@ -1356,6 +1440,10 @@
   "pickerSelectUsbDevice": "Выберыце USB-прыладу",
   "@pickerSelectUsbDevice": {
     "description": "Title of the dialog listing Flippers reachable over USB."
+  },
+  "pickerUsbOnlyReason": "Прылады Bluetooth не паказаны: гэтаму экрану патрэбна падлучэнне USB",
+  "@pickerUsbOnlyReason": {
+    "description": "Line under the title of the USB-only device picker, saying why no Bluetooth device is in the list. Shown whenever the picker is narrowed to USB; today the command line is the only screen that narrows it, because a Bluetooth link cannot carry a terminal session."
   },
   "pickerSelectDevice": "Выберыце прыладу",
   "@pickerSelectDevice": {
@@ -1799,6 +1887,10 @@
   "@connectSearch": {
     "description": "Button that starts scanning for Flippers."
   },
+  "connectSearchSubtitle": "Таксама шукае прылады Bluetooth",
+  "@connectSearchSubtitle": {
+    "description": "Subtitle of the Search row. The rows under it are plugged-in Flippers plus Bluetooth ones already connected once, so until then nothing on the page says Bluetooth is available at all."
+  },
   "connectActive": "Актыўна",
   "@connectActive": {
     "description": "Badge on the device that is currently connected."
@@ -1810,6 +1902,14 @@
   "connectForget": "Забыць",
   "@connectForget": {
     "description": "Button that removes a device from the remembered list."
+  },
+  "connectWaiting": "Чаканне Flipper…",
+  "@connectWaiting": {
+    "description": "Subtitle of a remembered Bluetooth device that is out of range: the app connects to it by itself when it comes back in range."
+  },
+  "connectStopWaiting": "Спыніць чаканне",
+  "@connectStopWaiting": {
+    "description": "Tooltip of the button on a device row that stops the app waiting for that device to come back in range."
   },
   "deviceActionRemote": "Пульт",
   "@deviceActionRemote": {
@@ -2874,6 +2974,14 @@
   "@toolCommandLineSubtitle": {
     "description": "Explanation of the command line tool."
   },
+  "toolDeviceLogs": "Журнал прылады",
+  "@toolDeviceLogs": {
+    "description": "Tool that shows the Flipper's own log as it happens, and the title of its page."
+  },
+  "toolDeviceLogsSubtitle": "Прагляд журнала прылады і захаванне яго ў файл",
+  "@toolDeviceLogsSubtitle": {
+    "description": "Explanation of the device logs tool."
+  },
   "toolPixelDraw": "Pixel Draw",
   "@toolPixelDraw": {
     "description": "Tool for drawing Flipper animations. Product name inside this app."
@@ -2959,7 +3067,7 @@
   },
   "cliWriteFailed": "[не адаслана: {error}]",
   "@cliWriteFailed": {
-    "description": "Written into the CLI terminal, in red, when a keystroke or Ctrl-C could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when a keystroke, Ctrl-C or a command could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -2968,7 +3076,7 @@
   },
   "cliStartFailed": "[не ўдалося адкрыць сеанс CLI: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. The terminal stays black and accepts nothing after this. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -2977,11 +3085,55 @@
   },
   "cliDisconnected": "[адлучана]",
   "@cliDisconnected": {
-    "description": "Written into the CLI terminal, in red, when the device goes away. Explains why the terminal has stopped responding to input."
+    "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
   "cliSendCtrlC": "Адаслаць Ctrl+C",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
+  },
+  "logsLevelError": "Памылка",
+  "@logsLevelError": {
+    "description": "Choice on the device logs page: show only errors."
+  },
+  "logsLevelWarning": "Папярэджанне",
+  "@logsLevelWarning": {
+    "description": "Choice on the device logs page: show warnings and errors."
+  },
+  "logsLevelInfo": "Інфармацыя",
+  "@logsLevelInfo": {
+    "description": "Choice on the device logs page, and the default: show information, warnings and errors."
+  },
+  "logsStart": "Запусціць",
+  "@logsStart": {
+    "description": "Button on the device logs page that starts the log again after it was stopped."
+  },
+  "logsStop": "Спыніць",
+  "@logsStop": {
+    "description": "Button on the device logs page that stops the log. Lines already shown stay."
+  },
+  "logsWaiting": "Чаканне журнала прылады…",
+  "@logsWaiting": {
+    "description": "Shown in the empty device logs page while the log is running but the device has said nothing yet."
+  },
+  "logsStopped": "Журнал спынены",
+  "@logsStopped": {
+    "description": "Shown in the empty device logs page after the user stopped the log, or after it failed to start."
+  },
+  "logsNotStarted": "[прылада не запусціла журнал - націсніце «Запусціць», каб паспрабаваць зноў]",
+  "@logsNotStarted": {
+    "description": "Written into the device logs page, in red, when the device did not answer the command that starts its log. Keep it short and bracketed like the other inline notices; Start is the play button in the top bar (logsStart)."
+  },
+  "logsSaveTitle": "Захаванне журнала прылады",
+  "@logsSaveTitle": {
+    "description": "Title of the file picker when saving the device log to a file."
+  },
+  "logsSaved": "Журнал захаваны",
+  "@logsSaved": {
+    "description": "Toast after the device log was saved to a file."
+  },
+  "logsSaveFailed": "Не ўдалося захаваць журнал",
+  "@logsSaveFailed": {
+    "description": "Toast when the device log could not be saved to a file."
   },
   "paintTitle": "Pixel Draw",
   "@paintTitle": {
@@ -5126,7 +5278,7 @@
   },
   "fmFiles": "Файлы",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
   "fmNoMatches": "Супадзенняў няма",
   "@fmNoMatches": {
@@ -5235,6 +5387,15 @@
     "placeholders": {
       "path": {
         "type": "String"
+      }
+    }
+  },
+  "fmDropUnreadable": "{count, plural, one{Не ўдалося прачытаць {count} перацягнуты файл, таму яго не адаслана.} few{Не ўдалося прачытаць {count} перацягнутыя файлы, таму іх не адаслана.} many{Не ўдалося прачытаць {count} перацягнутых файлаў, таму іх не адаслана.} other{Не ўдалося прачытаць {count} перацягнутага файла, таму іх не адаслана.}}",
+  "@fmDropUnreadable": {
+    "description": "Shown after files are dropped onto the file manager from another app, when some of them could not be read or saved on this device first - on Android, for example, a file too large to load. Alone when none of the drop could be read; otherwise as a second line under the result of uploading the rest.",
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -6209,7 +6370,7 @@
   },
   "archiveDeleted": "Выдаленыя",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
   "archiveNoFilesFilter": "Няма файлаў, якія адпавядаюць фільтру",
   "@archiveNoFilesFilter": {
@@ -6225,7 +6386,7 @@
   },
   "archiveFavorites": "Абраныя",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
   "archiveConnectToLaunch": "Падлучыце прыладу, каб запускаць праграмы",
   "@archiveConnectToLaunch": {
@@ -6334,6 +6495,34 @@
   "archiveDeleteFailed": "Не ўдалося выдаліць",
   "@archiveDeleteFailed": {
     "description": "Toast shown when deleting one or more archive keys failed. Followed by the reason, joined with fmFailedBecause."
+  },
+  "archiveDeleteStoppedEarly": "прылада адлучылася пасля выдалення {deleted} з {total}",
+  "@archiveDeleteStoppedEarly": {
+    "description": "Reason shown under archiveDeleteFailed when the link to the device was down, or dropped and did not come back, so part of the selection was never attempted. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. {deleted} is what actually went, {total} the files the delete had something to do for - the remainder was either refused, in which case its cause is appended in brackets, or never asked for, so a user who sees this should try again. The appended causes are untranslated error text from the device or the operating system.",
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveDeleteSummary": "{failed} з {total} выдалена не цалкам",
+  "@archiveDeleteSummary": {
+    "description": "Reason shown under archiveDeleteFailed when the link held but some files could not be deleted - the device refused them, or the copy on this phone could not be removed after the device copy already went, which is why it says 'not fully'. Lowercase: it is appended to 'Delete failed' with fmFailedBecause. Bracketed causes follow it, untranslated error text with a count each, e.g. 'Delete failed: 2 of 5 not fully deleted (Bad state: ERROR_STORAGE_DENIED x1, FileSystemException: Deletion failed (errno 13) x1)'.",
+    "placeholders": {
+      "failed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "archiveNoLocalCopy": "копіі на гэтым тэлефоне больш няма",
+  "@archiveNoLocalCopy": {
+    "description": "Reason shown under archiveRestoreFailed when a deleted entry cannot be restored to the device because the file it kept on the phone is no longer there. Lowercase: it is appended to 'Restore failed' with fmFailedBecause."
   },
   "archiveRenameFailed": "Не ўдалося перайменаваць",
   "@archiveRenameFailed": {
@@ -7144,5 +7333,575 @@
   "permissionSettingsOpenFailed": "Не ўдалося адкрыць сістэмныя налады. Адкрыйце Налады, знайдзіце qUnleashed і змяніце гэта там.",
   "@permissionSettingsOpenFailed": {
     "description": "Shown when the button on a permission notice could not launch the system settings screen. Tells the user how to get there by hand, because on a non-dismissible notice that button is the only way forward. TRANSLATORS: qUnleashed is the app name and is not translated."
+  },
+  "toolUlcRecovery": "Аднаўленне ключоў Ultralight-C",
+  "@toolUlcRecovery": {
+    "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
+  },
+  "toolUlcRecoverySubtitle": "Пошук ключа падробнай карты, прачытанай Flipper",
+  "@toolUlcRecoverySubtitle": {
+    "description": "One-line description of the Ultralight-C key recovery tool."
+  },
+  "ulcTitle": "Аднаўленне ключоў Ultralight-C",
+  "@ulcTitle": {
+    "description": "Title of the Ultralight-C key recovery page."
+  },
+  "ulcCardsTitle": "Карты ў чарзе",
+  "@ulcCardsTitle": {
+    "description": "Header above the list of cards the Flipper has collected challenges for."
+  },
+  "ulcNoCards": "На гэтым Flipper няма карт у чарзе",
+  "@ulcNoCards": {
+    "description": "Shown when the device holds no Ultralight-C challenge files."
+  },
+  "ulcNoCardsHint": "Прачытайце карту Ultralight-C у праграме NFC і выберыце «Recover Key». Пакуль вы не адашлеце ключ назад, на карце няма ключа, таму лепш скончыць за адзін раз.",
+  "@ulcNoCardsHint": {
+    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+  },
+  "ulcRefreshed": "{count, plural, =0{Няма карт у чарзе} one{{count} карта ў чарзе} few{{count} карты ў чарзе} many{{count} карт у чарзе} other{{count} карты ў чарзе}}",
+  "@ulcRefreshed": {
+    "description": "Toast after a manual refresh, counting the cards found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcRestoreWaiting": "Ключ гатовы да аднаўлення",
+  "@ulcRestoreWaiting": {
+    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+  },
+  "ulcCard": "Карта",
+  "@ulcCard": {
+    "description": "Label for the card''s UID."
+  },
+  "ulcChip": "Чып",
+  "@ulcChip": {
+    "description": "Label for the counterfeit chip the firmware identified."
+  },
+  "ulcGenerator": "Генератар",
+  "@ulcGenerator": {
+    "description": "Label for which nonce generator the card''s challenges come from."
+  },
+  "ulcCollected": "Сабрана",
+  "@ulcCollected": {
+    "description": "Row label for how many challenges the file carries."
+  },
+  "ulcChallengesHeld": "{count, plural, one{{count} выклік} few{{count} выклікі} many{{count} выклікаў} other{{count} выкліку}}",
+  "@ulcChallengesHeld": {
+    "description": "How many nonces the challenge file carries.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcStart": "Аднавіць ключ",
+  "@ulcStart": {
+    "description": "Button that starts the four searches."
+  },
+  "ulcResume": "Працягнуць",
+  "@ulcResume": {
+    "description": "Button that continues a search that was stopped part way, keeping the segments already found."
+  },
+  "ulcStop": "Спыніць",
+  "@ulcStop": {
+    "description": "Button that stops the running search."
+  },
+  "ulcStopTitle": "Спыніць пошук?",
+  "@ulcStopTitle": {
+    "description": "Title of the dialog confirming a stop."
+  },
+  "ulcStopMessage": "Ужо знойдзеныя часткі ключа захоўваюцца, таму калі працягнуць пазней, іх не давядзецца шукаць зноў.",
+  "@ulcStopMessage": {
+    "description": "Body of the stop dialog when the user stays on the page, where stopping really is not destructive."
+  },
+  "ulcLeave": "Выйсці",
+  "@ulcLeave": {
+    "description": "Confirm label for leaving the page mid-search."
+  },
+  "ulcLeaveMessage": "Выхад спыняе пошук і адкідае ўжо знойдзеныя часткі ключа, таму новы запуск будзе шукаць іх з самага пачатку. Калі спыніць пошук, не выходзячы, яны захаваюцца.",
+  "@ulcLeaveMessage": {
+    "description": "Body of the dialog shown when the user navigates away mid-search, where the found segments really are lost with the page."
+  },
+  "ulcStopCancel": "Працягнуць пошук",
+  "@ulcStopCancel": {
+    "description": "Button that dismisses the stop dialog."
+  },
+  "ulcBack": "Да спіса",
+  "@ulcBack": {
+    "description": "Button that closes the open card."
+  },
+  "ulcLoading": "Чытанне выклікаў карты...",
+  "@ulcLoading": {
+    "description": "Shown while a challenge file is being read off the device."
+  },
+  "ulcSearchStep": "Пошук {step} з {total}",
+  "@ulcSearchStep": {
+    "description": "Which of the four segment searches is running.",
+    "placeholders": {
+      "step": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcSearchSegment": "запаўненне байтаў {first}-{last} ключа",
+  "@ulcSearchSegment": {
+    "description": "Which bytes of the key the running search is recovering.",
+    "placeholders": {
+      "first": {
+        "type": "int"
+      },
+      "last": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcOverall": "Агулам",
+  "@ulcOverall": {
+    "description": "Label for the whole-recovery progress bar."
+  },
+  "ulcThreads": "{count, plural, one{{count} паток} few{{count} патокі} many{{count} патокаў} other{{count} патоку}}",
+  "@ulcThreads": {
+    "description": "How many worker threads the engine started.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "ulcElapsed": "мінула {time}",
+  "@ulcElapsed": {
+    "description": "How long the search has been running, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcRemaining": "засталося каля {time}",
+  "@ulcRemaining": {
+    "description": "Rough estimate of the time remaining, as m:ss. Deliberately vague: a search stops at whichever candidate the answer sits at.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcStopping": "Спыненне...",
+  "@ulcStopping": {
+    "description": "Shown between a stop being asked for and the engine returning."
+  },
+  "ulcKeyFound": "Ключ адноўлены",
+  "@ulcKeyFound": {
+    "description": "Header of the result card once all sixteen bytes are in."
+  },
+  "ulcTook": "Знойдзены за {time}",
+  "@ulcTook": {
+    "description": "How long the recovery took, as m:ss.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcParityNote": "Малодшы біт кожнага байта скінуты. Карта ігнаруе гэтыя біты, таму ключ на ёй працуе — проста запісаны не зусім так, як уласны ключ карты.",
+  "@ulcParityNote": {
+    "description": "Explains why the recovered key is not literally the original."
+  },
+  "ulcRetryDict": "Дадаць у словнік яшчэ раз",
+  "@ulcRetryDict": {
+    "description": "Button shown when the key reached the Flipper but the dictionary write failed; retries only the dictionary."
+  },
+  "ulcSave": "Адаслаць на Flipper",
+  "@ulcSave": {
+    "description": "Button that writes the restore file and adds the key to the dictionary."
+  },
+  "ulcSaved": "Запісана ў {path}",
+  "@ulcSaved": {
+    "description": "Confirms where the restore file was written.",
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "ulcSavedHint": "Прачытайце карту ў праграме NFC і выберыце «Finish Key Recovery». Flipper запіша ключ на карту, праверыць яго, а потым выдаліць абодва файлы.",
+  "@ulcSavedHint": {
+    "description": "Tells the user what to do on the device once the key has been sent."
+  },
+  "ulcDictAdded": "Дададзены ў словнік Ultralight-C",
+  "@ulcDictAdded": {
+    "description": "Shown when the recovered key was new to the device''s key dictionaries."
+  },
+  "ulcDictAlready": "Ужо ёсць у словніку Ultralight-C",
+  "@ulcDictAlready": {
+    "description": "Shown when the recovered key was already in one of the device''s key dictionaries. An answer, not a failure."
+  },
+  "ulcErrList": "Не ўдалося прачытаць тэчку на Flipper. Праверце SD-карту і падлучэнне.",
+  "@ulcErrList": {
+    "description": "Error when the challenge folder could not be listed."
+  },
+  "ulcErrRead": "Не ўдалося прачытаць гэты файл з Flipper.",
+  "@ulcErrRead": {
+    "description": "Error when a challenge file could not be downloaded."
+  },
+  "ulcErrHeader": "Гэта не файл выклікаў, які можа прачытаць праграма. Навейшая прашыўка можа запісваць версію, невядомую гэтай зборцы.",
+  "@ulcErrHeader": {
+    "description": "Error for a challenge file with an unknown type or version."
+  },
+  "ulcErrUid": "UID у гэтым файле адсутнічае або пашкоджаны.",
+  "@ulcErrUid": {
+    "description": "Error for a challenge file whose UID field is unusable."
+  },
+  "ulcErrUidMismatch": "У гэтым файле UID іншай карты, значыць, яго перайменавалі або скапіявалі. Атрыманы з яго ключ належаў бы іншай карце.",
+  "@ulcErrUidMismatch": {
+    "description": "Error for a challenge file whose contents do not match its name."
+  },
+  "ulcErrWiped": "У гэтым файле не пазначана, якая частка ключа сабрана.",
+  "@ulcErrWiped": {
+    "description": "Error for a challenge file with a missing or impossible page count."
+  },
+  "ulcErrNonce": "Аднаго з выклікаў карты няма або ён пашкоджаны. Сабярыце іх зноў — пашкоджаны выклік дае няправільны ключ, а не адсутнасць ключа.",
+  "@ulcErrNonce": {
+    "description": "Error for a challenge file with a missing, short or all-zero nonce."
+  },
+  "ulcErrUnfinished": "Гэтая карта апрацавана толькі часткова. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key», каб скончыць збор.",
+  "@ulcErrUnfinished": {
+    "description": "Error for a card whose challenge collection was interrupted."
+  },
+  "ulcErrNoGenerator": "Гэтыя выклікі не адпавядаюць ніводнаму генератару, вядомаму праграме. Гэта не даказвае, што карта арыгінальная: падробка невядомага тыпу або няправільна сабраныя выклікі выглядаюць аднолькава. Паспрабуйце сабраць іх зноў.",
+  "@ulcErrNoGenerator": {
+    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+  },
+  "ulcErrNothingMatched": "Праверана ўсё, але нічога не знойдзена, таму выклікі, верагодна, не з адной карты. Сабярыце іх зноў.",
+  "@ulcErrNothingMatched": {
+    "description": "Error when an exhaustive search found no key."
+  },
+  "ulcErrNothingMatchedLate": "Для гэтай часткі ключа праверана ўсё, але нічога не знойдзена — значыць, папярэдняя частка была няправільнай. Усе чатыры часткі адкінуты, таму новы запуск будзе шукаць з самага пачатку.",
+  "@ulcErrNothingMatchedLate": {
+    "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
+  },
+  "ulcErrZeroKey": "Кожны пошук вярнуў ключ з адных нулёў, таму на гэтай карце не засталося ключа для аднаўлення. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key».",
+  "@ulcErrZeroKey": {
+    "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
+  },
+  "ulcErrEngineFault": "Рухавік аднаўлення недаступны ў гэтай зборцы.",
+  "@ulcErrEngineFault": {
+    "description": "Error when the native library is missing, or refused its arguments."
+  },
+  "ulcErrSave": "Не ўдалося запісаць файл аднаўлення. Ключ усё яшчэ тут — паспрабуйце зноў.",
+  "@ulcErrSave": {
+    "description": "Error when the restore file could not be written to the device."
+  },
+  "ulcErrDict": "Ключ ужо на Flipper, але яго не ўдалося дадаць у словнік.",
+  "@ulcErrDict": {
+    "description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."
+  },
+  "ulcNotConnected": "Гэты Flipper больш не падлучаны. Падлучыцеся зноў, каб адаслаць ключ.",
+  "@ulcNotConnected": {
+    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+  },
+  "settingsAppUpdatesTitle": "Абнаўленні праграмы",
+  "@settingsAppUpdatesTitle": {
+    "description": "Title of the app update settings screen, and of its tile on the Settings screen; also the title of the update prompt opened from the side bar when it names no version. Windows only."
+  },
+  "settingsAppUpdatesSubtitle": "Версія і канал абнаўленняў",
+  "@settingsAppUpdatesSubtitle": {
+    "description": "Subtitle under the App updates tile on the Settings screen, when no update is waiting."
+  },
+  "settingsAppUpdatesAvailable": "Версія {version} гатовая да ўстаноўкі",
+  "@settingsAppUpdatesAvailable": {
+    "description": "Subtitle under the App updates tile when a newer build was found. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateInstalledVersion": "Устаноўленая версія: {version}",
+  "@appUpdateInstalledVersion": {
+    "description": "First line of the App updates screen and of the update prompt opened from the side bar. {version} is the running version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateChannelGroup": "Канал абнаўленняў",
+  "@appUpdateChannelGroup": {
+    "description": "Heading above the two update channel choices on the App updates screen."
+  },
+  "appUpdateChannelStable": "Стабільны",
+  "@appUpdateChannelStable": {
+    "description": "Update channel that offers tagged releases only."
+  },
+  "appUpdateChannelStableSubtitle": "Толькі рэлізы.",
+  "@appUpdateChannelStableSubtitle": {
+    "description": "Explanation under the Stable update channel."
+  },
+  "appUpdateChannelDev": "Распрацоўка",
+  "@appUpdateChannelDev": {
+    "description": "Update channel that also offers the automatic builds made from every change, between releases."
+  },
+  "appUpdateChannelDevSubtitle": "Таксама ўсе зборкі паміж рэлізамі. Навейшыя, але менш правераныя.",
+  "@appUpdateChannelDevSubtitle": {
+    "description": "Explanation under the Development update channel."
+  },
+  "appUpdateNotChecked": "Яшчэ не правяралася.",
+  "@appUpdateNotChecked": {
+    "description": "Status on the App updates screen before the first check has finished."
+  },
+  "appUpdateChecking": "Праверка абнаўленняў…",
+  "@appUpdateChecking": {
+    "description": "Status on the App updates screen and in the update prompt while a check the user asked for runs."
+  },
+  "appUpdateUpToDate": "У вас найноўшая версія ў гэтым канале.",
+  "@appUpdateUpToDate": {
+    "description": "Status on the App updates screen and in the update prompt when nothing newer was found."
+  },
+  "appUpdateAvailable": "Даступная версія {version}.",
+  "@appUpdateAvailable": {
+    "description": "Status on the App updates screen when a newer build was found. The update prompt says the same in its title instead. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdateCheckFailed": "Не ўдалося праверыць абнаўленні. Праверце падлучэнне да інтэрнэту і паспрабуйце зноў.",
+  "@appUpdateCheckFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the check failed."
+  },
+  "appUpdateDownloading": "Спампоўванне абнаўлення…",
+  "@appUpdateDownloading": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads, before its size is known."
+  },
+  "appUpdateDownloadingPercent": "Спампоўванне абнаўлення: {percent}%",
+  "@appUpdateDownloadingPercent": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "appUpdateInstalling": "Устаноўка. qUnleashed закрыецца і адкрыецца зноў сам.",
+  "@appUpdateInstalling": {
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+  },
+  "appUpdateInstallFailed": "Не ўдалося ўстанавіць абнаўленне. Паспрабуйце зноў або спампуйце яго са старонкі рэлізу.",
+  "@appUpdateInstallFailed": {
+    "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdateIncomplete": "Зараз не ўдалося прачытаць некаторыя рэлізы, таму ўжо можа быць навейшая версія. Праверце яшчэ раз пазней.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time, or longer when publishing it failed; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
+  },
+  "appUpdatePortableNote": "Гэтая копія працуе без устаноўкі, таму не можа абнавіцца сама. Спампуйце новую версію са старонкі рэлізу і, калі яна адкрыецца, выберыце «Устанавіць»: далей qUnleashed будзе абнаўляцца за адзін крок.",
+  "@appUpdatePortableNote": {
+    "description": "Note on the App updates screen and in the update prompt when an update is available but this copy was started with 'Just run' rather than installed, so it can only be downloaded by hand. 'Install' is the button the Windows download shows when opened (windowsSetupInstall)."
+  },
+  "appUpdateCheckNow": "Праверыць зараз",
+  "@appUpdateCheckNow": {
+    "description": "Button on the App updates screen that checks for a newer build."
+  },
+  "appUpdateInstall": "Абнавіць і перазапусціць",
+  "@appUpdateInstall": {
+    "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
+  },
+  "appUpdateStopsTitle": "Абнавіць зараз?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+  "appUpdateStopsBody": "qUnleashed закрыецца для абнаўлення, і перапыніцца:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+  "appUpdateStopsConfirm": "Усё адно абнавіць",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+  "appUpdateStopsFileTransfer": "Перадача файлаў",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
+  },
+  "appUpdateStopsFirmwareUpdate": "Абнаўленне прашыўкі",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+  "appUpdateStopsAppInstall": "Устаноўка праграм",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+  "appUpdateStopsKeyRecovery": "Аднаўленне ключоў",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
+  "appUpdateOpenReleasePage": "Адкрыць старонку рэлізу",
+  "@appUpdateOpenReleasePage": {
+    "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
+  },
+  "appUpdateRailTooltip": "Даступна абнаўленне: {version}",
+  "@appUpdateRailTooltip": {
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip otherwise; a screen reader reads it either way. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "appUpdatePromptLater": "Пазней",
+  "@appUpdatePromptLater": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt. Before an update starts it leaves the update for later, and the side bar keeps offering it; while an update downloads it only hides the prompt and cancels nothing."
+  },
+  "appUpdatePromptSettings": "Налады",
+  "@appUpdatePromptSettings": {
+    "description": "Button in the update prompt, opened from the side bar, that closes the prompt and opens the App updates screen, where the update channel is chosen."
+  },
+  "windowsSetupInstallTitle": "Устаноўка qUnleashed",
+  "@windowsSetupInstallTitle": {
+    "description": "Title of the small window the Windows download opens when qUnleashed is not installed yet. The user chooses between installing it and running it once without installing. Windows only."
+  },
+  "windowsSetupInstallBody": "Пасля ўстаноўкі qUnleashed з''явіцца ў меню «Пуск» і будзе абнаўляцца сам. Яго таксама можна запусціць проста з гэтага файла, нічога не ўстанаўліваючы.",
+  "@windowsSetupInstallBody": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is not installed yet. Explains what installing gives, and that the other choice runs the app without installing it. Windows only."
+  },
+  "windowsSetupInstall": "Устанавіць",
+  "@windowsSetupInstall": {
+    "description": "Main button of the Windows download's first window: installs qUnleashed for this user. Windows only."
+  },
+  "windowsSetupUpdateTitle": "Абнаўленне qUnleashed",
+  "@windowsSetupUpdateTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in an older version, or in one that cannot be compared with this one. Windows only."
+  },
+  "windowsSetupUpdateBody": "Устаноўлены qUnleashed {installed}. Абнавіць яго да гэтай версіі? Калі qUnleashed адкрыты, спачатку ён будзе закрыты.",
+  "@windowsSetupUpdateBody": {
+    "description": "Text under the title of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Updating closes the installed app if it is running.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupUpdateBodyUnknownVersion": "qUnleashed ужо ўстаноўлены. Абнавіць яго да гэтай версіі? Калі qUnleashed адкрыты, спачатку ён будзе закрыты.",
+  "@windowsSetupUpdateBodyUnknownVersion": {
+    "description": "Text under the title of the Windows download's first window when qUnleashed is installed but its version cannot be read. The same as windowsSetupUpdateBody without the version. Updating closes the installed app if it is running. Windows only."
+  },
+  "windowsSetupUpdate": "Абнавіць",
+  "@windowsSetupUpdate": {
+    "description": "Main button of the Windows download's first window when an older version is installed, or one whose version cannot be compared with this one: replaces it with this version. Windows only."
+  },
+  "windowsSetupRepairTitle": "Не ўдалося запусціць qUnleashed",
+  "@windowsSetupRepairTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+  },
+  "windowsSetupRepairBody": "Устаноўленая копія не запусцілася. Устанавіць паверх яе гэтую версію? Захаваныя файлы і налады застануцца. Памылка:",
+  "@windowsSetupRepairBody": {
+    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+  },
+  "windowsSetupReinstall": "Пераўстанавіць",
+  "@windowsSetupReinstall": {
+    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupClosesWhenDone": "Акно закрыецца, калі ўстаноўка скончыцца. Закрыйце яго яшчэ раз, каб закрыць адразу.",
+  "@windowsSetupClosesWhenDone": {
+    "description": "Text under the progress bar of the Windows download's window, after the title bar's close button was pressed while the setup runs. Pressing it again closes the window without waiting; the setup carries on by itself. Windows only."
+  },
+  "windowsSetupJustRun": "Проста запусціць",
+  "@windowsSetupJustRun": {
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+  },
+  "windowsSetupInstalling": "Ідзе ўстаноўка qUnleashed…",
+  "@windowsSetupInstalling": {
+    "description": "Title of the Windows download's window while it installs qUnleashed, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdating": "Ідзе абнаўленне qUnleashed…",
+  "@windowsSetupUpdating": {
+    "description": "Title of the Windows download's window while it replaces the installed version with this one, which takes a few seconds. Windows only."
+  },
+  "windowsSetupUpdatingBody": "qUnleashed адкрыецца зноў сам, калі абнаўленне скончыцца.",
+  "@windowsSetupUpdatingBody": {
+    "description": "Under a progress bar in the small window that appears after the user chose to update the app from inside it: the app has closed, and the installer starts it again once it has finished. Windows only."
+  },
+  "windowsSetupReadyTitle": "qUnleashed устаноўлены",
+  "@windowsSetupReadyTitle": {
+    "description": "Title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupReadyBody": "Яго можна знайсці ў меню «Пуск», і цяпер ён будзе абнаўляцца сам.",
+  "@windowsSetupReadyBody": {
+    "description": "Text under the title of the Windows download's window once installing or updating has finished. Windows only."
+  },
+  "windowsSetupOpen": "Адкрыць qUnleashed",
+  "@windowsSetupOpen": {
+    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+  },
+  "windowsSetupFailedTitle": "Устаноўка не завершана",
+  "@windowsSetupFailedTitle": {
+    "description": "Title of the Windows download's window when installing or updating failed, including when the setup reported success but 'Open qUnleashed' then found the installed app missing a file it needs - the text under it then says it was installed. Windows only."
+  },
+  "windowsSetupFailedCode": "Устаноўшчык спыніўся з кодам {code}. Канец яго журнала:",
+  "@windowsSetupFailedCode": {
+    "description": "Text in the Windows download's window when installing failed with an exit code. {code} is a number. The end of the setup's log, in English, follows below. Windows only.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "windowsSetupFailedBody": "Устаноўшчык не запусціўся, або не ўдалося прачытаць, што ён зрабіў:",
+  "@windowsSetupFailedBody": {
+    "description": "Text in the Windows download's window when installing failed without an exit code: the setup could not start, or Windows' record of what it installed could not be read. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedNoCopy": "Устаноўшчык скончыў працу, але qUnleashed не ўстаноўлены. Канец яго журнала:",
+  "@windowsSetupFailedNoCopy": {
+    "description": "Text in the Windows download's window when the setup reported success but no installed copy was found afterwards. The end of the setup's log, in English, follows below. Windows only."
+  },
+  "windowsSetupOpenFailed": "Адсюль яго запусціць не ўдалося. Паспрабуйце пункт у меню «Пуск». Памылка:",
+  "@windowsSetupOpenFailed": {
+    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+  },
+  "windowsSetupFailedMissingFile": "qUnleashed устаноўлены, але няма патрэбнага яму файла — магчыма, яго выдаліў антывірус. «Паўтарыць» устанавіць яго нанова.",
+  "@windowsSetupFailedMissingFile": {
+    "description": "Text in the Windows download's window, under 'Installing did not finish', when the 'Open qUnleashed' button found the installed app missing a file it cannot start without. 'Retry' is the button beside it. Below it, untranslated: an English line naming the missing file. Windows only."
+  },
+  "windowsUninstallTitle": "Выдаленне qUnleashed",
+  "@windowsUninstallTitle": {
+    "description": "Title of the window qUnleashed opens when it is uninstalled from Windows Settings or the Control Panel. Windows only."
+  },
+  "windowsUninstallBody": "qUnleashed і яго пункт у меню «Пуск» будуць выдалены з гэтага камп''ютара. Калі qUnleashed адкрыты ў іншым акне, спачатку закрыйце яго.",
+  "@windowsUninstallBody": {
+    "description": "Text in the uninstall window, above the choice to delete the app's data too. Windows only."
+  },
+  "windowsUninstallDeleteData": "Таксама выдаліць яго налады і кэш",
+  "@windowsUninstallDeleteData": {
+    "description": "Checkbox in the uninstall window, off by default: whether the app's settings and cached downloads are deleted with it. Windows only."
+  },
+  "windowsUninstallKeepsFiles": "Файлы, захаваныя з дапамогай qUnleashed, напрыклад дампы і ключы, застануцца на месцы.",
+  "@windowsUninstallKeepsFiles": {
+    "description": "Small text under the 'Also delete its settings and cache' checkbox: the user's own files are never deleted, with the box ticked or not. Windows only."
+  },
+  "windowsUninstall": "Выдаліць",
+  "@windowsUninstall": {
+    "description": "Button in the uninstall window that uninstalls the app from this computer. Windows only."
+  },
+  "windowsUninstallNotInstalledTitle": "Тут няма чаго выдаляць",
+  "@windowsUninstallNotInstalledTitle": {
+    "description": "Title of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows, so it has no uninstaller to run. Windows only."
+  },
+  "windowsUninstallNotInstalledBody": "Каб выдаліць qUnleashed, скарыстайцеся раздзелам «Праграмы» ў наладах Windows. Адтуль адкрыецца гэтае акно і спытае пра даныя.",
+  "@windowsUninstallNotInstalledBody": {
+    "description": "Text of the uninstall window when it was opened some other way than by uninstalling qUnleashed from Windows: it says where to uninstall from. 'Windows Settings' and 'Apps' are Windows' own names; use the ones Windows shows in this language. Windows only."
+  },
+  "windowsUninstallFailedTitle": "Выдаленне не пачалося",
+  "@windowsUninstallFailedTitle": {
+    "description": "Title of the uninstall window when the uninstall could not be started: the list of what to delete could not be made, or the uninstaller would not run. Nothing was removed. Windows only."
+  },
+  "windowsUninstallFailedBody": "Нічога не выдалена. Памылка:",
+  "@windowsUninstallFailedBody": {
+    "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
   }
 }

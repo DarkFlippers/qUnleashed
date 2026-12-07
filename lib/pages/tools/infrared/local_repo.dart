@@ -208,7 +208,8 @@ class IrLibLocalRepo {
       final tempDir = await getTemporaryDirectory();
       final sep = io.Platform.pathSeparator;
       final tempZip = io.File(
-        '${tempDir.path}${sep}irdb-${DateTime.now().millisecondsSinceEpoch}.zip',
+        '${tempDir.path}$sep$kIrDownloadTempPrefix'
+        '${DateTime.now().millisecondsSinceEpoch}.zip',
       );
       var received = 0;
       var total = 0;

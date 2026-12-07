@@ -84,6 +84,22 @@ aligned with the generated struct" is the same question again one level up.
 handful of fields. At that point the declarations stop being readable in one
 screen and the hand-maintained guard stops being cheaper than the tool.
 
+**Update, 2026-12-02: the fourth library arrived and the answer held.**
+`qunleashed_ulcbrute` is library four, and the condition above was written
+expecting that to be the trigger. It is not, because the thing that made a
+fourth library cheap is the thing the condition did not anticipate: the new
+engine declares *no new struct*. It reuses `NativeProgress`, so the mirror the
+guard rests on is still one mirror with one test row, and `ffigen` would have
+produced a second generated copy of it - actively undoing the sharing this
+decision is built around. Three functions were added to
+`test/native_sources.dart`, one row to `test/native_struct_mirror_test.dart`,
+and nothing else.
+
+So the real trigger is narrower than "a fourth library": it is a **second
+mirrored struct**, or a struct the single mirror cannot serve. A fifth library
+that reuses `NativeProgress` costs a row; a second library-specific struct costs
+a second hand-maintained mirror, and that is the point to reach for the tool.
+
 **Forbidding the read instead of removing the rule.** An earlier draft of
 `NativeProgress` said no hardnested caller may read `threadsStarted`. That is a
 rule no test and no compiler can see — the field is public, as every `dart:ffi`

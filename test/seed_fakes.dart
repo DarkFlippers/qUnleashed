@@ -99,6 +99,10 @@ class SeedFakeClient implements FlipperClient {
   /// Raised instead of accepting a write, when set.
   Object? writeThrows;
 
+  /// Runs as each write frame arrives, refused or not - from inside the
+  /// operation that sent it, for a test that reads what was in flight then.
+  void Function()? onWrite;
+
   /// Raised instead of accepting a delete, when set.
   Object? deleteThrows;
 
@@ -164,6 +168,7 @@ class SeedFakeClient implements FlipperClient {
       if (!frame.hasStorageWriteRequest()) return;
       final request = frame.storageWriteRequest;
       calls.add('write(${request.path})');
+      onWrite?.call();
       if (writeThrows != null) throw writeThrows!;
       (writes[request.path] ??= <int>[]).addAll(request.file.data);
       existing.add(request.path);

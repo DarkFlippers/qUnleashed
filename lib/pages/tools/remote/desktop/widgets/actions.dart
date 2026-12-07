@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../../services/localization/l10n.dart';
 import '../../../../../components/icon.dart';
@@ -230,13 +229,7 @@ class _ActionCell extends StatelessWidget {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
               child: asset != null
-                  ? SvgPicture.asset(
-                      asset!,
-                      colorFilter: ColorFilter.mode(
-                        badge.foreground,
-                        BlendMode.srcIn,
-                      ),
-                    )
+                  ? QSvg(asset!, color: badge.foreground)
                   : Icon(icon, color: badge.foreground, size: 24),
             ),
           ),

@@ -54,7 +54,12 @@ Future<void> _launchInApp(Uri uri) async {
 
 Future<void> _launchExternal(Uri uri) async {
   try {
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    // False rather than a throw is how some platforms say nothing opened the
+    // link: Windows when no program is registered for its scheme, macOS and
+    // iOS when the system turns it down. The tap did nothing, as below.
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      LogService.warn('[OpenUrl] no application opened $uri');
+    }
   } catch (e) {
     // The end of the line: the in-app view has already fallen through to
     // here, so there is nothing left to try and nothing on screen changes.

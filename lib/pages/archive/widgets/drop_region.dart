@@ -24,7 +24,10 @@ class FileDropRegion extends StatefulWidget {
   });
 
   final String label;
-  final void Function(List<String> localPaths) onFiles;
+
+  /// The dropped files that could be read, and how many could not - read,
+  /// or saved to the scratch folder.
+  final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
 
   @override
@@ -55,20 +58,26 @@ class _FileDropRegionState extends State<FileDropRegion> {
   Future<void> _performDrop(PerformDropEvent event) async {
     _setOver(false);
     if (_fromHere(event.session)) return;
+    // Made when the first copy needs it, so its future is awaited from the
+    // start: one made up front would fail with no listener if every read did.
     Future<io.Directory>? scratch;
+    Future<io.Directory> scratchDir() => scratch ??= droppedFilesDirectory();
     final paths = <Future<String?>>[
       for (final item in event.session.items)
         if (item.dataReader case final reader?)
           if (reader.canProvide(Formats.fileUri))
             _droppedPath(reader)
           else
-            _materialize(reader, scratch ??= droppedFilesDirectory()),
+            _materialize(reader, scratchDir),
     ];
     if (paths.isEmpty) return;
     unawaited(
       guarded('[FileManager] receive drop', () async {
-        final local = (await Future.wait(paths)).nonNulls.toList();
-        if (local.isNotEmpty && mounted) widget.onFiles(local);
+        final results = await Future.wait(paths);
+        final local = results.nonNulls.toList();
+        // Counted and handed on, for the page to report with the upload's
+        // outcome - see `_upload`. QUNLEASHED-48.
+        if (mounted) widget.onFiles(local, results.length - local.length);
       }),
     );
   }
@@ -78,19 +87,51 @@ class _FileDropRegionState extends State<FileDropRegion> {
     final progress = reader.getValue<Uri>(
       Formats.fileUri,
       (uri) {
-        if (!done.isCompleted) done.complete(uri?.toFilePath());
+        if (!done.isCompleted) done.complete(_localPath(uri));
       },
       onError: (e) {
         LogService.warn('[FileManager] dropped item unreadable: $e');
         if (!done.isCompleted) done.complete(null);
       },
     );
-    return progress == null ? Future.value() : done.future;
+    return _settled(progress, done);
+  }
+
+  /// The local path of a dropped [uri], or null when it has none.
+  ///
+  /// Never throws: a throw from the read callback never completes the read,
+  /// and the whole drop then waits on it for good.
+  static String? _localPath(Uri? uri) {
+    // Null where the format is read from a URI list (Android, Linux) and the
+    // URI is not a file with a local path: a link dragged from a browser, or
+    // a file URI the reader rejects.
+    if (uri == null) {
+      LogService.warn('[FileManager] dropped item had no file URI');
+      return null;
+    }
+    // A guard: the readers' decoders already reject what toFilePath cannot
+    // convert (`_hasFilePath` in super_clipboard).
+    try {
+      return uri.toFilePath();
+    } catch (e) {
+      LogService.warn('[FileManager] dropped URI has no local path: $e');
+      return null;
+    }
+  }
+
+  /// [done]'s future, or an immediate null when the reader started no read.
+  static Future<String?> _settled(
+    ReadProgress? progress,
+    Completer<String?> done,
+  ) {
+    if (progress != null) return done.future;
+    LogService.warn('[FileManager] dropped item offered nothing to read');
+    return Future.value();
   }
 
   Future<String?> _materialize(
     DataReader reader,
-    Future<io.Directory> scratch,
+    Future<io.Directory> Function() scratch,
   ) {
     final done = Completer<String?>();
     final progress = reader.getFile(
@@ -101,7 +142,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
               file.fileName ?? await reader.getSuggestedName() ?? 'file';
           final target = io.File(
             pathJoin([
-              (await scratch).path,
+              (await scratch()).path,
               sanitizePathSegment(basename(name)),
             ]),
           );
@@ -119,7 +160,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
         if (!done.isCompleted) done.complete(null);
       },
     );
-    return progress == null ? Future.value() : done.future;
+    return _settled(progress, done);
   }
 
   @override

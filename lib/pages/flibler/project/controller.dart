@@ -1,3 +1,4 @@
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 
@@ -354,8 +355,10 @@ class FliblerProjectController extends ChangeNotifier {
   /// The directories it makes and every file it writes go to the Flipper it
   /// started against, so switching devices mid-upload cannot leave half a
   /// build on one and half on the other.
-  Future<bool> sendToDevice() =>
-      _client.runTask(FlipperRequestPriority.background, _sendToDevice);
+  Future<bool> sendToDevice() => _client.activity.run(
+    FlipperWork.fileTransfer,
+    () => _client.runTask(FlipperRequestPriority.background, _sendToDevice),
+  );
 
   Future<bool> _sendToDevice() async {
     final artifacts = deployable;

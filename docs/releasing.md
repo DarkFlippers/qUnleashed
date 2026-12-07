@@ -73,12 +73,11 @@ Four steps. The version is the only decision.
    `0.16.0`. **No `dev-` prefix** (see the refusals below). A `v` prefix or any
    other letter prefix is accepted.
 
-   **Do not tag a commit whose changes are all docs.** `paths-ignore` sits on
-   the same `on.push` key as `tags`, so it may be in scope for a tag push too -
-   and a filtered push produces no run at all, which `assert-published` cannot
-   catch because there is nothing for it to check. #291 is settling whether
-   this actually fires; until it does, tag a commit that touches something
-   buildable.
+   **A commit whose changes are all docs can be tagged** - the release notes,
+   pushed and then tagged, is the usual one. `paths-ignore` sits on the same
+   `on.push` key as `tags`, but GitHub does not evaluate path filters for a tag
+   push: 0.18.1 was tagged on a commit that changed only `CHANGELOG.md`, and
+   the tag built while that commit's push to `main` did not (#291).
 3. **CI builds and publishes it.** All five platforms, a real release rather
    than a prerelease, marked latest, with **`CHANGELOG.md` as the release
    notes** (its `- Version:` line dropped, since the body's first line already
@@ -126,52 +125,13 @@ with pubspec - so the two move together or `main` is red either way:
 
 ## The changelog
 
-`CHANGELOG.md` is the release notes, and it holds **one** set: everything
-since the last stable release, accumulating across the dev builds in between.
-There is no "changes since 0.14.1" line, because a dev build is not a
-predecessor anybody installed on purpose - the question the file answers is
-"what is new since the last release", and the answer runs until the next one.
-
-Write the entry **in the pull request that makes the change**, not at release
-time. A release should be a tag on notes that are already written;
-reconstructing six weeks of them from commit messages is how 0.12.1 ended up
-with none at all.
-
-The shape, which `check_changelog.sh` enforces:
-
-```markdown
-## Main changes
-- Version: 0.16.0
-- Tools: **A headline in bold** - what it does, and what it cost (by @mishamyte | PR #264 | Closes #142)
-## Other changes
-- Fixed: the smaller ones, same shape (by @apfxtech)
-```
-
-**A bullet is one line, however long.** The credit has to be the last thing on
-it, so a bullet wrapped across two lines fails with "no well-formed credit" -
-the guard reads line by line and cannot see a continuation.
-
-- **Two sections.** `## Main changes` is what somebody would install the build
-  for; `## Other changes` is everything else. `Main` bolds its headline.
-- **`- ` bullets**, never `* `, and every bullet opens with an area and a
-  colon - `Tools:`, `Archive:`, `Connection:`, `Fixed:`.
-- **Every bullet credits somebody**, last on the line:
-  `(by @user)`, plus `| PR #1` when there is one and `| Closes #2` or
-  `| Fixes #2` when it closed an issue. Several are allowed - `PR #260, #261`.
-  A change pushed straight to `main` has no pull request to cite and carries
-  just the author. The form is unleashed-firmware's, which also uses
-  `(OFW PR 4462 | by @kormax)` for something taken from upstream.
-- **One author per bullet**, and the guard enforces it: `(by @a, @b)` and
-  `(by @a | and @b)` are both refused. Two people's work is two bullets, which
-  is what makes the credit worth reading.
-- **Areas may carry a hyphen, a dot, a plus or a space** - `Sub-GHz:`,
-  `Pixel Draw:` - but must start with a letter.
-
-What the guard does **not** check is whether a pull request added an entry at
-all. Most should not - a CI fix, a Crowdin sync, a submodule bump or a
-test-only branch has nothing a user would read - and a gate that is wrong that
-often needs a bypass label, which then gets used without being read. Judgement
-stays with the author and the review.
+`CHANGELOG.md` is the release notes, written in the pull request that makes
+each change. **What goes in it, and in what shape, is in
+[`changelog-rules.md`](changelog-rules.md)** - read it before writing or
+editing an entry. `check_changelog.sh` enforces the shape on every pull
+request and push to `main`. The rest of this runbook is what happens to the
+file around a release: reading it before the tag, publishing it, and resetting
+it for the next cycle.
 
 ## The bot that opens the next cycle
 
@@ -487,9 +447,12 @@ Debian 12 or Ubuntu 23.10, because GLib 2.80 had added
 against 2.80 headers, and 2.72 has never had it
 ([#280](https://github.com/DarkFlippers/qUnleashed/issues/280)).
 
-So the Linux job pins `runs-on: ubuntu-22.04`, and `check_linux_abi.sh`
-asserts the floor after every Linux build. `check_linux_abi.sh --print-floor`
-prints the current numbers rather than repeating them here.
+So the Linux job pins its images, `ubuntu-22.04` for x64 and
+`ubuntu-22.04-arm` for arm64, and `check_linux_abi.sh` asserts the floor after
+every Linux build. Both architectures build on the same release, because the
+floor is one promise; `--check-runner` refuses a pin that splits them.
+`check_linux_abi.sh --print-floor` prints the current numbers rather than
+repeating them here.
 
 Two checks, because the ABI has two halves and neither substitutes for the
 other:
@@ -505,8 +468,9 @@ table in `README.md` in the same breath, because that table is the promise a
 user reads and nothing checks it against the guard.
 
 Two separate things will force the question, on different dates: GitHub
-retiring the `ubuntu-22.04` runner label, and 22.04 leaving Ubuntu's standard
-support in April 2027. Three ways out, in the order they cost:
+retiring the `ubuntu-22.04` or `ubuntu-22.04-arm` runner label, and 22.04
+leaving Ubuntu's standard support in April 2027. Three ways out, in the order
+they cost:
 
 1. **Build in an `ubuntu:22.04` container** on a newer runner. Keeps the promise
    exactly as it stands; costs the container setup on every Linux build.
@@ -654,6 +618,7 @@ Honest list, so nobody waits for something that is not coming.
 | Store uploads | Nothing uploads to TestFlight or the Play internal track. The ADR is shaped for it; the jobs do not exist. |
 | The *decision* in the version bump after a release | `open-next-cycle` proposes a minor bump and opens the pull request; which digit moves is still a person's call (fact 2). |
 | Release commits in the submodules | Each Sentry release gets the app's commits automatically. [ADR 0013](adr/0013-observability-with-sentry.md) §3 wants flipperlib's and dartufbt's too, so a suspect commit can be found in a submodule; they go as event tags today, not as release commits. |
+| winget | [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §7: the first submission to `microsoft/winget-pkgs` is a manual pull request, and the `komac update` step that follows each stable release needs a classic token with `public_repo` and a fork of `winget-pkgs`. Neither exists yet. |
 | `installerStore` | 0014 §1 wants the actual install source — TestFlight, Play, a sideload — read at runtime and reported. Not read anywhere yet. |
 
 ## Where each piece lives
@@ -663,11 +628,16 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/derive_version.sh` | The one place a trigger becomes a build identity: version, number, channel, three commits. Everything above is this script. |
 | `.github/scripts/derive_version_test.sh` | Its tests. Run it directly; it needs no Flutter. |
 | `.github/scripts/check_changelog.sh` | The changelog's shape, including that its version line agrees with pubspec. Its tests are beside it. |
+| `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
+| `.github/scripts/build/linux_launcher.sh` | The front of the Linux asset, which unpacks the app under `$TMPDIR` (`/tmp` by default), runs it and removes the copy. `linux_launcher_test.sh` is its test. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
+| `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
+| `windows/packaging/launcher.cs` | The one Windows download's own code: started with a `/` switch it runs the setup inside it with the same switches, started with `--update` it unpacks the app into a folder it removes afterwards and runs it - the in-app update's window - and otherwise it unpacks the app and runs it. Winget and the smoke test rely on the first, the in-app update on the second - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §5 and §9. |
+| `lib/services/app_update/` | The in-app update: it reads each track's `SHA256SUMS`, which is why that file's name and line format are load-bearing beyond `checksums.sh`. On Windows its window, which runs the setup, is `lib/services/windows_setup/`. |
 | `ios/Runner/PrivacyInfo.xcprivacy` | The app's privacy manifest, wired into the Runner target's `Resources` phase. `test/privacy_manifest_test.dart` guards both halves. |
 | `android/app/build.gradle.kts` | The Sentry Android Gradle Plugin's configuration: the R8 mapping's UUID, which ships in the APK, and what the plugin is told not to do — including send anything. |
 | `.github/actions/upload-debug-symbols/` | Every debug file that leaves a build job: the Dart plugin's upload, and `upload_r8_mapping.sh` with its own pinned `sentry-cli`. Both report into the job summary, and neither can fail a release — a Sentry fault must not discard one that is already built. |

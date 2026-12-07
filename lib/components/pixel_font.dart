@@ -13,10 +13,12 @@ const String kPixelFontFamily = 'Born2bSportyV3';
 /// What to use for a character the pixel face has not got.
 ///
 /// `test/font_glyph_coverage_test.dart` keeps every translated string
-/// printable in [kPixelFontFamily], so this is not for those. It is for the
-/// labels that are not translated strings at all: `recover_page` and the
-/// flibler project page interpolate Flipper filenames and device names, which
-/// can carry any codepoint, and CJK is deliberately not drawn. Without a
-/// fallback those resolve against whatever the platform picks first, which on
-/// some platforms is nothing.
+/// printable in [kPixelFontFamily] apart from the scripts it exempts, so two
+/// kinds of label arrive here. Korean is one of them: neither its syllables
+/// nor its jamo are drawn on a six by nine grid, so every Korean label is
+/// set in this face rather than the pixel one. The other is labels that are
+/// not translated strings at all - `recover_page` and the flibler project
+/// page interpolate Flipper filenames and device names, which can carry any
+/// codepoint. Without a fallback either resolves against whatever the
+/// platform picks first, which on some platforms is nothing.
 const List<String> kPixelFontFallback = ['Roboto', 'Arial', 'sans-serif'];

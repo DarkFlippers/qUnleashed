@@ -60,6 +60,11 @@ for tool in strip "$OBJDUMP"; do
   fi
 done
 
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "python3 is required, to write the build number into version.json." >&2
+  exit 1
+fi
+
 # Is this an ELF image? Four magic bytes, read in bash rather than by asking a
 # tool, so that "not an ELF file" is decided by the file itself and not by
 # whether a tool happened to succeed. A name pattern would miss the runner,
@@ -141,7 +146,6 @@ fi
 
 TMP_DIR="$(mktemp -d)"
 ARCHIVE="$TMP_DIR/payload.tar.gz"
-STUB="$TMP_DIR/stub.sh"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # === What ships, and what Sentry gets ===
@@ -299,43 +303,22 @@ if ! has_debug_info "$BUILD_DIR/$APP_NAME"; then
   exit 1
 fi
 
-tar -C "$STAGE_DIR" -czf "$ARCHIVE" .
-
-cat > "$STUB" <<'STUB'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-
-APP_NAME="qunleashed"
-WORK_DIR="${TMPDIR:-/tmp}/${APP_NAME}-self-$$"
-MARKER="__QUNLEASHED_PAYLOAD_BELOW__"
-
-cleanup() {
-  local tmp_root="${TMPDIR:-/tmp}"
-  local expected_prefix="${tmp_root%/}/${APP_NAME}-self-"
-
-  if [[ -n "${WORK_DIR:-}" && "$WORK_DIR" == "$expected_prefix"* ]]; then
-    rm -rf -- "$WORK_DIR"
-  else
-    echo "Refusing to remove unexpected work directory: ${WORK_DIR:-<unset>}" >&2
-  fi
-}
-trap cleanup EXIT
-
-mkdir -p "$WORK_DIR"
-ARCHIVE_LINE="$(awk "/^$MARKER$/ { print NR + 1; exit 0; }" "$0")"
-if [[ -z "$ARCHIVE_LINE" ]]; then
-  echo "Embedded payload marker not found." >&2
-  exit 1
+# Flutter's Linux build leaves the build number out of version.json, which is
+# where the app reads it from - the stamp script says why. Into the staged copy,
+# right before it is archived, so the bundle the Sentry step reads stays as the
+# build left it. Always in CI, where a missing number is refused rather than
+# shipped again (#539); a local build has none unless it was given one.
+if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
+  "$ROOT_DIR/.github/scripts/stamp_linux_build_number.sh" \
+    "$STAGE_DIR" "${QUNLEASHED_VERSION_CODE:-}"
+else
+  echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
-tail -n +"$ARCHIVE_LINE" "$0" | tar -xz -C "$WORK_DIR"
-chmod +x "$WORK_DIR/$APP_NAME"
-exec "$WORK_DIR/$APP_NAME" "$@"
+tar -C "$STAGE_DIR" -czf "$ARCHIVE" .
 
-__QUNLEASHED_PAYLOAD_BELOW__
-STUB
-
-cat "$STUB" "$ARCHIVE" > "$OUT_FILE"
+# The launcher is a file of its own so that linux_launcher_test.sh can run it.
+cat "$ROOT_DIR/.github/scripts/build/linux_launcher.sh" "$ARCHIVE" > "$OUT_FILE"
 chmod +x "$OUT_FILE"
 
 echo "Built single-file executable:"

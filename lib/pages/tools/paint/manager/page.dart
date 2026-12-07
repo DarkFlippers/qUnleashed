@@ -10,6 +10,7 @@ import '../../../../components/filelist/sync_progress_bar.dart';
 import '../../../../components/navigation.dart';
 import '../../../../components/notification.dart';
 import '../../../../components/path.dart';
+import '../../../../services/storage/paths.dart' show kManifestTempPrefix;
 
 import 'package:qunleashed/components/appbar.dart';
 
@@ -189,7 +190,7 @@ class _ProjectManagerPageState extends State<ProjectManagerPage> {
   /// parses the text straight back into the list, so hand edits survive into
   /// the upload.
   Future<void> _editManifest() async {
-    final tmp = await io.Directory.systemTemp.createTemp('qu_manifest_');
+    final tmp = await io.Directory.systemTemp.createTemp(kManifestTempPrefix);
     final file = io.File(pathJoin([tmp.path, 'manifest.txt']));
     try {
       await file.writeAsString(_ctrl.manifestText(), flush: true);

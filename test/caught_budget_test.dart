@@ -321,13 +321,14 @@ import 'ratchet.dart';
 /// comment: the record is once per key, not once per widget, because every
 /// later `QIcon` with that key re-asks and sixteen icons on a cold start are
 /// sixteen bodies that cannot fold. #441.
-/// **`services` is 19.** The nineteenth is `storage/paths.dart`'s, *Windows
-/// would not name Documents*. Asking the OS for `FOLDERID_Documents` is an
-/// operation, and a machine that refuses it gets the old
-/// `%USERPROFILE%\Documents` guess instead - a usable answer, so the user
-/// sees nothing. That is exactly why the refusal has to be on the record:
-/// when the guess fails too, the `PathNotFoundException` that reaches a
-/// report is the *second* failure, and this line is the first. QUNLEASHED-5.
+/// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
+/// which lived in `storage/paths.dart` when it was written and moved to
+/// `storage/documents_root.dart` with the rest of the resolution in #514.
+/// Asking the OS for `FOLDERID_Documents` is an operation, and a machine that
+/// refuses it gets the `%USERPROFILE%\Documents` guess instead - a usable
+/// answer, so the user sees nothing. That is exactly why the refusal has to be
+/// on the record: when the guess fails too, this line is the first failure and
+/// the one that says which branch produced the path. QUNLEASHED-5.
 ///
 /// **`services` is 22.** All three of the new ones are in
 /// `known_devices.dart`, and each is a remembered device being thrown away
@@ -391,8 +392,8 @@ import 'ratchet.dart';
 /// *shape* in words and never the value, one store being a bare JSON string
 /// that can decode to an address. Once per launch, by the same memo. #466
 ///
-/// **`services` is 26.** The three are `storage/picker_memory.dart`, and each
-/// is a picker that opened in the wrong folder: the place's remembered folder
+/// **`services` is 29.** Three of them are `storage/picker_memory.dart`, and
+/// each is a picker that opened in the wrong folder: the place's remembered folder
 /// could not be read from the store, the system would not name Downloads for
 /// the firmware picker, or `user-dirs.dirs` could not be read for Pictures.
 /// None stops the pick - each falls through to the next candidate and the
@@ -402,6 +403,43 @@ import 'ratchet.dart';
 /// like a fresh install. A folder that did not *stick* is the other half, and
 /// `persistSetting` already answers that one with a `warn`. Desktop only, and
 /// at most once per pick.
+///
+/// **Three more are `storage/documents_root.dart` (#514)**, where every path
+/// in the app begins. With the moved line above that makes four counted sites
+/// in that one file, which is what a reader auditing the budget per file
+/// finds; these are the three that are new, and each is a failed operation
+/// with a different consequence:
+///
+///  * **a candidate that cannot hold the app folder.** The diagnostic the
+///    issue is about: QUNLEASHED-5 arrived from three Windows installs for
+///    seven weeks and nothing recorded *which* candidate produced the path, so
+///    "the known folder failed and the environment guess is broken" and "the
+///    known folder answered the broken folder" were indistinguishable from a
+///    report. Bounded by `_reported`, keyed on the candidate and its cause,
+///    because `appDocumentsDirectory` runs on every file operation and the
+///    resolution memo holds a success only - unbounded it is ADR 0013 §5
+///    exactly. The *chosen* folder losing goes to `warn` instead and is not
+///    counted here: the user asked for that one.
+///  * **no application support folder either.** Normally the last candidate
+///    being unavailable, which changes the diagnosis of the throw that
+///    follows. On an install already set up outside Documents it is the
+///    *first* candidate, and losing it means the app no longer knows where the
+///    user's existing files are. Bounded by the same set.
+///  * **the preference store would not open at all**, so the app resolves as
+///    a fresh install would: the folder the user chose is not applied, and
+///    whether this install is set up outside Documents is not known. One line
+///    for one fault, because both facts are read in one pass.
+///
+/// That last line is the second shape this took. The reads were key by key
+/// first, each with its own catch, its own `caught` line and its own
+/// say-once bound - and `shared_preferences` reads are per-key casts over an
+/// already-open store, so one wrong-typed value throws while the other key
+/// reads fine. A shared bound then meant a failing read of one key silenced
+/// the *different* sentence the other's failure should have printed. They go
+/// through `PrefsReader` now, which reads both in one pass and reports a
+/// wrong-typed value at `warn` under its own tag, so that case is not counted
+/// here at all. `permissions/center.dart` is the precedent, with the same
+/// comment and the same reason.
 /// **`pages/archive` is 24**, for the share sheet. Two calls, one operation,
 /// and neither is commentary.
 ///
@@ -420,10 +458,120 @@ import 'ratchet.dart';
 /// says nothing, which makes this line the only thing that answers "I tapped
 /// share and nothing happened". At most one per tap, and the body carries the
 /// raw status rather than a path the user chose.
+///
+/// The thirtieth is `KeyDictStorage._loadDict` naming the dictionary lines it
+/// did not read as keys.
+///
+/// A real failure rather than commentary: a line in a key dictionary that is
+/// not a key of that dictionary's width cannot be deduplicated against, and
+/// which line it was is the whole diagnosis - either a key of another protocol in the wrong file
+/// or an edit that lost a character, and a count cannot tell those apart. Two
+/// dictionaries now share that folder and extension, which is what made it
+/// possible to put one in the other.
+///
+/// At most one line per dictionary read, naming the first five, so a file of
+/// the wrong protocol costs two lines and not one per key.
+/// The thirty-first is `spawnAttackIsolate`'s relay, which is not a failure of
+/// its own: it re-emits a line a spawned isolate wrote, at the level that
+/// isolate chose.
+///
+/// Counted here because this is where such a line re-enters `LogService` - the
+/// `caught` arm of a three-way switch over `KeptLevel`. The alternative was
+/// handing the line straight to the sink, which would keep this number down by
+/// skipping the console and the gates the level exists for. One site stands in
+/// for every `caught` an engine writes while it runs in an isolate, so this
+/// number does not grow as engines are added.
+///
+/// The thirty-second to thirty-fifth are the Windows app update (ADR 0018),
+/// each a fallback that changes what the user is offered:
+///
+///  * `AppUpdateSettings.onLoadFailed` - the stored channel could not be
+///    read, so the channel falls back to the build's own.
+///  * `AppUpdateController._isInstalled` - the marker beside the executable
+///    could not be checked, so an installed copy is treated as portable and
+///    sent to the release page instead of updating in place.
+///  * `_check` naming what went wrong without stopping it: no dev release at
+///    the moment (at most once per Development check until one is published), a
+///    `SHA256SUMS` line that is not the shape this build expects, or one of
+///    the two tracks the Development channel reads failing. The last two
+///    would otherwise show up only as an update nobody was offered.
+///  * `_check` failing outright. The timer adds at most four a day on an
+///    offline machine, plus one per launch, Check now or channel switch.
+///
+/// The thirty-sixth is `install` finding the release it was about to
+/// download gone - the `dev` one is replaced on every push to `main`, so an
+/// update found hours ago can be a 404 now. It checks again, which offers
+/// the replacement; the line is the record that the first attempt went
+/// nowhere.
+///
+/// The thirty-seventh is `WindowsSetupController.justRun` failing to leave
+/// its marker beside the executable the Windows download unpacked. The app
+/// still runs, but "Just run" was asked to be remembered and is not: that
+/// download asks again at its next start.
+///
+/// The thirty-eighth is `WindowsUninstallController.windowIsOpen` unable
+/// to delete the file the uninstaller waits on - usually because it stopped
+/// waiting and deleted it first. The stock uninstall goes on without the
+/// window, as designed, and the window closes; the line is the record that
+/// a copy took that long to open it, or of what else stood in the way.
+///
+/// The thirty-ninth is `WindowsSetupController.startUpdate` unable to take
+/// the app's own update from the app, which waits for its window and gives up
+/// by deleting the file the window would have: usually because it did that
+/// first. The window closes without installing, as designed, and the app
+/// reports the failed update; the line is the record that a window came, and
+/// too late, or of what else stood in the way.
 const Map<String, int> kBudget = {
-  'services': 26,
+  'services': 39,
+  // `_openSetupWindow` unable to tell what the Windows download should do -
+  // the uninstall entry or the build's own version would not read - so the
+  // download runs the app, as it did before the setup window existed, instead
+  // of offering to install it. At most once per start of a download.
+  'main.dart': 1,
+  // `LinuxWindowSize.restore` refusing the size the last run kept, so
+  // the window opens at the default size instead of the one it was left at.
+  // Not a value of the wrong type - `PrefsReader` reports those - but a
+  // string that is not a size this build would keep: written by hand, or by a
+  // build that kept it in another shape. At most once per launch, on Linux.
+  'app': 1,
   'pages/archive': 24,
-  'pages/tools': 11,
+  // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
+  // each:
+  //
+  //  * `UlcChallengeFile.parse` naming why a challenge file could not be used.
+  //    One line per call, written at the single exit point rather than at each
+  //    of the seven refusals - the problem enum is what the page turns into a
+  //    sentence, and this carries the value that was wrong, which the enum
+  //    cannot. A damaged file here means a card is sitting with its key erased
+  //    and no way back, so which field it was is the whole diagnosis.
+  //
+  //  * `UlcController._restoreFolderNames` when the restore folder will not
+  //    list. Best-effort by design - it only decides whether a row says a key
+  //    is already waiting - but a listing that fails for a reason other than
+  //    the folder being absent is worth a line, because the row then
+  //    understates what is on the device.
+  //
+  //  * `UlcLfsr.fromCode` when the engine names a generator this build has no
+  //    name for. The C side and this enum are two lists of the same thing, so
+  //    that is a build disagreeing with itself - and the value it is about to
+  //    be reported as, `none`, is a sentence about the user's card ('no
+  //    generator this app knows is behind these challenges'). There is no
+  //    better value to return, which makes the line the only record that the
+  //    answer was manufactured rather than measured.
+  //
+  // 15. `ulc_controller._save` mkdir of `/ext/nfc/.ulc_restore`. Best-effort by
+  //    design - CLAUDE.md's own example of a catch that stays - and the write
+  //    that follows reports anything that actually matters. It is recorded
+  //    rather than dropped because it was the absence of this mkdir that made
+  //    the app's key hand-back land nothing on a card whose folder had never
+  //    been created, with the card's key already erased.
+  //
+  // 16. `DeviceLogsPage._save` unable to write the log the user asked to save.
+  //    The toast says it failed; the line says why (permission, disk, picker).
+  //
+  // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
+  //    answered, so the log the user asked for did not start. Once per start.
+  'pages/tools': 17,
   'pages/flibler': 0,
   'pages/apps': 3,
   'components': 4,

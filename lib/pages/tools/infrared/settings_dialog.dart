@@ -7,6 +7,7 @@ import '../../../services/permissions/permission.dart';
 import '../../../services/permissions/scope.dart';
 import '../../../theme/theme.dart';
 import '../../../components/dialogs/storage_permission.dart';
+import '../../../components/notice.dart';
 import '../../../components/notification.dart';
 import '../../../components/permission_notice.dart';
 import '../../../components/progress_button.dart';
@@ -311,15 +312,22 @@ class _StrandedNotice extends StatelessWidget {
     );
   }
 
+  /// Built on `noticeBox` since #514, which is where those figures live now.
+  ///
+  /// This widget was the first of the shape in the codebase and carried the
+  /// only copy of the numbers - a 12 % fill, a 40 % border, radius 8, padding
+  /// 12 - which `permission_notice.dart` then copied and #514 extracted. Two
+  /// files promised this rebuild as a follow-up; it is ten lines, and the PR
+  /// that created the owner is the right one to do it in.
+  ///
+  /// It stays a hand-built row rather than a `NoticeCard`: that widget
+  /// requires a title and this notice has none, and nothing here has an
+  /// action. The icon-plus-`SelectableText` row is still a third copy, and
+  /// that one does want a helper of its own.
   Widget _body(BuildContext context, String path) {
     final colors = context.appColors;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.info.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.info.withValues(alpha: 0.4)),
-      ),
+    return noticeBox(
+      tone: colors.info,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

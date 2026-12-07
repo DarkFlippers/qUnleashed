@@ -3,10 +3,10 @@
 #
 # A format gate has two failure modes and the quiet one is worse: a gate that
 # blocks everything gets noticed on the first push, while a gate that permits
-# the drift it exists to catch looks green for weeks. Every case below names
-# the mutation it would catch, because the guard's whole value is that it fails
-# on the two things that actually shipped - a version line disagreeing with
-# pubspec, and a bullet crediting nobody.
+# the drift it exists to catch looks green for weeks. Where a case names a
+# mutation, it was run against that mutation and failed, because the guard's
+# whole value is that it fails on the two things that actually shipped - a
+# version line disagreeing with pubspec, and a bullet crediting nobody.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,25 +58,40 @@ accepts() {
 # Asserts the guard refuses, AND that it refused for the stated reason rather
 # than tripping over something else in the fixture - the "passed for the wrong
 # mechanism" trap this repository has hit four times.
+#
+# Every reason after the third argument must appear. The guard's last line is
+# `CHANGELOG.md: N problem(s).`, so `': 1 problem(s)'` pins how many faults a
+# fixture raised - one, not the named one plus a second for the same line.
 refuses() {
-  local label="$1" changelog="$2" pubspec="$3" because="$4" out
+  local label="$1" changelog="$2" pubspec="$3" out because
+  shift 3
   if out="$(bash "$CHECK" "$changelog" "$pubspec" 2>&1)"; then
     fail "$label was accepted"
-  elif ! grep -qF "$because" <<<"$out"; then
-    fail "$label refused for the wrong reason: $out"
-  else
-    pass "$label rejected"
+    return
   fi
+  for because in "$@"; do
+    if ! grep -qF "$because" <<<"$out"; then
+      fail "$label refused for the wrong reason (no \"$because\"): $out"
+      return
+    fi
+  done
+  pass "$label rejected"
+}
+
+# A changelog whose one bullet under Main is $1, with a sound one under Other,
+# so the only fault a case can raise is the one in its line.
+one_bullet() {
+  changelog_with "## Main changes${NL}- Version: 0.16.0${NL}- $1${NL}## Other changes${NL}- Fixed: **OK** (by @apfxtech)"
 }
 
 GOOD='## Main changes
 - Version: 0.16.0
-- Tools: **A headline** - what it does (by @mishamyte | PR #264 | Closes #142)
-- Archive: a smaller one (by @apfxtech)
+- Tools: **A headline** (by @mishamyte | PR #264 | Closes #142)
+- Archive: **A smaller one** (by @apfxtech)
 ## Other changes
-- Quality: grouped citations (by @mishamyte | PR #260, #261 | Closes #1, #2)
-- Fixed: an upstream port (OFW PR 4462 | by @kormax)
-- Docs: a fix with no issue (by @mishamyte | PR #247)'
+- Quality: **Several issues** (by @mishamyte | PR #260 | Closes #1, #2)
+- Fixed: **An upstream port** (OFW PR 4462 | by @kormax)
+- Docs: **A fix with no issue** (by @mishamyte | PR #247)'
 
 PUBSPEC="$(pubspec_with 0.16.0)"
 
@@ -104,10 +119,10 @@ refuses "no version line at all" \
 refuses "two version lines" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
-- Tools: a thing (by @mishamyte)
+- Tools: **A thing** (by @mishamyte)
 - Version: 9.9.9
 ## Other changes
-- Fixed: ok (by @apfxtech)')" "$PUBSPEC" "must carry exactly one"
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "must carry exactly one"
 
 # Mutation it catches: dropping the CR check. Every pattern below it is
 # anchored, so a CRLF file fails on a runner with four errors that name
@@ -131,9 +146,9 @@ echo
 # already read. The credit-only bullet passed because `(` is not whitespace.
 accepts "a hyphenated area" "$(changelog_with '## Main changes
 - Version: 0.16.0
-- Sub-GHz: a hyphenated area (by @mishamyte | PR #264)
+- Sub-GHz: **A hyphenated area** (by @mishamyte | PR #264)
 ## Other changes
-- Pixel Draw: a space in the area (by @apfxtech)')" "$PUBSPEC"
+- Pixel Draw: **A space in the area** (by @apfxtech)')" "$PUBSPEC"
 
 echo
 echo "the credit, which was the point of adopting this"
@@ -150,62 +165,109 @@ refuses "a PR number that is not a number" \
 refuses "a Closes with no number" \
   "$(changelog_with "${GOOD/Closes #142/Closes}")" "$PUBSPEC" \
   "no well-formed credit"
-# docs/releasing.md states one author per bullet, and the regex used to accept
-# three spellings of two. Mutation it catches: putting the `(, @name)*` and
-# `| and @name` arms back.
-refuses "two authors in one credit"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
+# Every author of a pull request is named, comma-separated. Mutation it
+# catches: dropping the `(, @name)*` arm.
+accepts "two authors in one credit"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, @mishamyte)}")" "$PUBSPEC"
+# Mutations it catches: the OFW arm keeping one handle, and `*` becoming `?`.
+accepts "three authors of an upstream port"   "$(changelog_with "${GOOD/by @kormax/by @kormax, @apfxtech, @mishamyte}")" "$PUBSPEC"
+# Mutation it catches: making the comma optional.
+refuses "two authors with no comma"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
+# One pull request per bullet. Mutation it catches: the `(, #N)*` arm back on PR.
+refuses "two pull requests in one credit"   "$(changelog_with "${GOOD/PR #260 |/PR #260, #261 |}")" "$PUBSPEC"   "no well-formed credit"
+# Nothing else spells two. Mutations they catch: letting the second handle lose
+# its `@` (the first), and putting a `| and @name` arm back (the second).
+refuses "a second author missing its @"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a second author after a pipe"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech | and @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a handle that is only punctuation"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @-----)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a bullet whose body is only its credit"   "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Tools: (by @mishamyte)
 ## Other changes
-- Fixed: fine (by @apfxtech)')" "$PUBSPEC" "<Area>: <what changed>"
+- Fixed: **Fine** (by @apfxtech)')" "$PUBSPEC" "must open with an area and a colon"
 refuses "a credit that is not last on the line" \
   "$(changelog_with "${GOOD/ (by @apfxtech)/ (by @apfxtech) and more text}")" \
   "$PUBSPEC" "no well-formed credit"
 
 echo
+echo "the title, one per pull request"
+# Fixtures written out rather than substituted: the rule is about `**`, and a
+# `*` in a ${var/pattern/} pattern is a glob. Each line is credited properly
+# unless its credit is what the case tests, so the fault a case looks for is
+# the one it names.
+# Mutation it catches: dropping the title check.
+# The count catches crediting a broken title from nowhere, which would tell a
+# sound credit it is wrong.
+refuses "a title that is not in bold" "$(one_bullet 'Tools: A thing (by @mishamyte)')" "$PUBSPEC" \
+  "the pull request's title, in bold" ": 1 problem(s)"
+# Mutation it catches: widening `[[:upper:][:digit:]]` to any character.
+refuses "a title that starts in lower case" "$(one_bullet 'Tools: **a thing** (by @mishamyte)')" "$PUBSPEC" "from a capital letter"
+# Mutation it catches: letting anything follow the title - the alternatives
+# after it in `titled` widened to `(.*)?`.
+refuses "prose between the title and the credit" "$(one_bullet 'Tools: **A thing** - and what it does (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: the body back to `[^*]*`, which refuses a glob.
+accepts "a title with a single asterisk" "$(one_bullet 'Sub-GHz: **Open *.sub files from the archive** (by @mishamyte)')" "$PUBSPEC"
+# Mutation it catches: the body widened to `.*`, which runs on past the bold.
+refuses "a second bold span" "$(one_bullet 'Tools: **A thing** and **Another** (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: letting any bracket follow the title.
+refuses "a note in brackets before the credit" "$(one_bullet 'Tools: **A thing** (Windows only) (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: crediting from the end of the line when the title held,
+# which lets a first bracket carry a second pull request past the PR rule.
+refuses "a second credit ahead of the real one" "$(one_bullet 'Tools: **A thing** (by @mishamyte | PR #260, #261) (by @mishamyte | PR #1)')" "$PUBSPEC" "no well-formed credit"
+# Mutation it catches: skipping the credit when the title failed, which would
+# leave the second fault for the next push.
+refuses "a bullet wrong in its title is still checked for its credit" "$(one_bullet 'Tools: A thing (by mishamyte)')" "$PUBSPEC" "no well-formed credit"
+# A credit gone wrong behind a sound title is one fault. Mutation it catches:
+# dropping the one-bracket alternative after the title, which blames the title
+# as well.
+refuses "a misspelt credit after a sound title is told only about its credit" \
+  "$(one_bullet 'Tools: **A thing** (PR #1 | by @mishamyte)')" "$PUBSPEC" \
+  "no well-formed credit" ": 1 problem(s)"
+accepts "a title that starts with a digit" "$(one_bullet 'Tools: **64-bit ARM builds** (by @mishamyte)')" "$PUBSPEC"
+
+echo
 echo "the sections"
 refuses "no Main changes heading" \
   "$(changelog_with '- Version: 0.16.0
-- Tools: a thing (by @mishamyte)
+- Tools: **A thing** (by @mishamyte)
 ## Other changes
-- Fixed: another (by @apfxtech)')" "$PUBSPEC" "exactly one '## Main changes'"
+- Fixed: **Another** (by @apfxtech)')" "$PUBSPEC" "exactly one '## Main changes'"
 refuses "no Other changes heading" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
-- Tools: a thing (by @mishamyte)')" "$PUBSPEC" "exactly one '## Other changes'"
+- Tools: **A thing** (by @mishamyte)')" "$PUBSPEC" "exactly one '## Other changes'"
 refuses "the sections the wrong way round" \
   "$(changelog_with '## Other changes
 - Version: 0.16.0
-- Tools: a thing (by @mishamyte)
+- Tools: **A thing** (by @mishamyte)
 ## Main changes
-- Archive: another (by @apfxtech)')" "$PUBSPEC" "must come before"
+- Archive: **Another** (by @apfxtech)')" "$PUBSPEC" "must come before"
 refuses "a duplicated heading" \
   "$(changelog_with "$GOOD
 ## Other changes
-- Tools: again (by @mishamyte)")" "$PUBSPEC" "exactly one '## Other changes'"
+- Tools: **Again** (by @mishamyte)")" "$PUBSPEC" "exactly one '## Other changes'"
 
 echo
 echo "the bullet shape"
 refuses "an asterisk bullet" \
-  "$(changelog_with "${GOOD/- Archive: a smaller one/* Archive: a smaller one}")" \
+  "$(changelog_with "${GOOD/- Archive: /* Archive: }")" \
   "$PUBSPEC" "not '* '"
+# Mutation it catches: the colon made optional. The title check would refuse
+# the line too, but naming a rule the line did not break.
+refuses "an area with no colon" \
+  "$(changelog_with "${GOOD/- Archive: /- Archive }")" \
+  "$PUBSPEC" "must open with an area and a colon"
 refuses "a bullet with no area" \
-  "$(changelog_with "${GOOD/- Archive: a smaller one/- a smaller one}")" \
-  "$PUBSPEC" "<Area>: <what changed>"
+  "$(changelog_with "${GOOD/- Archive: /- }")" \
+  "$PUBSPEC" "must open with an area and a colon"
 refuses "an area with nothing after the colon" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Archive:
 ## Other changes
-- Tools: a thing (by @mishamyte)')" "$PUBSPEC" "<Area>: <what changed>"
+- Tools: **A thing** (by @mishamyte)')" "$PUBSPEC" "must open with an area and a colon"
 # A standalone fixture, not a substitution: `${GOOD/## Other changes/...}` is
 # parsed as `${GOOD/#...}`, the anchor-at-start form, so it quietly substitutes
-# nothing - the same trap two earlier fixtures in this file fell into. The space
-# sits on a heading line, so the bullet loop never sees it and the only fault
-# reported is the one this case names.
+# nothing - the same trap two earlier fixtures in this file fell into.
 #
 # Built by printf rather than written out, because a trailing space does not
 # survive being saved - an editor strips it, and so did the tooling that wrote
@@ -219,7 +281,7 @@ refuses "an area with nothing after the colon" \
 changelog_trailing_space() {
   local f
   f="$(mktemp "$TMP/trail-XXXXXX")"
-  printf '## Main changes\n- Version: 0.16.0\n- Tools: a thing (by @mishamyte)\n## Other changes\n- Fixed: ok (by @apfxtech)\n%s\n' \
+  printf '## Main changes\n- Version: 0.16.0\n- Tools: **A thing** (by @mishamyte)\n## Other changes\n- Fixed: **OK** (by @apfxtech)\n%s\n' \
     ' ' >"$f"
   printf '%s' "$f"
 }
@@ -228,21 +290,20 @@ refuses "trailing whitespace" "$(changelog_trailing_space)" "$PUBSPEC" \
 
 echo
 echo "it names everything at once"
-# One push should surface every problem, not the first one. Three faults here.
-out="$(bash "$CHECK" \
+# One push should surface every problem, not the first one: the version
+# mismatch, the uncredited bullet, the one with no area, and the asterisk. The
+# bullet with no area is reported once - the shape check ends that line, so
+# dropping its `continue` reports it again for its title.
+refuses "four faults, all reported" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
-- Archive: credits nobody
+- Archive: **Credits nobody**
+- **No area** (by @mishamyte)
 ## Other changes
-* Fixed: an asterisk bullet (by @apfxtech)')" \
-  "$(pubspec_with 0.17.0)" 2>&1 || true)"
-reported="$(grep -c '^::error::' <<<"$out")"
-# Version mismatch, the uncredited bullet, the asterisk, and the summary.
-if [[ "$reported" -eq 4 ]]; then
-  pass "three faults and a summary are all reported"
-else
-  fail "expected four ::error:: lines, got $reported: $out"
-fi
+* Fixed: **An asterisk bullet** (by @apfxtech)')" \
+  "$(pubspec_with 0.17.0)" \
+  "says 0.16.0 and pubspec.yaml says 0.17.0" "no well-formed credit" \
+  "must open with an area and a colon" "not '* '" ": 4 problem(s)"
 
 echo
 echo "the repository's own file"

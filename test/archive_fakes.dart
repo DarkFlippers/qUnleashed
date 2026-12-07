@@ -10,6 +10,13 @@ import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+// `runUntil` moved to `pump_until.dart` in #514, so a test outside the
+// archive can have it without pulling flipperlib and the archive
+// controllers in with it. Re-exported because three files import this one
+// for nothing else.
+export 'pump_until.dart' show runUntil;
+
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/overview/controller.dart';
 import 'package:qunleashed/services/archive/sort_settings.dart';
@@ -289,6 +296,35 @@ class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A device holding a folder, `badusb`, and a file, `notes.txt`: a selection
+/// of "all of them" is more than one row, and the folder is a row a long press
+/// selects.
+///
+/// The folder, and not the file, because a *file* row is wrapped in
+/// `FileDragSource`, whose `DraggableWidget` takes the long press for a drag,
+/// while `_dragSource` returns a directory's row unwrapped.
+/// `archive_bulk_outlives_page_test.dart` lands on the same side of it by
+/// accident - a deleted key is not `inLocal`, so `ArchiveKeyDragSource` hands
+/// its child straight back - and `archive_selection_filter_test.dart`, whose
+/// rows *are* draggable, has to go through the mixin instead.
+///
+/// The file is there for the layout too: with the folder alone, the browser's
+/// list overflows by a few pixels in the test font.
+class FolderAndFileFlipper with FlipperRpcFake, ArchiveRpcFake {
+  @override
+  List<Main> framesFor(Main request) => request.hasStorageListRequest()
+      ? [
+          Main(
+            storageListResponse: ListResponse()
+              ..file.addAll([dir('badusb'), tag('notes.txt')]),
+          ),
+        ]
+      : const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Bounded pumps, for a page `pumpAndSettle` does not return on.
 ///
 /// Every archive page keeps the sync bar's animation ticking, so a settle
@@ -302,37 +338,6 @@ class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
-}
-
-/// Interleaves real-clock slices with pumps until [done], or fails saying
-/// [reason].
-///
-/// **The `pump` inside the loop is load-bearing and not a tidy-up.** Anything
-/// the archive controller does to disk is real file I/O, which `testWidgets`'
-/// fake clock does not run to completion - so it needs [WidgetTester.runAsync]
-/// - while its own flow needs the fake clock advanced between those slices, so
-/// a single `runAsync` with a poll inside it never completes. That fact about
-/// `flutter_test` is why this is here rather than in the one file that first
-/// needed it: every archive test that waits on real I/O has to know it.
-///
-/// Bounded rather than a bare `while`: a condition that never comes true
-/// should fail in seconds rather than hang until the ten-minute timeout.
-/// [steps] is not a measured margin - the live-page case in
-/// `archive_bulk_outlives_page_test.dart` is what certifies it, because that
-/// one fails if the budget is too short for the continuation to run.
-Future<void> runUntil(
-  WidgetTester tester,
-  bool Function() done, {
-  required String reason,
-  int steps = 200,
-}) async {
-  for (var i = 0; i < steps && !done(); i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump();
-  }
-  expect(done(), isTrue, reason: reason);
 }
 
 /// What [mountArchivePage] built, for a case that has to reach past the page.

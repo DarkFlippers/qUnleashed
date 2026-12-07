@@ -36,11 +36,64 @@ runs:
   using: composite
   steps:
     - name: Install Flutter
+      if: runner.os != 'Linux' || runner.arch != 'ARM64'
       uses: subosito/flutter-action@v2
       with:
         flutter-version: ${{ inputs.flutter-version }}
         channel: stable
         cache: true
+
+    # Flutter publishes no Linux arm64 SDK archive: releases_linux.json had
+    # none for any version when this was written (3.47.1, December 2026). So
+    # the action above has nothing to download there and stops with "Unable to
+    # determine Flutter version". The framework is the same source on every
+    # host. Only bin/cache is per architecture, and the tool fills it for the
+    # machine it runs on, so the release tag is cloned instead. A clone of the
+    # tag alone reports the tag as its version, so pubspec's SDK constraint
+    # still resolves.
+    #
+    # The local `stable` branch is for the channel, which Flutter takes from
+    # the branch checked out. On a bare tag it reads `[user-branch]`, and the
+    # tool gives a channel it does not know master's feature-flag defaults, so
+    # this leg would build with different defaults from the others.
+    #
+    # On a runner the tool counts itself a bot, since `GITHUB_ACTIONS` is set,
+    # and skips its update check. Run elsewhere, as when reproducing this step,
+    # that check fetches every flutter/flutter tag into the clone, several
+    # hundred MB, then logs that `stable` has no upstream and carries on.
+    #
+    # Nothing is cached, neither the SDK nor the pub cache the action above
+    # keeps. Only the arm64 Linux release leg comes here, and the depth-1 clone
+    # is about 240 MB.
+    - name: Install Flutter from its release tag
+      if: runner.os == 'Linux' && runner.arch == 'ARM64'
+      shell: bash
+      env:
+        FLUTTER_VERSION: ${{ inputs.flutter-version }}
+      run: |
+        root="${RUNNER_TOOL_CACHE:-$HOME}/flutter-${FLUTTER_VERSION}"
+        git clone --depth 1 --branch "$FLUTTER_VERSION" \
+          -c advice.detachedHead=false \
+          https://github.com/flutter/flutter.git "$root"
+        git -C "$root" checkout -q -b stable
+        # Downloads the Dart SDK for this machine. The version check answers
+        # what the clone cannot, since a branch could share the tag's name.
+        if ! reported="$("$root/bin/flutter" --version --machine --suppress-analytics)"; then
+          echo "::error::The Flutter $FLUTTER_VERSION clone does not run:" >&2
+          echo "${reported:-}" >&2
+          exit 1
+        fi
+        if ! grep -qF "\"frameworkVersion\": \"$FLUTTER_VERSION\"" <<<"$reported" ||
+          ! grep -qF '"channel": "stable"' <<<"$reported"; then
+          echo "::error::Cloned Flutter $FLUTTER_VERSION on stable, but it reports otherwise:" >&2
+          echo "$reported" >&2
+          exit 1
+        fi
+        echo "FLUTTER_ROOT=$root" >>"$GITHUB_ENV"
+        {
+          echo "$root/bin"
+          echo "$root/bin/cache/dart-sdk/bin"
+        } >>"$GITHUB_PATH"
 
     # Always runs and always reports, so a mistyped input cannot leave a macOS
     # build silently on SPM - the failure it would cause surfaces far from here,

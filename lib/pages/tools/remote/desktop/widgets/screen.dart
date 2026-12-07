@@ -1,10 +1,10 @@
 import 'dart:ui' as ui;
 
+import '../../../../../components/icon.dart';
 import '../../../../../components/sensitive_surface.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../../../components/flipper_screen_animation.dart';
 
@@ -193,10 +193,7 @@ class _QueueIconState extends State<_QueueIcon>
       child: SizedBox(
         width: 24,
         height: 24,
-        child: SvgPicture.asset(
-          widget.asset,
-          colorFilter: ColorFilter.mode(widget.colors.accent, BlendMode.srcIn),
-        ),
+        child: QSvg(widget.asset, color: widget.colors.accent),
       ),
     );
   }

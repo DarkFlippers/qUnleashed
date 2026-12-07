@@ -13,6 +13,7 @@ import 'package:qunleashed/services/notifications/push_service.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
 
 /// What moves the firmware carousel, and what must not — #135.
 ///

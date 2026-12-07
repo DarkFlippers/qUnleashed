@@ -138,6 +138,10 @@ class _DeviceRow extends StatelessWidget {
   String _subtitle(BuildContext context) {
     final strings = context.l10n;
     if (entry.busy) return strings.pickerConnecting;
+    if (entry.activity == LinkActivity.waitingForBluetooth) {
+      return strings.connectBluetoothUnavailableTitle;
+    }
+    if (entry.waiting) return strings.connectWaiting;
     switch (entry.session) {
       case LinkSession.active:
         return strings.connectActive;
@@ -161,6 +165,14 @@ class _DeviceRow extends StatelessWidget {
     final colors = context.appColors;
     final active = entry.session == LinkSession.active;
     final busy = entry.busy;
+    final forget = onForget == null
+        ? null
+        : _RowAction(
+            tooltip: context.l10n.connectForget,
+            icon: Icons.close,
+            color: colors.textMuted,
+            onTap: onForget,
+          );
 
     return Material(
       color: Colors.transparent,
@@ -175,6 +187,8 @@ class _DeviceRow extends StatelessWidget {
                     ? (entry.held ? Icons.cable : Icons.usb)
                     : entry.held
                     ? Icons.bluetooth_connected
+                    : entry.waiting
+                    ? Icons.bluetooth_searching
                     : Icons.bluetooth,
                 size: 24,
                 color: _iconColor(colors),
@@ -210,28 +224,59 @@ class _DeviceRow extends StatelessWidget {
                 // Before this the only way out was the search dialog, which
                 // holds the same session behind a second cancel button.
                 QCancelSpinner(onCancel: onDisconnect, size: 20)
-              else if (entry.held)
-                Tooltip(
-                  message: context.l10n.pickerDisconnect,
-                  child: InkResponse(
-                    onTap: onDisconnect,
-                    radius: 18,
-                    child: Icon(Icons.link_off, size: 18, color: colors.danger),
-                  ),
-                )
-              else if (onForget != null)
-                Tooltip(
-                  message: context.l10n.connectForget,
-                  child: InkResponse(
-                    onTap: onForget,
-                    radius: 18,
-                    child: Icon(Icons.close, size: 18, color: colors.textMuted),
-                  ),
+              else if (entry.waiting) ...[
+                // Not the spinner: no dial is in flight, and a row that spins
+                // indefinitely reads as stuck. Stopping is the user's
+                // Disconnect, which is also what keeps it stopped (#529).
+                _RowAction(
+                  tooltip: context.l10n.connectStopWaiting,
+                  icon: Icons.stop_circle_outlined,
+                  color: colors.textMuted,
+                  onTap: onDisconnect,
                 ),
+                // The last Flipper is the one waited for whenever nothing is
+                // connected, so without this beside Stop it could only be
+                // forgotten by stopping first - which also stops the wait for
+                // the Flipper remembered after it.
+                if (forget != null) ...[const SizedBox(width: 12), forget],
+              ] else if (entry.held)
+                _RowAction(
+                  tooltip: context.l10n.pickerDisconnect,
+                  icon: Icons.link_off,
+                  color: colors.danger,
+                  onTap: onDisconnect,
+                )
+              else
+                ?forget,
             ],
           ),
         ),
       ),
     );
   }
+}
+
+/// A small icon button at the end of a device row.
+class _RowAction extends StatelessWidget {
+  const _RowAction({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: InkResponse(
+      onTap: onTap,
+      radius: 18,
+      child: Icon(icon, size: 18, color: color),
+    ),
+  );
 }

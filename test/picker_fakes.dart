@@ -124,10 +124,17 @@ final class StubPickedFile extends PlatformFile {
 /// Set on `FilePickerPlatform.instance` and not put back: a test that installs
 /// a picker does so before it pumps, and the next test installs its own.
 ///
-/// One class for every method and all three answers, because the fakes this
+/// One class for every method and every answer, because the fakes this
 /// replaced differed by one value each: a folder, some files, or a throw.
+/// `saveFile`'s saved location joined them later.
 class StubFilePicker extends FilePickerPlatform {
-  StubFilePicker({this.folder, this.files = const [], this.failure, this.gate});
+  StubFilePicker({
+    this.folder,
+    this.files = const [],
+    this.saved,
+    this.failure,
+    this.gate,
+  });
 
   /// What `getDirectoryPath` answers.
   final String? folder;
@@ -141,6 +148,12 @@ class StubFilePicker extends FilePickerPlatform {
   /// [failure] now.
   final List<PlatformFile> files;
 
+  /// What `saveFile` answers: where the file went, or null for a cancel.
+  final Uri? saved;
+
+  /// What the last `saveFile` was asked to write.
+  Uint8List? savedBytes;
+
   /// Thrown by whichever method is called, in place of answering.
   final Object? failure;
 
@@ -150,7 +163,7 @@ class StubFilePicker extends FilePickerPlatform {
   /// it from the body, or the continuation lands after the body has run.
   final Completer<void>? gate;
 
-  /// How many times one of the three methods below was called.
+  /// How many times one of the four methods below was called.
   int calls = 0;
 
   /// The arguments the last `getDirectoryPath` was given, which the desktop
@@ -161,8 +174,8 @@ class StubFilePicker extends FilePickerPlatform {
   /// Counts the call, waits out [gate] and throws [failure], then answers
   /// [value].
   ///
-  /// The three overrides below differ by that one expression; without this the
-  /// next thing added to the sequence - `gate` was the last - is three edits
+  /// The four overrides below differ by that one expression; without this the
+  /// next thing added to the sequence - `gate` was the last - is four edits
   /// with nothing checking that they agree.
   Future<T> _answer<T>(T value) async {
     calls++;
@@ -214,4 +227,20 @@ class StubFilePicker extends FilePickerPlatform {
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
   }) => _answer(files.isEmpty ? null : files.first);
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    required String mimeType,
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) {
+    savedBytes = bytes;
+    return _answer(saved);
+  }
 }

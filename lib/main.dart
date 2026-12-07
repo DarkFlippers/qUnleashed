@@ -1,13 +1,29 @@
+import 'dart:async';
+import 'dart:io' show Platform, exit;
+
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
+import 'app/linux_window_size.dart';
+import 'app/rail_settings.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
+import 'pages/windows_setup/setup_window.dart';
+import 'services/app_update/app_version.dart';
+import 'services/app_update/controller.dart';
+import 'services/app_update/windows_installer.dart' show startDetached;
+import 'services/build_identity.dart';
+import 'services/flipper_activity.dart';
+import 'services/windows_setup/controller.dart';
+import 'services/windows_setup/installed_copy.dart';
+import 'services/windows_setup/switches.dart';
+import 'services/windows_setup/uninstall.dart';
 import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
+import 'services/guarded.dart';
 import 'services/permissions/center.dart';
 import 'services/permissions/permission.dart';
 import 'services/permissions/probes.dart';
@@ -17,12 +33,243 @@ import 'services/home_widget/settings.dart';
 import 'services/logging.dart';
 import 'services/telemetry/settings.dart';
 import 'services/telemetry/telemetry.dart';
+import 'theme/snow/settings.dart';
 import 'theme/theme.dart';
 
 bool _appRunning = false;
 
-Future<void> main() async {
-  await _runApp(await _initCore());
+Future<void> main(List<String> args) async {
+  final core = await _initCore();
+  if (await _openSetupWindow(core, args)) return;
+  await _runApp(core);
+}
+
+/// Windows only: the small window the app opens instead of itself. For the
+/// uninstaller, which starts it with
+/// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); for
+/// the app's own update, which starts the download with
+/// [AppUpdateRequest.updateSwitch] ([_openUpdateWindow]); and for the one
+/// Windows download, which unpacked it, what the download does before the
+/// app ([opensInstalled]). True when a window is up, which ends the process
+/// or calls [_runApp] itself ("Just run"). When the installed copy starts
+/// instead, this ends the process and does not return.
+///
+/// Between `_initCore` and `_runApp`: after the theme and language are
+/// loaded, which the window follows, and before the app's window and services
+/// come up for a process that may only install or uninstall. `widgetMain()`
+/// never reaches it. Never throws: what the download's half cannot read falls
+/// through to the app, which is what the download started before this
+/// existed.
+Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
+  if (!Platform.isWindows) return false;
+  if (args.contains(WindowsUninstallController.uninstallSwitch)) {
+    await _openUninstallWindow(core, args);
+    return true;
+  }
+  if (args.contains(AppUpdateRequest.updateSwitch)) {
+    await _openUpdateWindow(core, args);
+    return true;
+  }
+  var resized = false;
+  try {
+    final executable = Platform.resolvedExecutable;
+    if (!await WindowsSetupController.offersSetup(executable)) return false;
+    final stamp = await BuildIdentity.resolve();
+    final current = AppVersion.ofBuild(stamp);
+    final installed = await InstalledCopy.read();
+    String? willNotStart;
+    if (installed != null &&
+        opensInstalled(installed: installed, current: current)) {
+      try {
+        await installed.start(startDetached);
+        await _flushReports(core, '[Setup]');
+        exit(0);
+      } catch (e, st) {
+        willNotStart = '$e';
+        // Warn: the installed copy will not start from here, and likely not
+        // from its Start menu entry either. This download can reinstall it.
+        LogService.warn(
+          '[Setup] the installed copy will not start, offering to reinstall '
+          'it: ${LogService.describe(e, st)}',
+        );
+      }
+    }
+    late final WindowsSetupController controller;
+    final closeButton = CloseThrough('[Setup]', () => controller.cancel());
+    controller = WindowsSetupController(
+      executablePath: executable,
+      installed: installed,
+      installedWillNotStart: willNotStart,
+      onJustRun: () async {
+        await fitWindowToApp();
+        // The app's own shutdown takes the button over.
+        await guarded(
+          '[Setup] giving the close button back to the app',
+          closeButton.release,
+        );
+        try {
+          await _runApp(core);
+        } catch (_) {
+          // The app did not come up whole: on screen without its own
+          // shutdown, or not at all. The X goes through Cancel again, which
+          // at least sends what was reported - the failure among it.
+          await guarded(
+            '[Setup] routing the close button through Cancel',
+            closeButton.install,
+          );
+          rethrow;
+        }
+      },
+      quit: () => exitAfterReports(core.telemetry, '[Setup]'),
+    );
+    resized = true;
+    await fitWindowToSetup();
+    await _showSetupWindow(
+      WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
+      closeButton,
+    );
+    return true;
+  } catch (e, st) {
+    LogService.caught(
+      '[Setup] could not tell what the download should do, running the '
+      'app: ${LogService.describe(e, st)}',
+    );
+    if (resized) {
+      await guarded(
+        '[Setup] giving the window back to the app',
+        fitWindowToApp,
+      );
+    }
+    return false;
+  }
+}
+
+/// The window the app's own update opens, at "Updating qUnleashed…", for the
+/// installed copy that started this download with an [AppUpdateRequest].
+///
+/// Never the app: that copy is still open, waiting for this window, and one
+/// more beside it - unpacked for this once, and removed when it exits - is
+/// not an update. When the window cannot open, this process ends, and the
+/// download tells the waiting app that no window is coming, which then says
+/// the update failed. Once the window's first frame is drawn, which is when
+/// the runner shows it, it takes the update from the app and runs the setup
+/// ([WindowsSetupController.startUpdate]).
+Future<void> _openUpdateWindow(AppCore core, List<String> args) async {
+  final WindowsSetupController controller;
+  try {
+    final update = AppUpdateRequest.tryParse(args);
+    if (update == null) {
+      throw FormatException('an update request without all it needs', args);
+    }
+    final executable = Platform.resolvedExecutable;
+    if (!await WindowsSetupController.offersSetup(executable)) {
+      throw StateError('there is no setup beside $executable');
+    }
+    final stamp = await BuildIdentity.resolve();
+    await fitWindowToSetup();
+    controller = WindowsSetupController(
+      executablePath: executable,
+      // What is installed is the setup's to find: one more thing to read
+      // here is one more way for the window not to open at all.
+      installed: null,
+      update: update,
+      onJustRun: null,
+      quit: () => exitAfterReports(core.telemetry, '[Setup]'),
+    );
+    await _showSetupWindow(
+      WindowsSetupPage(controller: controller, version: _versionLabel(stamp)),
+      CloseThrough('[Setup]', controller.cancel),
+    );
+  } catch (e, st) {
+    // Warn: the update did not start. The app is told so by the download,
+    // and says it failed; this is the record of why.
+    LogService.warn(
+      '[Setup] the update window did not open: ${LogService.describe(e, st)}',
+    );
+    await _flushReports(core, '[Setup]');
+    exit(1);
+  }
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await guarded('[Setup] updating', controller.startUpdate);
+}
+
+/// This build's version for the window's header; null when it has none.
+String? _versionLabel(BuildStamp stamp) =>
+    AppVersion.ofBuild(stamp)?.label ??
+    (stamp.version.isEmpty ? null : stamp.version);
+
+/// Shows [page] in the setup window, then routes its close button through
+/// [closeButton] - after `runApp`, which is what the button closes.
+Future<void> _showSetupWindow(Widget page, CloseThrough closeButton) async {
+  runApp(
+    WindowsSetupApp(
+      home: page,
+      theme: QAppThemeController.instance,
+      locales: QLocaleController.instance,
+    ),
+  );
+  await guarded(
+    '${closeButton.area} routing the close button through Cancel',
+    closeButton.install,
+  );
+}
+
+/// Sends what this process reported before it ends with no window to
+/// destroy, which ending it would otherwise cut off. Bounded: the process is
+/// on its way out regardless.
+Future<void> _flushReports(AppCore core, String area) => guarded(
+  '$area flush the reports',
+  () => core.telemetry.closeForExit().timeout(const Duration(seconds: 2)),
+);
+
+/// The uninstall window, for the uninstaller that started this copy.
+///
+/// Never the app: someone who asked to uninstall is not shown the app
+/// instead. When the window cannot open, this process ends, and the
+/// uninstaller - which waits for [readySwitch]'s
+/// file to go and sees it stay - uninstalls by itself. The file is deleted
+/// once the window's first frame is drawn, which is when the runner shows it;
+/// when the uninstaller has deleted it first, the window closes again.
+Future<void> _openUninstallWindow(AppCore core, List<String> args) async {
+  final uninstaller = WindowsUninstallController.uninstallerIn(args);
+  final ready = WindowsUninstallController.readyFileIn(args);
+  final WindowsUninstallController controller;
+  try {
+    // The uninstaller passes both. Without its path this window could only
+    // say there is nothing to uninstall here, beside the stock uninstall
+    // that goes on once the wait is over.
+    if (ready != null && uninstaller == null) {
+      throw StateError(
+        'started with $readySwitch but no '
+        '${WindowsUninstallController.uninstallerSwitch}',
+      );
+    }
+    final stamp = await BuildIdentity.resolve();
+    await fitWindowToSetup();
+    controller = WindowsUninstallController(
+      uninstaller: uninstaller,
+      quit: () => exitAfterReports(core.telemetry, '[Uninstall]'),
+    );
+    await _showSetupWindow(
+      WindowsUninstallPage(
+        controller: controller,
+        version: _versionLabel(stamp),
+      ),
+      CloseThrough('[Uninstall]', controller.cancel),
+    );
+  } catch (e, st) {
+    // Warn: the user asked to uninstall and this window, which was to ask
+    // how, is not there. The uninstaller carries on without it.
+    LogService.warn(
+      '[Uninstall] the uninstall window did not open, so the uninstaller '
+      'goes on by itself: ${LogService.describe(e, st)}',
+    );
+    await _flushReports(core, '[Uninstall]');
+    exit(1);
+  }
+  if (ready == null) return;
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await controller.windowIsOpen(ready);
 }
 
 /// What `_initCore` built, for the two entry points that go on to use
@@ -126,6 +373,31 @@ Future<void> _runApp(AppCore core) async {
   if (_appRunning) return;
   _appRunning = true;
   final client = core.client;
+  // Here and not in `_initCore`: it is for the UI alone, and `widgetMain()` -
+  // which never reaches this - runs only on Android, where the check does
+  // nothing anyway. Built unconditionally and asked whether it applies, so
+  // the platform rule lives in one place (`AppUpdateController.start`).
+  final appUpdate = AppUpdateController(activity: client.activity);
+  // Read before the first frame, so a side bar the user folded does not open
+  // and fold again at every launch. One read of a store `_initCore` has
+  // already opened, and it never throws - `PrefsBackedSettings.load` keeps the
+  // default when the store will not open.
+  final rail = RailSettings();
+  await rail.load();
+  // Read before the first frame for the same reason: snow the user turned
+  // off would otherwise fall until the read lands, at every launch.
+  final snow = SnowSettings();
+  await snow.load();
+  // Linux only: Windows and macOS put the window back in their runners,
+  // before Dart runs. Bounded for the reason `LinuxWindowSize.restore` gives.
+  final windowSize = Platform.isLinux ? LinuxWindowSize() : null;
+  if (windowSize != null) {
+    await guarded(
+      '[Window] putting the window size back',
+      () => windowSize.restore().timeout(const Duration(seconds: 2)),
+    );
+    windowSize.install();
+  }
   // Wrapped rather than wrapping inside `app.dart`, so the file that builds
   // the UI still names no Sentry type - §2's import rule - and so the recorder
   // has one stable mount point above every route.
@@ -147,12 +419,22 @@ Future<void> _runApp(AppCore core) async {
         diagnostics: core.telemetry.settings,
         permissions: core.permissions,
         navigatorObservers: core.telemetry.navigatorObservers,
+        appUpdate: appUpdate,
+        rail: rail,
+        snow: snow,
       ),
     ),
   );
   bootstrapAmbientServices(core.permissions);
+  // After the first frame is queued, so a slow network is never in front of
+  // the window appearing. `start` never throws; `guarded` is for the label.
+  unawaited(guarded('[AppUpdate] first check', appUpdate.start));
   // Here and not in _initCore: widgetMain() never reaches _runApp and has no
   // window to hook, and _initCore must never throw. See AppShutdown.
-  await AppShutdown(client, core.telemetry).install();
+  await AppShutdown(
+    client,
+    core.telemetry,
+    keepWindowSize: windowSize?.keep,
+  ).install();
   await HomeWidgetSettings.instance.sync();
 }

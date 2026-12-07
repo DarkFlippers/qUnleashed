@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
@@ -189,14 +188,11 @@ class _IrInfraredsPageState extends State<IrInfraredsPage> {
                         color: badge.background,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: SvgPicture.asset(
+                      child: QSvg(
                         _infraredAsset,
                         width: 22,
                         height: 22,
-                        colorFilter: ColorFilter.mode(
-                          badge.foreground,
-                          BlendMode.srcIn,
-                        ),
+                        color: badge.foreground,
                       ),
                     ),
                     const SizedBox(width: 12),

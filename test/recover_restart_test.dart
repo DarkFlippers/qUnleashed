@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/tools/mifare/existed_keys_storage.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_page.dart';
@@ -159,7 +159,7 @@ void main() {
     tester,
   ) async {
     final client = FakeUploadClient(log)
-      ..refuseWrite = (path) => path == flipperDictUserPath;
+      ..refuseWrite = (path) => path == mfClassicKeyDict.user;
     final hard = FakeInterruptingHardnested(onStarted: () {});
     final controller = RecoverController(
       client: client,

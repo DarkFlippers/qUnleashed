@@ -14,7 +14,6 @@
 // throw `MissingPluginException` out of the drop region this page is wrapped
 // in - twice, asynchronously, one of them after the case has finished. The
 // footer lists what that leaves unheld.
-import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
@@ -24,39 +23,13 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
 
-/// A device holding a folder and a file, so "all of them" is more than one
-/// row.
-///
-/// The long presses below are all on the folder, and that is forced rather
-/// than arbitrary: a *file* row is wrapped in `FileDragSource`, whose
-/// `DraggableWidget` takes the long press for a drag, while `_dragSource`
-/// returns a directory's row unwrapped. `archive_bulk_outlives_page_test.dart`
-/// lands on the same side of it by accident - a deleted key is not `inLocal`,
-/// so `ArchiveKeyDragSource` hands its child straight back - and
-/// `archive_selection_filter_test.dart`, whose rows *are* draggable, has to go
-/// through the mixin instead.
-class _TwoRows with FlipperRpcFake, ArchiveRpcFake {
-  @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [
-          Main(
-            storageListResponse: ListResponse()
-              ..file.addAll([dir('badusb'), tag('notes.txt')]),
-          ),
-        ]
-      : const [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   late DeviceController device;
-  late _TwoRows storage;
+  late FolderAndFileFlipper storage;
 
   setUp(() {
     (device, _) = mountedDevice();
-    storage = _TwoRows();
+    storage = FolderAndFileFlipper();
   });
 
   Future<void> pumpBrowser(WidgetTester tester) async {
