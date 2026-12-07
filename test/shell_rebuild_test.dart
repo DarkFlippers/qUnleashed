@@ -196,6 +196,12 @@ void main() {
   FlipperRootScaffold scaffoldIn(WidgetTester tester) =>
       tester.widget<FlipperRootScaffold>(find.byType(FlipperRootScaffold));
 
+  /// [text] as the side bar draws it on a destination.
+  Finder drawn(String text) => find.descendant(
+    of: find.byType(FlipperRailButton),
+    matching: find.text(text),
+  );
+
   /// How many of the rail destinations handed to the scaffold are drawn as
   /// selected - not the device one, which the scaffold builds itself.
   ///
@@ -579,10 +585,6 @@ void main() {
 
     final stackBefore = pageStack(tester);
     final labelBefore = scaffoldIn(tester).deviceLabel;
-    Finder drawn(String label) => find.descendant(
-      of: find.byType(FlipperRailButton),
-      matching: find.text(label),
-    );
     expect(drawn(labelBefore), findsOneWidget);
 
     device.setRecovering(true);
@@ -614,10 +616,6 @@ void main() {
 
     final groupsBefore = scaffoldIn(tester).railGroups;
     final stackBefore = pageStack(tester);
-    Finder drawn(String name) => find.descendant(
-      of: find.byType(FlipperRailButton),
-      matching: find.text(name),
-    );
     expect(drawn(l10nGlobal.navTools), findsOneWidget);
     expect(scaffoldIn(tester).railExpanded, isTrue);
 
@@ -674,13 +672,7 @@ void main() {
 
     // On the first frame, so not open and then folding.
     expect(scaffoldIn(tester).railExpanded, isFalse);
-    expect(
-      find.descendant(
-        of: find.byType(FlipperRailButton),
-        matching: find.text(l10nGlobal.navTools),
-      ),
-      findsNothing,
-    );
+    expect(drawn(l10nGlobal.navTools), findsNothing);
 
     await tester.pumpAndSettle();
     await closeDevice(tester, device);

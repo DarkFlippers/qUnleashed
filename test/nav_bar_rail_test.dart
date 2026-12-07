@@ -5,6 +5,7 @@
 // screen reader - `FlipperRailItem.label` was optional and no destination set
 // it - so the only way to learn what one was for was to open it.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -96,6 +97,25 @@ void main() {
 
   Finder toggle(String tooltip) => find.byTooltip(tooltip);
 
+  MaterialLocalizations strings(WidgetTester tester) =>
+      MaterialLocalizations.of(
+        tester.element(find.byType(FlipperRootScaffold)),
+      );
+
+  Future<void> openDrawer(WidgetTester tester) async {
+    await tester.tap(toggle(strings(tester).openAppDrawerTooltip));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> closeDrawer(WidgetTester tester) =>
+      tester.tap(toggle(strings(tester).closeButtonTooltip));
+
+  /// The node a screen reader hears for the button around [finder].
+  SemanticsNode nodeAround(WidgetTester tester, Finder finder) =>
+      tester.getSemantics(
+        find.ancestor(of: finder, matching: find.byType(Semantics)).first,
+      );
+
   group('with the names shown', () {
     testWidgets('draws every name, the group title and the device state', (
       tester,
@@ -140,14 +160,7 @@ void main() {
 
       await pumpRail(tester, tab: FlipperRootTab.device);
       expect(
-        tester.getSemantics(
-          find
-              .ancestor(
-                of: find.byType(FlipperRailIcon),
-                matching: find.byType(Semantics),
-              )
-              .first,
-        ),
+        nodeAround(tester, find.byType(FlipperRailIcon)),
         isSemantics(
           label: '${_en.navDevice}, Synced',
           isButton: true,
@@ -205,14 +218,7 @@ void main() {
       await pumpRail(tester, expanded: expanded);
 
       expect(
-        tester.getSemantics(
-          find
-              .ancestor(
-                of: find.byIcon(Icons.circle).first,
-                matching: find.byType(Semantics),
-              )
-              .first,
-        ),
+        nodeAround(tester, find.byIcon(Icons.circle).first),
         isSemantics(
           label: 'Files',
           isButton: true,
@@ -233,9 +239,7 @@ void main() {
       );
       semantics.dispose();
     });
-  }
 
-  for (final expanded in [true, false]) {
     testWidgets('a screen reader hears that the names are '
         '${expanded ? 'shown' : 'folded away'}', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -243,14 +247,7 @@ void main() {
       final label = expanded ? _en.navMenuCollapse : _en.navMenuExpand;
       expect(find.semantics.byLabel(label), findsOne);
       expect(
-        tester.getSemantics(
-          find
-              .ancestor(
-                of: find.byIcon(Icons.menu_rounded),
-                matching: find.byType(Semantics),
-              )
-              .first,
-        ),
+        nodeAround(tester, find.byIcon(Icons.menu_rounded)),
         isSemantics(
           label: label,
           isButton: true,
@@ -383,14 +380,7 @@ void main() {
         'choice alone', (tester) async {
       await pumpRail(tester, size: _narrowWide, expanded: false);
 
-      await tester.tap(
-        toggle(
-          MaterialLocalizations.of(
-            tester.element(find.byType(FlipperRootScaffold)),
-          ).openAppDrawerTooltip,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openDrawer(tester);
 
       expect(find.byType(Drawer), findsOneWidget);
       expect(find.text('Files'), findsOneWidget);
@@ -403,11 +393,7 @@ void main() {
       tester,
     ) async {
       await pumpRail(tester, size: _narrowWide);
-      final context = tester.element(find.byType(FlipperRootScaffold));
-      await tester.tap(
-        toggle(MaterialLocalizations.of(context).openAppDrawerTooltip),
-      );
-      await tester.pumpAndSettle();
+      await openDrawer(tester);
 
       await tester.tap(find.text('NFC'));
       await tester.pumpAndSettle();
@@ -433,14 +419,7 @@ void main() {
           child: const SizedBox.expand(),
         ),
       );
-      await tester.tap(
-        toggle(
-          MaterialLocalizations.of(
-            tester.element(find.byType(FlipperRootScaffold)),
-          ).openAppDrawerTooltip,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openDrawer(tester);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -459,21 +438,13 @@ void main() {
     // the system has already chosen to ask the app, so it cannot see this;
     // what the app tells the system is the claim.
     //
-    // Closed by a slow drag as well as by its button, because a drag past
-    // halfway reports the drawer closed while it is still on the route, and
-    // the report on release never reaches the shell: that path left the
-    // system believing the app handled back, and back finished it.
+    // Closed by a slow drag as well as by its button, because the drawer's own
+    // reports get that path wrong - past halfway it says closed with its entry
+    // still on the route, and the report on release never reaches the shell -
+    // and telling the system from them left it believing the app handled
+    // back, so back finished it.
     for (final (how, close) in <(String, Future<void> Function(WidgetTester))>[
-      (
-        'its button',
-        (tester) => tester.tap(
-          toggle(
-            MaterialLocalizations.of(
-              tester.element(find.byType(FlipperRootScaffold)),
-            ).closeButtonTooltip,
-          ),
-        ),
-      ),
+      ('its button', closeDrawer),
       (
         'a slow drag',
         (tester) => tester.timedDrag(
@@ -509,27 +480,21 @@ void main() {
         await pumpRail(tester, size: _narrowWide);
         expect(told, isNot(contains(true)), reason: 'nothing to handle yet');
 
-        await tester.tap(
-          toggle(
-            MaterialLocalizations.of(
-              tester.element(find.byType(FlipperRootScaffold)),
-            ).openAppDrawerTooltip,
-          ),
-        );
-        await tester.pumpAndSettle();
+        await openDrawer(tester);
         expect(told.last, isTrue);
 
         await close(tester);
         await tester.pumpAndSettle();
         expect(find.byType(Drawer), findsNothing);
+        expect(tapped, isEmpty, reason: 'closing it chose nothing');
         expect(told.last, isFalse, reason: "back is the system's again");
       });
     }
 
     testWidgets('and asks once shut only at the end of the frame, where a '
         'listener may rebuild on the answer', (tester) async {
-      // The drawer's content is disposed while the tree is locked, at the end
-      // of the frame that shut it. A listener that sets state on what it hears
+      // The route says its drawer's entry is gone by rebuilding, so the shell
+      // hears of it mid-build. A listener that sets state on what it hears
       // would throw there, which is why the route defers its own question to
       // the frame's end too.
       final heard = ValueNotifier<int>(0);
@@ -548,18 +513,11 @@ void main() {
           builder: (_, count, _) => Text('$count'),
         ),
       );
-      await tester.tap(
-        toggle(
-          MaterialLocalizations.of(
-            tester.element(find.byType(FlipperRootScaffold)),
-          ).openAppDrawerTooltip,
-        ),
-      );
-      await tester.pumpAndSettle();
+      await openDrawer(tester);
       final beforeClose = phases.length;
 
-      // A slow drag, so the close is reported mid-drag, between frames - and
-      // the only question asked once a frame is over is the shut drawer's.
+      // A slow drag: nothing else on this route asks anything as it closes, so
+      // a question at a frame's end is the shell's.
       await tester.timedDrag(
         find.byType(Drawer),
         const Offset(-150, 0),
@@ -572,21 +530,6 @@ void main() {
         contains(SchedulerPhase.postFrameCallbacks),
         reason: 'it was asked',
       );
-    });
-
-    testWidgets('and its own button closes it', (tester) async {
-      await pumpRail(tester, size: _narrowWide);
-      final strings = MaterialLocalizations.of(
-        tester.element(find.byType(FlipperRootScaffold)),
-      );
-      await tester.tap(toggle(strings.openAppDrawerTooltip));
-      await tester.pumpAndSettle();
-
-      await tester.tap(toggle(strings.closeButtonTooltip));
-      await tester.pumpAndSettle();
-
-      expect(find.byType(Drawer), findsNothing);
-      expect(tapped, isEmpty);
     });
   });
 
@@ -614,15 +557,11 @@ void main() {
       // by itself: open it, maximise the window and restore it, or turn a
       // phone upright and back.
       await pumpRail(tester, size: _narrowWide);
-      final strings = MaterialLocalizations.of(
-        tester.element(find.byType(FlipperRootScaffold)),
-      );
-      await tester.tap(toggle(strings.openAppDrawerTooltip));
-      await tester.pumpAndSettle();
+      await openDrawer(tester);
 
       await pumpRail(tester, size: size);
       expect(find.byType(Drawer), findsOneWidget);
-      await tester.tap(toggle(strings.closeButtonTooltip));
+      await closeDrawer(tester);
       await tester.pumpAndSettle();
       expect(find.byType(Drawer), findsNothing);
 

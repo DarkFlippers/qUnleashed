@@ -8,7 +8,6 @@
 // back walked Files up a folder a press - or cleared a selection - behind an
 // open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
 // holds that Files, and the frame the three archive lists share, step aside.
-import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/filelist/list_scaffold.dart';
@@ -18,17 +17,6 @@ import 'package:qunleashed/theme/theme.dart';
 
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
-
-/// A device with one empty folder: enough for the browser to settle.
-class _Empty with FlipperRpcFake, ArchiveRpcFake {
-  @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [Main(storageListResponse: ListResponse())]
-      : const [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 void main() {
   late ValueNotifier<bool> drawerOpen;
@@ -94,7 +82,7 @@ void main() {
       wrapWithDevice(
         DrawerOverPage(
           open: drawerOpen,
-          child: FileManagerPage(client: _Empty()),
+          child: FileManagerPage(client: ListingFlipper()),
         ),
         device,
       ),

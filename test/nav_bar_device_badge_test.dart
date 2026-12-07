@@ -41,9 +41,11 @@ void main() {
     String deviceLabel = 'Synced',
     double textScale = 1,
     Locale? locale,
+    Size size = const Size(360, 720),
+    bool railExpanded = true,
   }) async {
     await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, const Size(360, 720));
+    sizeView(tester, size);
     await tester.pumpWidget(
       MaterialApp(
         theme: _theme,
@@ -61,7 +63,7 @@ void main() {
           deviceLabel: deviceLabel,
           deviceStatus: status,
           railGroups: const [],
-          railExpanded: true,
+          railExpanded: railExpanded,
           onRailExpandedChanged: (_) {},
           child: const SizedBox.shrink(),
         ),
@@ -170,24 +172,11 @@ void main() {
             (DeviceTabStatus.ready, (c) => c.success),
             (DeviceTabStatus.attention, (c) => c.danger),
           ]) {
-        await tester.pumpWidget(const SizedBox.shrink());
-        sizeView(tester, const Size(1200, 700));
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: _theme,
-            localizationsDelegates: L10n.localizationsDelegates,
-            supportedLocales: L10n.supportedLocales,
-            home: FlipperRootScaffold(
-              currentTab: FlipperRootTab.device,
-              onTabSelected: _ignore,
-              deviceLabel: 'Synced',
-              deviceStatus: status,
-              railGroups: const [],
-              railExpanded: expanded,
-              onRailExpandedChanged: _ignoreBool,
-              child: const SizedBox.shrink(),
-            ),
-          ),
+        await pumpBar(
+          tester,
+          status: status,
+          size: const Size(1200, 700),
+          railExpanded: expanded,
         );
         await tester.pumpAndSettle();
         expect(dotColor(tester), pick(colors(tester)), reason: '$status');
@@ -195,7 +184,3 @@ void main() {
     });
   }
 }
-
-void _ignore(FlipperRootTab _) {}
-
-void _ignoreBool(bool _) {}
