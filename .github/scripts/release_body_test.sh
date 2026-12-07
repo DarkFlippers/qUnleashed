@@ -582,7 +582,7 @@ echo "the fixtures satisfy the guard the real changelog is held to"
 # fixture writes has to satisfy the guard, or `notes()` is being tested against a
 # grammar the committed file never has and the suite is blind to the drift.
 d="$(repo)"
-write_changelog "$d"   'Tools: **A headline** - what it does (by @mishamyte | PR #1 | Closes #2)'   'Fixed: a smaller one (by @apfxtech)'
+write_changelog "$d"   'Tools: **A headline** (by @mishamyte | PR #1 | Closes #2)'   'Fixed: **A smaller one** (by @apfxtech, @mishamyte)'
 printf 'name: qunleashed
 description: a thing
 version: 0.16.0

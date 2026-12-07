@@ -115,18 +115,26 @@ if grep -qE '^\*[[:space:]]' "$changelog"; then
   complain "Bullets use '- ', not '* '. Lines: $(grep -nE '^\*[[:space:]]' "$changelog" | cut -d: -f1 | paste -sd, -)."
 fi
 
-# --- every bullet names an area, and credits somebody ------------------------
+# --- every bullet names an area, its title, and credits somebody -------------
 #
-# `Area: text (by @name | PR #1 | Closes #2)`. PR and the issue clause are
-# optional - a change pushed straight to main has no pull request to cite, and
-# most have no issue - but the author is not, because crediting everybody was
-# the point of adopting this from unleashed-firmware. Grouped citations are
-# allowed (`PR #260, #261`) since one bullet often merges several changes.
+# `Area: **Title** (by @name | PR #1 | Closes #2)`: one bullet per pull request,
+# its title in bold from a capital letter, and nothing between the title and
+# the credit. PR and the issue clause are optional - a change pushed straight
+# to main has no pull request to cite, and most have no issue - but the author
+# is not, because crediting everybody was the point of adopting this from
+# unleashed-firmware. Every author of the change is named, comma-separated
+# (`by @a, @b`). Grouped citations are allowed (`PR #260, #261`).
 
 handle='@[A-Za-z0-9][A-Za-z0-9_-]*'
+authors="$handle(, $handle)*"
 prs="( \| PR #[0-9]+(, #[0-9]+)*)?"
 issues="( \| (Closes|Fixes) #[0-9]+(, #[0-9]+)*)?"
-attribution="\((by $handle|OFW PR [0-9]+ \| by $handle)$prs$issues\)\$"
+attribution="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)\$"
+# Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined, and
+# `[A-Z]` is a collation range in some locales, so the classes are named. The
+# title ends at the credit or at the end of the line, so a bullet missing its
+# credit is reported once, for that, and not again for its title.
+titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]][^*]*\*\*( \(|$)'
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -139,8 +147,11 @@ while IFS= read -r numbered; do
     complain "Line $line_no must read '- <Area>: <what changed>': $line"
     continue
   fi
+  if [[ ! "$line" =~ $titled ]]; then
+    complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
+  fi
   if [[ ! "$line" =~ $attribution ]]; then
-    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)', optionally '| PR #1' and '| Closes #2': $line"
+    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' and '| Closes #2': $line"
   fi
 done < <(grep -nE '^-[[:space:]]' "$changelog")
 

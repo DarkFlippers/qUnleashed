@@ -141,18 +141,20 @@ The shape, which `check_changelog.sh` enforces:
 ```markdown
 ## Main changes
 - Version: 0.16.0
-- Tools: the pull request's title (by @mishamyte | PR #264 | Closes #142)
+- Tools: **The pull request's title** (by @mishamyte | PR #264 | Closes #142)
 ## Other changes
-- Fixed: the smaller ones, same shape (by @apfxtech)
+- Fixed: **The smaller ones, same shape** (by @apfxtech, @mishamyte | PR #265)
 ```
 
-**One entry per pull request: its area and its title.** A later pull request
-on the same feature gets a line of its own, never an extension of an earlier
-bullet - the credit then says which pull request did what. A title with no
-area prefix takes one (`Build the Linux release...` reads `Linux: build the
-Linux release...`). A pull request that also fixed something its title does
-not name - and that users of the last release had - may keep a `Fixed:` line
-for it under `Other`.
+**One entry per pull request: its area, then its title in bold from a capital
+letter, then the credit - and nothing else.** A later pull request on the same
+feature gets a line of its own, never an extension of an earlier bullet - the
+credit then says which pull request did what. A title with an area prefix
+loses it to the area (`Windows: an installer...` reads `Windows: **An
+installer...**`); one without takes one (`Build the Linux release...` reads
+`Linux: **Build the Linux release...**`). A pull request that also fixed
+something its title does not name - and that users of the last release had -
+may keep a `Fixed:` line for it under `Other`, in the same shape.
 
 **A bullet is one line, however long.** The credit has to be the last thing on
 it, so a bullet wrapped across two lines fails with "no well-formed credit" -
@@ -168,9 +170,8 @@ the guard reads line by line and cannot see a continuation.
   A change pushed straight to `main` has no pull request to cite and carries
   just the author. The form is unleashed-firmware's, which also uses
   `(OFW PR 4462 | by @kormax)` for something taken from upstream.
-- **One author per bullet**, and the guard enforces it: `(by @a, @b)` and
-  `(by @a | and @b)` are both refused. Two people's work is two bullets, which
-  is what makes the credit worth reading.
+- **Every author of the pull request**, comma-separated: `(by @a, @b)`. The
+  guard refuses any other spelling of two, such as `(by @a | and @b)`.
 - **Areas may carry a hyphen, a dot, a plus or a space** - `Sub-GHz:`,
   `Pixel Draw:` - but must start with a letter.
 
