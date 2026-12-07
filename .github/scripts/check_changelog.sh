@@ -146,7 +146,11 @@ credit_ends="$credit\$"
 # past the credit's rules. A bullet missing its credit is reported once, for
 # that, and not again for its title. A title that fails is still credited from
 # the end of the line, so a bullet wrong in both is told both on one push.
-titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*( \((by |OFW PR ).*)?$'
+title_head='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*'
+titled="$title_head( \\((by |OFW PR ).*)?\$"
+# A sound title and then one bracket that is not a credit - `(PR #1 | by @a)`,
+# `(@a)` - is one fault, the credit's, and is told only that.
+titled_then_bracket="$title_head \\([^()]*\\)\$"
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -164,6 +168,8 @@ while IFS= read -r numbered; do
     after_title="${BASH_REMATCH[2]-}"
     after_title="${after_title# }"
     [[ "$after_title" =~ $credit_whole ]] && credited=1 || credited=0
+  elif [[ "$line" =~ $titled_then_bracket ]]; then
+    credited=0
   else
     complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
     [[ "$line" =~ $credit_ends ]] && credited=1 || credited=0

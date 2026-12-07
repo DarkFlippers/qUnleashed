@@ -228,6 +228,18 @@ refuses "a bullet wrong in its title is still checked for its credit" "$(changel
 - Tools: A thing (by mishamyte)
 ## Other changes
 - Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "no well-formed credit"
+# A credit gone wrong behind a sound title is one fault. Mutation it catches:
+# dropping the branch that recognises it, which blames the title as well.
+out="$(bash "$CHECK" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Tools: **A thing** (PR #1 | by @mishamyte)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" 2>&1 || true)"
+if [[ "$(grep -c '^::error::Line' <<<"$out")" -eq 1 ]] && grep -qF "no well-formed credit" <<<"$out"; then
+  pass "a misspelt credit after a sound title is told only about its credit"
+else
+  fail "a misspelt credit after a sound title was not told exactly its credit: $out"
+fi
 accepts "a title that starts with a digit" "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Tools: **64-bit ARM builds** (by @mishamyte)

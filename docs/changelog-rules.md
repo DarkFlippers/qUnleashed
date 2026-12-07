@@ -23,16 +23,18 @@ with none at all.
 ## Which pull requests need an entry
 
 Every one that changes something a user of the app could notice. Most do not -
-a CI fix, a Crowdin sync, a submodule bump or a test-only branch has nothing a
-user would read - and a gate that is wrong that often needs a bypass label,
+a CI fix, a Crowdin sync or a test-only branch has nothing a user would read -
+and a gate that is wrong that often needs a bypass label,
 which then gets used without being read. So the guard does **not** check
 whether a pull request added an entry at all; judgement stays with the author
 and the review, and a green `check_changelog.sh` is no evidence either way.
 
-**A dependency bump is judged by what moved, not by the diff.** The diff of a
-bump is a version number; the user-facing change is in the changelogs of the
-packages that moved. Read each one and ask which entries a user of *this* app
-could feel - a bump that fixes a launch freeze on a new iOS is an entry, however
+**A dependency or submodule bump is judged by what moved, not by the diff.**
+The diff of a bump is a version number or a commit id; the user-facing change
+is in the changelogs of the packages that moved, or in the submodule's commits
+since its last pin - a `flipperlib` fix reaches users only through one. Read
+them and ask which a user of *this* app could feel - a bump that fixes a
+launch freeze on a new iOS, or a Bluetooth drop, is an entry, however
 infrastructural the pull request looks.
 
 ## The shape
