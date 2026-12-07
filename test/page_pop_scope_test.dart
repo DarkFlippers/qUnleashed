@@ -7,7 +7,7 @@
 // archive lists are mounted in the shell's stack, so on a phone held sideways
 // back walked Files up a folder a press - or cleared a selection - behind an
 // open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
-// holds that each of those pages steps aside.
+// holds that Files, and the frame the three archive lists share, step aside.
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

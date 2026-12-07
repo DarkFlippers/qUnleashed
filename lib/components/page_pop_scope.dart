@@ -35,9 +35,11 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 /// walked it up a folder a press behind an open drawer, and closed the drawer
 /// only once Files reached its root.
 ///
-/// While [DrawerOverPage] says a drawer is out this one does not refuse, the
-/// route pops the drawer's entry instead, and a pop handled that way never
-/// reaches [onPopInvokedWithResult] - so the page hears nothing at all.
+/// While [DrawerOverPage] says a drawer is out this one does not refuse, and
+/// provided nothing else on the route does, the route pops the drawer's entry
+/// instead. A pop handled that way never reaches [onPopInvokedWithResult] - so
+/// the page hears nothing at all. Every page in the shell's route that
+/// refuses back has to use this for that to hold.
 /// Escape on a desktop never had the problem: it closes the drawer through
 /// the scaffold, not through the route.
 ///

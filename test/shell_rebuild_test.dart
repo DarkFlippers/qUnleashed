@@ -39,8 +39,8 @@ import 'view_size.dart';
 /// that fixture's own doc now says so for all fourteen of its callers.
 /// Measured here: `loaded=true` and one `BottomSheet`. It costs these cases
 /// nothing, because every witness is read off a widget rather than tapped, and
-/// the fourth case taps it on purpose. A case added at a shorter height
-/// should expect to meet it.
+/// 'and the notice it raises moves the switch the app is holding' taps it on
+/// purpose. A case added at a shorter height should expect to meet it.
 ///
 /// `AppShell` holds the whole app: a `FlipperRootScaffold` whose `child` is an
 /// `IndexedStack` carrying every tab the user has visited, all of them still
@@ -104,17 +104,17 @@ import 'view_size.dart';
 ///
 /// A case built on a *value* witness does not need to know — the value is the
 /// claim, whatever fired. None of the device cases rests on one alone, and the
-/// note at the foot of this file says why the one that wants to be cannot; the
-/// wide case has a drawn line beside its identity witness, and its tick is
-/// `setRecovering`, so its source is known by construction.
+/// note at the foot of this file says why the one that wants to be cannot. The
+/// wide case's value witness is drawn, not only carried, and like every device
+/// case its tick is `setRecovering`, so its source is known by construction.
 ///
 /// When the first draft ran, the archive side of that was a whole-shell
 /// `setState` in `_AppShellState._onArchiveChanged`, so the device cases
-/// failed outright. #410 removed that listener, which is why the last two
-/// cases exist.
+/// failed outright. #410 removed that listener, which is why 'an archive
+/// notification reaches the archive page and nothing else' exists.
 ///
 /// So the device cases fire `setRecovering`, which notifies the device
-/// controller alone, and the archive cases fire `notifyListeners()` on the
+/// controller alone, and the archive case fires `notifyListeners()` on the
 /// controller itself.
 ///
 /// Not `setDfuPresent` for the device half, which was the second attempt: the
@@ -319,9 +319,10 @@ void main() {
     //
     // **The witness is `railGroups`.** `_railGroups(context, colors, slot)`
     // returns a fresh list on every `_AppShellState.build`, and the builder
-    // below does not call it — it closes over the result. So the same list instance means
-    // the shell's own `build` did not re-run, and a new one means it did,
-    // independently of the `child:` plumbing the case above tests.
+    // below does not call it — it closes over the result. So the same list
+    // instance means the shell's own `build` did not re-run, and a new one
+    // means it did, independently of the `child:` plumbing the case above
+    // tests.
     //
     // The first draft compared `ListenableBuilder` instances found with
     // `find.byType(...).first`, and two mutations walked straight through it:
@@ -510,8 +511,8 @@ void main() {
     // `_visibleSlot(wide)`, not `_slot`: wide turns the archive slot into
     // favourites and narrow turns an archive-detail slot back into archive,
     // because `_page` blanks a slot that does not belong to the current
-    // layout. So `index: slot` and `_railGroups(context, colors, slot)` are both
-    // load-bearing, and `index: _slot` - a one-token slip the hoist newly
+    // layout. So `index: slot` and `_railGroups(context, colors, slot)` are
+    // both load-bearing, and `index: _slot` - a one-token slip the hoist newly
     // makes possible - is a blank content pane rather than a wrong tab.
     //
     // A review ran exactly that mutation against the whole suite and it was
@@ -644,7 +645,7 @@ void main() {
     expect(
       scaffoldIn(tester).railGroups,
       same(groupsBefore),
-      reason: '_AppShellState.build re-ran for a press the bar alone draws',
+      reason: '_AppShellState.build re-ran for a fold the bar alone draws',
     );
     expect(pageStack(tester), same(stackBefore));
 

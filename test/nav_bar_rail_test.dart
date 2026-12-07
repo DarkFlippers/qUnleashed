@@ -5,6 +5,7 @@
 // screen reader - `FlipperRailItem.label` was optional and no destination set
 // it - so the only way to learn what one was for was to open it.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/components/page_pop_scope.dart';
@@ -268,9 +269,9 @@ void main() {
     // The names are laid out once at the bar's end width - 162, less the
     // text's own 12 - and uncovered as the bar grows; they leave the tree on
     // the fold's first frame, so the unfold is where that is seen. An icon
-    // keeps its place
-    // at the start of its button: drawn alone in a button still stretched to
-    // the expanded width, it was centred there on the fold's first frame.
+    // keeps its place at the start of its button: drawn alone in a button
+    // still stretched to the expanded width, it was centred there on the
+    // fold's first frame.
     await pumpRail(tester);
     double iconLeft() => tester.getTopLeft(find.byIcon(Icons.circle).first).dx;
     final left = iconLeft();
@@ -446,6 +447,48 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(heard, [false]);
+    });
+
+    testWidgets('and Android is told back is the app\'s while it is out', (
+      tester,
+    ) async {
+      // Without this, Android 16 keeps back for itself on a route where
+      // nothing else claims it - the device page, say - and back with the
+      // drawer out sends the app to the home screen. `handlePopRoute` above
+      // starts after the system has already chosen to ask the app, so it
+      // cannot see this; what the app tells the system is the claim.
+      final told = <bool>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            told.add(call.arguments as bool);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      // A test starts with no lifecycle state, and the app tells the system
+      // nothing until it has one.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await pumpRail(tester, size: _narrowWide);
+      final strings = MaterialLocalizations.of(
+        tester.element(find.byType(FlipperRootScaffold)),
+      );
+      expect(told, isNot(contains(true)), reason: 'nothing to handle yet');
+
+      await tester.tap(toggle(strings.openAppDrawerTooltip));
+      await tester.pumpAndSettle();
+      expect(told.last, isTrue);
+
+      await tester.tap(toggle(strings.closeButtonTooltip));
+      await tester.pumpAndSettle();
+      expect(told.last, isFalse, reason: 'back is the system\'s again');
     });
 
     testWidgets('and its own button closes it', (tester) async {

@@ -196,7 +196,22 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   /// [PagePopScope]. The scaffold reports it as the drawer opens and closes.
   final _drawerOpen = ValueNotifier<bool>(false);
 
-  void _onDrawerChanged(bool open) => _drawerOpen.value = open;
+  /// Also tells Android whether back is the app's to handle.
+  ///
+  /// **Opening a drawer does not say so by itself.** It closes on back through
+  /// an entry on the route, and adding one sends no `NavigationNotification` -
+  /// only a route pushed or popped, or a `PopScope` changing its mind, does.
+  /// On Android 16 the system then keeps back for itself whenever nothing else
+  /// on the route had claimed it, and back with the drawer out sent the app
+  /// to the home screen, the drawer still open on return.
+  ///
+  /// `false` on closing is as safe: the `Navigator` rewrites it to `true` on
+  /// its way up whenever something else still handles back - a pushed route,
+  /// or a page whose [PagePopScope] refuses again a frame later.
+  void _onDrawerChanged(bool open) {
+    _drawerOpen.value = open;
+    if (mounted) NavigationNotification(canHandlePop: open).dispatch(context);
+  }
 
   @override
   void dispose() {
@@ -805,8 +820,9 @@ class _RailItemText extends StatelessWidget {
 /// Every string through here is chrome: a translated name, a group title, the
 /// app's name, one of the eight link states, which are translated constants
 /// too, or the update badge's status - a translated sentence around a
-/// qUnleashed release version from the update feed, or a download percentage. Not the Flipper's own name, which
-/// the device page shows and this bar does not. ADR 0013 §6.4.
+/// qUnleashed release version from the update feed, or a download percentage.
+/// Not the Flipper's own name, which the device page shows and this bar does
+/// not. ADR 0013 §6.4.
 class _RailText extends StatelessWidget with VisibleSurface {
   const _RailText(this.text, {required this.maxLines, required this.style});
 

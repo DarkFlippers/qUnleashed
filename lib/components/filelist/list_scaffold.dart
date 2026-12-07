@@ -97,7 +97,8 @@ class ArchiveListScaffold extends StatelessWidget {
   final Widget toolbar;
 
   /// Non-null exactly while a selection is up, which is also what decides
-  /// whether the back gesture is swallowed.
+  /// whether the back gesture is swallowed - unless the side bar's drawer is
+  /// out, which back closes first.
   final SelectionControl? selection;
 
   /// Trailing app-bar widgets - the sync button and the count badge.
