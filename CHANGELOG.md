@@ -7,7 +7,7 @@
 - App updates: **Keep a build found during the dev release's swap, and ask before stopping Flipper work** (by @mishamyte | PR #555 | Closes #548, #549)
 - Linux: **Build the Linux release for arm64, and remove the app's copy from /tmp when it exits** (by @mishamyte | PR #545 | Closes #500, #542)
 - Desktop: **A side bar that names its destinations** (by @mishamyte | PR #556)
-- Tools: **A Device logs page that streams the device's log over USB and saves it to a file** (by @mishamyte)
+- Tools: **A Device logs page that streams the device's log over USB and saves it to a file** (by @mishamyte | PR #565)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
