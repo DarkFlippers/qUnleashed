@@ -4,8 +4,9 @@
 tag, and each dev build publishes the bullets that are new since the previous
 one. This file is what goes in it and in what shape.
 [`releasing.md`](releasing.md) is what happens to it at release time.
-`.github/scripts/check_changelog.sh` enforces the shape on every push; nothing
-enforces the judgement, which is why it is written down here.
+`.github/scripts/check_changelog.sh` enforces the shape on every pull request
+and push to `main`; nothing enforces the judgement, which is why it is written
+down here.
 
 ## What the file holds
 

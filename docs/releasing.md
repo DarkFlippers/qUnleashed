@@ -128,9 +128,10 @@ with pubspec - so the two move together or `main` is red either way:
 `CHANGELOG.md` is the release notes, written in the pull request that makes
 each change. **What goes in it, and in what shape, is in
 [`changelog-rules.md`](changelog-rules.md)** - read it before writing or
-editing an entry. `check_changelog.sh` enforces the shape on every push. The
-rest of this runbook is what happens to the file around a release: reading it
-before the tag, publishing it, and resetting it for the next cycle.
+editing an entry. `check_changelog.sh` enforces the shape on every pull
+request and push to `main`. The rest of this runbook is what happens to the
+file around a release: reading it before the tag, publishing it, and resetting
+it for the next cycle.
 
 ## The bot that opens the next cycle
 

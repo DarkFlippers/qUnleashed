@@ -3,10 +3,10 @@
 #
 # A format gate has two failure modes and the quiet one is worse: a gate that
 # blocks everything gets noticed on the first push, while a gate that permits
-# the drift it exists to catch looks green for weeks. Every case below names
-# the mutation it would catch, because the guard's whole value is that it fails
-# on the two things that actually shipped - a version line disagreeing with
-# pubspec, and a bullet crediting nobody.
+# the drift it exists to catch looks green for weeks. A case that pins a rule
+# names the mutation it would catch, because the guard's whole value is that it
+# fails on the two things that actually shipped - a version line disagreeing
+# with pubspec, and a bullet crediting nobody.
 set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -150,10 +150,8 @@ refuses "a PR number that is not a number" \
 refuses "a Closes with no number" \
   "$(changelog_with "${GOOD/Closes #142/Closes}")" "$PUBSPEC" \
   "no well-formed credit"
-# Every author of a pull request is named, comma-separated, and nothing else
-# spells two. Mutations they catch: dropping the `(, @name)*` arm (the first),
-# and putting a `| and @name` arm back or letting the second handle lose its
-# `@` (the other two).
+# Every author of a pull request is named, comma-separated. Mutation it
+# catches: dropping the `(, @name)*` arm.
 accepts "two authors in one credit"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, @mishamyte)}")" "$PUBSPEC"
 # Mutations it catches: the OFW arm keeping one handle, and `*` becoming `?`.
 accepts "three authors of an upstream port"   "$(changelog_with "${GOOD/by @kormax/by @kormax, @apfxtech, @mishamyte}")" "$PUBSPEC"
@@ -161,6 +159,8 @@ accepts "three authors of an upstream port"   "$(changelog_with "${GOOD/by @korm
 refuses "two authors with no comma"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 # One pull request per bullet. Mutation it catches: the `(, #N)*` arm back on PR.
 refuses "two pull requests in one credit"   "$(changelog_with "${GOOD/PR #260 |/PR #260, #261 |}")" "$PUBSPEC"   "no well-formed credit"
+# Nothing else spells two. Mutations they catch: letting the second handle lose
+# its `@` (the first), and putting a `| and @name` arm back (the second).
 refuses "a second author missing its @"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a second author after a pipe"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech | and @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a handle that is only punctuation"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @-----)}")" "$PUBSPEC"   "no well-formed credit"
@@ -176,8 +176,9 @@ refuses "a credit that is not last on the line" \
 echo
 echo "the title, one per pull request"
 # Fixtures written out rather than substituted: the rule is about `**`, and a
-# `*` in a ${var/pattern/} pattern is a glob. Each line is credited properly,
-# so the only fault reported is the one the case names.
+# `*` in a ${var/pattern/} pattern is a glob. Each line is credited properly
+# unless its credit is what the case tests, so the fault a case looks for is
+# the one it names.
 # Mutation it catches: dropping the title check.
 refuses "a title that is not in bold" "$(changelog_with '## Main changes
 - Version: 0.16.0
@@ -190,7 +191,8 @@ refuses "a title that starts in lower case" "$(changelog_with '## Main changes
 - Tools: **a thing** (by @mishamyte)
 ## Other changes
 - Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "from a capital letter"
-# Mutation it catches: dropping the ` \(` that ties the title to the credit.
+# Mutation it catches: letting anything follow the title - the
+# `( \((by |OFW PR ).*)?` after it widened to `(.*)?`.
 refuses "prose between the title and the credit" "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Tools: **A thing** - and what it does (by @mishamyte)
@@ -289,9 +291,7 @@ refuses "an area with nothing after the colon" \
 - Tools: **A thing** (by @mishamyte)')" "$PUBSPEC" "must open with an area and a colon"
 # A standalone fixture, not a substitution: `${GOOD/## Other changes/...}` is
 # parsed as `${GOOD/#...}`, the anchor-at-start form, so it quietly substitutes
-# nothing - the same trap two earlier fixtures in this file fell into. The space
-# sits on a heading line, so the bullet loop never sees it and the only fault
-# reported is the one this case names.
+# nothing - the same trap two earlier fixtures in this file fell into.
 #
 # Built by printf rather than written out, because a trailing space does not
 # survive being saved - an editor strips it, and so did the tooling that wrote
