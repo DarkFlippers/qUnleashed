@@ -101,11 +101,8 @@ class _IrLibPageState extends State<IrLibPage> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    // **The `PopScope` inside the builder**, which runs whenever the folder
-    // or the search moves. Outside it, `canPop` was read in this `build`, which
-    // nothing runs again when they do: it kept the value it had at the root
-    // with no search - `true` - and back closed the library from any folder
-    // and over any search. #561.
+    // **The `PopScope` inside the builder**, so `canPop` is read again when the
+    // folder or the search moves: nothing runs this `build` again then. #561.
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {

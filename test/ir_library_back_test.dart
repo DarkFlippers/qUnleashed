@@ -30,6 +30,15 @@ void main() {
   /// inside a folder the title is the folder's name.
   final atRoot = find.text('Flipper-IRDB');
 
+  /// System back, and whether the library is still pushed after it. The
+  /// route, not the page: the page is on screen until the route's exit has
+  /// run, and how long that takes is not what this is about.
+  Future<bool> backKeepsLibrary(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    return navigator(tester).canPop();
+  }
+
   /// The library pushed over another page, as the categories page pushes it,
   /// listing [_Library].
   Future<DeviceController> pushLibrary(WidgetTester tester) async {
@@ -55,22 +64,16 @@ void main() {
     await settle(tester);
     expect(find.text('Sony.ir'), findsOneWidget, reason: 'TVs did not open');
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
     expect(
-      navigator(tester).canPop(),
+      await backKeepsLibrary(tester),
       isTrue,
       reason: 'back closed the library from a folder',
     );
     expect(atRoot, findsOneWidget, reason: 'back is the step up');
     expect(find.text('Sony.ir'), findsNothing, reason: 'back is the step up');
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
-    // The route, not the page: the page is on screen until the route's exit
-    // has run, and how long that takes is not what this is about.
     expect(
-      navigator(tester).canPop(),
+      await backKeepsLibrary(tester),
       isFalse,
       reason: 'back at the root kept the library',
     );
@@ -87,10 +90,8 @@ void main() {
     await settle(tester);
     expect(find.text('Sony.ir'), findsOneWidget, reason: 'nothing was found');
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
     expect(
-      navigator(tester).canPop(),
+      await backKeepsLibrary(tester),
       isTrue,
       reason: 'back closed the library over a search',
     );
@@ -101,10 +102,8 @@ void main() {
     );
     expect(find.text('TVs'), findsOneWidget, reason: 'the listing is back');
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
     expect(
-      navigator(tester).canPop(),
+      await backKeepsLibrary(tester),
       isFalse,
       reason: 'back with no search kept the library',
     );
@@ -127,10 +126,8 @@ void main() {
     final results = find.text('1 result for "sony"');
     expect(results, findsOneWidget, reason: 'nothing was found');
 
-    await tester.binding.handlePopRoute();
-    await settle(tester);
     expect(
-      navigator(tester).canPop(),
+      await backKeepsLibrary(tester),
       isTrue,
       reason: 'back closed the library over a search',
     );
@@ -147,34 +144,18 @@ void main() {
   });
 }
 
-final _remote = IrEntry(
-  name: 'Sony.ir',
-  path: 'TVs/Sony.ir',
-  type: IrEntryType.file,
-);
-
 /// A library of one folder, `TVs`, holding one remote, read from neither the
-/// network nor the disk.
-class _Library implements IrLibApi {
+/// network nor the disk. Only [listDir] is replaced, so the search walks it the
+/// way it walks the real one.
+class _Library extends IrLibApi {
   @override
   Future<List<IrEntry>> listDir(String path) async => switch (path) {
     '' => [IrEntry(name: 'TVs', path: 'TVs', type: IrEntryType.dir)],
-    'TVs' => [_remote],
+    'TVs' => [
+      IrEntry(name: 'Sony.ir', path: 'TVs/Sony.ir', type: IrEntryType.file),
+    ],
     _ => const [],
   };
-
-  @override
-  Future<({List<IrEntry> entries, bool complete})> searchAllIrFiles({
-    required String query,
-    required void Function(int found, String currentPath) onProgress,
-    int maxResults = 200,
-  }) async => (entries: [_remote], complete: true);
-
-  @override
-  void close() {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// The controller over [_Library], started without the settings or the disk:
