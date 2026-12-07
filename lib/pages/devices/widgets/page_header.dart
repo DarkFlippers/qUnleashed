@@ -102,6 +102,17 @@ class DevicePageHeader extends StatelessWidget {
   /// landscape and on a desktop is a dragged window. #417.
   static const _sideBySideWidth = 720.0;
 
+  /// The width from which this draws the hero, given [infoEntries] - the
+  /// mockup with the device's details beside it, and the Full Info button
+  /// when [onOpenFullInfo] is set - rather than the centred row, which has
+  /// neither.
+  ///
+  /// Public because the page reads it too, against its own width: below it
+  /// the page builds its own info card, which carries the details and the
+  /// button instead. This reads the page's width capped at
+  /// [contentMaxWidth], and the two agree because that cap is above this.
+  static const double wideFrom = 560;
+
   /// **No height of its own.** This sizes to its content, which is the whole
   /// of why it cannot overflow: the narrow row is as tall as the mockup's 114
   /// or as its text, whichever is more, and the hero as tall as its metadata.
@@ -124,7 +135,7 @@ class DevicePageHeader extends StatelessWidget {
         constraints: BoxConstraints(maxWidth: contentMaxWidth),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final wide = constraints.maxWidth >= 560;
+            final wide = constraints.maxWidth >= wideFrom;
             if (wide && infoEntries.isNotEmpty) {
               // **The button is in the layout now, not over it.**
               //

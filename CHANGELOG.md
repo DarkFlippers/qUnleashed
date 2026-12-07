@@ -12,3 +12,4 @@
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
 - Device page: **Line the header up with the cards on a wide window** (by @mishamyte | PR #557)
 - Back: **A page out of sight no longer takes it, and Files at its root no longer closes the app** (by @mishamyte | PR #558)
+- Device: **Decide the info card from the page's width, so the details stay reachable beside the side bar** (by @mishamyte | PR #559)

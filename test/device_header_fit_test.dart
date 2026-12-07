@@ -19,12 +19,11 @@ final ThemeData _theme = buildAppTheme(
 /// That the device page's header fits the phone it is drawn on.
 ///
 /// `DevicePageHeader` has two layouts, and **width alone decides which**.
-/// `DeviceTab` passes `infoEntries: wide ? ctrl.deviceInfoEntries : const []`
-/// off `MediaQuery`, and `DeviceInfoReader.infoEntries` returns three entries
-/// whatever is in the map - `-` for each value when nothing is connected - so
-/// the hero's `infoEntries.isNotEmpty` is a second reading of the same width
-/// and never a reading of the device. #411 supposed otherwise, and so did the
-/// first draft of this file.
+/// `DeviceTab` passes `ctrl.deviceInfoEntries` at every width, and
+/// `DeviceInfoReader.infoEntries` returns three entries whatever is in the map
+/// - `-` for each value when nothing is connected - so the hero's
+/// `infoEntries.isNotEmpty` is never a reading of the device. #411 supposed
+/// otherwise, and so did the first draft of this file.
 ///
 /// So the narrow row is what is drawn whenever the header's own constraints
 /// are under 560: every phone, and a window wide enough for the rail whose
@@ -101,9 +100,8 @@ void main() {
   /// Builds the header at [width] and [textScale] and returns what it threw.
   ///
   /// [infoEntries] is the branch's other half and is passed rather than
-  /// defaulted, because what the page sends depends on the *window* while
-  /// [width] here is the header's own: `const []` below 560, three entries
-  /// above it, connected or not.
+  /// defaulted, because the header is built here without the page: the page
+  /// sends three entries at every width, connected or not.
   Future<Object?> render(
     WidgetTester tester,
     double width, {
@@ -545,9 +543,9 @@ void main() {
   // mockup to the left edge at every width the text fits in, which is a
   // redesign of the header rather than a fix to it.
   //
-  // At 520 with the entries a disconnected wide window sends - three of them,
-  // values `-` - because that is the widest the narrow row is reachable at and
-  // it leaves 117 px of slack for the assertion to read. It is also the only
+  // At 520 with three entries, values `-`, as a disconnected page sends them
+  // at every width. 520 because it leaves 117 px of slack for the assertion
+  // to read - 256 of mockup and 147 of "Flipper Zero". It is also the only
   // case here that holds the branch itself: three entries present and the row
   // drawn anyway, which is what "width alone decides" means.
   testWidgets('the narrow header stays centred while the text fits', (
