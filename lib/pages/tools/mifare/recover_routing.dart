@@ -22,11 +22,12 @@ List<T> _dedupeBy<T>(Iterable<T> items, String Function(T) keyOf) {
 /// dropping only a line repeated nonce for nonce.
 ///
 /// Not one line per sector key, which is what the tag log's two-sample and
-/// static-encrypted lines get: a reader's lines are not copies of one answer. Every authentication draws a fresh
-/// nonce, a reader may try several keys on one sector, and the firmware pairs
-/// two attempts by sector and key type rather than by key, so one line can hold
-/// halves of two keys. The log is only appended to, so lines from readers met
-/// weeks apart also share a group whenever they share a card UID.
+/// static-encrypted lines get: a reader's lines are not copies of one answer.
+/// Every authentication draws a fresh nonce, a reader may try several keys on
+/// one sector, and the firmware pairs two attempts by sector and key type
+/// rather than by key, so one line can hold halves of two keys. The log is
+/// only appended to, so lines from readers met weeks apart also share a group
+/// whenever they share a card UID.
 List<List<MfKey32Nonce>> groupReaderNonces(Iterable<MfKey32Nonce> nonces) {
   final groups = <String, List<MfKey32Nonce>>{};
   for (final n in nonces) {

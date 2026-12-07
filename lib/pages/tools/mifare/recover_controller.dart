@@ -205,8 +205,9 @@ class RecoverController extends ChangeNotifier {
   /// hang of at least 2 s on the macOS main thread.
   Listenable get entriesChanged => _entries;
 
-  /// Total recovery units this run (reader lines + weak/static pairs + hardnested
-  /// groups + one per static-encrypted card). Drives the "N of M" readout.
+  /// Total recovery units this run (reader lines + weak/static pairs +
+  /// hardnested groups + one per static-encrypted card). Drives the "N of M"
+  /// readout.
   int get totalUnits => _totalUnits;
 
   /// Where the copy of the previous dictionary stands. Only meaningful
@@ -527,8 +528,9 @@ class RecoverController extends ChangeNotifier {
   /// against the keys this sector key has yielded so far, then against the
   /// dictionaries. A line with either half opened is not attacked - it is that
   /// key, or a mix of it and another, and a mix cannot crack. The first check
-  /// is what keeps a reader that used one key on fifty lines to one attack; the
-  /// second half is what finds a known key that only ever shared a line.
+  /// is what keeps a reader that used one key on fifty lines to one attack.
+  /// Checking the other half even when one is already open is what finds a
+  /// known key that only ever shared a line with another.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
     void record(BigInt? key, {String? note}) => _recordKey(

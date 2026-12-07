@@ -29,9 +29,10 @@ enum RecoverKind {
 /// One row of the grouped recovery summary (grouped in the UI by
 /// source → card (cuid) → sector/key).
 ///
-/// A reader sector key has one row per distinct key recovered from its lines,
-/// or a single row with no key when none was; a tag sector key has at most
-/// one, and a static-encrypted card is summarised in one row per card.
+/// A reader sector key the run reached has one row per distinct key recovered
+/// from its lines, or a single keyless row when none was - noted as stopped
+/// when a Stop cut its lines short. A tag sector key has at most one row, and
+/// a static-encrypted card's candidate dictionary at most one.
 class RecoverEntry {
   const RecoverEntry({
     required this.source,
