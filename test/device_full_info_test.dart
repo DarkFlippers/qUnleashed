@@ -161,8 +161,8 @@ void main() {
   });
 
   // The header draws the button at 560 and above, and the page its card below
-  // that, and the two decided from different widths: the header from its own,
-  // the page from the window's. Beside the side bar the window is wider than
+  // that, and the two used to decide from different widths: the header from
+  // its own, the page from the window's. Beside the side bar the window is wider than
   // the page, so a page under 560 in a window over it had neither. The space
   // `Align` leaves on the left stands in for the bar; the window is wide
   // enough that it alone would say "wide" at every page width here.

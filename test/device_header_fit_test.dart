@@ -548,9 +548,9 @@ void main() {
   //
   // At 520 with three entries, values `-`, as a disconnected page would send
   // them - which it does not below 560, reading the same width the header
-  // does, but did while it read the window's. 520 because that is the widest
-  // the narrow row is reachable at and it leaves 117 px of slack for the
-  // assertion to read. It is also the only case here that holds the branch
+  // does, but did while it read the window's. 520 because it leaves 117 px of
+  // slack for the assertion to read - 256 of mockup and 147 of "Flipper
+  // Zero". It is also the only case here that holds the branch
   // itself: three entries present and the row drawn anyway, which is what
   // "width alone decides" means.
   testWidgets('the narrow header stays centred while the text fits', (
