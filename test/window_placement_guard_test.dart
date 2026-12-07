@@ -79,13 +79,23 @@ class _Code {
 
   int count(String needle) => needle.allMatches(text).length;
 
-  /// The function [signature] opens, up to the brace that closes it at the
-  /// start of a line.
+  /// The function [signature] opens, up to the brace that closes its body.
+  ///
+  /// Counted brace by brace rather than cut at the next `}` that starts a
+  /// line: a body emptied to `{}` would otherwise run on into the next
+  /// function, and a call found there would pass for its own.
   _Code function(String signature) {
     final start = at(signature);
-    final end = text.indexOf('\n}', start);
-    expect(end, isNot(-1), reason: 'no end to `$signature` in $path');
-    return _Code._piece(path, text.substring(start, end));
+    final open = text.indexOf('{', start);
+    expect(open, isNot(-1), reason: 'no body to `$signature` in $path');
+    var depth = 0;
+    for (var i = open; i < text.length; i++) {
+      if (text[i] == '{') depth++;
+      if (text[i] == '}' && --depth == 0) {
+        return _Code._piece(path, text.substring(start, i + 1));
+      }
+    }
+    fail('no end to `$signature` in $path');
   }
 }
 
