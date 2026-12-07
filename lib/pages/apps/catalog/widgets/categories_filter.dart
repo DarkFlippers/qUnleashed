@@ -31,7 +31,8 @@ class CategoriesFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ids = {for (final c in categories) c.id};
+    final visibleCategories = nestCategories(categories);
+    final ids = {for (final c in visibleCategories) c.id};
     // A folder whose parent the server did not send has nowhere to hide.
     bool isRoot(AppCategory c) =>
         c.parentId == null || !ids.contains(c.parentId);
@@ -41,11 +42,6 @@ class CategoriesFilter extends StatelessWidget {
       final c when isRoot(c) => c.id,
       final c => c.parentId,
     };
-    final folders = [
-      for (final c in categories)
-        if (!isRoot(c) && c.parentId == openRoot) c,
-    ];
-
     // "All apps" includes every category in the search, so all category chips
     // read as active in that mode instead of being dimmed. A category works
     // the same way for its folders, and stays lit while one of them is
@@ -64,30 +60,17 @@ class CategoriesFilter extends StatelessWidget {
               selected: allSelected,
               onTap: () => onSelect(null),
             ),
-            for (final cat in categories)
-              if (isRoot(cat))
+            for (final cat in visibleCategories)
+              if (isRoot(cat) || cat.parentId == openRoot)
                 CategoryChip(
                   category: cat,
-                  selected: allSelected || cat.id == openRoot,
+                  selected: isRoot(cat)
+                      ? allSelected || cat.id == openRoot
+                      : rootSelected || cat.id == current?.id,
                   onTap: () => onSelect(cat),
                 ),
           ],
         ),
-        if (folders.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final folder in folders)
-                CategoryChip(
-                  category: folder,
-                  selected: rootSelected || folder.id == current?.id,
-                  onTap: () => onSelect(folder),
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }
