@@ -83,8 +83,9 @@ class QUnleashedApp extends StatefulWidget {
   /// first frame.
   ///
   /// Not built here when absent, like [appUpdate]: without one no snow falls
-  /// and Settings draws no switch for it. A widget test pumping the app in
-  /// December would otherwise never settle, because the snow never stops.
+  /// and Settings draws no switch for it. Built here, every widget test that
+  /// pumps the app would run with snow from December 1 to January 14 and
+  /// without it the rest of the year.
   final SnowSettings? snow;
 
   @override
@@ -158,9 +159,10 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
     );
   }
 
-  /// Around the Navigator and nothing else, so it falls over every route.
-  /// Whether [QUnleashedApp.snow] was given never changes for the life of
-  /// this state, so the Navigator's parent does not either.
+  /// Around what `MaterialApp` hands `builder` - the Navigator, in its
+  /// `FocusScope` - so it falls over every route. [QUnleashedApp.snow] is set
+  /// once, by `_runApp`, so whether this wraps [child] or not does not change
+  /// under it.
   Widget _withSnow(Widget child) {
     final snow = widget.snow;
     if (snow == null) return child;

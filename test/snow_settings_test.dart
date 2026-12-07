@@ -147,8 +147,9 @@ void main() {
       await tester.pumpWidget(page());
       expect(row, findsNothing);
       expect(find.byType(Switch), findsNothing);
-      // The theme modes are all still there.
+      // The four theme modes are all still there, one of them chosen.
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(Icons.circle_outlined), findsNWidgets(3));
     });
   });
 

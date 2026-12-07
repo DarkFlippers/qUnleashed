@@ -9,8 +9,9 @@ import '../../services/settings/store.dart';
 /// On until the user turns it off. The season itself is not a setting:
 /// `isSnowSeason` decides when, this decides whether.
 ///
-/// Not a `static final instance`: `main()` builds it, and it reaches the
-/// overlay and the Theme screen through `SnowScope`. ADR 0002.
+/// Not a `static final instance`: `main()` builds it and hands it to the
+/// app, which gives it to the overlay directly and to the Theme screen through
+/// `SnowScope`. ADR 0002.
 ///
 /// **Read before the first frame**, for `RailSettings`' reason: a user who
 /// turned the snow off should not watch it fall for a frame at every launch
@@ -33,7 +34,10 @@ class SnowSettings extends PrefsBackedSettings {
   }
 
   /// Losing this costs one tap of the switch, so it is a line and not a
-  /// notice - at `warn`, for the reason `RailSettings.onLoadFailed` gives.
+  /// notice.
+  ///
+  /// `warn` and not `caught`: `lib/theme` has no entry in
+  /// `test/caught_budget_test.dart`'s map, so it is allowed none.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn('[Snow] load failed: ${LogService.describe(error, stack)}');

@@ -122,14 +122,16 @@ class _SnowfallState extends State<Snowfall> with WidgetsBindingObserver {
 /// The flakes, and the timer that moves them.
 ///
 /// Mounted only while snow falls, so the timer exists only then - and stopped
-/// while the app is off the screen, which matters because the connection
-/// service keeps this isolate alive in the background on Android.
+/// while the app is off the screen. Off the screen is not the process ending:
+/// the connection service keeps this isolate alive in the background on
+/// Android, and a minimised desktop window keeps running for as long as it
+/// stays minimised.
 ///
 /// **Stopped here, from the lifecycle callback, and not by [Snowfall] taking
 /// the layer down.** A hidden app draws no frames, so a rebuild asked for
 /// then does not happen until the app is back: the layer would outlive the
-/// screen, and its timer would tick thirty times a second in the background
-/// for as long as the connection did.
+/// screen, and its timer would tick thirty times a second for as long as the
+/// app stayed hidden.
 class _SnowLayer extends StatefulWidget {
   const _SnowLayer({super.key, required this.color});
 
@@ -145,8 +147,7 @@ class _SnowLayerState extends State<_SnowLayer> with WidgetsBindingObserver {
   /// A ticker asks for a frame at the display's own rate - 120 a second on
   /// many phones - and a frame is a full composite of the screen whether or
   /// not anything under the snow changed. For flakes that move one or two
-  /// pixels a frame, a quarter of that is indistinguishable and costs a
-  /// quarter of the battery.
+  /// pixels a frame, a quarter of the frames looks the same.
   static const Duration _frame = Duration(milliseconds: 33);
 
   final List<_Flake> _flakes = _Flake.scatter(math.Random());
@@ -250,7 +251,8 @@ class _Flake {
   static const int most = 160;
 
   static List<_Flake> scatter(math.Random random) => List.generate(most, (_) {
-    // Squared, so most flakes are small and a few are large.
+    // The product of two uniform draws, so most flakes are small and a few
+    // are large.
     final size = random.nextDouble() * random.nextDouble();
     final radius = 1.0 + size * 2.5;
     return _Flake(
@@ -286,7 +288,11 @@ class _SnowPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
+    // Not finite only if the layer were ever given unbounded constraints,
+    // which `Positioned.fill` in a window-sized `Stack` does not do. Checked
+    // anyway, because a throw here would take the whole app's frame down,
+    // thirty times a second.
+    if (!size.isFinite || size.isEmpty) return;
     final t = elapsed.value.inMicroseconds / Duration.microsecondsPerSecond;
     final count = (size.width * size.height / _areaPerFlake).round().clamp(
       24,
