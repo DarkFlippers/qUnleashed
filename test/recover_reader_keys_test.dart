@@ -293,6 +293,22 @@ void main() {
       ]);
       expect(run.saved, [keyHex(1)]);
     });
+
+    // The "stopped" row is for the sector that was being worked on. One the
+    // run never reached was not stopped, it was not started - and a row for
+    // every such sector would bury the one that matters.
+    test('leaves the sectors it never reached off the summary', () async {
+      late final RecoverController controller;
+      final run = await recover(
+        [line(1, 2), line(1, 1, sector: 1), line(1, 1, sector: 2)],
+        onAttack: () => controller.stop(),
+        withController: (c) => controller = c,
+      );
+
+      expect(run.controller.entries.map((e) => (e.sectorName, e.key)), [
+        ('0', null),
+      ]);
+    });
   });
 
   // Backing out of the page abandons the run: the dictionary write is a
