@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 
 import 'kept_lines.dart';
 
@@ -443,6 +444,48 @@ void main() {
       await flash(archiveOf(files));
 
       expect(states.last, isA<UpdateDone>());
+    });
+  });
+
+  // The app's own update closes the app, so it asks first while a firmware is
+  // going on (#549). Read at every state the install publishes - each one is
+  // from inside it - because a count read only once it has ended is empty with
+  // the counting gone too.
+  group('an install, to the app update that would stop it', () {
+    /// What was counted as running at each state, in the order published.
+    Future<List<List<FlipperWork>>> flashCounting(String archivePath) async {
+      final during = <List<FlipperWork>>[];
+      await FirmwareInstaller.install(
+        source: _LocalArchive(archivePath),
+        client: client,
+        onState: (state) {
+          states.add(state);
+          during.add(client.activity.running);
+        },
+      );
+      return during;
+    }
+
+    test('counts as a firmware update while it runs', () async {
+      final during = await flashCounting(
+        archiveOf({'update.fuf': 'manifest', 'flipper.bin': 'image'}),
+      );
+
+      expect(states.whereType<UpdateUploading>(), isNotEmpty);
+      expect(states.last, isA<UpdateDone>());
+      expect(during, everyElement([FlipperWork.firmwareUpdate]));
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('stops counting once a failed one has ended', () async {
+      final during = await flashCounting(
+        archiveOf(const {'flipper.bin': 'image'}),
+      );
+
+      expect(states.last, isA<UpdateError>());
+      expect(during, isNotEmpty);
+      expect(during, everyElement([FlipperWork.firmwareUpdate]));
+      expect(client.activity.running, isEmpty);
     });
   });
 }

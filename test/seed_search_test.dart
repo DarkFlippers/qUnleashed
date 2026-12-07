@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/faaccrack_recoverer.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_controller.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_models.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/native.dart';
 
 /// An engine that answers however the test needs, and records what it was asked.
@@ -57,10 +58,14 @@ SeedResult _result(SeedOutcome outcome, {int? seed, int hopsUsed = 3}) =>
     );
 
 /// A controller with a capture already loaded, so `search()` can be reached
-/// without a device.
-SeedController _controllerWith(_FakeRecoverer recoverer, List<int> hops) {
+/// without a device. [client] is for a test that reads the client back.
+SeedController _controllerWith(
+  _FakeRecoverer recoverer,
+  List<int> hops, {
+  FlipperClient? client,
+}) {
   final controller = SeedController(
-    client: FlipperClient(),
+    client: client ?? FlipperClient(),
     recoverer: recoverer,
   );
   controller.debugSetCapture(
@@ -254,5 +259,45 @@ void main() {
     // passed on any of the four clauses, and the answer here is complete in
     // every way except the one the test is named for.
     expect(controller.saveBlock, SeedSaveBlock.noFrequency);
+  });
+
+  // The app's own update closes the app, so it asks first while a search is
+  // going on (#549). Read from inside the engine, because a count read only
+  // once the search has ended is empty with the counting gone too. Counted on
+  // the client although the sweep sends nothing to it: the client is the one
+  // the update asks.
+  group('a search, to the app update that would stop it', () {
+    test('counts as key recovery while it runs', () async {
+      final client = FlipperClient();
+      final during = <List<FlipperWork>>[];
+      final recoverer = _FakeRecoverer(
+        (hops, call) => _result(SeedOutcome.found, seed: 0x789),
+      )..beforeAnswer = () => during.add(client.activity.running);
+      final controller = _controllerWith(recoverer, [1, 2, 3], client: client);
+
+      await controller.search();
+
+      expect(controller.result!.outcome, SeedOutcome.found);
+      expect(during, [
+        [FlipperWork.keyRecovery],
+      ]);
+      expect(client.activity.running, isEmpty);
+    });
+
+    test('stops counting once a search that threw has ended', () async {
+      final client = FlipperClient();
+      final during = <List<FlipperWork>>[];
+      final recoverer = _FakeRecoverer((hops, call) => throw StateError('boom'))
+        ..beforeAnswer = () => during.add(client.activity.running);
+      final controller = _controllerWith(recoverer, [1, 2, 3], client: client);
+
+      await controller.search();
+
+      expect(controller.result!.outcome, SeedOutcome.engineFault);
+      expect(during, [
+        [FlipperWork.keyRecovery],
+      ]);
+      expect(client.activity.running, isEmpty);
+    });
   });
 }

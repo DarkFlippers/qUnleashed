@@ -86,9 +86,9 @@
           - "pubspec.yaml"
           - "analysis_options.yaml"
 
-# Nearly every PR carries a CHANGELOG entry, so CHANGELOG.md cannot sit in the
-# any-glob list - it labelled the whole repository area/docs. A changelog-only
-# PR is still a docs change, hence the second rule.
+# Every PR a user would notice carries a CHANGELOG entry, so CHANGELOG.md
+# cannot sit in the any-glob list - it labelled every one of them area/docs.
+# A changelog-only PR is still a docs change, hence the second rule.
 #
 # The two rules live under `any` because top-level entries are AND-ed, not
 # OR-ed (labeler's checkMatchConfigs); as siblings they could never both hold

@@ -8,6 +8,7 @@ import 'package:qunleashed/pages/apps/data/catalog_api.dart';
 import 'package:qunleashed/pages/apps/data/catalog_context.dart';
 import 'package:qunleashed/pages/apps/data/install_engine.dart';
 import 'package:qunleashed/pages/apps/data/manifest_registry.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
 import 'kept_lines.dart';
@@ -28,6 +29,10 @@ class _DeletingFlipper implements FlipperClient {
   bool deleteFails = false;
 
   final List<String> deleted = [];
+
+  /// Runs as each delete reaches the Flipper, refused or not - from inside the
+  /// task that sent it.
+  void Function()? onDelete;
 
   @override
   bool get isConnected => true;
@@ -69,6 +74,7 @@ class _DeletingFlipper implements FlipperClient {
     if (!request.hasStorageDeleteRequest()) {
       throw UnimplementedError('unexpected request: $request');
     }
+    onDelete?.call();
     // The refusal deliberately does not name the file. A real one often
     // does, and a log line that only echoes it would read as the engine
     // having named it when it had not.
@@ -174,5 +180,43 @@ void main() {
 
     expect(client.deleted, [_manifestPath, _fapPath]);
     expect(lines('[InstallEngine]'), isEmpty);
+  });
+
+  // The app's own update closes the app, so it asks first while the queue is
+  // working on the Flipper (#549). Read from inside the task, because a count
+  // read only once the queue has drained is empty with the counting gone too.
+  test('the queue counts as an app install while it runs', () async {
+    final during = <List<FlipperWork>>[];
+    client.onDelete = () => during.add(client.activity.running);
+
+    expect(await uninstall(), isTrue);
+
+    expect(during, [
+      [FlipperWork.appInstall],
+      [FlipperWork.appInstall],
+    ], reason: 'one for the manifest and one for the .fap');
+    // The uninstall is answered from inside the queue, before the queue itself
+    // has looked for a next task and returned.
+    await pumpEventQueue();
+    expect(client.activity.running, isEmpty);
+  });
+
+  test('the pause between two tasks counts too', () async {
+    final first = uninstall();
+    final second = engine.deleteInstalled(
+      alias: 'other',
+      fapPath: '/ext/apps/Tools/other.fap',
+    );
+
+    expect(await first, isTrue);
+    await pumpEventQueue();
+    // The second waits out the cooldown, which the update would cut short as
+    // surely as the task itself.
+    expect(client.deleted, hasLength(2), reason: 'the second has not started');
+    expect(client.activity.running, [FlipperWork.appInstall]);
+
+    expect(await second, isTrue);
+    await pumpEventQueue();
+    expect(client.activity.running, isEmpty);
   });
 }

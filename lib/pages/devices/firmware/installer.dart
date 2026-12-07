@@ -10,6 +10,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../services/connection/link_service.dart';
+import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart' show kFirmwareTempPrefix;
@@ -80,9 +81,12 @@ class FirmwareInstaller {
     required void Function(UpdateState) onState,
   }) => traced('firmware.install', (trace) async {
     trace.note('source', source.isRemote ? 'remote' : 'local');
-    final state = await client.runTask(
-      FlipperRequestPriority.background,
-      () => _install(source: source, client: client, onState: onState),
+    final state = await client.activity.run(
+      FlipperWork.firmwareUpdate,
+      () => client.runTask(
+        FlipperRequestPriority.background,
+        () => _install(source: source, client: client, onState: onState),
+      ),
     );
     trace.note('outcome', state.runtimeType.toString());
     if (state is UpdateError) trace.failed();

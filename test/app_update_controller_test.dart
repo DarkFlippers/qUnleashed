@@ -7,6 +7,7 @@ import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,11 +29,13 @@ void expectKeptOnce(String fragment, KeptLevel level) {
 void main() {
   late FakeReleaseServer feed;
   late FakeInstaller installer;
+  late FlipperActivity activity;
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     feed = FakeReleaseServer();
     installer = FakeInstaller();
+    activity = FlipperActivity();
   });
 
   AppUpdateController controller({
@@ -41,6 +44,7 @@ void main() {
     Duration interval = const Duration(hours: 6),
   }) {
     final c = AppUpdateController(
+      activity: activity,
       readStamp: () async =>
           stamp ?? fakeStamp('0.18.2', '109000', BuildChannel.dev),
       feed: ReleaseFeed(fetchText: feed.fetch),
@@ -288,6 +292,134 @@ void main() {
       },
     );
 
+    group('a track that could not be read', () {
+      // The dev release is deleted and published again on every push to
+      // main: a check in between finds none, which is not an answer (#548).
+      final found = AppVersion.tryParse('0.18.2-dev.109780');
+
+      test('keeps the dev build a background check found', () async {
+        final c = controller(interval: const Duration(milliseconds: 1));
+        await c.start();
+        expect(c.offer!.version, found);
+
+        feed.dev = null;
+        await feed.askedAtLeast(feed.asked.length + 4);
+        await pumpEventQueue();
+        expect(c.status, AppUpdateStatus.available);
+        expect(c.offer!.version, found);
+      });
+
+      test(
+        'keeps it for a check the user asked for, whatever the failure',
+        () async {
+          final c = controller();
+          await c.start();
+          feed.devError = AppHttpException(503, 'dev');
+          await c.checkNow();
+          expect(c.status, AppUpdateStatus.available);
+          expect(c.offer!.version, found);
+        },
+      );
+
+      test('gives way to a newer build from the track that was read', () async {
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        feed.stable = fakeSums('0.18.2');
+        await c.checkNow();
+        expect(c.offer!.track, ReleaseTrack.stable);
+        expect(c.offer!.version, const AppVersion(0, 18, 2));
+      });
+
+      test('keeps only a build from that track', () async {
+        // The release was read, and no longer offers the build found there.
+        feed.stable = fakeSums('0.18.2');
+        final c = controller();
+        await c.start();
+        expect(c.offer!.track, ReleaseTrack.stable);
+
+        feed.stable = fakeSums('0.18.1');
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.incomplete);
+        expect(c.offer, isNull);
+      });
+
+      test(
+        'with nothing found before, does not say nothing is newer',
+        () async {
+          // A check at start that lands while the dev release is replaced: the
+          // release is older, and the dev track is silent, not empty.
+          feed.dev = null;
+          final c = controller();
+          await c.start();
+          expect(c.status, AppUpdateStatus.incomplete);
+          expect(c.offer, isNull);
+        },
+      );
+
+      test('nor when it is the release that could not be read', () async {
+        feed.dev = fakeSums('0.18.2-dev.109000');
+        feed.stableError = AppHttpException(503, 'stable');
+        final c = controller();
+        await c.start();
+        expect(c.status, AppUpdateStatus.incomplete);
+      });
+
+      test('says so in the log, with the build it still offers', () async {
+        recordKeptLines();
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+        expect(keptAbout('still offering $found'), isNotEmpty);
+      });
+
+      test('lets go of a build Update finds gone, and does not say nothing is '
+          'newer until its track is read', () async {
+        final c = controller(interval: const Duration(milliseconds: 1));
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        await c.install();
+        expect(c.status, AppUpdateStatus.incomplete);
+        expect(c.offer, isNull);
+
+        // Checked again before it is up, as the status says to, it says the
+        // same - by hand, and in the background.
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.incomplete);
+        await feed.askedAtLeast(feed.asked.length + 4);
+        await pumpEventQueue();
+        expect(c.status, AppUpdateStatus.incomplete);
+
+        // Up, it is found like any other.
+        feed.dev = fakeSums('0.18.2-dev.109900');
+        await c.checkNow();
+        expect(c.status, AppUpdateStatus.available);
+        expect(c.offer!.version, AppVersion.tryParse('0.18.2-dev.109900'));
+      });
+
+      test('lets go of a build Update finds gone, and says nothing is newer '
+          'when its track has nothing newer', () async {
+        final c = controller();
+        await c.start();
+        feed.dev = null;
+        await c.checkNow();
+        expect(c.offer!.version, found);
+
+        installer.failure = ReleaseGoneException(ReleaseTrack.dev, 'gone');
+        feed.dev = fakeSums('0.18.2-dev.109000');
+        await c.install();
+        expect(c.status, AppUpdateStatus.upToDate);
+        expect(c.offer, isNull);
+      });
+    });
+
     test(
       'the last update download is cleared on start, for an installed copy',
       () async {
@@ -429,6 +561,22 @@ void main() {
         expect(c.latest, same(offered));
       },
     );
+
+    test('says what updating now would stop', () async {
+      // The app closes for the setup, and what it is doing with the Flipper
+      // ends with it (#549).
+      final c = controller();
+      expect(c.wouldStop, isEmpty);
+      final hold = Completer<void>();
+      final running = activity.run(
+        FlipperWork.firmwareUpdate,
+        () => hold.future,
+      );
+      expect(c.wouldStop, [FlipperWork.firmwareUpdate]);
+      hold.complete();
+      await running;
+      expect(c.wouldStop, isEmpty);
+    });
 
     test('the channel cannot be switched under a running install', () async {
       final gate = installer.gate = Completer<void>();
