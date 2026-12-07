@@ -21,6 +21,7 @@ import '../../../services/storage/fap_icons.dart' as icon_repo;
 import '../../../services/storage/picker_memory.dart';
 import '../../../components/folder_pick.dart';
 import '../../../components/notification.dart';
+import '../../../components/page_pop_scope.dart';
 import '../../../components/selection.dart';
 import '../../../components/codec/fap/icon.dart';
 import '../emulate/page.dart';
@@ -1096,7 +1097,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final accent = colors.accent;
-    return PopScope(
+    return PagePopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;

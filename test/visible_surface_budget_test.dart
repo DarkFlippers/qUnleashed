@@ -13,7 +13,7 @@
 // own file doc, record that enumerating surfaces failed here once already:
 // two of seven were found only on a second review pass.
 //
-// So a fifth marker should be a deliberate act rather than a line in a diff
+// So the next marker should be a deliberate act rather than a line in a diff
 // nobody reads twice. Raising the number below is that act. What it cannot
 // see is the `ButtonStyleButton` rule in `telemetry/options.dart`, which is a
 // type rule and has no site in `lib/` to count - that one is pinned by
@@ -26,8 +26,12 @@ import 'ratchet.dart';
 
 /// What each area holds. Raise one only with a line saying what was shown.
 ///
-/// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants and
-/// the device label, itself a switch over constants.
+/// `lib/app` - `_BottomTab`, whose four labels are `l10n.nav*` constants;
+/// and `_RailText`, the side bar's names, group titles and app name, which
+/// are translated constants, the device label, itself a switch over
+/// constants, and the update badge's status - a translated sentence around a
+/// qUnleashed release version from the update feed, or a download
+/// percentage. Never the Flipper's own name.
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
 /// title.
 /// `lib/pages/devices` - `FlipperInfoLine`, the label/value row the device
@@ -35,7 +39,7 @@ import 'ratchet.dart';
 /// info` map the firmware answers with. That one is open-ended by nature: the
 /// decision was the dump, not a reviewed field list.
 const Map<String, int> kBudget = {
-  'app': 1,
+  'app': 2,
   'components': 1,
   'pages/devices': 1,
 };

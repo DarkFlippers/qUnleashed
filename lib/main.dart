@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'app/app.dart';
 import 'app/bootstrap.dart';
+import 'app/rail_settings.dart';
 import 'app/routes.dart';
 import 'app/shutdown.dart';
 import 'pages/windows_setup/setup_window.dart';
@@ -374,6 +375,12 @@ Future<void> _runApp(AppCore core) async {
   // nothing anyway. Built unconditionally and asked whether it applies, so
   // the platform rule lives in one place (`AppUpdateController.start`).
   final appUpdate = AppUpdateController();
+  // Read before the first frame, so a side bar the user folded does not open
+  // and fold again at every launch. One read of a store `_initCore` has
+  // already opened, and it never throws - `PrefsBackedSettings.load` keeps the
+  // default when the store will not open.
+  final rail = RailSettings();
+  await rail.load();
   // Wrapped rather than wrapping inside `app.dart`, so the file that builds
   // the UI still names no Sentry type - §2's import rule - and so the recorder
   // has one stable mount point above every route.
@@ -396,6 +403,7 @@ Future<void> _runApp(AppCore core) async {
         permissions: core.permissions,
         navigatorObservers: core.telemetry.navigatorObservers,
         appUpdate: appUpdate,
+        rail: rail,
       ),
     ),
   );
