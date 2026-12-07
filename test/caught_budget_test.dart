@@ -510,6 +510,12 @@ const Map<String, int> kBudget = {
   // download runs the app, as it did before the setup window existed, instead
   // of offering to install it. At most once per start of a download.
   'main.dart': 1,
+  // `LinuxWindowSize.restore` refusing the size the last run kept, so
+  // the window opens at the default size instead of the one it was left at.
+  // Not a value of the wrong type - `PrefsReader` reports those - but a
+  // string that is not a size this build would keep: written by hand, or by a
+  // build that kept it in another shape. At most once per launch, on Linux.
+  'app': 1,
   'pages/archive': 24,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:

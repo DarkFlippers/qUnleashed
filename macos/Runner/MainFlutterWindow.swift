@@ -3,11 +3,25 @@ import Darwin
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+
+  /// The name the window's frame is kept under between runs. Renamed, every
+  /// Mac forgets where its window was.
+  private static let frameName: NSWindow.FrameAutosaveName = "MainWindow"
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController(project: RendererDartProject())
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+
+    // Where the last run left the window, read back and then named, which
+    // has AppKit keep the frame in the app's defaults whenever it moves or
+    // resizes. After the setFrame above, which would put the xib's frame back
+    // over it, and before the window is first drawn, so nothing jumps.
+    // test/window_placement_guard_test.dart holds the order. A false from
+    // either is nothing kept yet, or a name another window holds.
+    _ = self.setFrameUsingName(MainFlutterWindow.frameName)
+    _ = self.setFrameAutosaveName(MainFlutterWindow.frameName)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 

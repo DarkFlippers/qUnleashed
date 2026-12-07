@@ -138,10 +138,15 @@ void main() {
     /// Defaults to a telemetry nobody gave a DSN, which is every build by
     /// default: `stop()` returns at its own guard, so the cases below that are
     /// about the link keep their original timings.
-    AppShutdown install(_RecordingClient client, {Telemetry? telemetry}) {
+    AppShutdown install(
+      _RecordingClient client, {
+      Telemetry? telemetry,
+      Future<void> Function()? keepWindowSize,
+    }) {
       final shutdown = AppShutdown(
         client,
         telemetry ?? Telemetry(settings: DiagnosticsSettings(), dsn: ''),
+        keepWindowSize: keepWindowSize,
         exitProcess: exits.add,
       );
       // windowManager keeps a process-wide ObserverList, so a listener left
@@ -223,6 +228,59 @@ void main() {
 
       // Lets the two budgets expire, so nothing is left pending.
       await tester.pump(const Duration(seconds: 10));
+    });
+
+    // Linux keeps the window's size only once a resize has settled, so one
+    // made just before quitting is kept here or not at all: after `destroy`
+    // the process is gone.
+    testWidgets('keeps the window size before anything is torn down', (
+      tester,
+    ) async {
+      final client = _RecordingClient(steps: platform);
+      final shutdown = install(
+        client,
+        keepWindowSize: () async => platform.add('keepWindowSize'),
+      );
+      await shutdown.install();
+
+      await clickTheX();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(platform, [
+        'ensureInitialized',
+        'setPreventClose:true',
+        'keepWindowSize',
+        'disconnectAll',
+        'dispose',
+        'destroy',
+      ]);
+    });
+
+    // Its own budget, like every step here: the size of a window is not worth
+    // a quit that never finishes.
+    testWidgets('a window size that never gets kept still reaches the window', (
+      tester,
+    ) async {
+      final client = _RecordingClient(steps: platform);
+      final shutdown = install(
+        client,
+        keepWindowSize: () {
+          platform.add('keepWindowSize');
+          return Completer<void>().future;
+        },
+      );
+      await shutdown.install();
+
+      await clickTheX();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(
+        platform,
+        isNot(contains('disconnectAll')),
+        reason: 'still waiting on the size',
+      );
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(platform.last, 'destroy');
     });
 
     // A disconnect that never answers used to hold the whole exit open: one

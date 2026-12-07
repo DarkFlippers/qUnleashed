@@ -422,6 +422,20 @@ begin
         Log(Format('DELETEDATA: "%s" is not there', [Paths[I]]));
     end;
   end;
+  // And the window's size and place, which the runner keeps in the registry
+  // rather than anywhere the list could name (windows/runner/window_placement.h).
+  // test/window_placement_guard_test.dart holds this key to the runner's.
+  if RegKeyExists(HKEY_CURRENT_USER, 'Software\com.darkflippers\qUnleashed\Window') then
+  begin
+    if RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\com.darkflippers\qUnleashed\Window') then
+      Log('DELETEDATA: deleted the window placement')
+    else
+      Log('DELETEDATA: the window placement could not be deleted');
+    RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\com.darkflippers\qUnleashed');
+    RegDeleteKeyIfEmpty(HKEY_CURRENT_USER, 'Software\com.darkflippers');
+  end
+  else
+    Log('DELETEDATA: no window placement kept');
   DeleteFile(ListFile);
 end;
 

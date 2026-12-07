@@ -17,14 +17,18 @@ import '../../theme/theme.dart';
 /// note under its checkbox was not.
 const Size setupWindowSize = Size(560, 460);
 
-/// What the native runner creates the window at, and what "Just run" gives
-/// the app back. `windows/runner/main.cpp` holds the same numbers.
+/// What the native runner creates the window at when no earlier run left it
+/// anywhere it can go back to, and what "Just run" gives the app back.
+/// `windows/runner/main.cpp` holds the same numbers.
 const Size appWindowSize = Size(1280, 720);
 
 /// Shrinks the window, not yet shown, to [setupWindowSize] and fixes it there.
 ///
 /// Before the first frame: the runner shows the window only once Flutter
 /// draws into it, so the app's size is never on screen.
+///
+/// Not resizable is also how the Windows runner tells this window from the
+/// app's (`ShowFirst` in `windows/runner/flutter_window.cpp`).
 Future<void> fitWindowToSetup() async {
   await windowManager.ensureInitialized();
   await windowManager.setResizable(false);
