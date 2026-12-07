@@ -168,10 +168,14 @@ void main() {
     );
 
     await tester.binding.handlePopRoute();
-    // Past the route's exit, which on Android runs longer than `settle`.
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(FileManagerPage), findsNothing);
+    await settle(tester);
+    // The route, not the page: the page is on screen until the route's exit
+    // has run, and how long that takes is not what this is about.
+    expect(
+      tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+      isFalse,
+      reason: 'Files is still pushed',
+    );
     expect(pops, isEmpty);
 
     await closeDevice(tester, device);
