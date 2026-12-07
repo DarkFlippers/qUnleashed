@@ -2,7 +2,7 @@
   "@@locale": "ko",
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
   "languageName": "한국어",
   "@languageName": {
@@ -26,51 +26,59 @@
   },
   "navDevice": "기기",
   "@navDevice": {
-    "description": "Bottom navigation tab that opens the device screen. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, and in the tab's accessibility label."
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
   },
   "navArchive": "아카이브",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
   "navApps": "앱",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
   "navTools": "도구",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+  "navMenuExpand": "메뉴 펼치기",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+  "navMenuCollapse": "메뉴 접기",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
   "deviceStateNoDevice": "기기 없음",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when no Flipper has ever been paired. Also shown in place of the Flipper's name under page titles and on the device page when no name is known."
   },
   "deviceStateDisconnected": "연결 끊김",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when a known Flipper is not currently connected."
   },
   "deviceStateConnecting": "연결 중",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the link to the Flipper is being established."
   },
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
   "deviceStateRecovering": "복구 중",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper firmware is being repaired."
   },
   "deviceStateSyncing": "동기화 중",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the archive is being read from the Flipper."
   },
   "deviceStateSynced": "동기화 완료",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the archive finished syncing."
   },
   "deviceStateConnected": "연결됨",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the Flipper is connected."
   },
   "themeModeFirmware": "펌웨어에 맞춤",
   "@themeModeFirmware": {
@@ -5210,7 +5218,7 @@
   },
   "fmFiles": "파일",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
   "fmNoMatches": "일치하는 항목이 없습니다",
   "@fmNoMatches": {
@@ -6302,7 +6310,7 @@
   },
   "archiveDeleted": "삭제된 항목",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
   "archiveNoFilesFilter": "필터와 일치하는 파일이 없습니다",
   "@archiveNoFilesFilter": {
@@ -6318,7 +6326,7 @@
   },
   "archiveFavorites": "즐겨찾기",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
   "archiveConnectToLaunch": "앱을 실행하려면 기기를 연결하세요",
   "@archiveConnectToLaunch": {
@@ -7610,11 +7618,11 @@
   },
   "appUpdateDownloading": "업데이트 다운로드 중…",
   "@appUpdateDownloading": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads, before its size is known."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads, before its size is known."
   },
   "appUpdateDownloadingPercent": "업데이트 다운로드 중: {percent}%",
   "@appUpdateDownloadingPercent": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads. {percent} is a whole number from 0 to 100.",
     "placeholders": {
       "percent": {
         "type": "int"
@@ -7623,11 +7631,15 @@
   },
   "appUpdateInstalling": "설치 중입니다. qUnleashed가 닫혔다가 자동으로 다시 열립니다.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
   },
   "appUpdateInstallFailed": "업데이트를 설치할 수 없습니다. 다시 시도하거나 릴리스 페이지에서 다운로드하세요.",
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdateIncomplete": "지금은 일부 릴리스를 읽을 수 없어 더 새로운 버전이 나와 있을 수 있습니다. 나중에 다시 확인하세요.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time, or longer when publishing it failed; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
   },
   "appUpdatePortableNote": "이 사본은 설치 없이 실행 중이므로 스스로 업데이트할 수 없습니다. 릴리스 페이지에서 새 버전을 다운로드하고, 열리면 \"설치\"를 선택하세요. 그다음부터는 한 번에 업데이트됩니다.",
   "@appUpdatePortableNote": {
@@ -7641,13 +7653,41 @@
   "@appUpdateInstall": {
     "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
   },
+  "appUpdateStopsTitle": "지금 업데이트할까요?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+  "appUpdateStopsBody": "업데이트하려면 qUnleashed가 닫히며, 다음 작업이 중단됩니다:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+  "appUpdateStopsConfirm": "그래도 업데이트",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+  "appUpdateStopsFileTransfer": "파일 전송",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
+  },
+  "appUpdateStopsFirmwareUpdate": "펌웨어 업데이트",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+  "appUpdateStopsAppInstall": "앱 설치",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+  "appUpdateStopsKeyRecovery": "키 복구",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
   "appUpdateOpenReleasePage": "릴리스 페이지 열기",
   "@appUpdateOpenReleasePage": {
     "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
   },
   "appUpdateRailTooltip": "업데이트 가능: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip otherwise; a screen reader reads it either way. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"

@@ -2,7 +2,7 @@
   "@@locale": "uk",
   "appTitle": "qUnleashed",
   "@appTitle": {
-    "description": "Application name shown in the OS task switcher. Product name, keep untranslated."
+    "description": "Application name shown in the OS task switcher and at the top of the side bar of a wide window. Product name, keep untranslated."
   },
   "languageName": "Українська",
   "@languageName": {
@@ -26,51 +26,59 @@
   },
   "navDevice": "Пристрій",
   "@navDevice": {
-    "description": "Bottom navigation tab that opens the device screen. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, and in the tab's accessibility label."
+    "description": "Bottom navigation tab that opens the device screen, and the same entry in the side bar of a wide window. A noun, not a status: the tab used to be labelled with the connection state instead, which is a sentence in several languages and could not be drawn at a raised text size. The state is on the tab's icon now, in the tab's accessibility label, and on a second line under this name in the side bar."
   },
   "navArchive": "Архів",
   "@navArchive": {
-    "description": "Bottom navigation tab that opens the file archive."
+    "description": "Bottom navigation tab that opens the file archive. In the side bar of a wide window it is the heading over the archive's entries (Files, NFC, Sub-GHz and the rest), which have no single page there."
   },
   "navApps": "Застосунки",
   "@navApps": {
-    "description": "Bottom navigation tab that opens the apps catalog."
+    "description": "Bottom navigation tab that opens the apps catalog, and the same entry in the side bar of a wide window."
   },
   "navTools": "Інструменти",
   "@navTools": {
-    "description": "Bottom navigation tab that opens the tools list."
+    "description": "Bottom navigation tab that opens the tools list, and the same entry in the side bar of a wide window."
+  },
+  "navMenuExpand": "Розгорнути меню",
+  "@navMenuExpand": {
+    "description": "Tooltip and screen-reader label of the menu button at the top of the side bar on a wide window, while the side bar shows icons only, in a window wide enough for names. Pressing it shows each entry's name beside its icon, and the choice is remembered."
+  },
+  "navMenuCollapse": "Згорнути меню",
+  "@navMenuCollapse": {
+    "description": "Tooltip and screen-reader label of the same menu button while the side bar shows names. Pressing it folds the names away and leaves the icons, and the choice is remembered."
   },
   "deviceStateNoDevice": "Немає пристрою",
   "@deviceStateNoDevice": {
-    "description": "Device tab label when no Flipper has ever been paired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when no Flipper has ever been paired. Also shown in place of the Flipper's name under page titles and on the device page when no name is known."
   },
   "deviceStateDisconnected": "Від''єднано",
   "@deviceStateDisconnected": {
-    "description": "Device tab label when a known Flipper is not currently connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when a known Flipper is not currently connected."
   },
   "deviceStateConnecting": "З''єднання",
   "@deviceStateConnecting": {
-    "description": "Device tab label while the link to the Flipper is being established."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the link to the Flipper is being established."
   },
   "deviceStateDfu": "DFU",
   "@deviceStateDfu": {
-    "description": "Device tab label while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper is in firmware recovery (DFU) mode. Technical abbreviation, usually left as is."
   },
   "deviceStateRecovering": "Відновлення",
   "@deviceStateRecovering": {
-    "description": "Device tab label while the Flipper firmware is being repaired."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the Flipper firmware is being repaired."
   },
   "deviceStateSyncing": "Синхронізація",
   "@deviceStateSyncing": {
-    "description": "Device tab label while the archive is being read from the Flipper."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, while the archive is being read from the Flipper."
   },
   "deviceStateSynced": "Синхронізовано",
   "@deviceStateSynced": {
-    "description": "Device tab label when the archive finished syncing."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the archive finished syncing."
   },
   "deviceStateConnected": "З''єднано",
   "@deviceStateConnected": {
-    "description": "Device tab label when the Flipper is connected."
+    "description": "Shown under Device in the side bar of a wide window, in two short lines at most - or after it in that entry's tooltip while the side bar shows icons only - and read out with the Device tab, when the Flipper is connected."
   },
   "themeModeFirmware": "Як у прошивці",
   "@themeModeFirmware": {
@@ -5210,7 +5218,7 @@
   },
   "fmFiles": "Файли",
   "@fmFiles": {
-    "description": "Section heading above the files of a listing."
+    "description": "Section heading above the files of a listing. Also the side bar entry of a wide window that opens the file manager on the Flipper's storage."
   },
   "fmNoMatches": "Збігів немає",
   "@fmNoMatches": {
@@ -6302,7 +6310,7 @@
   },
   "archiveDeleted": "Видалені",
   "@archiveDeleted": {
-    "description": "Title of the screen listing deleted files."
+    "description": "Title of the screen listing deleted files, and the side bar entry of a wide window that opens it."
   },
   "archiveNoFilesFilter": "Немає файлів, що відповідають фільтру",
   "@archiveNoFilesFilter": {
@@ -6318,7 +6326,7 @@
   },
   "archiveFavorites": "Обрані",
   "@archiveFavorites": {
-    "description": "Title of the screen listing starred files."
+    "description": "Title of the screen listing starred files, and the side bar entry of a wide window that opens it."
   },
   "archiveConnectToLaunch": "Підключіть пристрій, щоб запускати застосунки",
   "@archiveConnectToLaunch": {
@@ -7610,11 +7618,11 @@
   },
   "appUpdateDownloading": "Завантаження оновлення…",
   "@appUpdateDownloading": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads, before its size is known."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads, before its size is known."
   },
   "appUpdateDownloadingPercent": "Завантаження оновлення: {percent}%",
   "@appUpdateDownloadingPercent": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, while the installer downloads. {percent} is a whole number from 0 to 100.",
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - while the installer downloads. {percent} is a whole number from 0 to 100.",
     "placeholders": {
       "percent": {
         "type": "int"
@@ -7623,11 +7631,15 @@
   },
   "appUpdateInstalling": "Встановлення. qUnleashed закриється і відкриється знову сам.",
   "@appUpdateInstalling": {
-    "description": "Status on the App updates screen and in the update prompt, and the tooltip and screen-reader label of the side bar's update button, once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
+    "description": "Status on the App updates screen and in the update prompt, and beside the side bar's update button - drawn there while the side bar shows names, cut after two lines, and its tooltip otherwise; a screen reader reads it either way - once the update has been downloaded and started: the app waits for the update's own window, then closes for it."
   },
   "appUpdateInstallFailed": "Не вдалося встановити оновлення. Спробуйте ще раз або завантажте його зі сторінки релізу.",
   "@appUpdateInstallFailed": {
     "description": "Status on the App updates screen and in the update prompt when the update did not happen: downloading, checking or starting the installer failed, its window did not take the update, the release lists an installer that is not there, or the installer ran after the app closed and left the old version in place."
+  },
+  "appUpdateIncomplete": "Зараз не вдалося прочитати деякі релізи, тож може вже бути новіша версія. Перевірте ще раз пізніше.",
+  "@appUpdateIncomplete": {
+    "description": "Status on the App updates screen and in the update prompt when a check found nothing newer but could not read every release it looks at. Most often the Development release, which is replaced on every change and missing for a few minutes each time, or longer when publishing it failed; also shown when the user pressed Update and restart in that window and the build on offer had been taken down."
   },
   "appUpdatePortableNote": "Ця копія працює без встановлення, тому не може оновитися сама. Завантажте нову версію зі сторінки релізу і, коли вона відкриється, виберіть «Встановити»: надалі qUnleashed оновлюватиметься в один крок.",
   "@appUpdatePortableNote": {
@@ -7641,13 +7653,41 @@
   "@appUpdateInstall": {
     "description": "Button on the App updates screen and in the update prompt that downloads and installs the newer build, then restarts the app."
   },
+  "appUpdateStopsTitle": "Оновити зараз?",
+  "@appUpdateStopsTitle": {
+    "description": "Title of the question asked after the user pressed Update and restart while the app is busy with the Flipper: the app closes for the update, which would end what it is doing. Under it is appUpdateStopsBody and a list of what would stop."
+  },
+  "appUpdateStopsBody": "qUnleashed закриється для оновлення, і це зупинить:",
+  "@appUpdateStopsBody": {
+    "description": "Above a bulleted list of what the app is doing with the Flipper, each item one of the appUpdateStops... names, in the question asked before an update closes the app."
+  },
+  "appUpdateStopsConfirm": "Усе одно оновити",
+  "@appUpdateStopsConfirm": {
+    "description": "Button in the question asked before an update closes the app while it is busy with the Flipper: updates now, ending what is in the list. Beside it is Cancel."
+  },
+  "appUpdateStopsFileTransfer": "Передавання файлів",
+  "@appUpdateStopsFileTransfer": {
+    "description": "An item in the list of what an update would stop: files being sent to or from the Flipper, from the file manager, the archive, Flibler, or the SubGHz seed tool saving its capture."
+  },
+  "appUpdateStopsFirmwareUpdate": "Оновлення прошивки",
+  "@appUpdateStopsFirmwareUpdate": {
+    "description": "An item in the list of what an update of the app would stop: the Flipper's own firmware being uploaded and installed. Not the app's update."
+  },
+  "appUpdateStopsAppInstall": "Встановлення застосунків",
+  "@appUpdateStopsAppInstall": {
+    "description": "An item in the list of what an update would stop: apps from the catalog being installed, updated, removed or restored on the Flipper."
+  },
+  "appUpdateStopsKeyRecovery": "Відновлення ключів",
+  "@appUpdateStopsKeyRecovery": {
+    "description": "An item in the list of what an update would stop: recovering keys from what the Flipper captured - MIFARE, Ultralight C or a SubGHz seed - which can take minutes."
+  },
   "appUpdateOpenReleasePage": "Відкрити сторінку релізу",
   "@appUpdateOpenReleasePage": {
     "description": "Button on the App updates screen and in the update prompt that opens the newer build's page on GitHub in the browser."
   },
   "appUpdateRailTooltip": "Доступне оновлення: {version}",
   "@appUpdateRailTooltip": {
-    "description": "Tooltip and screen-reader label of the button at the foot of the desktop side bar that appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
+    "description": "Drawn beside the button at the foot of the desktop side bar while the side bar shows names, and its tooltip otherwise; a screen reader reads it either way. The button appears when a newer build was found; while an update downloads or installs, that button says how it is going instead. Also the title of the prompt the button opens, including while the update downloads and installs. {version} is a version like '0.19.0' or '0.19.0-dev · 109780' and is not translated.",
     "placeholders": {
       "version": {
         "type": "String"
