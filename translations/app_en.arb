@@ -3602,6 +3602,16 @@
     "description": "Explanation of the command line tool."
   },
 
+  "toolDeviceLogs": "Device logs",
+  "@toolDeviceLogs": {
+    "description": "Tool that shows the Flipper's own log as it happens, and the title of its page."
+  },
+
+  "toolDeviceLogsSubtitle": "Watch your device''s log and save it to a file",
+  "@toolDeviceLogsSubtitle": {
+    "description": "Explanation of the device logs tool."
+  },
+
   "toolPixelDraw": "Pixel Draw",
   "@toolPixelDraw": {
     "description": "Tool for drawing Flipper animations. Product name inside this app."
@@ -3704,7 +3714,7 @@
 
   "cliWriteFailed": "[not sent: {error}]",
   "@cliWriteFailed": {
-    "description": "Written into the CLI terminal, in red, when a keystroke or Ctrl-C could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when a keystroke, Ctrl-C or a command could not be delivered to the device. Keep it short and bracketed: it sits inline among the device's own output. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3714,7 +3724,7 @@
 
   "cliStartFailed": "[could not open the CLI session: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. The terminal stays black and accepts nothing after this. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3724,12 +3734,66 @@
 
   "cliDisconnected": "[disconnected]",
   "@cliDisconnected": {
-    "description": "Written into the CLI terminal, in red, when the device goes away. Explains why the terminal has stopped responding to input."
+    "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
 
   "cliSendCtrlC": "Send Ctrl+C",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
+  },
+
+  "logsLevelError": "Error",
+  "@logsLevelError": {
+    "description": "Choice on the device logs page: show only errors."
+  },
+
+  "logsLevelWarning": "Warning",
+  "@logsLevelWarning": {
+    "description": "Choice on the device logs page: show warnings and errors."
+  },
+
+  "logsLevelInfo": "Info",
+  "@logsLevelInfo": {
+    "description": "Choice on the device logs page, and the default: show information, warnings and errors."
+  },
+
+  "logsStart": "Start",
+  "@logsStart": {
+    "description": "Button on the device logs page that starts the log again after it was stopped."
+  },
+
+  "logsStop": "Stop",
+  "@logsStop": {
+    "description": "Button on the device logs page that stops the log. Lines already shown stay."
+  },
+
+  "logsWaiting": "Waiting for the device''s log…",
+  "@logsWaiting": {
+    "description": "Shown in the empty device logs page while the log is running but the device has said nothing yet."
+  },
+
+  "logsStopped": "The log is stopped",
+  "@logsStopped": {
+    "description": "Shown in the empty device logs page after the user stopped the log, or after it failed to start."
+  },
+  "logsNotStarted": "[the device did not start its log - tap Start to try again]",
+  "@logsNotStarted": {
+    "description": "Written into the device logs page, in red, when the device did not answer the command that starts its log. Keep it short and bracketed like the other inline notices; Start is the play button in the top bar (logsStart)."
+  },
+
+  "logsSaveTitle": "Save the device log",
+  "@logsSaveTitle": {
+    "description": "Title of the file picker when saving the device log to a file."
+  },
+
+  "logsSaved": "Log saved",
+  "@logsSaved": {
+    "description": "Toast after the device log was saved to a file."
+  },
+
+  "logsSaveFailed": "Could not save the log",
+  "@logsSaveFailed": {
+    "description": "Toast when the device log could not be saved to a file."
   },
 
   "paintTitle": "Pixel Draw",

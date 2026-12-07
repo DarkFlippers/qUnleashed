@@ -547,7 +547,13 @@ const Map<String, int> kBudget = {
   //    rather than dropped because it was the absence of this mkdir that made
   //    the app's key hand-back land nothing on a card whose folder had never
   //    been created, with the card's key already erased.
-  'pages/tools': 15,
+  //
+  // 16. `DeviceLogsPage._save` unable to write the log the user asked to save.
+  //    The toast says it failed; the line says why (permission, disk, picker).
+  //
+  // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
+  //    answered, so the log the user asked for did not start. Once per start.
+  'pages/tools': 17,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,
