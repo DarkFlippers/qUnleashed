@@ -141,17 +141,25 @@ The shape, which `check_changelog.sh` enforces:
 ```markdown
 ## Main changes
 - Version: 0.16.0
-- Tools: **A headline in bold** - what it does, and what it cost (by @mishamyte | PR #264 | Closes #142)
+- Tools: the pull request's title (by @mishamyte | PR #264 | Closes #142)
 ## Other changes
 - Fixed: the smaller ones, same shape (by @apfxtech)
 ```
+
+**One entry per pull request: its area and its title.** A later pull request
+on the same feature gets a line of its own, never an extension of an earlier
+bullet - the credit then says which pull request did what. A title with no
+area prefix takes one (`Build the Linux release...` reads `Linux: build the
+Linux release...`). A pull request that also fixed something its title does
+not name - and that users of the last release had - may keep a `Fixed:` line
+for it under `Other`.
 
 **A bullet is one line, however long.** The credit has to be the last thing on
 it, so a bullet wrapped across two lines fails with "no well-formed credit" -
 the guard reads line by line and cannot see a continuation.
 
 - **Two sections.** `## Main changes` is what somebody would install the build
-  for; `## Other changes` is everything else. `Main` bolds its headline.
+  for; `## Other changes` is everything else.
 - **`- ` bullets**, never `* `, and every bullet opens with an area and a
   colon - `Tools:`, `Archive:`, `Connection:`, `Fixed:`.
 - **Every bullet credits somebody**, last on the line:
