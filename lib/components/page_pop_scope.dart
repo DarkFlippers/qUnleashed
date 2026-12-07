@@ -30,8 +30,9 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 /// **A page out of sight still has its [PopScope] on the route.** The shell
 /// keeps every page it has shown mounted in an [IndexedStack], so Files, once
 /// visited, went on refusing back from behind every other destination: back
-/// on the device page walked Files up a folder nobody could see, and reached
-/// the system only once Files was at its root. The stack tells each child
+/// on the device page walked Files up a folder nobody could see, and once
+/// Files was at its root, popped the shell's route - the app's only one - and
+/// took the app off the screen. The stack tells each child
 /// whether it is the one shown, through [Visibility.of], and a page it hides
 /// here neither refuses nor hears. Not hearing is the half that needs saying:
 /// when any page on a route refuses, the route tells every page on it, the
@@ -40,7 +41,8 @@ class DrawerOverPage extends InheritedNotifier<ValueListenable<bool>> {
 /// **A drawer closes on back through an entry on the route, and the route
 /// asks its pages first.** `ModalRoute.popDisposition` returns "do not pop"
 /// when any [PopScope] on it refuses, before it looks at the drawer's entry,
-/// and every refusing page then hears the back as its own. Files is kept
+/// and every page on it then hears the back - the refusing ones as their own.
+/// Files is kept
 /// mounted in the shell's stack once visited, so on a phone held sideways back
 /// walked it up a folder a press behind an open drawer, and closed the drawer
 /// only once Files reached its root.

@@ -9,6 +9,7 @@
 // stepping up a folder nobody could see.
 import 'dart:async';
 
+import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -57,19 +58,44 @@ void main() {
 
   List<String> systemPops(WidgetTester tester) => platform(tester).pops;
 
-  /// Whether Files lets back through, shown or not.
-  bool filesLetsBackThrough(WidgetTester tester) => (tester.widget(
-    find
-        .descendant(
-          of: find.byType(FileManagerPage, skipOffstage: false),
-          matching: find.byWidgetPredicate(
-            (w) => w is PopScope,
-            skipOffstage: false,
-          ),
-          skipOffstage: false,
-        )
-        .first,
-  ) as PopScope).canPop;
+  /// The breadcrumb Files draws for /ext, shown or not: there while Files is
+  /// in /ext, gone at the root of storage.
+  final inExt = find.descendant(
+    of: find.byType(FileManagerPage, skipOffstage: false),
+    matching: find.text('ext', skipOffstage: false),
+    skipOffstage: false,
+  );
+
+  NavigatorState navigator(WidgetTester tester) =>
+      tester.state<NavigatorState>(find.byType(Navigator));
+
+  /// Files pushed over another page, opened on /ext.
+  Future<DeviceController> pushFiles(WidgetTester tester) async {
+    final (device, _) = mountedDevice();
+    await tester.pumpWidget(wrapWithDevice(const SizedBox.expand(), device));
+    unawaited(
+      navigator(tester).push(
+        MaterialPageRoute<void>(
+          builder: (_) => FileManagerPage(client: ListingFlipper()),
+        ),
+      ),
+    );
+    await settle(tester);
+    return device;
+  }
+
+  /// Files as the first page, as in the shell, at the root of storage.
+  Future<DeviceController> pumpFilesAtRoot(WidgetTester tester) async {
+    final (device, _) = mountedDevice();
+    await tester.pumpWidget(
+      wrapWithDevice(
+        FileManagerPage(client: _FolderFlipper(), initialPath: '/'),
+        device,
+      ),
+    );
+    await settle(tester);
+    return device;
+  }
 
   /// The whole app on a wide window, where the side bar reaches Files.
   Future<DeviceController> pumpShell(WidgetTester tester) async {
@@ -103,11 +129,7 @@ void main() {
     final device = await pumpShell(tester);
 
     await goTo(tester, l10nGlobal.fmFiles);
-    expect(
-      filesLetsBackThrough(tester),
-      isFalse,
-      reason: 'it opens on /ext, which has a folder above it',
-    );
+    expect(inExt, findsOneWidget, reason: 'Files opens on /ext');
 
     await goTo(tester, l10nGlobal.navDevice);
     await tester.binding.handlePopRoute();
@@ -120,8 +142,8 @@ void main() {
 
     await goTo(tester, l10nGlobal.fmFiles);
     expect(
-      filesLetsBackThrough(tester),
-      isFalse,
+      inExt,
+      findsOneWidget,
       reason: 'Files was walked up a folder out of sight',
     );
 
@@ -137,16 +159,16 @@ void main() {
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(pops, isEmpty, reason: 'back is the step up from /ext');
-    expect(filesLetsBackThrough(tester), isTrue, reason: 'it is at the root');
+    expect(inExt, findsNothing, reason: 'back is the step up from /ext');
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(pops, hasLength(1));
     expect(
       find.byType(FileManagerPage),
       findsOneWidget,
       reason: "back popped the shell's route, the only one there is",
     );
+    expect(pops, hasLength(1));
 
     await closeDevice(tester, device);
   });
@@ -189,33 +211,19 @@ void main() {
   testWidgets('pushed over another page, Files is walked up and then closed '
       'by back, without the system asked', (tester) async {
     final pops = systemPops(tester);
-    final (device, _) = mountedDevice();
-    await tester.pumpWidget(wrapWithDevice(const SizedBox.expand(), device));
-    unawaited(
-      tester
-          .state<NavigatorState>(find.byType(Navigator))
-          .push(
-            MaterialPageRoute<void>(
-              builder: (_) => FileManagerPage(client: ListingFlipper()),
-            ),
-          ),
-    );
-    await settle(tester);
+    final device = await pushFiles(tester);
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(
-      find.byType(FileManagerPage),
-      findsOneWidget,
-      reason: 'back is the step up from /ext',
-    );
+    expect(inExt, findsNothing, reason: 'back is the step up from /ext');
+    expect(navigator(tester).canPop(), isTrue, reason: 'back closed Files');
 
     await tester.binding.handlePopRoute();
     await settle(tester);
     // The route, not the page: the page is on screen until the route's exit
     // has run, and how long that takes is not what this is about.
     expect(
-      tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+      navigator(tester).canPop(),
       isFalse,
       reason: 'Files is still pushed',
     );
@@ -223,4 +231,68 @@ void main() {
 
     await closeDevice(tester, device);
   });
+
+  // At the root of storage there is no folder to go up, so the selection and
+  // the search are the only steps that keep back on Files.
+  testWidgets('at the root of storage, back clears a selection before it '
+      'goes to the system', (tester) async {
+    final pops = systemPops(tester);
+    final device = await pumpFilesAtRoot(tester);
+    await tester.longPress(find.text('badusb'));
+    await settle(tester);
+    final selected = find.text(l10nGlobal.selectedCount(1));
+    expect(selected, findsOneWidget, reason: 'the long press selected nothing');
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(selected, findsNothing);
+    expect(pops, isEmpty, reason: 'back left with the selection up');
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(pops, hasLength(1));
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('and a search before it goes to the system', (tester) async {
+    final pops = systemPops(tester);
+    final device = await pumpFilesAtRoot(tester);
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'app');
+    await settle(tester);
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(
+      tester.widget<TextField>(search).controller!.text,
+      isEmpty,
+      reason: 'back left the search up',
+    );
+    expect(pops, isEmpty, reason: 'back left with the search up');
+
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(pops, hasLength(1));
+
+    await closeDevice(tester, device);
+  });
+}
+
+/// A Flipper whose every folder holds a folder, `badusb` - a row a long press
+/// selects, where a file's row is a drag source - and a file, the listing
+/// `file_manager_select_all_test.dart` lays out cleanly in the test font.
+class _FolderFlipper with FlipperRpcFake, ArchiveRpcFake {
+  @override
+  List<Main> framesFor(Main request) => request.hasStorageListRequest()
+      ? [
+          Main(
+            storageListResponse: ListResponse()
+              ..file.addAll([dir('badusb'), tag('notes.txt')]),
+          ),
+        ]
+      : const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
