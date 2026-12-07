@@ -599,10 +599,10 @@ class RecoverController extends ChangeNotifier {
   /// A filter over [keys], or one that matches nothing when it cannot be
   /// built - [what] names it in the warning.
   ///
-  /// A filter only saves time: without one the run still does the work, it
-  /// just does the work it could have skipped. Degrading here must never cost
-  /// a key, and a throw would - it reaches `_start`, which ends the run before
-  /// the dictionary write, so nothing found so far would be saved.
+  /// A filter only saves time: without one the run does the work it could
+  /// have skipped. Degrading here must never cost a key, and a throw would -
+  /// it reaches `_start`, which ends the run before the dictionary write, so
+  /// nothing found so far would be saved.
   KnownKeyFilter _filterOver(Iterable<String> keys, String what) {
     try {
       return _knownKeyFilter(keys);
