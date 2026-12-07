@@ -152,6 +152,8 @@ void main() {
       '50x1000',
       '99x700',
       '10000x700',
+      '700x10000',
+      '99999999999999999999x700',
       'abc',
       '',
       '1000 x 700',
@@ -267,6 +269,24 @@ void main() {
       await window('resize');
       await tester.pump(settle);
       expect(store.writes, 1, reason: 'one change, kept once');
+    });
+
+    // Dragged down to its title bar: the next run would refuse it, so the
+    // size before it stays kept.
+    testWidgets('a size the next run would refuse is not kept', (tester) async {
+      keptBefore('1000x700');
+      final memory = installed();
+      await memory.restore();
+
+      size = const Size(1000, 60);
+      await window('resize');
+      await tester.pump(settle);
+      expect(await keptNow(), '1000x700');
+
+      maximized = true;
+      await window('maximize');
+      await tester.pump(settle);
+      expect(await keptNow(), '1000x700 maximized');
     });
 
     testWidgets('a write the store refused is tried again', (tester) async {

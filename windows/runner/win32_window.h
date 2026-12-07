@@ -40,7 +40,7 @@ class Win32Window {
   // as-is: the frame was measured on the monitor it puts the window back on,
   // so it is not scaled. A window born there has that monitor's DPI from the
   // start, rather than being moved onto it and rescaled. The window is
-  // invisible until |Show| is called.
+  // invisible until it is shown.
   bool Create(const std::wstring& title, const RECT& frame);
 
   // Show the current window. Returns true if the window was successfully shown.

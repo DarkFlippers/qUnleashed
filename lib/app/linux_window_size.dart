@@ -21,9 +21,8 @@ import '../services/settings/persist.dart';
 /// seen being set, and window_manager hands GTK the size as it is, with no
 /// monitor's scale applied.
 ///
-/// The size and not the place. GNOME leaves placing a window to its window
-/// manager, and its own apps never keep the position; under Wayland an app
-/// can neither read nor set where its window is.
+/// The size and not the place: under Wayland an app can neither read nor set
+/// where its window is.
 class LinuxWindowSize with WindowListener {
   LinuxWindowSize({this._settle = const Duration(milliseconds: 500)});
 
@@ -57,7 +56,9 @@ class LinuxWindowSize with WindowListener {
     if (raw == null) return;
     final kept = _parse(raw);
     if (kept == null) {
-      LogService.caught('[Window] ignored a kept size it cannot read: "$raw"');
+      LogService.caught(
+        '[Window] ignored a kept size it will not put back: "$raw"',
+      );
       return;
     }
     _kept = raw;
@@ -99,7 +100,12 @@ class LinuxWindowSize with WindowListener {
     final maximized = await windowManager.isMaximized();
     // A maximized window fills the work area: the size to keep is the one it
     // had before, which unmaximizing gives back.
-    if (!maximized) _restored = await windowManager.getSize();
+    if (!maximized) {
+      final size = await windowManager.getSize();
+      // Not one the next run would refuse: the last size it would put back
+      // stays kept instead.
+      if (_fits(size.width.round(), size.height.round())) _restored = size;
+    }
     final value = _format(_restored, maximized: maximized);
     if (value == null || value == _kept) return;
     if (await persistSetting(
@@ -112,17 +118,24 @@ class LinuxWindowSize with WindowListener {
 }
 
 /// Narrower or shorter than this is a value written by hand, or a window
-/// dragged down to little more than its title bar: neither is worth putting
-/// back, and the window opens at the runner's default instead. The Windows
-/// runner's `kSmallestEdge` is the same number, counted in physical pixels.
+/// dragged down to little more than its title bar: neither is worth keeping
+/// or putting back. The Windows runner's `kSmallestEdge` is the same number,
+/// counted in physical pixels.
 const _smallestEdge = 100;
+
+/// Wider than an 8K screen at 100%, and a cap on what a corrupted value can
+/// ask GTK for. A window stretched wider across several screens is not kept.
+const _largestEdge = 9999;
+
+bool _fits(int width, int height) =>
+    width >= _smallestEdge &&
+    height >= _smallestEdge &&
+    width <= _largestEdge &&
+    height <= _largestEdge;
 
 const _maximized = 'maximized';
 
-/// At most four digits an edge, so at most 9999 logical pixels: wider than
-/// an 8K screen at 100%, and short of what a corrupted value could ask GTK
-/// for.
-final _sizePattern = RegExp(r'^(\d{1,4})x(\d{1,4})$');
+final _sizePattern = RegExp(r'^(\d+)x(\d+)$');
 
 String? _format(Size? size, {required bool maximized}) {
   final parts = [
@@ -141,9 +154,9 @@ String? _format(Size? size, {required bool maximized}) {
   if (parts.isNotEmpty) {
     final match = _sizePattern.firstMatch(parts.single);
     if (match == null) return null;
-    final width = int.parse(match[1]!);
-    final height = int.parse(match[2]!);
-    if (width < _smallestEdge || height < _smallestEdge) return null;
+    final width = int.tryParse(match[1]!);
+    final height = int.tryParse(match[2]!);
+    if (width == null || height == null || !_fits(width, height)) return null;
     size = Size(width.toDouble(), height.toDouble());
   }
   return (size: size, maximized: maximized);

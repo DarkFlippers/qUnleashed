@@ -126,8 +126,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 }
 
 // Saved as it changes rather than at the close, so that a run that never
-// closes its window - killed, crashed, ended by a sign-out or by the
-// installer's Restart Manager - still leaves its last place behind.
+// closes its window - killed, crashed, or ended by a sign-out, which can end
+// the process once WM_ENDSESSION returns - still leaves its last place
+// behind.
 void FlutterWindow::RememberPlacement(HWND hwnd, UINT const message) {
   switch (message) {
     // A drag reports every step of the way, and only where it stops matters.
@@ -161,6 +162,7 @@ void FlutterWindow::RememberPlacement(HWND hwnd, UINT const message) {
   if (saved_ == placement) {
     return;
   }
-  SaveWindowPlacement(placement);
-  saved_ = placement;
+  if (SaveWindowPlacement(placement)) {
+    saved_ = placement;
+  }
 }

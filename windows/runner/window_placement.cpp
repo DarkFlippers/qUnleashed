@@ -33,10 +33,11 @@ std::optional<LONG> ReadLong(HKEY key, const wchar_t* name) {
   return static_cast<LONG>(value);
 }
 
-void WriteLong(HKEY key, const wchar_t* name, LONG value) {
+bool WriteLong(HKEY key, const wchar_t* name, LONG value) {
   const DWORD stored = static_cast<DWORD>(value);
-  RegSetValueExW(key, name, 0, REG_DWORD,
-                 reinterpret_cast<const BYTE*>(&stored), sizeof(stored));
+  return RegSetValueExW(key, name, 0, REG_DWORD,
+                        reinterpret_cast<const BYTE*>(&stored),
+                        sizeof(stored)) == ERROR_SUCCESS;
 }
 
 bool IsCoordinate(LONG value) {
@@ -143,18 +144,21 @@ RECT OntoMonitorOf(HWND hwnd, const RECT& frame) {
                  *to_area);
 }
 
-void SaveWindowPlacement(const WindowPlacement& placement) {
+bool SaveWindowPlacement(const WindowPlacement& placement) {
   HKEY key = nullptr;
   if (RegCreateKeyExW(HKEY_CURRENT_USER, kWindowPlacementKey, 0, nullptr, 0,
                       KEY_SET_VALUE, nullptr, &key,
                       nullptr) != ERROR_SUCCESS) {
-    return;
+    return false;
   }
   const RECT& frame = placement.frame;
-  WriteLong(key, kLeft, frame.left);
-  WriteLong(key, kTop, frame.top);
-  WriteLong(key, kWidth, frame.right - frame.left);
-  WriteLong(key, kHeight, frame.bottom - frame.top);
-  WriteLong(key, kMaximized, placement.maximized ? 1 : 0);
+  // Every value tried, even after one fails: what is written is the nearest
+  // to the window there can be.
+  bool saved = WriteLong(key, kLeft, frame.left);
+  saved &= WriteLong(key, kTop, frame.top);
+  saved &= WriteLong(key, kWidth, frame.right - frame.left);
+  saved &= WriteLong(key, kHeight, frame.bottom - frame.top);
+  saved &= WriteLong(key, kMaximized, placement.maximized ? 1 : 0);
   RegCloseKey(key);
+  return saved;
 }

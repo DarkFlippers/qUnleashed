@@ -17,10 +17,10 @@
 // window is created straight on the monitor it was left on, at that monitor's
 // scale, with nothing converted.
 struct WindowPlacement {
-  // The frame Restore gives the window back: its size and place when it is
-  // neither maximized nor minimized. A window snapped to half the screen is
-  // neither, so its snapped frame is the one kept, and the next run opens it
-  // there.
+  // The window's frame the last time it was neither maximized nor minimized:
+  // what Restore gives a maximized window back. A window snapped to half the
+  // screen counts as neither, so its snapped frame is kept, and the next run
+  // opens an ordinary window over that half.
   RECT frame;
   bool maximized;
 };
@@ -41,23 +41,25 @@ inline constexpr wchar_t kWindowPlacementKey[] =
 // or a resolution lowered - and the window then opens where it always did.
 std::optional<WindowPlacement> LoadWindowPlacement();
 
-// Keeps |placement| for the next run.
+// Keeps |placement| for the next run, and says whether the registry took all
+// of it.
 //
-// Best effort, and silent: a registry that will not take it costs the next
-// run its place and nothing more, and there is nobody to tell.
-void SaveWindowPlacement(const WindowPlacement& placement);
+// Silent: a registry that will not take it costs the next run its place and
+// nothing more, and there is nobody to tell.
+bool SaveWindowPlacement(const WindowPlacement& placement);
 
 // |frame| made to fit |area|: shrunk to it where it is larger, then moved
 // wholly inside it.
 RECT FitInto(const RECT& frame, const RECT& area);
 
 // |frame| carried onto the monitor |hwnd| is on, when it is on another one:
-// at the same place in that monitor's work area, scaled by the two monitors'
-// DPI, and fitted into it.
+// at the same place relative to that monitor's work area, scaled by the two
+// monitors' DPI, and fitted into it. A |frame| on no monitor any more - the
+// one it was on unplugged - is only fitted into the new one, unscaled.
 //
-// For a maximized window, whose restore frame Windows can move to another
-// monitor without ever showing it there - Win+Shift+Arrow, or the monitor it
-// was on unplugged - so no move reports it.
+// For a maximized window: while it is maximized no message reports its
+// restore frame, so when it is carried to another monitor - Win+Shift+Arrow,
+// or its monitor unplugged - the frame last seen is still on the old one.
 RECT OntoMonitorOf(HWND hwnd, const RECT& frame);
 
 #endif  // RUNNER_WINDOW_PLACEMENT_H_
