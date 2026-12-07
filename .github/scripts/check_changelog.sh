@@ -12,12 +12,8 @@
 # a version that disagrees with pubspec, a `Closes` with no number - those are
 # mechanical, and they are what actually went wrong.
 #
-# Deliberately NOT checked: whether a given pull request added a bullet. Most
-# changes here should not - #295 was CI only, #281 was a Crowdin sync, and
-# test-only branches are the bulk of the history - and whether a dependency or
-# submodule bump should depends on what it moved. A gate that is wrong that
-# often needs a bypass label, and a bypass label used daily stops being read.
-# The judgement is written down in docs/changelog-rules.md instead.
+# Deliberately NOT checked: whether a given pull request added a bullet. That
+# is judgement, and docs/changelog-rules.md says why and how to make it.
 #
 #   check_changelog.sh [path-to-changelog] [path-to-pubspec]
 #
@@ -117,40 +113,24 @@ fi
 
 # --- every bullet names an area, its title, and credits somebody -------------
 #
-# `Area: **Title** (by @name | PR #1 | Closes #2)`: one bullet per pull request,
-# its title in bold from a capital letter, and nothing between the title and
-# the credit. PR and the issue clause are optional - a change pushed straight
-# to main has no pull request to cite, and most have no issue - but the author
-# is not, because crediting everybody was the point of adopting this from
-# unleashed-firmware. Every author of the change is named, comma-separated
-# (`by @a, @b`). One pull request per bullet, so `PR` takes one number; an
-# issue clause may name several (`Closes #548, #549`).
+# `- Area: **Title** (by @a, @b | PR #1 | Closes #2, #3)`, as
+# docs/changelog-rules.md sets out.
 
 handle='@[A-Za-z0-9][A-Za-z0-9_-]*'
 authors="$handle(, $handle)*"
 prs="( \| PR #[0-9]+)?"
 issues="( \| (Closes|Fixes) #[0-9]+(, #[0-9]+)*)?"
-credit="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)"
-credit_whole="^$credit\$"
-credit_ends="$credit\$"
+credit="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)\$"
 # Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined. The
 # capital is `[[:upper:]]` because `[A-Z]` is a collation range in some
-# locales and would let a lower-case letter through; the area takes either
-# case, so its `[A-Za-z]` loses nothing. A single `*` may sit in a title
-# (`*.sub`), a `**` may not - it would end the bold early.
-#
-# After the title comes a bracket that opens a credit - `(by ` or `(OFW PR ` -
-# or nothing; group 2 captures it, and the credit check reads that and only
-# that, whole. So a note in brackets between the two is refused as a title
-# fault, and a second bracket ahead of the real credit cannot carry anything
-# past the credit's rules. A bullet missing its credit is reported once, for
-# that, and not again for its title. A title that fails is still credited from
-# the end of the line, so a bullet wrong in both is told both on one push.
+# locales; the area takes either case, so its `[A-Za-z]` loses nothing. A
+# single `*` may sit in a title (`*.sub`), a `**` may not.
 title_head='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*'
-titled="$title_head( \\((by |OFW PR ).*)?\$"
-# A sound title and then one bracket that is not a credit - `(PR #1 | by @a)`,
-# `(@a)` - is one fault, the credit's, and is told only that.
-titled_then_bracket="$title_head \\([^()]*\\)\$"
+# What may follow a sound title: a bracket opening a credit, one bracket that
+# is a credit gone wrong, or nothing. Anything else - a note before the credit
+# - is the title's fault; the rest are the credit's, told once.
+titled="$title_head( \\((by |OFW PR ).*| \\([^()]*\\))?\$"
+titled_credit="$title_head $credit"
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -163,18 +143,16 @@ while IFS= read -r numbered; do
     complain "Line $line_no must open with an area and a colon, as in '- <Area>: **<Title>** (by @name)': $line"
     continue
   fi
+  # A sound title is credited from the title on, so nothing can sit between
+  # the two; a broken one from the end of the line, so a bullet wrong in both
+  # is told both on one push.
   if [[ "$line" =~ $titled ]]; then
-    # `-` because a group that took no part may be unset, and `set -u` is on.
-    after_title="${BASH_REMATCH[2]-}"
-    after_title="${after_title# }"
-    [[ "$after_title" =~ $credit_whole ]] && credited=1 || credited=0
-  elif [[ "$line" =~ $titled_then_bracket ]]; then
-    credited=0
+    credited_by="$titled_credit"
   else
     complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
-    [[ "$line" =~ $credit_ends ]] && credited=1 || credited=0
+    credited_by="$credit"
   fi
-  if (( ! credited )); then
+  if [[ ! "$line" =~ $credited_by ]]; then
     complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' - one pull request - and '| Closes #2' or '| Closes #2, #3': $line"
   fi
 done < <(grep -nE '^-[[:space:]]' "$changelog")

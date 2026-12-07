@@ -58,15 +58,30 @@ accepts() {
 # Asserts the guard refuses, AND that it refused for the stated reason rather
 # than tripping over something else in the fixture - the "passed for the wrong
 # mechanism" trap this repository has hit four times.
+#
+# Every reason after the third argument must appear. The guard's last line is
+# `CHANGELOG.md: N problem(s).`, so `': 1 problem(s)'` pins how many faults a
+# fixture raised - one, not the named one plus a second for the same line.
 refuses() {
-  local label="$1" changelog="$2" pubspec="$3" because="$4" out
+  local label="$1" changelog="$2" pubspec="$3" out because
+  shift 3
   if out="$(bash "$CHECK" "$changelog" "$pubspec" 2>&1)"; then
     fail "$label was accepted"
-  elif ! grep -qF "$because" <<<"$out"; then
-    fail "$label refused for the wrong reason: $out"
-  else
-    pass "$label rejected"
+    return
   fi
+  for because in "$@"; do
+    if ! grep -qF "$because" <<<"$out"; then
+      fail "$label refused for the wrong reason (no \"$because\"): $out"
+      return
+    fi
+  done
+  pass "$label rejected"
+}
+
+# A changelog whose one bullet under Main is $1, with a sound one under Other,
+# so the only fault a case can raise is the one in its line.
+one_bullet() {
+  changelog_with "## Main changes${NL}- Version: 0.16.0${NL}- $1${NL}## Other changes${NL}- Fixed: **OK** (by @apfxtech)"
 }
 
 GOOD='## Main changes
@@ -180,73 +195,34 @@ echo "the title, one per pull request"
 # unless its credit is what the case tests, so the fault a case looks for is
 # the one it names.
 # Mutation it catches: dropping the title check.
-refuses "a title that is not in bold" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: A thing (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "the pull request's title, in bold"
+# The count catches crediting a broken title from nowhere, which would tell a
+# sound credit it is wrong.
+refuses "a title that is not in bold" "$(one_bullet 'Tools: A thing (by @mishamyte)')" "$PUBSPEC" \
+  "the pull request's title, in bold" ": 1 problem(s)"
 # Mutation it catches: widening `[[:upper:][:digit:]]` to any character.
-refuses "a title that starts in lower case" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **a thing** (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "from a capital letter"
-# Mutation it catches: letting anything follow the title - the
-# `( \((by |OFW PR ).*)?` after it widened to `(.*)?`.
-refuses "prose between the title and the credit" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **A thing** - and what it does (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+refuses "a title that starts in lower case" "$(one_bullet 'Tools: **a thing** (by @mishamyte)')" "$PUBSPEC" "from a capital letter"
+# Mutation it catches: letting anything follow the title - the alternatives
+# after it in `titled` widened to `(.*)?`.
+refuses "prose between the title and the credit" "$(one_bullet 'Tools: **A thing** - and what it does (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
 # Mutation it catches: the body back to `[^*]*`, which refuses a glob.
-accepts "a title with a single asterisk" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Sub-GHz: **Open *.sub files from the archive** (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC"
+accepts "a title with a single asterisk" "$(one_bullet 'Sub-GHz: **Open *.sub files from the archive** (by @mishamyte)')" "$PUBSPEC"
 # Mutation it catches: the body widened to `.*`, which runs on past the bold.
-refuses "a second bold span" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **A thing** and **Another** (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+refuses "a second bold span" "$(one_bullet 'Tools: **A thing** and **Another** (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
 # Mutation it catches: letting any bracket follow the title.
-refuses "a note in brackets before the credit" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **A thing** (Windows only) (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+refuses "a note in brackets before the credit" "$(one_bullet 'Tools: **A thing** (Windows only) (by @mishamyte)')" "$PUBSPEC" "nothing between it and the credit"
 # Mutation it catches: crediting from the end of the line when the title held,
 # which lets a first bracket carry a second pull request past the PR rule.
-refuses "a second credit ahead of the real one" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **A thing** (by @mishamyte | PR #260, #261) (by @mishamyte | PR #1)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "no well-formed credit"
+refuses "a second credit ahead of the real one" "$(one_bullet 'Tools: **A thing** (by @mishamyte | PR #260, #261) (by @mishamyte | PR #1)')" "$PUBSPEC" "no well-formed credit"
 # Mutation it catches: skipping the credit when the title failed, which would
 # leave the second fault for the next push.
-refuses "a bullet wrong in its title is still checked for its credit" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: A thing (by mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "no well-formed credit"
+refuses "a bullet wrong in its title is still checked for its credit" "$(one_bullet 'Tools: A thing (by mishamyte)')" "$PUBSPEC" "no well-formed credit"
 # A credit gone wrong behind a sound title is one fault. Mutation it catches:
-# dropping the branch that recognises it, which blames the title as well.
-out="$(bash "$CHECK" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **A thing** (PR #1 | by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" 2>&1 || true)"
-if [[ "$(grep -c '^::error::Line' <<<"$out")" -eq 1 ]] && grep -qF "no well-formed credit" <<<"$out"; then
-  pass "a misspelt credit after a sound title is told only about its credit"
-else
-  fail "a misspelt credit after a sound title was not told exactly its credit: $out"
-fi
-accepts "a title that starts with a digit" "$(changelog_with '## Main changes
-- Version: 0.16.0
-- Tools: **64-bit ARM builds** (by @mishamyte)
-## Other changes
-- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC"
+# dropping the one-bracket alternative after the title, which blames the title
+# as well.
+refuses "a misspelt credit after a sound title is told only about its credit" \
+  "$(one_bullet 'Tools: **A thing** (PR #1 | by @mishamyte)')" "$PUBSPEC" \
+  "no well-formed credit" ": 1 problem(s)"
+accepts "a title that starts with a digit" "$(one_bullet 'Tools: **64-bit ARM builds** (by @mishamyte)')" "$PUBSPEC"
 
 echo
 echo "the sections"
@@ -314,25 +290,20 @@ refuses "trailing whitespace" "$(changelog_trailing_space)" "$PUBSPEC" \
 
 echo
 echo "it names everything at once"
-# One push should surface every problem, not the first one. Four faults here.
-# The bullet with no area is reported once: the shape check ends that line, so
+# One push should surface every problem, not the first one: the version
+# mismatch, the uncredited bullet, the one with no area, and the asterisk. The
+# bullet with no area is reported once - the shape check ends that line, so
 # dropping its `continue` reports it again for its title.
-out="$(bash "$CHECK" \
+refuses "four faults, all reported" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Archive: **Credits nobody**
 - **No area** (by @mishamyte)
 ## Other changes
 * Fixed: **An asterisk bullet** (by @apfxtech)')" \
-  "$(pubspec_with 0.17.0)" 2>&1 || true)"
-reported="$(grep -c '^::error::' <<<"$out")"
-# Version mismatch, the uncredited bullet, the one with no area, the
-# asterisk, and the summary.
-if [[ "$reported" -eq 5 ]]; then
-  pass "four faults and a summary are all reported"
-else
-  fail "expected five ::error:: lines, got $reported: $out"
-fi
+  "$(pubspec_with 0.17.0)" \
+  "says 0.16.0 and pubspec.yaml says 0.17.0" "no well-formed credit" \
+  "must open with an area and a colon" "not '* '" ": 4 problem(s)"
 
 echo
 echo "the repository's own file"
