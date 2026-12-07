@@ -296,6 +296,35 @@ class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A device holding a folder, `badusb`, and a file, `notes.txt`: a selection
+/// of "all of them" is more than one row, and the folder is a row a long press
+/// selects.
+///
+/// The folder, and not the file, because a *file* row is wrapped in
+/// `FileDragSource`, whose `DraggableWidget` takes the long press for a drag,
+/// while `_dragSource` returns a directory's row unwrapped.
+/// `archive_bulk_outlives_page_test.dart` lands on the same side of it by
+/// accident - a deleted key is not `inLocal`, so `ArchiveKeyDragSource` hands
+/// its child straight back - and `archive_selection_filter_test.dart`, whose
+/// rows *are* draggable, has to go through the mixin instead.
+///
+/// The file is there for the layout too: with the folder alone, the browser's
+/// list overflows by a few pixels in the test font.
+class FolderAndFileFlipper with FlipperRpcFake, ArchiveRpcFake {
+  @override
+  List<Main> framesFor(Main request) => request.hasStorageListRequest()
+      ? [
+          Main(
+            storageListResponse: ListResponse()
+              ..file.addAll([dir('badusb'), tag('notes.txt')]),
+          ),
+        ]
+      : const [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// Bounded pumps, for a page `pumpAndSettle` does not return on.
 ///
 /// Every archive page keeps the sync bar's animation ticking, so a settle

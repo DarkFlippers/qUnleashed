@@ -4,10 +4,10 @@
 //
 // A drawer closes on back through an entry on the shell's route, and the route
 // asks its pages' `PopScope`s first: one refusal and every page on it hears
-// the back - the refusing ones as their own - while the drawer stays open. Files and the three
-// archive lists are mounted in the shell's stack, so on a phone held sideways
-// back walked Files up a folder a press - or cleared a selection - behind an
-// open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
+// the back - the refusing ones as their own - while the drawer stays open.
+// Files and the three archive lists are mounted in the shell's stack, so on a
+// phone held sideways back walked Files up a folder a press - or cleared a
+// selection - behind an open drawer. `nav_bar_rail_test.dart` holds the drawer's half; this file
 // holds that Files, and the frame the three archive lists share, step aside.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,12 +25,17 @@ void main() {
   setUp(() => drawerOpen = ValueNotifier(false));
   tearDown(() => drawerOpen.dispose());
 
-  /// Whether the outermost `PopScope` under [page] lets a pop through.
-  bool canPop(WidgetTester tester, Type page) => (tester.widget(
+  /// Whether the outermost `PopScope` under [page] lets a pop through, shown
+  /// or not.
+  bool canPop(WidgetTester tester, Finder page) => (tester.widget(
     find
         .descendant(
-          of: find.byType(page),
-          matching: find.byWidgetPredicate((w) => w is PopScope),
+          of: page,
+          matching: find.byWidgetPredicate(
+            (w) => w is PopScope,
+            skipOffstage: false,
+          ),
+          skipOffstage: false,
         )
         .first,
   ) as PopScope).canPop;
@@ -50,15 +55,15 @@ void main() {
         ),
       ),
     );
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, PagePopScope), isTrue);
+    expect(canPop(tester, find.byType(PagePopScope)), isTrue);
 
     drawerOpen.value = false;
     await tester.pump();
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
     expect(heard, isEmpty, reason: 'nothing was popped');
   });
 
@@ -75,16 +80,8 @@ void main() {
       onPopInvokedWithResult: (_, _) => heard.add(name),
       child: const SizedBox.expand(),
     );
-    bool letsThrough(String name) => (tester.widget(
-      find.descendant(
-        of: find.byKey(ValueKey(name), skipOffstage: false),
-        matching: find.byWidgetPredicate(
-          (w) => w is PopScope,
-          skipOffstage: false,
-        ),
-        skipOffstage: false,
-      ),
-    ) as PopScope).canPop;
+    bool letsThrough(String name) =>
+        canPop(tester, find.byKey(ValueKey(name), skipOffstage: false));
 
     await tester.pumpWidget(
       MaterialApp(
@@ -122,7 +119,7 @@ void main() {
         ),
       ),
     );
-    expect(canPop(tester, PagePopScope), isFalse);
+    expect(canPop(tester, find.byType(PagePopScope)), isFalse);
   });
 
   testWidgets('Files steps aside for the drawer', (tester) async {
@@ -137,11 +134,15 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(canPop(tester, FileManagerPage), isFalse, reason: 'its folders');
+    expect(
+      canPop(tester, find.byType(FileManagerPage)),
+      isFalse,
+      reason: 'its folders',
+    );
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, FileManagerPage), isTrue);
+    expect(canPop(tester, find.byType(FileManagerPage)), isTrue);
 
     await closeDevice(tester, device);
   });
@@ -169,13 +170,13 @@ void main() {
       ),
     );
     expect(
-      canPop(tester, ArchiveListScaffold),
+      canPop(tester, find.byType(ArchiveListScaffold)),
       isFalse,
       reason: 'its selection',
     );
 
     drawerOpen.value = true;
     await tester.pump();
-    expect(canPop(tester, ArchiveListScaffold), isTrue);
+    expect(canPop(tester, find.byType(ArchiveListScaffold)), isTrue);
   });
 }

@@ -128,9 +128,8 @@ class ArchiveListScaffold extends StatelessWidget {
       // leave. Not only tidiness: a route's `popDisposition` refuses the pop
       // if *any* registered entry does, and every entry then hears
       // `didPop: false` - so a page with nothing selected hears it whenever
-      // another page on its route refuses. `PagePopScope` keeps the pages the
-      // shell hides from refusing or hearing; this keeps the page shown safe
-      // should anything else on its route ever refuse.
+      // another page on its route refuses. `PagePopScope` covers the pages
+      // the shell hides; this covers the page shown.
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) picking?.onClose();
       },

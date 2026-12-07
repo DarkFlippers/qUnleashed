@@ -9,7 +9,6 @@
 // stepping up a folder nobody could see.
 import 'dart:async';
 
-import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,8 +55,6 @@ void main() {
     return (pops: pops, told: told);
   }
 
-  List<String> systemPops(WidgetTester tester) => platform(tester).pops;
-
   /// The breadcrumb Files draws for /ext, shown or not: there while Files is
   /// in /ext, gone at the root of storage.
   final inExt = find.descendant(
@@ -69,27 +66,12 @@ void main() {
   NavigatorState navigator(WidgetTester tester) =>
       tester.state<NavigatorState>(find.byType(Navigator));
 
-  /// Files pushed over another page, opened on /ext.
-  Future<DeviceController> pushFiles(WidgetTester tester) async {
-    final (device, _) = mountedDevice();
-    await tester.pumpWidget(wrapWithDevice(const SizedBox.expand(), device));
-    unawaited(
-      navigator(tester).push(
-        MaterialPageRoute<void>(
-          builder: (_) => FileManagerPage(client: ListingFlipper()),
-        ),
-      ),
-    );
-    await settle(tester);
-    return device;
-  }
-
   /// Files as the first page, as in the shell, at the root of storage.
   Future<DeviceController> pumpFilesAtRoot(WidgetTester tester) async {
     final (device, _) = mountedDevice();
     await tester.pumpWidget(
       wrapWithDevice(
-        FileManagerPage(client: _FolderFlipper(), initialPath: '/'),
+        FileManagerPage(client: FolderAndFileFlipper(), initialPath: '/'),
         device,
       ),
     );
@@ -97,8 +79,18 @@ void main() {
     return device;
   }
 
-  /// The whole app on a wide window, where the side bar reaches Files.
-  Future<DeviceController> pumpShell(WidgetTester tester) async {
+  /// The whole app on a wide window, where the side bar reaches Files, and
+  /// what it tells the system about back.
+  ///
+  /// `handlePopRoute` starts after the system has chosen to ask the app. On
+  /// Android 16 that choice is made from what the app last told it, so a page
+  /// refusing from behind the others kept the app saying back was its own.
+  Future<({DeviceController device, List<String> pops, List<bool> told})>
+  pumpShell(WidgetTester tester) async {
+    final (:pops, :told) = platform(tester);
+    // The app tells the system nothing until it has a lifecycle state, which
+    // a test does not get by itself.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     sizeView(tester, const Size(1200, 800));
     final (device, client) = mountedDevice();
     await tester.pumpWidget(
@@ -110,7 +102,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    return device;
+    return (device: device, pops: pops, told: told);
   }
 
   Future<void> goTo(WidgetTester tester, String destination) async {
@@ -123,15 +115,20 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('back on another page leaves Files in its folder, and goes to '
-      'the system', (tester) async {
-    final pops = systemPops(tester);
-    final device = await pumpShell(tester);
+  testWidgets('back on another page goes to the system, and Android is told '
+      'so, with Files left in its folder', (tester) async {
+    final (:device, :pops, :told) = await pumpShell(tester);
 
     await goTo(tester, l10nGlobal.fmFiles);
     expect(inExt, findsOneWidget, reason: 'Files opens on /ext');
+    expect(told.last, isTrue, reason: '/ext has a folder above it');
 
     await goTo(tester, l10nGlobal.navDevice);
+    expect(
+      told.last,
+      isFalse,
+      reason: 'Files kept back from behind the device page',
+    );
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(
@@ -152,14 +149,18 @@ void main() {
 
   testWidgets('back on Files walks it up to the root of storage, and there '
       'goes to the system with the app still on screen', (tester) async {
-    final pops = systemPops(tester);
-    final device = await pumpShell(tester);
+    final (:device, :pops, :told) = await pumpShell(tester);
     await goTo(tester, l10nGlobal.fmFiles);
 
     await tester.binding.handlePopRoute();
     await settle(tester);
     expect(pops, isEmpty, reason: 'back is the step up from /ext');
     expect(inExt, findsNothing, reason: 'back is the step up from /ext');
+    expect(
+      told.last,
+      isFalse,
+      reason: 'Files kept back at the root of storage',
+    );
 
     await tester.binding.handlePopRoute();
     await settle(tester);
@@ -173,45 +174,19 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets("and Android is told back is the app's only while Files is "
-      'shown with a step to take', (tester) async {
-    // `handlePopRoute` above starts after the system has chosen to ask the
-    // app. On Android 16 that choice is made from what the app last told it,
-    // so a page refusing from behind the others kept the app saying back was
-    // its own.
-    final told = platform(tester).told;
-    // The app tells the system nothing until it has a lifecycle state, which
-    // a test does not get by itself.
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final device = await pumpShell(tester);
-
-    await goTo(tester, l10nGlobal.fmFiles);
-    expect(told.last, isTrue, reason: '/ext has a folder above it');
-
-    await goTo(tester, l10nGlobal.navDevice);
-    expect(
-      told.last,
-      isFalse,
-      reason: 'Files kept back from behind the device page',
-    );
-
-    await goTo(tester, l10nGlobal.fmFiles);
-    expect(told.last, isTrue);
-    await tester.binding.handlePopRoute();
-    await settle(tester);
-    expect(
-      told.last,
-      isFalse,
-      reason: 'Files kept back at the root of storage',
-    );
-
-    await closeDevice(tester, device);
-  });
-
   testWidgets('pushed over another page, Files is walked up and then closed '
       'by back, without the system asked', (tester) async {
-    final pops = systemPops(tester);
-    final device = await pushFiles(tester);
+    final (:pops, told: _) = platform(tester);
+    final (device, _) = mountedDevice();
+    await tester.pumpWidget(wrapWithDevice(const SizedBox.expand(), device));
+    unawaited(
+      navigator(tester).push(
+        MaterialPageRoute<void>(
+          builder: (_) => FileManagerPage(client: ListingFlipper()),
+        ),
+      ),
+    );
+    await settle(tester);
 
     await tester.binding.handlePopRoute();
     await settle(tester);
@@ -236,7 +211,7 @@ void main() {
   // the search are the only steps that keep back on Files.
   testWidgets('at the root of storage, back clears a selection before it '
       'goes to the system', (tester) async {
-    final pops = systemPops(tester);
+    final (:pops, told: _) = platform(tester);
     final device = await pumpFilesAtRoot(tester);
     await tester.longPress(find.text('badusb'));
     await settle(tester);
@@ -256,7 +231,7 @@ void main() {
   });
 
   testWidgets('and a search before it goes to the system', (tester) async {
-    final pops = systemPops(tester);
+    final (:pops, told: _) = platform(tester);
     final device = await pumpFilesAtRoot(tester);
     final search = find.byType(TextField);
     await tester.enterText(search, 'app');
@@ -277,22 +252,4 @@ void main() {
 
     await closeDevice(tester, device);
   });
-}
-
-/// A Flipper whose every folder holds a folder, `badusb` - a row a long press
-/// selects, where a file's row is a drag source - and a file, the listing
-/// `file_manager_select_all_test.dart` lays out cleanly in the test font.
-class _FolderFlipper with FlipperRpcFake, ArchiveRpcFake {
-  @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [
-          Main(
-            storageListResponse: ListResponse()
-              ..file.addAll([dir('badusb'), tag('notes.txt')]),
-          ),
-        ]
-      : const [];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
