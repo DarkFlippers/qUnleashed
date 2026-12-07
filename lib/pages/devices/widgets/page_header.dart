@@ -19,6 +19,7 @@ class DevicePageHeader extends StatelessWidget {
     this.connectionLabel = 'USB',
     this.connectionIcon = Icons.usb,
     this.onOpenFullInfo,
+    this.contentMaxWidth = double.infinity,
   });
 
   final double topInset;
@@ -31,6 +32,16 @@ class DevicePageHeader extends StatelessWidget {
   final String connectionLabel;
   final IconData connectionIcon;
   final VoidCallback? onOpenFullInfo;
+
+  /// How wide what is in the band may be: the page's own column, so the
+  /// mockup and the button line up with the cards below them. The band itself
+  /// is the window's width whatever this says.
+  ///
+  /// Unbounded, the mockup sat at the window's left edge while the cards
+  /// were centred, so on a window wider than the column the two drifted
+  /// apart - the header's left edge a hundred and more pixels out from the
+  /// cards', and its button off in the far corner.
+  final double contentMaxWidth;
 
   /// The inset the button hangs off the header's corner by, spelt once.
   ///
@@ -106,187 +117,199 @@ class DevicePageHeader extends StatelessWidget {
     return Container(
       color: colors.accent,
       padding: EdgeInsets.only(top: topInset),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= 560;
-          if (wide && infoEntries.isNotEmpty) {
-            // **The button is in the layout now, not over it.**
-            //
-            // The hero's text column is `Expanded`
-            // (`widgets/flipper_mockup.dart`), so it ran the full width of
-            // the header - under a `Positioned` button painted after it. A
-            // `Stack` constrains no sibling of a `Positioned` child, so there
-            // was no overflow to report: the two simply painted on top of
-            // each other, and the UID line lost its tail under the button at
-            // every width this layout is drawn at. #417.
-            //
-            // Beside the hero while all three of them fit, and under it when
-            // they do not - [_sideBySideWidth] has that arithmetic, and the
-            // reason the band below it cannot be solved by sharing the row
-            // out differently.
-            final hero = Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: _heroInset,
-                vertical: _heroVerticalInset,
-              ),
-              child: FlipperMockupHero(
-                active: active,
-                dfu: dfu,
-                title: title,
-                infoEntries: infoEntries,
-                deviceInfo: deviceInfo,
-                connectionLabel: connectionLabel,
-                connectionIcon: connectionIcon,
-              ),
-            );
-            if (onOpenFullInfo == null) return hero;
-            // The insets the `Positioned` carried, so the button sits where
-            // it did in either layout: 14 off a box as tall as its content is
-            // the same place as `bottom: 14` off a stack that was.
-            final button = Padding(
-              padding: const EdgeInsets.only(
-                right: _buttonInset,
-                bottom: _buttonInset,
-              ),
-              child: TextButton.icon(
-                onPressed: onOpenFullInfo,
-                icon: const Icon(Icons.info_outline, size: 16),
-                // Bounded both ways: `TextButton.icon` puts the label in a
-                // `Flexible`, so this ellipsises inside the button rather
-                // than overflowing it - which is what it does when the row
-                // leaves it less than it wants, and when a text scale makes
-                // it wider than the whole header.
-                label: Text(
-                  context.l10n.deviceFullInfo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: TextButton.styleFrom(
-                  foregroundColor: colors.onAccent,
-                  fixedSize: const Size.fromHeight(36),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    side: BorderSide(
-                      color: colors.onAccent.withValues(alpha: .28),
-                    ),
-                  ),
-                ),
-              ),
-            );
-            if (constraints.maxWidth < _sideBySideWidth) {
-              // Nothing can overlap down here by construction, and the hero
-              // keeps the whole width - which is the point: this band is the
-              // one where the UID needs all of it.
-              return Column(
-                children: [
-                  hero,
-                  Align(alignment: Alignment.centerRight, child: button),
-                ],
-              );
-            }
-            // `end`, and the default is `center` rather than `start`: without
-            // this the button sits half way up the header instead of 14 off
-            // its bottom.
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(child: hero),
-                // **The cap is what keeps the mockup alive.** The button
-                // takes its own width or this, whichever is less; unbounded,
-                // it would starve the mockup, which cannot shrink, and *that*
-                // overflow does throw. A text scale of 2 is enough: the
-                // longest label alone is then wider than 720 leaves.
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: contentMaxWidth),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 560;
+              if (wide && infoEntries.isNotEmpty) {
+                // **The button is in the layout now, not over it.**
                 //
-                // What yields instead is the hero's text, down to - never
-                // below - its floor, and then the button's label.
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: math.max(
-                      0,
-                      constraints.maxWidth -
-                          _heroFloor(MediaQuery.textScalerOf(context)),
-                    ),
+                // The hero's text column is `Expanded`
+                // (`widgets/flipper_mockup.dart`), so it ran the full width of
+                // the header - under a `Positioned` button painted after it. A
+                // `Stack` constrains no sibling of a `Positioned` child, so there
+                // was no overflow to report: the two simply painted on top of
+                // each other, and the UID line lost its tail under the button at
+                // every width this layout is drawn at. #417.
+                //
+                // Beside the hero while all three of them fit, and under it when
+                // they do not - [_sideBySideWidth] has that arithmetic, and the
+                // reason the band below it cannot be solved by sharing the row
+                // out differently.
+                final hero = Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _heroInset,
+                    vertical: _heroVerticalInset,
                   ),
-                  child: button,
-                ),
-              ],
-            );
-          }
-
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 7, right: 18, bottom: 7),
-                child: SizedBox(
-                  height: 100,
-                  child: FlipperMockupWidget(active: active, dfu: dfu),
-                ),
-              ),
-              // **`Flexible`, and both texts bounded.** The mockup is a
-              // fixed 238 wide - 100 tall at the template's 238:100 - so on
-              // a 360 dp phone it and its padding take 256 of the width and
-              // leave 104 for the name. Without a flex factor the column
-              // asked for its intrinsic width anyway and the row asked for
-              // more than it had.
-              //
-              // Debug paints that as stripes and throws. Release reports
-              // nothing and does not clip either, because
-              // `Flex.clipBehavior` is `Clip.none` - the text is painted
-              // past the row's edge and cut off at the window's instead,
-              // which is the same missing tail by a different hand.
-              //
-              // Who hits it: the disconnected title is
-              // `deviceStateNoDevice`, about 75 of those 104 pixels in a
-              // proportional font, so English fitted a 360 dp phone and
-              // clipped a 320 one - while "Sin dispositivo" and the other
-              // six translations are half again as long and clipped at 360
-              // too. A connected name is `hardware_name` verbatim: the
-              // firmware caps it at 8 characters
-              // (`FURI_HAL_VERSION_NAME_LENGTH`) but nothing here does, and
-              // eight wide glyphs are already past 104. #411.
-              //
-              // Loose fit, so nothing moves while the text fits: the column
-              // still takes its intrinsic width and the row still centres
-              // the pair. Only the overflow case is different, and it
-              // ellipsises now - the title over two lines first, which is
-              // what a translation of two words wants.
-              //
-              // Two lines need the room, which is what took the page's fixed
-              // header height with it: see the note on `build` above.
-              Flexible(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.onAccent,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    // No `textAlign` on this one, unlike the title: it is
-                    // one line, so it is either narrower than its box - in
-                    // which case the box is its own width and alignment is
-                    // unobservable - or ellipsised and filling it.
-                    Text(
-                      subtitle,
+                  child: FlipperMockupHero(
+                    active: active,
+                    dfu: dfu,
+                    title: title,
+                    infoEntries: infoEntries,
+                    deviceInfo: deviceInfo,
+                    connectionLabel: connectionLabel,
+                    connectionIcon: connectionIcon,
+                  ),
+                );
+                if (onOpenFullInfo == null) return hero;
+                // The insets the `Positioned` carried, so the button sits where
+                // it did in either layout: 14 off a box as tall as its content is
+                // the same place as `bottom: 14` off a stack that was.
+                final button = Padding(
+                  padding: const EdgeInsets.only(
+                    right: _buttonInset,
+                    bottom: _buttonInset,
+                  ),
+                  child: TextButton.icon(
+                    onPressed: onOpenFullInfo,
+                    icon: const Icon(Icons.info_outline, size: 16),
+                    // Bounded both ways: `TextButton.icon` puts the label in a
+                    // `Flexible`, so this ellipsises inside the button rather
+                    // than overflowing it - which is what it does when the row
+                    // leaves it less than it wants, and when a text scale makes
+                    // it wider than the whole header.
+                    label: Text(
+                      context.l10n.deviceFullInfo,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: colors.onAccent),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onAccent,
+                      fixedSize: const Size.fromHeight(36),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: BorderSide(
+                          color: colors.onAccent.withValues(alpha: .28),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+                if (constraints.maxWidth < _sideBySideWidth) {
+                  // Nothing can overlap down here by construction, and the hero
+                  // keeps the whole width - which is the point: this band is the
+                  // one where the UID needs all of it.
+                  return Column(
+                    children: [
+                      hero,
+                      Align(alignment: Alignment.centerRight, child: button),
+                    ],
+                  );
+                }
+                // `end`, and the default is `center` rather than `start`: without
+                // this the button sits half way up the header instead of 14 off
+                // its bottom.
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(child: hero),
+                    // **The cap is what keeps the mockup alive.** The button
+                    // takes its own width or this, whichever is less; unbounded,
+                    // it would starve the mockup, which cannot shrink, and *that*
+                    // overflow does throw. A text scale of 2 is enough: the
+                    // longest label alone is then wider than 720 leaves.
+                    //
+                    // What yields instead is the hero's text, down to - never
+                    // below - its floor, and then the button's label.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: math.max(
+                          0,
+                          constraints.maxWidth -
+                              _heroFloor(MediaQuery.textScalerOf(context)),
+                        ),
+                      ),
+                      child: button,
                     ),
                   ],
-                ),
-              ),
-            ],
-          );
-        },
+                );
+              }
+
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: 7,
+                      right: 18,
+                      bottom: 7,
+                    ),
+                    child: SizedBox(
+                      height: 100,
+                      child: FlipperMockupWidget(active: active, dfu: dfu),
+                    ),
+                  ),
+                  // **`Flexible`, and both texts bounded.** The mockup is a
+                  // fixed 238 wide - 100 tall at the template's 238:100 - so on
+                  // a 360 dp phone it and its padding take 256 of the width and
+                  // leave 104 for the name. Without a flex factor the column
+                  // asked for its intrinsic width anyway and the row asked for
+                  // more than it had.
+                  //
+                  // Debug paints that as stripes and throws. Release reports
+                  // nothing and does not clip either, because
+                  // `Flex.clipBehavior` is `Clip.none` - the text is painted
+                  // past the row's edge and cut off at the window's instead,
+                  // which is the same missing tail by a different hand.
+                  //
+                  // Who hits it: the disconnected title is
+                  // `deviceStateNoDevice`, about 75 of those 104 pixels in a
+                  // proportional font, so English fitted a 360 dp phone and
+                  // clipped a 320 one - while "Sin dispositivo" and the other
+                  // six translations are half again as long and clipped at 360
+                  // too. A connected name is `hardware_name` verbatim: the
+                  // firmware caps it at 8 characters
+                  // (`FURI_HAL_VERSION_NAME_LENGTH`) but nothing here does, and
+                  // eight wide glyphs are already past 104. #411.
+                  //
+                  // Loose fit, so nothing moves while the text fits: the column
+                  // still takes its intrinsic width and the row still centres
+                  // the pair. Only the overflow case is different, and it
+                  // ellipsises now - the title over two lines first, which is
+                  // what a translation of two words wants.
+                  //
+                  // Two lines need the room, which is what took the page's fixed
+                  // header height with it: see the note on `build` above.
+                  Flexible(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onAccent,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        // No `textAlign` on this one, unlike the title: it is
+                        // one line, so it is either narrower than its box - in
+                        // which case the box is its own width and alignment is
+                        // unobservable - or ellipsised and filling it.
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colors.onAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
