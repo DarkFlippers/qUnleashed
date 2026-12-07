@@ -114,9 +114,9 @@ void main() {
     });
 
     // Each half is checked on its own, so a known key sharing a line with a
-    // key already found is still seen - whichever line came first. The known
-    // key sits in the second half, behind the one found first: checking a
-    // line only until one half opens would miss it.
+    // key already found is still seen - whichever line came first. In the
+    // backward run the known key sits in the second half, behind K2, already
+    // found: checking a line only until one half opens would miss it.
     test('reports the same keys whichever order its lines come in', () async {
       final dictionary = '${keyHex(1)}\n';
       final forward = await recover([
@@ -344,16 +344,19 @@ void main() {
 
     await controller.start();
 
+    // First, so a crash is reported as one, with its stack. A throw the reader
+    // path does not catch itself ends in the run's own catch, which also stops
+    // it before the write - so without this, a crash after the page went reads
+    // the same as the clean abandon this test is about.
+    expect(keptAbout('Unexpected failure'), isEmpty);
     expect(parts.reader.attacked, 2, reason: 'no line after the page went');
-    // The dictionary filter, then one over K1 and one over K1 and K2: the
-    // second attack's key arrived after the page went and was still handled.
+    // A precondition rather than the point: the dictionary filter, then one
+    // over K1 and one over K1 and K2 prove the second attack's key, which
+    // arrived after the page went, was handled - so the check above had
+    // something to watch.
     expect(parts.filters, hasLength(3));
     expect(parts.filters.where((f) => !f.disposed), isEmpty);
     expect(parts.client.framesSent, 0, reason: 'and no dictionary write');
-    // Every throw ends in the run's own catch, which also stops it before the
-    // write - so without this, a crash after the page went reads the same as
-    // the clean abandon this test is about.
-    expect(keptAbout('Unexpected failure'), isEmpty);
   });
 }
 
