@@ -5,6 +5,7 @@
 // screen reader - `FlipperRailItem.label` was optional and no destination set
 // it - so the only way to learn what one was for was to open it.
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
@@ -533,10 +534,12 @@ void main() {
       // the frame's end too.
       final heard = ValueNotifier<int>(0);
       addTearDown(heard.dispose);
+      final phases = <SchedulerPhase>[];
       await pumpRail(
         tester,
         size: _narrowWide,
         onNavigationNotification: (_) {
+          phases.add(SchedulerBinding.instance.schedulerPhase);
           heard.value++;
           return true;
         },
@@ -553,9 +556,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final beforeClose = heard.value;
+      final beforeClose = phases.length;
 
-      // A slow drag, so the shut drawer's question is the only one asked.
+      // A slow drag, so the close is reported mid-drag, between frames - and
+      // the only question asked once a frame is over is the shut drawer's.
       await tester.timedDrag(
         find.byType(Drawer),
         const Offset(-150, 0),
@@ -563,7 +567,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(heard.value, greaterThan(beforeClose), reason: 'it was asked');
+      expect(
+        phases.skip(beforeClose),
+        contains(SchedulerPhase.postFrameCallbacks),
+        reason: 'it was asked',
+      );
     });
 
     testWidgets('and its own button closes it', (tester) async {

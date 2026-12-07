@@ -231,7 +231,7 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   ///
   /// Dragged all the way to the edge, the drawer leaves its entry on the route
   /// - the SDK's own doing, on any drawer - and the platform is told `true`,
-  /// rightly: the next back is spent removing it.
+  /// rightly: a later back is spent removing it.
   void _onDrawerGone() => WidgetsBinding.instance.addPostFrameCallback(
     (_) => _tellPlatform(canHandlePop: false),
   );
