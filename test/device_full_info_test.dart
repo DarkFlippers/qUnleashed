@@ -159,4 +159,48 @@ void main() {
 
     await closeDevice(tester, device);
   });
+
+  // The header draws the button at 560 and above and the card below it, and
+  // the two decided from different widths: the header from its own, the page
+  // from the window's. Beside the side bar the window is wider than the page,
+  // so a page under 560 in a window over it had neither. The box on the left
+  // stands in for the bar; the window is wide enough that it alone would say
+  // "wide" at every page width here.
+  testWidgets('is reachable from exactly one place at every page width, '
+      'however much wider the window is', (tester) async {
+    sizeView(tester, const Size(1000, 2400));
+    // Smaller text, for the actions row rather than for anything here: its
+    // buttons turn horizontal at 170 each - a page about 558 wide - and in
+    // the test font, whose every glyph is as wide as it is tall, a label is
+    // then wider than the button. Either side of 560 is where this case has
+    // to look.
+    tester.platformDispatcher.textScaleFactorTestValue = .75;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final (device, client) = mountedDevice();
+    Future<void> pumpAt(double width) async {
+      await tester.pumpWidget(
+        wrapWithDevice(
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(width: width, child: const DeviceTab()),
+          ),
+          device,
+        ),
+      );
+      await settle(tester);
+    }
+
+    await pumpAt(360);
+    client.arriveWithDevice();
+    for (final width in <double>[360, 541, 559, 560, 620, 900]) {
+      await pumpAt(width);
+      expect(
+        find.text(l10n.deviceFullInfo),
+        findsOneWidget,
+        reason: 'on a page $width wide in a window 1000 wide',
+      );
+    }
+
+    await closeDevice(tester, device);
+  });
 }
