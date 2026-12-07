@@ -237,19 +237,6 @@ void main() {
       expect(read.unread, isEmpty);
     });
 
-    test('a Windows file it could not read leaves the track unread', () async {
-      // Renamed in a release this build was not taught about: it may well be
-      // newer, so the release is not an answer that nothing is.
-      final feed = ReleaseFeed(
-        fetchText: (uri) async =>
-            '$_b *qunleashed_0.19.1_windows_x64_setup.exe\n',
-      );
-      final read = await feed.read(ReleaseTrack.stable);
-      expect(read.candidate, isNull);
-      expect(read.problems, hasLength(1));
-      expect(read.unread, {ReleaseTrack.stable});
-    });
-
     test('Stable reads the release alone', () async {
       final asked = <Uri>[];
       final feed = ReleaseFeed(

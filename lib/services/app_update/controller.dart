@@ -329,8 +329,8 @@ class AppUpdateController extends ChangeNotifier {
   /// That is answered by checking again, which offers the build that replaced
   /// it once that is up. Until then it is [AppUpdateStatus.incomplete] if no
   /// other release offers anything newer, or [AppUpdateStatus.checkFailed] if
-  /// no release could be read. A release that still lists the missing file is
-  /// a failed install.
+  /// every read failed outright. A release that still lists the missing file
+  /// is a failed install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;
