@@ -205,12 +205,37 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   /// on the route had claimed it, and back with the drawer out sent the app
   /// to the home screen, the drawer still open on return.
   ///
-  /// `false` on closing is as safe: the `Navigator` rewrites it to `true` on
-  /// its way up whenever something else still handles back - a pushed route,
-  /// or a page whose [PagePopScope] refuses again a frame later.
+  /// `false` is a question more than a claim: a pushed route makes the
+  /// `Navigator` rewrite it to `true` on its way up, and so does the drawer's
+  /// entry while it is still on the route. A page whose [PagePopScope]
+  /// refuses again sends its own `true` a frame later.
   void _onDrawerChanged(bool open) {
     _drawerOpen.value = open;
-    if (mounted) NavigationNotification(canHandlePop: open).dispatch(context);
+    _tellPlatform(canHandlePop: open);
+  }
+
+  /// The same `false` once the drawer is all the way shut, which the scaffold
+  /// does not report.
+  ///
+  /// **A drag reports closing too early.** Past halfway the drawer reports
+  /// itself closed while its entry is still on the route, so that `false` came
+  /// back `true`; the entry goes on release, and the report it sends then is
+  /// dropped by the scaffold as already said. The platform kept `true`, and
+  /// back with nothing left to close finished the app. The drawer stops
+  /// building its content once shut, so the content's `dispose` is the moment
+  /// to ask again, after the frame.
+  ///
+  /// Dragged all the way to the edge, the drawer leaves its entry on the route
+  /// - the SDK's own, on any drawer - and this is told `true`, rightly: the
+  /// next back is spent removing it.
+  void _onDrawerGone() => WidgetsBinding.instance.addPostFrameCallback(
+    (_) => _tellPlatform(canHandlePop: false),
+  );
+
+  void _tellPlatform({required bool canHandlePop}) {
+    if (mounted) {
+      NavigationNotification(canHandlePop: canHandlePop).dispatch(context);
+    }
   }
 
   @override
@@ -249,7 +274,7 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
     // Nothing else can open it: there is no edge to drag it out by, and the
     // pages' app bars sit in scaffolds of their own, so none of them grows a
     // button for it.
-    final drawer = _RailDrawer(groups: groups);
+    final drawer = _RailDrawer(groups: groups, onGone: _onDrawerGone);
     final Widget scaffold;
     if (FlipperRootScaffold.isWide(context)) {
       final expandable = FlipperRootScaffold.canExpandRail(context);
@@ -489,10 +514,24 @@ class _SideRail extends StatelessWidget {
 
 /// The side bar's names over the page, for a wide window too narrow to give
 /// them a column of their own. Choosing a destination closes it.
-class _RailDrawer extends StatelessWidget {
-  const _RailDrawer({required this.groups});
+class _RailDrawer extends StatefulWidget {
+  const _RailDrawer({required this.groups, required this.onGone});
 
   final List<FlipperRailGroup> groups;
+
+  /// Called as the drawer, all the way shut, stops building this.
+  final VoidCallback onGone;
+
+  @override
+  State<_RailDrawer> createState() => _RailDrawerState();
+}
+
+class _RailDrawerState extends State<_RailDrawer> {
+  @override
+  void dispose() {
+    widget.onGone();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -514,7 +553,7 @@ class _RailDrawer extends StatelessWidget {
                 tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                 onPressed: (_) => close(),
               ),
-              Expanded(child: _RailDestinations(groups: groups)),
+              Expanded(child: _RailDestinations(groups: widget.groups)),
               const SizedBox(height: 8),
             ],
           ),

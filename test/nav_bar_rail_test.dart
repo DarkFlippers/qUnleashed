@@ -449,47 +449,78 @@ void main() {
       expect(heard, [false]);
     });
 
-    testWidgets('and Android is told back is the app\'s while it is out', (
-      tester,
-    ) async {
-      // Without this, Android 16 keeps back for itself on a route where
-      // nothing else claims it - the device page, say - and back with the
-      // drawer out sends the app to the home screen. `handlePopRoute` above
-      // starts after the system has already chosen to ask the app, so it
-      // cannot see this; what the app tells the system is the claim.
-      final told = <bool>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
-            told.add(call.arguments as bool);
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
+    // Without this, Android 16 keeps back for itself on a route where nothing
+    // else claims it - the device page, say - and back with the drawer out
+    // sends the app to the home screen. `handlePopRoute` above starts after
+    // the system has already chosen to ask the app, so it cannot see this;
+    // what the app tells the system is the claim.
+    //
+    // Closed by a slow drag as well as by its button, because a drag past
+    // halfway reports the drawer closed while it is still on the route, and
+    // the report on release never reaches the shell: that path left the
+    // system believing the app handled back, and back finished it.
+    for (final (how, close) in <(String, Future<void> Function(WidgetTester))>[
+      (
+        'its button',
+        (tester) => tester.tap(
+          toggle(
+            MaterialLocalizations.of(
+              tester.element(find.byType(FlipperRootScaffold)),
+            ).closeButtonTooltip,
+          ),
         ),
-      );
-      // A test starts with no lifecycle state, and the app tells the system
-      // nothing until it has one.
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await pumpRail(tester, size: _narrowWide);
-      final strings = MaterialLocalizations.of(
-        tester.element(find.byType(FlipperRootScaffold)),
-      );
-      expect(told, isNot(contains(true)), reason: 'nothing to handle yet');
+      ),
+      (
+        'a slow drag',
+        (tester) => tester.timedDrag(
+          find.byType(Drawer),
+          const Offset(-150, 0),
+          const Duration(seconds: 1),
+        ),
+      ),
+    ]) {
+      testWidgets("and Android is told back is the app's while it is out, "
+          'and not once $how has closed it', (tester) async {
+        final told = <bool>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+              told.add(call.arguments as bool);
+            }
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        // A test starts with no lifecycle state, and the app tells the system
+        // nothing until it has one.
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await pumpRail(tester, size: _narrowWide);
+        expect(told, isNot(contains(true)), reason: 'nothing to handle yet');
 
-      await tester.tap(toggle(strings.openAppDrawerTooltip));
-      await tester.pumpAndSettle();
-      expect(told.last, isTrue);
+        await tester.tap(
+          toggle(
+            MaterialLocalizations.of(
+              tester.element(find.byType(FlipperRootScaffold)),
+            ).openAppDrawerTooltip,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(told.last, isTrue);
 
-      await tester.tap(toggle(strings.closeButtonTooltip));
-      await tester.pumpAndSettle();
-      expect(told.last, isFalse, reason: 'back is the system\'s again');
-    });
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(find.byType(Drawer), findsNothing);
+        expect(told.last, isFalse, reason: "back is the system's again");
+      });
+    }
 
     testWidgets('and its own button closes it', (tester) async {
       await pumpRail(tester, size: _narrowWide);
