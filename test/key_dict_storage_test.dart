@@ -266,6 +266,31 @@ void _normalisationGroup() {
 
       expect(storage.knownKeys, containsAll(['A0A1A2A3A4A5', 'FFFFFFFFFFFF']));
     });
+
+    // The check over these stops at the first match, and the keys a run
+    // recovers are saved to the user dictionary: the next run's nonces mostly
+    // open with those, so they go before the stock list rather than after it.
+    test('lists the user dictionary before the stock one', () async {
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: (path) async => utf8.encode(
+          path == mfClassicKeyDict.system
+              ? 'FFFFFFFFFFFF\nA0A1A2A3A4A5\nD3F7D3F7D3F7\n'
+              : path == mfClassicKeyDict.user
+              ? 'AAC6911E87EC\nA0A1A2A3A4A5\n'
+              : '',
+        ),
+        writer: (path, data) async {},
+      );
+      await storage.load();
+
+      expect(storage.knownKeys.toList(), [
+        'AAC6911E87EC',
+        'A0A1A2A3A4A5',
+        'FFFFFFFFFFFF',
+        'D3F7D3F7D3F7',
+      ]);
+    });
   });
 }
 
