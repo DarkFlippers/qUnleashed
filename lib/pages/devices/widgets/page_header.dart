@@ -94,9 +94,9 @@ class DevicePageHeader extends StatelessWidget {
   /// when [onOpenFullInfo] is set - rather than the centred row, which has
   /// neither.
   ///
-  /// Public because the page reads it too, against the same width: it passes
-  /// [infoEntries] from this width up, and below it builds its own info card,
-  /// which carries the details and the button instead.
+  /// Public because the page reads it too, against the same width: below it
+  /// the page builds its own info card, which carries the details and the
+  /// button instead.
   static const double wideFrom = 560;
 
   /// **No height of its own.** This sizes to its content, which is the whole

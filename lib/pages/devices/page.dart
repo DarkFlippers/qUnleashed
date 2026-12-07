@@ -27,21 +27,27 @@ class DeviceTab extends StatelessWidget {
 
   static const double _contentMaxWidth = 1120;
 
-  // **The page's own width, not the window's.** The header picks the hero or
-  // the centred row from its own width, which is the page's, and while a
-  // device is connected the info card below is built exactly when the hero -
-  // and its Full Info button - is not. This read the window instead, which beside the side bar is wider
-  // than the page by the bar: in a landscape window 560 to 618 wide, and on a
-  // phone held sideways whose cutout takes the rest, the page was under 560,
-  // the header drew the centred row, and the page left the card out as well -
-  // so nothing on the screen showed the device's details or opened them.
+  // **The page's own width, not the window's**, against the header's
+  // [DevicePageHeader.wideFrom]: below it the header draws the centred row,
+  // and the page builds the info card that carries the details and Full Info
+  // instead. This read the window, which beside the side bar is wider than
+  // the page by the bar: in a landscape window 560 to 618 wide, and on a phone
+  // held sideways whose cutout takes the rest, the page left the card out
+  // while the header drew the row - so nothing on the screen showed the
+  // device's details or opened them.
+  //
+  // `const` pages, so that only a change of side rebuilds one: the side bar
+  // animates its width, and this is laid out at every frame of that - hidden
+  // in the shell's stack or not.
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) =>
-        _page(context, wide: constraints.maxWidth >= DevicePageHeader.wideFrom),
+    builder: (_, constraints) =>
+        constraints.maxWidth >= DevicePageHeader.wideFrom
+        ? const _DevicePage(wide: true)
+        : const _DevicePage(wide: false),
   );
 
-  Widget _page(BuildContext context, {required bool wide}) {
+  static Widget _page(BuildContext context, {required bool wide}) {
     final ctrl = DeviceScope.of(context);
     final topInset = MediaQuery.paddingOf(context).top;
     final state = ctrl.connectionState;
@@ -78,7 +84,7 @@ class DeviceTab extends StatelessWidget {
           subtitle: 'Flipper Zero', // !!! тип устройства под именем — не менять
           active: ctrl.isConnected || inDfu,
           dfu: inDfu,
-          infoEntries: wide ? ctrl.deviceInfoEntries : const [],
+          infoEntries: ctrl.deviceInfoEntries,
           deviceInfo: ctrl.info,
           connectionLabel: ctrl.device?.isBle == true ? 'BLE' : 'USB',
           connectionIcon: ctrl.device?.isBle == true
@@ -191,6 +197,16 @@ class DeviceTab extends StatelessWidget {
       ],
     );
   }
+}
+
+/// [DeviceTab] on one side of [DevicePageHeader.wideFrom].
+class _DevicePage extends StatelessWidget {
+  const _DevicePage({required this.wide});
+
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) => DeviceTab._page(context, wide: wide);
 }
 
 // ── Connected content ─────────────────────────────────────────────────────────
