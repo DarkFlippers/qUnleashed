@@ -437,8 +437,8 @@ void main() {
       );
     });
 
-    // Attempts 1 2 | 3 1 pair five times; the sixth attack is the next
-    // sector's line, which must not still read as pairing.
+    // Attempts 1 2 | 3 1 take five attacks - two lines, then three pairs; the
+    // sixth is the next sector's line, which must not still read as pairing.
     test('stops saying so once it is done', () async {
       late final RecoverController controller;
       RecoverState? after;
