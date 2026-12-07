@@ -34,20 +34,28 @@ void main() {
     });
   });
 
-  /// Each time the app hands back to the system: on Android, leaving for the
-  /// home screen.
-  List<String> systemPops(WidgetTester tester) {
+  /// What the app tells the system about back: [pops] each time it hands a
+  /// back to the system - on Android, leaving for the home screen - and [told]
+  /// each time it says whether back is its own, which Android 16 reads before
+  /// it asks the app at all.
+  ({List<String> pops, List<bool> told}) platform(WidgetTester tester) {
     final pops = <String>[];
+    final told = <bool>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'SystemNavigator.pop') pops.add(call.method);
+      if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+        told.add(call.arguments as bool);
+      }
       return null;
     });
     addTearDown(
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
-    return pops;
+    return (pops: pops, told: told);
   }
+
+  List<String> systemPops(WidgetTester tester) => platform(tester).pops;
 
   /// Whether Files lets back through, shown or not.
   bool filesLetsBackThrough(WidgetTester tester) => (tester.widget(
@@ -138,6 +146,41 @@ void main() {
       find.byType(FileManagerPage),
       findsOneWidget,
       reason: "back popped the shell's route, the only one there is",
+    );
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets("and Android is told back is the app's only while Files is "
+      'shown with a step to take', (tester) async {
+    // `handlePopRoute` above starts after the system has chosen to ask the
+    // app. On Android 16 that choice is made from what the app last told it,
+    // so a page refusing from behind the others kept the app saying back was
+    // its own.
+    final told = platform(tester).told;
+    // The app tells the system nothing until it has a lifecycle state, which
+    // a test does not get by itself.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final device = await pumpShell(tester);
+
+    await goTo(tester, l10nGlobal.fmFiles);
+    expect(told.last, isTrue, reason: '/ext has a folder above it');
+
+    await goTo(tester, l10nGlobal.navDevice);
+    expect(
+      told.last,
+      isFalse,
+      reason: 'Files kept back from behind the device page',
+    );
+
+    await goTo(tester, l10nGlobal.fmFiles);
+    expect(told.last, isTrue);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(
+      told.last,
+      isFalse,
+      reason: 'Files kept back at the root of storage',
     );
 
     await closeDevice(tester, device);
