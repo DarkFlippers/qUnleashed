@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_page.dart';
@@ -10,8 +8,8 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'recover_controller_test.dart'
-    show FakeKnownKeys, FakeReaderApi, FakeTagApi, FakeUploadClient;
+import 'recover_controller_test.dart' show FakeUploadClient;
+import 'recover_reader_keys_test.dart' show ReaderParts, buildRun, line;
 
 /// What the summary says after a Stop, by when the Stop landed.
 ///
@@ -20,32 +18,21 @@ import 'recover_controller_test.dart'
 /// had found nothing new - including one stopped in the middle of an attack,
 /// with that sector's row and "Stopped at 1 of 3 steps" right underneath it.
 void main() {
-  const log =
-      'Sec 0 key A cuid 11111111 nt0 00000001 nr0 00000002 ar0 00000003 '
-      'nt1 00000004 nr1 00000005 ar1 00000006\n'
-      'Sec 1 key A cuid 11111111 nt0 00000011 nr0 00000012 ar0 00000013 '
-      'nt1 00000014 nr1 00000015 ar1 00000016\n'
-      'Sec 2 key A cuid 11111111 nt0 00000021 nr0 00000022 ar0 00000023 '
-      'nt1 00000024 nr1 00000025 ar1 00000026\n';
-
   Future<RecoverController> runOnPage(
     WidgetTester tester, {
     void Function(RecoverController controller, FakeUploadClient client)?
     onRead,
     void Function(RecoverController controller)? onAttack,
   }) async {
-    final client = FakeUploadClient(
-      '',
-      byPath: {pathNonceLog: log, mfClassicKeyDict.user: ''},
-    );
-    late final RecoverController controller;
-    controller = RecoverController(
-      client: client,
-      mfApi: FakeReaderApi(exists: true),
-      nestedApi: FakeTagApi(),
-      mfRecoverer: _Attack(() => onAttack?.call(controller)),
-      knownKeyFilter: (_) => FakeKnownKeys(),
-    );
+    // Three sectors of one mixed line each: nothing cracks and nothing pairs,
+    // so each is one step and nothing is found.
+    late final ReaderParts parts;
+    parts = buildRun([
+      line(1, 2),
+      line(3, 4, sector: 1),
+      line(5, 6, sector: 2),
+    ], onAttack: (_) => onAttack?.call(parts.controller));
+    final ReaderParts(:controller, :client) = parts;
     client.onReadFrame = () => onRead?.call(controller, client);
     await tester.pumpWidget(
       MaterialApp(
@@ -112,17 +99,4 @@ void main() {
     expect(controller.totalUnits, 0);
     expect(controller.entries, isEmpty);
   });
-}
-
-/// An attack that finds nothing, calling [onAttack] first.
-class _Attack implements MfKey32Recoverer {
-  _Attack(this.onAttack);
-
-  final void Function() onAttack;
-
-  @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce n) async {
-    onAttack();
-    return null;
-  }
 }

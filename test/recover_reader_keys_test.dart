@@ -290,7 +290,7 @@ void main() {
         line(1, 2),
         line(2, 3),
         line(3, 3),
-      ], stopOnAttack: true);
+      ], onAttack: (controller, _) => controller.stop());
 
       expect(run.reader.attacked, 1);
       final row = run.rowsOn('0', 'a').single;
@@ -304,7 +304,7 @@ void main() {
         line(1, 1),
         line(2, 3),
         line(3, 3),
-      ], stopOnAttack: true);
+      ], onAttack: (controller, _) => controller.stop());
 
       expect(run.reader.attacked, 1);
       expect(run.rowsOn('0', 'a').map((e) => (e.key, e.note)), [
@@ -322,7 +322,7 @@ void main() {
         line(2, 3),
         line(1, 1, sector: 1),
         line(1, 1, sector: 2),
-      ], stopOnAttack: true);
+      ], onAttack: (controller, _) => controller.stop());
 
       expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
         ('0', null, l10n.mfHardnestedStopped),
@@ -413,20 +413,15 @@ void main() {
     });
 
     test('says what it is doing while it pairs', () async {
-      late final RecoverController controller;
       RecoverState? during;
-      final parts = buildRun(
+      final run = await recover(
         [line(1, 2), line(3, 1)],
-        onAttack: (attacked) {
+        onAttack: (controller, attacked) {
           if (attacked == 3) during = controller.state;
         },
       );
-      controller = parts.controller;
-      addTearDown(controller.dispose);
 
-      await controller.start();
-
-      expect(parts.reader.lineAttacks, 2);
+      expect(run.reader.lineAttacks, 2);
       expect(
         during,
         isA<RecoverCalculating>().having(
@@ -440,20 +435,15 @@ void main() {
     // Attempts 1 2 | 3 1 take five attacks - two lines, then three pairs; the
     // sixth is the next sector's line, which must not still read as pairing.
     test('stops saying so once it is done', () async {
-      late final RecoverController controller;
       RecoverState? after;
-      final parts = buildRun(
+      final run = await recover(
         [line(1, 2), line(3, 1), line(5, 5, sector: 1)],
-        onAttack: (attacked) {
+        onAttack: (controller, attacked) {
           if (attacked == 6) after = controller.state;
         },
       );
-      controller = parts.controller;
-      addTearDown(controller.dispose);
 
-      await controller.start();
-
-      expect(parts.reader.lineAttacks, 3);
+      expect(run.reader.lineAttacks, 3);
       expect(
         after,
         isA<RecoverCalculating>().having((s) => s.label, 'label', isNull),
@@ -461,20 +451,15 @@ void main() {
     });
 
     test('stops like any attack', () async {
-      late final RecoverController controller;
-      final parts = buildRun(
+      final run = await recover(
         [line(1, 2), line(3, 4)],
-        onAttack: (attacked) {
+        onAttack: (controller, attacked) {
           if (attacked == 3) controller.stop();
         },
       );
-      controller = parts.controller;
-      addTearDown(controller.dispose);
 
-      await controller.start();
-
-      expect(parts.reader.attacked, 3, reason: 'one pair, then the Stop');
-      expect(controller.entries.map((e) => (e.key, e.note)), [
+      expect(run.reader.attacked, 3, reason: 'one pair, then the Stop');
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (null, l10n.mfHardnestedStopped),
       ]);
     });
@@ -484,68 +469,59 @@ void main() {
   // run before the dictionary write: every key found until then, in any
   // phase, was lost with it.
   group('an attack that throws', () {
-    ReaderParts failOn(
+    Future<ReaderParts> failOn(
       int attack,
       List<String> lines, {
       Object error = const FormatException('the engine broke'),
-    }) => buildRun(
+    }) => recover(
       lines,
-      onAttack: (attacked) {
+      onAttack: (_, attacked) {
         if (attacked == attack) throw error;
       },
     );
 
     test('costs its sector key, not the run', () async {
       recordKeptLines();
-      final parts = failOn(2, [
+      final run = await failOn(2, [
         line(1, 1),
         line(2, 3, sector: 1),
         line(4, 4, sector: 2),
       ]);
-      addTearDown(parts.controller.dispose);
 
-      await parts.controller.start();
-
-      final saved = parts.controller.state as RecoverSaved;
-      expect(saved.hasFailures, isTrue);
-      expect(saved.keys, [keyHex(1), keyHex(4)]);
-      expect(
-        parts.controller.entries.map((e) => (e.sectorName, e.key, e.note)),
-        [
-          ('0', keyHex(1), null),
-          ('1', null, l10n.mfAttackFailed),
-          ('2', keyHex(4), null),
-        ],
-      );
+      expect(run.hasFailures, isTrue);
+      expect(run.saved, [keyHex(1), keyHex(4)]);
+      expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
+        ('0', keyHex(1), null),
+        ('1', null, l10n.mfAttackFailed),
+        ('2', keyHex(4), null),
+      ]);
       expect(keptAbout('[Recover] mfkey32 attack failed on 1/a'), isNotEmpty);
     });
 
     test('during pairing costs its sector key, not the run', () async {
       recordKeptLines();
       // Two line attacks on sector 0, then the first of its pairs throws.
-      final parts = failOn(3, [line(1, 2), line(3, 1), line(4, 4, sector: 1)]);
-      addTearDown(parts.controller.dispose);
+      final run = await failOn(3, [
+        line(1, 2),
+        line(3, 1),
+        line(4, 4, sector: 1),
+      ]);
 
-      await parts.controller.start();
-
-      expect(parts.reader.attacked, 4, reason: 'no pair after the throw');
-      expect((parts.controller.state as RecoverSaved).keys, [keyHex(4)]);
-      expect(
-        parts.controller.entries.map((e) => (e.sectorName, e.key, e.note)),
-        [('0', null, l10n.mfAttackFailed), ('1', keyHex(4), null)],
-      );
+      expect(run.reader.attacked, 4, reason: 'no pair after the throw');
+      expect(run.saved, [keyHex(4)]);
+      expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
+        ('0', null, l10n.mfAttackFailed),
+        ('1', keyHex(4), null),
+      ]);
       expect(keptAbout('[Recover] mfkey32 attack failed on 0/a'), isNotEmpty);
     });
 
     test('says when the engine is missing from the build', () async {
-      final parts = failOn(1, [
+      final run = await failOn(1, [
         line(1, 2),
       ], error: const NativeEngineUnavailable('no library'));
-      addTearDown(parts.controller.dispose);
 
-      await parts.controller.start();
-
-      expect(parts.controller.entries.map((e) => (e.key, e.note)), [
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (null, l10n.mfAttackUnavailable),
       ]);
     });
@@ -554,20 +530,17 @@ void main() {
     // not merge them: one line here is said once, not said twice and folded.
     test('reports a missing engine once, however many keys it costs', () async {
       recordKeptLines();
-      final parts = buildRun([
+      final run = await recover([
         line(1, 2),
         line(3, 4, sector: 1),
-      ], onAttack: (_) => throw const NativeEngineUnavailable('no library'));
-      addTearDown(parts.controller.dispose);
+      ], onAttack: (_, _) => throw const NativeEngineUnavailable('no library'));
 
-      await parts.controller.start();
-
-      expect(parts.controller.entries.map((e) => (e.sectorName, e.note)), [
+      expect(run.controller.entries.map((e) => (e.sectorName, e.note)), [
         ('0', l10n.mfAttackUnavailable),
         ('1', l10n.mfAttackUnavailable),
       ]);
       expect(keptAbout('[Recover] native engine unavailable'), [
-        contains('attack on 0/a'),
+        contains('first on 0/a'),
       ]);
     });
 
@@ -575,28 +548,22 @@ void main() {
     // once would fail on each, and say so every time - but they still count
     // as done, or the readout never reaches the end.
     test('keeps what its sector key had found, and the count whole', () async {
-      final parts = failOn(2, [line(1, 1), line(2, 3), line(4, 4)]);
-      addTearDown(parts.controller.dispose);
+      final run = await failOn(2, [line(1, 1), line(2, 3), line(4, 4)]);
 
-      await parts.controller.start();
-
-      expect(parts.reader.attacked, 2);
-      expect(parts.controller.entries.map((e) => (e.key, e.note)), [
+      expect(run.reader.attacked, 2);
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (keyHex(1), null),
       ]);
-      expect(parts.controller.doneUnits, parts.controller.totalUnits);
-      expect((parts.controller.state as RecoverSaved).hasFailures, isTrue);
+      expect(run.controller.doneUnits, run.controller.totalUnits);
+      expect(run.hasFailures, isTrue);
     });
 
     // Two failed lines before the throw leave four halves that could be paired
     // with each other - four more attacks on an engine that just broke.
     test('is not tried again on the halves it left', () async {
-      final parts = failOn(3, [line(1, 2), line(3, 4), line(5, 6)]);
-      addTearDown(parts.controller.dispose);
+      final run = await failOn(3, [line(1, 2), line(3, 4), line(5, 6)]);
 
-      await parts.controller.start();
-
-      expect(parts.reader.attacked, 3, reason: 'no pairing after it');
+      expect(run.reader.attacked, 3, reason: 'no pairing after it');
     });
   });
 
@@ -782,19 +749,22 @@ ReaderParts buildRun(
   );
 }
 
-/// Runs [lines] to the end, with the page kept open throughout - or, with
-/// [stopOnAttack], until the user presses Stop during the first brute force.
+/// Runs [lines] to the end, with the page kept open throughout. [onAttack]
+/// runs as each brute force begins, with the number of attacks so far - to
+/// press Stop, read the state, or throw as a failing engine would.
 Future<ReaderParts> recover(
   List<String> lines, {
   String dictionary = '',
-  bool stopOnAttack = false,
+  void Function(RecoverController controller, int attacked)? onAttack,
   bool foundKeysFilterFails = false,
 }) async {
   late final ReaderParts parts;
   parts = buildRun(
     lines,
     dictionary: dictionary,
-    onAttack: stopOnAttack ? (_) => parts.controller.stop() : null,
+    onAttack: onAttack == null
+        ? null
+        : (attacked) => onAttack(parts.controller, attacked),
     foundKeysFilterFails: foundKeysFilterFails,
   );
   addTearDown(parts.controller.dispose);
@@ -817,4 +787,5 @@ extension on ReaderParts {
   List<String> get saved => _saved.keys;
   int get skippedKnown => _saved.skippedKnown;
   bool get stopped => _saved.stopped;
+  bool get hasFailures => _saved.hasFailures;
 }

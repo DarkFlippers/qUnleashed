@@ -397,8 +397,7 @@ class _StatusBlock extends StatelessWidget {
             keys.length,
             hasCandidates,
             hasFailures,
-            stopped,
-            planned: totalUnits > 0,
+            stoppedBeforePlan: stopped && totalUnits == 0,
           ),
           null,
           null,
@@ -507,9 +506,8 @@ class _StatusBlock extends StatelessWidget {
   static String _savedTitle(
     int newKeys,
     bool hasCandidates,
-    bool hadFailure,
-    bool stopped, {
-    required bool planned,
+    bool hadFailure, {
+    required bool stoppedBeforePlan,
   }) {
     final String base;
     // A Stop that landed before the work was planned - during the download or
@@ -518,7 +516,7 @@ class _StatusBlock extends StatelessWidget {
     // be true and useless, the same sentence a finished run that found nothing
     // shows. Only then, though: any later Stop lands during an attack, and the
     // footnote says how far the run got.
-    if (stopped && !planned) return l10n.mfStoppedNothingYet;
+    if (stoppedBeforePlan) return l10n.mfStoppedNothingYet;
     if (newKeys > 0) {
       // Candidates named alongside the count rather than instead of it. An
       // `else if` here used to drop them from the headline entirely whenever a

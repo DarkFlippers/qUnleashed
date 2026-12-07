@@ -120,9 +120,11 @@ class RecoverController extends ChangeNotifier {
   // not be generated/written) though the run still completes - the summary then
   // shows a partial-failure headline instead of a clean success.
   bool _hadFailure = false;
-  // Whether an attack has found the native engine missing. Never reset: a
-  // build without the library is still without it when the run is repeated.
-  bool _engineMissing = false;
+  // The attacks that have found the native engine missing, each logged once.
+  // Per attack rather than one flag: mfkey32 and nested look up different
+  // symbols, and a build missing both would otherwise report only the first.
+  // Never cleared: a build without them is still without them on a rerun.
+  final _engineMissingFor = <String>{};
 
   int _totalUnits = 0;
   int _doneUnits = 0;
@@ -387,14 +389,14 @@ class RecoverController extends ChangeNotifier {
       return;
     }
 
-    // dispose() has already run if the page went while the dictionaries were
-    // loading, and it will not run again - so a filter built now would hold its
-    // native buffer until the process ends.
-    if (_disposed) return;
-    // A Stop while the dictionaries loaded ends where one during the download
-    // does: nothing planned, nothing attacked, nothing to save. Planning anyway
-    // reported "stopped at 0 of N steps" for a run that never began one.
-    if (_cancelled) {
+    // Nothing is planned once the run is stopping. If the page went while the
+    // dictionaries were loading, dispose() has already run and will not run
+    // again - so a filter built now would hold its native buffer until the
+    // process ends; [_emit] ignores the state below. A Stop ends where one
+    // during the download does: nothing planned, nothing attacked, nothing to
+    // save. Planning anyway reported "stopped at 0 of N steps" for a run that
+    // never began one.
+    if (_stopping) {
       _emit(const RecoverSaved(keys: [], stopped: true));
       return;
     }
@@ -575,55 +577,57 @@ class RecoverController extends ChangeNotifier {
     var attacked = false;
     var stopped = false;
     String? failure;
+    // One attack, on a line or a pair. A throw costs this sector key: it is
+    // left in [failure], and the caller gives up what remains.
+    Future<BigInt?> crack(MfKey32Nonce n) async {
+      attacked = true;
+      final BigInt? key;
+      try {
+        key = await _mfRecoverer.bruteforceKey(n);
+      } catch (e, st) {
+        failure = _attackFailed(
+          'mfkey32',
+          first.sectorName,
+          first.keyName,
+          e,
+          st,
+        );
+        return null;
+      }
+      if (key != null) add(key);
+      return key;
+    }
+
     // Halves no key has opened yet, in the order the reader made them.
     final loose = <_ReaderHalf>[];
     try {
-      for (var i = 0; i < group.length; i++) {
-        final n = group[i];
+      for (final (i, n) in group.indexed) {
         if (_stopping) {
           stopped = true;
           break;
         }
-        var opened = false;
         final unopened = <_ReaderHalf>[];
         for (final (j, (nt, nr, ar)) in [
           (n.nt0, n.nr0, n.ar0),
           (n.nt1, n.nr1, n.ar1),
         ].indexed) {
           final half = (at: 2 * i + j, nt: nt, nr: nr, ar: ar);
-          if (opens(half)) {
-            opened = true;
-            continue;
-          }
+          if (opens(half)) continue;
           final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
           if (known == null) {
             unopened.add(half);
-            continue;
+          } else {
+            add(known);
           }
-          opened = true;
-          add(known);
         }
-        if (!opened) {
-          attacked = true;
-          final BigInt? key;
-          try {
-            key = await _mfRecoverer.bruteforceKey(n);
-          } catch (e, st) {
-            failure = _attackFailed(
-              'mfkey32',
-              first.sectorName,
-              first.keyName,
-              e,
-              st,
-            );
+        // Neither half opened, so the line is attacked as it stands.
+        if (unopened.length == 2) {
+          if (await crack(n) != null) unopened.clear();
+          if (failure != null) {
             // This line and the rest are given up: an engine that failed on
             // one would only fail again on each, and log it every time.
             _tick(group.length - i);
             break;
-          }
-          if (key != null) {
-            add(key);
-            unopened.clear();
           }
         }
         loose.addAll(unopened);
@@ -666,36 +670,21 @@ class RecoverController extends ChangeNotifier {
             // that line with nothing saying what is still being worked on.
             _emit(RecoverCalculating(label: l10n.mfPairingReaderAttempts));
           }
-          attacked = true;
-          final BigInt? key;
-          try {
-            key = await _mfRecoverer.bruteforceKey(
-              MfKey32Nonce(
-                sectorName: first.sectorName,
-                keyName: first.keyName,
-                uid: first.uid,
-                nt0: h.nt,
-                nr0: h.nr,
-                ar0: h.ar,
-                nt1: other.nt,
-                nr1: other.nr,
-                ar1: other.ar,
-              ),
-            );
-          } catch (e, st) {
-            failure = _attackFailed(
-              'mfkey32',
-              first.sectorName,
-              first.keyName,
-              e,
-              st,
-            );
-            break pairing;
-          }
-          if (key != null) {
-            add(key);
-            break;
-          }
+          final key = await crack(
+            MfKey32Nonce(
+              sectorName: first.sectorName,
+              keyName: first.keyName,
+              uid: first.uid,
+              nt0: h.nt,
+              nr0: h.nr,
+              ar0: h.ar,
+              nt1: other.nt,
+              nr1: other.nr,
+              ar1: other.ar,
+            ),
+          );
+          if (failure != null) break pairing;
+          if (key != null) break;
         }
       }
       if (labelled) _emit(const RecoverCalculating());
@@ -744,13 +733,12 @@ class RecoverController extends ChangeNotifier {
     // sector key failing, and saying otherwise sends the user after the wrong
     // fix.
     if (e is NativeEngineUnavailable) {
-      // Said once. Every sector key after this one fails the same way, and a
-      // line for each - naming its own sector, so the fold cannot merge them -
-      // is a burst that pushes real errors out of Sentry.
-      if (!_engineMissing) {
-        _engineMissing = true;
+      // Said once per attack. Every sector key after this one fails the same
+      // way, and a line for each - naming its own sector, so the fold cannot
+      // merge them - is a burst that pushes real errors out of Sentry.
+      if (_engineMissingFor.add(attack)) {
         LogService.error(
-          '[Recover] native engine unavailable, first for the $attack attack '
+          '[Recover] native engine unavailable for the $attack attack, first '
           'on $sectorName/$keyName: $e\n$st',
         );
       }
