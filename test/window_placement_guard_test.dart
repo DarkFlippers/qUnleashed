@@ -186,6 +186,9 @@ void main() {
       _placementSource,
     );
     _at(save, 'bool saved = WriteLong(key, kLeft,', _placementSource);
+    for (final name in ['kTop', 'kWidth', 'kHeight', 'kMaximized']) {
+      _at(save, 'saved &= WriteLong(key, $name,', _placementSource);
+    }
     expect(_count(save, 'saved &= WriteLong('), 4);
     expect(_count(save, 'WriteLong('), 5);
     expect(_count(save, 'return true'), 0);
@@ -195,23 +198,25 @@ void main() {
       ') == ERROR_SUCCESS;',
       _placementSource,
     );
-    // One call in the runner, so the `if (!remember_)` check in "the setup
-    // window..." covers every save: one added elsewhere - at WM_CLOSE, or in
-    // main.cpp after the message loop - would escape it and could keep the
-    // setup window's run.
-    final saves = Directory('windows/runner')
-        .listSync()
-        .whereType<File>()
-        .where(
-          (file) =>
-              file.path.endsWith('.cpp') &&
-              !file.path.endsWith('window_placement.cpp'),
-        )
-        .map(
-          (file) => _count(_codeOnly(_read(file.path)), 'SaveWindowPlacement('),
-        )
-        .fold(0, (total, count) => total + count);
-    expect(saves, 1, reason: 'a second save in windows/runner');
+    // The definition and one call, in RememberPlacement, so the
+    // `if (!remember_)` check in "the setup window..." covers every save: one
+    // added elsewhere - at WM_CLOSE, in main.cpp after the message loop, or
+    // behind a helper - would escape it and could keep the setup window's
+    // run. By file name, which `File.uri` gives alike on Windows and Linux.
+    final saves = {
+      for (final file in Directory(
+        'windows/runner',
+      ).listSync().whereType<File>())
+        if (file.path.endsWith('.cpp'))
+          file.uri.pathSegments.last: _count(
+            _codeOnly(_read(file.path)),
+            'SaveWindowPlacement(',
+          ),
+    }..removeWhere((_, count) => count == 0);
+    expect(saves, {
+      'flutter_window.cpp': 1,
+      'window_placement.cpp': 1,
+    }, reason: 'the definition and one call');
     expect(
       _count(runner, 'ShowFirst();'),
       1,
