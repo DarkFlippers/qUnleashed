@@ -357,6 +357,7 @@ void main() {
 
       test('lets go of a build Update finds gone, and says what replaces it '
           'is not up yet until it is', () async {
+        recordKeptLines();
         final c = controller(interval: const Duration(milliseconds: 1));
         await c.start();
         feed.dev = null;
@@ -369,9 +370,11 @@ void main() {
         expect(c.offer, isNull);
 
         // Checked again before it is up, as the status says to, it says the
-        // same - by hand, and in the background.
+        // same - by hand, and in the background - and the log names it.
+        clearKeptLines();
         await c.checkNow();
         expect(c.status, AppUpdateStatus.withdrawn);
+        expect(keptAbout('$found withdrawn'), isNotEmpty);
         await feed.askedAtLeast(feed.asked.length + 4);
         await pumpEventQueue();
         expect(c.status, AppUpdateStatus.withdrawn);
