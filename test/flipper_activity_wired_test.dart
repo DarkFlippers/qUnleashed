@@ -6,22 +6,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'ratchet.dart';
 
-/// The update asks about the work the app counts on its one client, so it
-/// has to read that client's activity, and no other.
-///
-/// Source guards, because `_initCore` and `_runApp` cannot run in a test: a
-/// controller built on `FlipperActivity()` instead of `client.activity`
-/// passes every behavioural test there is while the question it exists for
-/// never comes (#549).
-
-/// Where [unit] builds a `FlipperActivity` of its own. The one place that
-/// may is the extension that gives each client its activity.
+/// Where [unit] calls `FlipperActivity()` bare - `new` and a prefixed import
+/// are not seen. The one place that may is the extension that gives each
+/// client its activity.
 List<int> activitiesBuiltIn(CompilationUnit unit, String path) =>
     isExempt(path, const {'lib/services/flipper_activity.dart'})
     ? const <int>[]
     : linesWhere(unit, (node) => isUnqualifiedCall(node, 'FlipperActivity'));
 
-/// What every `AppUpdateController(...)` in a unit is handed as `activity`.
+/// What every bare `AppUpdateController(...)` in a unit is handed as
+/// `activity`.
 class _ActivityArguments extends RecursiveAstVisitor<void> {
   final List<String> handed = [];
 
@@ -40,6 +34,13 @@ class _ActivityArguments extends RecursiveAstVisitor<void> {
   }
 }
 
+/// The update asks about the work the app counts on its one client, so it
+/// has to read that client's activity, and no other.
+///
+/// Source guards, because `_initCore` and `_runApp` cannot run in a test: a
+/// controller built on `FlipperActivity()` instead of `client.activity`
+/// passes every behavioural test there is while the question it exists for
+/// never comes (#549).
 void main() {
   test("every activity is a client's", () {
     final found = countAcrossLib(activitiesBuiltIn);

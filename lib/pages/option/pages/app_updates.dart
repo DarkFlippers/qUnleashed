@@ -377,8 +377,9 @@ class _AppUpdatePrompt extends StatelessWidget {
         final offer = updates.offer;
         // What the prompt is about: the newer build, also while it installs.
         // Null once there is none - the release went away, and the check after
-        // it is running, found nothing newer, could not read every release,
-        // or failed - and the prompt then says only that.
+        // it is running, found nothing newer - from every release, or only
+        // from those it could read - or failed, and the prompt then says only
+        // that.
         final release = updates.latest;
         final note = _cannotInstallNote(l10n, updates);
         return AlertDialog(

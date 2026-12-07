@@ -219,6 +219,10 @@ class ReleaseFeed {
   /// that failed between the two. `releases/latest` always exists, so a 404
   /// there means the latest release has no `SHA256SUMS` - a release made by
   /// hand - and throws like any other failure.
+  ///
+  /// A release whose Windows file this build could not read - a name it was
+  /// not taught, a line it cannot parse - is unread too: it may well be newer,
+  /// so it is no answer that nothing is.
   Future<ReleaseRead> read(ReleaseTrack track) async {
     final String text;
     try {
@@ -241,7 +245,9 @@ class ReleaseFeed {
       problems: [
         for (final line in manifest.skipped) '${track.name}: skipped "$line"',
       ],
-      unread: const <ReleaseTrack>{},
+      unread: download == null && manifest.skipped.isNotEmpty
+          ? {track}
+          : const <ReleaseTrack>{},
     );
   }
 

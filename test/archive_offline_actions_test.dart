@@ -543,7 +543,7 @@ void main() {
   // the action has ended is empty with the counting gone too.
   group('a write, to the update that would stop it', () {
     for (final (name, restore) in <(String, Future<void> Function(ArchiveKey))>[
-      ('a restore of several', (k) => ctrl.restoreKeys([k])),
+      ('a bulk restore', (k) => ctrl.restoreKeys([k])),
       ('a single restore', (k) => ctrl.restoreKey(k)),
     ]) {
       test('$name counts as a file transfer while it writes', () async {

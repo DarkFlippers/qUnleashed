@@ -283,8 +283,9 @@ class AppUpdateController extends ChangeNotifier {
         // The check still answered, from what it could read. These are what
         // it could not: no dev release at the moment, a checksum line this
         // build does not understand, one track of two that failed. Kept,
-        // because the last two would otherwise show only as an update nobody
-        // saw - and with the build it still offers from a track it could not
+        // because the last two would otherwise show at most as "could not be
+        // read", or as an update nobody saw - and with the build it still
+        // offers from a track it could not
         // read, so that an Update that then finds it gone does not read as
         // a contradiction.
         LogService.caught(
@@ -326,9 +327,10 @@ class AppUpdateController extends ChangeNotifier {
   /// A release replaced since the check - the `dev` one is, on every push to
   /// `main` - no longer has the file it named, and the download is a 404.
   /// That is answered by checking again, which offers the build that replaced
-  /// it once that is up, and is [AppUpdateStatus.incomplete] while its track
-  /// cannot be read. A release that still lists the missing file is a failed
-  /// install.
+  /// it once that is up. Until then it is [AppUpdateStatus.incomplete] if no
+  /// other release offers anything newer, or [AppUpdateStatus.checkFailed] if
+  /// no release could be read. A release that still lists the missing file is
+  /// a failed install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;
