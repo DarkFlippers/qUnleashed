@@ -35,12 +35,12 @@ class DevicePageHeader extends StatelessWidget {
 
   /// How wide what is in the band may be: the page's own column, so the
   /// mockup and the button line up with the cards below them. The band itself
-  /// is the window's width whatever this says.
+  /// is the page's width whatever this says.
   ///
-  /// Unbounded, the mockup sat at the window's left edge while the cards
-  /// were centred, so on a window wider than the column the two drifted
-  /// apart - the header's left edge a hundred and more pixels out from the
-  /// cards', and its button off in the far corner.
+  /// Unbounded, the mockup sat at the page's left edge while the cards were
+  /// centred, so on a page wider than the column the two drifted apart by
+  /// half of the difference - 240 on a page 1600 wide - and the button sat
+  /// in the page's far corner rather than over the cards' edge.
   final double contentMaxWidth;
 
   /// The inset the button hangs off the header's corner by, spelt once.
