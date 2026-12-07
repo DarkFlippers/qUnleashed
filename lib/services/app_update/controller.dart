@@ -53,10 +53,10 @@ enum AppUpdateStatus {
   /// Update found the build on offer no longer published, and its track
   /// still cannot be read - usually because what replaces it is not up yet:
   /// the `dev` release is deleted and published again on every push to
-  /// `main`, and is missing for the minutes between. Every check that reads
-  /// the channel says so until one reads that track again or finds a newer
-  /// build on the other; one that reads nothing says it failed meanwhile.
-  /// Nothing is on offer while it says so.
+  /// `main`, and is missing for the minutes between. Every check says so
+  /// until one reads that track again or finds a newer build on the other,
+  /// or the channel changes; one that fails outright says it failed
+  /// meanwhile. Nothing is on offer while it says so.
   withdrawn,
 }
 
@@ -126,7 +126,7 @@ class AppUpdateController extends ChangeNotifier {
   /// read: a check that finds nothing newer meanwhile says
   /// [AppUpdateStatus.withdrawn], not that nothing is newer, or the one the
   /// user runs because the status told them to would answer "the newest
-  /// version".
+  /// version". Forgotten with the channel it was found on.
   ReleaseCandidate? _withdrawn;
   double? _progress;
 
@@ -348,8 +348,9 @@ class AppUpdateController extends ChangeNotifier {
   /// `main` - no longer has the file it named, and the download is a 404.
   /// That is answered by checking again, which offers the build that replaced
   /// it once that is up; while its track cannot be read and nothing newer is
-  /// found, that check and the ones after it say [AppUpdateStatus.withdrawn].
-  /// A release that still lists the missing file is a failed install.
+  /// found, that check and the ones after it say [AppUpdateStatus.withdrawn],
+  /// or [AppUpdateStatus.checkFailed] for one that fails outright. A release
+  /// that still lists the missing file is a failed install.
   Future<void> install() async {
     final release = offer;
     if (release == null || !canInstall || _disposed) return;
