@@ -20,7 +20,8 @@ final ThemeData _theme = buildAppTheme(
 ///
 /// `DevicePageHeader` has two layouts, and **width alone decides which**.
 /// `DeviceTab` passes `infoEntries: wide ? ctrl.deviceInfoEntries : const []`
-/// off `MediaQuery`, and `DeviceInfoReader.infoEntries` returns three entries
+/// off its own width - the one the header's `LayoutBuilder` sees too - and
+/// `DeviceInfoReader.infoEntries` returns three entries
 /// whatever is in the map - `-` for each value when nothing is connected - so
 /// the hero's `infoEntries.isNotEmpty` is a second reading of the same width
 /// and never a reading of the device. #411 supposed otherwise, and so did the

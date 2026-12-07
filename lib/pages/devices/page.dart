@@ -31,8 +31,8 @@ class DeviceTab extends StatelessWidget {
   // the centred row from its own width, which is the page's, and the info
   // card below is built exactly when the hero - and its Full Info button - is
   // not. This read the window instead, which beside the side bar is wider
-  // than the page by the bar: in a landscape window 560 to 619 wide, and on a
-  // phone held sideways whose cutouts take the rest, the page was under 560,
+  // than the page by the bar: in a landscape window 560 to 618 wide, and on a
+  // phone held sideways whose cutout takes the rest, the page was under 560,
   // the header drew the centred row, and the page left the card out as well -
   // so nothing on the screen showed the device's details or opened them.
   @override

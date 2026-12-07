@@ -89,13 +89,14 @@ class DevicePageHeader extends StatelessWidget {
   /// landscape and on a desktop is a dragged window. #417.
   static const _sideBySideWidth = 720.0;
 
-  /// The width from which this draws the hero - the mockup with the device's
-  /// details beside it, and the Full Info button - rather than the centred
-  /// row, which has neither.
+  /// The width from which this draws the hero, given [infoEntries] - the
+  /// mockup with the device's details beside it, and the Full Info button
+  /// when [onOpenFullInfo] is set - rather than the centred row, which has
+  /// neither.
   ///
-  /// Public because the page reads it too, against the same width: its own
-  /// info card, which carries the details and the button below 560, is built
-  /// exactly when this header leaves them out.
+  /// Public because the page reads it too, against the same width: it passes
+  /// [infoEntries] from this width up, and below it builds its own info card,
+  /// which carries the details and the button instead.
   static const double wideFrom = 560;
 
   /// **No height of its own.** This sizes to its content, which is the whole

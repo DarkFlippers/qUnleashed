@@ -160,20 +160,22 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  // The header draws the button at 560 and above and the card below it, and
-  // the two decided from different widths: the header from its own, the page
-  // from the window's. Beside the side bar the window is wider than the page,
-  // so a page under 560 in a window over it had neither. The box on the left
-  // stands in for the bar; the window is wide enough that it alone would say
-  // "wide" at every page width here.
-  testWidgets('is reachable from exactly one place at every page width, '
-      'however much wider the window is', (tester) async {
+  // The header draws the button at 560 and above, and the page its card below
+  // that, and the two decided from different widths: the header from its own,
+  // the page from the window's. Beside the side bar the window is wider than
+  // the page, so a page under 560 in a window over it had neither. The space
+  // `Align` leaves on the left stands in for the bar; the window is wide
+  // enough that it alone would say "wide" at every page width here.
+  testWidgets('is reachable at every page width - from the header at 560 and '
+      'above, from the card below it - however much wider the window is', (
+    tester,
+  ) async {
     sizeView(tester, const Size(1000, 2400));
     // Smaller text, for the actions row rather than for anything here: its
     // buttons turn horizontal at 170 each - a page about 558 wide - and in
-    // the test font, whose every glyph is as wide as it is tall, a label is
-    // then wider than the button. Either side of 560 is where this case has
-    // to look.
+    // the test font, whose every glyph is as wide as it is tall, the icon, its
+    // gap and "Play Alert" then come to 176 in a 170 button. Either side of
+    // 560 is where this case has to look.
     tester.platformDispatcher.textScaleFactorTestValue = .75;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final (device, client) = mountedDevice();
@@ -192,12 +194,21 @@ void main() {
 
     await pumpAt(360);
     client.arriveWithDevice();
+    final fullInfo = find.text(l10n.deviceFullInfo);
     for (final width in <double>[360, 541, 559, 560, 620, 900]) {
       await pumpAt(width);
+      final where = 'on a page $width wide in a window 1000 wide';
+      expect(fullInfo, findsOneWidget, reason: where);
+      final fromHeader = width >= 560;
       expect(
-        find.text(l10n.deviceFullInfo),
-        findsOneWidget,
-        reason: 'on a page $width wide in a window 1000 wide',
+        find.descendant(of: find.byType(DevicePageHeader), matching: fullInfo),
+        fromHeader ? findsOneWidget : findsNothing,
+        reason: where,
+      );
+      expect(
+        find.byType(DeviceInfoCard),
+        fromHeader ? findsNothing : findsOneWidget,
+        reason: where,
       );
     }
 
