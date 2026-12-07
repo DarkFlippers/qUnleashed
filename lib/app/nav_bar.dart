@@ -223,11 +223,15 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   /// dropped by the scaffold as already said. The platform kept `true`, and
   /// back with nothing left to close finished the app. The drawer stops
   /// building its content once shut, so the content's `dispose` is the moment
-  /// to ask again, after the frame.
+  /// to ask again.
+  ///
+  /// **After the frame, not from `dispose` itself**, which runs with the tree
+  /// locked: a listener that rebuilds on the answer would throw there. The
+  /// route defers its own question for the same reason.
   ///
   /// Dragged all the way to the edge, the drawer leaves its entry on the route
-  /// - the SDK's own, on any drawer - and this is told `true`, rightly: the
-  /// next back is spent removing it.
+  /// - the SDK's own doing, on any drawer - and the platform is told `true`,
+  /// rightly: the next back is spent removing it.
   void _onDrawerGone() => WidgetsBinding.instance.addPostFrameCallback(
     (_) => _tellPlatform(canHandlePop: false),
   );

@@ -53,6 +53,8 @@ void main() {
     bool disableAnimations = false,
     bool settle = true,
     Widget page = const SizedBox.shrink(),
+    NotificationListenerCallback<NavigationNotification>?
+    onNavigationNotification,
   }) async {
     sizeView(tester, size);
     await tester.pumpWidget(
@@ -60,6 +62,7 @@ void main() {
         theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
         localizationsDelegates: L10n.localizationsDelegates,
         supportedLocales: L10n.supportedLocales,
+        onNavigationNotification: onNavigationNotification,
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(padding: padding, disableAnimations: disableAnimations),
@@ -521,6 +524,47 @@ void main() {
         expect(told.last, isFalse, reason: "back is the system's again");
       });
     }
+
+    testWidgets('and asks once shut only at the end of the frame, where a '
+        'listener may rebuild on the answer', (tester) async {
+      // The drawer's content is disposed while the tree is locked, at the end
+      // of the frame that shut it. A listener that sets state on what it hears
+      // would throw there, which is why the route defers its own question to
+      // the frame's end too.
+      final heard = ValueNotifier<int>(0);
+      addTearDown(heard.dispose);
+      await pumpRail(
+        tester,
+        size: _narrowWide,
+        onNavigationNotification: (_) {
+          heard.value++;
+          return true;
+        },
+        page: ValueListenableBuilder<int>(
+          valueListenable: heard,
+          builder: (_, count, _) => Text('$count'),
+        ),
+      );
+      await tester.tap(
+        toggle(
+          MaterialLocalizations.of(
+            tester.element(find.byType(FlipperRootScaffold)),
+          ).openAppDrawerTooltip,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final beforeClose = heard.value;
+
+      // A slow drag, so the shut drawer's question is the only one asked.
+      await tester.timedDrag(
+        find.byType(Drawer),
+        const Offset(-150, 0),
+        const Duration(seconds: 1),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(heard.value, greaterThan(beforeClose), reason: 'it was asked');
+    });
 
     testWidgets('and its own button closes it', (tester) async {
       await pumpRail(tester, size: _narrowWide);
