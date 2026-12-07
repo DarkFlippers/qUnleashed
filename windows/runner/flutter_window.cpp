@@ -6,49 +6,26 @@
 
 namespace {
 
-// Whether the user can resize |hwnd|. Dart takes that away from the setup,
-// update and uninstall windows - small, fixed, and not the app - before their
-// first frame (`fitWindowToSetup` in lib/pages/windows_setup/setup_window.dart
-// calls `setResizable(false)`, which clears WS_THICKFRAME), and gives it back
-// when "Just run" hands the window to the app.
+// Whether the user can resize |hwnd|. `fitWindowToSetup` in
+// lib/pages/windows_setup/setup_window.dart takes that away from the setup,
+// update and uninstall windows before their first frame: `setResizable(false)`
+// clears WS_THICKFRAME.
 bool HasResizableFrame(HWND hwnd) {
   return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_THICKFRAME) != 0;
 }
 
-// Whether |hwnd| is maximized, or is minimized and comes back maximized.
-bool IsOrRestoresMaximized(HWND hwnd) {
-  if (IsZoomed(hwnd)) {
-    return true;
-  }
-  if (!IsIconic(hwnd)) {
-    return false;
-  }
-  WINDOWPLACEMENT placement{};
-  placement.length = sizeof(placement);
-  return GetWindowPlacement(hwnd, &placement) &&
-         (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
-}
-
 }  // namespace
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool start_maximized)
+    : project_(project), start_maximized_(start_maximized) {}
 
 FlutterWindow::~FlutterWindow() {}
-
-void FlutterWindow::SetStartMaximized(bool maximized) {
-  start_maximized_ = maximized;
-}
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
     return false;
   }
-
-  // The frame |Create| gave the window. A window first shown maximized reports
-  // only its maximized frame until it is restored, and this is the frame
-  // Restore gives back.
-  GetWindowRect(GetHandle(), &restored_frame_);
 
   RECT frame = GetClientArea();
 
@@ -80,10 +57,12 @@ void FlutterWindow::ShowFirst() {
   // size by now, and which a maximize would stretch over the screen. Decided
   // here, once, for the whole run: after "Just run" the window is the app's,
   // resizable again but at the default size in the middle of the screen, and
-  // saved it would put the installed app there too - every copy shares the
-  // one key.
-  remember_ = HasResizableFrame(GetHandle());
-  if (start_maximized_ && remember_) {
+  // kept it would put the installed app there too - every copy shares the one
+  // key. Before the window is shown, so the keeper sees it shown.
+  if (HasResizableFrame(GetHandle())) {
+    placement_.emplace(GetHandle());
+  }
+  if (start_maximized_ && placement_) {
     ShowWindow(GetHandle(), SW_SHOWMAXIMIZED);
   } else {
     Show();
@@ -104,7 +83,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               LPARAM const lparam) noexcept {
   // Before Flutter and its plugins see the message: window_manager answers
   // WM_EXITSIZEMOVE itself, and it goes no further.
-  RememberPlacement(hwnd, message);
+  if (placement_) {
+    placement_->OnMessage(hwnd, message);
+  }
 
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
@@ -123,48 +104,4 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
-}
-
-// Saved as it changes rather than at the close, so that a run that never
-// closes its window - killed, crashed, or ended by a sign-out, which can end
-// the process once WM_ENDSESSION returns - still leaves its last place
-// behind.
-void FlutterWindow::RememberPlacement(HWND hwnd, UINT const message) {
-  switch (message) {
-    // A drag reports every step of the way, and only where it stops matters.
-    case WM_ENTERSIZEMOVE:
-      dragging_ = true;
-      return;
-    case WM_EXITSIZEMOVE:
-      dragging_ = false;
-      break;
-    case WM_WINDOWPOSCHANGED:
-      // Neither the maximized frame nor the minimized one, parked off screen.
-      // By this message IsZoomed and IsIconic describe the window as it now
-      // is.
-      if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {
-        GetWindowRect(hwnd, &restored_frame_);
-      }
-      if (dragging_) {
-        return;
-      }
-      break;
-    default:
-      return;
-  }
-  if (!remember_) {
-    return;
-  }
-  const bool maximized = IsOrRestoresMaximized(hwnd);
-  const WindowPlacement placement{
-      maximized ? OntoMonitorOf(hwnd, restored_frame_) : restored_frame_,
-      maximized};
-  if (saved_ == placement) {
-    return;
-  }
-  if (SaveWindowPlacement(placement)) {
-    saved_ = placement;
-  } else {
-    saved_.reset();
-  }
 }

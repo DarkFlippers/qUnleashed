@@ -27,19 +27,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  FlutterWindow window(project);
   // Where the last run left the window, while that is still on a screen.
   // Otherwise the default, whose size `appWindowSize` in
   // lib/pages/windows_setup/setup_window.dart repeats.
-  bool created = false;
-  if (const std::optional<WindowPlacement> saved = LoadWindowPlacement()) {
-    window.SetStartMaximized(saved->maximized);
-    created = window.Create(L"qUnleashed", saved->frame);
-  } else {
-    Win32Window::Point origin(10, 10);
-    Win32Window::Size size(1280, 720);
-    created = window.Create(L"qUnleashed", origin, size);
-  }
+  const std::optional<WindowPlacement> saved = LoadWindowPlacement();
+  FlutterWindow window(project, saved && saved->maximized);
+  const bool created =
+      saved ? window.Create(L"qUnleashed", saved->frame)
+            : window.Create(L"qUnleashed", Win32Window::Point(10, 10),
+                            Win32Window::Size(1280, 720));
   if (!created) {
     return EXIT_FAILURE;
   }

@@ -383,10 +383,8 @@ Future<void> _runApp(AppCore core) async {
   // default when the store will not open.
   final rail = RailSettings();
   await rail.load();
-  // The size the last run left the window at, before the first frame, which
-  // is when the runner shows it. Linux only: Windows and macOS put the window
-  // back in their runners, before Dart runs. Bounded, because a call here
-  // that is never answered would keep the window from appearing at all.
+  // Linux only: Windows and macOS put the window back in their runners,
+  // before Dart runs. Bounded for the reason `LinuxWindowSize.restore` gives.
   final windowSize = Platform.isLinux ? LinuxWindowSize() : null;
   if (windowSize != null) {
     await guarded(

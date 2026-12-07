@@ -11,11 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 /// mistakes below would not even fail that build: each one compiles, and most
 /// quietly stop the window being remembered, or its key being deleted. So
 /// this reads the sources, the way `macos_renderer_guard_test.dart` does.
+///
+/// What the compiler does hold is left to it: only the keeper in
+/// `window_placement.cpp` can reach the registry write, and only a window
+/// `ShowFirst` gives a keeper is kept.
 
 const _placementHeader = 'windows/runner/window_placement.h';
 const _placementSource = 'windows/runner/window_placement.cpp';
 const _flutterWindow = 'windows/runner/flutter_window.cpp';
-const _flutterWindowHeader = 'windows/runner/flutter_window.h';
 const _runnerMain = 'windows/runner/main.cpp';
 const _installer = 'windows/packaging/qunleashed.iss';
 const _setupWindow = 'lib/pages/windows_setup/setup_window.dart';
@@ -52,28 +55,44 @@ String _codeOnly(String source, {bool pascal = false}) {
       .replaceAll(blocks, '');
 }
 
-/// Where [needle] is in [source], failing the test when it is not there.
-int _at(String source, String needle, String path) {
-  final at = source.indexOf(needle);
-  expect(at, isNot(-1), reason: '$path no longer contains `$needle`');
-  return at;
-}
+/// The code of a source file, or of one function in it, that names the file
+/// in every failure.
+class _Code {
+  _Code(this.path, {bool pascal = false})
+    : text = _codeOnly(_read(path), pascal: pascal);
 
-/// The C++ function that [signature] opens, up to the brace that closes it
-/// at the start of a line.
-String _function(String source, String signature, String path) {
-  final start = _at(source, signature, path);
-  final end = source.indexOf('\n}', start);
-  expect(end, isNot(-1), reason: 'no end to `$signature` in $path');
-  return source.substring(start, end);
-}
+  _Code._piece(this.path, this.text);
 
-int _count(String source, String needle) => needle.allMatches(source).length;
+  final String path;
+  final String text;
+
+  /// Where [needle] is, failing the test when it is not there.
+  int at(String needle, {String? reason}) {
+    final at = text.indexOf(needle);
+    expect(
+      at,
+      isNot(-1),
+      reason: reason ?? '$path no longer contains `$needle`',
+    );
+    return at;
+  }
+
+  int count(String needle) => needle.allMatches(text).length;
+
+  /// The function [signature] opens, up to the brace that closes it at the
+  /// start of a line.
+  _Code function(String signature) {
+    final start = at(signature);
+    final end = text.indexOf('\n}', start);
+    expect(end, isNot(-1), reason: 'no end to `$signature` in $path');
+    return _Code._piece(path, text.substring(start, end));
+  }
+}
 
 void main() {
   test('the uninstaller deletes the key the runner writes', () {
     final match = RegExp(r'kWindowPlacementKey\[\]\s*=\s*L"([^"]+)"')
-        .firstMatch(_read(_placementHeader));
+        .firstMatch(_Code(_placementHeader).text);
     expect(
       match,
       isNotNull,
@@ -84,7 +103,7 @@ void main() {
     // A C++ literal doubles its backslashes; Inno's Pascal does not.
     final key = match!.group(1)!.replaceAll(r'\\', r'\');
 
-    final installer = _codeOnly(_read(_installer), pascal: true);
+    final installer = _Code(_installer, pascal: true).text;
     final deleteAppData = RegExp(
       r'procedure DeleteAppData\(\);.*?\nend;',
       dotAll: true,
@@ -115,8 +134,8 @@ void main() {
     // deletekey would wipe the placement on every install and update.
     final tail = key.split(r'\').skip(2).join(r'\');
     expect(
-      _count(installer, tail),
-      _count(body, "'$key'"),
+      tail.allMatches(installer).length,
+      "'$key'".allMatches(body).length,
       reason:
           '$tail is named in $_installer other than as the key inside '
           'DeleteAppData',
@@ -124,125 +143,72 @@ void main() {
   });
 
   test('the end of a drag is seen before window_manager answers it', () {
-    final source = _codeOnly(_read(_flutterWindow));
-    final handler = _function(
-      source,
-      'FlutterWindow::MessageHandler(',
-      _flutterWindow,
-    );
+    final handler = _Code(_flutterWindow)
+        .function('FlutterWindow::MessageHandler(');
     // window_manager answers WM_EXITSIZEMOVE itself and the message goes no
-    // further, so a save placed after it would never see a drag end.
+    // further, so a keeper that saw it after would never see a drag end.
     expect(
-      _at(handler, 'RememberPlacement(hwnd, message);', _flutterWindow),
-      lessThan(_at(handler, 'HandleTopLevelWindowProc(', _flutterWindow)),
+      handler.at('placement_->OnMessage(hwnd, message);'),
+      lessThan(handler.at('HandleTopLevelWindowProc(')),
       reason:
-          'in $_flutterWindow, RememberPlacement has to run before '
+          'in $_flutterWindow, the keeper has to see each message before '
           'HandleTopLevelWindowProc, which ends WM_EXITSIZEMOVE',
     );
   });
 
-  test('the runner saves each change, from one place', () {
-    final runner = _codeOnly(_read(_flutterWindow));
-    final remember = _function(
-      runner,
-      'void FlutterWindow::RememberPlacement(',
-      _flutterWindow,
+  test('the keeper saves each change once a drag settles', () {
+    final placement = _Code(_placementSource);
+    // A window shown maximized reports no other frame until it is restored,
+    // so without the frame it had before, a run that starts and ends
+    // maximized saves an empty frame, and the next opens at the default.
+    placement
+        .function('WindowPlacementKeeper::WindowPlacementKeeper(')
+        .at('GetWindowRect(hwnd, &restored_frame_);');
+
+    final onMessage = placement.function(
+      'void WindowPlacementKeeper::OnMessage(',
     );
     // The frame is followed during a drag too; only the write waits for it
     // to stop. Returned from first, the end of a drag would save the frame
     // from before it.
     expect(
-      _at(remember, 'GetWindowRect(hwnd, &restored_frame_);', _flutterWindow),
-      lessThan(_at(remember, 'if (dragging_)', _flutterWindow)),
+      onMessage.at('GetWindowRect(hwnd, &restored_frame_);'),
+      lessThan(onMessage.at('if (dragging_)')),
     );
     // The end of a drag lets the saves after it through: left set, nothing
     // but drags would be saved after the first one - not a maximize.
-    final exit = _at(remember, 'case WM_EXITSIZEMOVE:', _flutterWindow);
-    final reset = _at(remember, 'dragging_ = false;', _flutterWindow);
+    final exit = onMessage.at('case WM_EXITSIZEMOVE:');
+    final reset = onMessage.at('dragging_ = false;');
     expect(exit, lessThan(reset));
-    expect(
-      reset,
-      lessThan(_at(remember, 'case WM_WINDOWPOSCHANGED:', _flutterWindow)),
-    );
+    expect(reset, lessThan(onMessage.at('case WM_WINDOWPOSCHANGED:')));
     // A maximized window carried to another monitor takes its frame along.
-    _at(remember, 'OntoMonitorOf(hwnd, restored_frame_)', _flutterWindow);
-    // A write the registry refused is not taken for one it kept: recorded
-    // only when SaveWindowPlacement says the registry took every value, and
-    // the placement saved before it forgotten, since the refused write may
-    // have half overwritten it.
-    _at(
-      remember,
-      'if (SaveWindowPlacement(placement)) {\n    saved_ = placement;\n'
-      '  } else {\n    saved_.reset();',
-      _flutterWindow,
-    );
-    // Which it can say only while each of the five writes is checked, none
-    // is skipped, and nothing reports success on its own. Joined with `&=`,
-    // so a refused value does not stop the rest (window_placement.cpp).
-    final placement = _codeOnly(_read(_placementSource));
-    final save = _function(
-      placement,
-      'bool SaveWindowPlacement(',
-      _placementSource,
-    );
-    _at(save, 'bool saved = WriteLong(key, kLeft,', _placementSource);
-    for (final name in ['kTop', 'kWidth', 'kHeight', 'kMaximized']) {
-      _at(save, 'saved &= WriteLong(key, $name,', _placementSource);
-    }
-    expect(_count(save, 'saved &= WriteLong('), 4);
-    expect(_count(save, 'WriteLong('), 5);
-    expect(_count(save, 'return true'), 0);
-    _at(save, 'return saved;', _placementSource);
-    _at(
-      _function(placement, 'bool WriteLong(', _placementSource),
-      ') == ERROR_SUCCESS;',
-      _placementSource,
-    );
-    // The definition and one call, in RememberPlacement, so the
-    // `if (!remember_)` check in "the setup window..." covers every save: one
-    // added elsewhere - at WM_CLOSE, in main.cpp after the message loop, or
-    // behind a helper - would escape it and could keep the setup window's
-    // run. By file name, which `File.uri` gives alike on Windows and Linux.
-    final saves = {
-      for (final file in Directory(
-        'windows/runner',
-      ).listSync().whereType<File>())
-        if (file.path.endsWith('.cpp'))
-          file.uri.pathSegments.last: _count(
-            _codeOnly(_read(file.path)),
-            'SaveWindowPlacement(',
-          ),
-    }..removeWhere((_, count) => count == 0);
-    expect(saves, {
-      'flutter_window.cpp': 1,
-      'window_placement.cpp': 1,
-    }, reason: 'the definition and one call');
+    onMessage.at('OntoMonitorOf(hwnd, restored_frame_)');
+    // A write the registry refused is not taken for one it kept, so the
+    // next change tries again - which it can only while Save reports what the
+    // registry said.
     expect(
-      _count(runner, 'ShowFirst();'),
-      1,
-      reason: 'ShowFirst decides once a run whether it is kept',
+      onMessage.at('if (Save(placement))'),
+      lessThan(onMessage.at('saved_ = placement;')),
     );
+    placement.function('bool Save(').at(') == ERROR_SUCCESS;');
 
+    final header = _Code(_placementHeader);
     // A maximize on the same monitor changes the flag and not the frame:
     // compared on the frame alone, it would not be written until the frame
     // next changed.
-    _at(placement, 'a.maximized == b.maximized', _placementSource);
-
-    // Neither set until something sets it. Remembering from the start, the
-    // setup window would be saved while Dart sizes it, before its first
-    // frame; dragging from the start, nothing would be saved before the
-    // first drag ends.
-    final header = _codeOnly(_read(_flutterWindowHeader));
-    _at(header, 'bool remember_ = false;', _flutterWindowHeader);
-    _at(header, 'bool dragging_ = false;', _flutterWindowHeader);
+    header.at('maximized == other.maximized');
+    // Dragging from the start, nothing would be saved before the first drag
+    // ends.
+    header.at('bool dragging_ = false;');
   });
 
   // The Windows guards in this file assume window_manager 0.5's Windows
   // plugin: it sees the runner's messages through HandleTopLevelWindowProc,
-  // answers WM_EXITSIZEMOVE there, and clears WS_THICKFRAME in
-  // setResizable. 0.6 has no Windows plugin; it works through nativeapi,
-  // which hooks the window procedure and so sees every message before
-  // MessageHandler does, and the order checked here stops being the one
+  // answers WM_EXITSIZEMOVE there, and clears WS_THICKFRAME in setResizable
+  // (and in setFullScreen, so a window made fullscreen before its first frame
+  // would not be kept either). 0.6 has no Windows plugin; it works through
+  // nativeapi, which hooks the window procedure and so sees every message
+  // before MessageHandler does, and the order checked here stops being the one
   // that matters. An upgrade is the moment to read them again.
   test('window_manager is still the line these guards were written for', () {
     final entry = RegExp(
@@ -260,123 +226,64 @@ void main() {
     );
   });
 
-  test('the frame Create gave the window is the one it starts from', () {
-    final source = _codeOnly(_read(_flutterWindow));
-    final onCreate = _function(
-      source,
-      'bool FlutterWindow::OnCreate()',
-      _flutterWindow,
-    );
-    // A window shown maximized reports no other frame until it is restored,
-    // so without this one a run that starts and ends maximized saves an
-    // empty frame, and the next opens at the default, unmaximized.
-    _at(
-      onCreate,
-      'GetWindowRect(GetHandle(), &restored_frame_);',
-      _flutterWindow,
-    );
-    // The flutter template's own `this->Show()` here would show the window
-    // the same way every time, maximized or not.
-    _at(onCreate, 'this->ShowFirst();', _flutterWindow);
-  });
-
   test('the runner creates the window where the last run left it', () {
-    final source = _codeOnly(_read(_runnerMain));
-    final load = _at(source, 'LoadWindowPlacement()', _runnerMain);
-    final maximized = _at(
-      source,
-      'SetStartMaximized(saved->maximized)',
-      _runnerMain,
-    );
-    final create = _at(
-      source,
-      'window.Create(L"qUnleashed", saved->frame)',
-      _runnerMain,
-    );
-    // Told before `Create`, which starts the engine, so that the flag is set
-    // whenever the first frame comes.
-    expect(load, lessThan(maximized));
-    expect(
-      maximized,
-      lessThan(create),
-      reason: 'SetStartMaximized has to come before Create in $_runnerMain',
-    );
+    final main = _Code(_runnerMain);
+    main.at('LoadWindowPlacement()');
+    main.at('FlutterWindow window(project, saved && saved->maximized)');
+    main.at('window.Create(L"qUnleashed", saved->frame)');
   });
 
-  test('the setup window is still one the runner does not remember', () {
-    final runner = _codeOnly(_read(_flutterWindow));
-    final showFirst = _function(
-      runner,
-      'void FlutterWindow::ShowFirst()',
-      _flutterWindow,
-    );
-    // Decided once, when the window is first shown, and nowhere after: the
-    // window "Just run" hands to the app is resizable again, at the default
-    // size, and saved it would move the installed app there too.
+  test('only a window the user can resize is kept', () {
+    final runner = _Code(_flutterWindow);
+    // The flutter template's own `this->Show()` here would show the window
+    // the same way every time, and keep nothing.
+    runner.function('bool FlutterWindow::OnCreate()').at('this->ShowFirst();');
     expect(
-      _at(
-        showFirst,
-        'remember_ = HasResizableFrame(GetHandle());',
-        _flutterWindow,
-      ),
-      lessThan(_at(showFirst, 'SW_SHOWMAXIMIZED', _flutterWindow)),
-    );
-    _at(showFirst, 'start_maximized_ && remember_', _flutterWindow);
-    expect(
-      _count(runner, 'remember_ ='),
+      runner.count('ShowFirst();'),
       1,
-      reason: 'only ShowFirst decides whether $_flutterWindow keeps a run',
-    );
-    final remember = _function(
-      runner,
-      'void FlutterWindow::RememberPlacement(',
-      _flutterWindow,
+      reason: 'ShowFirst decides once a run whether it is kept',
     );
     expect(
-      _at(remember, 'if (!remember_)', _flutterWindow),
-      lessThan(_at(remember, 'SaveWindowPlacement(', _flutterWindow)),
+      runner.count('emplace('),
+      1,
+      reason: 'only ShowFirst gives $_flutterWindow a keeper',
     );
 
-    final source = _codeOnly(_read(_setupWindow));
-    final fit = RegExp(
-      r'Future<void> fitWindowToSetup\(\) async \{.*?\n\}',
-      dotAll: true,
-    ).firstMatch(source);
-    expect(fit, isNotNull, reason: 'no fitWindowToSetup in $_setupWindow');
+    final showFirst = runner.function('void FlutterWindow::ShowFirst()');
+    // Decided once, when the window is first shown: the window "Just run"
+    // hands to the app is resizable again, at the default size, and kept it
+    // would move the installed app there too.
+    final decide = showFirst.at('if (HasResizableFrame(GetHandle()))');
+    final keep = showFirst.at('placement_.emplace(GetHandle());');
+    expect(decide, lessThan(keep));
+    // Before the window is shown: a keeper made after a maximized show
+    // starts from the maximized frame, and Restore would come back to it.
+    expect(keep, lessThan(showFirst.at('SW_SHOWMAXIMIZED')));
+    showFirst.at('start_maximized_ && placement_');
+
     // A window the user cannot resize is how the runner tells the setup,
     // update and uninstall windows from the app's: it keeps nothing for them,
     // and does not show them maximized when the app was left maximized.
-    expect(
-      fit!.group(0),
-      contains('setResizable(false)'),
-      reason:
-          'fitWindowToSetup no longer makes the window fixed, so the '
-          'Windows runner would save the setup window as the app\'s and '
-          'maximize it when the app was left maximized',
-    );
+    _Code(_setupWindow)
+        .function('Future<void> fitWindowToSetup() async {')
+        .at(
+          'setResizable(false)',
+          reason:
+              'fitWindowToSetup no longer makes the window fixed, so the '
+              "Windows runner would keep the setup window as the app's and "
+              'maximize it when the app was left maximized',
+        );
   });
 
   test('macOS reads the kept frame back before it names it', () {
-    final source = _codeOnly(_read(_macWindow));
-    final xib = _at(source, 'self.setFrame(windowFrame', _macWindow);
+    final mac = _Code(_macWindow);
+    final xib = mac.at('self.setFrame(windowFrame');
     // Renamed, every Mac forgets where its window was.
-    _at(
-      source,
-      'frameName: NSWindow.FrameAutosaveName = "MainWindow"',
-      _macWindow,
-    );
+    mac.at('frameName: NSWindow.FrameAutosaveName = "MainWindow"');
     // Both under the one name: read back from one and kept under another,
     // nothing kept is ever read.
-    final read = _at(
-      source,
-      'setFrameUsingName(MainFlutterWindow.frameName)',
-      _macWindow,
-    );
-    final name = _at(
-      source,
-      'setFrameAutosaveName(MainFlutterWindow.frameName)',
-      _macWindow,
-    );
+    final read = mac.at('setFrameUsingName(MainFlutterWindow.frameName)');
+    final name = mac.at('setFrameAutosaveName(MainFlutterWindow.frameName)');
     expect(
       xib,
       lessThan(read),

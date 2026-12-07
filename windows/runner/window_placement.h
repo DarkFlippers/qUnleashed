@@ -19,14 +19,16 @@
 struct WindowPlacement {
   // The window's frame the last time it was neither maximized nor minimized -
   // what Restore gives a maximized window back - carried onto the monitor a
-  // maximized window is on now (OntoMonitorOf). A window snapped to half the
-  // screen counts as neither, so its snapped frame is kept, and the next run
-  // opens an ordinary window over that half.
+  // maximized window is on now. A window snapped to half the screen counts as
+  // neither, so its snapped frame is kept, and the next run opens an ordinary
+  // window over that half.
   RECT frame;
   bool maximized;
-};
 
-bool operator==(const WindowPlacement& a, const WindowPlacement& b);
+  bool operator==(const WindowPlacement& other) const {
+    return EqualRect(&frame, &other.frame) && maximized == other.maximized;
+  }
+};
 
 // Under HKEY_CURRENT_USER, named after Runner.rc's CompanyName and
 // ProductName. The uninstaller deletes it along with the rest of the app's
@@ -42,25 +44,36 @@ inline constexpr wchar_t kWindowPlacementKey[] =
 // or a resolution lowered - and the window then opens where it always did.
 std::optional<WindowPlacement> LoadWindowPlacement();
 
-// Keeps |placement| for the next run, and says whether the registry took all
-// of it.
+// Keeps one window's placement for the next run: follows its frame while it
+// is neither maximized nor minimized, and saves it with whether the window is
+// maximized whenever either changes - a drag once, where it stops.
 //
-// Silent: a registry that will not take it costs the next run its place and
-// nothing more, and there is nobody to tell.
-bool SaveWindowPlacement(const WindowPlacement& placement);
+// Saved as it changes rather than at the close, so that a run that never
+// closes its window - killed, crashed, or ended by a sign-out, which can end
+// the process once WM_ENDSESSION returns - still leaves its last place
+// behind. Nothing else here saves, so a window with no keeper keeps nothing:
+// FlutterWindow::ShowFirst decides which runs get one.
+class WindowPlacementKeeper {
+ public:
+  // Starts from |hwnd|'s frame as it is, before the window is first shown: a
+  // window shown maximized reports only its maximized frame until it is
+  // restored, and this is the frame Restore gives back.
+  explicit WindowPlacementKeeper(HWND hwnd);
 
-// |frame| made to fit |area|: shrunk to it where it is larger, then moved
-// wholly inside it.
-RECT FitInto(const RECT& frame, const RECT& area);
+  // Every message the window gets, before Flutter's plugins answer any.
+  void OnMessage(HWND hwnd, UINT message);
 
-// |frame| carried onto the monitor |hwnd| is on, when it is on another one:
-// at the same place relative to that monitor's work area, scaled by the two
-// monitors' DPI, and fitted into it. A |frame| on no monitor any more - the
-// one it was on unplugged - is only fitted into the new one, unscaled.
-//
-// For a maximized window: while it is maximized no message reports its
-// restore frame, so when it is carried to another monitor - Win+Shift+Arrow,
-// or its monitor unplugged - the frame last seen is still on the old one.
-RECT OntoMonitorOf(HWND hwnd, const RECT& frame);
+ private:
+  // Between the start and the end of a move or resize the user is dragging.
+  bool dragging_ = false;
+
+  // The window's frame the last time it was neither maximized nor minimized.
+  RECT restored_frame_{};
+
+  // What was saved last, so that a message that changed nothing writes
+  // nothing. A write the registry refused is not recorded, and the next
+  // change tries again.
+  std::optional<WindowPlacement> saved_;
+};
 
 #endif  // RUNNER_WINDOW_PLACEMENT_H_

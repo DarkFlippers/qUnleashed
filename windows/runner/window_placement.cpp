@@ -6,11 +6,19 @@
 
 namespace {
 
-constexpr wchar_t kLeft[] = L"Left";
-constexpr wchar_t kTop[] = L"Top";
-constexpr wchar_t kWidth[] = L"Width";
-constexpr wchar_t kHeight[] = L"Height";
-constexpr wchar_t kMaximized[] = L"Maximized";
+// The whole placement in one value, so that a write either lands whole or
+// leaves the last one as it was.
+constexpr wchar_t kValueName[] = L"Placement";
+
+// Signed: a monitor to the left of or above the main one has negative
+// coordinates.
+struct StoredPlacement {
+  LONG left;
+  LONG top;
+  LONG width;
+  LONG height;
+  LONG maximized;
+};
 
 // Narrower or shorter than this is a value written by hand, or a window
 // dragged down to little more than its title bar: neither is worth putting
@@ -21,31 +29,24 @@ constexpr LONG kSmallestEdge = 100;
 // a width to it could overflow.
 constexpr LONG kFarthest = 1 << 16;
 
-std::optional<LONG> ReadLong(HKEY key, const wchar_t* name) {
-  DWORD value = 0;
-  DWORD size = sizeof(value);
-  if (RegGetValueW(key, nullptr, name, RRF_RT_REG_DWORD, nullptr, &value,
-                   &size) != ERROR_SUCCESS) {
-    return std::nullopt;
-  }
-  // Kept as a DWORD and read back signed: a monitor to the left of or above
-  // the main one has negative coordinates.
-  return static_cast<LONG>(value);
-}
-
-bool WriteLong(HKEY key, const wchar_t* name, LONG value) {
-  const DWORD stored = static_cast<DWORD>(value);
-  return RegSetValueExW(key, name, 0, REG_DWORD,
-                        reinterpret_cast<const BYTE*>(&stored),
-                        sizeof(stored)) == ERROR_SUCCESS;
-}
-
 bool IsCoordinate(LONG value) {
   return value >= -kFarthest && value <= kFarthest;
 }
 
 bool IsEdge(LONG value) {
   return value >= kSmallestEdge && value <= kFarthest;
+}
+
+// |frame| made to fit |area|: shrunk to it where it is larger, then moved
+// wholly inside it.
+RECT FitInto(const RECT& frame, const RECT& area) {
+  const LONG width =
+      std::min(frame.right - frame.left, area.right - area.left);
+  const LONG height =
+      std::min(frame.bottom - frame.top, area.bottom - area.top);
+  const LONG left = std::clamp(frame.left, area.left, area.right - width);
+  const LONG top = std::clamp(frame.top, area.top, area.bottom - height);
+  return RECT{left, top, left + width, top + height};
 }
 
 // Where a window's frame can be on |monitor|: its work area, which leaves out
@@ -73,50 +74,14 @@ std::optional<RECT> FrameArea(HMONITOR monitor) {
   return area;
 }
 
-}  // namespace
-
-bool operator==(const WindowPlacement& a, const WindowPlacement& b) {
-  return EqualRect(&a.frame, &b.frame) && a.maximized == b.maximized;
-}
-
-RECT FitInto(const RECT& frame, const RECT& area) {
-  const LONG width =
-      std::min(frame.right - frame.left, area.right - area.left);
-  const LONG height =
-      std::min(frame.bottom - frame.top, area.bottom - area.top);
-  const LONG left = std::clamp(frame.left, area.left, area.right - width);
-  const LONG top = std::clamp(frame.top, area.top, area.bottom - height);
-  return RECT{left, top, left + width, top + height};
-}
-
-std::optional<WindowPlacement> LoadWindowPlacement() {
-  HKEY key = nullptr;
-  if (RegOpenKeyExW(HKEY_CURRENT_USER, kWindowPlacementKey, 0,
-                    KEY_QUERY_VALUE, &key) != ERROR_SUCCESS) {
-    return std::nullopt;
-  }
-  const std::optional<LONG> left = ReadLong(key, kLeft);
-  const std::optional<LONG> top = ReadLong(key, kTop);
-  const std::optional<LONG> width = ReadLong(key, kWidth);
-  const std::optional<LONG> height = ReadLong(key, kHeight);
-  const std::optional<LONG> maximized = ReadLong(key, kMaximized);
-  RegCloseKey(key);
-
-  if (!left || !top || !width || !height || !IsCoordinate(*left) ||
-      !IsCoordinate(*top) || !IsEdge(*width) || !IsEdge(*height)) {
-    return std::nullopt;
-  }
-  const RECT frame{*left, *top, *left + *width, *top + *height};
-
-  // On the monitor the frame overlaps most, or nowhere when it overlaps none.
-  const std::optional<RECT> area =
-      FrameArea(MonitorFromRect(&frame, MONITOR_DEFAULTTONULL));
-  if (!area) {
-    return std::nullopt;
-  }
-  return WindowPlacement{FitInto(frame, *area), maximized.value_or(0) != 0};
-}
-
+// |frame| carried onto the monitor |hwnd| is on, when it is on another one:
+// at the same place relative to that monitor's work area, scaled by the two
+// monitors' DPI, and fitted into it. A |frame| on no monitor any more - the
+// one it was on unplugged - is only fitted into the new one, unscaled.
+//
+// For a maximized window: while it is maximized no message reports its
+// restore frame, so when it is carried to another monitor - Win+Shift+Arrow,
+// or its monitor unplugged - the frame last seen is still on the old one.
 RECT OntoMonitorOf(HWND hwnd, const RECT& frame) {
   HMONITOR to = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
   HMONITOR from = MonitorFromRect(&frame, MONITOR_DEFAULTTONULL);
@@ -128,14 +93,13 @@ RECT OntoMonitorOf(HWND hwnd, const RECT& frame) {
     return frame;
   }
   const std::optional<RECT> from_area = FrameArea(from);
-  // Off every monitor: the one it was on is gone.
   if (!from_area) {
     return FitInto(frame, *to_area);
   }
   const UINT from_dpi = FlutterDesktopGetDpiForMonitor(from);
   const UINT to_dpi = FlutterDesktopGetDpiForMonitor(to);
   const auto scale = [&](LONG length) -> LONG {
-    return from_dpi == 0 ? length : MulDiv(length, to_dpi, from_dpi);
+    return MulDiv(length, to_dpi, from_dpi);
   };
   const LONG left = to_area->left + scale(frame.left - from_area->left);
   const LONG top = to_area->top + scale(frame.top - from_area->top);
@@ -144,21 +108,96 @@ RECT OntoMonitorOf(HWND hwnd, const RECT& frame) {
                  *to_area);
 }
 
-bool SaveWindowPlacement(const WindowPlacement& placement) {
-  HKEY key = nullptr;
-  if (RegCreateKeyExW(HKEY_CURRENT_USER, kWindowPlacementKey, 0, nullptr, 0,
-                      KEY_SET_VALUE, nullptr, &key,
-                      nullptr) != ERROR_SUCCESS) {
+// Whether |hwnd| is maximized, or is minimized and comes back maximized.
+bool IsOrRestoresMaximized(HWND hwnd) {
+  if (IsZoomed(hwnd)) {
+    return true;
+  }
+  if (!IsIconic(hwnd)) {
     return false;
   }
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  return GetWindowPlacement(hwnd, &placement) &&
+         (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+}
+
+// Keeps |placement| for the next run, and says whether the registry took it.
+// Silent: a registry that will not take it costs the next run its place and
+// nothing more, and there is nobody to tell.
+bool Save(const WindowPlacement& placement) {
   const RECT& frame = placement.frame;
-  // `&=` and not `&&`: each value is written even after an earlier one
-  // fails, so the registry keeps as much of the placement as it takes.
-  bool saved = WriteLong(key, kLeft, frame.left);
-  saved &= WriteLong(key, kTop, frame.top);
-  saved &= WriteLong(key, kWidth, frame.right - frame.left);
-  saved &= WriteLong(key, kHeight, frame.bottom - frame.top);
-  saved &= WriteLong(key, kMaximized, placement.maximized ? 1 : 0);
-  RegCloseKey(key);
-  return saved;
+  const StoredPlacement stored{frame.left, frame.top, frame.right - frame.left,
+                               frame.bottom - frame.top,
+                               placement.maximized ? 1 : 0};
+  return RegSetKeyValueW(HKEY_CURRENT_USER, kWindowPlacementKey, kValueName,
+                         REG_BINARY, &stored,
+                         sizeof(stored)) == ERROR_SUCCESS;
+}
+
+}  // namespace
+
+std::optional<WindowPlacement> LoadWindowPlacement() {
+  StoredPlacement stored{};
+  DWORD size = sizeof(stored);
+  // Anything but exactly one placement's bytes is not one.
+  if (RegGetValueW(HKEY_CURRENT_USER, kWindowPlacementKey, kValueName,
+                   RRF_RT_REG_BINARY, nullptr, &stored,
+                   &size) != ERROR_SUCCESS ||
+      size != sizeof(stored)) {
+    return std::nullopt;
+  }
+  if (!IsCoordinate(stored.left) || !IsCoordinate(stored.top) ||
+      !IsEdge(stored.width) || !IsEdge(stored.height)) {
+    return std::nullopt;
+  }
+  const RECT frame{stored.left, stored.top, stored.left + stored.width,
+                   stored.top + stored.height};
+
+  // On the monitor the frame overlaps most, or nowhere when it overlaps none.
+  const std::optional<RECT> area =
+      FrameArea(MonitorFromRect(&frame, MONITOR_DEFAULTTONULL));
+  if (!area) {
+    return std::nullopt;
+  }
+  return WindowPlacement{FitInto(frame, *area), stored.maximized != 0};
+}
+
+WindowPlacementKeeper::WindowPlacementKeeper(HWND hwnd) {
+  GetWindowRect(hwnd, &restored_frame_);
+}
+
+void WindowPlacementKeeper::OnMessage(HWND hwnd, UINT message) {
+  switch (message) {
+    // A drag reports every step of the way, and only where it stops matters.
+    case WM_ENTERSIZEMOVE:
+      dragging_ = true;
+      return;
+    case WM_EXITSIZEMOVE:
+      dragging_ = false;
+      break;
+    case WM_WINDOWPOSCHANGED:
+      // Neither the maximized frame nor the minimized one, parked off screen.
+      // By this message IsZoomed and IsIconic describe the window as it now
+      // is.
+      if (!IsZoomed(hwnd) && !IsIconic(hwnd)) {
+        GetWindowRect(hwnd, &restored_frame_);
+      }
+      if (dragging_) {
+        return;
+      }
+      break;
+    default:
+      return;
+  }
+  const bool maximized = IsOrRestoresMaximized(hwnd);
+  const WindowPlacement placement{
+      maximized ? OntoMonitorOf(hwnd, restored_frame_) : restored_frame_,
+      maximized};
+  if (saved_ == placement) {
+    return;
+  }
+  if (Save(placement)) {
+    saved_ = placement;
+  }
 }
