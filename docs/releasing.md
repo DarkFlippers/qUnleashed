@@ -143,7 +143,7 @@ The shape, which `check_changelog.sh` enforces:
 - Version: 0.16.0
 - Tools: **The pull request's title** (by @mishamyte | PR #264 | Closes #142)
 ## Other changes
-- Fixed: **The smaller ones, same shape** (by @apfxtech, @mishamyte | PR #265)
+- Fixed: **The smaller ones, same shape** (by @apfxtech, @mishamyte | PR #265 | Fixes #150, #151)
 ```
 
 **One entry per pull request: its area, then its title in bold from a capital
@@ -154,7 +154,8 @@ loses it to the area (`Windows: an installer...` reads `Windows: **An
 installer...**`); one without takes one (`Build the Linux release...` reads
 `Linux: **Build the Linux release...**`). A pull request that also fixed
 something its title does not name - and that users of the last release had -
-may keep a `Fixed:` line for it under `Other`, in the same shape.
+may keep a `Fixed:` line for it under `Other`, in the same shape. A title
+may hold a single `*` (`*.sub`) but not `**`, which would end the bold.
 
 **A bullet is one line, however long.** The credit has to be the last thing on
 it, so a bullet wrapped across two lines fails with "no well-formed credit" -
@@ -166,7 +167,8 @@ the guard reads line by line and cannot see a continuation.
   colon - `Tools:`, `Archive:`, `Connection:`, `Fixed:`.
 - **Every bullet credits somebody**, last on the line:
   `(by @user)`, plus `| PR #1` when there is one and `| Closes #2` or
-  `| Fixes #2` when it closed an issue. Several are allowed - `PR #260, #261`.
+  `| Fixes #2` when it closed an issue. One pull request per bullet; an issue
+  clause may name several - `Closes #548, #549`.
   A change pushed straight to `main` has no pull request to cite and carries
   just the author. The form is unleashed-firmware's, which also uses
   `(OFW PR 4462 | by @kormax)` for something taken from upstream.

@@ -123,18 +123,22 @@ fi
 # to main has no pull request to cite, and most have no issue - but the author
 # is not, because crediting everybody was the point of adopting this from
 # unleashed-firmware. Every author of the change is named, comma-separated
-# (`by @a, @b`). Grouped citations are allowed (`PR #260, #261`).
+# (`by @a, @b`). One pull request per bullet, so `PR` takes one number; an
+# issue clause may name several (`Closes #548, #549`).
 
 handle='@[A-Za-z0-9][A-Za-z0-9_-]*'
 authors="$handle(, $handle)*"
-prs="( \| PR #[0-9]+(, #[0-9]+)*)?"
+prs="( \| PR #[0-9]+)?"
 issues="( \| (Closes|Fixes) #[0-9]+(, #[0-9]+)*)?"
 attribution="\((by $authors|OFW PR [0-9]+ \| by $authors)$prs$issues\)\$"
-# Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined, and
-# `[A-Z]` is a collation range in some locales, so the classes are named. The
-# title ends at the credit or at the end of the line, so a bullet missing its
-# credit is reported once, for that, and not again for its title.
-titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]][^*]*\*\*( \(|$)'
+# Literal spaces and `\*`/`\(` only: `\ ` in a stored ERE is undefined. The
+# capital is `[[:upper:]]` because `[A-Z]` is a collation range in some
+# locales and would let a lower-case letter through; the area takes either
+# case, so its `[A-Za-z]` loses nothing. A single `*` may sit in a title
+# (`*.sub`), a `**` may not - it would end the bold early. The title ends at
+# the credit or at the end of the line, so a bullet missing its credit is
+# reported once, for that, and not again for its title.
+titled='^- [A-Za-z][A-Za-z0-9/.+ -]*: \*\*[[:upper:][:digit:]]([^*]|\*[^*])*\*\*( \(|$)'
 
 while IFS= read -r numbered; do
   line_no="${numbered%%:*}"
@@ -144,14 +148,14 @@ while IFS= read -r numbered; do
   [[ "$line" == "- Version: "* ]] && continue
 
   if [[ ! "$line" =~ ^-\ [A-Za-z][A-Za-z0-9/.+\ -]*:\ [^\([:space:]] ]]; then
-    complain "Line $line_no must read '- <Area>: <what changed>': $line"
+    complain "Line $line_no must open with an area and a colon, as in '- <Area>: **<Title>** (by @name)': $line"
     continue
   fi
   if [[ ! "$line" =~ $titled ]]; then
     complain "Line $line_no must read '- <Area>: **<Title>** (by @name)': the pull request's title, in bold, from a capital letter, with nothing between it and the credit: $line"
   fi
   if [[ ! "$line" =~ $attribution ]]; then
-    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' and '| Closes #2': $line"
+    complain "Line $line_no has no well-formed credit. Expected it to end '(by @name)' or '(by @a, @b)', optionally '| PR #1' - one pull request - and '| Closes #2' or '| Closes #2, #3': $line"
   fi
 done < <(grep -nE '^-[[:space:]]' "$changelog")
 

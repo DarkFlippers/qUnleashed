@@ -74,7 +74,7 @@ GOOD='## Main changes
 - Tools: **A headline** (by @mishamyte | PR #264 | Closes #142)
 - Archive: **A smaller one** (by @apfxtech)
 ## Other changes
-- Quality: **Grouped citations** (by @mishamyte | PR #260, #261 | Closes #1, #2)
+- Quality: **Several issues** (by @mishamyte | PR #260 | Closes #1, #2)
 - Fixed: **An upstream port** (OFW PR 4462 | by @kormax)
 - Docs: **A fix with no issue** (by @mishamyte | PR #247)'
 
@@ -155,6 +155,12 @@ refuses "a Closes with no number" \
 # and putting a `| and @name` arm back or letting the second handle lose its
 # `@` (the other two).
 accepts "two authors in one credit"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, @mishamyte)}")" "$PUBSPEC"
+# Mutations it catches: the OFW arm keeping one handle, and `*` becoming `?`.
+accepts "three authors of an upstream port"   "$(changelog_with "${GOOD/by @kormax/by @kormax, @apfxtech, @mishamyte}")" "$PUBSPEC"
+# Mutation it catches: making the comma optional.
+refuses "two authors with no comma"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
+# One pull request per bullet. Mutation it catches: the `(, #N)*` arm back on PR.
+refuses "two pull requests in one credit"   "$(changelog_with "${GOOD/PR #260 |/PR #260, #261 |}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a second author missing its @"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech, mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a second author after a pipe"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @apfxtech | and @mishamyte)}")" "$PUBSPEC"   "no well-formed credit"
 refuses "a handle that is only punctuation"   "$(changelog_with "${GOOD/(by @apfxtech)/(by @-----)}")" "$PUBSPEC"   "no well-formed credit"
@@ -162,7 +168,7 @@ refuses "a bullet whose body is only its credit"   "$(changelog_with '## Main ch
 - Version: 0.16.0
 - Tools: (by @mishamyte)
 ## Other changes
-- Fixed: **Fine** (by @apfxtech)')" "$PUBSPEC" "<Area>: <what changed>"
+- Fixed: **Fine** (by @apfxtech)')" "$PUBSPEC" "must open with an area and a colon"
 refuses "a credit that is not last on the line" \
   "$(changelog_with "${GOOD/ (by @apfxtech)/ (by @apfxtech) and more text}")" \
   "$PUBSPEC" "no well-formed credit"
@@ -188,6 +194,18 @@ refuses "a title that starts in lower case" "$(changelog_with '## Main changes
 refuses "prose between the title and the credit" "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Tools: **A thing** - and what it does (by @mishamyte)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
+# Mutation it catches: the body back to `[^*]*`, which refuses a glob.
+accepts "a title with a single asterisk" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Sub-GHz: **Open *.sub files from the archive** (by @mishamyte)
+## Other changes
+- Fixed: **OK** (by @apfxtech)')" "$PUBSPEC"
+# Mutation it catches: the body widened to `.*`, which runs on past the bold.
+refuses "a second bold span" "$(changelog_with '## Main changes
+- Version: 0.16.0
+- Tools: **A thing** and **Another** (by @mishamyte)
 ## Other changes
 - Fixed: **OK** (by @apfxtech)')" "$PUBSPEC" "nothing between it and the credit"
 accepts "a title that starts with a digit" "$(changelog_with '## Main changes
@@ -223,15 +241,20 @@ echo "the bullet shape"
 refuses "an asterisk bullet" \
   "$(changelog_with "${GOOD/- Archive: /* Archive: }")" \
   "$PUBSPEC" "not '* '"
+# Mutation it catches: the colon made optional. The title check would refuse
+# the line too, but naming a rule the line did not break.
+refuses "an area with no colon" \
+  "$(changelog_with "${GOOD/- Archive: /- Archive }")" \
+  "$PUBSPEC" "must open with an area and a colon"
 refuses "a bullet with no area" \
   "$(changelog_with "${GOOD/- Archive: /- }")" \
-  "$PUBSPEC" "<Area>: <what changed>"
+  "$PUBSPEC" "must open with an area and a colon"
 refuses "an area with nothing after the colon" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Archive:
 ## Other changes
-- Tools: **A thing** (by @mishamyte)')" "$PUBSPEC" "<Area>: <what changed>"
+- Tools: **A thing** (by @mishamyte)')" "$PUBSPEC" "must open with an area and a colon"
 # A standalone fixture, not a substitution: `${GOOD/## Other changes/...}` is
 # parsed as `${GOOD/#...}`, the anchor-at-start form, so it quietly substitutes
 # nothing - the same trap two earlier fixtures in this file fell into. The space
@@ -259,20 +282,24 @@ refuses "trailing whitespace" "$(changelog_trailing_space)" "$PUBSPEC" \
 
 echo
 echo "it names everything at once"
-# One push should surface every problem, not the first one. Three faults here.
+# One push should surface every problem, not the first one. Four faults here.
+# The bullet with no area is reported once: the shape check ends that line, so
+# dropping its `continue` reports it again for its title.
 out="$(bash "$CHECK" \
   "$(changelog_with '## Main changes
 - Version: 0.16.0
 - Archive: **Credits nobody**
+- **No area** (by @mishamyte)
 ## Other changes
 * Fixed: **An asterisk bullet** (by @apfxtech)')" \
   "$(pubspec_with 0.17.0)" 2>&1 || true)"
 reported="$(grep -c '^::error::' <<<"$out")"
-# Version mismatch, the uncredited bullet, the asterisk, and the summary.
-if [[ "$reported" -eq 4 ]]; then
-  pass "three faults and a summary are all reported"
+# Version mismatch, the uncredited bullet, the one with no area, the
+# asterisk, and the summary.
+if [[ "$reported" -eq 5 ]]; then
+  pass "four faults and a summary are all reported"
 else
-  fail "expected four ::error:: lines, got $reported: $out"
+  fail "expected five ::error:: lines, got $reported: $out"
 fi
 
 echo

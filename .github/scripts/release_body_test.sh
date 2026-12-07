@@ -577,10 +577,12 @@ err="$(run_err "$d" release)"
   fail "spurious release warning: $err"
 
 echo
-echo "the fixtures satisfy the guard the real changelog is held to"
-# open_next_cycle_test.sh pairs with check_changelog.sh for this reason: what the
-# fixture writes has to satisfy the guard, or `notes()` is being tested against a
-# grammar the committed file never has and the suite is blind to the drift.
+echo "the fixture grammar satisfies the guard the real changelog is held to"
+# `notes()` reads a bullet as any `- ` line (`/^- /`), so the other fixtures'
+# wording is free - they test which lines are new, not what a line says, and
+# most predate the bold title. This one is written in the guard's grammar and
+# run through it, so `write_changelog` stays able to write a line the guard
+# accepts. open_next_cycle_test.sh pairs with check_changelog.sh the same way.
 d="$(repo)"
 write_changelog "$d"   'Tools: **A headline** (by @mishamyte | PR #1 | Closes #2)'   'Fixed: **A smaller one** (by @apfxtech, @mishamyte)'
 printf 'name: qunleashed
