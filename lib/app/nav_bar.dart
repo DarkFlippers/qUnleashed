@@ -196,8 +196,8 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   /// [PagePopScope]. The scaffold reports it as the drawer opens and closes.
   final _drawerOpen = ValueNotifier<bool>(false);
 
-  /// What the platform was last told about the route, so it is told only of
-  /// a change: this runs on every change of size or theme too.
+  /// What the route last said, so the platform is told only of a change:
+  /// this runs on every change of size or theme too.
   bool _routeCanPop = false;
 
   /// Tells Android whether back is the app's to handle, as the route's own
@@ -219,9 +219,10 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
   /// leaves its entry behind - the SDK's own doing, on any drawer - and the
   /// platform rightly hears `true` until a back removes it.
   ///
-  /// `false` is a question more than a claim: a pushed route makes the
-  /// `Navigator` rewrite it to `true` on its way up, and a page whose
-  /// [PagePopScope] refuses again sends its own `true`.
+  /// `false` is a question more than a claim: the `Navigator` rewrites it to
+  /// `true` on its way up while its top route still handles back - a route
+  /// pushed over the shell, or a page whose [PagePopScope] refuses again; one
+  /// that has not rebuilt yet sends its own `true` when it does.
   ///
   /// **After the frame**, because this runs mid-build, where a listener that
   /// rebuilds on the answer would throw. The route defers its own question
@@ -254,8 +255,8 @@ class _FlipperRootScaffoldState extends State<FlipperRootScaffold> {
     final wide = FlipperRootScaffold.isWide(context);
     return DrawerOverPage(
       open: _drawerOpen,
-      // One `Scaffold` for both layouts, so a change of layout keeps its
-      // state - the drawer's included.
+      // One `Scaffold` for both layouts, which only its body and bottom bar
+      // tell apart.
       child: Scaffold(
         backgroundColor: context.appColors.background,
         // **In every layout, though only one can open it.** A `Scaffold`

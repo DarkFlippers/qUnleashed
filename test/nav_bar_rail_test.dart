@@ -55,6 +55,7 @@ void main() {
     bool disableAnimations = false,
     bool settle = true,
     Widget page = const SizedBox.shrink(),
+    TransitionBuilder? around,
     NotificationListenerCallback<NavigationNotification>?
     onNavigationNotification,
   }) async {
@@ -68,7 +69,7 @@ void main() {
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(padding: padding, disableAnimations: disableAnimations),
-          child: child!,
+          child: around?.call(context, child) ?? child!,
         ),
         home: FlipperRootScaffold(
           currentTab: tab,
@@ -494,9 +495,11 @@ void main() {
     testWidgets('and asks once shut only at the end of the frame, where a '
         'listener may rebuild on the answer', (tester) async {
       // The route says its drawer's entry is gone by rebuilding, so the shell
-      // hears of it mid-build. A listener that sets state on what it hears
-      // would throw there, which is why the route defers its own question to
-      // the frame's end too.
+      // hears of it mid-build. A listener above the shell that sets state on
+      // what it hears would throw there - the app's own sits above it - which
+      // is why the route defers its own question to the frame's end too. One
+      // below it could rebuild mid-build without complaint, so this one is
+      // above.
       final heard = ValueNotifier<int>(0);
       addTearDown(heard.dispose);
       final phases = <SchedulerPhase>[];
@@ -508,21 +511,17 @@ void main() {
           heard.value++;
           return true;
         },
-        page: ValueListenableBuilder<int>(
+        around: (context, child) => ValueListenableBuilder<int>(
           valueListenable: heard,
-          builder: (_, count, _) => Text('$count'),
+          builder: (_, _, _) => child!,
         ),
       );
       await openDrawer(tester);
       final beforeClose = phases.length;
 
-      // A slow drag: nothing else on this route asks anything as it closes, so
-      // a question at a frame's end is the shell's.
-      await tester.timedDrag(
-        find.byType(Drawer),
-        const Offset(-150, 0),
-        const Duration(seconds: 1),
-      );
+      // Nothing else on this route asks anything as the drawer closes, so a
+      // question at a frame's end is the shell's.
+      await closeDrawer(tester);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
