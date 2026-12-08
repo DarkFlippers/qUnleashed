@@ -393,7 +393,12 @@ class _StatusBlock extends StatelessWidget {
         :final stopped,
       ) =>
         (
-          _savedTitle(keys.length, hasCandidates, hasFailures, stopped),
+          _savedTitle(
+            keys.length,
+            hasCandidates,
+            hasFailures,
+            stoppedBeforePlan: stopped && totalUnits == 0,
+          ),
           null,
           null,
         ),
@@ -429,8 +434,9 @@ class _StatusBlock extends StatelessWidget {
         // keys" after a Stop is a statement about two sectors, not twelve.
         // Without it a part-finished run and a complete one read identically.
         if (state case RecoverSaved(stopped: true)) ...[
-          // Only once a plan exists: a Stop during the download has no steps to
-          // have got through, and the headline already says so.
+          // Only once a plan exists: a Stop before it - during the download or
+          // the dictionary load - has no steps to have got through, and the
+          // headline already says so.
           if (totalUnits > 0)
             _Footnote(l10n.mfStoppedEarly(controller.doneUnits, totalUnits)),
           // The way back. A Stop lands in the same terminal state a finished
@@ -500,17 +506,17 @@ class _StatusBlock extends StatelessWidget {
   static String _savedTitle(
     int newKeys,
     bool hasCandidates,
-    bool hadFailure,
-    bool stopped,
-  ) {
+    bool hadFailure, {
+    required bool stoppedBeforePlan,
+  }) {
     final String base;
-    // A Stop that landed before anything was attacked has no count to report
-    // and no plan to report it against - the step footnote below would read
-    // "0 of 0". "No new keys added" would be true and useless: it is the same
-    // sentence a finished run that found nothing shows.
-    if (stopped && newKeys == 0 && !hasCandidates && !hadFailure) {
-      return l10n.mfStoppedNothingYet;
-    }
+    // A Stop that landed before the work was planned - during the download or
+    // the dictionary load - has no count to report and no plan to report it
+    // against: the step footnote below is not shown. "No new keys added" would
+    // be true and useless, the same sentence a finished run that found nothing
+    // shows. Only then, though: any later Stop lands during an attack, and the
+    // footnote says how far the run got.
+    if (stoppedBeforePlan) return l10n.mfStoppedNothingYet;
     if (newKeys > 0) {
       // Candidates named alongside the count rather than instead of it. An
       // `else if` here used to drop them from the headline entirely whenever a

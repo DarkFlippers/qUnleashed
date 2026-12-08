@@ -19,3 +19,5 @@
 - Infrared: **Back steps out of a folder or a search before it closes the library** (by @mishamyte | PR #563 | Closes #561)
 - Desktop: **Remember the window's size and place between runs** (by @mishamyte | PR #564)
 - Tools: **Recover MIFARE Keys tries every line a reader logged for a sector, not only the first** (by @mishamyte | PR #569)
+- Tools: **Recover MIFARE Keys finds the keys a reader split across lines, and keeps what it found when an attack fails** (by @mishamyte | PR #574 | Fixes #570, #571, #573)
+- Fixed: **Recover MIFARE Keys no longer says a run stopped mid-attack attempted nothing** (by @mishamyte | PR #574 | Fixes #572)

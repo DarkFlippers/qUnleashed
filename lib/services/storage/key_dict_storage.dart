@@ -401,7 +401,12 @@ class KeyDictStorage {
   /// Classic caller, which can skip a sector's attack; the Ultralight-C caller
   /// learns its key and the card's identity at the same moment and has nothing
   /// to skip.
-  Iterable<String> get knownKeys => {..._flipperKeys, ..._userDict};
+  ///
+  /// The user's own keys first. A check stops at the first key that matches,
+  /// and every key a run recovers is saved to the user dictionary - so on the
+  /// next run, those are the keys most nonces open with. Behind the stock list
+  /// each one cost a scan of some four thousand keys first, on the UI isolate.
+  Iterable<String> get knownKeys => {..._userDict, ..._flipperKeys};
 
   /// Registers a newly recovered [key], folding it into the user-dict write-back
   /// set only when it's new to both the user and system dictionaries. Returns

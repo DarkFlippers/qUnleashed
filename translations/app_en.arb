@@ -4454,6 +4454,21 @@
     "description": "Note when the native attack engine errored on one sector key."
   },
 
+  "mfAttackFailed": "Recovery failed for this sector key.",
+  "@mfAttackFailed": {
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+  },
+
+  "mfPairingReaderAttempts": "Matching up a reader''s attempts…",
+  "@mfPairingReaderAttempts": {
+    "description": "Progress label while the app tries a reader's authentication attempts against each other. A reader that tries several keys on one sector can leave every logged pair of attempts mixed between two keys; the app then matches attempts from different pairs to find the ones made with the same key."
+  },
+
+  "mfAttackUnavailable": "Key recovery is unavailable on this build.",
+  "@mfAttackUnavailable": {
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
+  },
+
   "mfLogAllDropped": "None of the {count} line(s) in the tag log could be read. Collect the nonces again on the device.",
   "@mfLogAllDropped": {
     "description": "Note when the whole nonce log file was unreadable.",
@@ -4723,7 +4738,7 @@
   },
   "mfStoppedNothingYet": "Stopped before any key was attempted.",
   "@mfStoppedNothingYet": {
-    "description": "Headline after the user pressed Stop while the logs were still downloading, so no attack had begun and nothing was recovered."
+    "description": "Headline after the user pressed Stop before the work was planned - while the logs were downloading or the key dictionaries were loading - so no attack had begun and nothing was recovered."
   },
   "mfStoppedEarly": "Stopped at {done} of {total} steps.",
   "@mfStoppedEarly": {
