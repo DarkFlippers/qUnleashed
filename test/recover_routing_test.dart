@@ -190,7 +190,7 @@ void main() {
 
       expect(result, hasLength(1));
       final only = result.single.single;
-      expect((only.uid, only.sectorName, only.keyName), (0x2a234f80, '2', 'a'));
+      expect((only.uid, only.sectorName, only.keyName), (0x2a234f80, '2', 'A'));
       expect(only.ar1, 0x5fa65203);
     });
   });
