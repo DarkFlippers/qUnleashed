@@ -125,6 +125,8 @@ class FakeKeyDictDevice implements KeyDictDevice {
     if (hold != null) await hold.future;
     final current = disk[path];
     if ((current == null ? null : md5Of(current)) != ifMd5) {
+      // `FlipperKeyDictDevice.replace` deletes the copy it wrote.
+      disk.remove('$path.tmp');
       throw KeyDictChangedException(path);
     }
     onRename?.call();

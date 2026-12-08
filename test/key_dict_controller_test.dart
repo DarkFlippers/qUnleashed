@@ -436,6 +436,26 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('even when the copy beside it could not be deleted', (
+      tester,
+    ) async {
+      // The file is the start of that copy, but the refusal says nothing of
+      // this page's touched it.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = stillThere();
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_tmp, '$_a\n$_b\n$_c\n');
+      device.writeBehind(_user, '$_a\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a]);
+      expect(controller.reloadedAfterChange, isTrue);
+      controller.dispose();
+    });
+
     testWidgets('a refused save followed by a failed read is reloaded on '
         'Retry, not merged', (tester) async {
       // Refused by the MD5 check, the write certainly did not land.
