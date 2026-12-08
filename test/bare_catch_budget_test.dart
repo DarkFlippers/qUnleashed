@@ -108,8 +108,9 @@ const Map<String, int> kBudget = {
   // save wrote and then did not rename - because the dictionary changed on
   // the Flipper, or the rename's copy found it still there and never wrote
   // it. Both are rethrown to the page, which says so; that is the failure
-  // that matters. A `.tmp` left behind holds only keys the page meant to
-  // save, which the next read of the dictionary takes back in.
+  // that matters. A `.tmp` left behind is read back only when the dictionary
+  // is missing or the start of it, which is what a rename cut short leaves
+  // and seldom what a changed one is, and the next save's rename consumes it.
   'services': 12,
   // Was 12. Five went: a display that would not come up and said nothing
   // while the screen sat blank, a preview that failed the same way, a draft

@@ -318,21 +318,56 @@ void main() {
 
   group('a Flipper is told from another', () {
     test('over Bluetooth by its address', () {
-      expect(unitId(link: FlipperLink.ble, id: 'AA:BB'), 'ble:AA:BB');
+      expect(
+        unitId(link: FlipperLink.ble, id: 'AA:BB', name: 'Flipper A'),
+        'ble:AA:BB',
+      );
     });
 
-    test('over USB by its serial number', () {
+    test('over USB by its serial number, on desktop', () {
       expect(
-        unitId(link: FlipperLink.usb, id: '0483:5740', serialNumber: 'flip_A'),
+        unitId(
+          link: FlipperLink.usb,
+          id: '/dev/ttyACM0',
+          name: 'A',
+          serialNumber: 'flip_A',
+        ),
         'usb:flip_A',
       );
     });
 
-    test('over USB without one, not at all', () {
-      // Android's id is vid:pid, the same for every Flipper Zero.
-      expect(unitId(link: FlipperLink.usb, id: '0483:5740'), isNull);
+    test('over USB by its product string, on Android', () {
+      // The id is vid:pid, the same for every Flipper Zero; the name is the
+      // product string, which carries the Flipper's own.
       expect(
-        unitId(link: FlipperLink.usb, id: '/dev/ttyACM0', serialNumber: ''),
+        unitId(link: FlipperLink.usb, id: '1155:22336', name: 'Flipper A'),
+        'usb:Flipper A',
+      );
+      expect(
+        unitId(link: FlipperLink.usb, id: '1155:22336', name: 'Flipper B'),
+        isNot(
+          unitId(link: FlipperLink.usb, id: '1155:22336', name: 'Flipper A'),
+        ),
+      );
+    });
+
+    test('over USB with neither, not at all', () {
+      // flipperlib's name for a device with no product string.
+      expect(
+        unitId(
+          link: FlipperLink.usb,
+          id: '1155:22336',
+          name: 'USB VID:0x483 PID:0x5740',
+        ),
+        isNull,
+      );
+      expect(
+        unitId(
+          link: FlipperLink.usb,
+          id: '/dev/ttyACM0',
+          name: '/dev/ttyACM0',
+          serialNumber: '',
+        ),
         isNull,
       );
     });

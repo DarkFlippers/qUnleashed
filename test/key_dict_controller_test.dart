@@ -110,32 +110,57 @@ void main() {
   });
 
   group("the page's own copy", () {
-    testWidgets('keys left in a .tmp by a rename cut short are read back', (
+    testWidgets('a .tmp the file is the start of is taken as the list', (
       tester,
     ) async {
       // The page was gone before the failed rename could be retried: the
       // .tmp is the only whole copy, and the file ends in half a line.
       final device = FakeKeyDictDevice({
-        _user: '$_a\nB0B1',
-        _tmp: '$_a\n$_b\n$_c\n',
+        _user: '# mine\n$_c\nB0B1',
+        _tmp: '# mine\n$_c\n$_b\n$_a\n',
       });
       final controller = await _loaded(device);
 
-      expect(_keys(controller), [_b, _c, _a, null], reason: 'B0B1 stays');
+      expect(_keys(controller), [_c, _b, _a]);
       await tester.pump(_second);
-      expect(device.text(_user), '$_b\n$_c\n$_a\nB0B1\n');
+      expect(device.text(_user), '# mine\n$_c\n$_b\n$_a\n');
       expect(device.disk.containsKey(_tmp), isFalse, reason: 'renamed');
+      expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });
 
-    testWidgets('only its keys: half a line is not brought back', (
-      tester,
-    ) async {
-      final device = FakeKeyDictDevice({_user: '$_a\n', _tmp: '$_a\nB0B1'});
+    testWidgets('so is one beside no file at all', (tester) async {
+      // The rename removed the file, and its copy never opened the new one.
+      final device = FakeKeyDictDevice({_tmp: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_a, _b]);
+      await tester.pump(_second);
+      expect(device.text(_user), '$_a\n$_b\n');
+      controller.dispose();
+    });
+
+    testWidgets('one beside a whole file it is not the start of is left '
+        'alone', (tester) async {
+      // A save that never reached its rename, deleting B: the user was told
+      // it did not land, and B is still on the card.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n', _tmp: '$_a\n'});
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_a, _b]);
+      expect(controller.save, KeyDictSave.saved);
+      await tester.pump(_second);
+      expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+
+    testWidgets('names on the card are matched without case', (tester) async {
+      // FAT: a dictionary written in capitals is the same file.
+      final device = FakeKeyDictDevice({_user: '$_a\n'})
+        ..listedAs[_user] = _user.toUpperCase();
       final controller = await _loaded(device);
 
       expect(_keys(controller), [_a]);
-      expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });
   });
@@ -202,27 +227,41 @@ void main() {
   });
 
   group('a write of unknown outcome', () {
-    testWidgets('then a file changed on the Flipper: the keys of both are '
-        'kept', (tester) async {
-      // The write never landed, and MFKey added C meanwhile. The file is
-      // neither what was read nor what was written: either an outside change
-      // or this page's own rename broken part-way, and in both the keys of
-      // both are what to keep.
-      final device = FakeKeyDictDevice({_user: '$_a\n'});
+    testWidgets('then a file changed on the Flipper is reloaded: a key '
+        'deleted here stays deleted', (tester) async {
+      // The delete of B landed with its answer lost, and MFKey added C
+      // after it. Merging the file back in would put B back too.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = noAnswer();
+      device.failAfter['replace $_user'] = noAnswer();
 
-      controller.add(_b, top: false);
+      controller.remove(1);
       await tester.pump(_second);
       expect(controller.save, KeyDictSave.failed);
 
       device.writeBehind(_user, '$_a\n$_c\n');
       await controller.retry();
 
-      expect(device.text(_user), '$_c\n$_a\n$_b\n');
-      expect(_keys(controller), [_c, _a, _b]);
-      expect(controller.save, KeyDictSave.saved);
-      expect(controller.reloadedAfterChange, isFalse);
+      expect(_keys(controller), [_a, _c]);
+      expect(controller.reloadedAfterChange, isTrue);
+      expect(device.text(_user), '$_a\n$_c\n');
+      controller.dispose();
+    });
+
+    testWidgets('one that never landed, then a change, is reloaded too', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_user, '$_a\n$_c\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a, _c]);
+      expect(controller.reloadedAfterChange, isTrue);
       controller.dispose();
     });
 
@@ -243,6 +282,23 @@ void main() {
       await controller.retry();
 
       expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      expect(controller.save, KeyDictSave.saved);
+      expect(controller.reloadedAfterChange, isFalse);
+      controller.dispose();
+    });
+
+    testWidgets('then no file at all: its rename removed it', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = StateError('copy failed');
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      device.disk.remove(_user);
+
+      await controller.retry();
+
+      expect(device.text(_user), '$_a\n$_b\n');
       expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });

@@ -561,13 +561,20 @@ const Map<String, int> kBudget = {
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18-23. Key Dictionaries, each an operation that did not do what was asked;
+  // 18-25. Key Dictionaries, each an operation that did not do what was asked;
   //    the line carries the exception the page's sentence cannot:
   //
   //    * `KeyDictsPage._list` unable to list the folders the dictionaries
   //      live in, so the page has nothing to show.
-  //    * `KeyDictController.reload` unable to read a user dictionary, or the
-  //      recovery tools' copy of it.
+  //    * `KeyDictController.reload` unable to list a user dictionary's folder
+  //      or read the dictionary or a copy beside it.
+  //    * `KeyDictController._readUser` taking in a copy left by a write that
+  //      did not finish - the `.tmp` of a rename cut short, the recovery
+  //      tools' `.bak` - and saving the keys it put back. Not a failure of
+  //      this visit's, and the page shows only the result; the line is the
+  //      record of where those keys came from.
+  //    * `KeyDictController._write` finding the file cut short by its own
+  //      rename, whose answer was lost, and writing it again.
   //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
   //    * `KeyDictController._flush` finding the file changed on the Flipper
   //      since it was read - a key added or deleted there, the file removed -
@@ -580,9 +587,10 @@ const Map<String, int> kBudget = {
   //      until it goes, a recovery run would put back keys deleted here, so
   //      the line is the record of why one came back.
   //
-  //    At most one per read, refresh or save; saves are coalesced to one per
+  //    At most one per read, refresh or save, but for a read that takes in a
+  //    copy, which the save after it adds to; saves are coalesced to one per
   //    burst of edits.
-  'pages/tools': 23,
+  'pages/tools': 25,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

@@ -27,8 +27,9 @@ abstract interface class KeyDictDevice {
   /// is.
   ///
   /// A failure part-way leaves [path] whole, old or new - except a rename
-  /// whose copy fails part-way, which leaves [path] cut short and
-  /// `<path>.tmp` the only whole copy. The page reads that copy back in.
+  /// whose copy fails part-way, which leaves [path] missing or cut short to
+  /// the first bytes of [bytes], and `<path>.tmp` the only whole copy. The
+  /// page tells that from a change by those first bytes.
   Future<void> replace(String path, List<int> bytes, {required String? ifMd5});
 
   /// Deletes [path]. One that is not there is not an error.
@@ -71,21 +72,26 @@ bool rebindsTo({
 /// link gives nothing that does.
 ///
 /// Not [FlipperDevice.id] as such. Over Bluetooth it is the device's address
-/// (a per-phone identifier on iOS), one per Flipper. Over USB it is
-/// `vid:pid` on Android - `0483:5740` for every Flipper Zero - and a port path
-/// on desktop, which the next Flipper plugged in is given too. The USB serial
-/// number is the Flipper's own name where the platform reports it; Android's
-/// USB devices here carry none, so a save that failed there is not retried on
-/// whatever is plugged in next.
+/// (a per-phone identifier on iOS), one per Flipper. Over USB it is the vendor
+/// and product id on Android - `1155:22336` for every Flipper Zero - and a
+/// port path on desktop, which on Linux the next Flipper plugged in is given
+/// too. What the Flipper says over USB carries its own name instead
+/// (`furi_hal_usb_cdc.c`): the serial number `flip_<name>`, which desktop
+/// reports, and the product string `Flipper <name>`, which Android does and
+/// flipperlib makes [FlipperDevice.name] - the serial number there takes a
+/// permission the list is made without. Neither, and a save that failed is
+/// not retried on whatever is plugged in next.
 @visibleForTesting
 String? unitId({
   required FlipperLink link,
   required String id,
+  required String name,
   String? serialNumber,
 }) => switch (link) {
   FlipperLink.ble => 'ble:$id',
   FlipperLink.usb when serialNumber != null && serialNumber.isNotEmpty =>
     'usb:$serialNumber',
+  FlipperLink.usb when name.startsWith('Flipper ') => 'usb:$name',
   FlipperLink.usb => null,
 };
 
@@ -94,6 +100,7 @@ String? _unitOf(FlipperDevice? device) => device == null
     : unitId(
         link: device.link,
         id: device.id,
+        name: device.name,
         serialNumber: device.serialNumber,
       );
 
@@ -211,15 +218,16 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   /// A dictionary an app on the Flipper has open - an attack working through
   /// it - is not refused: the firmware's open waits for it to close
   /// (`storage_file_open`), so the MD5 check, like a read, has no answer until
-  /// the attack ends, and the request times out first. Should the attack end
-  /// in time, the rename's copy finds the dictionary still there - the remove
-  /// before it failed, the file being open - and fails with
+  /// the attack ends, and the request times out first. An app that opens it
+  /// between the check and the rename makes the rename's remove fail; its copy
+  /// then waits for the file as the check would have, and fails with
   /// [FlipperRpcStorageExistException] without writing to it.
   ///
-  /// The temporary file is deleted when the dictionary was certainly not
-  /// touched: it changed, or the rename's copy never opened it. After any
+  /// The temporary file is deleted when the Flipper said the dictionary was
+  /// not touched: it changed, or the rename's copy found it there. After any
   /// other failure it stays, because a rename whose copy failed part-way
-  /// leaves it the only whole copy on the card.
+  /// leaves it the only whole copy on the card - and after a timeout the
+  /// session is still waiting, so a delete would only wait behind it.
   @override
   Future<void> replace(
     String path,
@@ -245,8 +253,9 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
 
   /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
   /// for temp-file cleanup: the refusal being reported is the one that
-  /// matters. One left behind holds only keys the page meant to save, which
-  /// the next read of the dictionary takes back in.
+  /// matters. One left behind is read back only if the dictionary is missing
+  /// or the start of it, which a whole dictionary that changed seldom is, and
+  /// is consumed by the next save's rename.
   Future<void> _discard(String temporary) async {
     try {
       await delete(temporary);

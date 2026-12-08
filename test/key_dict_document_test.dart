@@ -252,12 +252,6 @@ void main() {
       expect(merged.entries, hasLength(2));
     });
 
-    test('keys only, when asked', () {
-      final merged = _parse('A0A1A2A3A4A5\n')
-          .absorb(_parse('B0B1B2B3B4B5\nC0C1\n'), keysOnly: true);
-      expect(_keys(merged), ['B0B1B2B3B4B5', 'A0A1A2A3A4A5']);
-    });
-
     test("the copy's comments stay out", () {
       final merged = _parse('').absorb(_parse('# old\nA0A1A2A3A4A5\n'));
       expect(merged.serialize(), 'A0A1A2A3A4A5\n');

@@ -221,7 +221,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(
-      find.textContaining('Not saved: the Flipper did not answer'),
+      find.textContaining('Not saved: the Flipper is busy'),
       findsOneWidget,
     );
     await tester.tap(find.text('Retry'));

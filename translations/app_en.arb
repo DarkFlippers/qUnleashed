@@ -9558,9 +9558,9 @@
   "@keyDictsSaved": {
     "description": "Status line once every change is on the Flipper."
   },
-  "keyDictsNotSavedBusy": "Not saved: the Flipper did not answer. If it is running an attack with this list, retry once it is done.",
+  "keyDictsNotSavedBusy": "Not saved: the Flipper is busy. If it is running an attack with this list, retry once it is done.",
   "@keyDictsNotSavedBusy": {
-    "description": "Status line when a change could not be written because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
+    "description": "Status line when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the list. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
   },
   "keyDictsNotSavedDisconnected": "Not saved: the Flipper was disconnected. Retry once it is connected again.",
   "@keyDictsNotSavedDisconnected": {
@@ -9576,7 +9576,7 @@
   },
   "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this list, retry once it is done.",
   "@keyDictsReadBusy": {
-    "description": "Shown in place of a list that could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
+    "description": "Shown in place of a list, and under a dictionary's name in the list of dictionaries, when it could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
   },
   "keyDictsReadDisconnected": "The Flipper was disconnected. Retry once it is connected again.",
   "@keyDictsReadDisconnected": {

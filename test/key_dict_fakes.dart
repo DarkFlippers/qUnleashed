@@ -57,6 +57,10 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// back.
   void writeBehind(String path, String text) => disk[path] = utf8.encode(text);
 
+  /// A file's path as the folder listing spells it, where it differs from
+  /// the one it is read by - as FAT allows.
+  final listedAs = <String, String>{};
+
   int count(String op) => calls.where((c) => c.startsWith('$op ')).length;
 
   /// How many times [op] was asked of [path].
@@ -89,7 +93,7 @@ class FakeKeyDictDevice implements KeyDictDevice {
     final names = {
       for (final path in disk.keys)
         if (path.substring(0, path.lastIndexOf('/')) == directory)
-          path.substring(path.lastIndexOf('/') + 1),
+          (listedAs[path] ?? path).substring(path.lastIndexOf('/') + 1),
     };
     return names.isEmpty ? null : names;
   }

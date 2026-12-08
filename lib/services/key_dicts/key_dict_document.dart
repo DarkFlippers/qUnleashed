@@ -302,22 +302,22 @@ final class KeyDictDocument {
   }
 
   /// This document with the entries of [older] that it lacks put back at the
-  /// top, in [older]'s order - its keys only, with [keysOnly]. Itself when
-  /// there are none.
+  /// top, in [older]'s order. Itself when there are none.
   ///
-  /// For a copy of the same dictionary left on the card by a write that did
-  /// not finish: every entry in it either is here already or belongs here. In
-  /// front, as `KeyDictStorage._absorbBackup` puts them, because the copy is
-  /// the older file - but below a header comment, and without the copy's
-  /// comments, which `_absorbBackup` brings back too. A key is compared by its
+  /// For the copy the recovery tools keep while they rewrite a dictionary, and
+  /// leave behind when the rewrite fails: every entry in it either is here
+  /// already or belongs here. In front, as `KeyDictStorage._absorbBackup` puts
+  /// them, because the copy is the older file - but below a header comment,
+  /// and without the copy's comments, which `_absorbBackup` brings back too.
+  /// A key is compared by its
   /// upper-case digits, a problem line trimmed and upper-cased; `_absorbBackup`
   /// compares whole lines, a note after a key included.
-  KeyDictDocument absorb(KeyDictDocument older, {bool keysOnly = false}) {
+  KeyDictDocument absorb(KeyDictDocument older) {
     String identity(KeyLine line) => line.key ?? line.text.trim().toUpperCase();
     final have = {for (final line in entries) identity(line)};
     final missing = [
       for (final line in older.entries)
-        if ((!keysOnly || line.key != null) && have.add(identity(line))) line,
+        if (have.add(identity(line))) line,
     ];
     if (missing.isEmpty) return this;
     final next = [...lines]..insertAll(_insertionLine(lines, 0), missing);
