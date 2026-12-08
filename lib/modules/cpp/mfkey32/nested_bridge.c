@@ -53,6 +53,8 @@
 // layout crypto1_init consumes). *found is set to 1 when a candidate satisfied
 // every sample; with a single sample that only means a candidate was produced
 // (not that the key is unique) — use qunleashed_static_candidates instead.
+// It is set to -1 when lfsr_recovery32 could not allocate: an attack that
+// failed, which 0 would report as one that found nothing (#578).
 QUNLEASHED_EXPORT uint64_t qunleashed_nested_recover_key(
     uint32_t uid,
     uint32_t nt0,
@@ -70,6 +72,9 @@ QUNLEASHED_EXPORT uint64_t qunleashed_nested_recover_key(
 
   s = lfsr_recovery32(ks0, uid ^ nt0);
   if (s == NULL) {
+    if (found != NULL) {
+      *found = -1;
+    }
     return 0;
   }
 
@@ -103,8 +108,11 @@ QUNLEASHED_EXPORT uint64_t qunleashed_nested_recover_key(
 // The Flipper stores the transmitted parity inverted, so nt_par_enc = par ^ 0xF
 // (validated against a known-key capture). Keeping only candidates whose first
 // bit of the second keystream word reproduces the observed parity halves the
-// set. Writes up to `capacity` keys into `out_keys` and returns the count written.
-static uint32_t gen_static_candidates(
+// set. Writes up to `capacity` keys into `out_keys` and returns the count
+// written, or -1 when lfsr_recovery32 could not allocate - an attack that
+// failed, which a count of 0 would report as one that found nothing (#578).
+// The count fits: `capacity` is far below 2^31.
+static int32_t gen_static_candidates(
     uint32_t uid,
     uint32_t nt,
     uint32_t ks,
@@ -118,7 +126,7 @@ static uint32_t gen_static_candidates(
 
   rs = lfsr_recovery32(ks, uid ^ nt);
   if (rs == NULL) {
-    return 0;
+    return -1;
   }
 
   const uint8_t expected = oddparity8(nt & 0xFF);
@@ -141,10 +149,10 @@ static uint32_t gen_static_candidates(
   }
 
   free(rs);
-  return count;
+  return (int32_t)count;
 }
 
-QUNLEASHED_EXPORT uint32_t qunleashed_static_candidates(
+QUNLEASHED_EXPORT int32_t qunleashed_static_candidates(
     uint32_t uid,
     uint32_t nt,
     uint32_t ks,
@@ -227,7 +235,10 @@ static int seednt_bitmap_get(const uint8_t* bitmap, uint16_t seed) {
 // them - and it matters for both keys, not just the capped one: a partial list
 // yields a partial seed bitmap, so filtering the other list against it can drop
 // the true key there too.
-QUNLEASHED_EXPORT void qunleashed_rf08s_reduce_pair(
+//
+// Returns 0, or -1 when either enumeration could not allocate, with nothing
+// written back: one list alone would filter the other to nothing.
+QUNLEASHED_EXPORT int32_t qunleashed_rf08s_reduce_pair(
     uint32_t uid,
     uint32_t nt_a,
     uint32_t ks_a,
@@ -244,8 +255,13 @@ QUNLEASHED_EXPORT void qunleashed_rf08s_reduce_pair(
     uint32_t* truncated) {
   init_lfsr16();
 
-  uint32_t na = gen_static_candidates(uid, nt_a, ks_a, (uint8_t)(par_a & 0x0F), out_a, cap_a);
-  uint32_t nb = gen_static_candidates(uid, nt_b, ks_b, (uint8_t)(par_b & 0x0F), out_b, cap_b);
+  const int32_t got_a = gen_static_candidates(uid, nt_a, ks_a, (uint8_t)(par_a & 0x0F), out_a, cap_a);
+  const int32_t got_b = gen_static_candidates(uid, nt_b, ks_b, (uint8_t)(par_b & 0x0F), out_b, cap_b);
+  if (got_a < 0 || got_b < 0) {
+    return -1;
+  }
+  const uint32_t na = (uint32_t)got_a;
+  const uint32_t nb = (uint32_t)got_b;
 
   if (truncated != NULL) {
     *truncated = (na >= cap_a || nb >= cap_b) ? 1 : 0;
@@ -258,7 +274,7 @@ QUNLEASHED_EXPORT void qunleashed_rf08s_reduce_pair(
     free(seen_b);
     *count_a = na;
     *count_b = nb;
-    return;
+    return 0;
   }
 
   for (uint32_t i = 0; i < na; i++) {
@@ -285,6 +301,7 @@ QUNLEASHED_EXPORT void qunleashed_rf08s_reduce_pair(
   free(seen_b);
   *count_a = ka;
   *count_b = kb;
+  return 0;
 }
 
 // Returns the index of the first key in `keys` that already opens this nonce,

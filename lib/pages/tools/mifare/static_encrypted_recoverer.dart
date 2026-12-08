@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../services/native.dart';
 import 'cuid_dict_format.dart';
@@ -136,7 +137,7 @@ List<StaticCandidateDict> buildStaticDicts(
 // reaching it is what `atCapacity` reports.
 const _capacity = 1 << 18;
 
-typedef _StaticNative = Uint32 Function(
+typedef _StaticNative = Int32 Function(
   Uint32,
   Uint32,
   Uint32,
@@ -144,9 +145,19 @@ typedef _StaticNative = Uint32 Function(
   Pointer<Uint64>,
   Uint32,
 );
-typedef _StaticDart = int Function(int, int, int, int, Pointer<Uint64>, int);
 
-typedef _ReduceNative = Void Function(
+/// `qunleashed_static_candidates` as Dart calls it - and as a test that stands
+/// in for the engine has to look.
+typedef StaticCandidatesCall = int Function(
+  int uid,
+  int nt,
+  int ks,
+  int par,
+  Pointer<Uint64> out,
+  int cap,
+);
+
+typedef _ReduceNative = Int32 Function(
   Uint32,
   Uint32,
   Uint32,
@@ -162,21 +173,24 @@ typedef _ReduceNative = Void Function(
   Pointer<Uint32>,
   Pointer<Uint32>,
 );
-typedef _ReduceDart = void Function(
-  int,
-  int,
-  int,
-  int,
-  int,
-  int,
-  int,
-  Pointer<Uint64>,
-  int,
-  Pointer<Uint32>,
-  Pointer<Uint64>,
-  int,
-  Pointer<Uint32>,
-  Pointer<Uint32>,
+
+/// `qunleashed_rf08s_reduce_pair` as Dart calls it - and as a test that stands
+/// in for the engine has to look.
+typedef ReducePairCall = int Function(
+  int uid,
+  int ntA,
+  int ksA,
+  int parA,
+  int ntB,
+  int ksB,
+  int parB,
+  Pointer<Uint64> outA,
+  int capA,
+  Pointer<Uint32> countA,
+  Pointer<Uint64> outB,
+  int capB,
+  Pointer<Uint32> countB,
+  Pointer<Uint32> truncated,
 );
 
 class NativeStaticEncryptedRecoverer implements StaticEncryptedRecoverer {
@@ -209,58 +223,94 @@ class NativeStaticEncryptedRecoverer implements StaticEncryptedRecoverer {
   static List<StaticCandidateDict> _buildInIsolate(List<StaticNonce> singles) {
     final library = openMifareNativeLibrary();
     final staticFn = lookupNativeFunction(
-      () => library.lookupFunction<_StaticNative, _StaticDart>(
+      () => library.lookupFunction<_StaticNative, StaticCandidatesCall>(
         'qunleashed_static_candidates',
       ),
     );
     final reduceFn = lookupNativeFunction(
-      () => library.lookupFunction<_ReduceNative, _ReduceDart>(
+      () => library.lookupFunction<_ReduceNative, ReducePairCall>(
         'qunleashed_rf08s_reduce_pair',
       ),
     );
 
     // The arena frees whatever was taken even if allocation fails part-way
     // through, and native memory is process-scoped: it outlives the isolate,
-    // so leaking it here would survive the run. It allocates through calloc,
-    // so the buffers stay zero-initialised.
+    // so leaking it here would survive the run.
     return using((arena) {
-      final bufA = arena<Uint64>(_capacity);
-      final bufB = arena<Uint64>(_capacity);
-      final cntA = arena<Uint32>();
-      final cntB = arena<Uint32>();
-      final trunc = arena<Uint32>();
+      final solve = nativeSolvers(arena, reduce: reduceFn, single: staticFn);
       return buildStaticDicts(
         singles,
-        solvePair: (cuid, a, b) {
-          reduceFn(
-            cuid,
-            a.nt,
-            a.ks,
-            a.par,
-            b.nt,
-            b.ks,
-            b.par,
-            bufA,
-            _capacity,
-            cntA,
-            bufB,
-            _capacity,
-            cntB,
-            trunc,
-          );
-          // The counts come back post-cross-filter, so they cannot reveal a
-          // truncated enumeration; the native side reports that separately.
-          return (
-            keyA: bufA.asTypedList(cntA.value),
-            keyB: bufB.asTypedList(cntB.value),
-            atCapacity: trunc.value != 0,
-          );
-        },
-        solveOne: (cuid, one) {
-          final n = staticFn(cuid, one.nt, one.ks, one.par, bufA, _capacity);
-          return (keys: bufA.asTypedList(n), atCapacity: n >= _capacity);
-        },
+        solvePair: solve.pair,
+        solveOne: solve.one,
       );
     });
   }
+}
+
+/// The two native generators as the callbacks [buildStaticDicts] takes, over
+/// buffers [arena] owns: each status turned into candidates or a throw.
+///
+/// Apart from the isolate and the library lookup so that a test can stand in
+/// for the engine. A failed enumeration read as zero candidates would write a
+/// dictionary that cannot open the card, and say nothing (#578).
+@visibleForTesting
+({
+  CandidatePair Function(int cuid, StaticNonce a, StaticNonce b) pair,
+  CandidateBatch Function(int cuid, StaticNonce one) one,
+})
+nativeSolvers(
+  Arena arena, {
+  required ReducePairCall reduce,
+  required StaticCandidatesCall single,
+  int capacity = _capacity,
+}) {
+  // Through calloc, so the buffers start zeroed.
+  final bufA = arena<Uint64>(capacity);
+  final bufB = arena<Uint64>(capacity);
+  final cntA = arena<Uint32>();
+  final cntB = arena<Uint32>();
+  final trunc = arena<Uint32>();
+  return (
+    pair: (cuid, a, b) {
+      final status = reduce(
+        cuid,
+        a.nt,
+        a.ks,
+        a.par,
+        b.nt,
+        b.ks,
+        b.par,
+        bufA,
+        capacity,
+        cntA,
+        bufB,
+        capacity,
+        cntB,
+        trunc,
+      );
+      if (status != 0) {
+        throw StateError(
+          'static-encrypted could not allocate its candidate states '
+          '(qunleashed_rf08s_reduce_pair returned $status)',
+        );
+      }
+      // The counts come back post-cross-filter, so they cannot reveal a
+      // truncated enumeration; the native side reports that separately.
+      return (
+        keyA: bufA.asTypedList(cntA.value),
+        keyB: bufB.asTypedList(cntB.value),
+        atCapacity: trunc.value != 0,
+      );
+    },
+    one: (cuid, one) {
+      final n = single(cuid, one.nt, one.ks, one.par, bufA, capacity);
+      if (n < 0) {
+        throw StateError(
+          'static-encrypted could not allocate its candidate states '
+          '(qunleashed_static_candidates returned $n)',
+        );
+      }
+      return (keys: bufA.asTypedList(n), atCapacity: n >= capacity);
+    },
+  );
 }
