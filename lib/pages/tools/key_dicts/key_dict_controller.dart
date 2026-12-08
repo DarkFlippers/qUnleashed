@@ -157,7 +157,9 @@ class KeyDictController extends ChangeNotifier {
     required this._device,
     required this._cache,
     this.saveDelay = const Duration(seconds: 1),
-  });
+  }) {
+    _connected = _device.isAlive;
+  }
 
   final KeyDictKind kind;
   final KeyDictDevice _device;
@@ -271,6 +273,42 @@ class KeyDictController extends ChangeNotifier {
   /// the "also built-in" badge appears when it arrives rather than holding up
   /// the user's list.
   bool isBuiltIn(String key) => _builtInKeys.contains(key);
+
+  /// Whether the Flipper these lists were read from can be reached, as of the
+  /// last [linkChanged]. The page stops taking edits while it cannot.
+  bool get connected => _connected;
+  bool _connected = true;
+
+  /// Reads the link again after it changed. [rpcReady] says the Flipper now
+  /// answers requests, which a link that has just come back does not do at
+  /// once.
+  ///
+  /// Once it does, whatever failed for the link being gone runs again by
+  /// itself: a save the page held on to, the read of the list, the built-in
+  /// list. A drop is the one failure that ends on its own, and "Not saved"
+  /// with a Retry nobody is told to press is an edit that waits for a Flipper
+  /// that came back long ago.
+  void linkChanged({required bool rpcReady}) {
+    if (_disposed) return;
+    final now = _device.isAlive;
+    if (now != _connected) {
+      _connected = now;
+      _changed();
+    }
+    if (!now || !rpcReady) return;
+    if (_save == KeyDictSave.failed &&
+        _saveFailure == KeyDictFailure.disconnected) {
+      unawaited(guarded('[KeyDict] save ${kind.name} once back', retry));
+    } else if (_load == KeyDictLoad.failed &&
+        _loadFailure == KeyDictFailure.disconnected) {
+      unawaited(guarded('[KeyDict] read ${kind.name} once back', reload));
+    }
+    if (_builtInFailure == KeyDictFailure.disconnected) {
+      unawaited(
+        guarded('[KeyDict] read built-in ${kind.name} once back', loadBuiltIn),
+      );
+    }
+  }
 
   bool get builtInLoading => _builtInLoading;
 

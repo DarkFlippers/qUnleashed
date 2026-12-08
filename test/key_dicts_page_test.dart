@@ -3,7 +3,8 @@
 // the file on the card a second later.
 import 'dart:async';
 
-import 'package:flipperlib/flipperlib.dart' show FlipperClient;
+import 'package:flipperlib/flipperlib.dart'
+    show FlipperClient, FlipperConnectionState, FlipperMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
@@ -13,8 +14,29 @@ import 'package:qunleashed/theme/theme.dart';
 
 import 'key_dict_fakes.dart';
 
-/// A client nothing may touch: the page is given its device directly.
-class _NoClient implements FlipperClient {
+/// A client the page only hears the link from: it is given its device
+/// directly.
+class _LinkClient implements FlipperClient {
+  final _link = StreamController<FlipperConnectionState>.broadcast();
+
+  @override
+  Stream<FlipperConnectionState> get connectionStream => _link.stream;
+
+  /// Says the link changed, as the client does: [connected] answering
+  /// requests, or gone.
+  /// [mode] is the Flipper's when connected: RPC unless a test says it is
+  /// not answering requests yet.
+  void announce({
+    required bool connected,
+    FlipperMode mode = FlipperMode.rpc,
+  }) => _link.add(
+    FlipperConnectionState(
+      mode: connected ? mode : FlipperMode.disconnected,
+      device: null,
+      connected: connected,
+    ),
+  );
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -37,14 +59,31 @@ Widget _app(Widget home) => MaterialApp(
   home: home,
 );
 
-Widget _page(FakeKeyDictDevice device) => KeyDictsPage(
-  client: _NoClient(),
+Widget _page(FakeKeyDictDevice device, {_LinkClient? client}) => KeyDictsPage(
+  client: client ?? _LinkClient(),
   device: device,
   cache: FakeBuiltInCache(),
 );
 
-Future<void> _pump(WidgetTester tester, FakeKeyDictDevice device) async {
-  await tester.pumpWidget(_app(_page(device)));
+Future<void> _pump(
+  WidgetTester tester,
+  FakeKeyDictDevice device, {
+  _LinkClient? client,
+}) async {
+  await tester.pumpWidget(_app(_page(device, client: client)));
+  await tester.pump();
+}
+
+/// Has the link go, or come back, as the device and the client both see it.
+Future<void> _setLink(
+  WidgetTester tester,
+  FakeKeyDictDevice device,
+  _LinkClient client, {
+  required bool connected,
+}) async {
+  device.alive = connected;
+  client.announce(connected: connected);
+  await tester.pump();
   await tester.pump();
 }
 
@@ -113,8 +152,8 @@ void main() {
     expect(find.text('MIFARE Classic'), findsOneWidget);
     expect(find.text('T5577 passwords'), findsOneWidget);
     expect(find.text('MIFARE Plus'), findsNothing, reason: 'not on the card');
-    expect(find.textContaining('2 in your list'), findsOneWidget);
-    expect(find.textContaining('Your list is empty'), findsOneWidget);
+    expect(find.textContaining('2 in the user dictionary'), findsOneWidget);
+    expect(find.textContaining('User dictionary is empty'), findsOneWidget);
   });
 
   testWidgets('finds a dictionary whose name is listed in capitals', (
@@ -126,13 +165,12 @@ void main() {
     await _pump(tester, device);
 
     expect(find.text('MIFARE Classic'), findsOneWidget);
-    expect(find.textContaining('1 in your list'), findsOneWidget);
+    expect(find.textContaining('1 in the user dictionary'), findsOneWidget);
     expect(device.count('files'), 2, reason: 'each folder listed once');
   });
 
-  testWidgets('a key also in the built-in list says so; a bad line says why', (
-    tester,
-  ) async {
+  testWidgets('a key also in the system dictionary says so; a bad line says '
+      'why', (tester) async {
     await _pump(
       tester,
       FakeKeyDictDevice({
@@ -144,10 +182,10 @@ void main() {
 
     expect(find.text('A0A1 A2A3 A4A5'), findsOneWidget);
     expect(find.text('B0B1 B2B3 B4B5'), findsOneWidget);
-    expect(find.text('also built-in'), findsOneWidget, reason: 'A, not B');
+    expect(find.text('also in System'), findsOneWidget, reason: 'A, not B');
     expect(find.text('The Flipper skips this line'), findsOneWidget);
-    expect(find.text('Yours · 3'), findsOneWidget);
-    expect(find.text('Built-in · 1'), findsOneWidget);
+    expect(find.text('User · 3'), findsOneWidget);
+    expect(find.text('System · 1'), findsOneWidget);
   });
 
   testWidgets(
@@ -172,7 +210,7 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 600));
       expect(device.text(_mfc.user), '$_b\n$_a\n');
-      expect(find.text('Saved on the Flipper'), findsOneWidget);
+      expect(find.byTooltip('Saved on the Flipper'), findsOneWidget);
     },
   );
 
@@ -187,7 +225,7 @@ void main() {
     await tester.enterText(find.byType(TextField).last, _a.toLowerCase());
     await tester.pump();
 
-    expect(find.text('Already in your list'), findsOneWidget);
+    expect(find.text('Already in the user dictionary'), findsOneWidget);
     final add = tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Add'),
     );
@@ -214,25 +252,33 @@ void main() {
     );
   });
 
-  testWidgets('a save the Flipper refuses is on screen, with Retry', (
-    tester,
-  ) async {
+  testWidgets('a save the Flipper refuses is told, and the title bar '
+      'retries it', (tester) async {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
     device.failNext['replace ${_mfc.user}'] = noAnswer();
+    final top = tester.getTopLeft(find.byType(TextField).first);
 
     await _moveToTop(tester);
+    expect(find.byTooltip('Saving…'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(TextField).first),
+      top,
+      reason: 'the status takes no room of its own: nothing moves',
+    );
     await tester.pump(const Duration(seconds: 1));
 
     expect(
       find.textContaining('Not saved: the Flipper is busy'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.byIcon(Icons.sync_problem));
     await tester.pump();
     expect(device.text(_mfc.user), '$_b\n$_a\n');
-    expect(find.text('Saved on the Flipper'), findsOneWidget);
+    expect(find.byTooltip('Saved on the Flipper'), findsOneWidget);
+    // The notice runs out.
+    await tester.pump(const Duration(seconds: 7));
   });
 
   testWidgets('a listing that fails says so, and leaves nothing uncaught', (
@@ -309,8 +355,8 @@ void main() {
     expect(device.text(_mfc.user), '$_b\n$_a\n$_c\n');
   });
 
-  testWidgets('a built-in list the Flipper has open says so, and Retry reads '
-      'it', (tester) async {
+  testWidgets('a system dictionary the Flipper has open says so, and Retry '
+      'reads it', (tester) async {
     final device = FakeKeyDictDevice({
       _mfc.user: '$_a\n',
       _mfc.system: '$_b\n',
@@ -319,12 +365,13 @@ void main() {
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
-    await tester.tap(find.text('Built-in'));
+    await tester.tap(find.text('System'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(
       find.text(
-        'The Flipper did not answer. If it is running an attack with this list, retry once it is done.',
+        'The Flipper did not answer. If it is running an attack with this '
+        'dictionary, retry once it is done.',
       ),
       findsOneWidget,
     );
@@ -332,7 +379,7 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pump();
     expect(find.text(_bShown), findsOneWidget);
-    expect(find.text('Built-in · 1'), findsOneWidget);
+    expect(find.text('System · 1'), findsOneWidget);
   });
 
   testWidgets('a T5577 password is added as a password', (tester) async {
@@ -473,6 +520,9 @@ void main() {
     device.failNext['replace ${_mfc.user}'] = noAnswer();
     await _moveToTop(tester);
     await tester.pump(const Duration(seconds: 1));
+    // The notice the failure raised runs out, so that the row's own line is
+    // the one found below.
+    await tester.pump(const Duration(seconds: 7));
     await tester.pageBack();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -514,24 +564,110 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a listing that failed with the Flipper gone says so, and '
-      'Retry lists again', (tester) async {
+  testWidgets('with no Flipper connected it says so, and lists once one is', (
+    tester,
+  ) async {
+    final client = _LinkClient();
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n'})..alive = false;
-    device.failNext['files /ext/nfc/assets'] = StateError('session ended');
-    await _pump(tester, device);
+    await _pump(tester, device, client: client);
+
+    expect(find.text('No Flipper connected'), findsOneWidget);
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.textContaining('disconnected'), findsNothing);
+    expect(device.count('files'), 0, reason: 'nothing to ask');
+
+    // Connected, and not answering requests yet.
+    device.alive = true;
+    client.announce(connected: true, mode: FlipperMode.cli);
+    await tester.pump();
+    await tester.pump();
+    expect(device.count('files'), 0, reason: 'not before it answers');
+
+    await _setLink(tester, device, client, connected: true);
+    expect(find.text('MIFARE Classic'), findsOneWidget);
+    expect(find.text('No Flipper connected'), findsNothing);
+  });
+
+  testWidgets('a listing the link drops under says so, and lists again once '
+      'it is back', (tester) async {
+    final client = _LinkClient();
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+    device.onCall = (op, _) {
+      if (op == 'files') device.alive = false;
+    };
+    await _pump(tester, device, client: client);
 
     expect(
       find.text(
-        'The Flipper was disconnected. Retry once it is connected '
-        'again.',
+        'The Flipper was disconnected. This is read again once it is back.',
       ),
       findsOneWidget,
     );
 
-    device.alive = true;
-    await tester.tap(find.text('Retry'));
-    await tester.pump();
-    await tester.pump();
+    device.onCall = null;
+    await _setLink(tester, device, client, connected: true);
     expect(find.text('MIFARE Classic'), findsOneWidget);
+  });
+
+  testWidgets('the Flipper going while a dictionary is open says so, takes '
+      'no edits, and saves the waiting one once it is back', (tester) async {
+    final client = _LinkClient();
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device, client: client);
+    await _open(tester, 'MIFARE Classic');
+    await _moveToTop(tester);
+
+    await _setLink(tester, device, client, connected: false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Flipper disconnected'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Flipper disconnected'), findsNothing);
+
+    expect(find.byTooltip('Add'), findsNothing);
+    expect(find.byIcon(Icons.drag_handle), findsNothing);
+    expect(find.byTooltip('Flipper disconnected'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'nowhere to save');
+
+    await _setLink(tester, device, client, connected: true);
+    expect(device.text(_mfc.user), '$_b\n$_a\n');
+    expect(find.byTooltip('Saved on the Flipper'), findsOneWidget);
+    expect(find.byTooltip('Add'), findsOneWidget);
+  });
+
+  testWidgets('the dialog saying the Flipper went closes itself when it is '
+      'back', (tester) async {
+    final client = _LinkClient();
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+    await _pump(tester, device, client: client);
+    await _open(tester, 'MIFARE Classic');
+
+    await _setLink(tester, device, client, connected: false);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Flipper disconnected'), findsOneWidget);
+
+    await _setLink(tester, device, client, connected: true);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Flipper disconnected'), findsNothing);
+    expect(find.text('User · 1'), findsOneWidget, reason: 'still on the page');
+  });
+
+  testWidgets('the info button explains the two dictionaries', (tester) async {
+    await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
+
+    await tester.tap(find.byTooltip('How dictionaries work'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('it tries the user dictionary first'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('it tries the user dictionary first'),
+      findsNothing,
+    );
   });
 }

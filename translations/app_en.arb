@@ -9400,10 +9400,6 @@
   "@keyDictsTitle": {
     "description": "Title of the key dictionary overview page."
   },
-  "keyDictsIntro": "Your lists are tried first, from the top, then the built-in lists. Firmware updates replace the built-in lists and never touch yours.",
-  "@keyDictsIntro": {
-    "description": "Text at the top of the key dictionary overview, explaining the two kinds of list."
-  },
   "keyDictsMfClassic": "MIFARE Classic",
   "@keyDictsMfClassic": {
     "description": "Name of the MIFARE Classic key dictionary. Product name, usually not translated."
@@ -9442,9 +9438,9 @@
       }
     }
   },
-  "keyDictsYourCount": "{count, plural, =0{Your list is empty} one{1 in your list} other{{count} in your list}}",
-  "@keyDictsYourCount": {
-    "description": "How many lines the user's own list of a dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written or skips.",
+  "keyDictsUserCount": "{count, plural, =0{User dictionary is empty} one{1 in the user dictionary} other{{count} in the user dictionary}}",
+  "@keyDictsUserCount": {
+    "description": "How many lines the user dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written or skips. A dictionary has two parts: the user dictionary, which the user edits, and the system dictionary, which comes with the firmware.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -9459,39 +9455,51 @@
   "@keyDictsListFailed": {
     "description": "Shown on the overview when the dictionary folders could not be read."
   },
-  "keyDictsTabYours": "Yours · {count}",
-  "@keyDictsTabYours": {
-    "description": "Tab with the user's own list, and how many entries it has.",
+  "keyDictsNotConnected": "No Flipper connected",
+  "@keyDictsNotConnected": {
+    "description": "Shown on the key dictionary overview when no Flipper is connected."
+  },
+  "keyDictsNotConnectedHint": "Connect a Flipper to edit its key dictionaries.",
+  "@keyDictsNotConnectedHint": {
+    "description": "Line under the message that no Flipper is connected, above a Connect button."
+  },
+  "keyDictsInfo": "How dictionaries work",
+  "@keyDictsInfo": {
+    "description": "Tooltip on the info button in the title bar, which explains the two parts of a dictionary."
+  },
+  "keyDictsInfoTitle": "Key dictionaries",
+  "@keyDictsInfoTitle": {
+    "description": "Title of the dialog the info button opens."
+  },
+  "keyDictsInfoBody": "When the Flipper needs a key, it tries the user dictionary first, from the top, then the system dictionary.\n\nThe system dictionary comes with the firmware, and every firmware update replaces it. Updates never touch the user dictionary.\n\nChanges are saved on the Flipper as you make them.",
+  "@keyDictsInfoBody": {
+    "description": "Body of the dialog the info button opens. The user dictionary is the part the user edits; the system dictionary comes with the firmware."
+  },
+  "keyDictsTabUser": "User · {count}",
+  "@keyDictsTabUser": {
+    "description": "Tab with the user dictionary, the part the user edits, and how many entries it has. Short: it shares the tab bar with the system dictionary's tab.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "keyDictsTabBuiltIn": "Built-in",
-  "@keyDictsTabBuiltIn": {
-    "description": "Tab with the list that comes with the firmware, before its size is known."
+  "keyDictsTabSystem": "System",
+  "@keyDictsTabSystem": {
+    "description": "Tab with the system dictionary, the part that comes with the firmware, before its size is known. Short: it shares the tab bar with the user dictionary's tab."
   },
-  "keyDictsTabBuiltInCount": "Built-in · {count}",
-  "@keyDictsTabBuiltInCount": {
-    "description": "Tab with the list that comes with the firmware, and how many keys it has.",
+  "keyDictsTabSystemCount": "System · {count}",
+  "@keyDictsTabSystemCount": {
+    "description": "Tab with the system dictionary, the part that comes with the firmware, and how many keys it has.",
     "placeholders": {
       "count": {
         "type": "int"
       }
     }
   },
-  "keyDictsYoursHint": "The Flipper tries these first, from the top, then the built-in list.",
-  "@keyDictsYoursHint": {
-    "description": "Line above the user's own list, saying why the order matters."
-  },
-  "keyDictsBuiltInHint": "Comes with the firmware, and every update replaces it. Add a key to your list to have it tried sooner.",
-  "@keyDictsBuiltInHint": {
-    "description": "Line above the built-in list."
-  },
-  "keyDictsEmpty": "Your list is empty. Keys you add here are tried before the built-in list.",
+  "keyDictsEmpty": "This dictionary is empty",
   "@keyDictsEmpty": {
-    "description": "Shown in place of the user's list when it has no keys."
+    "description": "Shown in place of the user dictionary when it has no keys."
   },
   "keyDictsSearch": "Search",
   "@keyDictsSearch": {
@@ -9501,17 +9509,17 @@
   "@keyDictsNoMatch": {
     "description": "Shown when the search matches nothing."
   },
-  "keyDictsAlsoBuiltIn": "also built-in",
-  "@keyDictsAlsoBuiltIn": {
-    "description": "Tag on a key of the user's list that is in the built-in list too. Lower case, it sits beside the key."
+  "keyDictsAlsoSystem": "also in System",
+  "@keyDictsAlsoSystem": {
+    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits beside the key. System is the name of the tab with the system dictionary."
   },
   "keyDictsDuplicate": "duplicate",
   "@keyDictsDuplicate": {
     "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits beside the key."
   },
-  "keyDictsInYours": "in your list",
-  "@keyDictsInYours": {
-    "description": "Tag on a built-in key that the user's list has too. Lower case, it sits beside the key."
+  "keyDictsInUser": "in User",
+  "@keyDictsInUser": {
+    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits beside the key. User is the name of the tab with the user dictionary."
   },
   "keyDictsMisreadAs": "The Flipper reads this line as {key}",
   "@keyDictsMisreadAs": {
@@ -9551,13 +9559,13 @@
       }
     }
   },
-  "keyDictsAddToYours": "Add to your list",
-  "@keyDictsAddToYours": {
-    "description": "Button on a built-in key that copies it to the top of the user's list."
+  "keyDictsAddToUser": "Add to the user dictionary",
+  "@keyDictsAddToUser": {
+    "description": "Button on a key of the system dictionary that copies it to the top of the user dictionary."
   },
-  "keyDictsAddedToTop": "Added to the top of your list",
+  "keyDictsAddedToTop": "Added to the top of the user dictionary",
   "@keyDictsAddedToTop": {
-    "description": "Notice after a built-in key was copied to the user's list."
+    "description": "Notice after a key of the system dictionary was copied to the user dictionary."
   },
   "keyDictsAdd": "Add",
   "@keyDictsAdd": {
@@ -9604,13 +9612,13 @@
       }
     }
   },
-  "keyDictsAlreadyYours": "Already in your list",
-  "@keyDictsAlreadyYours": {
-    "description": "Error under the key field when the user's list already has that key."
+  "keyDictsAlreadyInUser": "Already in the user dictionary",
+  "@keyDictsAlreadyInUser": {
+    "description": "Error under the key field when the user dictionary already has that key."
   },
-  "keyDictsWillBeAlsoBuiltIn": "Also in the built-in list. Yours is tried first.",
-  "@keyDictsWillBeAlsoBuiltIn": {
-    "description": "Note under the key field when the key is in the built-in list too. Allowed, because the user's list is tried first."
+  "keyDictsWillBeAlsoSystem": "Also in the system dictionary. The user dictionary is tried first.",
+  "@keyDictsWillBeAlsoSystem": {
+    "description": "Note under the key field when the key is in the system dictionary too. Allowed, because the user dictionary is tried first."
   },
   "keyDictsAtTop": "At the top",
   "@keyDictsAtTop": {
@@ -9622,51 +9630,59 @@
   },
   "keyDictsSaving": "Saving…",
   "@keyDictsSaving": {
-    "description": "Status line from the moment a change is made until it has been written to the Flipper, about a second later or more."
+    "description": "Tooltip on the indicator in the title bar from the moment a change is made until it has been written to the Flipper, about a second later or more."
   },
   "keyDictsSaved": "Saved on the Flipper",
   "@keyDictsSaved": {
-    "description": "Status line once every change is on the Flipper."
+    "description": "Tooltip on the indicator in the title bar once every change is on the Flipper."
   },
-  "keyDictsNotSavedBusy": "Not saved: the Flipper is busy. If it is running an attack with this list, retry once it is done.",
+  "keyDictsNotSavedBusy": "Not saved: the Flipper is busy. If it is running an attack with this dictionary, retry once it is done.",
   "@keyDictsNotSavedBusy": {
-    "description": "Status line when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the list. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
+    "description": "Shown when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the dictionary. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
   },
-  "keyDictsNotSavedDisconnected": "Not saved: the Flipper was disconnected. Retry once it is connected again.",
+  "keyDictsNotSavedDisconnected": "Not saved yet: the Flipper is disconnected. It is saved once the Flipper is back.",
   "@keyDictsNotSavedDisconnected": {
-    "description": "Status line when a change could not be written because the connection to the Flipper was lost while saving."
+    "description": "Shown when a change could not be written because the connection to the Flipper was lost. The app writes it by itself when the same Flipper connects again."
   },
   "keyDictsNotSaved": "Not saved.",
   "@keyDictsNotSaved": {
-    "description": "Status line when a change could not be written, for another reason."
+    "description": "Shown when a change could not be written, for another reason."
   },
-  "keyDictsReloaded": "This list changed on the Flipper, so it was read again. Your changes since the last save were not saved.",
+  "keyDictsDisconnectedTitle": "Flipper disconnected",
+  "@keyDictsDisconnectedTitle": {
+    "description": "Title of the dialog shown when the Flipper disconnects while a dictionary is open, and tooltip on the indicator in the title bar while it stays disconnected."
+  },
+  "keyDictsDisconnectedMessage": "Editing is paused until it is back. Changes not saved yet stay here and are saved then.",
+  "@keyDictsDisconnectedMessage": {
+    "description": "Body of the dialog shown when the Flipper disconnects while a dictionary is open. The dialog closes by itself when the Flipper connects again."
+  },
+  "keyDictsReloaded": "This dictionary changed on the Flipper, so it was read again. Your changes since the last save were not saved.",
   "@keyDictsReloaded": {
-    "description": "Status line after the app found the list changed on the device and reloaded it instead of overwriting it."
+    "description": "Notice after the app found the dictionary changed on the device and read it again instead of overwriting it."
   },
-  "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this list, retry once it is done.",
+  "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this dictionary, retry once it is done.",
   "@keyDictsReadBusy": {
-    "description": "Shown in place of a list, and under a dictionary's name in the list of dictionaries, when it could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
+    "description": "Shown in place of a dictionary, and under a dictionary's name on the overview, when it could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
   },
-  "keyDictsReadDisconnected": "The Flipper was disconnected. Retry once it is connected again.",
+  "keyDictsReadDisconnected": "The Flipper was disconnected. This is read again once it is back.",
   "@keyDictsReadDisconnected": {
-    "description": "Shown in place of a list, or of the dictionaries, that could not be read because the connection to the Flipper was lost."
+    "description": "Shown in place of a dictionary, or of the list of dictionaries, that could not be read because the connection to the Flipper was lost. The app reads it again by itself when the same Flipper connects again."
   },
-  "keyDictsReadFailed": "Could not read this list from the Flipper.",
+  "keyDictsReadFailed": "Could not read this dictionary from the Flipper.",
   "@keyDictsReadFailed": {
-    "description": "Shown in place of a list that could not be read, for another reason."
+    "description": "Shown in place of a dictionary that could not be read, for another reason."
   },
-  "keyDictsBuiltInLoading": "Reading the built-in list. The first time can take half a minute over Bluetooth.",
-  "@keyDictsBuiltInLoading": {
-    "description": "Shown while the built-in list is read from the Flipper. Later visits use a saved copy."
+  "keyDictsSystemLoading": "Reading the system dictionary. The first time can take half a minute over Bluetooth.",
+  "@keyDictsSystemLoading": {
+    "description": "Shown while the system dictionary is read from the Flipper. Later visits use a saved copy."
   },
-  "keyDictsBuiltInMissing": "This firmware has no built-in list here.",
-  "@keyDictsBuiltInMissing": {
-    "description": "Shown in place of the built-in list when the firmware does not ship one."
+  "keyDictsSystemMissing": "This firmware has no system dictionary here.",
+  "@keyDictsSystemMissing": {
+    "description": "Shown in place of the system dictionary when the firmware does not ship one."
   },
-  "keyDictsBuiltInFailed": "Could not read the built-in list.",
-  "@keyDictsBuiltInFailed": {
-    "description": "Shown in place of the built-in list when it could not be read."
+  "keyDictsSystemFailed": "Could not read the system dictionary.",
+  "@keyDictsSystemFailed": {
+    "description": "Shown in place of the system dictionary when it could not be read."
   },
   "keyDictsLeaveTitle": "Leave without saving?",
   "@keyDictsLeaveTitle": {

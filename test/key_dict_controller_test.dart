@@ -1172,4 +1172,96 @@ void main() {
       controller.dispose();
     });
   });
+  group('the link', () {
+    testWidgets('a save the link took down goes out once the Flipper answers '
+        'again', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.connected, isFalse);
+
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.failed);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      // Back, and not answering requests yet.
+      device.alive = true;
+      controller.linkChanged(rpcReady: false);
+      await tester.pump();
+      expect(controller.connected, isTrue);
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.count('replace'), 1, reason: 'not before it answers');
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a save refused for another reason waits for Retry', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.count('replace'), 1);
+      controller.dispose();
+    });
+
+    testWidgets('a read the link took down is read again once it is back', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'})..alive = false;
+      final controller = await _loaded(device);
+      expect(controller.loadFailure, KeyDictFailure.disconnected);
+
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.load, KeyDictLoad.ready);
+      expect(_keys(controller), [_a]);
+      controller.dispose();
+    });
+
+    testWidgets('the built-in list the link took down is read again once it '
+        'is back', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n', _system: '$_b\n'});
+      final controller = await _loaded(device);
+      device.alive = false;
+      await controller.loadBuiltIn();
+      expect(controller.builtInFailure, KeyDictFailure.disconnected);
+
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.builtIn, [_b]);
+      controller.dispose();
+    });
+
+    testWidgets('a change of the link is told once', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      var told = 0;
+      controller.addListener(() => told++);
+
+      controller.linkChanged(rpcReady: true);
+      expect(told, 0, reason: 'nothing changed');
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      controller.linkChanged(rpcReady: false);
+      expect(told, 1);
+      expect(controller.connected, isFalse);
+      controller.dispose();
+    });
+  });
 }

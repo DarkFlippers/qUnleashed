@@ -92,11 +92,18 @@ class FakeKeyDictDevice implements KeyDictDevice {
   int countOf(String op, String path) =>
       calls.where((c) => c == '$op $path').length;
 
+  /// Called with each request as it is made, before it is answered: for a
+  /// test that has the link go while one is out.
+  void Function(String op, String path)? onCall;
+
   Future<void> _call(String op, String path) async {
     calls.add('$op $path');
+    onCall?.call(op, path);
     await Future<void>.value();
     final failure = failNext.remove('$op $path');
     if (failure != null) throw failure;
+    // What a request bound to a session that has gone does.
+    if (!alive) throw StateError('no session');
   }
 
   @override
