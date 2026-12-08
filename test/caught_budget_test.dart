@@ -509,8 +509,15 @@ import 'ratchet.dart';
 /// wrong file. A read that fails otherwise is retried and logged once per
 /// check that answers with a newer build, plus once per opening of the
 /// prompt.
+///
+/// The fortieth and forty-first are `FileBuiltInDictCache`, the copy of a
+/// firmware's built-in key dictionary kept under its MD5, through which the
+/// stock MIFARE list - 67 KB, half a minute over Bluetooth - is read off the
+/// Flipper once per firmware. `get` failing, or finding a copy that no longer
+/// matches its MD5, means this visit reads it off the Flipper; `put` failing
+/// means the next one does too. Once per dictionary opened.
 const Map<String, int> kBudget = {
-  'services': 39,
+  'services': 41,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -565,7 +572,40 @@ const Map<String, int> kBudget = {
   //    the same as no key - but the only record of a key the reader surely
   //    used and the run never gave. At most once per crack, written in the
   //    attack isolate and forwarded by `spawnAttackIsolate`.
-  'pages/tools': 18,
+  //
+  // 19-26. Key Dictionaries, each an operation that did not do what was asked;
+  //    the line carries the exception the page's sentence cannot:
+  //
+  //    * `KeyDictsPage._list` unable to list the folders the dictionaries
+  //      live in, so the page has nothing to show.
+  //    * `KeyDictController.reload` unable to list a user dictionary's folder
+  //      or read the dictionary or a copy beside it.
+  //    * `KeyDictController._readUser` taking in a copy left by a write that
+  //      did not finish - the `.tmp` of a rename cut short, the recovery
+  //      tools' `.bak` - and saving the keys it put back. Not a failure of
+  //      this visit's, and the page shows only the result; the line is the
+  //      record of where those keys came from, and says what was seen - which
+  //      save left a `.tmp` cannot be known once its page is gone.
+  //    * `KeyDictController._write` finding the file cut short by its own
+  //      rename, which failed or whose answer was lost, and writing it again.
+  //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
+  //    * `KeyDictController._readChanged` after the file was found changed on
+  //      the Flipper since it was read - a key added or deleted there, the
+  //      file removed - and reloading it instead of undoing that: the changes
+  //      made on the page since the last save were not saved. Not a file a
+  //      rename of this page's cut short, which the line above writes again.
+  //    * `KeyDictController._failed`, a save that did not land: the MD5
+  //      check, the write, the rename, or the read after a change, which
+  //      names the change.
+  //    * `KeyDictController._write` unable to delete the recovery tools' copy
+  //      after a save landed. Not shown - the save did what was asked - but
+  //      until it goes, a recovery run would put back keys deleted here, so
+  //      the line is the record of why one came back.
+  //
+  //    At most three per save - a file cut short, the write over it refused,
+  //    the reload taking in the recovery tools' copy - and two otherwise; saves
+  //    are coalesced to one per burst of edits.
+  'pages/tools': 26,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,
