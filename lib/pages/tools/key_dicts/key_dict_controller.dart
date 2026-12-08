@@ -73,16 +73,13 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../components/path.dart' show basename, dirname;
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/built_in_cache.dart';
 import '../../../services/key_dicts/key_dict_device.dart';
 import '../../../services/key_dicts/key_dict_document.dart';
 import '../../../services/logging.dart';
 import 'kinds.dart';
-
-String _folderOf(String path) => path.substring(0, path.lastIndexOf('/'));
-
-String _nameOf(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 /// Whether [file] is what the firmware's rename leaves of a dictionary when
 /// its copy of [whole] fails part-way - nothing, or the first bytes of
@@ -234,9 +231,11 @@ class KeyDictController extends ChangeNotifier {
   bool _reloadedAfterChange = false;
 
   Timer? _timer;
-  bool _saving = false;
   bool _saveAgain = false;
+
+  /// The write under way; null when there is none.
   Completer<void>? _writing;
+  bool get _saving => _writing != null;
   bool _loading = false;
   bool _disposed = false;
 
@@ -316,7 +315,10 @@ class KeyDictController extends ChangeNotifier {
   /// Not the built-in list: the overview reads every user list to count it,
   /// and the stock MIFARE file is 67 KB nobody has asked for yet. The page
   /// asks with [loadBuiltIn].
-  Future<void> reload() async {
+  ///
+  /// [listing] is the dictionary's folder as the caller has just listed it,
+  /// so that it is not listed again.
+  Future<void> reload({Set<String>? listing}) async {
     if (_loading || _saving || _timer != null) return;
     if (_save == KeyDictSave.failed) return;
     _loading = true;
@@ -324,7 +326,7 @@ class KeyDictController extends ChangeNotifier {
     _loadFailure = null;
     _changed();
     try {
-      await _readUser();
+      await _readUser(listing: listing);
       _load = KeyDictLoad.ready;
       _saveFailure = null;
       _reloadedAfterChange = false;
@@ -349,25 +351,29 @@ class KeyDictController extends ChangeNotifier {
   /// Without [takeTemporary] after a save that found the file changed: a
   /// `.tmp` then is this page's own - the refused write's, or the earlier one
   /// in doubt - which it has just decided not to put in place.
-  Future<void> _readUser({bool takeTemporary = true}) async {
+  Future<void> _readUser({
+    bool takeTemporary = true,
+    Set<String>? listing,
+  }) async {
     final paths = kind.paths;
     final names = {
       for (final name
-          in await _device.files(_folderOf(paths.user)) ?? const <String>{})
+          in listing ??
+              await _device.files(dirname(paths.user)) ??
+              const <String>{})
         name.toLowerCase(),
     };
     Future<List<int>?> readIf(String path) async =>
-        names.contains(_nameOf(path).toLowerCase()) ? _device.read(path) : null;
+        names.contains(basename(path).toLowerCase())
+        ? _device.read(path)
+        : null;
 
     final bytes = await readIf(paths.user);
     final backup = await readIf(paths.backup);
     final temporary = takeTemporary ? await readIf('${paths.user}.tmp') : null;
-    final onCard = bytes == null
-        ? KeyDictDocument.empty(keyChars: kind.keyChars)
-        : _decode(bytes);
+    final onCard = _decodeFile(bytes);
     _generation++;
-    _savedDoc = onCard;
-    _savedBytes = bytes;
+    _setSaved(onCard, bytes);
     _attempt = null;
     _unread = null;
     _backupStanding = backup != null;
@@ -399,6 +405,16 @@ class KeyDictController extends ChangeNotifier {
 
   KeyDictDocument _decode(List<int> bytes) =>
       KeyDictDocument.decode(bytes, keyChars: kind.keyChars);
+
+  /// A file's bytes as a document: no file reads as no keys.
+  KeyDictDocument _decodeFile(List<int>? bytes) => bytes == null
+      ? KeyDictDocument.empty(keyChars: kind.keyChars)
+      : _decode(bytes);
+
+  void _setSaved(KeyDictDocument doc, List<int>? bytes) {
+    _savedDoc = doc;
+    _savedBytes = bytes;
+  }
 
   /// After a read: saved, unless a copy changed what is shown or a `.tmp` may
   /// still stand beside the file; either is saved as an edit would be.
@@ -435,7 +451,7 @@ class KeyDictController extends ChangeNotifier {
         _builtInMissing = true;
         _builtIn = const [];
       } else {
-        final doc = KeyDictDocument.decode(bytes, keyChars: kind.keyChars);
+        final doc = _decode(bytes);
         _builtIn = List.unmodifiable([
           for (final entry in doc.entries) ?entry.key,
         ]);
@@ -510,10 +526,12 @@ class KeyDictController extends ChangeNotifier {
   }
 
   /// Saves now, after a save that failed.
-  Future<void> retry() async {
+  Future<void> retry() => _flushNow();
+
+  Future<void> _flushNow() {
     _timer?.cancel();
     _timer = null;
-    await _flush();
+    return _flush();
   }
 
   /// Saves whatever is waiting now, and returns once nothing is waiting or
@@ -522,14 +540,12 @@ class KeyDictController extends ChangeNotifier {
   /// that fails does so where somebody can see it.
   Future<void> settle() async {
     while (true) {
-      if (_writing case final writing? when _saving) {
+      if (_writing case final writing?) {
         await writing.future;
         continue;
       }
       if (_timer == null && _save != KeyDictSave.pending) return;
-      _timer?.cancel();
-      _timer = null;
-      await _flush();
+      await _flushNow();
       // A flush that left it pending with nothing under way or scheduled
       // would be run again forever, without once giving way to the frame.
       if (_save == KeyDictSave.pending && !_saving && _timer == null) return;
@@ -567,7 +583,6 @@ class KeyDictController extends ChangeNotifier {
       return;
     }
 
-    _saving = true;
     final writing = _writing = Completer<void>();
     _save = KeyDictSave.saving;
     _saveFailure = null;
@@ -588,7 +603,7 @@ class KeyDictController extends ChangeNotifier {
     } catch (e) {
       _failed(e);
     } finally {
-      _saving = false;
+      _writing = null;
       writing.complete();
       _changed();
     }
@@ -634,8 +649,7 @@ class KeyDictController extends ChangeNotifier {
         // that were there already do not show that the rename went through,
         // though, so then the next write makes sure of the copy.
         if (!_unchanged.contains(attempt.md5)) _tmpStanding = false;
-        _savedDoc = attempt.doc;
-        _savedBytes = current == null ? null : attempt.doc.encode();
+        _setSaved(attempt.doc, current == null ? null : attempt.doc.encode());
       } else {
         // Not what was written: the rename landed and the file changed since,
         // or it never finished. With the copy gone, it landed. With the copy
@@ -655,10 +669,7 @@ class KeyDictController extends ChangeNotifier {
             _tmpStanding = false;
             throw KeyDictChangedException(path, copyLeft: true);
           }
-          _savedDoc = bytes == null
-              ? KeyDictDocument.empty(keyChars: kind.keyChars)
-              : _decode(bytes);
-          _savedBytes = bytes;
+          _setSaved(_decodeFile(bytes), bytes);
           LogService.caught(
             '[KeyDict] $path was cut short by a rename that did not finish; '
             'writing it again',
@@ -691,8 +702,7 @@ class KeyDictController extends ChangeNotifier {
       }
       _tmpStanding = false;
       _attempt = null;
-      _savedDoc = doc;
-      _savedBytes = bytes;
+      _setSaved(doc, bytes);
     }
     if (_backupStanding) {
       try {

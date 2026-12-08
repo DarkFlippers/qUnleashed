@@ -30,19 +30,21 @@ const _aShown = 'A0A1 A2A3 A4A5';
 const _bShown = 'B0B1 B2B3 B4B5';
 const _cShown = 'C0C1 C2C3 C4C5';
 
+Widget _app(Widget home) => MaterialApp(
+  localizationsDelegates: L10n.localizationsDelegates,
+  supportedLocales: L10n.supportedLocales,
+  theme: buildAppTheme(Brightness.dark, const Color(0xFFFF8A00)),
+  home: home,
+);
+
+Widget _page(FakeKeyDictDevice device) => KeyDictsPage(
+  client: _NoClient(),
+  device: device,
+  cache: FakeBuiltInCache(),
+);
+
 Future<void> _pump(WidgetTester tester, FakeKeyDictDevice device) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: buildAppTheme(Brightness.dark, const Color(0xFFFF8A00)),
-      home: KeyDictsPage(
-        client: _NoClient(),
-        device: device,
-        cache: FakeBuiltInCache(),
-      ),
-    ),
-  );
+  await tester.pumpWidget(_app(_page(device)));
   await tester.pump();
 }
 
@@ -50,22 +52,12 @@ Future<void> _pump(WidgetTester tester, FakeKeyDictDevice device) async {
 /// has somewhere to go back to.
 Future<void> _pumpBehind(WidgetTester tester, FakeKeyDictDevice device) async {
   await tester.pumpWidget(
-    MaterialApp(
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: buildAppTheme(Brightness.dark, const Color(0xFFFF8A00)),
-      home: Builder(
+    _app(
+      Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => KeyDictsPage(
-                  client: _NoClient(),
-                  device: device,
-                  cache: FakeBuiltInCache(),
-                ),
-              ),
-            ),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => _page(device))),
             child: const Text('tools'),
           ),
         ),
@@ -123,6 +115,19 @@ void main() {
     expect(find.text('MIFARE Plus'), findsNothing, reason: 'not on the card');
     expect(find.textContaining('2 in your list'), findsOneWidget);
     expect(find.textContaining('Your list is empty'), findsOneWidget);
+  });
+
+  testWidgets('finds a dictionary whose name is listed in capitals', (
+    tester,
+  ) async {
+    // On the card's FAT it is the same file, and the list reads it as such.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'})
+      ..listedAs[_mfc.user] = _mfc.user.toUpperCase();
+    await _pump(tester, device);
+
+    expect(find.text('MIFARE Classic'), findsOneWidget);
+    expect(find.textContaining('1 in your list'), findsOneWidget);
+    expect(device.count('files'), 2, reason: 'each folder listed once');
   });
 
   testWidgets('a key also in the built-in list says so; a bad line says why', (

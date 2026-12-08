@@ -8,6 +8,7 @@ import 'package:flipperlib/flipperlib.dart'
         FlipperRpcStorageAlreadyOpenException,
         FlipperRpcStorageExistException,
         Main;
+import 'package:qunleashed/components/path.dart' show basename, dirname;
 import 'package:qunleashed/services/key_dicts/built_in_cache.dart';
 import 'package:qunleashed/services/key_dicts/key_dict_device.dart';
 
@@ -116,8 +117,7 @@ class FakeKeyDictDevice implements KeyDictDevice {
     await _call('files', directory);
     final names = {
       for (final path in disk.keys)
-        if (path.substring(0, path.lastIndexOf('/')) == directory)
-          (listedAs[path] ?? path).substring(path.lastIndexOf('/') + 1),
+        if (dirname(path) == directory) basename(listedAs[path] ?? path),
     };
     return names.isEmpty ? null : names;
   }

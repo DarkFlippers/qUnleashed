@@ -1,11 +1,6 @@
-import 'package:flutter/material.dart';
-
+import '../../../components/archive/category.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/storage/key_dict_storage.dart';
-import '../../../theme/colors/category.dart';
-
-/// Which radio a dictionary's keys are for, for the overview's two groups.
-enum KeyDictBand { nfc, rfid }
 
 /// The key dictionaries the Flipper keeps a user copy of.
 ///
@@ -19,16 +14,19 @@ enum KeyDictBand { nfc, rfid }
 /// KeeLoq's `keeloq_mfcodes_user` is not here on purpose: a different format,
 /// out of scope for this page.
 enum KeyDictKind {
-  mfClassic(mfClassicKeyDict, KeyDictBand.nfc),
-  mfPlus(mfPlusKeyDict, KeyDictBand.nfc),
-  mfUltralightC(mfUltralightCKeyDict, KeyDictBand.nfc),
-  mfUltralightAes(mfUltralightAesKeyDict, KeyDictBand.nfc),
-  t5577(t5577KeyDict, KeyDictBand.rfid);
+  mfClassic(mfClassicKeyDict, ArchiveCategory.nfc),
+  mfPlus(mfPlusKeyDict, ArchiveCategory.nfc),
+  mfUltralightC(mfUltralightCKeyDict, ArchiveCategory.nfc),
+  mfUltralightAes(mfUltralightAesKeyDict, ArchiveCategory.nfc),
+  t5577(t5577KeyDict, ArchiveCategory.rfid);
 
-  const KeyDictKind(this.paths, this.band);
+  const KeyDictKind(this.paths, this.category);
 
   final KeyDictPaths paths;
-  final KeyDictBand band;
+
+  /// The Archive's kind of file these keys open: its name, icon and colour
+  /// group the overview.
+  final ArchiveCategory category;
 
   int get keyChars => paths.keyChars;
 
@@ -45,15 +43,4 @@ enum KeyDictKind {
   String unit(L10n l10n) => this == t5577
       ? l10n.keyDictsPasswordBytes(keyChars ~/ 2)
       : l10n.keyDictsKeyBytes(keyChars ~/ 2);
-
-  String get iconAsset => switch (band) {
-    KeyDictBand.nfc => 'assets/ic/fileformat/nfc.svg',
-    KeyDictBand.rfid => 'assets/ic/fileformat/rfid.svg',
-  };
-
-  /// The Archive's colours for the two file kinds.
-  Color get iconColor => switch (band) {
-    KeyDictBand.nfc => ArchiveCategoryColor.nfc.color,
-    KeyDictBand.rfid => ArchiveCategoryColor.rfid.color,
-  };
 }

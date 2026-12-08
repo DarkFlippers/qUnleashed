@@ -7,6 +7,7 @@ import '../../../components/cardlist.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
+import '../../../components/path.dart' show basename, dirname;
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/built_in_cache.dart';
 import '../../../services/key_dicts/key_dict_device.dart';
@@ -50,9 +51,11 @@ class KeyDictsPage extends StatefulWidget {
   State<KeyDictsPage> createState() => _KeyDictsPageState();
 }
 
-String _folder(String path) => path.substring(0, path.lastIndexOf('/'));
-
-String _name(String path) => path.substring(path.lastIndexOf('/') + 1);
+/// Whether [listed], a name in a folder listing, is the file at [path] -
+/// compared without case, as `KeyDictController` does: on the card's FAT a
+/// name in capitals is the same file.
+bool _isFile(String listed, String path) =>
+    listed.toLowerCase() == basename(path).toLowerCase();
 
 class _KeyDictsPageState extends State<KeyDictsPage> {
   late final BuiltInDictCache _cache =
@@ -119,7 +122,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       // Flipper binds to that one rather than failing against the old session.
       device = widget.device ?? FlipperKeyDictDevice(widget.client);
       final folders = [
-        ...{for (final kind in KeyDictKind.values) _folder(kind.paths.user)},
+        ...{for (final kind in KeyDictKind.values) dirname(kind.paths.user)},
       ];
       // Both at once, and both listened to: awaited one after the other, the
       // second's failure would have nobody to catch it once the first threw.
@@ -131,10 +134,10 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       };
       final available = [
         for (final kind in KeyDictKind.values)
-          if (present[_folder(kind.paths.user)]!.any(
+          if (present[dirname(kind.paths.user)]!.any(
             (name) =>
-                name == _name(kind.paths.user) ||
-                name == _name(kind.paths.system),
+                _isFile(name, kind.paths.user) ||
+                _isFile(name, kind.paths.system),
           ))
             kind,
       ];
@@ -150,7 +153,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       };
       setState(() => _controllers = controllers);
       await Future.wait([
-        for (final controller in controllers.values) controller.reload(),
+        for (final MapEntry(key: kind, value: controller)
+            in controllers.entries)
+          controller.reload(listing: present[dirname(kind.paths.user)]),
       ]);
     } catch (e) {
       LogService.caught('[KeyDict] listing the dictionary folders failed: $e');
@@ -279,16 +284,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
               else if (controllers.isEmpty)
                 _Message(l10n.keyDictsNoneOnFlipper)
               else
-                for (final band in KeyDictBand.values)
-                  if (controllers.keys.any((k) => k.band == band)) ...[
+                for (final category in {
+                  for (final kind in KeyDictKind.values) kind.category,
+                })
+                  if (controllers.keys.any((k) => k.category == category)) ...[
                     GroupedCardList<KeyDictKind>(
-                      title: switch (band) {
-                        KeyDictBand.nfc => l10n.keyDictsGroupNfc,
-                        KeyDictBand.rfid => l10n.keyDictsGroupRfid,
-                      },
+                      title: category.title,
                       items: [
                         for (final kind in controllers.keys)
-                          if (kind.band == band) kind,
+                          if (kind.category == category) kind,
                       ],
                       // Not while listing: the controller a row opens with is
                       // about to be replaced.
@@ -329,17 +333,9 @@ class _DictRow extends StatelessWidget {
     final String status;
     if (controller.save == KeyDictSave.failed) {
       // The Retry is on the dictionary's own page.
-      status = switch (controller.saveFailure) {
-        KeyDictFailure.busy => l10n.keyDictsNotSavedBusy,
-        KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
-        _ => l10n.keyDictsNotSaved,
-      };
+      status = notSavedText(l10n, controller.saveFailure);
     } else if (controller.load == KeyDictLoad.failed) {
-      status = switch (controller.loadFailure) {
-        KeyDictFailure.busy => l10n.keyDictsReadBusy,
-        KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
-        _ => l10n.keyDictsReadFailed,
-      };
+      status = readFailedText(l10n, controller.loadFailure);
     } else if (doc == null) {
       status = kind.unit(l10n);
     } else {
@@ -349,7 +345,7 @@ class _DictRow extends StatelessWidget {
 
     return Row(
       children: [
-        QIcon(asset: kind.iconAsset, color: kind.iconColor, size: 28),
+        QIcon(asset: kind.category.asset, color: kind.category.color, size: 28),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

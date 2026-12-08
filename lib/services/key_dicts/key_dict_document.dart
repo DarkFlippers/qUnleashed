@@ -233,11 +233,24 @@ final class KeyDictDocument {
     for (final line in lines) ?line.key,
   });
 
+  /// For each of [entries], whether its key is on an entry above it too.
+  late final List<bool> repeats = _repeats(entries);
+
+  static List<bool> _repeats(List<KeyLine> entries) {
+    final seen = <String>{};
+    return List.unmodifiable([
+      for (final line in entries) line.key != null && !seen.add(line.key!),
+    ]);
+  }
+
   /// The file this document writes. Empty for an empty dictionary, and
   /// otherwise every line followed by `\n` - the last one included, which
   /// `keys_dict_alloc` would otherwise have to add on the Flipper.
-  String serialize() =>
-      lines.isEmpty ? '' : '${lines.map((l) => l.text).join('\n')}\n';
+  String serialize() => _text;
+
+  late final String _text = lines.isEmpty
+      ? ''
+      : '${lines.map((l) => l.text).join('\n')}\n';
 
   List<int> encode() => utf8.encode(serialize());
 
@@ -334,6 +347,13 @@ final class KeyDictDocument {
 /// Why typed text is not a key of a dictionary yet.
 enum KeyInputProblem { empty, notHex, tooShort, tooLong }
 
+final _separators = RegExp(r'[\s:\-]');
+
+/// [input] without the spaces, colons and dashes keys get written with -
+/// in notes, readers' logs and the Flipper's own screens - and upper-cased.
+String normalizeKeyInput(String input) =>
+    input.replaceAll(_separators, '').toUpperCase();
+
 /// What a person typed or pasted, as a key of a [keyChars]-digit dictionary.
 ///
 /// Spaces, colons and dashes are dropped - they are how keys get written in
@@ -343,7 +363,7 @@ enum KeyInputProblem { empty, notHex, tooShort, tooLong }
   String input,
   int keyChars,
 ) {
-  final digits = input.replaceAll(RegExp(r'[\s:\-]'), '').toUpperCase();
+  final digits = normalizeKeyInput(input);
   final KeyInputProblem? problem;
   if (digits.isEmpty) {
     problem = KeyInputProblem.empty;

@@ -11,6 +11,22 @@ import '../../../theme/theme.dart';
 import 'key_dict_controller.dart';
 import 'key_input_sheet.dart';
 
+/// What the pages say when reading a list failed; [other] when it was
+/// neither the Flipper being busy nor the link being gone.
+String readFailedText(L10n l10n, KeyDictFailure? failure, {String? other}) =>
+    switch (failure) {
+      KeyDictFailure.busy => l10n.keyDictsReadBusy,
+      KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
+      _ => other ?? l10n.keyDictsReadFailed,
+    };
+
+/// What the pages say when a save failed.
+String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
+  KeyDictFailure.busy => l10n.keyDictsNotSavedBusy,
+  KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
+  _ => l10n.keyDictsNotSaved,
+};
+
 /// One dictionary: the user's list, which can be added to, reordered and
 /// deleted from, and the built-in list beside it, read-only.
 ///
@@ -58,12 +74,9 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (mounted) setState(() {});
   }
 
-  /// [text] as it is compared against a search: separators dropped, upper
-  /// case.
-  static String _plain(String text) =>
-      text.replaceAll(RegExp(r'[\s:\-]'), '').toUpperCase();
-
-  bool _matches(String text) => _query.isEmpty || _plain(text).contains(_query);
+  /// Whether [key] - upper case, without separators, as every key here is -
+  /// is one the search finds.
+  bool _matches(String key) => _query.isEmpty || key.contains(_query);
 
   Future<void> _add() async {
     final doc = _controller.document;
@@ -166,7 +179,8 @@ class _KeyDictPageState extends State<KeyDictPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: TextField(
                 controller: _search,
-                onChanged: (value) => setState(() => _query = _plain(value)),
+                onChanged: (value) =>
+                    setState(() => _query = normalizeKeyInput(value)),
                 style: TextStyle(color: colors.textPrimary),
                 decoration: InputDecoration(
                   isDense: true,
@@ -186,7 +200,14 @@ class _KeyDictPageState extends State<KeyDictPage> {
               ),
             ),
             Expanded(
-              child: TabBarView(children: [_yours(context), _builtIn(context)]),
+              // Built only when shown: the built-in list runs to thousands
+              // of keys, and is filtered afresh at every keystroke.
+              child: TabBarView(
+                children: [
+                  Builder(builder: _yours),
+                  Builder(builder: _builtIn),
+                ],
+              ),
             ),
           ],
         ),
@@ -205,11 +226,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
         }
       case KeyDictLoad.failed:
         return _Failure(
-          text: switch (_controller.loadFailure) {
-            KeyDictFailure.busy => l10n.keyDictsReadBusy,
-            KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
-            _ => l10n.keyDictsReadFailed,
-          },
+          text: readFailedText(l10n, _controller.loadFailure),
           onRetry: () => guarded('[KeyDict] read again', _controller.reload),
         );
       case KeyDictLoad.ready:
@@ -220,13 +237,9 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final entries = doc.entries;
     if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty, centred: true);
 
-    // Which entries repeat one above them. The Flipper tries the lower copy
-    // too, and for nothing: wherever the first did not open a sector, the
-    // same key will not either.
-    final seen = <String>{};
-    final duplicate = [
-      for (final line in entries) line.key != null && !seen.add(line.key!),
-    ];
+    // The Flipper tries a lower copy of a key too, and for nothing: wherever
+    // the first did not open a sector, the same key will not either.
+    final duplicate = doc.repeats;
     // A row is its line object, which every edit carries over: two copies of
     // one key are two rows, and a swiped one never hands its spent Dismissible
     // to the copy that slides up into its place.
@@ -247,7 +260,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (_query.isNotEmpty) {
       final shown = [
         for (var i = 0; i < entries.length; i++)
-          if (_matches(entries[i].text)) i,
+          if (_matches(entries[i].key ?? normalizeKeyInput(entries[i].text))) i,
       ];
       if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch, centred: true);
       // No drag handles under a filter: a row dropped between two others that
@@ -275,11 +288,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final keys = _controller.builtIn;
     if (_controller.builtInFailure case final failure?) {
       return _Failure(
-        text: switch (failure) {
-          KeyDictFailure.busy => l10n.keyDictsReadBusy,
-          KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
-          KeyDictFailure.other => l10n.keyDictsBuiltInFailed,
-        },
+        text: readFailedText(l10n, failure, other: l10n.keyDictsBuiltInFailed),
         onRetry: () => guarded(
           '[KeyDict] read the built-in list again',
           _controller.loadBuiltIn,
@@ -495,11 +504,7 @@ class _SaveStatus extends StatelessWidget {
         text = l10n.keyDictsSaving;
         busy = true;
       case KeyDictSave.failed:
-        text = switch (controller.saveFailure) {
-          KeyDictFailure.busy => l10n.keyDictsNotSavedBusy,
-          KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
-          _ => l10n.keyDictsNotSaved,
-        };
+        text = notSavedText(l10n, controller.saveFailure);
         color = colors.danger;
         retry = () => guarded('[KeyDict] retry the save', controller.retry);
       case KeyDictSave.saved:
