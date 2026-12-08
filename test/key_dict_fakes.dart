@@ -63,6 +63,10 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// the file open does. The copy is left beside the untouched file.
   final Map<String, Object> failAtCheck = {};
 
+  /// When set, a `replace` refused because the file changed leaves its copy
+  /// beside it, as `FlipperKeyDictDevice._discard` does when its delete fails.
+  bool discardFails = false;
+
   bool alive = true;
 
   @override
@@ -122,7 +126,7 @@ class FakeKeyDictDevice implements KeyDictDevice {
   Future<void> replace(
     String path,
     List<int> bytes, {
-    required String? ifMd5,
+    required Set<String?> ifMd5,
     void Function()? onRename,
   }) async {
     await _call('replace', path);
@@ -134,15 +138,21 @@ class FakeKeyDictDevice implements KeyDictDevice {
       throw atCheck;
     }
     final current = disk[path];
-    if ((current == null ? null : md5Of(current)) != ifMd5) {
-      // `FlipperKeyDictDevice.replace` deletes the copy it wrote.
-      disk.remove('$path.tmp');
+    if (!ifMd5.contains(current == null ? null : md5Of(current))) {
+      // `FlipperKeyDictDevice.replace` deletes the copy it wrote - unless
+      // that delete fails.
+      if (discardFails) {
+        disk['$path.tmp'] = List.of(bytes);
+      } else {
+        disk.remove('$path.tmp');
+      }
       throw KeyDictChangedException(path);
     }
     onRename?.call();
     final inRename = failInRename.remove(path);
     if (inRename != null) {
-      // Kept, but for a rename that found the file there, which deletes it.
+      // Kept, but after the copy's refusal, which
+      // `FlipperKeyDictDevice.replace` answers by deleting it.
       if (inRename is! FlipperRpcStorageExistException) {
         disk['$path.tmp'] = List.of(bytes);
       }

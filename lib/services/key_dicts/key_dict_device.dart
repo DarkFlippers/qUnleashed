@@ -21,8 +21,8 @@ abstract interface class KeyDictDevice {
   /// directory.
   Future<Set<String>?> files(String directory);
 
-  /// Replaces [path] with [bytes], provided its MD5 is still [ifMd5] - null
-  /// for a file that is not there - when the new bytes are ready to take its
+  /// Replaces [path] with [bytes], provided its MD5 is still one of [ifMd5] -
+  /// null for a file that is not there - when the new bytes are ready to take its
   /// place. Throws [KeyDictChangedException] otherwise, leaving [path] as it
   /// is.
   ///
@@ -34,7 +34,7 @@ abstract interface class KeyDictDevice {
   Future<void> replace(
     String path,
     List<int> bytes, {
-    required String? ifMd5,
+    required Set<String?> ifMd5,
     void Function()? onRename,
   });
 
@@ -239,13 +239,15 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   Future<void> replace(
     String path,
     List<int> bytes, {
-    required String? ifMd5,
+    required Set<String?> ifMd5,
     void Function()? onRename,
   }) => _session.run(() async {
     final temporary = '$path.tmp';
     await _client.storageWriteChunked(temporary, bytes, priority: _priority);
     try {
-      if (await md5(path) != ifMd5) throw KeyDictChangedException(path);
+      if (!ifMd5.contains(await md5(path))) {
+        throw KeyDictChangedException(path);
+      }
       onRename?.call();
       await _client.storageRename(
         RenameRequest(oldPath: temporary, newPath: path),
@@ -262,9 +264,9 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
 
   /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
   /// for temp-file cleanup: the refusal being reported is the one that
-  /// matters. One left behind is read back only if the dictionary is missing
-  /// or the start of it - see `KeyDictController` - and is consumed by the
-  /// next save's rename.
+  /// matters. One left behind is taken as the list only if it ends in a
+  /// newline and the dictionary is missing or cut short of it - see
+  /// `KeyDictController` - and is consumed by the next save's rename.
   Future<void> _discard(String temporary) async {
     try {
       await delete(temporary);

@@ -427,9 +427,8 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('a rename an app got in ahead of leaves nothing in doubt', (
-      tester,
-    ) async {
+    testWidgets('a rename an app got in ahead of is busy, and a change after '
+        'it is reloaded', (tester) async {
       // It wrote nothing; the app that opened the file then deleted B.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
@@ -463,6 +462,48 @@ void main() {
 
       expect(_keys(controller), [_a]);
       expect(controller.reloadedAfterChange, isTrue);
+      controller.dispose();
+    });
+
+    testWidgets('a cut that gains a newline before it is written again is '
+        'still written over', (tester) async {
+      // Cut short, then the write over it stopped at its MD5 check - and a
+      // dictionary app on the Flipper opened the file meanwhile.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = StateError('copy failed');
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_user, '$_a\nB0B1');
+      device.failAtCheck[_user] = noAnswer();
+      await controller.retry();
+      expect(controller.save, KeyDictSave.failed);
+
+      device.writeBehind(_user, '$_a\nB0B1\n');
+      await controller.retry();
+
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      expect(controller.reloadedAfterChange, isFalse);
+      controller.dispose();
+    });
+
+    testWidgets('a reload after a refused save does not take its copy back', (
+      tester,
+    ) async {
+      // B was deleted on the Flipper, and the copy of the refused save could
+      // not be deleted: the file is the start of it.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'})
+        ..discardFails = true;
+      final controller = await _loaded(device);
+
+      controller.add(_c, top: false);
+      device.writeBehind(_user, '$_a\n');
+      await tester.pump(_second);
+
+      expect(_keys(controller), [_a]);
+      expect(controller.reloadedAfterChange, isTrue);
+      expect(device.text(_user), '$_a\n');
       controller.dispose();
     });
 
@@ -604,6 +645,42 @@ void main() {
 
       expect(controller.save, KeyDictSave.failed);
       expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
+    testWidgets('a copy a failed write left is consumed before the page says '
+        'saved', (tester) async {
+      // Added B, which did not land; then took it out again. Left there, the
+      // copy would put B back on the next visit.
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failAtCheck[_user] = noAnswer();
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      expect(device.disk.containsKey(_tmp), isTrue);
+
+      controller.remove(1);
+      await tester.pump(_second);
+
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.disk.containsKey(_tmp), isFalse);
+      expect(device.text(_user), '$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a newline a dictionary app put on the file is no change', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: _a});
+      final controller = await _loaded(device);
+
+      controller.add(_b, top: false);
+      device.writeBehind(_user, '$_a\n');
+      await tester.pump(_second);
+
+      expect(controller.reloadedAfterChange, isFalse);
+      expect(device.text(_user), '$_a\n$_b\n');
       controller.dispose();
     });
 

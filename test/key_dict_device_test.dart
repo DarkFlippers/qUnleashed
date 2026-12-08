@@ -188,7 +188,9 @@ void main() {
       await FlipperKeyDictDevice(card).replace(
         _path,
         [4, 5],
-        ifMd5: md5Of([1, 2, 3]),
+        ifMd5: {
+          md5Of([1, 2, 3]),
+        },
         onRename: () => card.calls.add('onRename'),
       );
 
@@ -206,7 +208,7 @@ void main() {
 
   test('a file that is not there yet is created', () async {
     final card = _Card({});
-    await FlipperKeyDictDevice(card).replace(_path, [4], ifMd5: null);
+    await FlipperKeyDictDevice(card).replace(_path, [4], ifMd5: {null});
 
     expect(card.disk, {
       _path: [4],
@@ -225,7 +227,9 @@ void main() {
       FlipperKeyDictDevice(card).replace(
         _path,
         [2],
-        ifMd5: md5Of([1]),
+        ifMd5: {
+          md5Of([1]),
+        },
         onRename: () => card.calls.add('onRename'),
       ),
       throwsA(isA<KeyDictChangedException>()),
@@ -245,7 +249,7 @@ void main() {
       });
 
       await expectLater(
-        FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: null),
+        FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: {null}),
         throwsA(isA<KeyDictChangedException>()),
       );
       expect(card.disk, {
@@ -264,7 +268,13 @@ void main() {
       })..renameFailure = FlipperRpcStorageExistException(Main());
 
       await expectLater(
-        FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+        FlipperKeyDictDevice(card).replace(
+          _path,
+          [2],
+          ifMd5: {
+            md5Of([1]),
+          },
+        ),
         throwsA(isA<FlipperRpcStorageExistException>()),
       );
       expect(card.disk, {
@@ -282,7 +292,13 @@ void main() {
     })..renameFailure = StateError('copy failed');
 
     await expectLater(
-      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+      FlipperKeyDictDevice(card).replace(
+        _path,
+        [2],
+        ifMd5: {
+          md5Of([1]),
+        },
+      ),
       throwsA(isA<StateError>()),
     );
     expect(card.disk[_tmp], [2]);
@@ -302,7 +318,13 @@ void main() {
     await device.read('/ext/nfc/assets/mf_classic_dict.nfc', large: true);
     await device.md5(_path);
     await device.files('/ext/nfc/assets');
-    await device.replace(_path, [3], ifMd5: md5Of([1]));
+    await device.replace(
+      _path,
+      [3],
+      ifMd5: {
+        md5Of([1]),
+      },
+    );
     await device.delete(_path);
 
     expect(card.priorities, hasLength(greaterThanOrEqualTo(7)));

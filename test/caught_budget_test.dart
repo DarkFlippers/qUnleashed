@@ -589,8 +589,8 @@ const Map<String, int> kBudget = {
   //      until it goes, a recovery run would put back keys deleted here, so
   //      the line is the record of why one came back.
   //
-  //    At most two per read, refresh or save - a copy taken in and the save
-  //    after it, a file cut short and the write over it failing - and saves
+  //    At most three per save - a file cut short, the write over it refused,
+  //    the reload taking in the recovery tools' copy - and two otherwise; saves
   //    are coalesced to one per burst of edits.
   'pages/tools': 25,
   'pages/flibler': 0,
