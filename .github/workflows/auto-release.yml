@@ -800,6 +800,8 @@ jobs:
             # The name carries the version, since the tag no longer can - every
             # dev build is tagged `dev`, and §2 gives them all one version name
             # too, so the build number and the commit are what tell them apart.
+            # The in-app update drops this line from the notes it shows by its
+            # `version: ` prefix (ReleaseFeed.readNotes), here and below.
             body="version: $version-dev ($number) | commit: ${GITHUB_SHA:0:7}"
             {
               echo "release_name=Development build $version-dev ($number)"
@@ -842,7 +844,15 @@ jobs:
           #
           # `body` stays the one-liner alone, because the push notification
           # sends it to a phone.
-          body_path="$RUNNER_TEMP/release-body.md"
+          #
+          # Written into `dist/` with a fixed name, because the body is also an
+          # asset: the Windows update prompt shows it, and reads it the way it
+          # reads SHA256SUMS - through `releases/latest/download` or
+          # `releases/download/dev`, with no API quota spent (ADR 0018 §3). In
+          # `dist/` before the step below, so SHA256SUMS lists it and the app
+          # can tell this build's notes from the next one's: `dev` is replaced
+          # on every push.
+          body_path=dist/RELEASE_NOTES.md
           .github/scripts/release_body.sh \
             --channel "$channel" --summary "$body" >"$body_path"
           # An EMPTY body_path file is a successful read as far as the
@@ -859,7 +869,15 @@ jobs:
           echo "body_path=$body_path" >> "$GITHUB_OUTPUT"
 
       - name: Write SHA256SUMS
-        run: .github/scripts/checksums.sh dist
+        run: |
+          .github/scripts/checksums.sh dist
+          # The update prompt reads notes only when SHA256SUMS lists them, so
+          # notes written after this step would publish fine and never be
+          # shown, with nothing anywhere saying so.
+          if ! grep -q ' \*RELEASE_NOTES\.md$' dist/SHA256SUMS; then
+            echo "::error::SHA256SUMS does not list RELEASE_NOTES.md, so the in-app update would show no notes for this release." >&2
+            exit 1
+          fi
 
       # The rolling prerelease is replaced rather than updated, and the reason is
       # the tag rather than the assets: `action-gh-release` uses an existing tag
@@ -916,6 +934,7 @@ jobs:
             dist/qunleashed_*_linux_arm64
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_windows_x64.exe
+            dist/RELEASE_NOTES.md
             dist/SHA256SUMS
 
       - name: Set up Python

@@ -30,20 +30,6 @@ Future<void> startDetached(String executable, List<String> arguments) async {
   await Process.start(executable, arguments, mode: ProcessStartMode.detached);
 }
 
-/// A downloaded installer whose bytes are not the ones the release lists.
-class UpdateIntegrityException implements Exception {
-  UpdateIntegrityException(this.name, this.expected, this.actual);
-
-  final String name;
-  final String expected;
-  final String actual;
-
-  @override
-  String toString() =>
-      'UpdateIntegrityException: $name has SHA-256 $actual, the release lists '
-      '$expected';
-}
-
 /// The update window is up and runs the setup, but the app could not close
 /// itself for it.
 ///
