@@ -235,16 +235,17 @@ class WindowsSetupController extends ChangeNotifier {
   /// Why the last step failed, as the system put it: a setup that did not
   /// run, or whose uninstall entry could not be read afterwards; or, on
   /// [SetupStep.ready], an installed copy Windows would not start. A copy
-  /// missing a file is [missingFile] instead. Null for a
-  /// setup that stopped with an [exitCode], or finished and left no copy -
-  /// its log says more.
+  /// missing a file is [missingFile] instead; from the choice, both are
+  /// [installedWillNotStart]. Null for a setup that stopped with an
+  /// [exitCode], or finished and left no copy - its log says more.
   String? get error => _error;
 
   /// [InstalledCopy.whyNotWhole]'s line naming what the installed copy is
-  /// missing, when Open found it not whole: the step is then
-  /// [SetupStep.failed], for
-  /// Retry to install it again - Open, or its Start menu entry, would find
-  /// the same.
+  /// missing, when Open on [SetupStep.ready] found the copy the setup made
+  /// not whole: the step is then [SetupStep.failed], for Retry to install it
+  /// again - Open, or its Start menu entry, would find the same. A copy found
+  /// installed that Open on the choice finds not whole is
+  /// [installedWillNotStart] instead.
   String? get missingFile => _missingFile;
   String? _missingFile;
 

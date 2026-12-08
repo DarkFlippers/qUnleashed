@@ -350,7 +350,7 @@ beside the app, as `setup.exe`.
   such a copy reached the window only when it failed to start. It now asks
   like every other start, for the same reason as above, with Open as the
   button Enter presses, since opening is what that double-click most often
-  wants. Reinstall beside it says that an open copy is closed first.
+  wants. The text above Reinstall says that an open copy is closed first.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
   Windows and not silently, creates a file, starts `qunleashed.exe
   --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)

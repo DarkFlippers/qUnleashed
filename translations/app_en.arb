@@ -9329,7 +9329,7 @@
   },
   "windowsSetupOpenFailed": "It could not be started from here. Try its Start menu entry. The error:",
   "@windowsSetupOpenFailed": {
-    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+    "description": "Text under windowsSetupReadyTitle ('qUnleashed is installed'), after installing has finished, when Windows would not start the installed app from the 'Open qUnleashed' button. Not shown on the first window, which says windowsSetupRepairBody instead. The error follows below, untranslated: the system's own message, partly in English. Windows only."
   },
   "windowsSetupFailedMissingFile": "qUnleashed was installed, but a file it needs is missing - antivirus software may have removed it. Retry installs it again.",
   "@windowsSetupFailedMissingFile": {

@@ -78,7 +78,7 @@ void main() {
     expect(body, isNot(contains('.start(')));
     expect(body, isNot(contains(RegExp(r'\bexit\('))));
     // It checks that copy instead, so the window opens on the repair when
-    // it will not start.
+    // a file that copy needs is missing.
     expect(body, contains('controller.checkInstalled()'));
   });
 
@@ -647,9 +647,12 @@ void main() {
       final c = controller(installed: _copy('0.19.0-dev.100'));
       // Open is for the copy the setup made, not the older one found first.
       // That copy has no snapshot, so an Open let through would fail rather
-      // than start it: what it would leave behind is the repair.
+      // than start it: through the choice it would leave the repair, through
+      // the step check the failed step and missingFile.
       await c.openInstalled();
       expect(started, isEmpty);
+      expect(c.step, SetupStep.choose);
+      expect(c.missingFile, isNull);
       expect(c.offer, SetupOffer.update);
       expect(c.installedWillNotStart, isNull);
 
