@@ -70,8 +70,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
   late bool _lastConnected;
 
   /// Whether a save failed in a way the notice tells. One the link took down
-  /// is the dialog's to tell - until it turns out the link never went, see
-  /// `_expectDrop`.
+  /// is the dialog's to tell.
   bool get _saveFailed =>
       _controller.save == KeyDictSave.failed &&
       _controller.saveFailure != KeyDictFailure.disconnected;

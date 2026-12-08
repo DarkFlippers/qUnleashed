@@ -226,7 +226,7 @@ void main() {
       // Sentry rather than 2267 distinct messages.
       final stopped = lines('Sync stopped after').toList();
       expect(stopped, hasLength(1));
-      expect(stopped.single, contains('Request dropped x1'));
+      expect(stopped.single, contains('Disconnected x1'));
       expect(
         stopped.single,
         isNot(contains(_nfcRoot)),
