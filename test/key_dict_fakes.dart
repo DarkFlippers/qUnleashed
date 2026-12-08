@@ -27,6 +27,12 @@ TimeoutException noAnswer() => TimeoutException('RPC timeout');
 FlipperRpcStorageExistException stillThere() =>
     FlipperRpcStorageExistException(Main());
 
+/// What a request that was out when the link went fails with: at once, while
+/// the session still reads as alive.
+class FakeLinkDrop implements Exception {
+  const FakeLinkDrop();
+}
+
 class FakeKeyDictDevice implements KeyDictDevice {
   FakeKeyDictDevice([Map<String, String> files = const {}])
     : disk = {
@@ -72,6 +78,9 @@ class FakeKeyDictDevice implements KeyDictDevice {
 
   @override
   bool get isAlive => alive;
+
+  @override
+  bool isLinkDrop(Object error) => error is FakeLinkDrop;
 
   String? text(String path) {
     final bytes = disk[path];

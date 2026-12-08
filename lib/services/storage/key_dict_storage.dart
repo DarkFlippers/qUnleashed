@@ -133,14 +133,25 @@ const keyDictPaths = [
   t5577KeyDict,
 ];
 
-/// Whether [path] is the user or the system file of one of [keyDictPaths]:
-/// by name without case, as the card's FAT matches it.
-bool isKeyDictFile(String path) {
+/// The dictionary of [keyDictPaths] that [path] is the user or the system
+/// file of, and whether it is the system one; null for any other file. By
+/// the whole path, compared without case, as the card's FAT matches it.
+///
+/// The one matcher for both questions - whether Files opens a file in the
+/// tool, and which dictionary the tool then shows - so the two cannot
+/// disagree about a file.
+({KeyDictPaths paths, bool system})? keyDictFileOf(String path) {
   final asked = path.toLowerCase();
-  return keyDictPaths.any(
-    (d) => d.user.toLowerCase() == asked || d.system.toLowerCase() == asked,
-  );
+  for (final paths in keyDictPaths) {
+    if (paths.user.toLowerCase() == asked) return (paths: paths, system: false);
+    if (paths.system.toLowerCase() == asked) {
+      return (paths: paths, system: true);
+    }
+  }
+  return null;
 }
+
+bool isKeyDictFile(String path) => keyDictFileOf(path) != null;
 
 /// What happened to the copy of the user dictionary a write was replacing.
 ///

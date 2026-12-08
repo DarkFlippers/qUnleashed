@@ -28,8 +28,8 @@ String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
   _ => l10n.keyDictsNotSaved,
 };
 
-/// The title-bar button that explains the two parts of a dictionary - what
-/// the pages used to say in a line of their own above every list.
+/// The overview's title-bar button that explains the two parts of a
+/// dictionary. A dictionary's own page does not carry it.
 class KeyDictsInfoButton extends StatelessWidget {
   const KeyDictsInfoButton({super.key});
 
@@ -81,7 +81,7 @@ class KeyDictPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.cleanUpSettings,
-    this.initialTab = 0,
+    this.onSystem = false,
   });
 
   final KeyDictController controller;
@@ -90,8 +90,8 @@ class KeyDictPage extends StatefulWidget {
   /// every dictionary.
   final KeyDictCleanUpSettings cleanUpSettings;
 
-  /// The tab it opens on: 0 for the user dictionary, 1 for the system one.
-  final int initialTab;
+  /// Whether it opens on the system dictionary's tab rather than the user's.
+  final bool onSystem;
 
   @override
   State<KeyDictPage> createState() => _KeyDictPageState();
@@ -105,9 +105,13 @@ class _KeyDictPageState extends State<KeyDictPage> {
   /// What the controller last said, so that a change of it is told once: a
   /// save that failed, a list read again under the user's changes, a link
   /// that went.
-  late KeyDictSave _lastSave = _controller.save;
-  late bool _lastReloaded = _controller.reloadedAfterChange;
-  late bool _lastConnected = _controller.connected;
+  ///
+  /// Taken in [initState]. A `late` initialiser would be run by the first
+  /// read, which is in [_onChanged] after the change: on a second visit, with
+  /// nothing else said first, that change would never be told.
+  late KeyDictSave _lastSave;
+  late bool _lastReloaded;
+  late bool _lastConnected;
 
   /// Whether the dialog saying the Flipper went is on screen.
   bool _toldDisconnected = false;
@@ -115,8 +119,12 @@ class _KeyDictPageState extends State<KeyDictPage> {
   @override
   void initState() {
     super.initState();
+    _lastSave = _controller.save;
+    _lastReloaded = _controller.reloadedAfterChange;
+    _lastConnected = _controller.connected;
     _controller.addListener(_onChanged);
-    // The built-in list is what the "also in System" tag is read from, so it
+    // The system list is what the "also in system dictionary" tag is read
+    // from, so it
     // is asked for as soon as a dictionary is open, not when its tab is.
     // After the first frame: the read says it has started before its first
     // await, and the overview listening to the same controller cannot be
@@ -126,8 +134,12 @@ class _KeyDictPageState extends State<KeyDictPage> {
       unawaited(
         guarded('[KeyDict] read the built-in list', _controller.loadBuiltIn),
       );
-      // Opened on a list whose save waits for the Flipper to come back.
+      // Opened while the Flipper is away: the overview keeps its rows while
+      // any list has a change waiting, and every row can be opened.
       if (!_controller.connected) _tellDisconnected();
+      // Read again under changes while this page was not open - a save the
+      // page left running when it was left.
+      if (_controller.reloadedAfterChange) _tellReloaded();
     });
   }
 
@@ -155,26 +167,32 @@ class _KeyDictPageState extends State<KeyDictPage> {
         onTap: () => guarded('[KeyDict] retry the save', _controller.retry),
       );
     }
-    if (reloaded && !_lastReloaded) {
-      context.showNotification(
-        context.l10n.keyDictsReloaded,
-        duration: const Duration(seconds: 6),
-      );
-    }
+    if (reloaded && !_lastReloaded) _tellReloaded();
     if (!connected && _lastConnected) _tellDisconnected();
     _lastSave = save;
     _lastReloaded = reloaded;
     _lastConnected = connected;
   }
 
+  void _tellReloaded() => context.showNotification(
+    context.l10n.keyDictsReloaded,
+    duration: const Duration(seconds: 6),
+  );
+
   /// Says the Flipper went, in a dialog that closes itself once it is back.
   ///
-  /// The list stays on screen behind it and takes no edits until then: an
-  /// edit made now could not be saved, and one made in the belief that it was
-  /// is the work that gets lost.
+  /// The list stays on screen behind it and offers no edit until then: one
+  /// made now would sit unsaved with the user believing otherwise, and could
+  /// be left behind with the tool. A sheet, menu or dialog open over the list
+  /// is closed first, so that nothing begun before the drop is confirmed
+  /// after it.
   void _tellDisconnected() {
     if (_toldDisconnected) return;
     _toldDisconnected = true;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      Navigator.of(context).popUntil((r) => r == route);
+    }
     unawaited(
       guarded('[KeyDict] say the Flipper went', () async {
         try {
@@ -271,6 +289,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       duplicates: choice.duplicates,
       inSystem: choice.inSystem,
     );
+    if (removed == null) return;
     final l10n = context.l10n;
     final said = [
       if (removed.duplicates.isNotEmpty)
@@ -302,7 +321,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
 
     return DefaultTabController(
       length: 2,
-      initialIndex: widget.initialTab,
+      initialIndex: widget.onSystem ? 1 : 0,
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(
@@ -405,7 +424,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final entries = doc.entries;
     if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty, centred: true);
 
-    // Nothing can be saved while the Flipper is away, so nothing is taken.
+    // Nothing is saved until the Flipper is back, so no edit is offered.
     final editable = _controller.connected;
     // The Flipper tries a lower copy of a key too, and for nothing: wherever
     // the first did not open a sector, the same key will not either.
@@ -428,7 +447,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       onMove: (to) => _controller.move(i, to),
     );
 
-    if (_query.isNotEmpty || !editable) {
+    if (_query.isNotEmpty) {
       final shown = [
         for (var i = 0; i < entries.length; i++)
           if (_matches(entries[i].key ?? normalizeKeyInput(entries[i].text))) i,
@@ -448,7 +467,10 @@ class _KeyDictPageState extends State<KeyDictPage> {
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: entries.length,
       onReorderItem: _controller.move,
-      itemBuilder: (_, i) => row(i, reorderable: true),
+      // The same list while the Flipper is away, without its handles: another
+      // kind of list in its place would start again from the top, at every
+      // drop of the link and every return.
+      itemBuilder: (_, i) => row(i, reorderable: editable),
     );
   }
 
@@ -669,8 +691,10 @@ enum _RowAction { top, bottom, edit, copy, delete }
 ///
 /// Always the same size, so nothing moves when it changes: a status line
 /// above the list that came and went pushed the whole list down at the first
-/// edit of every visit. Its text is the tooltip; a failure is also told in a
-/// notice when it happens, and tapping the icon retries.
+/// edit of every visit. Its text is the tooltip. A failure is also told when
+/// it happens - in a notice that retries when tapped, or, for a dropped link,
+/// by the dialog [_KeyDictPageState._tellDisconnected] opens - and tapping
+/// the failure icon retries.
 class _SaveIndicator extends StatelessWidget {
   const _SaveIndicator({required this.controller});
 
@@ -716,6 +740,12 @@ class _SaveIndicator extends StatelessWidget {
               guarded('[KeyDict] retry the save', controller.retry),
         ),
       ),
+      // Not "saved": what was saved is the Flipper's list, without the
+      // changes made here.
+      KeyDictSave.saved when controller.reloadedAfterChange => slot(
+        l10n.keyDictsReloaded,
+        Icon(Icons.history, color: context.appColors.onAccent),
+      ),
       KeyDictSave.saved when controller.edited => slot(
         l10n.keyDictsSaved,
         const Icon(Icons.cloud_done_outlined),
@@ -725,7 +755,7 @@ class _SaveIndicator extends StatelessWidget {
   }
 }
 
-/// Says the Flipper went, and closes itself once it is back.
+/// Says the Flipper went, and closes itself once it is back, if it is on top.
 class _DisconnectedDialog extends StatefulWidget {
   const _DisconnectedDialog({required this.controller});
 
@@ -815,12 +845,24 @@ class _CleanUpDialogState extends State<_CleanUpDialog> {
       final l10n = context.l10n;
       final controller = widget.controller;
       final systemRead = controller.builtIn != null;
-      // Each count is what its box takes with the other as it stands, so a
-      // ticked box says what will go and an empty one what ticking it adds.
-      final duplicates = controller
+      final systemFailure = controller.builtInFailure;
+      // Each count is what its box takes with the other as it stands: a
+      // ticked box says what will go, an empty one what ticking it adds.
+      // Duplicates are taken ahead of system keys, so with only the system
+      // box ticked, the lower copies of a system key are going already and
+      // are not counted again.
+      final copies = controller
           .planCleanUp(duplicates: true, inSystem: _inSystem)
-          .duplicates
-          .length;
+          .duplicates;
+      final duplicates =
+          (_duplicates
+                  ? copies
+                  : copies.difference(
+                      controller
+                          .planCleanUp(duplicates: false, inSystem: _inSystem)
+                          .inSystem,
+                    ))
+              .length;
       final inSystem = controller
           .planCleanUp(duplicates: _duplicates, inSystem: true)
           .inSystem
@@ -869,9 +911,15 @@ class _CleanUpDialogState extends State<_CleanUpDialog> {
                   ? (v) => setState(() => _inSystem = v)
                   : null,
               title: l10n.keyDictsCleanUpInSystem,
-              hint: systemRead
-                  ? l10n.keyDictsCleanUpInSystemHint
-                  : l10n.keyDictsCleanUpInSystemWaiting,
+              hint: switch (systemFailure) {
+                _ when systemRead => l10n.keyDictsCleanUpInSystemHint,
+                final failure? => readFailedText(
+                  l10n,
+                  failure,
+                  other: l10n.keyDictsSystemFailed,
+                ),
+                null => l10n.keyDictsCleanUpInSystemWaiting,
+              },
               count: systemRead ? inSystem : null,
             ),
           ],

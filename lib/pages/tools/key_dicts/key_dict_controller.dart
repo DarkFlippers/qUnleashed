@@ -161,9 +161,7 @@ class KeyDictController extends ChangeNotifier {
     required this._device,
     required this._cache,
     this.saveDelay = const Duration(seconds: 1),
-  }) {
-    _connected = _device.isAlive;
-  }
+  }) : _connected = _device.isAlive;
 
   final KeyDictKind kind;
   final KeyDictDevice _device;
@@ -274,24 +272,30 @@ class KeyDictController extends ChangeNotifier {
   List<String>? get builtIn => _builtIn;
 
   /// Whether [key] is in the built-in list. False until that list is read, so
-  /// the "also built-in" badge appears when it arrives rather than holding up
-  /// the user's list.
+  /// the "also in system dictionary" tag appears when it arrives rather than
+  /// holding up the user's list.
   bool isBuiltIn(String key) => _builtInKeys.contains(key);
 
-  /// Whether the Flipper these lists were read from can be reached, as of the
-  /// last [linkChanged]. The page stops taking edits while it cannot.
+  /// Whether the Flipper these lists were read from can be reached, as of
+  /// construction or the last [linkChanged]. The page offers no edit while it
+  /// cannot, and closes what it had open.
+  ///
+  /// Not a condition of [_editable]: Undo of a delete made just before the
+  /// drop still works, and an edit taken is saved once the Flipper is back.
   bool get connected => _connected;
-  bool _connected = true;
+  bool _connected;
 
   /// Reads the link again after it changed. [rpcReady] says the Flipper now
   /// answers requests, which a link that has just come back does not do at
   /// once.
   ///
-  /// Once it does, whatever failed for the link being gone runs again by
-  /// itself: a save the page held on to, the read of the list, the built-in
-  /// list. A drop is the one failure that ends on its own, and "Not saved"
-  /// with a Retry nobody is told to press is an edit that waits for a Flipper
-  /// that came back long ago.
+  /// Once it does - the same Flipper, see `rebindsTo` - whatever failed for
+  /// the link being gone runs again by itself: a save this controller held
+  /// on to, otherwise a failed read of the user dictionary, and the system
+  /// dictionary's read. A drop is the one failure that ends on its own, and
+  /// "Not saved" with a Retry nobody is told to press is an edit that waits
+  /// for a Flipper that came back long ago. Only while something calls this:
+  /// the overview does, for as long as the tool is open.
   void linkChanged({required bool rpcReady}) {
     if (_disposed) return;
     final now = _device.isAlive;
@@ -340,7 +344,9 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    if (!_device.isAlive) return KeyDictFailure.disconnected;
+    if (!_device.isAlive || _device.isLinkDrop(error)) {
+      return KeyDictFailure.disconnected;
+    }
     // What a file held open on the Flipper looks like from here - see busy.
     if (error is TimeoutException || error is FlipperRpcStorageExistException) {
       return KeyDictFailure.busy;
@@ -577,11 +583,12 @@ class KeyDictController extends ChangeNotifier {
     return (duplicates: dup, inSystem: sys);
   }
 
-  /// Takes out what [planCleanUp] names, as one edit, and returns it. Nothing
-  /// while the list may not be edited - see [_editable].
-  CleanUpPlan cleanUp({required bool duplicates, required bool inSystem}) {
+  /// Takes out what [planCleanUp] names, as one edit, and returns it: the
+  /// indexes are of the list as it was before. Null while the list may not
+  /// be edited - see [_editable].
+  CleanUpPlan? cleanUp({required bool duplicates, required bool inSystem}) {
     final doc = _editable;
-    if (doc == null) return (duplicates: <int>{}, inSystem: <int>{});
+    if (doc == null) return null;
     final plan = planCleanUp(duplicates: duplicates, inSystem: inSystem);
     final all = {...plan.duplicates, ...plan.inSystem};
     if (all.isNotEmpty) _edit(doc.removeEntries(all));

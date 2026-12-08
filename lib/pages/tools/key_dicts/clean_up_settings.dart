@@ -21,17 +21,14 @@ class KeyDictCleanUpSettings extends PrefsBackedSettings {
   bool _duplicates = _defaultDuplicates;
   bool _inSystem = _defaultInSystem;
 
-  /// Set by [remember], so that a read landing after it does not put the
-  /// stored choice back over the one just made - see
-  /// [PrefsBackedSettings.readFrom].
-  bool _chosen = false;
-
   bool get duplicates => _duplicates;
   bool get inSystem => _inSystem;
 
   @override
   void readFrom(PrefsReader reader) {
-    if (!_chosen) {
+    // A read landing after [remember] does not put the stored choice back
+    // over the one just made - see [PrefsBackedSettings.readFrom].
+    if (!chosen) {
       _duplicates = reader.or<bool>(_prefDuplicates, _defaultDuplicates);
       _inSystem = reader.or<bool>(_prefInSystem, _defaultInSystem);
     }
@@ -39,7 +36,7 @@ class KeyDictCleanUpSettings extends PrefsBackedSettings {
   }
 
   /// Losing this costs two ticks in a dialog, so it is a line and not a
-  /// notice - at `warn`, as the other stores write it.
+  /// notice - at `warn`, as most of the other stores write it.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(
@@ -52,7 +49,6 @@ class KeyDictCleanUpSettings extends PrefsBackedSettings {
   void resetFields() {
     _duplicates = _defaultDuplicates;
     _inSystem = _defaultInSystem;
-    _chosen = false;
   }
 
   /// Keeps [duplicates] and [inSystem] as the next clean-up's choice. Two
@@ -62,7 +58,7 @@ class KeyDictCleanUpSettings extends PrefsBackedSettings {
     required bool duplicates,
     required bool inSystem,
   }) async {
-    _chosen = true;
+    markChosen();
     _duplicates = duplicates;
     _inSystem = inSystem;
     notifyListeners();

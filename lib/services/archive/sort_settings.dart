@@ -36,16 +36,6 @@ class ArchiveSortSettings extends PrefsBackedSettings {
   String _key = defaultKey;
   bool _asc = defaultAsc;
 
-  /// Whether the user has picked a sort since this store was built.
-  ///
-  /// `load()` is started by `AppShell` and is a platform round trip, so a
-  /// pick can happen while it is still out. Without this the read's
-  /// continuation runs second and puts the stored pair back: the table snaps
-  /// out of the order the user just chose, and their pick - which did reach
-  /// the disk - turns up at the *next* launch instead. Narrow window, but it
-  /// costs the user the one interaction this whole store exists to keep.
-  bool _picked = false;
-
   String get key => _key;
   bool get asc => _asc;
 
@@ -81,9 +71,12 @@ class ArchiveSortSettings extends PrefsBackedSettings {
     // leave it in, with nothing on screen saying why.
     reader.report('[ArchiveSort]');
 
-    // A pick that beat the read keeps the screen. It is already on its way to
-    // the disk, so putting the old pair back here would lose it twice over.
-    if (_picked) return;
+    // A pick that beat the read keeps the screen. `load()` is started by
+    // `AppShell` and is a platform round trip, so a pick can happen while it
+    // is still out; the pick is already on its way to the disk, and putting
+    // the old pair back here would snap the table out of the order just
+    // chosen and bring the pick back only at the next launch.
+    if (chosen) return;
 
     final parsed = _parse(stored);
     if (parsed == null) return;
@@ -130,7 +123,6 @@ class ArchiveSortSettings extends PrefsBackedSettings {
   void resetFields() {
     _key = defaultKey;
     _asc = defaultAsc;
-    _picked = false;
   }
 
   /// Applies a sort the user picked from a column header or the sort sheet:
@@ -155,7 +147,7 @@ class ArchiveSortSettings extends PrefsBackedSettings {
   Future<void> setSort(String key, {required bool asc}) async {
     // Set before the early return, so a pick that only re-states what is
     // already in force still holds off a read that has not landed yet.
-    _picked = true;
+    markChosen();
     if (_key == key && _asc == asc) return;
     _key = key;
     _asc = asc;

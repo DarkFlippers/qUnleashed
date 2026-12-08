@@ -14,6 +14,7 @@ import '../../../services/key_dicts/built_in_cache.dart';
 import '../../../services/key_dicts/key_dict_device.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
+import '../../../services/storage/key_dict_storage.dart' show keyDictFileOf;
 import '../../../theme/theme.dart';
 import 'clean_up_settings.dart';
 import 'key_dict_controller.dart';
@@ -29,9 +30,10 @@ import 'kinds.dart';
 /// save still running when that page is left goes on here rather than being
 /// dropped with it.
 ///
-/// With [open], one dictionary's page is all it shows: what Files opens a
-/// dictionary file in. Leaving that page leaves this, after the same wait for
-/// its save.
+/// With [open], one dictionary's page is all it shows once that dictionary
+/// is read - before, or with no Flipper, the overview's messages under its
+/// title: what Files opens a dictionary file in. Leaving that page leaves
+/// this, after the same wait for its save.
 class KeyDictsPage extends StatefulWidget {
   const KeyDictsPage({
     super.key,
@@ -81,13 +83,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       widget.cleanUpSettings ?? KeyDictCleanUpSettings();
 
   /// The dictionary [KeyDictsPage.open] names, and whether it named its
-  /// system file. Compared without case, as [_isFile] is.
+  /// system file - by [keyDictFileOf], the matcher Files opened it by.
+  late final _opened = switch (widget.open) {
+    final path? => keyDictFileOf(path),
+    null => null,
+  };
   late final KeyDictKind? _only = KeyDictKind.values
-      .where((kind) => _named(kind.paths.user) || _named(kind.paths.system))
+      .where((kind) => kind.paths == _opened?.paths)
       .firstOrNull;
-  late final bool _onSystem = _only != null && _named(_only.paths.system);
-
-  bool _named(String path) => widget.open?.toLowerCase() == path.toLowerCase();
+  late final bool _onSystem = _opened?.system ?? false;
 
   /// The dictionaries this Flipper has, in [KeyDictKind] order. Null until the
   /// folders have been listed.
@@ -101,9 +105,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// The Flipper the dictionaries were listed on; null until one was there.
   KeyDictDevice? _device;
 
-  /// Whether [_device] could be reached when the link last changed. False
-  /// with nothing listed is "no Flipper connected", not a failure.
+  /// Whether [_device] could be reached, as of the last listing or change of
+  /// the link. While false, the page says no Flipper is connected in place of
+  /// the rows - unless a list has a change still to save.
   bool _connected = false;
+
+  /// Whether the link came back while a listing was out, to be looked at
+  /// once it is over: the listing may fail for that very drop, and the event
+  /// that would have listed again has gone by.
+  bool _listWhenDone = false;
 
   StreamSubscription<FlipperConnectionState>? _link;
 
@@ -130,10 +140,12 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     super.dispose();
   }
 
-  /// Follows the link: every list hears of it - a save held for the Flipper
-  /// goes out once it is back - and a Flipper that answers where none did,
-  /// or another one than the dictionaries were listed on, is listed afresh
-  /// unless that would drop a change.
+  /// Follows the link. Every list hears of it, so that a save or read the
+  /// link took runs again once the same Flipper answers. Once a Flipper
+  /// answers, the dictionaries are listed afresh if none was listed yet, if
+  /// they were listed on another Flipper, or if the last listing failed -
+  /// not when that would drop a change, and not while a dictionary's page is
+  /// open over this one: [_open] lists when that page closes.
   void _onLink(FlipperConnectionState state) {
     if (!mounted) return;
     final ready = state.connected && state.mode == FlipperMode.rpc;
@@ -141,7 +153,10 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       controller.linkChanged(rpcReady: ready);
     }
     setState(() => _connected = _device?.isAlive ?? false);
-    if (ready && (!_connected || _listFailure != null)) {
+    if (!ready) return;
+    if (_listing) {
+      _listWhenDone = true;
+    } else if (!_connected || _listFailure != null) {
       unawaited(guarded('[KeyDict] list the dictionaries once back', _list));
     }
   }
@@ -209,9 +224,11 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       ];
       // Both at once, and both listened to: awaited one after the other, the
       // second's failure would have nobody to catch it once the first threw.
+      // Failing at the first error, so that it is classified while the link
+      // that caused it is still the one in question.
       final listed = await Future.wait([
         for (final f in folders) device.files(f),
-      ]);
+      ], eagerError: true);
       final present = {
         for (var i = 0; i < folders.length; i++) folders[i]: listed[i] ?? {},
       };
@@ -242,12 +259,20 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       ]);
     } catch (e) {
       LogService.caught('[KeyDict] listing the dictionary folders failed: $e');
-      final failure = device.isAlive
-          ? KeyDictFailure.other
-          : KeyDictFailure.disconnected;
+      final failure = !device.isAlive || device.isLinkDrop(e)
+          ? KeyDictFailure.disconnected
+          : KeyDictFailure.other;
       if (mounted) setState(() => _listFailure = failure);
     } finally {
       if (mounted) setState(() => _listing = false);
+      if (_listWhenDone) {
+        _listWhenDone = false;
+        if (mounted && (_listFailure != null || !device.isAlive)) {
+          unawaited(
+            guarded('[KeyDict] list the dictionaries once back', _list),
+          );
+        }
+      }
     }
   }
 
@@ -259,8 +284,17 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// link the wait can run to minutes, the upload's own timeout.
   Future<void> _leave() async {
     final navigator = Navigator.of(context);
+    // Closed by its route, not by whatever is on top: a dictionary shown
+    // alone can open a dialog of its own - the link going says so in one -
+    // while the saves are waited for.
+    final route = ModalRoute.of(context);
+    void close() {
+      navigator.popUntil((r) => r == route);
+      navigator.pop();
+    }
+
     if (_leaving) {
-      if (await _confirmLeave() && mounted) navigator.pop();
+      if (await _confirmLeave() && mounted) close();
       return;
     }
     setState(() => _leaving = true);
@@ -275,7 +309,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     // An open dialog is the one that decides.
     if (!mounted || _asking) return;
     if (_anyFailed && !await _confirmLeave()) return;
-    if (mounted) navigator.pop();
+    if (mounted) close();
   }
 
   /// Asks whether to leave changes the Flipper does not hold. False when the
@@ -319,7 +353,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
               key: ObjectKey(shown),
               controller: shown,
               cleanUpSettings: _cleanUp,
-              initialTab: _onSystem ? 1 : 0,
+              onSystem: _onSystem,
             )
           : Scaffold(
               backgroundColor: colors.background,
@@ -357,8 +391,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   children: [
-                    // A list with a change still to save stays, and its row says
-                    // the save waits for the Flipper.
+                    // While any list has a change still to save, every row
+                    // stays, and that list's row says the save waits for the
+                    // Flipper once the save has failed.
                     if (!_connected && !_unsettled)
                       _Message(
                         l10n.keyDictsNotConnected,
@@ -438,7 +473,8 @@ class _DictRow extends StatelessWidget {
         controller.save == KeyDictSave.failed;
     final String status;
     if (controller.save == KeyDictSave.failed) {
-      // The Retry is on the dictionary's own page.
+      // Retried from the dictionary's own page, by its title-bar icon - or
+      // by itself once the Flipper is back, after a dropped link.
       status = notSavedText(l10n, controller.saveFailure);
     } else if (controller.load == KeyDictLoad.failed) {
       status = readFailedText(l10n, controller.loadFailure);

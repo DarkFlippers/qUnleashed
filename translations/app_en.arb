@@ -9486,7 +9486,7 @@
   },
   "keyDictsTabSystem": "System",
   "@keyDictsTabSystem": {
-    "description": "Tab with the system dictionary, the part that comes with the firmware, before its size is known. Short: it shares the tab bar with the user dictionary's tab."
+    "description": "Tab with the system dictionary, the part that comes with the firmware, before its size is known or when there is none. Short: it shares the tab bar with the user dictionary's tab."
   },
   "keyDictsTabSystemCount": "System · {count}",
   "@keyDictsTabSystemCount": {
@@ -9511,15 +9511,15 @@
   },
   "keyDictsAlsoSystem": "also in system dictionary",
   "@keyDictsAlsoSystem": {
-    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits beside the key."
+    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits under the key."
   },
   "keyDictsDuplicate": "duplicate",
   "@keyDictsDuplicate": {
-    "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits beside the key."
+    "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits under the key."
   },
   "keyDictsInUser": "in user dictionary",
   "@keyDictsInUser": {
-    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits beside the key."
+    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits under the key."
   },
   "keyDictsMisreadAs": "The Flipper reads this line as {key}",
   "@keyDictsMisreadAs": {
@@ -9654,11 +9654,11 @@
   },
   "keyDictsCleanUpInSystemWaiting": "Available once the system dictionary has been read.",
   "@keyDictsCleanUpInSystemWaiting": {
-    "description": "Line under the checkbox for keys also in the system dictionary while that dictionary is still being read from the Flipper, or could not be. The checkbox is disabled meanwhile."
+    "description": "Line under the checkbox for keys also in the system dictionary while that dictionary is still being read from the Flipper. The checkbox is disabled meanwhile."
   },
   "keyDictsRemovedDuplicates": "{count, plural, one{Deleted 1 duplicate} other{Deleted {count} duplicates}}",
   "@keyDictsRemovedDuplicates": {
-    "description": "Notice after a clean-up, for the duplicates it deleted. Shown on its own line, above or alone with the line for keys also in the system dictionary.",
+    "description": "Notice after a clean-up, for the duplicates it deleted. Shown on its own line: alone, or above the line for keys also in the system dictionary.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -9667,7 +9667,7 @@
   },
   "keyDictsRemovedInSystem": "{count, plural, one{Deleted 1 key also in the system dictionary} other{Deleted {count} keys also in the system dictionary}}",
   "@keyDictsRemovedInSystem": {
-    "description": "Notice after a clean-up, for the keys it deleted that the system dictionary has too. Shown on its own line, below or alone with the line for duplicates.",
+    "description": "Notice after a clean-up, for the keys it deleted that the system dictionary has too. Shown on its own line: alone, or below the line for duplicates.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -9688,15 +9688,15 @@
   },
   "keyDictsNotSavedBusy": "Not saved: the Flipper is busy. If it is running an attack with this dictionary, retry once it is done.",
   "@keyDictsNotSavedBusy": {
-    "description": "Shown when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the dictionary. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
+    "description": "Shown in a notice and as the tooltip of the warning icon in the title bar (tapping either tries again), and under the dictionary's name in the list of dictionaries, when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the dictionary. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
   },
   "keyDictsNotSavedDisconnected": "Not saved yet: the Flipper is disconnected. It is saved once the Flipper is back.",
   "@keyDictsNotSavedDisconnected": {
-    "description": "Shown when a change could not be written because the connection to the Flipper was lost. The app writes it by itself when the same Flipper connects again."
+    "description": "Shown under a dictionary's name in the list of dictionaries, and as the tooltip of the warning icon in a dictionary's title bar, when a change could not be written because the connection to the Flipper was lost. While Key Dictionaries stays open, the app writes it by itself once the same Flipper is connected and answering again."
   },
   "keyDictsNotSaved": "Not saved.",
   "@keyDictsNotSaved": {
-    "description": "Shown when a change could not be written, for another reason."
+    "description": "Shown in a notice and as the tooltip of the warning icon in the title bar (tapping either tries again), and under the dictionary's name in the list of dictionaries, when a change could not be written for another reason."
   },
   "keyDictsDisconnectedTitle": "Flipper disconnected",
   "@keyDictsDisconnectedTitle": {
@@ -9708,7 +9708,7 @@
   },
   "keyDictsReloaded": "This dictionary changed on the Flipper, so it was read again. Your changes since the last save were not saved.",
   "@keyDictsReloaded": {
-    "description": "Notice after the app found the dictionary changed on the device and read it again instead of overwriting it."
+    "description": "Notice, and the tooltip of an icon in the title bar until the next change, after the app found the dictionary changed on the device and read it again instead of overwriting it."
   },
   "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this dictionary, retry once it is done.",
   "@keyDictsReadBusy": {
@@ -9716,7 +9716,7 @@
   },
   "keyDictsReadDisconnected": "The Flipper was disconnected. This is read again once it is back.",
   "@keyDictsReadDisconnected": {
-    "description": "Shown in place of a dictionary, or of the list of dictionaries, that could not be read because the connection to the Flipper was lost. The app reads it again by itself when the same Flipper connects again."
+    "description": "Shown in place of a dictionary or its system dictionary, under a dictionary's name in the list of dictionaries, or in place of that list, when it could not be read because the connection to the Flipper was lost. While Key Dictionaries is open, the app reads it again by itself once a Flipper is connected and answering again; for a single dictionary it has to be the same Flipper."
   },
   "keyDictsReadFailed": "Could not read this dictionary from the Flipper.",
   "@keyDictsReadFailed": {
@@ -9732,7 +9732,7 @@
   },
   "keyDictsSystemFailed": "Could not read the system dictionary.",
   "@keyDictsSystemFailed": {
-    "description": "Shown in place of the system dictionary when it could not be read."
+    "description": "Shown in place of the system dictionary when it could not be read, and under the clean-up's checkbox for keys also in the system dictionary, which is then disabled."
   },
   "keyDictsLeaveTitle": "Leave without saving?",
   "@keyDictsLeaveTitle": {

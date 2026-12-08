@@ -1201,6 +1201,23 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('a request the link drops is the link going, though the '
+        'session has not said so yet', (tester) async {
+      // A request out when the radio goes fails at once; the session is torn
+      // down after. Read as a refusal, it would never be sent again.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
     testWidgets('a save refused for another reason waits for Retry', (
       tester,
     ) async {
@@ -1318,7 +1335,7 @@ void main() {
       final device = FakeKeyDictDevice({_user: file, _system: '$_c\n'});
       final controller = await withSystem(device);
 
-      final removed = controller.cleanUp(duplicates: true, inSystem: true);
+      final removed = controller.cleanUp(duplicates: true, inSystem: true)!;
       expect(removed.duplicates, {2, 4});
       expect(removed.inSystem, {3});
       await tester.pump(_second);
@@ -1328,16 +1345,14 @@ void main() {
       controller.dispose();
     });
 
-    testWidgets('does nothing while the list may not be edited', (
-      tester,
-    ) async {
+    testWidgets('refuses, and does nothing, while the list may not be '
+        'edited', (tester) async {
       final device = FakeKeyDictDevice({_user: file});
       final controller = await _loaded(device);
       device.failNext['read $_user'] = noAnswer();
       await controller.reload();
 
-      final removed = controller.cleanUp(duplicates: true, inSystem: false);
-      expect(removed.duplicates, isEmpty);
+      expect(controller.cleanUp(duplicates: true, inSystem: false), isNull);
       await tester.pump(_second);
       expect(device.count('replace'), 0);
       controller.dispose();
