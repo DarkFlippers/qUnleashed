@@ -45,22 +45,19 @@ class NativeNestedRecoverer implements NestedRecoverer {
   @override
   Future<BigInt?> recoverKey(NestedNonce nonce) {
     if (!nonce.hasPair) return Future.value(null);
-    return spawnAttackIsolate(
-      _recoverInIsolate,
-      _RecoverPayload(nonce.cuid, nonce.samples[0], nonce.samples[1]),
-    );
+    return spawnAttackIsolate(_recoverInIsolate, nonce);
   }
 
-  static BigInt? _recoverInIsolate(_RecoverPayload p) => nestedKeyWith(
+  static BigInt? _recoverInIsolate(NestedNonce n) => nestedKeyWith(
     lookupNativeFunction(
       () => openMifareNativeLibrary()
           .lookupFunction<_RecoverNative, NestedRecoverCall>(
             'qunleashed_nested_recover_key',
           ),
     ),
-    p.uid,
-    p.first,
-    p.second,
+    n.cuid,
+    n.samples[0],
+    n.samples[1],
   );
 }
 
@@ -91,11 +88,3 @@ BigInt? nestedKeyWith(
     ),
   };
 });
-
-class _RecoverPayload {
-  const _RecoverPayload(this.uid, this.first, this.second);
-
-  final int uid;
-  final NestedSample first;
-  final NestedSample second;
-}

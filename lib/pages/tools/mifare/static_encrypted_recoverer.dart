@@ -59,6 +59,16 @@ typedef CandidateBatch = ({Uint64List keys, bool atCapacity});
 /// never be filed under each other's key index.
 typedef CandidatePair = ({Uint64List keyA, Uint64List keyB, bool atCapacity});
 
+/// Candidates for a sector that exposes both keys.
+typedef PairSolver = CandidatePair Function(
+  int cuid,
+  StaticNonce a,
+  StaticNonce b,
+);
+
+/// Candidates for a lone key.
+typedef LoneSolver = CandidateBatch Function(int cuid, StaticNonce one);
+
 abstract class StaticEncryptedRecoverer {
   /// Builds per-CUID candidate dictionaries from single-sample nonces. Sectors
   /// that expose both key A and key B are seednt-cross-filtered (FM11RF08S);
@@ -83,9 +93,8 @@ abstract class StaticEncryptedRecoverer {
 /// failed.
 List<StaticCandidateDict> buildStaticDicts(
   List<StaticNonce> singles, {
-  required CandidatePair Function(int cuid, StaticNonce a, StaticNonce b)
-  solvePair,
-  required CandidateBatch Function(int cuid, StaticNonce one) solveOne,
+  required PairSolver solvePair,
+  required LoneSolver solveOne,
 }) {
   // cuid -> sector -> {isKeyA -> nonce}. Sectors are held in ascending order so
   // the file reads the way the firmware walks its key indices
@@ -266,11 +275,7 @@ class NativeStaticEncryptedRecoverer implements StaticEncryptedRecoverer {
 /// Every list returned is a view over those buffers: valid only while [arena]
 /// is, and overwritten by the next call to either solver.
 @visibleForTesting
-({
-  CandidatePair Function(int cuid, StaticNonce a, StaticNonce b) pair,
-  CandidateBatch Function(int cuid, StaticNonce one) one,
-})
-nativeSolvers(
+({PairSolver pair, LoneSolver one}) nativeSolvers(
   Arena arena, {
   required ReducePairCall reduce,
   required StaticCandidatesCall single,

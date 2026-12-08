@@ -35,12 +35,11 @@ const _b = StaticNonce(
   par: 0xA,
 );
 
-Matcher _allocationFailure(String fragment) => throwsA(
-  isA<StateError>().having(
-    (e) => e.message,
-    'message',
-    allOf(contains('could not allocate'), contains(fragment)),
-  ),
+Matcher _throwsStateError(Matcher message) =>
+    throwsA(isA<StateError>().having((e) => e.message, 'message', message));
+
+Matcher _allocationFailure(String fragment) => _throwsStateError(
+  allOf(contains('could not allocate'), contains(fragment)),
 );
 
 void main() {
@@ -83,16 +82,7 @@ void main() {
     });
 
     test('reads a found it has no meaning for as a failure, not as a key', () {
-      expect(
-        () => crackWith(2),
-        throwsA(
-          isA<StateError>().having(
-            (e) => e.message,
-            'message',
-            contains('found=2'),
-          ),
-        ),
-      );
+      expect(() => crackWith(2), _throwsStateError(contains('found=2')));
     });
   });
 
@@ -222,13 +212,7 @@ void main() {
 
         expect(
           () => solve.one(_a.cuid, _a),
-          throwsA(
-            isA<StateError>().having(
-              (e) => e.message,
-              'message',
-              contains('returned 4294967295 for a buffer of 2'),
-            ),
-          ),
+          _throwsStateError(contains('returned 4294967295 for a buffer of 2')),
         );
       });
     });

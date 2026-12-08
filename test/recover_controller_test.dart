@@ -350,22 +350,12 @@ void main() {
     test(
       'a card whose generation threw is a failure, not no candidates',
       () async {
-        final controller = RecoverController(
-          client: FakeUploadClient(
-            'Sec 3 key A cuid e37aa759 nt0 db7df8ae ks0 77ff617e par0 1111 '
-            'dist 0\n',
+        final controller = buildWithDicts([
+          StaticCandidateDict.failed(
+            0xe37aa759,
+            StateError('static-encrypted could not allocate'),
           ),
-          mfApi: FakeReaderApi(),
-          nestedApi: FakeTagApi(exists: true),
-          staticRecoverer: FakeStaticRecoverer([
-            StaticCandidateDict.failed(
-              0xe37aa759,
-              StateError('static-encrypted could not allocate'),
-            ),
-          ]),
-          knownKeyFilter: (_) => FakeKnownKeys(),
-        );
-        addTearDown(controller.dispose);
+        ]);
 
         await controller.start();
 

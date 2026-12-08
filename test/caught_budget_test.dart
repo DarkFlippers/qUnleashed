@@ -670,6 +670,10 @@ void main() {
           site.substring(0, site.lastIndexOf(':')),
       ],
       ['lib/services/native.dart'],
+      reason:
+          'LogService.relay keeps a line no level budget counts; only '
+          'spawnAttackIsolate, forwarding a line already counted where an '
+          'attack isolate wrote it, may call it',
     );
   });
 }
