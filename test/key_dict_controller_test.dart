@@ -1185,6 +1185,10 @@ void main() {
       await tester.pump(_second);
       expect(controller.save, KeyDictSave.failed);
       expect(controller.saveFailure, KeyDictFailure.disconnected);
+      // Away for longer than the wait for a drop: one seen already is no
+      // guess to make.
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
 
       // Back, and not answering requests yet.
       device.alive = true;

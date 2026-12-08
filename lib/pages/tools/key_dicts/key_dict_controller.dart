@@ -172,8 +172,8 @@ class KeyDictController extends ChangeNotifier {
   /// drive it with fake time.
   final Duration saveDelay;
 
-  /// How long a request error that looks like the link going waits for the
-  /// link to be seen going - see [_expectDrop]. A seam for tests.
+  /// How long a save error that looks like the link going waits for the link
+  /// to be seen going - see [_expectDrop]. A seam for tests.
   final Duration dropGrace;
 
   KeyDictLoad _load = KeyDictLoad.loading;
@@ -247,7 +247,7 @@ class KeyDictController extends ChangeNotifier {
 
   /// Whether the save's failure reads busy because [_expectDrop] took it for
   /// that, rather than because the Flipper answered so: a drop seen after all
-  /// puts it back. Set again by every failure of a save, in [_failed].
+  /// puts it back. Cleared by every failure of a save, in [_failed].
   bool _saveGuessedBusy = false;
 
   Timer? _timer;
