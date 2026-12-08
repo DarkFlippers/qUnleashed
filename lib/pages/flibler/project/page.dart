@@ -15,18 +15,23 @@ import '../../../components/progress_button.dart';
 import '../../../components/fap_facts.dart';
 import '../../apps/actions.dart';
 import '../page.dart';
+import 'build_failure_card.dart';
 import 'controller.dart';
 import '../../devices/device_scope.dart';
 
 class FliblerProjectPage extends StatefulWidget {
-  const FliblerProjectPage({super.key});
+  const FliblerProjectPage({super.key, this.controller});
+
+  /// The project to show; the app's one by default.
+  final FliblerProjectController? controller;
 
   @override
   State<FliblerProjectPage> createState() => _FliblerProjectPageState();
 }
 
 class _FliblerProjectPageState extends State<FliblerProjectPage> {
-  final FliblerProjectController _ctrl = FliblerProjectController.instance;
+  late final FliblerProjectController _ctrl =
+      widget.controller ?? FliblerProjectController.instance;
   late final TextEditingController _repoField = TextEditingController(
     text: _ctrl.repoUrl,
   );
@@ -516,6 +521,13 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
                 const SizedBox(height: 16),
                 _padded(_actions(context)),
                 _padded(_status(context)),
+                if (_ctrl.buildFailure case final failure?) ...[
+                  const SizedBox(height: 18),
+                  FliblerBuildFailureCard(
+                    failure: failure,
+                    onOpenConsole: _openConsole,
+                  ),
+                ],
                 if (_ctrl.builtInfo != null) ...[
                   const SizedBox(height: 18),
                   GroupedCardList<int>(

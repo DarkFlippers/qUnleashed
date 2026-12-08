@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:dartufbt/dartufbt.dart';
+import 'package:flutter/foundation.dart';
 
 import '../localization/l10n.dart';
 import 'controller.dart';
@@ -21,9 +22,14 @@ class AssemblerNotReadyException implements Exception {
 /// The toolchain ran and the app did not build. Rebuilding it elsewhere would
 /// fail the same way, so this one is shown to the user as is.
 class AssemblerBuildFailedException implements Exception {
-  const AssemblerBuildFailedException(this.message);
+  const AssemblerBuildFailedException(this.message, {this.failure});
 
   final String message;
+
+  /// The dartufbt failure [message] was read from, when there was one: what
+  /// the compiler printed and what ran, which a screen that shows the failure
+  /// needs and the one line does not carry.
+  final FapBuildException? failure;
 
   @override
   String toString() => message;
@@ -32,15 +38,37 @@ class AssemblerBuildFailedException implements Exception {
 /// Whether a failed local build says something about this computer rather than
 /// about the app: everything here can be retried on the build server.
 bool isLocalEnvironmentFailure(Object error) =>
-    error is AssemblerNotReadyException ||
-    error is FapEnvironmentException ||
+    isToolchainFailure(error) ||
     error is FileSystemException ||
-    error is ProcessException ||
     error is OSError ||
     error is ArchiveException;
 
+/// Whether the SDK or the toolchain on this computer could not do the build -
+/// not installed, would not start, or failed without saying why - and so it
+/// is certainly not the app's fault. Narrower than
+/// [isLocalEnvironmentFailure]: a file error can be the app's own, an icon
+/// folder its manifest names and that is not there.
+bool isToolchainFailure(Object error) =>
+    error is AssemblerNotReadyException ||
+    error is FapEnvironmentException ||
+    error is ProcessException;
+
 class AssemblerBuildService {
   const AssemblerBuildService._();
+
+  /// The `.fap` a build made, or what it failed with: its line, and the
+  /// dartufbt failure behind it for a screen that shows more than the line.
+  @visibleForTesting
+  static File builtFap(FapBuildResult result) {
+    final fap = result.fap;
+    if (!result.success || fap == null) {
+      throw AssemblerBuildFailedException(
+        result.error ?? l10n.buildErrorFailed,
+        failure: result.failure,
+      );
+    }
+    return fap;
+  }
 
   static const String manifestName = 'application.fam';
 
@@ -83,12 +111,8 @@ class AssemblerBuildService {
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
       for (final result in results) {
-        if (!result.success || result.fap == null) {
-          throw AssemblerBuildFailedException(
-            result.error ?? l10n.buildErrorFailed,
-          );
-        }
-        controller.logger.info('Built ${result.fap!.path}');
+        final fap = builtFap(result);
+        controller.logger.info('Built ${fap.path}');
       }
       return results;
     });
@@ -144,13 +168,9 @@ class AssemblerBuildService {
         appDir: appDir,
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
-      if (!result.success || result.fap == null) {
-        throw AssemblerBuildFailedException(
-          result.error ?? l10n.buildErrorFailed,
-        );
-      }
-      controller.logger.info('Built ${result.fap!.path}');
-      return result.fap!.readAsBytesSync();
+      final fap = builtFap(result);
+      controller.logger.info('Built ${fap.path}');
+      return fap.readAsBytesSync();
     });
   }
 

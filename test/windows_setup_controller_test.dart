@@ -222,11 +222,12 @@ void main() {
         expect(await WindowsSetupController.offersSetup(exe), isTrue);
       });
 
-      test('and not once "Just run" was chosen for that download', () async {
+      test('and again after "Just run" was chosen for that download', () async {
+        // Remembered, it left that download no way to install (#581).
         await File(inDir(WindowsSetupController.setupFileName)).create();
         await controller().justRun();
         expect(justRuns, 1);
-        expect(await WindowsSetupController.offersSetup(exe), isFalse);
+        expect(await WindowsSetupController.offersSetup(exe), isTrue);
       });
 
       test('and never for an installed copy, setup or not', () async {

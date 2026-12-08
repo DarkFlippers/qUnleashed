@@ -103,7 +103,8 @@ class AppUpdateController extends ChangeNotifier {
 
   /// How often the background check repeats. Dev builds land with every push
   /// to `main`, several a day on a busy one; each check is one or two small
-  /// downloads that do not touch the GitHub API.
+  /// downloads that do not touch the GitHub API, and one more, for the notes,
+  /// until they have been read for the build it found.
   final Duration interval;
 
   bool _started = false;
@@ -121,6 +122,15 @@ class AppUpdateController extends ChangeNotifier {
   AppUpdateStatus _status = AppUpdateStatus.idle;
   ReleaseCandidate? _latest;
   double? _progress;
+
+  /// The notes last read, under the digest they were read for. A record
+  /// with a null text is notes that say nothing or are another release's:
+  /// read once and not again.
+  ({String digest, String? text})? _notes;
+
+  /// The digest of the notes being read now, so a second read of the same
+  /// ones does not start beside it.
+  String? _notesReading;
 
   /// Whether this build checks at all: Windows, and a build CI made. A `local`
   /// build has nothing a published one is newer than. False until [start]
@@ -147,6 +157,17 @@ class AppUpdateController extends ChangeNotifier {
   /// [busy]. Null when nothing newer is known - including after a release
   /// went away mid-download, until a check finds the build that replaced it.
   ReleaseCandidate? get latest => _latest;
+
+  /// [latest]'s release notes, as Markdown without the version line and the
+  /// link to the whole changelog, once [loadNotes] has read them. Null until
+  /// then, and for a release published without notes - every one published
+  /// before the app read them - or whose notes could not be read, are another
+  /// release's, or say nothing.
+  String? get releaseNotes {
+    final notes = _notes;
+    final digest = _latest?.notesSha256;
+    return notes != null && notes.digest == digest ? notes.text : null;
+  }
 
   /// Whether this copy was put here by the setup, as opposed to a portable
   /// one. Meaningful once [supported].
@@ -261,6 +282,7 @@ class AppUpdateController extends ChangeNotifier {
       _status = AppUpdateStatus.checking;
       notifyListeners();
     }
+    var answered = false;
     try {
       final read = await _feed.newest(channel);
       if (generation != _generation || _disposed) return;
@@ -302,6 +324,7 @@ class AppUpdateController extends ChangeNotifier {
           : read.unread.isNotEmpty
           ? AppUpdateStatus.incomplete
           : AppUpdateStatus.upToDate;
+      answered = true;
     } catch (e, st) {
       if (generation != _generation || _disposed) return;
       LogService.caught(
@@ -315,6 +338,66 @@ class AppUpdateController extends ChangeNotifier {
       }
     }
     notifyListeners();
+    // Not awaited: what runs after a check - [start] reporting an update that
+    // did not take, [install] deciding a missing file is a failed install -
+    // must not wait on a download that only adds to the prompt. And only
+    // after a check that answered: one that failed found nothing new, and a
+    // read beside it would most likely fail the same way.
+    if (answered) {
+      unawaited(guarded('[AppUpdate] reading the release notes', loadNotes));
+    }
+  }
+
+  /// Reads [latest]'s notes into [releaseNotes], unless they have been read
+  /// for this build - or given up, when they did not match its digest - or
+  /// are being read already, or [latest] lists none.
+  ///
+  /// Every check that answers runs it, so the notes are usually there before
+  /// the prompt opens and it does not grow under the pointer. The prompt runs
+  /// it too, for notes the check could not read: the `dev` release is
+  /// published before its files finish uploading, so it can list notes that
+  /// are not there yet, and the next check is hours away.
+  ///
+  /// Never throws: the notes are an extra, and without them the prompt is
+  /// what it was before there were any.
+  Future<void> loadNotes() async {
+    final release = _latest;
+    final digest = release?.notesSha256;
+    if (release == null || digest == null || _disposed) return;
+    if (_notes?.digest == digest || _notesReading == digest) return;
+    _notesReading = digest;
+    try {
+      final text = await _feed.readNotes(release);
+      // A check while this read ran can have found another build and read
+      // its notes, which these must not replace.
+      if (_latest?.notesSha256 != digest) return;
+      _notes = (digest: digest, text: text);
+      notifyListeners();
+    } catch (e, st) {
+      // Notes that do not hash to the digest never will: the file at that
+      // address is usually another release's, which is routine on `dev`,
+      // replaced on every push, between a check and the read. So they are
+      // given up until a check finds the release that replaced it, rather
+      // than read again at every opening of the prompt; a mismatch that
+      // repeats for one build across runs is the pipeline uploading the wrong
+      // file. Anything else - a 404, the network - is read again by the next
+      // check and the next opening.
+      final mismatch = e is UpdateIntegrityException;
+      // Only while [latest] is still the build they were read for: a check
+      // may since have found the next one and read its notes.
+      if (mismatch && _latest?.notesSha256 == digest) {
+        _notes = (digest: digest, text: null);
+      }
+      // Kept: the prompt then shows no notes, and nothing on screen says it
+      // was meant to.
+      LogService.caught(
+        '[AppUpdate] reading the notes of ${release.version} failed'
+        '${mismatch ? ', given up for this build' : ''}: '
+        '${LogService.describe(e, st)}',
+      );
+    } finally {
+      if (_notesReading == digest) _notesReading = null;
+    }
   }
 
   /// Downloads and runs [offer]'s installer; the app closes once its update

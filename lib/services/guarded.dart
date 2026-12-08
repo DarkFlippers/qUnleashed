@@ -90,12 +90,25 @@ Future<void> guarded<T>(
   }
 }
 
-/// A second reader for what [guarded] catches, installed by whoever has one.
+/// Records a failure its caller has handled, the way [guarded] records one
+/// nobody was waiting on: an error line in the log, then [guardedFailureSink],
+/// which makes it an issue fingerprinted on [what] and the error's type.
 ///
-/// [what] is the label the call site passed, [verb] says whether it was the
-/// task or its failure handler that threw, and the error and stack are the
-/// originals rather than the formatted line - a crash reporter wants the
-/// exception object to group on, not a string.
+/// For the narrow case of a caught failure that is still the app's own fault,
+/// handled where it happened and worth an issue as well. Not for every catch
+/// that logs: an ordinary failure is a `LogService.error` and stays a log,
+/// ADR 0013 §2.
+void recordFailure(String what, Object error, StackTrace stack) =>
+    _record(what, 'failed', error, stack);
+
+/// A second reader for what [guarded] catches and [recordFailure] is handed,
+/// installed by whoever has one.
+///
+/// [what] is the label the call site passed, and [verb] says whether it was
+/// the task or its failure handler that threw - [recordFailure] reports the
+/// way a failed task does. The error and stack are the originals rather than
+/// the formatted line: a crash reporter wants the exception object to group
+/// on, not a string.
 typedef GuardedFailureSink = void Function(
   String what,
   String verb,
@@ -103,7 +116,8 @@ typedef GuardedFailureSink = void Function(
   StackTrace stack,
 );
 
-/// Where [guarded]'s failures go besides the log, or nowhere.
+/// Where [guarded]'s and [recordFailure]'s failures go besides the log, or
+/// nowhere.
 ///
 /// Null until something installs one. `lib/services/telemetry/` does, when
 /// reporting is on, and clears it again when it is turned off - which is the

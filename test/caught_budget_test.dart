@@ -483,23 +483,29 @@ import 'ratchet.dart';
 /// the replacement; the line is the record that the first attempt went
 /// nowhere.
 ///
-/// The thirty-sixth is `WindowsSetupController.justRun` failing to leave
-/// its marker beside the executable the Windows download unpacked. The app
-/// still runs, but "Just run" was asked to be remembered and is not: that
-/// download asks again at its next start.
-///
-/// The thirty-seventh is `WindowsUninstallController.windowIsOpen` unable
+/// The thirty-sixth is `WindowsUninstallController.windowIsOpen` unable
 /// to delete the file the uninstaller waits on - usually because it stopped
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that
 /// a copy took that long to open it, or of what else stood in the way.
 ///
-/// The thirty-eighth is `WindowsSetupController.startUpdate` unable to take
+/// The thirty-seventh is `WindowsSetupController.startUpdate` unable to take
 /// the app's own update from the app, which waits for its window and gives up
 /// by deleting the file the window would have: usually because it did that
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
+///
+/// The thirty-eighth is `AppUpdateController.loadNotes` failing to read the
+/// release notes the update prompt shows, or reading notes that do not hash
+/// to what `SHA256SUMS` gives. The prompt then shows none, which is what it
+/// showed before there were any, and nothing on screen says notes were meant
+/// to be there. A mismatch is routine on `dev` - the release replaced
+/// between the check and the read - and is logged once per build and run;
+/// one that repeats for a build across runs is the pipeline uploading the
+/// wrong file. A read that fails otherwise is retried and logged once per
+/// check that answers with a newer build, plus once per opening of the
+/// prompt.
 const Map<String, int> kBudget = {
   'services': 38,
   // `_openSetupWindow` unable to tell what the Windows download should do -
