@@ -212,9 +212,10 @@ class KeyDictController extends ChangeNotifier {
 
   /// The last write whose rename went out and did not come back as done - a
   /// failure other than the copy's refusal, which wrote nothing, a dropped
-  /// link, a timeout. It may have landed all the same, and
-  /// when the Flipper turns out to hold exactly these bytes it did: that is
+  /// link, a timeout. It may have landed all the same, and when the Flipper
+  /// turns out to hold exactly these bytes it did, or never had to: that is
   /// this page's own change, not somebody else's, and no reason to reload.
+  /// Bytes that were there already leave its copy in doubt - see [_write].
   /// Their first bytes only, and its rename was cut short - see the header.
   /// A save that failed before its rename went out leaves none: the file was
   /// not touched, and the MD5 check of the next one is all it needs.
