@@ -110,6 +110,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
   /// read, which is in [_onChanged] after the change: on a second visit, with
   /// nothing else said first, that change would never be told.
   late KeyDictSave _lastSave;
+  late KeyDictFailure? _lastSaveFailure;
   late bool _lastReloaded;
   late bool _lastConnected;
 
@@ -120,6 +121,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
   void initState() {
     super.initState();
     _lastSave = _controller.save;
+    _lastSaveFailure = _controller.saveFailure;
     _lastReloaded = _controller.reloadedAfterChange;
     _lastConnected = _controller.connected;
     _controller.addListener(_onChanged);
@@ -139,7 +141,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       if (!_controller.connected) _tellDisconnected();
       // Read again under changes while this page was not open - a save the
       // page left running when it was left.
-      if (_controller.reloadedAfterChange) _tellReloaded();
+      if (_controller.takeReloadNotice()) _tellReloaded();
     });
   }
 
@@ -154,22 +156,28 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (!mounted) return;
     setState(() {});
     final save = _controller.save;
+    final saveFailure = _controller.saveFailure;
     final reloaded = _controller.reloadedAfterChange;
     final connected = _controller.connected;
-    // A save the link took down is the dialog's to tell, not a notice's.
+    // A save the link took down is the dialog's to tell, not a notice's -
+    // until it turns out the link never went, see `_expectDrop`.
     if (save == KeyDictSave.failed &&
-        _lastSave != KeyDictSave.failed &&
-        _controller.saveFailure != KeyDictFailure.disconnected) {
+        saveFailure != KeyDictFailure.disconnected &&
+        (_lastSave != KeyDictSave.failed ||
+            _lastSaveFailure == KeyDictFailure.disconnected)) {
       context.showNotification(
-        notSavedText(context.l10n, _controller.saveFailure),
+        notSavedText(context.l10n, saveFailure),
         type: QNotificationType.error,
         duration: const Duration(seconds: 6),
         onTap: () => guarded('[KeyDict] retry the save', _controller.retry),
       );
     }
-    if (reloaded && !_lastReloaded) _tellReloaded();
+    if (reloaded && !_lastReloaded && _controller.takeReloadNotice()) {
+      _tellReloaded();
+    }
     if (!connected && _lastConnected) _tellDisconnected();
     _lastSave = save;
+    _lastSaveFailure = saveFailure;
     _lastReloaded = reloaded;
     _lastConnected = connected;
   }
@@ -187,9 +195,12 @@ class _KeyDictPageState extends State<KeyDictPage> {
   /// is closed first, so that nothing begun before the drop is confirmed
   /// after it.
   void _tellDisconnected() {
+    final route = ModalRoute.of(context);
+    // A page on its way out has nobody to tell - and its route, no longer
+    // present, would have popUntil take every route under it.
+    if (route != null && !route.isActive) return;
     if (_toldDisconnected) return;
     _toldDisconnected = true;
-    final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) {
       Navigator.of(context).popUntil((r) => r == route);
     }

@@ -9708,7 +9708,7 @@
   },
   "keyDictsReloaded": "This dictionary changed on the Flipper, so it was read again. Your changes since the last save were not saved.",
   "@keyDictsReloaded": {
-    "description": "Notice, and the tooltip of an icon in the title bar until the next change, after the app found the dictionary changed on the device and read it again instead of overwriting it."
+    "description": "Notice, the tooltip of an icon in the title bar, and the line under the dictionary's name in the list of dictionaries - the last two until the next change - after the app found the dictionary changed on the device and read it again instead of overwriting it."
   },
   "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this dictionary, retry once it is done.",
   "@keyDictsReadBusy": {

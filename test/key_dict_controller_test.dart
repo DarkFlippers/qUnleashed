@@ -1218,6 +1218,39 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('a request error that looked like the link going, with no '
+        'drop after it, is the Flipper not answering', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
+    testWidgets('one the drop follows stays the link going', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      device.alive = true;
+      controller.linkChanged(rpcReady: false);
+
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
     testWidgets('a save refused for another reason waits for Retry', (
       tester,
     ) async {

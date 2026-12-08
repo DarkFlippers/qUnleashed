@@ -286,15 +286,19 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final navigator = Navigator.of(context);
     // Closed by its route, not by whatever is on top: a dictionary shown
     // alone can open a dialog of its own - the link going says so in one -
-    // while the saves are waited for.
+    // while the saves are waited for. Not once that route is on its way out,
+    // which the other Back can have started while this one waited: no longer
+    // present, it would have popUntil take every route under it.
     final route = ModalRoute.of(context);
+    bool here() => mounted && (route?.isActive ?? false);
     void close() {
+      if (!here()) return;
       navigator.popUntil((r) => r == route);
       navigator.pop();
     }
 
     if (_leaving) {
-      if (await _confirmLeave() && mounted) close();
+      if (await _confirmLeave()) close();
       return;
     }
     setState(() => _leaving = true);
@@ -307,9 +311,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       if (mounted) setState(() => _leaving = false);
     }
     // An open dialog is the one that decides.
-    if (!mounted || _asking) return;
+    if (!here() || _asking) return;
     if (_anyFailed && !await _confirmLeave()) return;
-    if (mounted) close();
+    close();
   }
 
   /// Asks whether to leave changes the Flipper does not hold. False when the
@@ -470,7 +474,8 @@ class _DictRow extends StatelessWidget {
     final doc = controller.document;
     final failed =
         controller.load == KeyDictLoad.failed ||
-        controller.save == KeyDictSave.failed;
+        controller.save == KeyDictSave.failed ||
+        controller.reloadedAfterChange;
     final String status;
     if (controller.save == KeyDictSave.failed) {
       // Retried from the dictionary's own page, by its title-bar icon - or
@@ -478,6 +483,10 @@ class _DictRow extends StatelessWidget {
       status = notSavedText(l10n, controller.saveFailure);
     } else if (controller.load == KeyDictLoad.failed) {
       status = readFailedText(l10n, controller.loadFailure);
+    } else if (controller.reloadedAfterChange) {
+      // A save that ran on after its page was left, and found the file
+      // changed: here is where the user is when that happens.
+      status = l10n.keyDictsReloaded;
     } else if (doc == null) {
       status = kind.unit(l10n);
     } else {

@@ -161,6 +161,7 @@ class KeyDictController extends ChangeNotifier {
     required this._device,
     required this._cache,
     this.saveDelay = const Duration(seconds: 1),
+    this.dropGrace = const Duration(seconds: 5),
   }) : _connected = _device.isAlive;
 
   final KeyDictKind kind;
@@ -170,6 +171,10 @@ class KeyDictController extends ChangeNotifier {
   /// How long after the last edit a save starts. A seam for tests, which
   /// drive it with fake time.
   final Duration saveDelay;
+
+  /// How long a request error that looks like the link going waits for the
+  /// link to be seen going - see [_expectDrop]. A seam for tests.
+  final Duration dropGrace;
 
   KeyDictLoad _load = KeyDictLoad.loading;
   KeyDictFailure? _loadFailure;
@@ -233,6 +238,12 @@ class KeyDictController extends ChangeNotifier {
   KeyDictSave _save = KeyDictSave.saved;
   KeyDictFailure? _saveFailure;
   bool _reloadedAfterChange = false;
+  bool _reloadUntold = false;
+
+  /// Counts the times the link was seen to go, so that a request error that
+  /// looked like it going can be checked against what followed.
+  int _drops = 0;
+  Timer? _dropCheck;
 
   Timer? _timer;
   bool _saveAgain = false;
@@ -266,6 +277,14 @@ class KeyDictController extends ChangeNotifier {
   /// Whether a save found the file changed on the Flipper and reloaded it in
   /// place of the changes it had. Cleared by the next edit or read.
   bool get reloadedAfterChange => _reloadedAfterChange;
+
+  /// True once for each [reloadedAfterChange]: whether that still has to be
+  /// told in a notice. What lasts is the title bar and the overview's row.
+  bool takeReloadNotice() {
+    final untold = _reloadUntold;
+    _reloadUntold = false;
+    return untold;
+  }
 
   /// The built-in keys in file order, once read. Empty when this firmware has
   /// no built-in list - see [builtInMissing].
@@ -301,6 +320,7 @@ class KeyDictController extends ChangeNotifier {
     final now = _device.isAlive;
     if (now != _connected) {
       _connected = now;
+      if (!now) _drops++;
       _changed();
     }
     if (!now || !rpcReady) return;
@@ -327,6 +347,7 @@ class KeyDictController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _dropCheck?.cancel();
     // An edit made just before leaving is still saved: the page going away is
     // not a reason to drop it. The write outlives this notifier, which is why
     // `_changed` checks for it. A write already out picks up the edit when it
@@ -344,7 +365,9 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    if (!_device.isAlive || _device.isLinkDrop(error)) {
+    if (!_device.isAlive) return KeyDictFailure.disconnected;
+    if (_device.isLinkDrop(error)) {
+      _expectDrop();
       return KeyDictFailure.disconnected;
     }
     // What a file held open on the Flipper looks like from here - see busy.
@@ -352,6 +375,36 @@ class KeyDictController extends ChangeNotifier {
       return KeyDictFailure.busy;
     }
     return KeyDictFailure.other;
+  }
+
+  /// A request error that looks like the link going arrives ahead of the
+  /// session saying so. One that no drop follows within [dropGrace] - a
+  /// request flipperlib timed out before it went out reads the same - is the
+  /// Flipper not answering: told as busy, with its Retry, rather than left
+  /// waiting for a return that is not coming.
+  void _expectDrop() {
+    final drops = _drops;
+    _dropCheck?.cancel();
+    _dropCheck = Timer(dropGrace, () {
+      _dropCheck = null;
+      if (_disposed || _drops != drops) return;
+      const lost = KeyDictFailure.disconnected;
+      const busy = KeyDictFailure.busy;
+      var changed = false;
+      if (_save == KeyDictSave.failed && _saveFailure == lost) {
+        _saveFailure = busy;
+        changed = true;
+      }
+      if (_load == KeyDictLoad.failed && _loadFailure == lost) {
+        _loadFailure = busy;
+        changed = true;
+      }
+      if (_builtInFailure == lost) {
+        _builtInFailure = busy;
+        changed = true;
+      }
+      if (changed) _changed();
+    });
   }
 
   /// Reads the user's list.
@@ -378,6 +431,7 @@ class KeyDictController extends ChangeNotifier {
       _load = KeyDictLoad.ready;
       _saveFailure = null;
       _reloadedAfterChange = false;
+      _reloadUntold = false;
       _afterRead();
     } catch (e) {
       _loadFailure = _classify(e);
@@ -599,6 +653,7 @@ class KeyDictController extends ChangeNotifier {
     _doc = next;
     _edited = true;
     _reloadedAfterChange = false;
+    _reloadUntold = false;
     _schedule();
     _changed();
   }
@@ -713,6 +768,7 @@ class KeyDictController extends ChangeNotifier {
       return;
     }
     _reloadedAfterChange = true;
+    _reloadUntold = true;
     _saveAgain = false;
     _afterRead();
     LogService.caught(
