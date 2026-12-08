@@ -30,10 +30,10 @@ class FliblerSetupCard extends StatelessWidget {
   final VoidCallback onInstall;
   final VoidCallback onOpenConsole;
 
-  /// What each part downloads, as fliblerSdkSize and fliblerToolchainDownload
-  /// say on the settings page: change them together. Without an SDK the
-  /// toolchain is judged against ufbt's fallback version, so the sum can be
-  /// off by the toolchain either way.
+  /// What each part downloads, as fliblerSdkSize, fliblerToolchainDownload
+  /// and fliblerToolchainUpdate say on the settings page: change them
+  /// together. Without an SDK the toolchain is judged against ufbt's fallback
+  /// version, so the sum can be off by the toolchain either way.
   static const int sdkMegabytes = 22;
   static const int toolchainMegabytes = 340;
 
@@ -160,8 +160,8 @@ class _Part extends StatelessWidget {
   }
 }
 
-/// Which part is downloading, and how far it has got. Empty, with a bar that
-/// does not fill, in the moment between the two.
+/// Which part is downloading, and how far it has got. Empty, with an
+/// indeterminate bar, in the moment between the two and after the last.
 class _Running extends StatelessWidget {
   const _Running({required this.assembler});
 

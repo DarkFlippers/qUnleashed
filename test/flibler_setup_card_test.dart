@@ -22,8 +22,9 @@ import 'firmware_fixture.dart';
 import 'view_size.dart';
 
 /// What [UfbtInstaller.status] would say: the SDK there or not, and the
-/// toolchain at [toolchain] - null for none - against [needs], the version
-/// the SDK asks for, or ufbt's fallback when there is no SDK.
+/// toolchain at [toolchain] - null for none, or with [toolchainThere] a
+/// folder with no VERSION file of its own - against [needs], the version the
+/// SDK asks for, or ufbt's fallback when there is no SDK.
 UfbtStatus _status({
   required bool sdk,
   String? toolchain,
@@ -227,9 +228,11 @@ void main() {
     });
 
     test('keeps other jobs out between its steps', () async {
-      // A build, or the settings page's download, started as the SDK
-      // finished would take the assembler before the toolchain's turn. A
-      // build rather than a download here: one let through runs nothing.
+      // A build, or the settings page's download, let in as the SDK
+      // finished would run alongside the toolchain's download, which _runJob
+      // starts without a check. A build rather than a download here: a build
+      // let through runs only its no-op, where downloadSdk would run the
+      // real installer, not installSdkStep.
       Object? refused;
       betweenSteps(() {
         assembler

@@ -315,8 +315,8 @@ class AssemblerController extends ChangeNotifier {
         '[Assembler] status failed: ${LogService.describe(e, st)}',
       );
     }
-    // However they got there - a retry, or the settings page - a failure to
-    // install says nothing about parts now in place.
+    // However they got there - the settings page, or ufbt outside the app -
+    // a failure to install says nothing about parts now in place.
     if (localReady) _setupFailed = false;
     notifyListeners();
   }
@@ -374,7 +374,7 @@ class AssemblerController extends ChangeNotifier {
   bool get setupFailed => _setupFailed;
 
   /// What [installMissing]'s two steps deploy, or a test's stand-ins, since
-  /// the real ones download about 360 MB between them. Either runs as the
+  /// the real ones download hundreds of megabytes. Either runs as the
   /// settings page's downloads do ([_runJob]): holding the job, and reading
   /// the status again once it is done.
   @visibleForTesting
@@ -383,11 +383,12 @@ class AssemblerController extends ChangeNotifier {
   late Future<bool> Function() installToolchainStep = _deployToolchain;
 
   /// Installs whatever [status] says this computer still needs to build: the
-  /// SDK if none is deployed, then the toolchain if it is missing or older
-  /// than the SDK asks for - in that order, as the toolchain's version is
-  /// read from the SDK, and one without the other builds nothing. Stops at
+  /// SDK if none is deployed, then the toolchain if it is missing or is not
+  /// the version the SDK asks for - in that order, as the toolchain's version
+  /// is read from the SDK, and one without the other builds nothing. Stops at
   /// the first that fails. Whether both are in place at the end; false
-  /// without trying while the assembler is [busy], this included.
+  /// without trying while the assembler is [busy], this included, or where
+  /// it cannot build at all.
   ///
   /// Each download is the settings page's own, with the channel and the
   /// index chosen there.
@@ -411,8 +412,9 @@ class AssemblerController extends ChangeNotifier {
       }
       ready = localReady;
       if (!ready) {
-        // Both steps said they worked and the status disagrees, or could not
-        // be read - which refreshStatus logs, but not to the console.
+        // Every step that ran said it worked and the status disagrees, or
+        // could not be read - which refreshStatus logs, but not to the
+        // console.
         final status = _status;
         _logger.error(
           'Installed, but still not ready to build: SDK '
@@ -545,8 +547,9 @@ class AssemblerController extends ChangeNotifier {
         // a Windows extract that ran out of disk reads "Toolchain deploy
         // failed" and nothing more (tar elsewhere gives only its exit code).
         // A failed download logs its reason as well, so that one is said
-        // twice. A warning, not an error: the step's own failure is the
-        // error report, and this is its reason.
+        // twice. Reported as a warning, though the console shows it as an
+        // error: the step's own failure is the error report, and this is its
+        // reason.
         final message = progress.message;
         if (progress.state == UfbtProgressState.failed && message != null) {
           final text = progress.title.isEmpty

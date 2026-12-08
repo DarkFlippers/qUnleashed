@@ -3613,7 +3613,7 @@
   },
   "fliblerSetupHint": "Building needs both on this computer. About {megabytes} MB to download.",
   "@fliblerSetupHint": {
-    "description": "Text on the Flibler screen's card that lists the SDK and the toolchain while the SDK is missing, or the toolchain is missing or older than the SDK asks for, above the button that installs them. {megabytes} is the size of what is missing.",
+    "description": "Text on the Flibler screen's card that lists the SDK and the toolchain while the SDK is missing, or the toolchain is missing or not the version the SDK asks for, above the button that installs them. {megabytes} is the size of what is missing.",
     "placeholders": {
       "megabytes": {
         "type": "int"
@@ -3622,7 +3622,7 @@
   },
   "fliblerSetupInstall": "Install what is missing",
   "@fliblerSetupInstall": {
-    "description": "Button on the Flibler screen's card that downloads and installs what this computer lacks to build apps: the SDK if it is not installed, the toolchain if it is missing or older than the SDK asks for."
+    "description": "Button on the Flibler screen's card that downloads and installs what this computer lacks to build apps: the SDK if it is not installed, the toolchain if it is missing or not the version the SDK asks for."
   },
   "fliblerSetupFailed": "Installing did not finish. The console says why.",
   "@fliblerSetupFailed": {
