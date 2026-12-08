@@ -63,6 +63,17 @@ void main() {
       expect(failure.diagnostics, contains('wrote nothing'));
     });
 
+    test('a deployed SDK that is gone is this computer too', () {
+      expect(
+        FliblerBuildFailure.of(
+          const FapEnvironmentException(
+            'SDK is not deployed: components.json not found',
+          ),
+        ).kind,
+        FliblerFailureKind.environment,
+      );
+    });
+
     test('a missing SDK is this computer too', () {
       expect(
         FliblerBuildFailure.of(
@@ -83,8 +94,8 @@ void main() {
 
     test('a file the app names that is not there is not this computer', () {
       // dartufbt's own error for a `fap_icon_assets` folder that is missing.
-      // The build may still go to the server on it; the card must not tell
-      // the user the app is fine.
+      // A catalog build may still go to the server on one; the card must
+      // not tell the user the app is fine.
       expect(
         FliblerBuildFailure.of(
           const FileSystemException('Icons directory not found', '/app/icons'),
@@ -137,21 +148,41 @@ void main() {
   });
 
   test('a build that returned a failure throws it whole', () {
-    final thrown = AssemblerBuildService.failedBuild(
-      const FapBuildResult(
-        success: false,
-        app: null,
-        error: 'arm-none-eabi-gcc.exe failed with exit code 1',
-        failure: _compile,
+    expect(
+      () => AssemblerBuildService.builtFap(
+        const FapBuildResult(
+          success: false,
+          app: null,
+          error: 'arm-none-eabi-gcc.exe failed with exit code 1',
+          failure: _compile,
+        ),
+      ),
+      throwsA(
+        isA<AssemblerBuildFailedException>()
+            .having(
+              (e) => e.message,
+              'message',
+              'arm-none-eabi-gcc.exe failed with exit code 1',
+            )
+            .having((e) => e.failure, 'failure', same(_compile)),
       ),
     );
+  });
 
-    expect(thrown.message, 'arm-none-eabi-gcc.exe failed with exit code 1');
-    expect(thrown.failure, same(_compile));
+  test('a build that made its fap answers it', () {
+    final fap = File('hello.fap');
+
+    expect(
+      AssemblerBuildService.builtFap(
+        FapBuildResult(success: true, app: null, fap: fap),
+      ),
+      same(fap),
+    );
   });
 
   /// A project folder [FliblerProjectController.loadProject] accepts, and a
-  /// controller whose build fails the way gcc rejecting the source does.
+  /// controller whose build fails as [buildProject] does - by default, the
+  /// way gcc rejecting the source does.
   FliblerProjectController failingProject({
     Future<List<FapBuildResult>> Function({required Directory root})?
     buildProject,
@@ -180,8 +211,14 @@ void main() {
   test('a failed build keeps the whole failure for the screen', () async {
     final controller = failingProject();
     expect(await controller.loadProject(), isTrue, reason: controller.error);
+    recordKeptLines();
 
     expect(await controller.build(), isFalse);
+
+    // dartufbt kept it before returning it as a result, without the output:
+    // that quotes the app's source, and kept lines go to Sentry.
+    expect(keptAbout(_compile.message), isEmpty, reason: 'kept twice');
+    expect(keptAbout('unknown type name'), isEmpty);
 
     expect(controller.buildFailure?.kind, FliblerFailureKind.compile);
     expect(controller.buildFailure?.output, _compile.output);
@@ -248,6 +285,19 @@ void main() {
     // holds in any order - CI shuffles, and another test sets the flag.
     expect(keptAbout('Icons directory not found'), isNotEmpty);
     expect(keptAbout('Local builds are unavailable'), isEmpty);
+  });
+
+  test('an environment failure is kept once', () async {
+    final controller = failingProject(
+      buildProject: ({required root}) async =>
+          throw const AssemblerNotReadyException('SDK is not installed'),
+    );
+    expect(await controller.loadProject(), isTrue, reason: controller.error);
+    recordKeptLines();
+
+    await quietlyAsync(controller.build);
+
+    expect(keptAbout('SDK is not installed'), hasLength(1));
   });
 
   testWidgets('the project screen shows the card after a failed build', (
@@ -352,6 +402,23 @@ void main() {
       );
     });
 
+    testWidgets('reads Windows line ends as line ends', (tester) async {
+      await show(
+        tester,
+        FliblerBuildFailure.of(
+          FapBuildException(
+            _compile.message,
+            output:
+                'hello.c:1:1: error: one\r\n'
+                'hello.c:2:1: warning: two',
+          ),
+        ),
+      );
+
+      expect(shown(tester), contains('one\nhello.c:2:1'));
+      expect(shown(tester), isNot(contains('\r')));
+    });
+
     testWidgets('keeps Details open while it is the same failure', (
       tester,
     ) async {
@@ -409,7 +476,9 @@ void main() {
       await show(tester, FliblerBuildFailure.of(_silent));
 
       expect(
-        find.text('The build tools on this computer did not work'),
+        find.text(
+          'The build tools on this computer are missing or not working',
+        ),
         findsOneWidget,
       );
       expect(find.textContaining('not a problem with the app'), findsOneWidget);

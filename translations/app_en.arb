@@ -3587,19 +3587,19 @@
     "description": "Explanation under the headline when the app's source code did not compile."
   },
 
-  "fliblerFailureEnvironment": "The build tools on this computer did not work",
+  "fliblerFailureEnvironment": "The build tools on this computer are missing or not working",
   "@fliblerFailureEnvironment": {
-    "description": "Headline when the SDK or the compiler toolchain on this computer failed, rather than the app."
+    "description": "Headline when the SDK or the compiler toolchain on this computer is not installed or failed, rather than the app."
   },
 
-  "fliblerFailureEnvironmentHint": "This is not a problem with the app. Reinstalling the toolchain in Assembler settings may fix it.",
+  "fliblerFailureEnvironmentHint": "This is not a problem with the app. Installing the SDK and toolchain in Assembler settings, or reinstalling them, may fix it.",
   "@fliblerFailureEnvironmentHint": {
-    "description": "Explanation under the headline when this computer's build tools failed. 'Assembler settings' is the name of the settings screen."
+    "description": "Explanation under the headline when this computer's build tools are missing or failed. 'Assembler settings' is the name of the settings screen."
   },
 
   "fliblerFailureOther": "The app could not be built",
   "@fliblerFailureOther": {
-    "description": "Headline for a build failure that is neither a compile error nor a problem with the build tools."
+    "description": "Headline for any other build failure: not an error at a line of the app's source, and not build tools that are missing or failed without saying why."
   },
 
   "fliblerFailureDetails": "Details",

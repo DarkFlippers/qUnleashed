@@ -202,11 +202,13 @@ class AssemblerController extends ChangeNotifier {
   /// log lines nobody was alerted to. ADR 0013 §2.
   void markLocalFault(Object error, StackTrace stack) {
     if (error is FapBuildException) {
-      // dartufbt logged it at error level, with what ran, before throwing it.
+      // dartufbt logged it at error level before throwing it on - with what
+      // ran, when a tool did.
       _logger.warning('Local builds are unavailable: $error');
     } else {
-      // Nobody else did. A catalog build goes on to the server, and without
-      // this the reason it left this computer would be in the console only.
+      // Nobody else did: neither caller logs a failure it hands here. A
+      // catalog build goes on to the server, and without this line the
+      // reason it left this computer would be in the console only.
       _logger.error('Local builds are unavailable: $error');
     }
     if (error is FapToolchainException && !_toolchainFaultReported) {

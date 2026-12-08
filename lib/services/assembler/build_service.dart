@@ -48,14 +48,19 @@ bool isLocalEnvironmentFailure(Object error) =>
 class AssemblerBuildService {
   const AssemblerBuildService._();
 
-  /// What a build that returned a failure throws: its line, and the dartufbt
-  /// failure behind it for a screen that shows more than the line.
+  /// The `.fap` a build made, or what it failed with: its line, and the
+  /// dartufbt failure behind it for a screen that shows more than the line.
   @visibleForTesting
-  static AssemblerBuildFailedException failedBuild(FapBuildResult result) =>
-      AssemblerBuildFailedException(
+  static File builtFap(FapBuildResult result) {
+    final fap = result.fap;
+    if (!result.success || fap == null) {
+      throw AssemblerBuildFailedException(
         result.error ?? l10n.buildErrorFailed,
         failure: result.failure,
       );
+    }
+    return fap;
+  }
 
   static const String manifestName = 'application.fam';
 
@@ -98,10 +103,8 @@ class AssemblerBuildService {
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
       for (final result in results) {
-        if (!result.success || result.fap == null) {
-          throw failedBuild(result);
-        }
-        controller.logger.info('Built ${result.fap!.path}');
+        final fap = builtFap(result);
+        controller.logger.info('Built ${fap.path}');
       }
       return results;
     });
@@ -157,11 +160,9 @@ class AssemblerBuildService {
         appDir: appDir,
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
-      if (!result.success || result.fap == null) {
-        throw failedBuild(result);
-      }
-      controller.logger.info('Built ${result.fap!.path}');
-      return result.fap!.readAsBytesSync();
+      final fap = builtFap(result);
+      controller.logger.info('Built ${fap.path}');
+      return fap.readAsBytesSync();
     });
   }
 

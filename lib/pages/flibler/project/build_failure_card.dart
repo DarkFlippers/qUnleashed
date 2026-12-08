@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
@@ -28,8 +30,8 @@ class _FliblerBuildFailureCardState extends State<FliblerBuildFailureCard> {
 
   /// Shared by the output's scroll view and its scrollbar. Without it the
   /// scrollbar falls back to the route's primary controller, which on desktop
-  /// this view never attaches to: a drag on the thumb throws in debug and does
-  /// nothing in release.
+  /// this view never attaches to: scrolling the output trips an assert in
+  /// debug, and a press on the thumb throws in release.
   final ScrollController _outputScroll = ScrollController();
 
   @override
@@ -159,7 +161,8 @@ class _FliblerBuildFailureCardState extends State<FliblerBuildFailureCard> {
     final body = SelectableText.rich(
       TextSpan(
         children: [
-          for (final (index, line) in text.split('\n').indexed)
+          for (final (index, line)
+              in const LineSplitter().convert(text).indexed)
             TextSpan(
               text: index == 0 ? line : '\n$line',
               style: base.copyWith(color: _lineColor(line, colors)),

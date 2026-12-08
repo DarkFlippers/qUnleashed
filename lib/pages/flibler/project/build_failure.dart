@@ -55,7 +55,8 @@ class FliblerBuildFailure {
   /// What the tool printed: all of its stdout, then all of its stderr.
   final String? output;
 
-  /// What ran and where, as dartufbt recorded it.
+  /// What ran and where, as dartufbt recorded it - under a line saying the
+  /// tool printed nothing, when it did not.
   final String? diagnostics;
 
   /// All of it, for a clipboard: what a bug report about this build needs.
