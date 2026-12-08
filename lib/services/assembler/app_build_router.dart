@@ -39,9 +39,9 @@ class AppBuildRouter {
           fetchBundle: fetchBundle,
           onStage: onStage,
         );
-      } catch (e) {
+      } catch (e, stack) {
         if (!isLocalEnvironmentFailure(e)) rethrow;
-        controller.markLocalFault(e);
+        controller.markLocalFault(e, stack);
         controller.logger.info('Handing the build over to the build server');
       }
     }

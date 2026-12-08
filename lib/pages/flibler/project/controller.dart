@@ -18,6 +18,7 @@ import '../../../components/codec/fap/info.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/assembler/build_service.dart';
 import '../../../services/assembler/controller.dart';
+import 'build_failure.dart';
 import 'git_source.dart';
 
 enum FliblerSourceKind { folder, repository }
@@ -63,13 +64,24 @@ class FliblerRecentSource {
   });
 }
 
+/// Compiles a project folder into its apps, as
+/// [AssemblerBuildService.buildProject] does.
+typedef FliblerBuild = Future<List<FapBuildResult>> Function({
+  required Directory root,
+});
+
 class FliblerProjectController extends ChangeNotifier {
-  FliblerProjectController({FlipperClient? client})
-    : _client = client ?? FlipperOneClient().get();
+  FliblerProjectController({FlipperClient? client, FliblerBuild? buildProject})
+    : _client = client ?? FlipperOneClient().get(),
+      _buildProject = buildProject ?? AssemblerBuildService.buildProject;
 
   static final FliblerProjectController instance = FliblerProjectController();
 
   final FlipperClient _client;
+
+  /// Compiles a project folder: [AssemblerBuildService.buildProject], or a
+  /// test's stand-in, since the real one needs a deployed toolchain.
+  final FliblerBuild _buildProject;
   final AssemblerController _assembler = AssemblerController.instance;
 
   FliblerSourceKind _kind = FliblerSourceKind.folder;
@@ -82,6 +94,7 @@ class FliblerProjectController extends ChangeNotifier {
   FapInfo? _builtInfo;
   List<FliblerRecentSource> _recent = const [];
   String? _error;
+  FliblerBuildFailure? _buildFailure;
   String? _installedPath;
   bool _loading = false;
   bool _uploading = false;
@@ -103,6 +116,10 @@ class FliblerProjectController extends ChangeNotifier {
           orElse: () => _built.first,
         );
   String? get error => _error;
+
+  /// The last build's failure, whole: the screen shows it as a card rather
+  /// than as [error]'s one line.
+  FliblerBuildFailure? get buildFailure => _buildFailure;
   String? get installedPath => _installedPath;
   bool get loading => _loading;
   bool get uploading => _uploading;
@@ -183,6 +200,7 @@ class FliblerProjectController extends ChangeNotifier {
     _builtInfo = null;
     _installedPath = null;
     _error = null;
+    _buildFailure = null;
   }
 
   Future<void> loadRecent() async {
@@ -283,20 +301,29 @@ class FliblerProjectController extends ChangeNotifier {
     final appDir = _appDir;
     if (!canBuild || appDir == null) return false;
     _error = null;
+    _buildFailure = null;
     _built = const [];
+    _builtInfo = null;
     _installedPath = null;
     notifyListeners();
 
     try {
-      _built = await AssemblerBuildService.buildProject(root: appDir);
+      _built = await _buildProject(root: appDir);
       _builtInfo = _parseBuilt();
       notifyListeners();
-    } catch (e) {
-      // A project has no source bundle the server could fetch, so this build
-      // ends here; the fault still moves catalog builds to the server.
-      if (isLocalEnvironmentFailure(e)) _assembler.markLocalFault(e);
-      _error = '$e';
-      _assembler.logger.error('$e');
+    } catch (e, stack) {
+      final failure = FliblerBuildFailure.of(e);
+      _buildFailure = failure;
+      // Kept once. A project has no source bundle the server could fetch,
+      // so this build ends here; a toolchain fault still moves catalog builds
+      // to the server, and markLocalFault keeps it. A file error is not one:
+      // it can be a file the project names. A failure dartufbt returned as a
+      // result, it kept before returning. Anything else is kept here.
+      if (isToolchainFailure(e)) {
+        _assembler.markLocalFault(e, stack);
+      } else if (e is! AssemblerBuildFailedException || e.failure == null) {
+        _assembler.logger.error('$e');
+      }
       notifyListeners();
       return false;
     }

@@ -3572,6 +3572,46 @@
     "description": "Heading of the list of recently opened projects."
   },
 
+  "fliblerFailureTitle": "Build failure",
+  "@fliblerFailureTitle": {
+    "description": "Heading of the card that explains why building the project failed."
+  },
+
+  "fliblerFailureCompile": "The app did not compile",
+  "@fliblerFailureCompile": {
+    "description": "Headline when the compiler rejected the app's source code."
+  },
+
+  "fliblerFailureCompileHint": "The compiler's messages below say what it rejected and where. An app written for another firmware's API often fails this way.",
+  "@fliblerFailureCompileHint": {
+    "description": "Explanation under the headline when the app's source code did not compile."
+  },
+
+  "fliblerFailureEnvironment": "The build tools on this computer are missing or not working",
+  "@fliblerFailureEnvironment": {
+    "description": "Headline when the SDK or the compiler toolchain on this computer is not installed or failed, rather than the app."
+  },
+
+  "fliblerFailureEnvironmentHint": "This is not a problem with the app. Installing the SDK and toolchain in Assembler settings, or reinstalling them, may fix it.",
+  "@fliblerFailureEnvironmentHint": {
+    "description": "Explanation under the headline when this computer's build tools are missing or failed. 'Assembler settings' is the name of the settings screen."
+  },
+
+  "fliblerFailureOther": "The app could not be built",
+  "@fliblerFailureOther": {
+    "description": "Headline for any other build failure: not an error at a line of the app's source, and not build tools that are missing or failed without saying why."
+  },
+
+  "fliblerFailureDetails": "Details",
+  "@fliblerFailureDetails": {
+    "description": "Expander that shows the command that failed and the folder it ran in."
+  },
+
+  "fliblerFailureOpenConsole": "Open console",
+  "@fliblerFailureOpenConsole": {
+    "description": "Button that opens the full build log."
+  },
+
   "fliblerOpenAction": "OPEN",
   "@fliblerOpenAction": {
     "description": "Wide button that launches the built app on the Flipper. Shown in capitals."

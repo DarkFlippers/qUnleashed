@@ -11,6 +11,7 @@
 - Theme: **Snow over the app from December 1 to January 14, with a switch in Theme settings to turn it off** (by @mishamyte | PR #566)
 - Theme: **A holiday app icon and Unleashed logo until January 14** (by @mishamyte | PR #567)
 - App updates: **Show the release notes in the update prompt** (by @mishamyte | PR #585)
+- Flibler: **Compile apps on Windows, and show why a build failed** (by @mishamyte | PR #584)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
