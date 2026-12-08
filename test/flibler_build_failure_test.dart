@@ -14,8 +14,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qunleashed/pages/flibler/project/build_failure.dart';
 import 'package:qunleashed/pages/flibler/project/build_failure_card.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
+import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';
 import 'package:qunleashed/theme/theme.dart';
+
+import 'firmware_fixture.dart';
+import 'view_size.dart';
 
 const _compile = FapBuildException(
   'arm-none-eabi-gcc.exe failed with exit code 1',
@@ -83,7 +87,23 @@ void main() {
     });
   });
 
-  test('a failed build keeps the whole failure for the screen', () async {
+  test('a build that returned a failure throws it whole', () {
+    final thrown = AssemblerBuildService.failedBuild(
+      const FapBuildResult(
+        success: false,
+        app: null,
+        error: 'arm-none-eabi-gcc.exe failed with exit code 1',
+        failure: _compile,
+      ),
+    );
+
+    expect(thrown.message, 'arm-none-eabi-gcc.exe failed with exit code 1');
+    expect(thrown.failure, same(_compile));
+  });
+
+  /// A project folder [FliblerProjectController.loadProject] accepts, and a
+  /// controller whose build fails the way gcc rejecting the source does.
+  FliblerProjectController failingProject() {
     SharedPreferences.setMockInitialValues({});
     final project = Directory.systemTemp.createTempSync('flibler_failure');
     addTearDown(() => project.deleteSync(recursive: true));
@@ -92,7 +112,6 @@ void main() {
           'App(appid="hello", name="Hello", '
           'apptype=FlipperAppType.EXTERNAL, entry_point="hello_main")\n',
         );
-
     final controller = FliblerProjectController(
       buildProject: ({required root}) async =>
           throw AssemblerBuildFailedException(
@@ -102,6 +121,11 @@ void main() {
     );
     addTearDown(controller.dispose);
     controller.setFolder(project.path);
+    return controller;
+  }
+
+  test('a failed build keeps the whole failure for the screen', () async {
+    final controller = failingProject();
     expect(await controller.loadProject(), isTrue, reason: controller.error);
 
     expect(await controller.build(), isFalse);
@@ -113,6 +137,36 @@ void main() {
       isNull,
       reason: 'the card shows it; the status line would say it twice',
     );
+  });
+
+  testWidgets('the project screen shows the card after a failed build', (
+    tester,
+  ) async {
+    sizeView(tester, const Size(900, 1600));
+    final controller = failingProject();
+    await tester.runAsync(controller.loadProject);
+    final (device, _) = mountedDevice();
+    await tester.pumpWidget(
+      wrapWithDevice(FliblerProjectPage(controller: controller), device),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FliblerBuildFailureCard), findsNothing);
+
+    await tester.tap(find.text('BUILD'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FliblerBuildFailureCard), findsOneWidget);
+    expect(find.text('The app did not compile'), findsOneWidget);
+    // The card's own copy is a SelectableText; a plain Text with the same
+    // words is the status line under the button, saying it a second time.
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data == _compile.message,
+      ),
+      findsNothing,
+    );
+
+    await closeDevice(tester, device);
   });
 
   group('the card', () {
@@ -157,6 +211,33 @@ void main() {
         shown(tester),
         contains("hello.c:40:9: warning: unused variable 'rate'"),
         reason: 'the whole output, not its first line',
+      );
+    });
+
+    testWidgets('colours a line by what gcc called it', (tester) async {
+      await show(tester, FliblerBuildFailure.of(_compile));
+      final colors = tester
+          .element(find.byType(FliblerBuildFailureCard))
+          .appColors;
+      final spans = <String, Color?>{};
+      for (final text in tester.widgetList<SelectableText>(
+        find.byType(SelectableText),
+      )) {
+        text.textSpan?.visitChildren((span) {
+          if (span is TextSpan && span.text != null) {
+            spans[span.text!.trim()] = span.style?.color;
+          }
+          return true;
+        });
+      }
+
+      expect(
+        spans["hello.c:12:5: error: unknown type name 'NfcListener'"],
+        colors.danger,
+      );
+      expect(
+        spans["hello.c:40:9: warning: unused variable 'rate'"],
+        Colors.amber.shade600,
       );
     });
 

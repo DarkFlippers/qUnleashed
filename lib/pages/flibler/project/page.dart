@@ -20,14 +20,18 @@ import 'controller.dart';
 import '../../devices/device_scope.dart';
 
 class FliblerProjectPage extends StatefulWidget {
-  const FliblerProjectPage({super.key});
+  const FliblerProjectPage({super.key, this.controller});
+
+  /// The project to show; the app's one by default.
+  final FliblerProjectController? controller;
 
   @override
   State<FliblerProjectPage> createState() => _FliblerProjectPageState();
 }
 
 class _FliblerProjectPageState extends State<FliblerProjectPage> {
-  final FliblerProjectController _ctrl = FliblerProjectController.instance;
+  late final FliblerProjectController _ctrl =
+      widget.controller ?? FliblerProjectController.instance;
   late final TextEditingController _repoField = TextEditingController(
     text: _ctrl.repoUrl,
   );

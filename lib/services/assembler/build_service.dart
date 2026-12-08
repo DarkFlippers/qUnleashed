@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:dartufbt/dartufbt.dart';
+import 'package:flutter/foundation.dart';
 
 import '../localization/l10n.dart';
 import 'controller.dart';
@@ -47,6 +48,15 @@ bool isLocalEnvironmentFailure(Object error) =>
 class AssemblerBuildService {
   const AssemblerBuildService._();
 
+  /// What a build that returned a failure throws: its line, and the dartufbt
+  /// failure behind it for a screen that shows more than the line.
+  @visibleForTesting
+  static AssemblerBuildFailedException failedBuild(FapBuildResult result) =>
+      AssemblerBuildFailedException(
+        result.error ?? l10n.buildErrorFailed,
+        failure: result.failure,
+      );
+
   static const String manifestName = 'application.fam';
 
   static void ensureReady() {
@@ -89,10 +99,7 @@ class AssemblerBuildService {
       );
       for (final result in results) {
         if (!result.success || result.fap == null) {
-          throw AssemblerBuildFailedException(
-            result.error ?? l10n.buildErrorFailed,
-            failure: result.failure,
-          );
+          throw failedBuild(result);
         }
         controller.logger.info('Built ${result.fap!.path}');
       }
@@ -151,10 +158,7 @@ class AssemblerBuildService {
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
       if (!result.success || result.fap == null) {
-        throw AssemblerBuildFailedException(
-          result.error ?? l10n.buildErrorFailed,
-          failure: result.failure,
-        );
+        throw failedBuild(result);
       }
       controller.logger.info('Built ${result.fap!.path}');
       return result.fap!.readAsBytesSync();
