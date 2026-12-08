@@ -103,7 +103,15 @@ void main() {
     test('reads -2 as a failed attack, not as no key', () {
       expect(
         () => pairWith(FakeEngine(-2).call, uid, attempt, partners),
-        throwsA(isA<StateError>()),
+        // The message, not only the type: an unknown code throws a StateError
+        // too, and would pass for this one with its own case gone.
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('could not allocate'),
+          ),
+        ),
       );
     });
 

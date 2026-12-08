@@ -18,11 +18,12 @@
 // `*count`. NULL when lfsr_recovery32 could not allocate - which it reports as
 // NULL or as an empty list.
 //
-// Empty, because crapto1 as vendored returns the state list it already has
-// when a bucket allocation fails, with no states in it. A real 32-bit keystream
-// leaves tens of thousands, so an empty list is memory running out, and taken
-// as "no key" it would hide that. A failure before the buckets frees pointers
-// it never set, which no check here can catch - #578.
+// Empty, because crapto1 as vendored returns the state list it already has,
+// with no states in it, when its last bucket allocation fails. A real 32-bit
+// keystream leaves tens of thousands, so an empty list is memory running out,
+// and taken as "no key" it would hide that. A failure at any earlier bucket, or
+// before the buckets, frees pointers it never set, which no check here can
+// catch - #578.
 //
 // Rolled back no further, to the key, because that point serves every attempt
 // made with the same key: feeding the nonce in is linear - no keystream bit
