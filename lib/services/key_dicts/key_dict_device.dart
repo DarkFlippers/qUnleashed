@@ -56,7 +56,9 @@ class KeyDictChangedException implements Exception {
   final bool copyLeft;
 
   @override
-  String toString() => 'KeyDictChangedException: $path changed on the Flipper';
+  String toString() =>
+      'KeyDictChangedException: $path changed on the Flipper'
+      '${copyLeft ? ', and the copy written beside it could not be deleted' : ''}';
 }
 
 /// MD5 of [bytes] in the spelling [KeyDictDevice.md5] uses.

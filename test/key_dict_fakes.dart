@@ -55,7 +55,7 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// rename went out and before it touched the file - a test then leaves the
   /// file as the rename did. The copy beside it stays, as the firmware leaves
   /// it - except after a [FlipperRpcStorageExistException], when
-  /// `FlipperKeyDictDevice.replace` deletes it.
+  /// `FlipperKeyDictDevice.replace` deletes it, unless [discardFails].
   final Map<String, Object> failInRename = {};
 
   /// Thrown by the next `replace` of the path it names, once, after its
@@ -148,7 +148,8 @@ class FakeKeyDictDevice implements KeyDictDevice {
     final inRename = failInRename.remove(path);
     if (inRename != null) {
       // The copy stays, as the firmware leaves it - but after the copy's
-      // refusal `FlipperKeyDictDevice.replace` deletes it.
+      // refusal `FlipperKeyDictDevice.replace` deletes it, unless that
+      // delete fails.
       if (inRename is FlipperRpcStorageExistException && !discardFails) {
         disk.remove('$path.tmp');
       }

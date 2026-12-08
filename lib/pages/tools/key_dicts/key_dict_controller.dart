@@ -29,11 +29,15 @@
 // on its end since, which the Flipper's dictionary apps add to a file that
 // lacks one (`keys_dict_add_ending_new_line`) - and the copy's source, the
 // `.tmp` below, is still beside it: it is removed once the copy reports
-// success. Both, and the list on screen is written again; anything else is a
-// change made on the Flipper and is reloaded as above. A file removed on the
-// Flipper, or its last keys deleted there, after that rename went out and
-// before the next save looks, looks the same and is written over; nothing
-// else does. That newline is never a change of anybody's, on any file.
+// success. Both, and the list on screen is written again - as it is for the
+// file as it was read with that copy beside it, a rename that never reached
+// the Flipper. Anything else is a change made on the Flipper and is reloaded
+// as above, the file as read included once the copy is gone: the rename
+// landed and something put it back. A file removed on the Flipper, or its
+// last keys deleted there, after that rename went out and before the next
+// save looks, with the copy still there, looks the same as one cut short and
+// is written over; nothing else does. That newline is never a change of
+// anybody's, on any file.
 //
 // Two gaps are left, each narrower than a storage message: a card with room
 // for the upload and not quite for the copy, whose short write the copy
@@ -59,7 +63,10 @@
 //   dictionary, or the dictionary itself, were deleted on the Flipper since,
 //   those keys come back. Losing every key past a cut is the worse mistake.
 //   Any other `.tmp` is left alone until the next save's rename consumes it,
-//   and a page whose write failed does not call itself saved until one has.
+//   and a page whose write failed does not call itself saved until one has -
+//   except after a write in doubt whose file then changed without being cut
+//   short of it: that copy may be the only whole one of the keys past a cut,
+//   so it stays, and the page calls itself saved.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart';
@@ -178,8 +185,9 @@ class KeyDictController extends ChangeNotifier {
   /// dictionary apps put on such a file when they open it.
   Set<String?> get _unchanged {
     final saved = _savedBytes;
-    // Every dictionary app opens its file create-if-missing
-    // (`KeysDictModeOpenAlways`): an empty one is as missing as none.
+    // The NFC app's key dictionary screens, MFKey and T5577's save open the
+    // user file create-if-missing (`KeysDictModeOpenAlways`): an empty one is
+    // as missing as none.
     if (saved == null) return {null, md5Of(const [])};
     return {
       md5Of(saved),
@@ -188,12 +196,19 @@ class KeyDictController extends ChangeNotifier {
     };
   }
 
-  /// Whether a write of this page's may have left `<dictionary>.tmp` behind -
-  /// one that failed, other than by an MD5 check's refusal after which
-  /// `replace` deleted it - for the next visit to take back in. Until a
-  /// write's rename has consumed it, the page writes rather than call itself
-  /// saved.
+  /// Whether `<dictionary>.tmp` may stand beside the file for the next visit
+  /// to take back in: one a read took in, or one a write of this page's left -
+  /// a write that failed, other than by an MD5 check's refusal after which
+  /// `replace` deleted it. Until a write's rename has consumed it, the page
+  /// writes rather than call itself saved, except as the header says for a
+  /// write in doubt whose file then changed.
   bool _tmpStanding = false;
+
+  /// A save found the file changed on the Flipper and the read after it
+  /// failed: the list the page calls saved is no longer the one there. The
+  /// next save reads the file rather than write - an edit back to that list
+  /// would otherwise read as saved, with nothing written.
+  KeyDictChangedException? _unread;
 
   /// The last write whose rename went out and did not come back as done - a
   /// failure other than the copy's refusal, which wrote nothing, a dropped
@@ -352,6 +367,7 @@ class KeyDictController extends ChangeNotifier {
     _savedDoc = onCard;
     _savedBytes = bytes;
     _attempt = null;
+    _unread = null;
     _backupStanding = backup != null;
     final taken =
         temporary != null &&
@@ -382,8 +398,8 @@ class KeyDictController extends ChangeNotifier {
   KeyDictDocument _decode(List<int> bytes) =>
       KeyDictDocument.decode(bytes, keyChars: kind.keyChars);
 
-  /// After a read: saved, unless a copy changed what is shown, which is saved
-  /// as an edit would be.
+  /// After a read: saved, unless a copy changed what is shown or a `.tmp` may
+  /// still stand beside the file; either is saved as an edit would be.
   void _afterRead() {
     if (identical(_doc, _savedDoc) && !_tmpStanding) {
       _save = KeyDictSave.saved;
@@ -536,6 +552,7 @@ class KeyDictController extends ChangeNotifier {
     // undone after it would otherwise read as saved while the key is gone
     // from the card. Nor with a copy left beside the file - see the header.
     if (_attempt == null &&
+        _unread == null &&
         !_backupStanding &&
         !_tmpStanding &&
         _isSaved(doc)) {
@@ -553,26 +570,18 @@ class KeyDictController extends ChangeNotifier {
     _saveFailure = null;
     _changed();
     try {
-      await _write(doc);
-      _save = identical(_doc, doc) ? KeyDictSave.saved : KeyDictSave.pending;
+      if (_unread case final change?) {
+        await _readChanged(change);
+      } else {
+        await _write(doc);
+        _save = identical(_doc, doc) ? KeyDictSave.saved : KeyDictSave.pending;
+      }
     } on KeyDictChangedException catch (e) {
       // Changed on the Flipper: whatever became of a write in doubt no longer
       // matters, even if the read below fails.
       _attempt = null;
-      // Edits made while this was out are dropped with the rest: they were
-      // made on top of a list the Flipper no longer holds.
-      try {
-        await _readUser(takeTemporary: false);
-        _reloadedAfterChange = true;
-        _saveAgain = false;
-        _afterRead();
-        LogService.caught(
-          '[KeyDict] $e; reloaded it, and the changes made here since the '
-          'last save were not saved',
-        );
-      } catch (e) {
-        _failed(e);
-      }
+      _unread = e;
+      await _readChanged(e);
     } catch (e) {
       _failed(e);
     } finally {
@@ -588,6 +597,25 @@ class KeyDictController extends ChangeNotifier {
     }
   }
 
+  /// Reads the file a save found changed. Edits made while that save was out
+  /// are dropped with the rest: they were made on top of a list the Flipper
+  /// no longer holds. A read that fails leaves [_unread] set.
+  Future<void> _readChanged(KeyDictChangedException change) async {
+    try {
+      await _readUser(takeTemporary: false);
+    } catch (e) {
+      _failed(e);
+      return;
+    }
+    _reloadedAfterChange = true;
+    _saveAgain = false;
+    _afterRead();
+    LogService.caught(
+      '[KeyDict] $change; reloaded it, and the changes made here since the '
+      'last save were not saved',
+    );
+  }
+
   /// Puts [doc] on the Flipper, unless the file there changed since it was
   /// read, and then clears the recovery tools' copy.
   Future<void> _write(KeyDictDocument doc) async {
@@ -599,34 +627,39 @@ class KeyDictController extends ChangeNotifier {
       // as good as written: the Flipper reads no file as no keys.
       if (current == attempt.md5 ||
           (current == null && attempt.doc.encode().isEmpty)) {
-        // Landed, and its rename consumed the copy.
-        _tmpStanding = false;
+        // Landed: any copy still beside it is empty or the file itself. Bytes
+        // that were there already do not show that the rename went through,
+        // though, so then the next write makes sure of the copy.
+        if (!_unchanged.contains(attempt.md5)) _tmpStanding = false;
         _savedDoc = attempt.doc;
         _savedBytes = current == null ? null : attempt.doc.encode();
-      } else if (!_unchanged.contains(current)) {
-        // Neither what was read nor what was written: this page's rename cut
-        // short, or a change made on the Flipper - see the header.
+      } else {
+        // Not what was written: a rename that never reached the Flipper, one
+        // cut short, or a change made on the Flipper after one landed. The
+        // copy, which the rename consumes, tells them apart - see the header.
         final copy = await _device.md5('$path.tmp');
         if (copy != attempt.md5) {
           if (copy == null) _tmpStanding = false;
           throw KeyDictChangedException(path);
         }
-        final bytes = await _device.read(path);
-        if (!_cutShort(bytes, attempt.doc.encode())) {
-          // Not written over by the reload: cut short and then changed, the
-          // file would leave the copy the only whole one of the keys past
-          // the cut. The next save's upload replaces it.
-          _tmpStanding = false;
-          throw KeyDictChangedException(path);
+        if (!_unchanged.contains(current)) {
+          final bytes = await _device.read(path);
+          if (!_cutShort(bytes, attempt.doc.encode())) {
+            // Not written over by the reload: cut short and then changed, the
+            // file would leave the copy the only whole one of the keys past
+            // the cut. The next save's upload replaces it.
+            _tmpStanding = false;
+            throw KeyDictChangedException(path);
+          }
+          _savedDoc = bytes == null
+              ? KeyDictDocument.empty(keyChars: kind.keyChars)
+              : _decode(bytes);
+          _savedBytes = bytes;
+          LogService.caught(
+            '[KeyDict] $path was cut short by a rename that did not finish; '
+            'writing it again',
+          );
         }
-        _savedDoc = bytes == null
-            ? KeyDictDocument.empty(keyChars: kind.keyChars)
-            : _decode(bytes);
-        _savedBytes = bytes;
-        LogService.caught(
-          '[KeyDict] $path was cut short by a rename that did not finish; '
-          'writing it again',
-        );
       }
       _attempt = null;
     }
