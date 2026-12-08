@@ -4,7 +4,8 @@ Status: Accepted (2026-12-06). Amended the same day for #538: one Windows
 download in place of three, with the setup inside it, and the app's own setup
 and uninstall windows - §9. Amended again the same day: the app's own update
 runs in that window, "Updating qUnleashed…", rather than with nothing on
-screen - §5.
+screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
+Just run, and goes through §9's choice on every start - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -309,10 +310,21 @@ beside the app, as `setup.exe`.
 
   Install runs the setup silently with `/CLOSEAPPLICATIONS` and waits, then
   offers to open the installed copy. Just run starts the app in the same
-  process and leaves a marker beside the unpacked executable, so that download
-  stops asking and the next one asks again. The installed copy is read from
-  the uninstall entry (`InstalledCopy`), not from §1's marker, which only says
-  whether *this* copy is installed.
+  process, for that start only: the next start of the download goes through
+  the choice above again. The installed copy is read from the uninstall entry
+  (`InstalledCopy`), not from §1's marker, which only says whether *this*
+  copy is installed.
+
+  **Amended 2026-12-08 (#581): Just run is no longer remembered.** 0.19.0
+  dev builds left a marker beside the unpacked executable so that download
+  stopped asking, which left a double-click on that version no way to
+  install it short of clearing `%TEMP%`: the copy it starts is portable and
+  cannot install itself, and the same file, even downloaded again, reuses
+  the folder named for the file's hash, with the marker still in it. The download is the installer, and whoever
+  starts it is choosing. The cost: the window's size and place are kept only
+  for a run whose first window is the app's (`ShowFirst` in
+  `windows/runner/flutter_window.cpp`), so the app run this way opens at the
+  default size every time.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
   Windows and not silently, creates a file, starts `qunleashed.exe
   --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)

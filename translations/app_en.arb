@@ -9218,7 +9218,7 @@
   },
   "windowsSetupJustRun": "Just run",
   "@windowsSetupJustRun": {
-    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it, for this start only: the download asks again the next time it is opened. Windows only."
   },
   "windowsSetupInstalling": "Installing qUnleashed…",
   "@windowsSetupInstalling": {
