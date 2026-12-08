@@ -38,12 +38,20 @@ class AssemblerBuildFailedException implements Exception {
 /// Whether a failed local build says something about this computer rather than
 /// about the app: everything here can be retried on the build server.
 bool isLocalEnvironmentFailure(Object error) =>
-    error is AssemblerNotReadyException ||
-    error is FapEnvironmentException ||
+    isToolchainFailure(error) ||
     error is FileSystemException ||
-    error is ProcessException ||
     error is OSError ||
     error is ArchiveException;
+
+/// Whether the SDK or the toolchain on this computer could not do the build -
+/// not installed, would not start, or failed without saying why - and so it
+/// is certainly not the app's fault. Narrower than
+/// [isLocalEnvironmentFailure]: a file error can be the app's own, an icon
+/// folder its manifest names and that is not there.
+bool isToolchainFailure(Object error) =>
+    error is AssemblerNotReadyException ||
+    error is FapEnvironmentException ||
+    error is ProcessException;
 
 class AssemblerBuildService {
   const AssemblerBuildService._();

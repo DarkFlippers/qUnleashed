@@ -64,13 +64,16 @@ class FliblerRecentSource {
   });
 }
 
+/// Compiles a project folder into its apps, as
+/// [AssemblerBuildService.buildProject] does.
+typedef FliblerBuild = Future<List<FapBuildResult>> Function({
+  required Directory root,
+});
+
 class FliblerProjectController extends ChangeNotifier {
-  FliblerProjectController({
-    FlipperClient? client,
-    Future<List<FapBuildResult>> Function({required Directory root})?
-    buildProject,
-  }) : _client = client ?? FlipperOneClient().get(),
-       _buildProject = buildProject ?? AssemblerBuildService.buildProject;
+  FliblerProjectController({FlipperClient? client, FliblerBuild? buildProject})
+    : _client = client ?? FlipperOneClient().get(),
+      _buildProject = buildProject ?? AssemblerBuildService.buildProject;
 
   static final FliblerProjectController instance = FliblerProjectController();
 
@@ -78,8 +81,7 @@ class FliblerProjectController extends ChangeNotifier {
 
   /// Compiles a project folder: [AssemblerBuildService.buildProject], or a
   /// test's stand-in, since the real one needs a deployed toolchain.
-  final Future<List<FapBuildResult>> Function({required Directory root})
-  _buildProject;
+  final FliblerBuild _buildProject;
   final AssemblerController _assembler = AssemblerController.instance;
 
   FliblerSourceKind _kind = FliblerSourceKind.folder;
@@ -312,15 +314,12 @@ class FliblerProjectController extends ChangeNotifier {
     } catch (e, stack) {
       final failure = FliblerBuildFailure.of(e);
       _buildFailure = failure;
-      // Kept here or upstream, not both. A project has no source bundle the
-      // server could fetch, so this build ends here; a fault in the
-      // toolchain still moves catalog builds to the server, and
-      // markLocalFault keeps it unless dartufbt did. A file error is not
-      // such a fault: it can be one the project names. A failure dartufbt
-      // returned as a result, it kept before returning. The one exception is
-      // a silent toolchain's first failure of a run: its issue keeps a line
-      // of its own beside dartufbt's.
-      if (failure.kind == FliblerFailureKind.environment) {
+      // Kept once. A project has no source bundle the server could fetch,
+      // so this build ends here; a toolchain fault still moves catalog builds
+      // to the server, and markLocalFault keeps it. A file error is not one:
+      // it can be a file the project names. A failure dartufbt returned as a
+      // result, it kept before returning. Anything else is kept here.
+      if (isToolchainFailure(e)) {
         _assembler.markLocalFault(e, stack);
       } else if (e is! AssemblerBuildFailedException || e.failure == null) {
         _assembler.logger.error('$e');

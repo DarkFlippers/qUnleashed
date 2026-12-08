@@ -24,26 +24,34 @@ import 'kept_lines.dart';
 import 'quiet_log.dart';
 
 void main() {
-  test('a fault dartufbt did not log is kept, as an error', () {
+  test('every local fault is kept, as an error, with what ran', () {
     recordKeptLines();
     final controller = AssemblerController.instance;
 
+    // dartufbt throws these on unlogged, and a catalog build goes on to the
+    // server: this is the one line that says why it left this computer.
     quietly(() {
-      // dartufbt logs its own before throwing it on.
       controller.markLocalFault(
-        const FapEnvironmentException('Toolchain binary not found: gcc'),
+        const FapEnvironmentException(
+          'arm-none-eabi-gcc.exe could not start: Access is denied (error 5)',
+          diagnostics:
+              'would have run in: /sdk/scripts/ufbt\n'
+              'arm-none-eabi-gcc -c hello.c',
+        ),
         StackTrace.empty,
       );
-      // Nobody logs this one: a catalog build goes on to the server.
       controller.markLocalFault(
-        const FileSystemException('Access is denied', '/ufbt/build'),
+        const FileSystemException('Disk full', '/ufbt/build'),
         StackTrace.empty,
       );
     });
 
     final kept = keptAbout('Local builds are unavailable');
-    expect(kept, [contains('Access is denied')]);
-    expect(keptLevelOf(kept.single), KeptLevel.error);
+    expect(kept, [
+      allOf(contains('could not start'), contains('-c hello.c')),
+      contains('Disk full'),
+    ]);
+    expect(kept.map(keptLevelOf), everyElement(KeptLevel.error));
   });
 
   test('only a silent toolchain is raised, and once a run', () {

@@ -33,6 +33,12 @@ const _compile = FapBuildException(
   diagnostics: 'ran in: /sdk/scripts/ufbt\narm-none-eabi-gcc -c hello.c',
 );
 
+/// [_compile] the way a build hands it to the project screen.
+const _compileFailed = AssemblerBuildFailedException(
+  'arm-none-eabi-gcc.exe failed with exit code 1',
+  failure: _compile,
+);
+
 const _silent = FapToolchainException(
   'arm-none-eabi-gcc.exe failed with exit code 1',
   diagnostics:
@@ -43,12 +49,7 @@ const _silent = FapToolchainException(
 void main() {
   group('what kind of failure it was', () {
     test('a compiler that said why is the app', () {
-      final failure = FliblerBuildFailure.of(
-        const AssemblerBuildFailedException(
-          'arm-none-eabi-gcc.exe failed with exit code 1',
-          failure: _compile,
-        ),
-      );
+      final failure = FliblerBuildFailure.of(_compileFailed);
 
       expect(failure.kind, FliblerFailureKind.compile);
       expect(failure.output, _compile.output);
@@ -183,10 +184,7 @@ void main() {
   /// A project folder [FliblerProjectController.loadProject] accepts, and a
   /// controller whose build fails as [buildProject] does - by default, the
   /// way gcc rejecting the source does.
-  FliblerProjectController failingProject({
-    Future<List<FapBuildResult>> Function({required Directory root})?
-    buildProject,
-  }) {
+  FliblerProjectController failingProject({FliblerBuild? buildProject}) {
     SharedPreferences.setMockInitialValues({});
     final project = Directory.systemTemp.createTempSync('flibler_failure');
     addTearDown(() => project.deleteSync(recursive: true));
@@ -197,11 +195,7 @@ void main() {
         );
     final controller = FliblerProjectController(
       buildProject:
-          buildProject ??
-          ({required root}) async => throw AssemblerBuildFailedException(
-            _compile.message,
-            failure: _compile,
-          ),
+          buildProject ?? ({required root}) async => throw _compileFailed,
     );
     addTearDown(controller.dispose);
     controller.setFolder(project.path);
@@ -237,10 +231,7 @@ void main() {
       final controller = failingProject(
         buildProject: ({required root}) async {
           if (++builds == 1) {
-            throw AssemblerBuildFailedException(
-              _compile.message,
-              failure: _compile,
-            );
+            throw _compileFailed;
           }
           return second.future;
         },
@@ -255,9 +246,7 @@ void main() {
         isNull,
         reason: 'the old failure would sit beside a build that is running',
       );
-      second.completeError(
-        AssemblerBuildFailedException(_compile.message, failure: _compile),
-      );
+      second.completeError(_compileFailed);
       await building;
       expect(controller.buildFailure, isNotNull);
 
@@ -419,15 +408,18 @@ void main() {
       expect(shown(tester), isNot(contains('\r')));
     });
 
-    testWidgets('keeps Details open while it is the same failure', (
+    testWidgets('folds what ran away until asked, while the failure lasts', (
       tester,
     ) async {
       const command = 'arm-none-eabi-gcc -c hello.c';
       final failure = FliblerBuildFailure.of(_compile);
       await show(tester, failure);
+      expect(shown(tester), isNot(contains(command)));
+
       await tester.tap(find.text('Details'));
       await tester.pumpAndSettle();
       expect(shown(tester), contains(command));
+      expect(shown(tester), contains('ran in: /sdk/scripts/ufbt'));
 
       // The page rebuilds on DeviceScope's five-second battery poll.
       await show(tester, failure);
@@ -460,17 +452,6 @@ void main() {
       // which this pane never attaches to on desktop.
       expect(tester.takeException(), isNull);
     }, variant: TargetPlatformVariant.desktop());
-
-    testWidgets('folds what ran away until asked', (tester) async {
-      await show(tester, FliblerBuildFailure.of(_compile));
-      expect(shown(tester), isNot(contains('arm-none-eabi-gcc -c hello.c')));
-
-      await tester.tap(find.text('Details'));
-      await tester.pumpAndSettle();
-
-      expect(shown(tester), contains('arm-none-eabi-gcc -c hello.c'));
-      expect(shown(tester), contains('ran in: /sdk/scripts/ufbt'));
-    });
 
     testWidgets('says a silent toolchain is not the app', (tester) async {
       await show(tester, FliblerBuildFailure.of(_silent));

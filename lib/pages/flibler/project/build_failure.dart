@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dartufbt/dartufbt.dart';
 
 import '../../../services/assembler/build_service.dart';
@@ -36,7 +34,7 @@ class FliblerBuildFailure {
       _ => null,
     };
     return FliblerBuildFailure(
-      kind: _isToolchain(error)
+      kind: isToolchainFailure(error)
           ? FliblerFailureKind.environment
           : _pointsAtSource(fap?.output)
           ? FliblerFailureKind.compile
@@ -61,15 +59,6 @@ class FliblerBuildFailure {
 
   /// All of it, for a clipboard: what a bug report about this build needs.
   String get report => [message, ?output, ?diagnostics].join('\n\n');
-
-  /// Narrower than [isLocalEnvironmentFailure], which decides whether a build
-  /// can go to the server and counts any file error. Here the card tells the
-  /// user it is not the app's fault, and a file error can be the app's own: an
-  /// icon folder its manifest names and that is not there.
-  static bool _isToolchain(Object error) =>
-      error is FapEnvironmentException ||
-      error is AssemblerNotReadyException ||
-      error is ProcessException;
 
   /// gcc's `file:line:col: error:`, `fatal error:` included - a missing
   /// header is the app's too. Not every tool that prints is the compiler
