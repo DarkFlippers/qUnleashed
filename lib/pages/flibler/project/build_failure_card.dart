@@ -26,6 +26,18 @@ class FliblerBuildFailureCard extends StatefulWidget {
 class _FliblerBuildFailureCardState extends State<FliblerBuildFailureCard> {
   bool _details = false;
 
+  /// Shared by the output's scroll view and its scrollbar. Without it the
+  /// scrollbar falls back to the route's primary controller, which on desktop
+  /// this view never attaches to: a drag on the thumb throws in debug and does
+  /// nothing in release.
+  final ScrollController _outputScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _outputScroll.dispose();
+    super.dispose();
+  }
+
   /// Tall enough for a compiler's first few errors with their context, short
   /// enough that the actions under it stay on screen.
   static const double _outputHeight = 260;
@@ -133,8 +145,9 @@ class _FliblerBuildFailureCardState extends State<FliblerBuildFailureCard> {
     );
   }
 
-  /// Text the toolchain wrote, the way the console shows it: monospace, on the
-  /// terminal background, an error line red and a warning amber.
+  /// Text from the toolchain, monospace on the console's terminal background,
+  /// a line coloured by gcc's own marker for it: an error red, a warning
+  /// amber.
   Widget _terminal(BuildContext context, String text, {double? maxHeight}) {
     final colors = context.appColors;
     final base = TextStyle(
@@ -165,7 +178,9 @@ class _FliblerBuildFailureCardState extends State<FliblerBuildFailureCard> {
           : ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxHeight),
               child: Scrollbar(
+                controller: _outputScroll,
                 child: SingleChildScrollView(
+                  controller: _outputScroll,
                   padding: const EdgeInsets.all(10),
                   child: body,
                 ),

@@ -1,10 +1,14 @@
 // A toolchain that is deployed and still fails without a word is an issue.
 //
-// Every other local fault is something missing the user can put back - an SDK
-// not downloaded, a toolchain binary gone - and stays a log. This one is ours:
-// a PATH that left Windows' `cc1.exe` without its DLL failed every local build
-// started from the Start menu, and it reached Sentry only as error *logs*,
-// which nothing alerts on. ADR 0013 §2.
+// The other local faults are ones the user can usually fix - an SDK not
+// downloaded, a toolchain binary gone - and stay logs. This one was ours: a
+// PATH that left Windows' `cc1.exe` without its DLL failed a local build
+// whenever the app's PATH held no other copy of it, and it reached Sentry only
+// as error *logs*, which nothing alerts on. ADR 0013 §2.
+//
+// One test, in this order, on purpose: the once-a-run latch lives on the
+// singleton, so the "raises nothing" checks have to run before anything has
+// spent it, or they would pass because of the latch rather than the type.
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';

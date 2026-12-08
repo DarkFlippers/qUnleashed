@@ -1,26 +1,26 @@
+import 'dart:io';
+
 import 'package:dartufbt/dartufbt.dart';
 
 import '../../../services/assembler/build_service.dart';
 
 /// Why a build failed, in the terms the project screen explains it in.
 enum FliblerFailureKind {
-  /// The compiler ran and rejected the app's source: the app's to fix.
+  /// A tool ran and printed why it failed - the compiler rejecting the app's
+  /// source, almost always, and the app's to fix.
   compile,
 
-  /// This computer's SDK or toolchain could not do the build at all, which no
-  /// change to the app would fix.
+  /// The SDK or the toolchain on this computer could not do the build: not
+  /// installed, would not start, or failed without a word.
   environment,
 
-  /// Anything else: a manifest the builder refused, an API check that failed.
+  /// Anything else: a manifest the builder refused, an API check that failed,
+  /// a file the app names that is not there.
   other,
 }
 
-/// A failed build, kept whole for the screen.
-///
-/// Before this the screen had `'$error'`, which for a dartufbt failure is its
-/// one line - "arm-none-eabi-gcc.exe failed with exit code 1" - and nothing a
-/// user could act on. What the compiler printed went to the console, and what
-/// ran went to the log.
+/// A failed build, kept whole for the screen: what kind it was, its line, and
+/// what the toolchain printed and ran.
 class FliblerBuildFailure {
   const FliblerBuildFailure({
     required this.kind,
@@ -36,7 +36,7 @@ class FliblerBuildFailure {
       _ => null,
     };
     return FliblerBuildFailure(
-      kind: isLocalEnvironmentFailure(error)
+      kind: _isToolchain(error)
           ? FliblerFailureKind.environment
           : fap?.output != null
           ? FliblerFailureKind.compile
@@ -52,7 +52,7 @@ class FliblerBuildFailure {
   /// The line the build failed with.
   final String message;
 
-  /// What the compiler printed, errors first as it wrote them.
+  /// What the tool printed: all of its stdout, then all of its stderr.
   final String? output;
 
   /// What ran and where, as dartufbt recorded it.
@@ -60,4 +60,13 @@ class FliblerBuildFailure {
 
   /// All of it, for a clipboard: what a bug report about this build needs.
   String get report => [message, ?output, ?diagnostics].join('\n\n');
+
+  /// Narrower than [isLocalEnvironmentFailure], which decides whether a build
+  /// can go to the server and counts any file error. Here the card tells the
+  /// user it is not the app's fault, and a file error can be the app's own: an
+  /// icon folder its manifest names and that is not there.
+  static bool _isToolchain(Object error) =>
+      error is FapEnvironmentException ||
+      error is AssemblerNotReadyException ||
+      error is ProcessException;
 }

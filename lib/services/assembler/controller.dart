@@ -193,12 +193,13 @@ class AssemblerController extends ChangeNotifier {
   /// binary, an unreadable state folder, a process that would not start. The
   /// server takes over until the SDK or the toolchain is deployed again.
   ///
-  /// A toolchain that is deployed and still fails without a word is also an
-  /// issue, once a run: everything else here is something missing that the
-  /// user can put back, and that one is a fault in how this app drives the
-  /// toolchain - it was a PATH that left `cc1.exe` without its DLL, for every
-  /// Windows build started from the Start menu, and it reached Sentry only as
-  /// log lines nobody was alerted to. ADR 0013 §2.
+  /// A toolchain that is deployed and still fails without a word is, besides,
+  /// raised as an issue, once a run. The other faults here are ones the
+  /// user's machine raises and the user can usually fix, and stay logs. That
+  /// one nobody can diagnose from the screen, and the one case seen was this
+  /// app's: a PATH that left `cc1.exe` without its DLL, on any Windows build
+  /// whose PATH held no other copy of it, which reached Sentry only as log
+  /// lines nobody was alerted to. ADR 0013 §2.
   void markLocalFault(Object error, StackTrace stack) {
     _logger.warning('Local builds are unavailable: $error');
     if (error is FapToolchainException && !_toolchainFaultReported) {

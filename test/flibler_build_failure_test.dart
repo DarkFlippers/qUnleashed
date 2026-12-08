@@ -4,6 +4,7 @@
 // exit code 1" - with the compiler's own messages in the console and what ran
 // in the log, so the screen said nothing anyone could act on. The card shows
 // what kind of failure it was, what the compiler printed, and what ran.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dartufbt/dartufbt.dart';
@@ -16,9 +17,11 @@ import 'package:qunleashed/pages/flibler/project/build_failure_card.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';
+import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'firmware_fixture.dart';
+import 'quiet_log.dart';
 import 'view_size.dart';
 
 const _compile = FapBuildException(
@@ -68,6 +71,18 @@ void main() {
       );
     });
 
+    test('a file the app names that is not there is not this computer', () {
+      // dartufbt's own error for a `fap_icon_assets` folder that is missing.
+      // The build may still go to the server on it; the card must not tell
+      // the user the app is fine.
+      expect(
+        FliblerBuildFailure.of(
+          const FileSystemException('Icons directory not found', '/app/icons'),
+        ).kind,
+        FliblerFailureKind.other,
+      );
+    });
+
     test('a refusal with nothing printed is neither', () {
       // The strict import check: dartufbt refuses the app, no tool spoke.
       final failure = FliblerBuildFailure.of(
@@ -103,7 +118,10 @@ void main() {
 
   /// A project folder [FliblerProjectController.loadProject] accepts, and a
   /// controller whose build fails the way gcc rejecting the source does.
-  FliblerProjectController failingProject() {
+  FliblerProjectController failingProject({
+    Future<List<FapBuildResult>> Function({required Directory root})?
+    buildProject,
+  }) {
     SharedPreferences.setMockInitialValues({});
     final project = Directory.systemTemp.createTempSync('flibler_failure');
     addTearDown(() => project.deleteSync(recursive: true));
@@ -113,8 +131,9 @@ void main() {
           'apptype=FlipperAppType.EXTERNAL, entry_point="hello_main")\n',
         );
     final controller = FliblerProjectController(
-      buildProject: ({required root}) async =>
-          throw AssemblerBuildFailedException(
+      buildProject:
+          buildProject ??
+          ({required root}) async => throw AssemblerBuildFailedException(
             _compile.message,
             failure: _compile,
           ),
@@ -138,6 +157,43 @@ void main() {
       reason: 'the card shows it; the status line would say it twice',
     );
   });
+
+  test(
+    'a failure goes when the next build starts, and with the project',
+    () async {
+      var builds = 0;
+      final second = Completer<List<FapBuildResult>>();
+      final controller = failingProject(
+        buildProject: ({required root}) async {
+          if (++builds == 1) {
+            throw AssemblerBuildFailedException(
+              _compile.message,
+              failure: _compile,
+            );
+          }
+          return second.future;
+        },
+      );
+      expect(await controller.loadProject(), isTrue, reason: controller.error);
+      await controller.build();
+      expect(controller.buildFailure, isNotNull);
+
+      final building = controller.build();
+      expect(
+        controller.buildFailure,
+        isNull,
+        reason: 'the old failure would sit beside a build that is running',
+      );
+      second.completeError(
+        AssemblerBuildFailedException(_compile.message, failure: _compile),
+      );
+      await building;
+      expect(controller.buildFailure, isNotNull);
+
+      controller.setFolder(Directory.systemTemp.path);
+      expect(controller.buildFailure, isNull, reason: 'another project');
+    },
+  );
 
   testWidgets('the project screen shows the card after a failed build', (
     tester,
@@ -241,6 +297,48 @@ void main() {
       );
     });
 
+    testWidgets('keeps Details open while it is the same failure', (
+      tester,
+    ) async {
+      const command = 'arm-none-eabi-gcc -c hello.c';
+      final failure = FliblerBuildFailure.of(_compile);
+      await show(tester, failure);
+      await tester.tap(find.text('Details'));
+      await tester.pumpAndSettle();
+      expect(shown(tester), contains(command));
+
+      // The page rebuilds on DeviceScope's five-second battery poll.
+      await show(tester, failure);
+      expect(shown(tester), contains(command));
+
+      await show(tester, FliblerBuildFailure.of(_compile));
+      expect(shown(tester), isNot(contains(command)), reason: 'a new failure');
+    });
+
+    testWidgets('scrolls a long output on desktop', (tester) async {
+      final output = [
+        for (var line = 1; line <= 80; line++)
+          'hello.c:$line:5: error: unknown type name',
+      ].join('\n');
+      await show(
+        tester,
+        FliblerBuildFailure.of(
+          FapBuildException(_compile.message, output: output),
+        ),
+      );
+      final pane = find.descendant(
+        of: find.byType(FliblerBuildFailureCard),
+        matching: find.byType(SingleChildScrollView),
+      );
+
+      await tester.drag(pane, const Offset(0, -200));
+      await tester.pumpAndSettle();
+
+      // A scrollbar with no controller of its own reads the route's,
+      // which this pane never attaches to on desktop.
+      expect(tester.takeException(), isNull);
+    }, variant: TargetPlatformVariant.desktop());
+
     testWidgets('folds what ran away until asked', (tester) async {
       await show(tester, FliblerBuildFailure.of(_compile));
       expect(shown(tester), isNot(contains('arm-none-eabi-gcc -c hello.c')));
@@ -302,5 +400,22 @@ void main() {
 
       expect(opened, 1);
     });
+  });
+
+  // Last in the file: it spends AssemblerController's once-a-run latch and
+  // leaves local builds marked faulted, which nothing above should meet.
+  test('a silent toolchain is this computer, and raised as an issue', () async {
+    final raised = <Object>[];
+    guardedFailureSink = (what, verb, error, stack) => raised.add(error);
+    addTearDown(() => guardedFailureSink = null);
+    final controller = failingProject(
+      buildProject: ({required root}) async => throw _silent,
+    );
+    expect(await controller.loadProject(), isTrue, reason: controller.error);
+
+    await quietlyAsync(controller.build);
+
+    expect(controller.buildFailure?.kind, FliblerFailureKind.environment);
+    expect(raised, [same(_silent)]);
   });
 }
