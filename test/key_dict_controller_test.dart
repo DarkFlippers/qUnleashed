@@ -444,6 +444,7 @@ void main() {
 
       expect(_keys(controller), [_a, _b]);
       expect(controller.reloadedAfterChange, isTrue);
+      expect(controller.save, KeyDictSave.saved, reason: 'no copy to consume');
       controller.dispose();
     });
 
