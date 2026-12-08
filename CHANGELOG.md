@@ -21,4 +21,4 @@
 - Tools: **Recover MIFARE Keys tries every line a reader logged for a sector, not only the first** (by @mishamyte | PR #569)
 - Tools: **Recover MIFARE Keys finds the keys a reader split across lines, and keeps what it found when an attack fails** (by @mishamyte | PR #574 | Fixes #570, #571, #573)
 - Fixed: **Recover MIFARE Keys no longer says a run stopped mid-attack attempted nothing** (by @mishamyte | PR #574 | Fixes #572)
-- Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | Fixes #581)
+- Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | PR #583 | Fixes #581)
