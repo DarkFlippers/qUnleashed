@@ -312,13 +312,14 @@ class FliblerProjectController extends ChangeNotifier {
     } catch (e, stack) {
       final failure = FliblerBuildFailure.of(e);
       _buildFailure = failure;
-      // Kept once here or upstream, never both. A project has no source
-      // bundle the server could fetch, so this build ends here; a fault in
-      // the toolchain still moves catalog builds to the server, and
-      // markLocalFault keeps it unless dartufbt did - though a silent
-      // toolchain's issue, once a run, keeps its own line beside dartufbt's.
-      // A file error is not such a fault: it can be one the project names. A
-      // failure dartufbt returned as a result, it kept before returning.
+      // Kept here or upstream, not both. A project has no source bundle the
+      // server could fetch, so this build ends here; a fault in the
+      // toolchain still moves catalog builds to the server, and
+      // markLocalFault keeps it unless dartufbt did. A file error is not
+      // such a fault: it can be one the project names. A failure dartufbt
+      // returned as a result, it kept before returning. The one exception is
+      // a silent toolchain's first failure of a run: its issue keeps a line
+      // of its own beside dartufbt's.
       if (failure.kind == FliblerFailureKind.environment) {
         _assembler.markLocalFault(e, stack);
       } else if (e is! AssemblerBuildFailedException || e.failure == null) {
