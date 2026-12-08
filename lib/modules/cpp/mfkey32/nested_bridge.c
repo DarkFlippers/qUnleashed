@@ -226,9 +226,9 @@ static int seednt_bitmap_get(const uint8_t* bitmap, uint16_t seed) {
 
 // Generate parity-filtered candidates for a sector's keyA and keyB, then keep
 // only those sharing a seednt16 partner in the other list. `out_a`/`out_b` are
-// caller-allocated (>= the raw candidate count, e.g. 1<<18). On allocation
-// failure the cross-filter is skipped (parity-filtered lists are returned
-// unreduced) so the true key is never dropped.
+// caller-allocated (>= the raw candidate count, e.g. 1<<18). If the seed
+// bitmaps cannot be allocated, the cross-filter is skipped (parity-filtered
+// lists are returned unreduced) so the true key is never dropped.
 //
 // `truncated` (optional) reports whether either enumeration hit its capacity.
 // The counts written back are post-filter, so the caller cannot infer this from
@@ -236,8 +236,9 @@ static int seednt_bitmap_get(const uint8_t* bitmap, uint16_t seed) {
 // yields a partial seed bitmap, so filtering the other list against it can drop
 // the true key there too.
 //
-// Returns 0, or -1 when either enumeration could not allocate, with nothing
-// written back: one list alone would filter the other to nothing.
+// Returns 0, or -1 when either enumeration could not allocate, with the counts
+// and `truncated` left unwritten: one list alone would filter the other to
+// nothing.
 QUNLEASHED_EXPORT int32_t qunleashed_rf08s_reduce_pair(
     uint32_t uid,
     uint32_t nt_a,

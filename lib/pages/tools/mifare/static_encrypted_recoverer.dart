@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import 'cuid_dict_format.dart';
 import 'nested_models.dart';
@@ -77,7 +78,9 @@ abstract class StaticEncryptedRecoverer {
 /// each batch is consumed before the next is requested.
 ///
 /// A card whose generation throws yields a [StaticCandidateDict] carrying the
-/// error instead of a body, so one bad card costs one card.
+/// error instead of a body, so one bad card costs one card. The error is
+/// logged here, with its stack: the row it becomes says only that the card
+/// failed.
 List<StaticCandidateDict> buildStaticDicts(
   List<StaticNonce> singles, {
   required CandidatePair Function(int cuid, StaticNonce a, StaticNonce b)
@@ -124,7 +127,12 @@ List<StaticCandidateDict> buildStaticDicts(
         }
       }
       results.add(StaticCandidateDict.built(cuid, builder.build()));
-    } catch (e) {
+    } catch (e, st) {
+      // No card id: no kept line names one of the user's cards.
+      LogService.error(
+        '[Recover] static candidates failed for a card: '
+        '${LogService.describe(e, st)}',
+      );
       results.add(StaticCandidateDict.failed(cuid, e));
     }
   });
@@ -253,6 +261,9 @@ class NativeStaticEncryptedRecoverer implements StaticEncryptedRecoverer {
 /// Apart from the isolate and the library lookup so that a test can stand in
 /// for the engine. A failed enumeration read as zero candidates would write a
 /// dictionary that cannot open the card, and say nothing (#578).
+///
+/// Every list returned is a view over those buffers: valid only while [arena]
+/// is, and overwritten by the next call to either solver.
 @visibleForTesting
 ({
   CandidatePair Function(int cuid, StaticNonce a, StaticNonce b) pair,
@@ -264,7 +275,6 @@ nativeSolvers(
   required StaticCandidatesCall single,
   int capacity = _capacity,
 }) {
-  // Through calloc, so the buffers start zeroed.
   final bufA = arena<Uint64>(capacity);
   final bufB = arena<Uint64>(capacity);
   final cntA = arena<Uint32>();
@@ -308,6 +318,15 @@ nativeSolvers(
         throw StateError(
           'static-encrypted could not allocate its candidate states '
           '(qunleashed_static_candidates returned $n)',
+        );
+      }
+      // No count the engine can return, and a view that long would run past
+      // the buffer into memory nothing here owns. What it takes is the C
+      // return type and this one drifting apart: -1 through a Uint32 arrives
+      // as 4294967295.
+      if (n > capacity) {
+        throw StateError(
+          'qunleashed_static_candidates returned $n for a buffer of $capacity',
         );
       }
       return (keys: bufA.asTypedList(n), atCapacity: n >= capacity);

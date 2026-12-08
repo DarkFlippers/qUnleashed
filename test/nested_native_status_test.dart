@@ -8,14 +8,15 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/tools/mifare/nested_models.dart';
 import 'package:qunleashed/pages/tools/mifare/nested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
 
 /// Bit 47 set, so a key read back any narrower than 48 bits shows.
 const _key = 0xA0A1A2A3A4A5;
 
-const _first = (nt: 0x01020304, ks: 0x05060708);
-const _second = (nt: 0x090A0B0C, ks: 0x0D0E0F10);
+const _first = NestedSample(nt: 0x01020304, ks: 0x05060708, par: null);
+const _second = NestedSample(nt: 0x090A0B0C, ks: 0x0D0E0F10, par: null);
 
 const _a = StaticNonce(
   cuid: 0x5BCBB2E4,
@@ -79,6 +80,19 @@ void main() {
 
     test('reads found -1 as a failed attack, not as no key', () {
       expect(() => crackWith(-1), _allocationFailure('nested'));
+    });
+
+    test('reads a found it has no meaning for as a failure, not as a key', () {
+      expect(
+        () => crackWith(2),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('found=2'),
+          ),
+        ),
+      );
     });
   });
 
@@ -193,6 +207,29 @@ void main() {
         final partial = solve.one(_a.cuid, _a);
         expect(partial.keys, [_key]);
         expect(partial.atCapacity, isFalse);
+      });
+    });
+
+    test('a count past the buffer throws rather than reading past it', () {
+      using((arena) {
+        final solve = nativeSolvers(
+          arena,
+          capacity: 2,
+          reduce: (_, _, _, _, _, _, _, _, _, _, _, _, _, _) => 0,
+          // -1 as it arrives through a Uint32 return.
+          single: (_, _, _, _, _, _) => 0xFFFFFFFF,
+        );
+
+        expect(
+          () => solve.one(_a.cuid, _a),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('returned 4294967295 for a buffer of 2'),
+            ),
+          ),
+        );
       });
     });
   });

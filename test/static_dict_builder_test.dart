@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
+import 'package:qunleashed/services/logging.dart';
+
+import 'kept_lines.dart';
 
 StaticNonce _nonce({
   int cuid = 0x5bcbb2e4,
@@ -116,6 +119,7 @@ void main() {
     });
 
     test('one failing card costs one card, and names itself', () {
+      recordKeptLines();
       // A throw used to unwind the whole batch, discarding every dictionary
       // already built and filing the note under whichever card came first.
       final dicts = buildStaticDicts(
@@ -136,6 +140,19 @@ void main() {
       expect(dicts[1].body, isNull);
       expect(dicts[1].error, isArgumentError);
       expect(dicts[2].body, isNotNull);
+      // Logged where the stack still is - the test's own frame is in it - and
+      // the row the controller makes of it says only that the card failed.
+      expect(
+        keptLines.single,
+        allOf(
+          startsWith(
+            '[error] [Recover] static candidates failed for a card: '
+            'Invalid argument(s): bad candidate\n',
+          ),
+          contains('static_dict_builder_test.dart'),
+        ),
+      );
+      expect(keptLevels.single, KeptLevel.error);
     });
 
     test(

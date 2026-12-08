@@ -11,6 +11,9 @@ abstract class NestedRecoverer {
   ///
   /// Only the two-sample (weak nested) case is uniquely recoverable on its own;
   /// single-sample static-encrypted nonces return null here.
+  ///
+  /// Throws when the attack could not run - the engine could not allocate its
+  /// candidate states, say - which is a failed attack and not a miss (#578).
   Future<BigInt?> recoverKey(NestedNonce nonce);
 }
 
@@ -42,16 +45,10 @@ class NativeNestedRecoverer implements NestedRecoverer {
   @override
   Future<BigInt?> recoverKey(NestedNonce nonce) {
     if (!nonce.hasPair) return Future.value(null);
-    final first = nonce.samples[0];
-    final second = nonce.samples[1];
-    final payload = _RecoverPayload(
-      nonce.cuid,
-      first.nt,
-      first.ks,
-      second.nt,
-      second.ks,
+    return spawnAttackIsolate(
+      _recoverInIsolate,
+      _RecoverPayload(nonce.cuid, nonce.samples[0], nonce.samples[1]),
     );
-    return spawnAttackIsolate(_recoverInIsolate, payload);
   }
 
   static BigInt? _recoverInIsolate(_RecoverPayload p) => nestedKeyWith(
@@ -62,8 +59,8 @@ class NativeNestedRecoverer implements NestedRecoverer {
           ),
     ),
     p.uid,
-    (nt: p.nt0, ks: p.ks0),
-    (nt: p.nt1, ks: p.ks1),
+    p.first,
+    p.second,
   );
 }
 
@@ -77,26 +74,28 @@ class NativeNestedRecoverer implements NestedRecoverer {
 BigInt? nestedKeyWith(
   NestedRecoverCall recover,
   int uid,
-  ({int nt, int ks}) first,
-  ({int nt, int ks}) second,
+  NestedSample first,
+  NestedSample second,
 ) => using((arena) {
   final found = arena<Int32>();
   final key = recover(uid, first.nt, first.ks, second.nt, second.ks, 1, found);
   return switch (found.value) {
+    1 => BigInt.from(key),
     0 => null,
     // No candidate list: an attack that failed, not one that found nothing
     // (#578).
-    < 0 => throw StateError('nested could not allocate its candidate states'),
-    _ => BigInt.from(key),
+    -1 => throw StateError('nested could not allocate its candidate states'),
+    final other => throw StateError(
+      'qunleashed_nested_recover_key set found=$other, which this build has '
+      'no meaning for',
+    ),
   };
 });
 
 class _RecoverPayload {
-  const _RecoverPayload(this.uid, this.nt0, this.ks0, this.nt1, this.ks1);
+  const _RecoverPayload(this.uid, this.first, this.second);
 
   final int uid;
-  final int nt0;
-  final int ks0;
-  final int nt1;
-  final int ks1;
+  final NestedSample first;
+  final NestedSample second;
 }
