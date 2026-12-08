@@ -301,6 +301,11 @@ void main() {
       expect(row.key, isNull);
       expect(row.note, l10n.mfHardnestedStopped);
       expect(run.stopped, isTrue);
+      expect(
+        run.controller.doneUnits,
+        0,
+        reason: 'the line under way, and those after it, were not finished',
+      );
     });
 
     test('keeps a key it already had, and says nothing more', () async {
