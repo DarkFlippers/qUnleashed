@@ -7,23 +7,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/app/update_badge.dart';
+import 'package:qunleashed/components/changelog_renderer.dart';
 import 'package:qunleashed/pages/option/app_update_scope.dart';
 import 'package:qunleashed/pages/option/page.dart';
 import 'package:qunleashed/pages/option/pages/app_updates.dart';
 import 'package:qunleashed/services/app_update/controller.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
-import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update_fakes.dart';
+import 'kept_lines.dart';
 import 'view_size.dart';
 
 /// Where the release-page links lead for a release on the dev track, which is
@@ -63,18 +66,23 @@ void main() {
     bool platform = true,
   }) async {
     final c = unstarted(platform: platform);
-    await tester.runAsync(c.start);
+    await tester.runAsync(() async {
+      await c.start();
+      // The notes read the check starts and does not wait for.
+      await pumpEventQueue();
+    });
     return c;
   }
 
   Future<void> show(
     WidgetTester tester,
     AppUpdateController c,
-    Widget child,
-  ) async {
+    Widget child, {
+    Brightness brightness = Brightness.dark,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        theme: buildAppTheme(brightness, const Color(0xFFCC241D)),
         // Above the Navigator, as `QUnleashedApp` mounts it, so a pushed
         // route is inside the scope too.
         builder: (context, navigator) =>
@@ -370,9 +378,12 @@ void main() {
   });
 
   group('the prompt the badge opens', () {
-    Future<AppUpdateController> openPrompt(WidgetTester tester) async {
+    Future<AppUpdateController> openPrompt(
+      WidgetTester tester, {
+      Brightness brightness = Brightness.dark,
+    }) async {
       final c = await started(tester);
-      await show(tester, c, const AppUpdateRailBadge());
+      await show(tester, c, const AppUpdateRailBadge(), brightness: brightness);
       await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
       await tester.pumpAndSettle();
       // The type the tests that say no prompt opened look for.
@@ -620,6 +631,215 @@ void main() {
       await tester.pumpAndSettle();
       expect(installer.runs, isEmpty);
       expect(find.text(title), findsOneWidget);
+    });
+
+    group('release notes', () {
+      const short =
+          'version: 0.18.2-dev (109780) | commit: abc1234\n'
+          '\n'
+          '## New in this build\n'
+          '- Tools: **Recover the keys** (by @a | PR #1)\n'
+          '\n'
+          '[All changes](https://github.com/DarkFlippers/qUnleashed/blob/abc1234/CHANGELOG.md)\n';
+      // The shape of 0.16.0's notes, which run to 74 bullets.
+      final long = [
+        'version: 0.18.2 (109780)',
+        '',
+        '## Main changes',
+        for (var i = 0; i < 74; i++)
+          '- Tools: **Change $i** - what it did, and what it cost the user '
+              'before it, at the length a release note runs to (by @a | PR #$i)',
+      ].join('\n');
+
+      void serve(String notes) {
+        server.dev = fakeSums('0.18.2-dev.109780', notes: notes);
+        server.devNotes = notes;
+      }
+
+      /// The box the notes scroll in.
+      Finder box() => find.ancestor(
+        of: find.byType(ChangelogRenderer),
+        matching: find.byType(SingleChildScrollView),
+      );
+
+      testWidgets('are shown, without the version line the title says and '
+          'the link out to the whole changelog', (tester) async {
+        serve(short);
+        await openPrompt(tester);
+        expect(find.byType(ChangelogRenderer), findsOneWidget);
+        expect(
+          find.textContaining('Recover the keys', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('commit: abc1234', findRichText: true),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('All changes', findRichText: true),
+          findsNothing,
+        );
+      });
+
+      testWidgets('are left out for a release that has none', (tester) async {
+        await openPrompt(tester);
+        expect(find.byType(ChangelogRenderer), findsNothing);
+        expect(find.byType(Scrollbar), findsNothing);
+      });
+
+      testWidgets('a few take the room they need, and no more', (tester) async {
+        serve(short);
+        await openPrompt(tester);
+        expect(tester.getSize(box()).height, lessThan(150));
+      });
+
+      testWidgets('many are held to a box that scrolls', (tester) async {
+        sizeView(tester, const Size(1280, 900));
+        serve(long);
+        await openPrompt(tester);
+        expect(tester.getSize(box()).height, lessThanOrEqualTo(280));
+        // The buttons are still on screen, below it.
+        expect(find.text(l10n.appUpdateInstall).hitTestable(), findsOneWidget);
+
+        final scroll = tester.widget<SingleChildScrollView>(box());
+        final controller = scroll.controller!;
+        expect(controller.position.maxScrollExtent, greaterThan(1000));
+        await tester.drag(box(), const Offset(0, -400));
+        await tester.pumpAndSettle();
+        expect(controller.offset, greaterThan(0));
+        expect(
+          tester.widget<Scrollbar>(find.byType(Scrollbar)).thumbVisibility,
+          isTrue,
+        );
+      });
+
+      testWidgets('on a short window give way instead of overflowing', (
+        tester,
+      ) async {
+        sizeView(tester, const Size(800, 420));
+        serve(long);
+        await openPrompt(tester);
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(box()).height, lessThan(280));
+        expect(find.text(l10n.appUpdateInstall).hitTestable(), findsOneWidget);
+      });
+
+      testWidgets('that the check could not read are read on opening, and '
+          'appear when they arrive', (tester) async {
+        serve(short);
+        // Listed, and not uploaded yet when the check ran.
+        server.devNotes = null;
+        final c = await started(tester);
+        expect(c.releaseNotes, isNull);
+        await show(tester, c, const AppUpdateRailBadge());
+
+        // Uploaded now, and slower to arrive than the prompt is to draw.
+        server.devNotes = short;
+        final held = server.holdNotes = Completer<void>();
+        await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChangelogRenderer), findsNothing);
+
+        held.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(ChangelogRenderer), findsOneWidget);
+      });
+
+      testWidgets('stay while the update downloads', (tester) async {
+        serve(short);
+        installer.gate = Completer<void>();
+        await openPrompt(tester);
+        await tester.tap(find.text(l10n.appUpdateInstall));
+        await tester.pump();
+        expect(find.text(l10n.appUpdateDownloadingPercent(100)), findsOne);
+        expect(find.byType(ChangelogRenderer), findsOneWidget);
+        installer.gate!.complete();
+      });
+
+      testWidgets('are not laid out again at every step of a download', (
+        tester,
+      ) async {
+        serve(long);
+        final c = await openPrompt(tester);
+        // A new `Html` is a new parser, and parsing 0.16.0's notes again at
+        // every progress step stuttered the bar.
+        final parser = tester.state(find.byType(HtmlParser));
+        c.notifyListeners();
+        await tester.pump();
+        expect(
+          identical(tester.state(find.byType(HtmlParser)), parser),
+          isTrue,
+        );
+      });
+
+      testWidgets('replaced while shown are replaced on screen', (
+        tester,
+      ) async {
+        serve(short);
+        final c = await openPrompt(tester);
+        // The next build and its notes both land before the next frame, so
+        // the box is updated rather than built anew.
+        final next = short.replaceAll('Recover the keys', 'Find the keys');
+        server.dev = fakeSums('0.18.2-dev.109790', notes: next);
+        server.devNotes = next;
+        await tester.runAsync(() async {
+          await c.checkNow();
+          await pumpEventQueue();
+        });
+        await tester.pump();
+        expect(
+          find.textContaining('Find the keys', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Recover the keys', findRichText: true),
+          findsNothing,
+        );
+      });
+
+      testWidgets('are drawn in the dialog\'s colours, and follow the theme '
+          'while shown', (tester) async {
+        serve(short);
+        final c = await openPrompt(tester, brightness: Brightness.light);
+        final renderer = find.byType(ChangelogRenderer);
+        Color? drawn() => tester.widget<ChangelogRenderer>(renderer).textColor;
+        final light = tester.element(renderer).appColors.dialogText;
+        expect(drawn(), light);
+
+        // The system switching to dark, with the prompt open.
+        await show(tester, c, const AppUpdateRailBadge());
+        final dark = tester.element(renderer).appColors.dialogText;
+        expect(dark, isNot(light), reason: 'or this proves nothing');
+        expect(drawn(), dark);
+      });
+
+      testWidgets('that cannot be rendered are shown as they came, and the '
+          'failure is kept', (tester) async {
+        recordKeptLines();
+        serve(short);
+        final c = await started(tester);
+        await show(
+          tester,
+          c,
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppUpdatePrompt(
+                context,
+                c,
+                renderHtml: (_) => throw const FormatException('bad markdown'),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChangelogRenderer), findsNothing);
+        expect(find.textContaining('**Recover the keys**'), findsOneWidget);
+        final kept = keptAbout('[AppUpdate] release notes render failed');
+        expect(kept, hasLength(1));
+        expect(keptLevelOf(kept.single), KeptLevel.error);
+      });
     });
 
     testWidgets('Later closes it, and the badge stays', (tester) async {

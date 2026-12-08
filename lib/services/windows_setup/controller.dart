@@ -90,18 +90,16 @@ class WindowsSetupController extends ChangeNotifier {
   /// `windows.ps1` put it there.
   static const String setupFileName = 'setup.exe';
 
-  /// Left beside the executable once "Just run" is chosen, so this download
-  /// starts the app straight away from then on. Beside the executable rather
-  /// than in the settings, so the next download asks again.
-  static const String justRunMarkerName = '.qunleashed-just-run';
-
   /// The setup's log, beside it: the name the app's own update gives it.
   static const String logName = WindowsInstaller.setupLogName;
 
   /// Whether [executablePath] was unpacked by the download - which puts its
-  /// setup beside it, and nothing else does - and "Just run" has not been
-  /// chosen for that download. False for an installed copy and for
-  /// `flutter run`, which start the app as always.
+  /// setup beside it, and nothing else does. False for an installed copy and
+  /// for `flutter run`, which start the app as always.
+  ///
+  /// True on every start of the download, "Just run" chosen before or not: it
+  /// is the installer, and whoever starts it is choosing. Remembering it left
+  /// that download no way to install - ADR 0018 §9 has why (#581).
   ///
   /// An installed copy is ruled out by its marker as well as by having no
   /// setup: one that found a setup beside itself would find itself installed,
@@ -109,9 +107,7 @@ class WindowsSetupController extends ChangeNotifier {
   static Future<bool> offersSetup(String executablePath) async {
     final dir = File(executablePath).parent.path;
     Future<bool> has(String name) => File(pathJoin([dir, name])).exists();
-    return await has(setupFileName) &&
-        !await has(justRunMarkerName) &&
-        !await has(WindowsInstaller.markerName);
+    return await has(setupFileName) && !await has(WindowsInstaller.markerName);
   }
 
   static Future<int> _defaultRun(String executable, List<String> args) async =>
@@ -379,7 +375,8 @@ class WindowsSetupController extends ChangeNotifier {
     await _quit();
   }
 
-  /// Remembers the choice for this download, then hands over to the app.
+  /// Hands over to the app, for this start only: the next start of the
+  /// download goes through the choice again ([offersSetup]).
   ///
   /// Not for the app's own update, whose download is unpacked for that once
   /// and removed when this process ends.
@@ -388,17 +385,11 @@ class WindowsSetupController extends ChangeNotifier {
     if (!_choosing || update != null || onJustRun == null) return;
     _leaving = true;
     try {
-      await File(pathJoin([_directory, justRunMarkerName])).writeAsString('');
-    } on FileSystemException catch (e) {
-      // The app still runs; the download only asks again next time.
-      LogService.caught('[Setup] could not remember "Just run": $e');
-    }
-    try {
       await onJustRun();
     } catch (_) {
       // Its buttons work again, and the caller's `guarded` names what failed.
-      // The choice stays remembered, and when the app's window was already up
-      // when it failed, the app is what is on screen.
+      // When the app's window was already up when it failed, the app is what
+      // is on screen.
       _leaving = false;
       rethrow;
     }

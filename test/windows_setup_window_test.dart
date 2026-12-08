@@ -104,8 +104,9 @@ void main() {
   );
 
   // Behind some taps is real file I/O - the log read after a failure, the
-  // "Just run" marker - which never completes on the test's fake clock. So
-  // the tap is made on the real one, and waited on until [done].
+  // installed copy's snapshot Open checks for - which never completes on the
+  // test's fake clock. So the tap is made on the real one, and waited on
+  // until [done].
   Future<void> tapUntil(
     WidgetTester tester,
     String label,

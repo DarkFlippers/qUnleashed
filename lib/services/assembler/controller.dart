@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../settings/persist.dart';
 
+import '../guarded.dart';
 import '../logging.dart';
 import '../prefs_reader.dart';
 import '../telemetry/traced.dart';
@@ -81,6 +82,7 @@ class AssemblerController extends ChangeNotifier {
   String _customIndexUrl = '';
   AssemblerBackendPreference _preference = AssemblerBackendPreference.auto;
   bool _localFaulted = false;
+  bool _toolchainFaultReported = false;
   bool _pendingNewline = false;
 
   static const String _prefSdkSource = 'assembler_sdk_source';
@@ -190,8 +192,27 @@ class AssemblerController extends ChangeNotifier {
   /// Called when a local build could not run at all — a missing toolchain
   /// binary, an unreadable state folder, a process that would not start. The
   /// server takes over until the SDK or the toolchain is deployed again.
-  void markLocalFault(Object error) {
-    _logger.warning('Local builds are unavailable: $error');
+  ///
+  /// Every fault is kept here, at error level and with what ran when a tool
+  /// did: the builder throws it on unlogged, and neither caller logs what it
+  /// hands over. A catalog build goes on to the server, and without this line
+  /// the reason it left this computer would be in the console only.
+  ///
+  /// A toolchain that is deployed and still fails without saying why is,
+  /// besides, raised as an issue, once a run - whose own record keeps a
+  /// second line for that first one. The other faults here are ones the
+  /// user's machine raises and the user can usually fix, and stay logs.
+  /// That one nobody can diagnose from the screen, and the one case seen was
+  /// this app's: a PATH that left `cc1.exe` without its DLL, on any Windows
+  /// build whose PATH held no other copy of it, which reached Sentry only as
+  /// log lines nobody was alerted to. ADR 0013 §2.
+  void markLocalFault(Object error, StackTrace stack) {
+    final described = error is FapBuildException ? error.reported : '$error';
+    _logger.error('Local builds are unavailable: $described');
+    if (error is FapToolchainException && !_toolchainFaultReported) {
+      _toolchainFaultReported = true;
+      recordFailure('[Assembler] the local toolchain', error, stack);
+    }
     if (_localFaulted) return;
     _localFaulted = true;
     notifyListeners();

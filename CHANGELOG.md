@@ -10,6 +10,8 @@
 - Tools: **A Device logs page that streams the device's log over USB and saves it to a file** (by @mishamyte | PR #565)
 - Theme: **Snow over the app from December 1 to January 14, with a switch in Theme settings to turn it off** (by @mishamyte | PR #566)
 - Theme: **A holiday app icon and Unleashed logo until January 14** (by @mishamyte | PR #567)
+- App updates: **Show the release notes in the update prompt** (by @mishamyte | PR #585)
+- Flibler: **Compile apps on Windows, and show why a build failed** (by @mishamyte | PR #584)
 - Tools: **Key Dictionaries, to add, delete and reorder the keys your Flipper tries before its built-in ones** (by @mishamyte | PR #587 | Closes #588)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
@@ -22,3 +24,6 @@
 - Tools: **Recover MIFARE Keys tries every line a reader logged for a sector, not only the first** (by @mishamyte | PR #569)
 - Tools: **Recover MIFARE Keys finds the keys a reader split across lines, and keeps what it found when an attack fails** (by @mishamyte | PR #574 | Fixes #570, #571, #573)
 - Fixed: **Recover MIFARE Keys no longer says a run stopped mid-attack attempted nothing** (by @mishamyte | PR #574 | Fixes #572)
+- Tools: **Recover MIFARE Keys matches up a reader's attempts several times faster, and no longer picks between two keys that both fit** (by @mishamyte | PR #582 | Fixes #575)
+- Fixed: **Recover MIFARE Keys names a reader's key A or B in capitals, as it does a nested one** (by @mishamyte | PR #582)
+- Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | PR #583 | Fixes #581)

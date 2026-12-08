@@ -486,23 +486,29 @@ import 'ratchet.dart';
 /// the replacement; the line is the record that the first attempt went
 /// nowhere.
 ///
-/// The thirty-seventh is `WindowsSetupController.justRun` failing to leave
-/// its marker beside the executable the Windows download unpacked. The app
-/// still runs, but "Just run" was asked to be remembered and is not: that
-/// download asks again at its next start.
-///
-/// The thirty-eighth is `WindowsUninstallController.windowIsOpen` unable
+/// The thirty-seventh is `WindowsUninstallController.windowIsOpen` unable
 /// to delete the file the uninstaller waits on - usually because it stopped
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that
 /// a copy took that long to open it, or of what else stood in the way.
 ///
-/// The thirty-ninth is `WindowsSetupController.startUpdate` unable to take
+/// The thirty-eighth is `WindowsSetupController.startUpdate` unable to take
 /// the app's own update from the app, which waits for its window and gives up
 /// by deleting the file the window would have: usually because it did that
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
+///
+/// The thirty-ninth is `AppUpdateController.loadNotes` failing to read the
+/// release notes the update prompt shows, or reading notes that do not hash
+/// to what `SHA256SUMS` gives. The prompt then shows none, which is what it
+/// showed before there were any, and nothing on screen says notes were meant
+/// to be there. A mismatch is routine on `dev` - the release replaced
+/// between the check and the read - and is logged once per build and run;
+/// one that repeats for a build across runs is the pipeline uploading the
+/// wrong file. A read that fails otherwise is retried and logged once per
+/// check that answers with a newer build, plus once per opening of the
+/// prompt.
 ///
 /// The fortieth and forty-first are `FileBuiltInDictCache`, the copy of a
 /// firmware's built-in key dictionary kept under its MD5, through which the
@@ -561,7 +567,13 @@ const Map<String, int> kBudget = {
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18-25. Key Dictionaries, each an operation that did not do what was asked;
+  // 18. `pairWith` in `mfkey32_recoverer.dart`: more than one key fits a pair
+  //    of reader attempts, so none is reported. Not a failure, and to the user
+  //    the same as no key - but the only record of a key the reader surely
+  //    used and the run never gave. At most once per crack, written in the
+  //    attack isolate and forwarded by `spawnAttackIsolate`.
+  //
+  // 19-26. Key Dictionaries, each an operation that did not do what was asked;
   //    the line carries the exception the page's sentence cannot:
   //
   //    * `KeyDictsPage._list` unable to list the folders the dictionaries
@@ -579,10 +591,9 @@ const Map<String, int> kBudget = {
   //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
   //    * `KeyDictController._readChanged` after the file was found changed on
   //      the Flipper since it was read - a key added or deleted there, the
-  //      file removed -
-  //      and reloading it instead of undoing that: the changes made on the
-  //      page since the last save were not saved. Not a file a rename of this
-  //      page's cut short, which the line above writes again.
+  //      file removed - and reloading it instead of undoing that: the changes
+  //      made on the page since the last save were not saved. Not a file a
+  //      rename of this page's cut short, which the line above writes again.
   //    * `KeyDictController._failed`, a save that did not land: the MD5
   //      check, the write, the rename, or the read after a change, which
   //      names the change.
@@ -594,7 +605,7 @@ const Map<String, int> kBudget = {
   //    At most three per save - a file cut short, the write over it refused,
   //    the reload taking in the recovery tools' copy - and two otherwise; saves
   //    are coalesced to one per burst of edits.
-  'pages/tools': 25,
+  'pages/tools': 26,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,

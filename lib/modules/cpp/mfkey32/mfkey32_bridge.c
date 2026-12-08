@@ -13,47 +13,157 @@
 #define QUNLEASHED_EXPORT __attribute__((visibility("default"), used))
 #endif
 
-QUNLEASHED_EXPORT uint64_t qunleashed_mfkey32_recover_key(
-    uint32_t uid,
-    uint32_t nt0,
-    uint32_t nr0,
-    uint32_t ar0,
-    uint32_t nt1,
-    uint32_t nr1,
-    uint32_t ar1,
-    int32_t* found) {
+// Every state the reader's cipher could have been in, given one attempt, each
+// rolled back to just after the card's nonce went in, with their number in
+// `*count`. NULL when lfsr_recovery32 could not allocate - which it reports as
+// NULL or as an empty list.
+//
+// Empty, because crapto1 as vendored returns the state list it already has,
+// with no states in it, when its last bucket allocation fails. A real 32-bit
+// keystream leaves tens of thousands, so an empty list is memory running out,
+// and taken as "no key" it would hide that. A failure at any earlier bucket, or
+// before the buckets, frees pointers it never set, which no check here can
+// catch - #578.
+//
+// Rolled back no further, to the key, because that point serves every attempt
+// made with the same key: feeding the nonce in is linear - no keystream bit
+// goes back into the register - so two attempts' states there differ only by
+// the state a zero register reaches when fed the XOR of their nonces. The UID
+// cancels out.
+//
+// Counted rather than read up to the list's zero terminator: a candidate
+// rolled back this far can itself be zero - key 000000000000, on a nonce equal
+// to the UID - and would end the list early.
+static struct Crypto1State* candidates_after_nonce(
+    uint32_t nt,
+    uint32_t nr,
+    uint32_t ar,
+    uint32_t* count) {
   struct Crypto1State *s, *t;
-  uint64_t key = 0;
-  uint32_t p64 = prng_successor(nt0, 64);
-  uint32_t p64b = prng_successor(nt1, 64);
 
-  if (found != NULL) {
-    *found = 0;
-  }
-
-  s = lfsr_recovery32(ar0 ^ p64, 0);
+  s = lfsr_recovery32(ar ^ prng_successor(nt, 64), 0);
   if (s == NULL) {
-    return 0;
+    return NULL;
   }
-
   for (t = s; t->odd | t->even; ++t) {
     lfsr_rollback_word(t, 0, 0);
-    lfsr_rollback_word(t, nr0, 1);
-    lfsr_rollback_word(t, uid ^ nt0, 0);
-    crypto1_get_lfsr(t, &key);
+    lfsr_rollback_word(t, nr, 1);
+  }
+  *count = (uint32_t)(t - s);
+  if (*count == 0) {
+    free(s);
+    return NULL;
+  }
+  return s;
+}
 
-    crypto1_word(t, uid ^ nt1, 0);
-    crypto1_word(t, nr1, 1);
-    if (ar1 == (crypto1_word(t, 0, 0) ^ p64b)) {
-      if (found != NULL) {
-        *found = 1;
-      }
-      break;
+// Whether the cipher in `s` produces `ks` next. Gives up at the first bit that
+// differs, nearly always one of the first few.
+static int next_keystream_is(struct Crypto1State* s, uint32_t ks) {
+  for (int i = 0; i < 32; i++) {
+    if (crypto1_bit(s, 0, 0) != BEBIT(ks, i)) {
+      return 0;
     }
   }
+  return 1;
+}
 
+#define ONE_KEY 1
+#define NO_KEY 0
+#define TWO_KEYS 2
+
+// Which keys among `candidates` - recovered from an attempt on tag nonce
+// `nt0` - also made the attempt (nt, nr, ar): NO_KEY, ONE_KEY with it in
+// `*key`, or TWO_KEYS when more than one did.
+//
+// Two that both fit leave the key undecided, and taking the first would be a
+// guess between them - so, as Proxmark3's mfkey32_moebius does, that reports
+// no key. Rare - a wrong candidate passes a 32-bit check by chance - but a key
+// a run reports is saved, and tried first on every run after. The same key
+// twice in the list is one key, not two.
+static int unique_key(
+    const struct Crypto1State* candidates,
+    uint32_t count,
+    uint32_t uid,
+    uint32_t nt0,
+    uint32_t nt,
+    uint32_t nr,
+    uint32_t ar,
+    uint64_t* key) {
+  struct Crypto1State shift = {0, 0};
+  const uint32_t ks = ar ^ prng_successor(nt, 64);
+  uint64_t first = 0;
+  int have = 0;
+
+  crypto1_word(&shift, nt0 ^ nt, 0);
+  for (uint32_t i = 0; i < count; i++) {
+    const struct Crypto1State* t = candidates + i;
+    struct Crypto1State s = {t->odd ^ shift.odd, t->even ^ shift.even};
+    uint64_t found;
+    crypto1_word(&s, nr, 1);
+    if (!next_keystream_is(&s, ks)) {
+      continue;
+    }
+    s = *t;
+    lfsr_rollback_word(&s, uid ^ nt0, 0);
+    crypto1_get_lfsr(&s, &found);
+    if (have && found != first) {
+      return TWO_KEYS;
+    }
+    first = found;
+    have = 1;
+  }
+  if (!have) {
+    return NO_KEY;
+  }
+  *key = first;
+  return ONE_KEY;
+}
+
+#define PAIRED_NONE -1
+#define PAIRED_NO_CANDIDATES -2
+#define PAIRED_AMBIGUOUS -3
+
+// Pairs one reader attempt with each of `count` others, in order, and returns
+// the index of the first that exactly one key fits along with it - that key in
+// `*key`. Otherwise PAIRED_NONE when no pair had a key, PAIRED_AMBIGUOUS when
+// some pair had more than one, and PAIRED_NO_CANDIDATES when the candidates
+// could not be recovered. The Dart side reads these as numbers, in `pairWith`.
+//
+// The same answer as cracking (attempt, partner i) for each i in turn,
+// stopping at the first found, for a fraction of the cost: the candidates come
+// from the attempt alone, so they are recovered and rolled back once rather
+// than once per partner. `partners` holds `count` (nt, nr, ar) triples. A line
+// is the case of one partner: its own second half.
+QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
+    uint32_t uid,
+    uint32_t nt,
+    uint32_t nr,
+    uint32_t ar,
+    const uint32_t* partners,
+    uint32_t count,
+    uint64_t* key) {
+  struct Crypto1State* s;
+  uint32_t candidates;
+  int32_t result = PAIRED_NONE;
+
+  s = candidates_after_nonce(nt, nr, ar, &candidates);
+  if (s == NULL) {
+    return PAIRED_NO_CANDIDATES;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t* p = partners + 3 * i;
+    const int fit = unique_key(s, candidates, uid, nt, p[0], p[1], p[2], key);
+    if (fit == ONE_KEY) {
+      result = (int32_t)i;
+      break;
+    }
+    if (fit == TWO_KEYS) {
+      result = PAIRED_AMBIGUOUS;
+    }
+  }
   free(s);
-  return key;
+  return result;
 }
 
 // Returns the index of the first key in `keys` that already opens this nonce,
