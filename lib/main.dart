@@ -13,7 +13,6 @@ import 'app/shutdown.dart';
 import 'pages/windows_setup/setup_window.dart';
 import 'services/app_update/app_version.dart';
 import 'services/app_update/controller.dart';
-import 'services/app_update/windows_installer.dart' show startDetached;
 import 'services/build_identity.dart';
 import 'services/flipper_activity.dart';
 import 'services/windows_setup/controller.dart';
@@ -49,10 +48,12 @@ Future<void> main(List<String> args) async {
 /// [WindowsUninstallController.uninstallSwitch] ([_openUninstallWindow]); for
 /// the app's own update, which starts the download with
 /// [AppUpdateRequest.updateSwitch] ([_openUpdateWindow]); and for the one
-/// Windows download, which unpacked it, what the download does before the
-/// app ([opensInstalled]). True when a window is up, which ends the process
-/// or calls [_runApp] itself ("Just run"). When the installed copy starts
-/// instead, this ends the process and does not return.
+/// Windows download, which unpacked it, the choice of what the download
+/// does: install, update or reinstall, open the installed copy, or run
+/// ([WindowsSetupController.offer]). Asked on every start, whatever is
+/// installed: the download is the installer, and whoever starts it is
+/// choosing. True when a window is up, which ends the process
+/// or calls [_runApp] itself ("Just run").
 ///
 /// Between `_initCore` and `_runApp`: after the theme and language are
 /// loaded, which the window follows, and before the app's window and services
@@ -77,29 +78,12 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
-    String? willNotStart;
-    if (installed != null &&
-        opensInstalled(installed: installed, current: current)) {
-      try {
-        await installed.start(startDetached);
-        await _flushReports(core, '[Setup]');
-        exit(0);
-      } catch (e, st) {
-        willNotStart = '$e';
-        // Warn: the installed copy will not start from here, and likely not
-        // from its Start menu entry either. This download can reinstall it.
-        LogService.warn(
-          '[Setup] the installed copy will not start, offering to reinstall '
-          'it: ${LogService.describe(e, st)}',
-        );
-      }
-    }
     late final WindowsSetupController controller;
     final closeButton = CloseThrough('[Setup]', () => controller.cancel());
     controller = WindowsSetupController(
       executablePath: executable,
       installed: installed,
-      installedWillNotStart: willNotStart,
+      version: current,
       onJustRun: () async {
         await fitWindowToApp();
         // The app's own shutdown takes the button over.
@@ -122,6 +106,9 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       },
       quit: () => exitAfterReports(core.telemetry, '[Setup]'),
     );
+    // Before the window shows, so it opens on the repair rather than on an
+    // Open that would fail.
+    await controller.checkInstalled();
     resized = true;
     await fitWindowToSetup();
     await _showSetupWindow(
@@ -172,6 +159,8 @@ Future<void> _openUpdateWindow(AppCore core, List<String> args) async {
       // What is installed is the setup's to find: one more thing to read
       // here is one more way for the window not to open at all.
       installed: null,
+      // Nothing to compare against: the update offers no choice.
+      version: null,
       update: update,
       onJustRun: null,
       quit: () => exitAfterReports(core.telemetry, '[Setup]'),

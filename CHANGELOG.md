@@ -29,3 +29,4 @@
 - Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | PR #583 | Fixes #581)
 - Tools: **Recover MIFARE Keys cracks each of a reader's attempts once, so a reader that cycles through its keys takes one attack per key** (by @mishamyte | PR #589 | Fixes #576, #577, #580)
 - Fixed: **Recover MIFARE Keys no longer crashes, or reports no key, when an attack runs out of memory: the sector key is marked as failed** (by @mishamyte | PR #589 | Fixes #578)
+- Windows: **The download asks even when this version or a newer one is installed, rather than opening that copy** (by @mishamyte | PR #590)

@@ -9,29 +9,50 @@ import '../logging.dart';
 import 'installed_copy.dart';
 import 'switches.dart';
 
-/// Whether the one Windows download, once [WindowsSetupController.offersSetup]
-/// says it is that download, starts the [installed] copy instead of opening
-/// its window: when that copy is [current] - this build's version - or newer.
-/// When it will not start, the window opens all the same and offers to
-/// install this version over it
-/// ([WindowsSetupController.installedWillNotStart]).
+/// What the download's window offers, from what it found installed.
+enum SetupOffer {
+  /// Nothing is installed: Install.
+  install,
+
+  /// An older copy, or one whose version cannot be compared: Update.
+  update,
+
+  /// This version or a newer one: Open it, or Reinstall this version over
+  /// it.
+  reinstall,
+
+  /// The installed copy will not start
+  /// ([WindowsSetupController.installedWillNotStart]): Reinstall this
+  /// version over it, whichever is newer.
+  repair,
+}
+
+/// What the download offers for the [installed] copy, against [current] -
+/// this build's version - before anything says it will not start: Install
+/// for none, Reinstall for this version or a newer one, Update otherwise.
 ///
 /// A copy or a build whose version is unknown - a local build has none - is
-/// offered the update rather than handed over to: an update over the same
-/// version is a repair, and never loses anything.
-bool opensInstalled({
-  required InstalledCopy installed,
+/// offered the update: over the same version that reinstalls it, and keeps
+/// the user's files and settings.
+SetupOffer offerFor({
+  required InstalledCopy? installed,
   required AppVersion? current,
 }) {
+  if (installed == null) return SetupOffer.install;
   final installedVersion = installed.version;
   return current != null &&
-      installedVersion != null &&
-      !(current > installedVersion);
+          installedVersion != null &&
+          !(current > installedVersion)
+      ? SetupOffer.reinstall
+      : SetupOffer.update;
 }
 
 /// Where the setup window is.
 enum SetupStep {
-  /// Install, Update or Reinstall; Just run, Cancel.
+  /// Install, Update or Reinstall - with Open beside Reinstall for a copy of
+  /// this version or a newer one, until it turns out not to start
+  /// ([WindowsSetupController.offersOpen]); Just run, Cancel
+  /// ([WindowsSetupController.offer]).
   choose,
 
   /// The setup is running - or, for the app's own update, about to.
@@ -73,14 +94,17 @@ class WindowsSetupController extends ChangeNotifier {
     required InstalledCopy? installed,
     required this._onJustRun,
     required this._quit,
-    this.installedWillNotStart,
+    // Required although it may be null: left out, every installed copy would
+    // be offered the update, and Open would quietly never appear.
+    required AppVersion? version,
     this.update,
     Future<InstalledCopy?> Function()? readInstalled,
     RunToExit? run,
     StartDetached? start,
   }) : _directory = File(executablePath).parent.path,
        _installed = installed,
-       isUpdate = installed != null || update != null,
+       _found = offerFor(installed: installed, current: version),
+       newerInstalled = _isNewer(installed, version),
        _step = update == null ? SetupStep.choose : SetupStep.installing,
        _readInstalled = readInstalled ?? InstalledCopy.read,
        _run = run ?? _defaultRun,
@@ -103,7 +127,8 @@ class WindowsSetupController extends ChangeNotifier {
   ///
   /// An installed copy is ruled out by its marker as well as by having no
   /// setup: one that found a setup beside itself would find itself installed,
-  /// at its own version, and hand over to itself for ever.
+  /// at its own version, and ask on every start - its Open starting only
+  /// itself, into the same window again.
   static Future<bool> offersSetup(String executablePath) async {
     final dir = File(executablePath).parent.path;
     Future<bool> has(String name) => File(pathJoin([dir, name])).exists();
@@ -122,21 +147,61 @@ class WindowsSetupController extends ChangeNotifier {
   final RunToExit _run;
   final StartDetached _start;
 
-  /// Whether a copy was installed when the window opened, so the choice is
-  /// to update it rather than to install - or to reinstall it, when
-  /// [installedWillNotStart]; or the app's own update started it, [update].
-  final bool isUpdate;
+  /// What the window offers for the copy found installed when it opened -
+  /// [SetupOffer.repair] once [installedWillNotStart] says why it will not
+  /// start. Meaningless for the app's own update, [update], which offers no
+  /// choice: [isUpdate] looks at [update] first.
+  SetupOffer get offer => _willNotStart == null ? _found : SetupOffer.repair;
+  final SetupOffer _found;
+
+  /// Whether the copy found installed is newer than this download, which
+  /// [SetupOffer.reinstall] would then replace with an older version.
+  final bool newerInstalled;
+
+  static bool _isNewer(InstalledCopy? installed, AppVersion? version) {
+    final installedVersion = installed?.version;
+    return version != null &&
+        installedVersion != null &&
+        installedVersion > version;
+  }
+
+  /// Whether the window calls the setup it runs an update - Updating rather
+  /// than Installing: the app's own [update], or [SetupOffer.update]. A
+  /// reinstall or a repair replaces the installed copy too, but with the same
+  /// version or an older one, which is no update.
+  bool get isUpdate => update != null || offer == SetupOffer.update;
 
   /// What the app's own update asked for, when it started this window; null
   /// for a double-click.
   final AppUpdateRequest? update;
 
-  /// Why the installed copy, which this download would otherwise have
-  /// opened, will not start: a file it needs is missing
-  /// ([InstalledCopy.whyNotWhole]), or the system's error from starting it.
-  /// The window then offers to install this version over it, whichever is
-  /// newer. Null otherwise.
-  final String? installedWillNotStart;
+  /// Why the installed copy will not start: a file it needs is missing
+  /// ([InstalledCopy.whyNotWhole]), found by [checkInstalled] or when
+  /// [openInstalled] tried it from the choice, or the system's error from
+  /// starting it there. The window then offers to install this version over
+  /// it, whichever is newer ([SetupOffer.repair]). Null otherwise.
+  String? get installedWillNotStart => _willNotStart;
+  String? _willNotStart;
+
+  /// Before the window shows: whether a copy the choice offers to open is
+  /// missing a file it needs, so the window offers the repair rather than an
+  /// Open that would fail. A copy Windows refuses is found when Open is
+  /// pressed. Any other copy is offered Update, whose setup writes every
+  /// file again.
+  Future<void> checkInstalled() async {
+    final copy = _installed;
+    if (copy == null || !offersOpen) return;
+    final why = await copy.whyNotWhole();
+    if (why == null) return;
+    // Warn: the installed copy will not start, from here or from its Start
+    // menu entry. This download can reinstall it.
+    LogService.warn(
+      '[Setup] the installed copy will not start, offering to reinstall it: '
+      '$why',
+    );
+    _willNotStart = why;
+    notifyListeners();
+  }
 
   InstalledCopy? _installed;
   SetupStep _step;
@@ -170,16 +235,17 @@ class WindowsSetupController extends ChangeNotifier {
   /// Why the last step failed, as the system put it: a setup that did not
   /// run, or whose uninstall entry could not be read afterwards; or, on
   /// [SetupStep.ready], an installed copy Windows would not start. A copy
-  /// missing a file is [missingFile] instead. Null for a
-  /// setup that stopped with an [exitCode], or finished and left no copy -
-  /// its log says more.
+  /// missing a file is [missingFile] instead; from the choice, both are
+  /// [installedWillNotStart]. Null for a setup that stopped with an
+  /// [exitCode], or finished and left no copy - its log says more.
   String? get error => _error;
 
   /// [InstalledCopy.whyNotWhole]'s line naming what the installed copy is
-  /// missing, when Open found it not whole: the step is then
-  /// [SetupStep.failed], for
-  /// Retry to install it again - Open, or its Start menu entry, would find
-  /// the same.
+  /// missing, when Open on [SetupStep.ready] found the copy the setup made
+  /// not whole: the step is then [SetupStep.failed], for Retry to install it
+  /// again - Open, or its Start menu entry, would find the same. A copy found
+  /// installed that Open on the choice finds not whole is
+  /// [installedWillNotStart] instead.
   String? get missingFile => _missingFile;
   String? _missingFile;
 
@@ -337,29 +403,47 @@ class WindowsSetupController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Starts the installed copy and ends this process.
+  /// Whether Open is offered on the choice: for a copy of this version or a
+  /// newer one, until it turned out not to start. The app's own update never
+  /// reaches the choice.
+  bool get offersOpen =>
+      _step == SetupStep.choose && offer == SetupOffer.reinstall;
+
+  /// Starts the installed copy and ends this process: the one the setup
+  /// made, on [SetupStep.ready], or the one found installed, where the
+  /// choice offers it ([offersOpen]).
   ///
-  /// When Windows will not start it, the window stays, says so in [error]
-  /// and points at the Start menu entry, and Open can be tried again. When a
-  /// file it needs is missing, the setup failed after all: [missingFile].
+  /// On Ready, when Windows will not start it, the window stays, says so in
+  /// [error] and points at the Start menu entry, and Open can be tried again.
+  /// When a file it needs is missing, the setup failed after all:
+  /// [missingFile]. From the choice, either is [installedWillNotStart], and
+  /// the choice becomes [SetupOffer.repair]: nothing this window did broke
+  /// that copy, and installing over it is what can mend it.
   Future<void> openInstalled() async {
     final copy = _installed;
-    if (_step != SetupStep.ready || copy == null || _leaving) return;
+    if (copy == null || _leaving) return;
+    final fromChoice = offersOpen;
+    if (_step != SetupStep.ready && !fromChoice) return;
     // Before the start, so a second click while it is under way starts no
     // second copy; given back when it fails, so the window works again: Open
-    // on Ready, or Retry on the failed step a missing file moves it to.
+    // on Ready, Retry on the failed step a missing file moves it to, or
+    // Reinstall on the choice.
     _leaving = true;
     _error = null;
     notifyListeners();
     try {
       await copy.start(_start);
     } on InstalledCopyNotWhole catch (e) {
-      // Warn, as for any failure below: the user installed and has no copy
-      // that runs.
+      // Warn, as for any failure below: the user has an installed copy that
+      // does not run.
       LogService.warn('[Setup] the installed copy is not whole: $e');
       _leaving = false;
-      _missingFile = e.why;
-      _step = SetupStep.failed;
+      if (fromChoice) {
+        _willNotStart = e.why;
+      } else {
+        _missingFile = e.why;
+        _step = SetupStep.failed;
+      }
       notifyListeners();
       return;
     } catch (e, st) {
@@ -368,7 +452,11 @@ class WindowsSetupController extends ChangeNotifier {
         '${LogService.describe(e, st)}',
       );
       _leaving = false;
-      _error = '$e';
+      if (fromChoice) {
+        _willNotStart = '$e';
+      } else {
+        _error = '$e';
+      }
       notifyListeners();
       return;
     }

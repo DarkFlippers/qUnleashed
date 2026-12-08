@@ -17,36 +17,69 @@ InstalledCopy _copy(String? version) => InstalledCopy(
   version: version == null ? null : AppVersion.tryParse(version),
 );
 
+/// The file [copy] cannot start without.
+File _snapshotOf(InstalledCopy copy) => File(
+  [copy.directory, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
+);
+
 void main() {
-  group('opensInstalled', () {
+  group('offerFor', () {
     final current = AppVersion.tryParse('0.19.0-dev.120')!;
+
+    test('nothing installed is offered the install', () {
+      expect(offerFor(installed: null, current: current), SetupOffer.install);
+    });
 
     test('an older copy is offered the update', () {
       expect(
-        opensInstalled(installed: _copy('0.19.0-dev.110'), current: current),
-        isFalse,
+        offerFor(installed: _copy('0.19.0-dev.110'), current: current),
+        SetupOffer.update,
       );
     });
 
-    test('the same version or a newer one is opened instead', () {
+    test('the same version or a newer one is offered Open and Reinstall', () {
+      // Never opened without asking: the download is the installer, and
+      // whoever starts it is choosing.
       for (final version in ['0.19.0-dev.120', '0.19.0-dev.121', '0.19.0']) {
         expect(
-          opensInstalled(installed: _copy(version), current: current),
-          isTrue,
+          offerFor(installed: _copy(version), current: current),
+          SetupOffer.reinstall,
           reason: version,
         );
       }
     });
 
     test('a version it cannot compare is offered the update', () {
-      // An update over the same version is a repair; handing over to a copy
-      // that may be older is not something it could undo.
-      expect(opensInstalled(installed: _copy(null), current: current), isFalse);
+      // An update over the same version reinstalls it, and loses nothing;
+      // Open, for a copy that may be older, would leave it out of date
+      // without a word.
       expect(
-        opensInstalled(installed: _copy('0.19.0'), current: null),
-        isFalse,
+        offerFor(installed: _copy(null), current: current),
+        SetupOffer.update,
+      );
+      expect(
+        offerFor(installed: _copy('0.19.0'), current: null),
+        SetupOffer.update,
       );
     });
+  });
+
+  test('the download never starts the installed copy without asking', () {
+    // main.dart's _openSetupWindow runs in no test - it reads the registry
+    // and opens a window - and it used to start a copy of this version or
+    // newer and end, which left the download no way to install over it. A
+    // weak test, and stronger than the nothing it replaces.
+    final main = File('lib/main.dart').readAsStringSync();
+    final from = main.indexOf('Future<bool> _openSetupWindow(');
+    final to = main.indexOf('Future<void> _openUpdateWindow(');
+    expect(from, isNot(-1));
+    expect(to, greaterThan(from));
+    final body = main.substring(from, to);
+    expect(body, isNot(contains('.start(')));
+    expect(body, isNot(contains(RegExp(r'\bexit\('))));
+    // It checks that copy instead, so the window opens on the repair when
+    // a file that copy needs is missing.
+    expect(body, contains('controller.checkInstalled()'));
   });
 
   group('what the packaging files must agree on', () {
@@ -78,9 +111,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final copy = InstalledCopy(directory: dir.path, version: null);
       expect(await copy.whyNotWhole(), contains('app.so'));
-      await File(
-        [dir.path, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
-      ).create(recursive: true);
+      await _snapshotOf(copy).create(recursive: true);
       expect(await copy.whyNotWhole(), isNull);
     });
 
@@ -152,12 +183,7 @@ void main() {
         version: AppVersion.tryParse('0.19.0-dev.120'),
       );
       // Whole, since Open checks for the snapshot before it starts the copy.
-      await File(
-        [
-          afterInstall!.directory,
-          ...InstalledCopy.snapshotPath,
-        ].join(Platform.pathSeparator),
-      ).create(recursive: true);
+      await _snapshotOf(afterInstall!).create(recursive: true);
       runError = null;
       readError = null;
       startError = null;
@@ -181,6 +207,7 @@ void main() {
     }) => WindowsSetupController(
       executablePath: exe,
       installed: installed,
+      version: AppVersion.tryParse('0.19.0-dev.120'),
       update: update,
       onJustRun: () async {
         justRuns++;
@@ -231,8 +258,8 @@ void main() {
       });
 
       test('and never for an installed copy, setup or not', () async {
-        // Which would find itself installed at its own version, and hand
-        // over to itself for ever.
+        // Which would find itself installed at its own version, and offer
+        // to open itself on every start.
         await File(inDir(WindowsSetupController.setupFileName)).create();
         await File(inDir(WindowsInstaller.markerName)).create();
         expect(await WindowsSetupController.offersSetup(exe), isFalse);
@@ -328,8 +355,144 @@ void main() {
     test('an older copy makes it an update', () {
       final old = _copy('0.19.0-dev.100');
       final c = controller(installed: old);
+      expect(c.offer, SetupOffer.update);
       expect(c.isUpdate, isTrue);
+      expect(c.offersOpen, isFalse);
       expect(c.installed, same(old));
+    });
+
+    group('with this version or a newer one installed', () {
+      test('it asks, offering Open and Reinstall', () {
+        final c = controller(installed: afterInstall);
+        expect(c.step, SetupStep.choose);
+        expect(c.offer, SetupOffer.reinstall);
+        expect(c.offersOpen, isTrue);
+        // Installing, not Updating: a reinstall puts the same version back,
+        // or an older one over a newer.
+        expect(c.isUpdate, isFalse);
+        expect(c.newerInstalled, isFalse);
+        expect(controller(installed: _copy('0.19.0')).newerInstalled, isTrue);
+        expect(
+          controller(installed: _copy('0.19.0-dev.100')).newerInstalled,
+          isFalse,
+        );
+      });
+
+      test(
+        'after Reinstall, an Open that fails is the Ready step\'s',
+        () async {
+          // Not the choice's: what is installed now is what this window made.
+          final c = controller(installed: afterInstall);
+          await c.install();
+          expect(c.offersOpen, isFalse);
+          startError = const ProcessException('qunleashed.exe', [], 'gone', 2);
+          await c.openInstalled();
+          expect(c.step, SetupStep.ready);
+          expect(c.error, contains('gone'));
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
+
+      test(
+        'after Reinstall, a copy missing its snapshot failed the setup',
+        () async {
+          final c = controller(installed: afterInstall);
+          await c.install();
+          await _snapshotOf(afterInstall!).delete();
+          await c.openInstalled();
+          expect(c.step, SetupStep.failed);
+          expect(c.missingFile, contains('app.so'));
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
+
+      test('Open starts that copy, then ends', () async {
+        final c = controller(installed: afterInstall);
+        await c.openInstalled();
+        expect(started, [afterInstall!.executable]);
+        expect(ran, isEmpty);
+        expect(quits, 1);
+      });
+
+      test('Reinstall runs the setup, then is ready', () async {
+        final c = controller(installed: afterInstall);
+        await c.install();
+        expect(ran, hasLength(1));
+        expect(c.step, SetupStep.ready);
+        expect(started, isEmpty);
+      });
+
+      test(
+        'a copy Windows will not start turns the choice into a repair',
+        () async {
+          startError = const ProcessException('qunleashed.exe', [], 'gone', 2);
+          final c = controller(installed: afterInstall);
+          await c.openInstalled();
+          expect(quits, 0);
+          expect(c.step, SetupStep.choose);
+          expect(c.offer, SetupOffer.repair);
+          expect(c.installedWillNotStart, contains('gone'));
+          expect(c.error, isNull);
+          expect(c.offersOpen, isFalse);
+          expect(keptAbout('[Setup] starting').single, contains('gone'));
+
+          // No second Open: the repair offers Reinstall, which works.
+          startError = null;
+          await c.openInstalled();
+          expect(started, isEmpty);
+          await c.install();
+          expect(ran, hasLength(1));
+          expect(c.step, SetupStep.ready);
+        },
+      );
+
+      test('a copy that lost its snapshot turns it into a repair', () async {
+        // Gone after checkInstalled looked, found when Open checks again.
+        final c = controller(installed: afterInstall);
+        await c.checkInstalled();
+        await _snapshotOf(afterInstall!).delete();
+        await c.openInstalled();
+        expect(started, isEmpty);
+        expect(c.step, SetupStep.choose);
+        expect(c.offer, SetupOffer.repair);
+        expect(c.installedWillNotStart, contains('app.so'));
+        // Not the failed step's line, which is for a copy this window made.
+        expect(c.missingFile, isNull);
+      });
+
+      test(
+        'one found not whole before the window shows offers no Open',
+        () async {
+          await _snapshotOf(afterInstall!).delete();
+          final c = controller(installed: afterInstall);
+          await c.checkInstalled();
+          expect(c.offer, SetupOffer.repair);
+          expect(c.offersOpen, isFalse);
+          expect(c.installedWillNotStart, contains('app.so'));
+          expect(
+            keptAbout('[Setup] the installed copy will not start').single,
+            contains('app.so'),
+          );
+        },
+      );
+
+      test('a whole copy is left as it is', () async {
+        final c = controller(installed: afterInstall);
+        await c.checkInstalled();
+        expect(c.offersOpen, isTrue);
+        expect(keptLines, isEmpty);
+      });
+
+      test(
+        'an older copy is not checked: its update writes every file',
+        () async {
+          // No snapshot where _copy points, so a check would find one missing.
+          final c = controller(installed: _copy('0.19.0-dev.100'));
+          await c.checkInstalled();
+          expect(c.offer, SetupOffer.update);
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
     });
 
     test('open starts the installed copy, then ends', () async {
@@ -365,13 +528,7 @@ void main() {
       // this one had gone. Open, or the Start menu, would find the same.
       final c = controller();
       await c.install();
-      final snapshot = File(
-        [
-          afterInstall!.directory,
-          ...InstalledCopy.snapshotPath,
-        ].join(Platform.pathSeparator),
-      );
-      await snapshot.delete();
+      await _snapshotOf(afterInstall!).delete();
       await c.openInstalled();
       expect(started, isEmpty);
       expect(quits, 0);
@@ -385,7 +542,7 @@ void main() {
 
       // Retry: the setup puts it back - here, the test does - and Open then
       // starts the copy.
-      await snapshot.create(recursive: true);
+      await _snapshotOf(afterInstall!).create(recursive: true);
       await c.install();
       expect(c.missingFile, isNull);
       await c.openInstalled();
@@ -489,8 +646,15 @@ void main() {
     test('each button works only where its step offers it', () async {
       final c = controller(installed: _copy('0.19.0-dev.100'));
       // Open is for the copy the setup made, not the older one found first.
+      // That copy has no snapshot, so an Open let through would fail rather
+      // than start it: through the choice it would leave the repair, through
+      // the step check the failed step and missingFile.
       await c.openInstalled();
       expect(started, isEmpty);
+      expect(c.step, SetupStep.choose);
+      expect(c.missingFile, isNull);
+      expect(c.offer, SetupOffer.update);
+      expect(c.installedWillNotStart, isNull);
 
       await c.install();
       expect(c.step, SetupStep.ready);
