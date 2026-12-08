@@ -53,7 +53,8 @@ You do nothing for this. Three things worth knowing:
   bullet, and those pages list their commit subjects instead.
   `release_body.sh` owns every shape it can publish and the reasoning behind
   them, and has a test suite — read it rather than inferring the rules from a
-  page.
+  page. The same body is uploaded as `RELEASE_NOTES.md`, which the Windows
+  update prompt shows without its version line and its **All changes** link.
 - A burst of commits builds only the newest. The older runs are cancelled, and
   that is deliberate — a dev build is disposable and the rolling release would
   have been overwritten anyway.
@@ -81,7 +82,8 @@ Four steps. The version is the only decision.
 3. **CI builds and publishes it.** All five platforms, a real release rather
    than a prerelease, marked latest, with **`CHANGELOG.md` as the release
    notes** (its `- Version:` line dropped, since the body's first line already
-   carries the version), `SHA256SUMS`, and a push notification to
+   carries the version) - also uploaded as the asset `RELEASE_NOTES.md`, which
+   the Windows update prompt shows - `SHA256SUMS`, and a push notification to
    `app_release`. The rolling `dev` prerelease is left alone. Check the
    changelog *before* tagging: it is the release body, and no check runs on a
    tag push — `ci.yml` triggers on a push to `main` and on pull requests only.
@@ -625,7 +627,7 @@ Honest list, so nobody waits for something that is not coming.
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
 | `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
 | `windows/packaging/launcher.cs` | The one Windows download's own code: started with a `/` switch it runs the setup inside it with the same switches, started with `--update` it unpacks the app into a folder it removes afterwards and runs it - the in-app update's window - and otherwise it unpacks the app and runs it. Winget and the smoke test rely on the first, the in-app update on the second - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §5 and §9. |
-| `lib/services/app_update/` | The in-app update: it reads each track's `SHA256SUMS`, which is why that file's name and line format are load-bearing beyond `checksums.sh`. On Windows its window, which runs the setup, is `lib/services/windows_setup/`. |
+| `lib/services/app_update/` | The in-app update: it reads each track's `SHA256SUMS` and the `RELEASE_NOTES.md` it lists, so both names, and `SHA256SUMS`'s line format, are load-bearing beyond `checksums.sh` and `auto-release.yml`. It drops the notes' first line when that starts `version: `, and the last when it is the `[All changes](...)` link. On Windows its window, which runs the setup, is `lib/services/windows_setup/`. |
 | `ios/Runner/PrivacyInfo.xcprivacy` | The app's privacy manifest, wired into the Runner target's `Resources` phase. `test/privacy_manifest_test.dart` guards both halves. |
 | `android/app/build.gradle.kts` | The Sentry Android Gradle Plugin's configuration: the R8 mapping's UUID, which ships in the APK, and what the plugin is told not to do — including send anything. |
 | `.github/actions/upload-debug-symbols/` | Every debug file that leaves a build job: the Dart plugin's upload, and `upload_r8_mapping.sh` with its own pinned `sentry-cli`. Both report into the job summary, and neither can fail a release — a Sentry fault must not discard one that is already built. |

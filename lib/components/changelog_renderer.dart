@@ -22,16 +22,22 @@ class ChangelogRenderer extends StatelessWidget {
     required this.html,
     this.textColor,
     this.mutedColor,
+    this.compact = false,
   });
 
   final String html;
   final Color? textColor;
   final Color? mutedColor;
 
+  /// Smaller text, every heading one step above it and tighter spacing, for
+  /// notes shown inside a dialog rather than on a page of their own.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final baseTextColor = textColor ?? Theme.of(context).colorScheme.onSurface;
     final secondaryColor = mutedColor ?? baseTextColor.withValues(alpha: 0.72);
+    final gap = compact ? 8.0 : 14.0;
 
     return SelectionArea(
       child: Html(
@@ -64,20 +70,23 @@ class ChangelogRenderer extends StatelessWidget {
             margin: Margins.zero,
             padding: HtmlPaddings.zero,
             color: baseTextColor,
-            fontSize: FontSize(14),
-            lineHeight: const LineHeight(1.45),
+            fontSize: FontSize(compact ? 13 : 14),
+            lineHeight: LineHeight(compact ? 1.4 : 1.45),
           ),
           'body': Style(margin: Margins.zero, padding: HtmlPaddings.zero),
-          'p': Style(margin: Margins.only(bottom: 14)),
+          'p': Style(margin: Margins.only(bottom: gap)),
           'ul': Style(
-            margin: Margins.only(bottom: 14, left: 12),
+            margin: Margins.only(bottom: gap, left: 12),
             padding: HtmlPaddings.zero,
           ),
           'ol': Style(
-            margin: Margins.only(bottom: 14, left: 12),
+            margin: Margins.only(bottom: gap, left: 12),
             padding: HtmlPaddings.zero,
           ),
-          'li': Style(margin: Margins.only(bottom: 6), color: baseTextColor),
+          'li': Style(
+            margin: Margins.only(bottom: compact ? 4 : 6),
+            color: baseTextColor,
+          ),
           'h1': _headingStyle(baseTextColor, 24),
           'h2': _headingStyle(baseTextColor, 20),
           'h3': _headingStyle(baseTextColor, 18),
@@ -85,7 +94,7 @@ class ChangelogRenderer extends StatelessWidget {
           'h5': _headingStyle(baseTextColor, 15),
           'h6': _headingStyle(baseTextColor, 14),
           'hr': Style(
-            margin: Margins.symmetric(vertical: 14),
+            margin: Margins.symmetric(vertical: gap),
             border: Border(
               bottom: BorderSide(
                 color: secondaryColor.withValues(alpha: 0.28),
@@ -94,7 +103,7 @@ class ChangelogRenderer extends StatelessWidget {
             ),
           ),
           'blockquote': Style(
-            margin: Margins.only(bottom: 14),
+            margin: Margins.only(bottom: gap),
             padding: HtmlPaddings.only(left: 12),
             color: secondaryColor,
             border: Border(
@@ -110,7 +119,7 @@ class ChangelogRenderer extends StatelessWidget {
             padding: HtmlPaddings.symmetric(horizontal: 4, vertical: 2),
           ),
           'pre': Style(
-            margin: Margins.only(bottom: 14),
+            margin: Margins.only(bottom: gap),
             padding: HtmlPaddings.all(12),
             backgroundColor: baseTextColor.withValues(alpha: 0.06),
             border: Border.all(
@@ -123,7 +132,7 @@ class ChangelogRenderer extends StatelessWidget {
             textDecoration: TextDecoration.underline,
           ),
           'table': Style(
-            margin: Margins.only(bottom: 14),
+            margin: Margins.only(bottom: gap),
             backgroundColor: baseTextColor.withValues(alpha: 0.04),
             border: Border.all(
               color: baseTextColor.withValues(alpha: 0.06),
@@ -157,9 +166,9 @@ class ChangelogRenderer extends StatelessWidget {
 
   Style _headingStyle(Color color, double size) {
     return Style(
-      margin: Margins.only(bottom: 10, top: 4),
+      margin: Margins.only(bottom: compact ? 6 : 10, top: 4),
       color: color,
-      fontSize: FontSize(size),
+      fontSize: FontSize(compact ? 14 : size),
       fontWeight: FontWeight.w700,
       lineHeight: const LineHeight(1.2),
     );

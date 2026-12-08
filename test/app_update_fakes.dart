@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/windows_installer.dart';
@@ -8,9 +10,17 @@ import 'package:qunleashed/services/http/app_http.dart';
 
 final _hash = 'a' * 64;
 
-/// The Windows line of a `SHA256SUMS` for [version].
-String fakeSums(String version) =>
-    '$_hash *qunleashed_${version}_windows_x64.exe';
+/// The Windows line of a `SHA256SUMS` for [version], and the notes' line when
+/// [notes] is given - the digest of exactly those notes, as the publish job
+/// writes it.
+String fakeSums(String version, {String? notes}) => [
+  '$_hash *qunleashed_${version}_windows_x64.exe',
+  if (notes != null) '${notesDigest(notes)} *${ReleaseFeed.notesName}',
+].join('\n');
+
+/// What `sha256sum` says of [notes] as they are uploaded.
+String notesDigest(String notes) =>
+    sha256.convert(utf8.encode(notes)).toString();
 
 BuildStamp fakeStamp(String version, String build, BuildChannel channel) =>
     BuildStamp(
@@ -22,11 +32,14 @@ BuildStamp fakeStamp(String version, String build, BuildChannel channel) =>
       dartufbtCommit: '',
     );
 
-/// Serves a `SHA256SUMS` per track, or a failure, and records the requests.
-/// A track set to null answers 404, as a missing release does.
+/// Serves a `SHA256SUMS` per track, and its `RELEASE_NOTES.md`, or a
+/// failure, and records the requests. A file set to null answers 404, as a
+/// missing release does.
 class FakeReleaseServer {
   String? stable = fakeSums('0.18.1');
   String? dev = fakeSums('0.18.2-dev.109780');
+  String? stableNotes;
+  String? devNotes;
 
   /// Thrown for every request.
   Object? error;
@@ -41,6 +54,11 @@ class FakeReleaseServer {
   /// let a later request overtake it.
   Completer<void>? holdNext;
 
+  /// Holds every request for notes made while set, until completed. A held
+  /// request answers with the notes served when it was made, as a download
+  /// already under way does when the release is replaced.
+  Completer<void>? holdNotes;
+
   final List<Uri> asked = [];
   final _asked = StreamController<int>.broadcast();
 
@@ -53,13 +71,17 @@ class FakeReleaseServer {
   Future<String> fetch(Uri uri) async {
     asked.add(uri);
     _asked.add(asked.length);
-    final hold = holdNext;
+    final isDev = uri.toString().startsWith(
+      ReleaseFeed.downloadBase(ReleaseTrack.dev),
+    );
+    final isNotes = uri.pathSegments.last == ReleaseFeed.notesName;
+    final notes = isDev ? devNotes : stableNotes;
+    final hold = holdNext ?? (isNotes ? holdNotes : null);
     holdNext = null;
     if (hold != null) await hold.future;
-    final isDev = uri == ReleaseFeed.manifestUrl(ReleaseTrack.dev);
     final failure = error ?? (isDev ? devError : stableError);
     if (failure != null) throw failure;
-    final body = isDev ? dev : stable;
+    final body = isNotes ? notes : (isDev ? dev : stable);
     if (body == null) throw AppHttpException(404, uri.toString());
     return body;
   }

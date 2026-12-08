@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
@@ -139,6 +141,25 @@ void main() {
       ]);
     });
 
+    test('names the notes digest, lower-cased, and only when listed', () {
+      final manifest = ReleaseManifest.parse(
+        '${_sums('0.19.0')}\n${'E' * 64} *RELEASE_NOTES.md',
+      );
+      expect(manifest.notesSha256, 'e' * 64);
+      // A line it reads, not one it could not.
+      expect(manifest.skipped, isEmpty);
+      // As every release published before the notes were.
+      expect(ReleaseManifest.parse(_sums('0.18.2')).notesSha256, isNull);
+    });
+
+    test('notes alone are not a download', () {
+      final manifest = ReleaseManifest.parse(
+        '${_sums('0.19.0', windows: false)}\n$_c *RELEASE_NOTES.md',
+      );
+      expect(manifest.download, isNull);
+      expect(manifest.notesSha256, _c);
+    });
+
     test('another Windows name is news only with no download beside it', () {
       // The 0.18 releases: the download, and a raw ZIP beside it.
       final zip = '$_c *qunleashed_0.18.1_windows_x64_raw.zip';
@@ -154,6 +175,196 @@ void main() {
       );
       expect(manifest.download, isNull);
       expect(manifest.skipped, [renamed]);
+    });
+  });
+
+  group('release notes', () {
+    const notes =
+        'version: 0.19.0 (110100)\n'
+        '\n'
+        '## Main changes\n'
+        '- Tools: **Something new** (by @a | PR #1)\n';
+
+    Future<(String?, List<Uri>)> readNotes(
+      String served, {
+      String? listed,
+      ReleaseTrack track = ReleaseTrack.stable,
+    }) async {
+      final asked = <Uri>[];
+      final feed = ReleaseFeed(
+        fetchText: (uri) async {
+          asked.add(uri);
+          return uri.pathSegments.last == ReleaseFeed.notesName
+              ? served
+              : fakeSums('0.19.0', notes: listed);
+        },
+      );
+      final release = (await feed.read(track)).candidate!;
+      asked.clear();
+      return (await feed.readNotes(release), asked);
+    }
+
+    test('come from the track like the download, not the API', () async {
+      final (_, stable) = await readNotes(notes, listed: notes);
+      expect(
+        stable.single.toString(),
+        'https://github.com/DarkFlippers/qUnleashed/releases/latest/download/RELEASE_NOTES.md',
+      );
+      final (_, dev) = await readNotes(
+        notes,
+        listed: notes,
+        track: ReleaseTrack.dev,
+      );
+      expect(
+        dev.single.toString(),
+        'https://github.com/DarkFlippers/qUnleashed/releases/download/dev/RELEASE_NOTES.md',
+      );
+    });
+
+    test('lose the version line, which the prompt names already', () async {
+      final (text, _) = await readNotes(notes, listed: notes);
+      expect(
+        text,
+        '## Main changes\n- Tools: **Something new** (by @a | PR #1)',
+      );
+    });
+
+    test('are checked against their UTF-8 digest, past ASCII too', () async {
+      // 0.18.2's notes had an ellipsis, the 0.19 changelog carried an arrow
+      // for a day, and a dev build with no bullet lists commit subjects, one
+      // of which has a section sign.
+      const served =
+          'version: 0.19.0 (110100)\n'
+          '\n'
+          '## Main changes\n'
+          '- Tools: **Keys → sectors**, as ADR 0018 §6.4 says (by @a | PR #1)\n';
+      // The SHA-256 of these characters as UTF-8, computed outside Dart, so
+      // the fake's digest is pinned as well as the feed's.
+      expect(
+        notesDigest(served),
+        '7d96770b6c1be50bb979516d635da29ca401eec35a33eb6a5b2082d6be2d8d07',
+      );
+      final (text, _) = await readNotes(served, listed: served);
+      expect(text, contains('Keys → sectors'));
+    });
+
+    test('lose the link to the whole changelog, which leaves the app', () async {
+      // A dev build's body as `release_body.sh` writes it.
+      const dev =
+          'version: 0.19.0-dev (110060) | commit: cc00279\n'
+          '\n'
+          '## New in this build\n'
+          '- Tools: **Something new** (by @a | PR #1)\n'
+          '\n'
+          '[All changes](https://github.com/DarkFlippers/qUnleashed/blob/cc002794/CHANGELOG.md)\n';
+      final (text, _) = await readNotes(
+        dev,
+        listed: dev,
+        track: ReleaseTrack.dev,
+      );
+      expect(
+        text,
+        '## New in this build\n- Tools: **Something new** (by @a | PR #1)',
+      );
+    });
+
+    test('lose the link with blank lines after it too', () async {
+      const trailing =
+          '## New in this build\n'
+          '- Tools: **Something new** (by @a | PR #1)\n'
+          '\n'
+          '[All changes](https://example.com/CHANGELOG.md)\n'
+          '\n'
+          '\n';
+      final (text, _) = await readNotes(trailing, listed: trailing);
+      expect(
+        text,
+        '## New in this build\n- Tools: **Something new** (by @a | PR #1)',
+      );
+    });
+
+    test('keep a link that is not the last line', () async {
+      const linked =
+          '## Main changes\n'
+          '[All changes](https://example.com) and more\n'
+          '- Tools: **Something new** (by @a | PR #1)';
+      final (text, _) = await readNotes(linked, listed: linked);
+      expect(text, linked);
+    });
+
+    test('keep a first line that is not the version', () async {
+      const plain = '## New in this build\n- Fixed: **A thing** (by @a)';
+      final (text, _) = await readNotes(plain, listed: plain);
+      expect(text, plain);
+    });
+
+    test('with Windows line endings read the same', () async {
+      final crlf = notes.replaceAll('\n', '\r\n');
+      final (text, _) = await readNotes(crlf, listed: crlf);
+      expect(
+        text,
+        '## Main changes\n- Tools: **Something new** (by @a | PR #1)',
+      );
+    });
+
+    test('that say nothing past the version are none', () async {
+      // A release with nothing written publishes its version line alone.
+      const bare = 'version: 0.19.0 (110100)\n';
+      final (text, _) = await readNotes(bare, listed: bare);
+      expect(text, isNull);
+    });
+
+    test('a release that lists none is not asked for them', () async {
+      final (text, asked) = await readNotes(notes);
+      expect(text, isNull);
+      expect(asked, isEmpty);
+    });
+
+    test('another build\'s notes are refused', () async {
+      // The dev release replaced between the check and the read: the notes
+      // served are the next build's, not the ones SHA256SUMS listed.
+      final next = notes.replaceAll('Something new', 'Something newer');
+      await expectLater(
+        readNotes(next, listed: notes, track: ReleaseTrack.dev),
+        throwsA(
+          isA<UpdateIntegrityException>()
+              .having((e) => e.name, 'name', ReleaseFeed.notesName)
+              .having((e) => e.expected, 'expected', notesDigest(notes))
+              .having((e) => e.actual, 'actual', notesDigest(next)),
+        ),
+      );
+    });
+
+    test('lose the version line and the link as CI writes them', () async {
+      // Installed copies match how each one starts - `version: ` and
+      // `[All changes](` - for good, so rewording either start in CI puts it
+      // back into every prompt that shows it. Taken from the files that
+      // write them, and put through the stripping as they stand, with the
+      // link's `%s` filled in.
+      final workflow = File('.github/workflows/auto-release.yml')
+          .readAsStringSync();
+      final versionLines = RegExp(
+        r'^\s*body="(.*)"$',
+        multiLine: true,
+      ).allMatches(workflow).map((m) => m.group(1)!).toList();
+      expect(versionLines, hasLength(2), reason: 'a release and a dev build');
+      // The version line reaches the notes as the script's first line only
+      // through this.
+      expect(workflow, contains(r'--summary "$body"'));
+      final script = File('.github/scripts/release_body.sh').readAsStringSync();
+      final links = RegExp(r'''printf '\\n(.*)\\n' "\$link"''')
+          .allMatches(script)
+          .map((m) => m.group(1)!.replaceAll('%s', 'https://example.invalid'))
+          .toList();
+      expect(links, hasLength(2), reason: 'the link closes both dev shapes');
+
+      for (final versionLine in versionLines) {
+        for (final link in links) {
+          final body = '$versionLine\n\n- A note\n\n$link\n';
+          final (text, _) = await readNotes(body, listed: body);
+          expect(text, '- A note', reason: '$versionLine ... $link');
+        }
+      }
     });
   });
 

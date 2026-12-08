@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
+
 import '../http/app_http.dart';
 import 'app_version.dart';
 
@@ -79,12 +81,22 @@ class ReleaseAsset {
 /// the API - which allows 60 unauthenticated requests an hour per address, and
 /// a shared office or mobile address runs that out for everyone behind it. It
 /// also carries the version (in the file names) and the checksum the download
-/// is verified against, so nothing else has to be fetched.
+/// is verified against, so nothing else has to be fetched for the check - and
+/// whether the release has notes, and the checksum they are verified against.
 class ReleaseManifest {
-  const ReleaseManifest._({this.download, this.skipped = const []});
+  const ReleaseManifest._({
+    this.download,
+    this.notesSha256,
+    this.skipped = const [],
+  });
 
   /// The release's Windows download, or null when it lists none.
   final ReleaseAsset? download;
+
+  /// The digest of the release's [ReleaseFeed.notesName], lower-case hex, or
+  /// null when it lists none - every release published before the app read
+  /// notes.
+  final String? notesSha256;
 
   /// The lines that could not be read, for a log line that names them.
   final List<String> skipped;
@@ -95,6 +107,7 @@ class ReleaseManifest {
 
   static ReleaseManifest parse(String text) {
     ReleaseAsset? download;
+    String? notes;
     final skipped = <String>[];
     final otherWindows = <String>[];
     for (final raw in const LineSplitter().convert(text)) {
@@ -109,6 +122,8 @@ class ReleaseManifest {
       final asset = ReleaseAsset.tryParse(name, match.group(1)!);
       if (asset != null) {
         download ??= asset;
+      } else if (name == ReleaseFeed.notesName) {
+        notes ??= match.group(1)!.toLowerCase();
       } else if (name.contains('_windows_x64')) {
         otherWindows.add(line);
       }
@@ -118,13 +133,21 @@ class ReleaseManifest {
     // would read as "nothing newer", with nothing in the log. Beside the
     // download it is noise - the 0.18 releases still list their raw ZIP.
     if (download == null) skipped.addAll(otherWindows);
-    return ReleaseManifest._(download: download, skipped: skipped);
+    return ReleaseManifest._(
+      download: download,
+      notesSha256: notes,
+      skipped: skipped,
+    );
   }
 }
 
 /// A published release the app could move to.
 class ReleaseCandidate {
-  const ReleaseCandidate({required this.track, required this.download});
+  const ReleaseCandidate({
+    required this.track,
+    required this.download,
+    this.notesSha256,
+  });
 
   final ReleaseTrack track;
 
@@ -132,7 +155,16 @@ class ReleaseCandidate {
   /// itself and a portable one is sent to the release page for.
   final ReleaseAsset download;
 
+  /// What the release's `SHA256SUMS` gives for its notes, lower-case hex as
+  /// [ReleaseManifest.notesSha256] reads it, or null when the release was
+  /// published without them.
+  final String? notesSha256;
+
   AppVersion get version => download.version;
+
+  /// Where the release's notes are, through the track like [downloadUrl].
+  Uri get notesUrl =>
+      Uri.parse('${ReleaseFeed.downloadBase(track)}/${ReleaseFeed.notesName}');
 
   /// Where the release is described, for a copy that cannot update itself.
   Uri get pageUrl => switch (track) {
@@ -174,6 +206,24 @@ class ReleaseGoneException implements Exception {
   String toString() => 'ReleaseGoneException: ${track.name}: $url is a 404';
 }
 
+/// A file the feed named whose bytes are not the ones the release's
+/// `SHA256SUMS` lists: a downloaded installer, or the release's notes.
+///
+/// Here, beside [ReleaseGoneException], because the feed and the installer
+/// both throw it, so a caller tests a type.
+class UpdateIntegrityException implements Exception {
+  UpdateIntegrityException(this.name, this.expected, this.actual);
+
+  final String name;
+  final String expected;
+  final String actual;
+
+  @override
+  String toString() =>
+      'UpdateIntegrityException: $name has SHA-256 $actual, the release lists '
+      '$expected';
+}
+
 /// Fetches a URL's body as text. Throws [AppHttpException] on a status other
 /// than 2xx.
 typedef FetchText = Future<String> Function(Uri uri);
@@ -194,6 +244,12 @@ class ReleaseFeed {
 
   static const String releasesUrl =
       'https://github.com/DarkFlippers/qUnleashed/releases';
+
+  /// The asset that carries a release's notes: its page's body, which
+  /// `auto-release.yml` writes into `dist/` before `checksums.sh` hashes
+  /// everything there - so `SHA256SUMS` lists it - and uploads beside the
+  /// downloads, to be read the same way, without the API.
+  static const String notesName = 'RELEASE_NOTES.md';
 
   final FetchText _fetchText;
 
@@ -237,7 +293,11 @@ class ReleaseFeed {
     return (
       candidate: download == null
           ? null
-          : ReleaseCandidate(track: track, download: download),
+          : ReleaseCandidate(
+              track: track,
+              download: download,
+              notesSha256: manifest.notesSha256,
+            ),
       problems: [
         for (final line in manifest.skipped) '${track.name}: skipped "$line"',
       ],
@@ -279,6 +339,46 @@ class ReleaseFeed {
       if (c != null && (best == null || c.version > best.version)) best = c;
     }
     return (candidate: best, problems: problems, unread: unread);
+  }
+
+  /// [release]'s notes as Markdown, without the version line above them and
+  /// the link below them, or null when the release has none - published
+  /// before the notes were, or with nothing written but those.
+  ///
+  /// The version line - `version: 0.18.2 (109801)` on a release,
+  /// `version: 0.19.0-dev (110060) | commit: cc00279` on a dev build - says
+  /// what the prompt's title says already, but for the build number on a
+  /// release and the commit on a dev build, which go with it. The link, a dev
+  /// build's last line, is `[All changes](...)` to `CHANGELOG.md` on GitHub:
+  /// a source file in a browser, for whoever reads the release page, not for
+  /// a user deciding whether to update. Both are matched on the text
+  /// `release_body.sh` and `auto-release.yml` write, which say so, and a test
+  /// pins that text.
+  ///
+  /// Checked against the digest [release]'s `SHA256SUMS` gave, and an
+  /// [UpdateIntegrityException] when it differs: the `dev` release is
+  /// replaced on every push to `main`, so notes read after the check can be
+  /// the next build's, and one build's notes must not be shown as another's.
+  Future<String?> readNotes(ReleaseCandidate release) async {
+    final digest = release.notesSha256;
+    if (digest == null) return null;
+    final text = await _fetchText(release.notesUrl);
+    final actual = sha256.convert(utf8.encode(text)).toString();
+    if (actual != digest) {
+      throw UpdateIntegrityException(notesName, digest, actual);
+    }
+    // Trimmed first, so a blank line after the link would not hide it. The
+    // published file ends in a single newline, which LineSplitter drops; one
+    // written by hand, or by `gh release view --jq .body`, ends in more.
+    final lines = const LineSplitter().convert(text.trimRight());
+    final start = lines.isNotEmpty && lines.first.startsWith('version: ')
+        ? 1
+        : 0;
+    final end = lines.isNotEmpty && lines.last.startsWith('[All changes](')
+        ? lines.length - 1
+        : lines.length;
+    final body = lines.sublist(start, end).join('\n').trim();
+    return body.isEmpty ? null : body;
   }
 
   Future<
