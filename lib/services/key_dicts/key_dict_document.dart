@@ -288,6 +288,16 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
+  /// Without the entries [at] names - a clean-up, in one edit. Comments stay.
+  KeyDictDocument removeEntries(Set<int> at) {
+    if (at.isEmpty) return this;
+    final drop = {for (final i in at) _entryLines[i]};
+    return KeyDictDocument._(keyChars, [
+      for (var i = 0; i < lines.length; i++)
+        if (!drop.contains(i)) lines[i],
+    ]);
+  }
+
   /// Moves entry [from] so that it becomes entry [to], counted in the list
   /// after the move. Comments do not move with it.
   KeyDictDocument move(int from, int to) {

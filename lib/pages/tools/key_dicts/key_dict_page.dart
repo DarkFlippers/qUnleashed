@@ -8,6 +8,7 @@ import '../../../services/guarded.dart';
 import '../../../services/key_dicts/key_dict_document.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
+import 'clean_up_settings.dart';
 import 'key_dict_controller.dart';
 import 'key_input_sheet.dart';
 
@@ -76,9 +77,17 @@ class KeyDictsInfoButton extends StatelessWidget {
 /// The controller belongs to the overview, which read the list to count it and
 /// keeps any save still running when this page is left.
 class KeyDictPage extends StatefulWidget {
-  const KeyDictPage({super.key, required this.controller});
+  const KeyDictPage({
+    super.key,
+    required this.controller,
+    required this.cleanUpSettings,
+  });
 
   final KeyDictController controller;
+
+  /// What a clean-up takes out, as last chosen. The overview's, shared by
+  /// every dictionary.
+  final KeyDictCleanUpSettings cleanUpSettings;
 
   @override
   State<KeyDictPage> createState() => _KeyDictPageState();
@@ -228,6 +237,50 @@ class _KeyDictPageState extends State<KeyDictPage> {
     );
   }
 
+  /// Asks what to take out of the user dictionary, takes it, and says how
+  /// much of each went.
+  Future<void> _cleanUp() async {
+    final settings = widget.cleanUpSettings;
+    await settings.load();
+    if (!mounted) return;
+    final choice = await showDialog<({bool duplicates, bool inSystem})>(
+      context: context,
+      builder: (_) => _CleanUpDialog(
+        controller: _controller,
+        duplicates: settings.duplicates,
+        inSystem: settings.inSystem,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    unawaited(
+      guarded(
+        '[KeyDict] remember the clean-up choice',
+        () => settings.remember(
+          duplicates: choice.duplicates,
+          inSystem: choice.inSystem,
+        ),
+      ),
+    );
+    // Planned again rather than taken from the dialog: a save can have read
+    // the list again while it was open.
+    final removed = _controller.cleanUp(
+      duplicates: choice.duplicates,
+      inSystem: choice.inSystem,
+    );
+    final l10n = context.l10n;
+    final said = [
+      if (removed.duplicates.isNotEmpty)
+        l10n.keyDictsRemovedDuplicates(removed.duplicates.length),
+      if (removed.inSystem.isNotEmpty)
+        l10n.keyDictsRemovedInSystem(removed.inSystem.length),
+    ];
+    context.showNotification(
+      said.isEmpty ? l10n.keyDictsNothingToCleanUp : said.join('\n'),
+      type: said.isEmpty ? QNotificationType.info : QNotificationType.good,
+      duration: const Duration(seconds: 5),
+    );
+  }
+
   void _addBuiltIn(String key) {
     _controller.add(key, top: true);
     context.showNotification(
@@ -253,7 +306,12 @@ class _KeyDictPageState extends State<KeyDictPage> {
           title: Text(_controller.kind.title(l10n)),
           actions: [
             _SaveIndicator(controller: _controller),
-            const KeyDictsInfoButton(),
+            if (doc != null && _controller.connected)
+              IconButton(
+                tooltip: l10n.keyDictsCleanUp,
+                icon: const Icon(Icons.cleaning_services_outlined),
+                onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
+              ),
           ],
           bottom: TabBar(
             labelColor: colors.onAccent,
@@ -718,6 +776,118 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
       ],
     );
   }
+}
+
+/// Asks what a clean-up takes out of the user dictionary, with how many of
+/// each it would be. Answers the choice, or null when cancelled.
+///
+/// Follows the controller, so that the count of keys also in the system
+/// dictionary arrives with that dictionary if it is still being read.
+class _CleanUpDialog extends StatefulWidget {
+  const _CleanUpDialog({
+    required this.controller,
+    required this.duplicates,
+    required this.inSystem,
+  });
+
+  final KeyDictController controller;
+  final bool duplicates;
+  final bool inSystem;
+
+  @override
+  State<_CleanUpDialog> createState() => _CleanUpDialogState();
+}
+
+class _CleanUpDialogState extends State<_CleanUpDialog> {
+  late bool _duplicates = widget.duplicates;
+  late bool _inSystem = widget.inSystem;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final colors = context.appColors;
+      final l10n = context.l10n;
+      final controller = widget.controller;
+      final systemRead = controller.builtIn != null;
+      // Each count is what its box takes with the other as it stands, so a
+      // ticked box says what will go and an empty one what ticking it adds.
+      final duplicates = controller
+          .planCleanUp(duplicates: true, inSystem: _inSystem)
+          .duplicates
+          .length;
+      final inSystem = controller
+          .planCleanUp(duplicates: _duplicates, inSystem: true)
+          .inSystem
+          .length;
+      final any =
+          (_duplicates && duplicates > 0) ||
+          (_inSystem && systemRead && inSystem > 0);
+
+      Widget option({
+        required bool value,
+        required ValueChanged<bool>? onChanged,
+        required String title,
+        required String hint,
+        required int? count,
+      }) => CheckboxListTile(
+        value: value,
+        onChanged: onChanged == null ? null : (v) => onChanged(v ?? false),
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: EdgeInsets.zero,
+        title: Text(title, style: TextStyle(color: colors.dialogText)),
+        subtitle: Text(hint, style: TextStyle(color: colors.dialogMuted)),
+        secondary: count == null
+            ? null
+            : Text('$count', style: TextStyle(color: colors.dialogText)),
+      );
+
+      return AlertDialog(
+        backgroundColor: colors.dialogBackground,
+        title: Text(
+          l10n.keyDictsCleanUpTitle,
+          style: TextStyle(color: colors.dialogText),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            option(
+              value: _duplicates,
+              onChanged: (v) => setState(() => _duplicates = v),
+              title: l10n.keyDictsCleanUpDuplicates,
+              hint: l10n.keyDictsCleanUpDuplicatesHint,
+              count: duplicates,
+            ),
+            option(
+              value: _inSystem,
+              onChanged: systemRead
+                  ? (v) => setState(() => _inSystem = v)
+                  : null,
+              title: l10n.keyDictsCleanUpInSystem,
+              hint: systemRead
+                  ? l10n.keyDictsCleanUpInSystemHint
+                  : l10n.keyDictsCleanUpInSystemWaiting,
+              count: systemRead ? inSystem : null,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: any
+                ? () =>
+                      Navigator.of(context)
+                          .pop((duplicates: _duplicates, inSystem: _inSystem))
+                : null,
+            child: Text(l10n.keyDictsCleanUp),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _KeyText extends StatelessWidget {

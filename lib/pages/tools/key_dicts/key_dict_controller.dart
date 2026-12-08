@@ -151,6 +151,10 @@ enum KeyDictSave {
 /// again would write it twice.
 typedef RemovedLine = ({KeyLine line, int at, int generation});
 
+/// The entries a clean-up takes out of the user dictionary, by why: their
+/// indexes in [KeyDictDocument.entries].
+typedef CleanUpPlan = ({Set<int> duplicates, Set<int> inSystem});
+
 class KeyDictController extends ChangeNotifier {
   KeyDictController({
     required this.kind,
@@ -544,6 +548,44 @@ class KeyDictController extends ChangeNotifier {
     final doc = _editable;
     if (doc == null) return;
     _edit(doc.replaceAt(at, key));
+  }
+
+  /// What [cleanUp] would take out now.
+  ///
+  /// With [duplicates], every copy of a key below its first: the Flipper
+  /// tries it again, and for nothing. With [inSystem], every key the system
+  /// dictionary has too - found only once that is read, see [isBuiltIn] - and
+  /// all its copies, the lower ones counted as duplicates when both are asked
+  /// for. A line that is not a key is never taken: its row says what the
+  /// Flipper makes of it, and only the user can say what it was meant to be.
+  CleanUpPlan planCleanUp({required bool duplicates, required bool inSystem}) {
+    final dup = <int>{};
+    final sys = <int>{};
+    final doc = _doc;
+    if (doc != null) {
+      final repeats = doc.repeats;
+      for (final (i, line) in doc.entries.indexed) {
+        final key = line.key;
+        if (key == null) continue;
+        if (duplicates && repeats[i]) {
+          dup.add(i);
+        } else if (inSystem && isBuiltIn(key)) {
+          sys.add(i);
+        }
+      }
+    }
+    return (duplicates: dup, inSystem: sys);
+  }
+
+  /// Takes out what [planCleanUp] names, as one edit, and returns it. Nothing
+  /// while the list may not be edited - see [_editable].
+  CleanUpPlan cleanUp({required bool duplicates, required bool inSystem}) {
+    final doc = _editable;
+    if (doc == null) return (duplicates: <int>{}, inSystem: <int>{});
+    final plan = planCleanUp(duplicates: duplicates, inSystem: inSystem);
+    final all = {...plan.duplicates, ...plan.inSystem};
+    if (all.isNotEmpty) _edit(doc.removeEntries(all));
+    return plan;
   }
 
   void _edit(KeyDictDocument next) {

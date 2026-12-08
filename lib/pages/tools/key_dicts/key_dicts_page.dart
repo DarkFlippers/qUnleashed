@@ -15,6 +15,7 @@ import '../../../services/key_dicts/key_dict_device.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../theme/theme.dart';
+import 'clean_up_settings.dart';
 import 'key_dict_controller.dart';
 import 'key_dict_page.dart';
 import 'kinds.dart';
@@ -33,6 +34,7 @@ class KeyDictsPage extends StatefulWidget {
     required this.client,
     this.device,
     this.cache,
+    this.cleanUpSettings,
   });
 
   /// The Flipper the dictionaries are on. Every request is bound to the
@@ -48,6 +50,11 @@ class KeyDictsPage extends StatefulWidget {
   @visibleForTesting
   final BuiltInDictCache? cache;
 
+  /// What a clean-up takes out, for a test. Production builds one, read when
+  /// a clean-up is first asked for.
+  @visibleForTesting
+  final KeyDictCleanUpSettings? cleanUpSettings;
+
   @override
   State<KeyDictsPage> createState() => _KeyDictsPageState();
 }
@@ -61,6 +68,8 @@ bool _isFile(String listed, String path) =>
 class _KeyDictsPageState extends State<KeyDictsPage> {
   late final BuiltInDictCache _cache =
       widget.cache ?? const FileBuiltInDictCache();
+  late final KeyDictCleanUpSettings _cleanUp =
+      widget.cleanUpSettings ?? KeyDictCleanUpSettings();
 
   /// The dictionaries this Flipper has, in [KeyDictKind] order. Null until the
   /// folders have been listed.
@@ -122,7 +131,10 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   Future<void> _open(KeyDictKind kind, KeyDictController controller) async {
     _inside = true;
     try {
-      await pushPage<void>(context, (_) => KeyDictPage(controller: controller));
+      await pushPage<void>(
+        context,
+        (_) => KeyDictPage(controller: controller, cleanUpSettings: _cleanUp),
+      );
     } finally {
       _inside = false;
     }

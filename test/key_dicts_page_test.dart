@@ -182,7 +182,7 @@ void main() {
 
     expect(find.text('A0A1 A2A3 A4A5'), findsOneWidget);
     expect(find.text('B0B1 B2B3 B4B5'), findsOneWidget);
-    expect(find.text('also in System'), findsOneWidget, reason: 'A, not B');
+    expect(find.text('also in system dictionary'), findsOneWidget, reason: 'A, not B');
     expect(find.text('The Flipper skips this line'), findsOneWidget);
     expect(find.text('User · 3'), findsOneWidget);
     expect(find.text('System · 1'), findsOneWidget);

@@ -9509,17 +9509,17 @@
   "@keyDictsNoMatch": {
     "description": "Shown when the search matches nothing."
   },
-  "keyDictsAlsoSystem": "also in System",
+  "keyDictsAlsoSystem": "also in system dictionary",
   "@keyDictsAlsoSystem": {
-    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits beside the key. System is the name of the tab with the system dictionary."
+    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits beside the key."
   },
   "keyDictsDuplicate": "duplicate",
   "@keyDictsDuplicate": {
     "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits beside the key."
   },
-  "keyDictsInUser": "in User",
+  "keyDictsInUser": "in user dictionary",
   "@keyDictsInUser": {
-    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits beside the key. User is the name of the tab with the user dictionary."
+    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits beside the key."
   },
   "keyDictsMisreadAs": "The Flipper reads this line as {key}",
   "@keyDictsMisreadAs": {
@@ -9627,6 +9627,56 @@
   "keyDictsAtBottom": "At the bottom",
   "@keyDictsAtBottom": {
     "description": "Option to add a key at the bottom of the list."
+  },
+  "keyDictsCleanUp": "Clean up",
+  "@keyDictsCleanUp": {
+    "description": "Tooltip on the title-bar button that opens the clean-up dialog, and the dialog's confirm button. The clean-up deletes keys of the user dictionary that are not needed."
+  },
+  "keyDictsCleanUpTitle": "Clean up the user dictionary",
+  "@keyDictsCleanUpTitle": {
+    "description": "Title of the clean-up dialog. It offers two kinds of key to delete, each with a checkbox."
+  },
+  "keyDictsCleanUpDuplicates": "Duplicates",
+  "@keyDictsCleanUpDuplicates": {
+    "description": "Checkbox in the clean-up dialog: delete the copies of a key below its first one."
+  },
+  "keyDictsCleanUpDuplicatesHint": "Copies of a key further down. The Flipper tries them again for nothing.",
+  "@keyDictsCleanUpDuplicatesHint": {
+    "description": "Line under the Duplicates checkbox in the clean-up dialog."
+  },
+  "keyDictsCleanUpInSystem": "Also in the system dictionary",
+  "@keyDictsCleanUpInSystem": {
+    "description": "Checkbox in the clean-up dialog: delete the keys of the user dictionary that the system dictionary has too."
+  },
+  "keyDictsCleanUpInSystemHint": "The Flipper still tries them, but after the whole user dictionary.",
+  "@keyDictsCleanUpInSystemHint": {
+    "description": "Line under the checkbox for keys also in the system dictionary: what deleting them changes."
+  },
+  "keyDictsCleanUpInSystemWaiting": "Available once the system dictionary has been read.",
+  "@keyDictsCleanUpInSystemWaiting": {
+    "description": "Line under the checkbox for keys also in the system dictionary while that dictionary is still being read from the Flipper, or could not be. The checkbox is disabled meanwhile."
+  },
+  "keyDictsRemovedDuplicates": "{count, plural, one{Deleted 1 duplicate} other{Deleted {count} duplicates}}",
+  "@keyDictsRemovedDuplicates": {
+    "description": "Notice after a clean-up, for the duplicates it deleted. Shown on its own line, above or alone with the line for keys also in the system dictionary.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsRemovedInSystem": "{count, plural, one{Deleted 1 key also in the system dictionary} other{Deleted {count} keys also in the system dictionary}}",
+  "@keyDictsRemovedInSystem": {
+    "description": "Notice after a clean-up, for the keys it deleted that the system dictionary has too. Shown on its own line, below or alone with the line for duplicates.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsNothingToCleanUp": "Nothing to clean up",
+  "@keyDictsNothingToCleanUp": {
+    "description": "Notice when a clean-up found nothing to delete, because the dictionary changed while its dialog was open."
   },
   "keyDictsSaving": "Saving…",
   "@keyDictsSaving": {
