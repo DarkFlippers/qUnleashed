@@ -8,9 +8,15 @@ import 'package:flipperlib/flipperlib.dart'
 import 'package:qunleashed/services/key_dicts/built_in_cache.dart';
 import 'package:qunleashed/services/key_dicts/key_dict_device.dart';
 
-/// A refusal the firmware gives for a file one of its apps has open.
+/// The firmware's refusal to delete a file one of its apps has open - the
+/// only request it refuses for that. Any other waits for the file to close.
 FlipperRpcStorageAlreadyOpenException alreadyOpen() =>
     FlipperRpcStorageAlreadyOpenException(Main());
+
+/// What a request on a file one of the Flipper's apps has open - an attack
+/// working through it - comes back as: no answer before the client's timeout.
+/// The firmware's open waits for the file to close (`storage_file_open`).
+TimeoutException noAnswer() => TimeoutException('RPC timeout');
 
 class FakeKeyDictDevice implements KeyDictDevice {
   FakeKeyDictDevice([Map<String, String> files = const {}])
@@ -102,6 +108,8 @@ class FakeKeyDictDevice implements KeyDictDevice {
       throw KeyDictChangedException(path);
     }
     disk[path] = List.of(bytes);
+    // The rename consumes the copy written beside the file.
+    disk.remove('$path.tmp');
     final after = failAfter.remove('replace $path');
     if (after != null) throw after;
   }

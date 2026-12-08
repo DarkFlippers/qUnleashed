@@ -42,11 +42,10 @@ final class FileBuiltInDictCache implements BuiltInDictCache {
 
   /// The copy, only if its bytes still have the MD5 it is named by.
   ///
-  /// Checked rather than trusted: a copy cut short - the disk filled, or the
-  /// app was stopped part-way through [put] on a platform where the rename is
-  /// not atomic - would otherwise be served as the built-in list until the
-  /// firmware changes, short of keys and of the "also built-in" tags they
-  /// carry.
+  /// Checked rather than trusted: a copy damaged on disk, or cut short by a
+  /// rename that is not atomic on this platform, would otherwise be served as
+  /// the built-in list until the firmware changes, short of keys and of the
+  /// "also built-in" tags they carry.
   @override
   Future<List<int>?> get(String md5) async {
     try {

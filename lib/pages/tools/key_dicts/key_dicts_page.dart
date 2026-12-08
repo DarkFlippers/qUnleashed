@@ -62,8 +62,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// folders have been listed.
   Map<KeyDictKind, KeyDictController>? _controllers;
   bool _listing = false;
-  bool _listFailed = false;
+
+  /// Why the folders could not be listed: only [KeyDictFailure.disconnected]
+  /// is told apart, the rest is [KeyDictFailure.other].
+  KeyDictFailure? _listFailure;
+
   bool _leaving = false;
+
+  /// Whether the leave dialog is open, so that it is never shown twice.
+  bool _asking = false;
 
   @override
   void initState() {
@@ -104,12 +111,13 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     if (_listing || _unsettled) return;
     setState(() {
       _listing = true;
-      _listFailed = false;
+      _listFailure = null;
     });
+    KeyDictDevice? device;
     try {
       // A fresh device each time, so a refresh after connecting another
       // Flipper binds to that one rather than failing against the old session.
-      final device = widget.device ?? FlipperKeyDictDevice(widget.client);
+      device = widget.device ?? FlipperKeyDictDevice(widget.client);
       final folders = [
         ...{for (final kind in KeyDictKind.values) _folder(kind.paths.user)},
       ];
@@ -146,7 +154,10 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       ]);
     } catch (e) {
       LogService.caught('[KeyDict] listing the dictionary folders failed: $e');
-      if (mounted) setState(() => _listFailed = true);
+      final failure = device != null && !device.isAlive
+          ? KeyDictFailure.disconnected
+          : KeyDictFailure.other;
+      if (mounted) setState(() => _listFailure = failure);
     } finally {
       if (mounted) setState(() => _listing = false);
     }
@@ -155,30 +166,46 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// Leaving waits for every save to land or fail, here, where a failure can
   /// be seen - a save let go with the page would fail with nobody told - and
   /// asks before leaving one that failed behind.
+  ///
+  /// A second Back while the saves are still out asks at once: on a stalled
+  /// link the wait can run to minutes, the upload's own timeout.
   Future<void> _leave() async {
-    if (_leaving) return;
-    setState(() => _leaving = true);
     final navigator = Navigator.of(context);
+    if (_leaving) {
+      if (await _confirmLeave() && mounted) navigator.pop();
+      return;
+    }
+    setState(() => _leaving = true);
     try {
       await Future.wait([
         for (final controller in _controllers?.values ?? <KeyDictController>[])
           controller.settle(),
       ]);
-      if (!mounted) return;
-      if (_anyFailed) {
-        final l10n = context.l10n;
-        final leave = await QConfirmDialog.show(
-          context,
-          title: l10n.keyDictsLeaveTitle,
-          message: l10n.keyDictsLeaveMessage,
-          confirmLabel: l10n.keyDictsLeave,
-          cancelLabel: l10n.keyDictsStay,
-        );
-        if (!leave || !mounted) return;
-      }
-      navigator.pop();
     } finally {
       if (mounted) setState(() => _leaving = false);
+    }
+    // An open dialog is the one that decides.
+    if (!mounted || _asking) return;
+    if (_anyFailed && !await _confirmLeave()) return;
+    if (mounted) navigator.pop();
+  }
+
+  /// Asks whether to leave changes the Flipper does not hold. False when the
+  /// question is already on screen.
+  Future<bool> _confirmLeave() async {
+    if (_asking) return false;
+    _asking = true;
+    try {
+      final l10n = context.l10n;
+      return await QConfirmDialog.show(
+        context,
+        title: l10n.keyDictsLeaveTitle,
+        message: l10n.keyDictsLeaveMessage,
+        confirmLabel: l10n.keyDictsLeave,
+        cancelLabel: l10n.keyDictsStay,
+      );
+    } finally {
+      _asking = false;
     }
   }
 
@@ -205,7 +232,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
               onPressed: _listing || _unsettled
                   ? null
                   : () => guarded('[KeyDict] refresh', _list),
-              icon: _listing
+              // Also while leaving waits for the saves: the one sign that
+              // Back is doing something.
+              icon: _listing || _leaving
                   ? SizedBox(
                       width: 18,
                       height: 18,
@@ -233,8 +262,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
                   style: TextStyle(fontSize: 13, color: colors.textMuted),
                 ),
               ),
-              if (_listFailed)
-                _Message(l10n.keyDictsListFailed)
+              if (_listFailure case final failure?)
+                _Message(
+                  failure == KeyDictFailure.disconnected
+                      ? l10n.keyDictsReadDisconnected
+                      : l10n.keyDictsListFailed,
+                  onRetry: _unsettled
+                      ? null
+                      : () => guarded('[KeyDict] list again', _list),
+                )
               else if (controllers == null)
                 const Padding(
                   padding: EdgeInsets.all(24),
@@ -294,13 +330,13 @@ class _DictRow extends StatelessWidget {
     if (controller.save == KeyDictSave.failed) {
       // The Retry is on the dictionary's own page.
       status = switch (controller.saveFailure) {
-        KeyDictFailure.inUse => l10n.keyDictsNotSavedInUse,
+        KeyDictFailure.busy => l10n.keyDictsNotSavedBusy,
         KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
         _ => l10n.keyDictsNotSaved,
       };
     } else if (controller.load == KeyDictLoad.failed) {
       status = switch (controller.loadFailure) {
-        KeyDictFailure.inUse => l10n.keyDictsReadInUse,
+        KeyDictFailure.busy => l10n.keyDictsReadBusy,
         KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
         _ => l10n.keyDictsReadFailed,
       };
@@ -353,17 +389,28 @@ class _DictRow extends StatelessWidget {
 }
 
 class _Message extends StatelessWidget {
-  const _Message(this.text);
+  const _Message(this.text, {this.onRetry});
 
   final String text;
+
+  /// Shows a Retry button under [text] when set.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(24),
-    child: Text(
-      text,
-      textAlign: TextAlign.center,
-      style: TextStyle(color: context.appColors.textMuted),
+    child: Column(
+      children: [
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: context.appColors.textMuted),
+        ),
+        if (onRetry case final retry?) ...[
+          const SizedBox(height: 8),
+          TextButton(onPressed: retry, child: Text(context.l10n.commonRetry)),
+        ],
+      ],
     ),
   );
 }

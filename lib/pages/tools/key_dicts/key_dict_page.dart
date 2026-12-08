@@ -206,7 +206,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       case KeyDictLoad.failed:
         return _Failure(
           text: switch (_controller.loadFailure) {
-            KeyDictFailure.inUse => l10n.keyDictsReadInUse,
+            KeyDictFailure.busy => l10n.keyDictsReadBusy,
             KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
             _ => l10n.keyDictsReadFailed,
           },
@@ -276,7 +276,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (_controller.builtInFailure case final failure?) {
       return _Failure(
         text: switch (failure) {
-          KeyDictFailure.inUse => l10n.keyDictsReadInUse,
+          KeyDictFailure.busy => l10n.keyDictsReadBusy,
           KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
           KeyDictFailure.other => l10n.keyDictsBuiltInFailed,
         },
@@ -496,7 +496,7 @@ class _SaveStatus extends StatelessWidget {
         busy = true;
       case KeyDictSave.failed:
         text = switch (controller.saveFailure) {
-          KeyDictFailure.inUse => l10n.keyDictsNotSavedInUse,
+          KeyDictFailure.busy => l10n.keyDictsNotSavedBusy,
           KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
           _ => l10n.keyDictsNotSaved,
         };

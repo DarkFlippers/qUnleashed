@@ -26,7 +26,9 @@ abstract interface class KeyDictDevice {
   /// place. Throws [KeyDictChangedException] otherwise, leaving [path] as it
   /// is.
   ///
-  /// A failure part-way leaves [path] whole, old or new.
+  /// A failure part-way leaves [path] whole, old or new - except a rename
+  /// whose copy fails part-way, which leaves [path] cut short and
+  /// `<path>.tmp` the only whole copy. The page reads that copy back in.
   Future<void> replace(String path, List<int> bytes, {required String? ifMd5});
 
   /// Deletes [path]. One that is not there is not an error.
@@ -50,7 +52,7 @@ class KeyDictChangedException implements Exception {
 String md5Of(List<int> bytes) => md5.convert(bytes).toString();
 
 /// Whether a binding that has died may be replaced by [nowAlive]/[nowId]: only
-/// by a live one to the same Flipper.
+/// by a live one to the same Flipper, as [unitId] tells it.
 ///
 /// A link that drops and is brought back by hand is a new session to the same
 /// device, and a save that failed while it was down has to be able to go
@@ -64,6 +66,36 @@ bool rebindsTo({
   required bool nowAlive,
   required String? nowId,
 }) => !wasAlive && nowAlive && wasId != null && wasId == nowId;
+
+/// What tells one Flipper from another across a reconnect, or null when the
+/// link gives nothing that does.
+///
+/// Not [FlipperDevice.id] as such. Over Bluetooth it is the device's address
+/// (a per-phone identifier on iOS), one per Flipper. Over USB it is
+/// `vid:pid` on Android - `0483:5740` for every Flipper Zero - and a port path
+/// on desktop, which the next Flipper plugged in is given too. The USB serial
+/// number is the Flipper's own name where the platform reports it; Android's
+/// USB devices here carry none, so a save that failed there is not retried on
+/// whatever is plugged in next.
+@visibleForTesting
+String? unitId({
+  required FlipperLink link,
+  required String id,
+  String? serialNumber,
+}) => switch (link) {
+  FlipperLink.ble => 'ble:$id',
+  FlipperLink.usb when serialNumber != null && serialNumber.isNotEmpty =>
+    'usb:$serialNumber',
+  FlipperLink.usb => null,
+};
+
+String? _unitOf(FlipperDevice? device) => device == null
+    ? null
+    : unitId(
+        link: device.link,
+        id: device.id,
+        serialNumber: device.serialNumber,
+      );
 
 /// [KeyDictDevice] over a [FlipperClient].
 ///
@@ -91,9 +123,9 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
       final fresh = _client.bindCurrentSession();
       if (rebindsTo(
         wasAlive: false,
-        wasId: _binding.device?.id,
+        wasId: _unitOf(_binding.device),
         nowAlive: fresh.isAlive,
-        nowId: fresh.device?.id,
+        nowId: _unitOf(fresh.device),
       )) {
         _binding = fresh;
       }
@@ -172,19 +204,22 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   /// (`storage_common_rename`) removes the target and copies the source onto
   /// it, so the dictionary is whole until the rename and new after it.
   ///
-  /// The MD5 is checked after the upload rather than only before it: the
-  /// upload restarts by itself after a dropped link, which can take half a
-  /// minute, and a key the Flipper added in that time would otherwise be
-  /// written over.
+  /// The MD5 is checked after the upload, not before it: the upload restarts
+  /// by itself after a dropped link, which can take half a minute, and a key
+  /// the Flipper added in that time would otherwise be written over.
   ///
-  /// A dictionary the Flipper has open - an attack working through it - is
-  /// refused by the rename with [FlipperRpcStorageAlreadyOpenException] and
-  /// left untouched.
+  /// A dictionary an app on the Flipper has open - an attack working through
+  /// it - is not refused: the firmware's open waits for it to close
+  /// (`storage_file_open`), so the MD5 check, like a read, has no answer until
+  /// the attack ends, and the request times out first. Should the attack end
+  /// in time, the rename's copy finds the dictionary still there - the remove
+  /// before it failed, the file being open - and fails with
+  /// [FlipperRpcStorageExistException] without writing to it.
   ///
   /// The temporary file is deleted when the dictionary was certainly not
-  /// touched: it changed, or it was open. After any other failure it stays,
-  /// because a rename whose copy failed part-way leaves it the only whole
-  /// copy on the card.
+  /// touched: it changed, or the rename's copy never opened it. After any
+  /// other failure it stays, because a rename whose copy failed part-way
+  /// leaves it the only whole copy on the card.
   @override
   Future<void> replace(
     String path,
@@ -202,7 +237,7 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
     } on KeyDictChangedException {
       await _discard(temporary);
       rethrow;
-    } on FlipperRpcStorageAlreadyOpenException {
+    } on FlipperRpcStorageExistException {
       await _discard(temporary);
       rethrow;
     }
@@ -210,7 +245,8 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
 
   /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
   /// for temp-file cleanup: the refusal being reported is the one that
-  /// matters, and the next save's write replaces the file anyway.
+  /// matters. One left behind holds only keys the page meant to save, which
+  /// the next read of the dictionary takes back in.
   Future<void> _discard(String temporary) async {
     try {
       await delete(temporary);

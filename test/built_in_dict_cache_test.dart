@@ -41,8 +41,8 @@ void main() {
   test(
     'a copy that no longer matches its MD5 is not served, and goes',
     () async {
-      // Cut short by a full disk, say: served, it would be the built-in list
-      // short of keys until the firmware changed.
+      // Damaged on disk, say: served, it would be the built-in list short of
+      // keys until the firmware changed.
       await cache.put(md5, bytes);
       copyOf(md5).writeAsBytesSync(bytes.sublist(0, 6));
 

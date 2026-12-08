@@ -9374,7 +9374,7 @@
   },
   "keyDictsYourCount": "{count, plural, =0{Your list is empty} one{1 in your list} other{{count} in your list}}",
   "@keyDictsYourCount": {
-    "description": "How many lines the user's own list of a dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written.",
+    "description": "How many lines the user's own list of a dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written or skips.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -9558,13 +9558,13 @@
   "@keyDictsSaved": {
     "description": "Status line once every change is on the Flipper."
   },
-  "keyDictsNotSavedInUse": "Not saved: the Flipper is using this list. Finish what it is doing, then retry.",
-  "@keyDictsNotSavedInUse": {
-    "description": "Status line when the Flipper refused the write because the file is open there, for example during an attack."
+  "keyDictsNotSavedBusy": "Not saved: the Flipper did not answer. If it is running an attack with this list, retry once it is done.",
+  "@keyDictsNotSavedBusy": {
+    "description": "Status line when a change could not be written because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
   },
-  "keyDictsNotSavedDisconnected": "Not saved: the Flipper is not connected.",
+  "keyDictsNotSavedDisconnected": "Not saved: the Flipper was disconnected. Retry once it is connected again.",
   "@keyDictsNotSavedDisconnected": {
-    "description": "Status line when a change could not be written because the Flipper went away."
+    "description": "Status line when a change could not be written because the connection to the Flipper was lost while saving."
   },
   "keyDictsNotSaved": "Not saved.",
   "@keyDictsNotSaved": {
@@ -9574,13 +9574,13 @@
   "@keyDictsReloaded": {
     "description": "Status line after the app found the list changed on the device and reloaded it instead of overwriting it."
   },
-  "keyDictsReadInUse": "The Flipper is using this list. Finish what it is doing, then retry.",
-  "@keyDictsReadInUse": {
-    "description": "Shown in place of a list that could not be read because the file is open on the Flipper."
+  "keyDictsReadBusy": "The Flipper did not answer. If it is running an attack with this list, retry once it is done.",
+  "@keyDictsReadBusy": {
+    "description": "Shown in place of a list that could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this list open: the Flipper waits for it to be closed before answering."
   },
-  "keyDictsReadDisconnected": "The Flipper is not connected.",
+  "keyDictsReadDisconnected": "The Flipper was disconnected. Retry once it is connected again.",
   "@keyDictsReadDisconnected": {
-    "description": "Shown in place of a list that could not be read because the Flipper went away."
+    "description": "Shown in place of a list, or of the dictionaries, that could not be read because the connection to the Flipper was lost."
   },
   "keyDictsReadFailed": "Could not read this list from the Flipper.",
   "@keyDictsReadFailed": {

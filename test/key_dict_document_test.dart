@@ -4,8 +4,8 @@
 // The cases in the first group are the firmware's `keys_dict_read_key_line`
 // read by hand (lib/toolbox/keys_dict.c in Unleashed): a line is a comment
 // only with `#` in column 0, the line is cut to the key's length before its
-// length is checked, and every character it keeps is parsed as a hex digit
-// whether it is one or not.
+// length is checked, and every pair of characters it keeps is parsed as a
+// byte: a pair that is not hex leaves the byte the pair before it parsed.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/key_dicts/key_dict_document.dart';
 
@@ -52,7 +52,7 @@ void main() {
       expect(doc.entries.single.key, 'A0A1A2A3A4A5');
     });
 
-    test('an indented key is misread: the spaces are read as digits', () {
+    test('an indented key is misread: the spaces are read as part of it', () {
       final line = _parse('  A0A1A2A3A4A5\n').entries.single;
       expect(line.kind, KeyLineKind.problem);
       expect(line.problem, KeyLineProblem.misread);
@@ -250,6 +250,12 @@ void main() {
       final doc = _parse('A0A1A2A3A4A5\n  BAD\n');
       final merged = doc.absorb(_parse('  bad  \n'));
       expect(merged.entries, hasLength(2));
+    });
+
+    test('keys only, when asked', () {
+      final merged = _parse('A0A1A2A3A4A5\n')
+          .absorb(_parse('B0B1B2B3B4B5\nC0C1\n'), keysOnly: true);
+      expect(_keys(merged), ['B0B1B2B3B4B5', 'A0A1A2A3A4A5']);
     });
 
     test("the copy's comments stay out", () {

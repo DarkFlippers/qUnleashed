@@ -20,13 +20,26 @@
 // weighed and not done: a merge that guesses wrong loses a key just as surely,
 // and the window is one burst of edits.
 //
-// The recovery tools keep a second copy of a dictionary they are about to
-// rewrite, `<dictionary>.bak`, and leave it on the card when the rewrite fails;
-// their next read takes the union of the two (`KeyDictStorage._absorbBackup`).
-// This page reads the dictionary the same way - a key in the copy and not in
-// the file is put back at the top and saved - and deletes the copy once a save
-// has landed. Left alone, the copy would bring back at the next recovery run
-// every key deleted here in between.
+// The one exception is a save whose outcome is unknown - its answer lost - after
+// which the file is neither what was read nor what was written. That is either
+// a change made on the Flipper or this page's own rename broken part-way, which
+// leaves the file cut short; the two cannot be told apart, and reloading would
+// lose every key past the cut in the second. So the page keeps every key of
+// both, its list and the file, and saves that.
+//
+// Two copies of a dictionary can be left beside it, and each is read back in -
+// a key in the copy and not in the file is put back at the top and saved:
+//
+// * `<dictionary>.bak`, which the recovery tools keep while they rewrite a
+//   dictionary and leave behind when the rewrite fails. Their next read takes
+//   the union of the two (`KeyDictStorage._absorbBackup`); this page does the
+//   same, and deletes the copy once a save has landed. Left alone, the copy
+//   would bring back at the next recovery run every key deleted here.
+// * `<dictionary>.tmp`, which this page writes and renames over the dictionary
+//   (`FlipperKeyDictDevice.replace`). A rename whose copy fails part-way
+//   leaves it the only whole copy, with the page perhaps long gone. Keys only:
+//   an upload cut short ends in half a line. The next save's rename consumes
+//   it.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart';
@@ -39,16 +52,23 @@ import '../../../services/key_dicts/key_dict_document.dart';
 import '../../../services/logging.dart';
 import 'kinds.dart';
 
+String _folderOf(String path) => path.substring(0, path.lastIndexOf('/'));
+
+String _nameOf(String path) => path.substring(path.lastIndexOf('/') + 1);
+
 enum KeyDictLoad { loading, ready, failed }
 
 /// Why a read or a save did not work, in the words the page needs.
 enum KeyDictFailure {
-  /// The Flipper has the file open - an attack is working through it - and
-  /// refuses any other open of it, a read included. Nothing was damaged, and
-  /// the same request works once the attack is done.
-  inUse,
+  /// The Flipper did not answer in time. The usual reason is an app on it -
+  /// an attack - holding the file open: the firmware's open waits for the
+  /// file to be closed (`storage_file_open`), so a read, the MD5 check and a
+  /// rename all go unanswered until the attack is done, and the whole RPC
+  /// session behind them with it. Nothing was damaged, and the same request
+  /// works once the attack is over.
+  busy,
 
-  /// The Flipper the page was opened on is no longer connected.
+  /// The link to the Flipper was lost.
   disconnected,
 
   /// Anything else.
@@ -189,10 +209,15 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    if (error is FlipperRpcStorageAlreadyOpenException) {
-      return KeyDictFailure.inUse;
-    }
     if (!_device.isAlive) return KeyDictFailure.disconnected;
+    // A timeout is what a file held open on the Flipper looks like from here;
+    // the other two are its rare direct answers - the delete of the recovery
+    // tools' copy, and a rename that found the dictionary still there.
+    if (error is TimeoutException ||
+        error is FlipperRpcStorageAlreadyOpenException ||
+        error is FlipperRpcStorageExistException) {
+      return KeyDictFailure.busy;
+    }
     return KeyDictFailure.other;
   }
 
@@ -230,26 +255,41 @@ class KeyDictController extends ChangeNotifier {
 
   /// Reads the file and the recovery tools' copy, and takes them as what the
   /// Flipper holds and what the page shows.
+  ///
+  /// The folder is listed first, so that a copy that is not there - the
+  /// usual case - costs nothing to look for.
   Future<void> _readUser() async {
     final paths = kind.paths;
-    final bytes = await _device.read(paths.user);
-    final backup = await _device.read(paths.backup);
+    final names = await _device.files(_folderOf(paths.user)) ?? const {};
+    Future<KeyDictDocument?> readIf(String path) async {
+      if (!names.contains(_nameOf(path))) return null;
+      final bytes = await _device.read(path);
+      return bytes == null ? null : _decode(bytes);
+    }
+
+    final bytes = names.contains(_nameOf(paths.user))
+        ? await _device.read(paths.user)
+        : null;
+    final backup = await readIf(paths.backup);
+    final temporary = await readIf('${paths.user}.tmp');
     final onCard = bytes == null
         ? KeyDictDocument.empty(keyChars: kind.keyChars)
-        : KeyDictDocument.decode(bytes, keyChars: kind.keyChars);
+        : _decode(bytes);
     _generation++;
     _savedDoc = onCard;
     _savedMd5 = bytes == null ? null : md5Of(bytes);
     _attempt = null;
     _backupStanding = backup != null;
-    _doc = backup == null
-        ? onCard
-        : onCard.absorb(
-            KeyDictDocument.decode(backup, keyChars: kind.keyChars),
-          );
+    var doc = onCard;
+    if (backup != null) doc = doc.absorb(backup);
+    if (temporary != null) doc = doc.absorb(temporary, keysOnly: true);
+    _doc = doc;
   }
 
-  /// After a read: saved, unless the copy put lines back, which are saved as
+  KeyDictDocument _decode(List<int> bytes) =>
+      KeyDictDocument.decode(bytes, keyChars: kind.keyChars);
+
+  /// After a read: saved, unless a copy put lines back, which are saved as
   /// an edit would be.
   void _afterRead() {
     final doc = _doc!;
@@ -260,7 +300,8 @@ class KeyDictController extends ChangeNotifier {
     LogService.warn(
       '[KeyDict] ${kind.paths.user}: put back '
       '${doc.entries.length - _savedDoc!.entries.length} line(s) from '
-      '${kind.paths.backup}, left behind by a write that did not finish',
+      '${kind.paths.backup} or the .tmp beside it, left behind by a write '
+      'that did not finish',
     );
     _schedule();
   }
@@ -421,9 +462,14 @@ class KeyDictController extends ChangeNotifier {
     _saveFailure = null;
     _changed();
     try {
-      await _write(doc);
-      _save = identical(_doc, doc) ? KeyDictSave.saved : KeyDictSave.pending;
+      final written = await _write(doc);
+      _save = identical(_doc, written)
+          ? KeyDictSave.saved
+          : KeyDictSave.pending;
     } on KeyDictChangedException catch (e) {
+      // Refused before the rename, so it certainly did not land - not a write
+      // of unknown outcome, even if the read below fails.
+      _attempt = null;
       // Edits made while this was out are dropped with the rest: they were
       // made on top of a list the Flipper no longer holds.
       try {
@@ -454,15 +500,19 @@ class KeyDictController extends ChangeNotifier {
   }
 
   /// Puts [doc] on the Flipper, unless the file there changed since it was
-  /// read, and then clears the recovery tools' copy.
-  Future<void> _write(KeyDictDocument doc) async {
+  /// read, and then clears the recovery tools' copy. Returns what it put
+  /// there: [doc], or after a write of unknown outcome possibly more - see
+  /// [_keepBoth].
+  Future<KeyDictDocument> _write(KeyDictDocument doc) async {
     final path = kind.paths.user;
     final attempt = _attempt;
     if (attempt != null) {
       final current = await _device.md5(path);
-      if (current != _savedMd5 && current == attempt.md5) {
+      if (current == attempt.md5) {
         _savedDoc = attempt.doc;
         _savedMd5 = current;
+      } else if (current != _savedMd5) {
+        doc = await _keepBoth();
       }
       _attempt = null;
     }
@@ -485,6 +535,35 @@ class KeyDictController extends ChangeNotifier {
         LogService.caught('[KeyDict] deleting ${kind.paths.backup} failed: $e');
       }
     }
+    return doc;
+  }
+
+  /// After a write whose answer was lost, the file is neither what was read
+  /// nor what was written: changed on the Flipper, or cut short by this
+  /// page's own rename failing part-way. Takes it as what the Flipper holds,
+  /// and returns the list on screen with every key of the file it lacks put
+  /// on top - the keys of both, so that neither case loses one. Keys only: a
+  /// file cut short ends in half a line.
+  Future<KeyDictDocument> _keepBoth() async {
+    final path = kind.paths.user;
+    final bytes = await _device.read(path);
+    final onCard = bytes == null
+        ? KeyDictDocument.empty(keyChars: kind.keyChars)
+        : _decode(bytes);
+    _savedDoc = onCard;
+    _savedMd5 = bytes == null ? null : md5Of(bytes);
+    final kept = _doc!.absorb(onCard, keysOnly: true);
+    if (!identical(kept, _doc)) {
+      // An Undo from before this would put back a key the file may have
+      // brought back already.
+      _generation++;
+      _doc = kept;
+    }
+    LogService.warn(
+      '[KeyDict] $path is neither what was read nor what was last written; '
+      'kept the keys of both',
+    );
+    return kept;
   }
 
   void _failed(Object error) {

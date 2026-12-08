@@ -243,20 +243,25 @@ void main() {
     },
   );
 
-  test('a file the Flipper has open is refused and left as it was', () async {
-    final card = _Card({
-      _path: [1],
-    })..renameFailure = FlipperRpcStorageAlreadyOpenException(Main());
+  test(
+    'a rename that found the file still there leaves it as it was',
+    () async {
+      // An attack held the dictionary open: the remove before the copy failed,
+      // and the copy's create-new open waited for the attack, then found it.
+      final card = _Card({
+        _path: [1],
+      })..renameFailure = FlipperRpcStorageExistException(Main());
 
-    await expectLater(
-      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
-      throwsA(isA<FlipperRpcStorageAlreadyOpenException>()),
-    );
-    expect(card.disk, {
-      _path: [1],
-    }, reason: 'and the temporary file gone');
-    expect(card.calls, isNot(contains('delete $_path')));
-  });
+      await expectLater(
+        FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+        throwsA(isA<FlipperRpcStorageExistException>()),
+      );
+      expect(card.disk, {
+        _path: [1],
+      }, reason: 'and the temporary file gone');
+      expect(card.calls, isNot(contains('delete $_path')));
+    },
+  );
 
   test('any other failed rename keeps the temporary file', () async {
     // The firmware's rename removes the target before it copies, so a copy
@@ -309,6 +314,28 @@ void main() {
     expect(await device.read(_path), [65, 10]);
     expect(await device.md5(_path), md5Of([65, 10]));
     expect(await device.files('/ext/nfc/assets'), {'mf_classic_dict_user.nfc'});
+  });
+
+  group('a Flipper is told from another', () {
+    test('over Bluetooth by its address', () {
+      expect(unitId(link: FlipperLink.ble, id: 'AA:BB'), 'ble:AA:BB');
+    });
+
+    test('over USB by its serial number', () {
+      expect(
+        unitId(link: FlipperLink.usb, id: '0483:5740', serialNumber: 'flip_A'),
+        'usb:flip_A',
+      );
+    });
+
+    test('over USB without one, not at all', () {
+      // Android's id is vid:pid, the same for every Flipper Zero.
+      expect(unitId(link: FlipperLink.usb, id: '0483:5740'), isNull);
+      expect(
+        unitId(link: FlipperLink.usb, id: '/dev/ttyACM0', serialNumber: ''),
+        isNull,
+      );
+    });
   });
 
   group('a binding that died is replaced', () {

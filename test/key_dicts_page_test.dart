@@ -1,6 +1,8 @@
 // The Key Dictionaries tool end to end over an in-memory card: which
 // dictionaries it offers, what a row says, and that an edit made on screen is
 // the file on the card a second later.
+import 'dart:async';
+
 import 'package:flipperlib/flipperlib.dart' show FlipperClient;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -213,13 +215,13 @@ void main() {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
-    device.failNext['replace ${_mfc.user}'] = alreadyOpen();
+    device.failNext['replace ${_mfc.user}'] = noAnswer();
 
     await _moveToTop(tester);
     await tester.pump(const Duration(seconds: 1));
 
     expect(
-      find.textContaining('the Flipper is using this list'),
+      find.textContaining('Not saved: the Flipper did not answer'),
       findsOneWidget,
     );
     await tester.tap(find.text('Retry'));
@@ -234,8 +236,8 @@ void main() {
     // Both folders are listed at once. Were the second awaited only after
     // the first, its failure would have no listener once the first threw.
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
-    device.failNext['files /ext/nfc/assets'] = alreadyOpen();
-    device.failNext['files /ext/lfrfid/assets'] = alreadyOpen();
+    device.failNext['files /ext/nfc/assets'] = noAnswer();
+    device.failNext['files /ext/lfrfid/assets'] = noAnswer();
     await _pump(tester, device);
 
     expect(find.text('MIFARE Classic'), findsNothing);
@@ -308,7 +310,7 @@ void main() {
       _mfc.user: '$_a\n',
       _mfc.system: '$_b\n',
     });
-    device.failNext['readLarge ${_mfc.system}'] = alreadyOpen();
+    device.failNext['readLarge ${_mfc.system}'] = noAnswer();
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
@@ -317,7 +319,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(
       find.text(
-        'The Flipper is using this list. Finish what it is doing, then retry.',
+        'The Flipper did not answer. If it is running an attack with this list, retry once it is done.',
       ),
       findsOneWidget,
     );
@@ -370,7 +372,7 @@ void main() {
     await _open(tester, 'MIFARE Classic');
     await _moveToTop(tester);
     await _back(tester);
-    device.failNext['replace ${_mfc.user}'] = alreadyOpen();
+    device.failNext['replace ${_mfc.user}'] = noAnswer();
 
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -385,7 +387,7 @@ void main() {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
     await _pumpBehind(tester, device);
     await _open(tester, 'MIFARE Classic');
-    device.failNext['replace ${_mfc.user}'] = alreadyOpen();
+    device.failNext['replace ${_mfc.user}'] = noAnswer();
     await _moveToTop(tester);
     await tester.pump(const Duration(seconds: 1));
     await _back(tester);
@@ -404,5 +406,127 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('tools'), findsOneWidget);
     expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'dropped, as said');
+  });
+
+  testWidgets('an edit saved after the list was read again under it is '
+      'dropped, not written over another key', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    await _moveToTop(tester);
+
+    // Edit row 1 - A, after the move - while that save is still waiting.
+    await tester.tap(find.byIcon(Icons.more_vert).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // The save finds the file changed, and reloads: row 1 is now another key.
+    device.writeBehind(_mfc.user, '$_c\n$_b\n$_a\n');
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.enterText(find.byType(TextField).last, 'D0D1D2D3D4D5');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(device.text(_mfc.user), '$_c\n$_b\n$_a\n');
+    expect(find.text('D0D1 D2D3 D4D5'), findsNothing);
+  });
+
+  testWidgets('a key edited in place is the same row, saved', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await tester.tap(find.byIcon(Icons.more_vert).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, 'Save');
+    expect(
+      tester.widget<FilledButton>(save).onPressed,
+      isNotNull,
+      reason: 'its own key is not a duplicate',
+    );
+
+    await tester.enterText(find.byType(TextField).last, 'D0D1D2D3D4D5');
+    await tester.pump();
+    await tester.tap(save);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(device.text(_mfc.user), 'D0D1D2D3D4D5\n$_b\n');
+  });
+
+  testWidgets('a pull to refresh with a failed save keeps it', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    device.failNext['replace ${_mfc.user}'] = noAnswer();
+    await _moveToTop(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final listed = device.count('files');
+
+    await tester.fling(find.text('MIFARE Classic'), const Offset(0, 400), 1000);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(device.count('files'), listed, reason: 'not listed again');
+    expect(find.textContaining('Not saved'), findsOneWidget);
+  });
+
+  testWidgets('a second Back while a save is out asks at once', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pumpBehind(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    final hold = device.holdReplace = Completer<void>();
+    await _moveToTop(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await _back(tester);
+
+    await tester.pageBack();
+    await tester.pump();
+    expect(find.text('Leave without saving?'), findsNothing, reason: 'waits');
+
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Leave'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('tools'), findsOneWidget);
+
+    device.holdReplace = null;
+    hold.complete();
+    await tester.pump();
+  });
+
+  testWidgets('a listing that failed with the Flipper gone says so, and '
+      'Retry lists again', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'})..alive = false;
+    device.failNext['files /ext/nfc/assets'] = StateError('session ended');
+    await _pump(tester, device);
+
+    expect(
+      find.text(
+        'The Flipper was disconnected. Retry once it is connected '
+        'again.',
+      ),
+      findsOneWidget,
+    );
+
+    device.alive = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('MIFARE Classic'), findsOneWidget);
   });
 }

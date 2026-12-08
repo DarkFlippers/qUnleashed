@@ -14,6 +14,7 @@ import 'key_dict_fakes.dart';
 final _user = KeyDictKind.mfClassic.paths.user;
 final _system = KeyDictKind.mfClassic.paths.system;
 final _backup = KeyDictKind.mfClassic.paths.backup;
+final _tmp = '${KeyDictKind.mfClassic.paths.user}.tmp';
 
 const _a = 'A0A1A2A3A4A5';
 const _b = 'B0B1B2B3B4B5';
@@ -60,11 +61,11 @@ void main() {
       tester,
     ) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
-      device.failNext['read $_user'] = alreadyOpen();
+      device.failNext['read $_user'] = noAnswer();
       final controller = await _loaded(device);
 
       expect(controller.load, KeyDictLoad.failed);
-      expect(controller.loadFailure, KeyDictFailure.inUse);
+      expect(controller.loadFailure, KeyDictFailure.busy);
 
       await controller.reload();
       expect(controller.load, KeyDictLoad.ready, reason: 'Retry works');
@@ -90,7 +91,7 @@ void main() {
       // Flipper holds now.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
-      device.failNext['read $_user'] = alreadyOpen();
+      device.failNext['read $_user'] = noAnswer();
       await controller.reload();
       expect(controller.load, KeyDictLoad.failed);
       expect(controller.document, isNotNull);
@@ -104,6 +105,37 @@ void main() {
       expect(_keys(controller), [_a, _b]);
       expect(controller.save, KeyDictSave.saved);
       expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+  });
+
+  group("the page's own copy", () {
+    testWidgets('keys left in a .tmp by a rename cut short are read back', (
+      tester,
+    ) async {
+      // The page was gone before the failed rename could be retried: the
+      // .tmp is the only whole copy, and the file ends in half a line.
+      final device = FakeKeyDictDevice({
+        _user: '$_a\nB0B1',
+        _tmp: '$_a\n$_b\n$_c\n',
+      });
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_b, _c, _a, null], reason: 'B0B1 stays');
+      await tester.pump(_second);
+      expect(device.text(_user), '$_b\n$_c\n$_a\nB0B1\n');
+      expect(device.disk.containsKey(_tmp), isFalse, reason: 'renamed');
+      controller.dispose();
+    });
+
+    testWidgets('only its keys: half a line is not brought back', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n', _tmp: '$_a\nB0B1'});
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_a]);
+      expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });
   });
@@ -165,6 +197,76 @@ void main() {
       await tester.pump(_second);
       expect(device.countOf('delete', _backup), 2);
       expect(device.disk.containsKey(_backup), isFalse);
+      controller.dispose();
+    });
+  });
+
+  group('a write of unknown outcome', () {
+    testWidgets('then a file changed on the Flipper: the keys of both are '
+        'kept', (tester) async {
+      // The write never landed, and MFKey added C meanwhile. The file is
+      // neither what was read nor what was written: either an outside change
+      // or this page's own rename broken part-way, and in both the keys of
+      // both are what to keep.
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.failed);
+
+      device.writeBehind(_user, '$_a\n$_c\n');
+      await controller.retry();
+
+      expect(device.text(_user), '$_c\n$_a\n$_b\n');
+      expect(_keys(controller), [_c, _a, _b]);
+      expect(controller.save, KeyDictSave.saved);
+      expect(controller.reloadedAfterChange, isFalse);
+      controller.dispose();
+    });
+
+    testWidgets('then a file cut short by its own rename: nothing is lost', (
+      tester,
+    ) async {
+      // The firmware's rename removes the file, then copies the new one onto
+      // it; a copy that fails part-way leaves half a list.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = StateError('copy failed');
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.failed);
+      device.writeBehind(_user, '$_a\nB0B1');
+
+      await controller.retry();
+
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('a refused save followed by a failed read is reloaded on '
+        'Retry, not merged', (tester) async {
+      // Refused by the MD5 check, the write certainly did not land.
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+
+      controller.add(_b, top: false);
+      device.writeBehind(_user, '$_a\n$_c\n');
+      device.failNext['read $_user'] = noAnswer();
+      await tester.pump(_second);
+
+      expect(controller.save, KeyDictSave.failed);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      expect(_keys(controller), [_a, _b], reason: 'nothing read to replace it');
+      expect(device.text(_user), '$_a\n$_c\n');
+
+      await controller.retry();
+      expect(_keys(controller), [_a, _c]);
+      expect(controller.reloadedAfterChange, isTrue);
+      expect(device.text(_user), '$_a\n$_c\n');
       controller.dispose();
     });
   });
@@ -256,13 +358,13 @@ void main() {
     ) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = alreadyOpen();
+      device.failNext['replace $_user'] = noAnswer();
 
       controller.add(_b, top: true);
       await tester.pump(_second);
 
       expect(controller.save, KeyDictSave.failed);
-      expect(controller.saveFailure, KeyDictFailure.inUse);
+      expect(controller.saveFailure, KeyDictFailure.busy);
       expect(_keys(controller), [_b, _a], reason: 'the edit is not dropped');
       expect(device.text(_user), '$_a\n');
 
@@ -408,7 +510,7 @@ void main() {
     ) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = alreadyOpen();
+      device.failNext['replace $_user'] = noAnswer();
 
       controller.add(_b, top: false);
       await tester.pump(_second);
@@ -463,7 +565,7 @@ void main() {
     testWidgets('returns on a failed save, leaving it failed', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = alreadyOpen();
+      device.failNext['replace $_user'] = noAnswer();
 
       controller.add(_b, top: false);
       await controller.settle();
@@ -571,11 +673,11 @@ void main() {
 
     testWidgets('a failed read can be retried', (tester) async {
       final device = FakeKeyDictDevice({_system: '$_a\n'});
-      device.failNext['readLarge $_system'] = alreadyOpen();
+      device.failNext['readLarge $_system'] = noAnswer();
       final controller = await _loaded(device);
 
       await controller.loadBuiltIn();
-      expect(controller.builtInFailure, KeyDictFailure.inUse);
+      expect(controller.builtInFailure, KeyDictFailure.busy);
       expect(controller.builtIn, isNull);
 
       await controller.loadBuiltIn();
