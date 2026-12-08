@@ -185,12 +185,17 @@ void main() {
       final card = _Card({
         _path: [1, 2, 3],
       });
-      await FlipperKeyDictDevice(card)
-          .replace(_path, [4, 5], ifMd5: md5Of([1, 2, 3]));
+      await FlipperKeyDictDevice(card).replace(
+        _path,
+        [4, 5],
+        ifMd5: md5Of([1, 2, 3]),
+        onRename: () => card.calls.add('onRename'),
+      );
 
       expect(card.calls, [
         'write $_tmp',
         'md5 $_path',
+        'onRename',
         'rename $_tmp -> $_path',
       ]);
       expect(card.disk, {
@@ -217,13 +222,19 @@ void main() {
     card.afterUpload = () => card.disk[_path] = [1, 9];
 
     await expectLater(
-      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+      FlipperKeyDictDevice(card).replace(
+        _path,
+        [2],
+        ifMd5: md5Of([1]),
+        onRename: () => card.calls.add('onRename'),
+      ),
       throwsA(isA<KeyDictChangedException>()),
     );
     expect(card.disk, {
       _path: [1, 9],
     }, reason: 'untouched, and the temporary file gone');
     expect(card.calls, isNot(contains('rename $_tmp -> $_path')));
+    expect(card.calls, isNot(contains('onRename')));
   });
 
   test(

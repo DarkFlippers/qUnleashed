@@ -572,14 +572,16 @@ const Map<String, int> kBudget = {
   //      did not finish - the `.tmp` of a rename cut short, the recovery
   //      tools' `.bak` - and saving the keys it put back. Not a failure of
   //      this visit's, and the page shows only the result; the line is the
-  //      record of where those keys came from.
+  //      record of where those keys came from, and says what was seen - which
+  //      save left a `.tmp` cannot be known once its page is gone.
   //    * `KeyDictController._write` finding the file cut short by its own
-  //      rename, whose answer was lost, and writing it again.
+  //      rename, which failed or whose answer was lost, and writing it again.
   //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
   //    * `KeyDictController._flush` finding the file changed on the Flipper
   //      since it was read - a key added or deleted there, the file removed -
   //      and reloading it instead of undoing that: the changes made on the
-  //      page since the last save were not saved.
+  //      page since the last save were not saved. Not a file a rename of this
+  //      page's cut short, which the line above writes again.
   //    * `KeyDictController._failed`, a save that did not land: the MD5
   //      check, the write, the rename, or the read after a change.
   //    * `KeyDictController._write` unable to delete the recovery tools' copy
@@ -587,9 +589,9 @@ const Map<String, int> kBudget = {
   //      until it goes, a recovery run would put back keys deleted here, so
   //      the line is the record of why one came back.
   //
-  //    At most one per read, refresh or save, but for a read that takes in a
-  //    copy, which the save after it adds to; saves are coalesced to one per
-  //    burst of edits.
+  //    At most two per read, refresh or save - a copy taken in and the save
+  //    after it, a file cut short and the write over it failing - and saves
+  //    are coalesced to one per burst of edits.
   'pages/tools': 25,
   'pages/flibler': 0,
   'pages/apps': 1,

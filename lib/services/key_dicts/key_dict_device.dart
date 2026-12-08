@@ -28,9 +28,15 @@ abstract interface class KeyDictDevice {
   ///
   /// A failure part-way leaves [path] whole, old or new - except a rename
   /// whose copy fails part-way, which leaves [path] missing or cut short to
-  /// the first bytes of [bytes], and `<path>.tmp` the only whole copy. The
-  /// page tells that from a change by those first bytes.
-  Future<void> replace(String path, List<int> bytes, {required String? ifMd5});
+  /// the first bytes of [bytes], and `<path>.tmp` the only whole copy.
+  /// [onRename] is called as the rename goes out: a failure before it left
+  /// [path] untouched, and only one after it can have done that.
+  Future<void> replace(
+    String path,
+    List<int> bytes, {
+    required String? ifMd5,
+    void Function()? onRename,
+  });
 
   /// Deletes [path]. One that is not there is not an error.
   Future<void> delete(String path);
@@ -79,8 +85,9 @@ bool rebindsTo({
 /// (`furi_hal_usb_cdc.c`): the serial number `flip_<name>`, which desktop
 /// reports, and the product string `Flipper <name>`, which Android does and
 /// flipperlib makes [FlipperDevice.name] - the serial number there takes a
-/// permission the list is made without. Neither, and a save that failed is
-/// not retried on whatever is plugged in next.
+/// permission the list is made without, and flipperlib does not pass it on
+/// from Android at all. Neither, and a save that failed is not retried on
+/// whatever is plugged in next.
 @visibleForTesting
 String? unitId({
   required FlipperLink link,
@@ -233,11 +240,13 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
     String path,
     List<int> bytes, {
     required String? ifMd5,
+    void Function()? onRename,
   }) => _session.run(() async {
     final temporary = '$path.tmp';
     await _client.storageWriteChunked(temporary, bytes, priority: _priority);
     try {
       if (await md5(path) != ifMd5) throw KeyDictChangedException(path);
+      onRename?.call();
       await _client.storageRename(
         RenameRequest(oldPath: temporary, newPath: path),
         priority: _priority,
@@ -254,8 +263,8 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
   /// for temp-file cleanup: the refusal being reported is the one that
   /// matters. One left behind is read back only if the dictionary is missing
-  /// or the start of it, which a whole dictionary that changed seldom is, and
-  /// is consumed by the next save's rename.
+  /// or the start of it - see `KeyDictController` - and is consumed by the
+  /// next save's rename.
   Future<void> _discard(String temporary) async {
     try {
       await delete(temporary);

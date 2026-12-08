@@ -20,14 +20,19 @@
 // weighed and not done: a merge that guesses wrong loses a key just as surely,
 // and the window is one burst of edits.
 //
-// A save whose answer was lost can leave the file neither what was read nor
-// what was written without anybody else touching it: the firmware's rename
-// removes the dictionary and copies the new one onto it, and a copy that fails
-// part-way leaves the file missing or cut short. The copy writes in order
-// (`storage_common_copy`), so what it leaves is the first bytes of what was
-// written, and that is how the page tells it from a change made on the
-// Flipper: over a file cut short the list on screen is written again, and
-// anything else is reloaded as above.
+// A save whose rename went out and then failed, or whose answer was lost, can
+// leave the file neither what was read nor what was written without anybody
+// else touching it: the firmware's rename removes the dictionary and copies
+// the new one onto it, and a copy that fails part-way leaves the file missing
+// or cut short. The copy writes in order (`storage_common_copy`), so what it
+// leaves is the first bytes of what was written - perhaps with a newline put
+// on its end since, which the Flipper's dictionary apps add to a file that
+// lacks one (`keys_dict_add_ending_new_line`) - and the copy's source, the
+// `.tmp` below, is still beside it: it is removed only once a copy is whole.
+// Both, and the list on screen is written again; anything else is a change
+// made on the Flipper and is reloaded as above. A file removed on the Flipper,
+// or its last keys deleted there, while that rename was out looks the same
+// and is written over; nothing else does.
 //
 // Two copies of a dictionary can be left beside it:
 //
@@ -39,12 +44,14 @@
 //   would bring back at the next recovery run every key deleted here.
 // * `<dictionary>.tmp`, which this page writes and renames over the dictionary
 //   (`FlipperKeyDictDevice.replace`). A rename cut short leaves it the only
-//   whole copy, with the page perhaps long gone, so when the dictionary is
-//   missing or the start of it, it is taken as the list and saved. A save
-//   that never reached its rename and only added keys at the bottom leaves
-//   the same, and those keys come back; no deleted one can. Any other `.tmp`
-//   is from a save the user was told did not land, and is left alone until
-//   the next save's rename consumes it.
+//   whole copy, with the page perhaps long gone, so a whole one - its upload
+//   finished, ending in a newline - is taken as the list and saved when the
+//   dictionary is cut short of it as above. Without the page there is no
+//   telling which save left it, and one that never reached its rename leaves
+//   the same: if it only added keys at the bottom, or keys at the end of the
+//   dictionary, or the dictionary itself, were deleted on the Flipper since,
+//   those keys come back. Losing every key past a cut is the worse mistake.
+//   Any other `.tmp` is left alone until the next save's rename consumes it.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart';
@@ -62,18 +69,28 @@ String _folderOf(String path) => path.substring(0, path.lastIndexOf('/'));
 String _nameOf(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 /// Whether [file] is what the firmware's rename leaves of a dictionary when
-/// its copy of [whole] fails part-way: nothing, or the first bytes of [whole],
-/// the copy writing in order. Never for an empty [whole], which a copy cannot
-/// cut short.
+/// its copy of [whole] fails part-way - nothing, or the first bytes of
+/// [whole] - allowing for the newline the Flipper's dictionary apps put on the
+/// end of a file cut mid-line. Never for an empty [whole], which a copy
+/// cannot cut short. See the header.
 bool _cutShort(List<int>? file, List<int> whole) {
   if (whole.isEmpty) return false;
   if (file == null) return true;
-  if (file.length >= whole.length) return false;
-  for (var i = 0; i < file.length; i++) {
+  if (file.length > whole.length) return false;
+  var length = file.length;
+  if (length > 0 &&
+      file[length - 1] == _newline &&
+      whole[length - 1] != _newline) {
+    length--;
+  }
+  if (length >= whole.length) return false;
+  for (var i = 0; i < length; i++) {
     if (file[i] != whole[i]) return false;
   }
   return true;
 }
+
+const _newline = 0x0A;
 
 enum KeyDictLoad { loading, ready, failed }
 
@@ -84,9 +101,10 @@ enum KeyDictFailure {
   /// file to be closed (`storage_file_open`), so a read, the MD5 check and a
   /// rename all go unanswered until the attack is done, and the whole RPC
   /// session behind them with it. An app that opens the file between the MD5
-  /// check and the rename is the one direct refusal
-  /// ([FlipperRpcStorageExistException]). Nothing was damaged either way, and
-  /// the same request works once the attack is over.
+  /// check and the rename makes the rename wait the same way, and fail
+  /// ([FlipperRpcStorageExistException]) if it is still waited on when the
+  /// app closes the file. Nothing was damaged either way, and the same
+  /// request works once the attack is over.
   busy,
 
   /// The link to the Flipper was lost.
@@ -147,11 +165,13 @@ class KeyDictController extends ChangeNotifier {
   KeyDictDocument? _savedDoc;
   String? _savedMd5;
 
-  /// The last write whose answer did not come back - a dropped link, a
-  /// timeout. It may have landed all the same, and when the Flipper turns out
-  /// to hold exactly these bytes it did: that is this page's own change, not
-  /// somebody else's, and no reason to reload. Their first bytes only, and its
-  /// rename was cut short - see the header.
+  /// The last write whose rename went out and did not come back as done - a
+  /// failure, a dropped link, a timeout. It may have landed all the same, and
+  /// when the Flipper turns out to hold exactly these bytes it did: that is
+  /// this page's own change, not somebody else's, and no reason to reload.
+  /// Their first bytes only, and its rename was cut short - see the header.
+  /// A save that failed before its rename went out leaves none: the file was
+  /// not touched, and the MD5 check of the next one is all it needs.
   ({KeyDictDocument doc, String md5})? _attempt;
 
   /// Counts the reads of the user's file; see [RemovedLine].
@@ -298,20 +318,26 @@ class KeyDictController extends ChangeNotifier {
     _savedMd5 = bytes == null ? null : md5Of(bytes);
     _attempt = null;
     _backupStanding = backup != null;
-    final taken = temporary != null && _cutShort(bytes, temporary)
+    final taken =
+        temporary != null &&
+            temporary.isNotEmpty &&
+            temporary.last == _newline &&
+            _cutShort(bytes, temporary)
         ? _decode(temporary)
         : null;
     final shown = taken ?? onCard;
     final doc = backup == null ? shown : shown.absorb(_decode(backup));
     _doc = doc;
     final from = [
-      if (taken != null) 'the .tmp of a rename cut short',
-      if (!identical(doc, shown)) paths.backup,
+      if (taken != null)
+        bytes == null
+            ? 'the .tmp beside it, the file being missing'
+            : 'the .tmp beside it, the file being the start of it',
+      if (!identical(doc, shown)) 'the keys of ${paths.backup}',
     ];
     if (from.isNotEmpty) {
       LogService.caught(
-        '[KeyDict] ${paths.user}: took in ${from.join(' and ')}, left by a '
-        'write that did not finish; saving it',
+        '[KeyDict] ${paths.user}: took in ${from.join(' and ')}; saving it',
       );
     }
   }
@@ -527,12 +553,18 @@ class KeyDictController extends ChangeNotifier {
     final attempt = _attempt;
     if (attempt != null) {
       final current = await _device.md5(path);
-      if (current == attempt.md5) {
+      // An empty list the rename removed the file for and did not put back is
+      // as good as written: the Flipper reads no file as no keys.
+      if (current == attempt.md5 ||
+          (current == null && attempt.doc.encode().isEmpty)) {
         _savedDoc = attempt.doc;
         _savedMd5 = current;
       } else if (current != _savedMd5) {
         // Neither what was read nor what was written: this page's rename cut
         // short, or a change made on the Flipper - see the header.
+        if (await _device.md5('$path.tmp') != attempt.md5) {
+          throw KeyDictChangedException(path);
+        }
         final bytes = await _device.read(path);
         if (!_cutShort(bytes, attempt.doc.encode())) {
           throw KeyDictChangedException(path);
@@ -551,8 +583,18 @@ class KeyDictController extends ChangeNotifier {
     if (!_isSaved(doc)) {
       final bytes = doc.encode();
       final md5 = md5Of(bytes);
-      _attempt = (doc: doc, md5: md5);
-      await _device.replace(path, bytes, ifMd5: _savedMd5);
+      try {
+        await _device.replace(
+          path,
+          bytes,
+          ifMd5: _savedMd5,
+          onRename: () => _attempt = (doc: doc, md5: md5),
+        );
+      } on FlipperRpcStorageExistException {
+        // The rename's copy found the file there and wrote nothing.
+        _attempt = null;
+        rethrow;
+      }
       _attempt = null;
       _savedDoc = doc;
       _savedMd5 = md5;

@@ -154,6 +154,31 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('and one whose upload was cut short', (tester) async {
+      final device = FakeKeyDictDevice({
+        _user: '$_a\n',
+        _tmp: '$_a\n$_b\nC0C1',
+      });
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_a]);
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('a cut that gained a newline since still counts', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({
+        _user: '$_c\nB0B1\n',
+        _tmp: '$_c\n$_b\n$_a\n',
+      });
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_c, _b, _a]);
+      controller.dispose();
+    });
+
     testWidgets('and one longer than a file that changed since', (
       tester,
     ) async {
@@ -288,7 +313,7 @@ void main() {
       // it; a copy that fails part-way leaves half a list.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = StateError('copy failed');
+      device.failInRename[_user] = StateError('copy failed');
 
       controller.add(_c, top: false);
       await tester.pump(_second);
@@ -303,10 +328,28 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('and one that gained a newline since', (tester) async {
+      // Every dictionary app on the Flipper ends a file in a newline when it
+      // opens one that lacks it.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = StateError('copy failed');
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_user, '$_a\nB0B1\n');
+
+      await controller.retry();
+
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      expect(controller.reloadedAfterChange, isFalse);
+      controller.dispose();
+    });
+
     testWidgets('then no file at all: its rename removed it', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = StateError('copy failed');
+      device.failInRename[_user] = StateError('copy failed');
 
       controller.add(_b, top: false);
       await tester.pump(_second);
@@ -316,6 +359,80 @@ void main() {
 
       expect(device.text(_user), '$_a\n$_b\n');
       expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('an empty list whose rename left no file is saved', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = StateError('copy failed');
+
+      controller.remove(0);
+      await tester.pump(_second);
+      device.disk.remove(_user);
+
+      await controller.retry();
+
+      expect(controller.save, KeyDictSave.saved);
+      expect(controller.reloadedAfterChange, isFalse);
+      controller.dispose();
+    });
+
+    testWidgets('one that never reached its rename, then the last key deleted '
+        'on the Flipper, is reloaded', (tester) async {
+      // The file is the start of what was written, but nothing of this
+      // page's touched it: B was deleted there.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_user, '$_a\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a]);
+      expect(controller.reloadedAfterChange, isTrue);
+      expect(device.text(_user), '$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('one that landed, then its last key deleted on the Flipper, '
+        'is reloaded', (tester) async {
+      // The rename finished, so the copy beside the file is gone.
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failAfter['replace $_user'] = noAnswer();
+
+      controller.add(_b, top: false);
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      device.writeBehind(_user, '$_a\n$_b\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a, _b]);
+      expect(controller.reloadedAfterChange, isTrue);
+      controller.dispose();
+    });
+
+    testWidgets('a rename an app got in ahead of leaves nothing in doubt', (
+      tester,
+    ) async {
+      // It wrote nothing; the app that opened the file then deleted B.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = stillThere();
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      device.writeBehind(_user, '$_a\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a]);
+      expect(controller.reloadedAfterChange, isTrue);
       controller.dispose();
     });
 

@@ -51,6 +51,13 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// was lost.
   final Map<String, Object> failAfter = {};
 
+  /// Thrown by the next `replace` of the path it names, once, after its
+  /// rename went out and before it touched the file - a test then leaves the
+  /// file as the rename did. The copy beside it stays, as the firmware leaves
+  /// it - except after a [FlipperRpcStorageExistException], when
+  /// `FlipperKeyDictDevice.replace` deletes it.
+  final Map<String, Object> failInRename = {};
+
   bool alive = true;
 
   @override
@@ -111,6 +118,7 @@ class FakeKeyDictDevice implements KeyDictDevice {
     String path,
     List<int> bytes, {
     required String? ifMd5,
+    void Function()? onRename,
   }) async {
     await _call('replace', path);
     final hold = holdReplace;
@@ -118,6 +126,15 @@ class FakeKeyDictDevice implements KeyDictDevice {
     final current = disk[path];
     if ((current == null ? null : md5Of(current)) != ifMd5) {
       throw KeyDictChangedException(path);
+    }
+    onRename?.call();
+    final inRename = failInRename.remove(path);
+    if (inRename != null) {
+      // Kept, but for a rename that found the file there, which deletes it.
+      if (inRename is! FlipperRpcStorageExistException) {
+        disk['$path.tmp'] = List.of(bytes);
+      }
+      throw inRename;
     }
     disk[path] = List.of(bytes);
     // The rename consumes the copy written beside the file.
