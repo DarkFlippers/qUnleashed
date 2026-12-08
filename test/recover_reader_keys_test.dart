@@ -464,6 +464,28 @@ void main() {
       expect(run.skippedKnown, 0, reason: 'a pairing is an attack');
     });
 
+    // A dictionary scan is milliseconds on the UI isolate. Asked of every half
+    // before any crack, a reader that used one new key on a hundred lines froze
+    // the page for two hundred scans. Asked as each half is needed, the first
+    // crack finds the key, and the key then opens every half after it without
+    // a scan. The dictionary holds an unrelated key, so the run has one to ask.
+    test('asks the dictionaries only about the halves it needs', () async {
+      final dictionary = '${keyHex(99)}\n';
+      final oneKey = await recover([
+        for (var i = 0; i < 50; i++) line(1, 1),
+      ], dictionary: dictionary);
+      final everyKeyOnce = await recover([
+        for (var i = 0; i < 10; i++) line(2 * i + 1, 2 * i + 2),
+      ], dictionary: dictionary);
+
+      expect(oneKey.filters.first.scans, 9, reason: 'a half and 8 partners');
+      expect(
+        everyKeyOnce.filters.first.scans,
+        20,
+        reason: 'each half once, however many times it is a partner',
+      );
+    });
+
     // Attempts 1 2 | 3 4: the first line's halves are both cracked before it
     // counts as done, and the second line's first half after.
     test('finishes a line once its halves are cracked', () async {
@@ -806,6 +828,9 @@ class FakeReaderKeys implements KnownKeyFilter {
   final Set<String> keys;
   bool disposed = false;
 
+  /// How many times [readerMatch] was asked: one scan each, in the real one.
+  int scans = 0;
+
   @override
   BigInt? readerMatch({
     required int uid,
@@ -813,6 +838,7 @@ class FakeReaderKeys implements KnownKeyFilter {
     required int nr,
     required int ar,
   }) {
+    scans++;
     if (disposed) return null;
     final id = _keyIn(nr);
     final known = keys.contains(keyHex(id)) && _madeWith(uid, nt, nr, ar, id);

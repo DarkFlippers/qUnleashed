@@ -26,10 +26,6 @@ import 'recover_models.dart';
 import 'recover_routing.dart';
 import 'static_encrypted_recoverer.dart';
 
-/// One authentication from a reader line: [at] is its place in the order the
-/// reader made them, two per line.
-typedef _ReaderHalf = ({int at, ReaderAttempt attempt});
-
 /// Unified "Recover MIFARE Keys" flow: pulls whichever of `.mfkey32.log`
 /// (reader) and `.nested.log` (tag) exist, auto-routes each entry to the right
 /// attack (mfkey32 / nested — weak or static nonce / static-encrypted /
@@ -532,17 +528,14 @@ class RecoverController extends ChangeNotifier {
   /// Works through every line of one sector key, reporting each distinct key
   /// among them once - and "not found" only when no line yielded one.
   ///
-  /// Each half of a line is one authentication, and is checked on its own,
-  /// every one of them before any is attacked: against the keys this sector
-  /// key has yielded so far, which spares a dictionary scan for a key it
-  /// already gave, then against the dictionaries. Checking the other half even
-  /// when one is already open is what finds a known key that only ever shared
-  /// a line with another.
+  /// Each half of a line is one authentication, and is checked on its own:
+  /// against the keys this sector key has yielded so far, then against the
+  /// dictionaries. Checking the other half even when one is already open is
+  /// what finds a known key that only ever shared a line with another.
   ///
-  /// The halves still unopened are then cracked, each at most once, and each
-  /// is checked again first against the keys found since: that check is what
-  /// keeps a reader that used one key on fifty lines to one attack. See the
-  /// comment there.
+  /// The halves neither opens are cracked, each at most once, against the ones
+  /// after it. The first check is what keeps a reader that used one key on
+  /// fifty lines to one attack - see the comments there.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
     void record(BigInt? key, {String? note}) => _recordKey(
@@ -615,23 +608,37 @@ class RecoverController extends ChangeNotifier {
     }
 
     try {
-      // Halves no key has opened, in the order the reader made them. All of
-      // them are checked before any is attacked, so a half the dictionary
-      // opens is never somebody's partner: a half it could crack with shares
-      // its key, which the dictionary then opens too.
-      final loose = <_ReaderHalf>[];
-      for (final (i, n) in group.indexed) {
-        for (final (j, attempt) in [n.attempt0, n.attempt1].indexed) {
-          if (opens(attempt)) continue;
-          final (:nt, :nr, :ar) = attempt;
-          final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
-          if (known == null) {
-            loose.add((at: 2 * i + j, attempt: attempt));
-          } else {
-            add(known);
-          }
-        }
+      // Every half, in the order the reader made them: two to a line.
+      final halves = [
+        for (final n in group) ...[n.attempt0, n.attempt1],
+      ];
+
+      // Whether the dictionaries hold the key of [half], reporting it if so.
+      bool known(ReaderAttempt half) {
+        final key = _known.readerMatch(
+          uid: first.uid,
+          nt: half.nt,
+          nr: half.nr,
+          ar: half.ar,
+        );
+        if (key == null) return false;
+        add(key);
+        return true;
       }
+
+      // What the dictionaries said of each half, asked once and only when the
+      // half is about to be cracked or tried as a partner. A scan is
+      // milliseconds on this isolate: asked of every half up front, a reader
+      // that used one new key on a hundred lines froze the page for two
+      // hundred of them before its one crack.
+      final inDictionary = List<bool?>.filled(halves.length, null);
+
+      // Whether the half at [at] is still worth an attack: no key in hand
+      // opens it, and the dictionaries hold none that does. So a half the
+      // dictionary opens is never somebody's partner: a half it could crack
+      // with shares its key, which the dictionary then opens too.
+      bool loose(int at) =>
+          !opens(halves[at]) && !(inDictionary[at] ??= known(halves[at]));
 
       // Each unopened half is cracked at most once, against the unopened halves
       // in reach after it, nearest first; with none, it is not cracked at all.
@@ -653,32 +660,26 @@ class RecoverController extends ChangeNotifier {
       //
       // Line by line, because a line is the unit the progress counts: one is
       // finished once its halves have been cracked or passed over.
-      var next = 0;
+      lines:
       for (var i = 0; i < group.length; i++) {
-        for (; next < loose.length && loose[next].at ~/ 2 == i; next++) {
-          final h = loose[next];
-          if (opens(h.attempt)) continue;
+        for (var at = 2 * i; at < 2 * i + 2; at++) {
+          if (!loose(at)) continue;
           final partners = [
-            for (final other
-                in loose
-                    .skip(next + 1)
-                    .takeWhile((other) => other.at - h.at <= _pairReach))
-              if (!opens(other.attempt)) other.attempt,
+            for (var p = at + 1; p < halves.length && p - at <= _pairReach; p++)
+              if (loose(p)) halves[p],
           ];
           if (partners.isEmpty) continue;
           if (_stopping) {
             stopped = true;
-            break;
+            break lines;
           }
-          await crack(h.attempt, partners);
-          if (failure != null) break;
-        }
-        if (stopped) break;
-        if (failure != null) {
-          // This line and the rest are given up: an engine that failed on one
-          // would only fail again on each, and log it every time.
-          _tick(group.length - i);
-          break;
+          await crack(halves[at], partners);
+          if (failure != null) {
+            // This line and the rest are given up: an engine that failed on
+            // one would only fail again on each, and log it every time.
+            _tick(group.length - i);
+            break lines;
+          }
         }
         _tick();
       }
