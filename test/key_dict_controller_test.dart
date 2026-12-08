@@ -154,6 +154,15 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('and one the same as the file', (tester) async {
+      // A rename that finished and did not get as far as removing its source.
+      final device = FakeKeyDictDevice({_user: '$_a\n', _tmp: '$_a\n'});
+      final controller = await _loaded(device);
+
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
     testWidgets('and one whose upload was cut short', (tester) async {
       final device = FakeKeyDictDevice({
         _user: '$_a\n',
@@ -382,11 +391,12 @@ void main() {
 
     testWidgets('one that never reached its rename, then the last key deleted '
         'on the Flipper, is reloaded', (tester) async {
-      // The file is the start of what was written, but nothing of this
-      // page's touched it: B was deleted there.
+      // The file is the start of what was written, and the copy is still
+      // beside it, but nothing of this page's touched the file: the MD5
+      // check went unanswered, and B was deleted there.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
-      device.failNext['replace $_user'] = noAnswer();
+      device.failAtCheck[_user] = noAnswer();
 
       controller.add(_c, top: false);
       await tester.pump(_second);

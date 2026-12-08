@@ -58,6 +58,11 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// `FlipperKeyDictDevice.replace` deletes it.
   final Map<String, Object> failInRename = {};
 
+  /// Thrown by the next `replace` of the path it names, once, after its
+  /// upload and in place of the MD5 check's answer - what an attack holding
+  /// the file open does. The copy is left beside the untouched file.
+  final Map<String, Object> failAtCheck = {};
+
   bool alive = true;
 
   @override
@@ -123,6 +128,11 @@ class FakeKeyDictDevice implements KeyDictDevice {
     await _call('replace', path);
     final hold = holdReplace;
     if (hold != null) await hold.future;
+    final atCheck = failAtCheck.remove(path);
+    if (atCheck != null) {
+      disk['$path.tmp'] = List.of(bytes);
+      throw atCheck;
+    }
     final current = disk[path];
     if ((current == null ? null : md5Of(current)) != ifMd5) {
       // `FlipperKeyDictDevice.replace` deletes the copy it wrote.
