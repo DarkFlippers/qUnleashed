@@ -185,9 +185,9 @@ class KeyDictController extends ChangeNotifier {
   /// dictionary apps put on such a file when they open it.
   Set<String?> get _unchanged {
     final saved = _savedBytes;
-    // The NFC app's key dictionary screens, MFKey and T5577's save open the
-    // user file create-if-missing (`KeysDictModeOpenAlways`): an empty one is
-    // as missing as none.
+    // The NFC app's key dictionary screens and dictionary attack, MFKey, and
+    // T5577's save and delete open the user file create-if-missing
+    // (`KeysDictModeOpenAlways`): an empty one is as missing as none.
     if (saved == null) return {null, md5Of(const [])};
     return {
       md5Of(saved),
@@ -550,7 +550,8 @@ class KeyDictController extends ChangeNotifier {
     if (doc == null || _savedDoc == null) return;
     // Not with a write in doubt: the Flipper may hold that one, and a delete
     // undone after it would otherwise read as saved while the key is gone
-    // from the card. Nor with a copy left beside the file - see the header.
+    // from the card. Nor with a copy left beside the file - see the header -
+    // nor after a changed file's read failed - see [_unread].
     if (_attempt == null &&
         _unread == null &&
         !_backupStanding &&
@@ -597,9 +598,9 @@ class KeyDictController extends ChangeNotifier {
     }
   }
 
-  /// Reads the file a save found changed. Edits made while that save was out
-  /// are dropped with the rest: they were made on top of a list the Flipper
-  /// no longer holds. A read that fails leaves [_unread] set.
+  /// Reads the file a save found changed. Every edit not yet on the Flipper
+  /// is dropped: each was made on top of a list it no longer holds. A read
+  /// that fails leaves [_unread] set.
   Future<void> _readChanged(KeyDictChangedException change) async {
     try {
       await _readUser(takeTemporary: false);
@@ -634,9 +635,10 @@ class KeyDictController extends ChangeNotifier {
         _savedDoc = attempt.doc;
         _savedBytes = current == null ? null : attempt.doc.encode();
       } else {
-        // Not what was written: a rename that never reached the Flipper, one
-        // cut short, or a change made on the Flipper after one landed. The
-        // copy, which the rename consumes, tells them apart - see the header.
+        // Not what was written: the rename landed and the file changed since,
+        // or it never finished. With the copy gone, it landed. With the copy
+        // there, the file tells a rename that never reached the Flipper, one
+        // cut short, and a change since apart - see the header.
         final copy = await _device.md5('$path.tmp');
         if (copy != attempt.md5) {
           if (copy == null) _tmpStanding = false;
