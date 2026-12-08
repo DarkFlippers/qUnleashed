@@ -259,8 +259,9 @@ class NativeStaticEncryptedRecoverer implements StaticEncryptedRecoverer {
 /// buffers [arena] owns: each status turned into candidates or a throw.
 ///
 /// Apart from the isolate and the library lookup so that a test can stand in
-/// for the engine. A failed enumeration read as zero candidates would write a
-/// dictionary that cannot open the card, and say nothing (#578).
+/// for the engine. A failed enumeration read as zero candidates reports a
+/// sector key with no candidates, and tells the user to re-collect nonces that
+/// were fine, instead of an attack that failed (#578).
 ///
 /// Every list returned is a view over those buffers: valid only while [arena]
 /// is, and overwritten by the next call to either solver.

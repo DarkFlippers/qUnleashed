@@ -89,7 +89,8 @@ void main() {
     // Either half opened by a key already in hand means the line is that key or
     // a mix of it and another - and a mix cannot crack. The half left over is
     // still cracked, against the attempts after it, but never against the half
-    // beside it: that pair is the one avoidable cost of a multi-key sector.
+    // beside it: that pair could only give back the key that opened its
+    // neighbour.
     test(
       'does not pair a half with the one beside it a found key opens',
       () async {
@@ -411,9 +412,8 @@ void main() {
     // Attempts 1 2 | 3 1 | 2 3. 1 with 2, 3 and the second 1 (key 1); 2 with
     // 3 and the second 2 (key 2) - passing the second 1, which key 1 now
     // opens; 3 with the last 3 (key 3) - passing the second 1 and the 2 the
-    // keys found open. Each half
-    // a key opens and is passed is a pair that could only repeat a key already
-    // found.
+    // keys found open. Each half a key opens and is passed is a pair that
+    // could only repeat a key already found.
     test('does not pair an attempt a key already found opens', () async {
       final run = await recover([line(1, 2), line(3, 1), line(2, 3)]);
 
@@ -506,6 +506,9 @@ void main() {
       ], dictionary: '${keyHex(3)}\n');
 
       expect(run.keysOn('0', 'A'), [keyHex(3)]);
+      // What the test rests on: the middle lines opened, not cracked. With
+      // them cracked, the halves left open are counted the same as attempts.
+      expect(run.reader.attacked, 3);
     });
 
     // More than one key fits, so none is reported - and nothing else in the
@@ -528,6 +531,32 @@ void main() {
         ),
       ]);
       expect(keptLevelOf(lines.single), KeptLevel.caught);
+    });
+
+    // The nonce names the attempt - here a line's first half, then its second
+    // - and is what keeps two such lines in a row from folding into one.
+    test('names each attempt more than one key fits', () async {
+      recordKeptLines();
+      await recover([line(1, 2), line(3, 4)], ambiguousOn: {1, 2});
+
+      expect(keptAbout('more than one key fits'), [
+        contains('nt=0001'),
+        contains('nt=0003'),
+      ]);
+    });
+
+    // Stop is checked before a crack, not before a half with no partner left
+    // is passed over: a sector whose last crack saw the Stop ends as it would
+    // have without one - no key, and its line counted.
+    test('ends a sector whose last crack is done as if not stopped', () async {
+      final run = await recover([
+        line(1, 2),
+      ], onAttack: (controller, _) => controller.stop());
+
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
+        (null, null),
+      ]);
+      expect(run.controller.doneUnits, 1);
     });
   });
 
@@ -620,6 +649,7 @@ void main() {
       final run = await failOn(2, [line(1, 1), line(2, 3), line(4, 4)]);
 
       expect(run.reader.attacked, 2);
+      expect(run.saved, [keyHex(1)]);
       expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (keyHex(1), null),
         (null, l10n.mfAttackFailed),

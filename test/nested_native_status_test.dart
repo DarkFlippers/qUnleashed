@@ -2,8 +2,8 @@
 //
 // #578: crapto1's lfsr_recovery32 returns NULL when it cannot allocate, and
 // the bridges reported that as "no key" or "no candidates" - a failed attack
-// that read like every other miss, and for static-encrypted a dictionary that
-// could not open the card.
+// that read like every other miss, and for static-encrypted a sector key with
+// no candidates, whose nonces the user was told to collect again.
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';

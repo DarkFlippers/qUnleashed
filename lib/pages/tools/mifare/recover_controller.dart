@@ -633,12 +633,12 @@ class RecoverController extends ChangeNotifier {
         }
       }
 
-      // Each unopened half is cracked once, against the unopened halves after
-      // it, nearest first - for a line's first half, its own line's other
-      // half, so a line made with one key cracks on the first partner tried.
-      // A reader cycling through its keys leaves every line of the sector
-      // holding halves of two keys, and the halves that share a key then sit
-      // on different lines.
+      // Each unopened half is cracked at most once, against the unopened halves
+      // in reach after it, nearest first; with none, it is not cracked at all.
+      // A line's first half meets its own line's other half first, so a line
+      // made with one key cracks on the first partner tried. A reader cycling
+      // through its keys leaves every line of the sector holding halves of two
+      // keys, and the halves that share a key then sit on different lines.
       //
       // Only against the next few. A reader that cycles repeats a key after as
       // many attempts as it has keys, so a short reach is enough - and every

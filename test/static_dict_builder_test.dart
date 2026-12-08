@@ -24,6 +24,10 @@ Uint64List _keys(List<int> values) => Uint64List.fromList(values);
 List<String> _lines(Uint8List bytes) =>
     String.fromCharCodes(bytes).trimRight().split('\n');
 
+/// A throw from a frame of its own, so a stack that reaches the log can be told
+/// from one taken where the error was caught.
+Never _badCandidate() => throw ArgumentError('bad candidate');
+
 /// A pair solver that never runs — for cases with no two-key sector.
 CandidatePair _noPair(int cuid, StaticNonce a, StaticNonce b) =>
     throw StateError('solvePair should not have been called');
@@ -130,7 +134,7 @@ void main() {
         ],
         solvePair: _noPair,
         solveOne: (cuid, one) {
-          if (cuid == 0x22222222) throw ArgumentError('bad candidate');
+          if (cuid == 0x22222222) _badCandidate();
           return (keys: _keys([0x000000000002]), atCapacity: false);
         },
       );
@@ -140,7 +144,7 @@ void main() {
       expect(dicts[1].body, isNull);
       expect(dicts[1].error, isArgumentError);
       expect(dicts[2].body, isNotNull);
-      // Logged where the stack still is - the test's own frame is in it - and
+      // Logged where the stack still is - the throwing frame is in it - and
       // the row the controller makes of it says only that the card failed.
       expect(
         keptLines.single,
@@ -149,7 +153,8 @@ void main() {
             '[error] [Recover] static candidates failed for a card: '
             'Invalid argument(s): bad candidate\n',
           ),
-          contains('static_dict_builder_test.dart'),
+          contains('_badCandidate'),
+          isNot(contains('22222222')),
         ),
       );
       expect(keptLevels.single, KeptLevel.error);
