@@ -1,6 +1,7 @@
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../services/native.dart';
 import 'nested_models.dart';
@@ -10,6 +11,9 @@ abstract class NestedRecoverer {
   ///
   /// Only the two-sample (weak nested) case is uniquely recoverable on its own;
   /// single-sample static-encrypted nonces return null here.
+  ///
+  /// Throws when the attack could not run - the engine could not allocate its
+  /// candidate states, say - which is a failed attack and not a miss (#578).
   Future<BigInt?> recoverKey(NestedNonce nonce);
 }
 
@@ -23,7 +27,9 @@ typedef _RecoverNative = Uint64 Function(
   Pointer<Int32> found,
 );
 
-typedef _RecoverDart = int Function(
+/// `qunleashed_nested_recover_key` as Dart calls it - and as a test that
+/// stands in for the engine has to look.
+typedef NestedRecoverCall = int Function(
   int uid,
   int nt0,
   int ks0,
@@ -39,42 +45,46 @@ class NativeNestedRecoverer implements NestedRecoverer {
   @override
   Future<BigInt?> recoverKey(NestedNonce nonce) {
     if (!nonce.hasPair) return Future.value(null);
-    final first = nonce.samples[0];
-    final second = nonce.samples[1];
-    final payload = _RecoverPayload(
-      nonce.cuid,
-      first.nt,
-      first.ks,
-      second.nt,
-      second.ks,
-    );
-    return spawnAttackIsolate(_recoverInIsolate, payload);
+    return spawnAttackIsolate(_recoverInIsolate, nonce);
   }
 
-  static BigInt? _recoverInIsolate(_RecoverPayload p) {
-    final recover = lookupNativeFunction(
+  static BigInt? _recoverInIsolate(NestedNonce n) => nestedKeyWith(
+    lookupNativeFunction(
       () => openMifareNativeLibrary()
-          .lookupFunction<_RecoverNative, _RecoverDart>(
+          .lookupFunction<_RecoverNative, NestedRecoverCall>(
             'qunleashed_nested_recover_key',
           ),
-    );
-    final found = calloc<Int32>();
-    try {
-      final key = recover(p.uid, p.nt0, p.ks0, p.nt1, p.ks1, 1, found);
-      if (found.value == 0) return null;
-      return BigInt.from(key);
-    } finally {
-      calloc.free(found);
-    }
-  }
+    ),
+    n.cuid,
+    n.samples[0],
+    n.samples[1],
+  );
 }
 
-class _RecoverPayload {
-  const _RecoverPayload(this.uid, this.nt0, this.ks0, this.nt1, this.ks1);
-
-  final int uid;
-  final int nt0;
-  final int ks0;
-  final int nt1;
-  final int ks1;
-}
+/// One call to `qunleashed_nested_recover_key` through [recover], with both
+/// samples, its `found` flag turned into a key, no key, or a throw.
+///
+/// Apart from the isolate and the library lookup so that a test can stand in
+/// for the engine: a failed attack read as "no key" looks like every other
+/// miss.
+@visibleForTesting
+BigInt? nestedKeyWith(
+  NestedRecoverCall recover,
+  int uid,
+  NestedSample first,
+  NestedSample second,
+) => using((arena) {
+  final found = arena<Int32>();
+  final key = recover(uid, first.nt, first.ks, second.nt, second.ks, 1, found);
+  return switch (found.value) {
+    1 => BigInt.from(key),
+    0 => null,
+    // No candidate list: an attack that failed, not one that found nothing
+    // (#578).
+    -1 => throw StateError('nested could not allocate its candidate states'),
+    final other => throw StateError(
+      'qunleashed_nested_recover_key set found=$other, which this build has '
+      'no meaning for',
+    ),
+  };
+});

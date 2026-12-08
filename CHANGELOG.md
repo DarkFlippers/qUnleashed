@@ -27,3 +27,5 @@
 - Tools: **Recover MIFARE Keys matches up a reader's attempts several times faster, and no longer picks between two keys that both fit** (by @mishamyte | PR #582 | Fixes #575)
 - Fixed: **Recover MIFARE Keys names a reader's key A or B in capitals, as it does a nested one** (by @mishamyte | PR #582)
 - Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | PR #583 | Fixes #581)
+- Tools: **Recover MIFARE Keys cracks each of a reader's attempts once, so a reader that cycles through its keys takes one attack per key** (by @mishamyte | PR #589 | Fixes #576, #577, #580)
+- Fixed: **Recover MIFARE Keys no longer crashes, or reports no key, when an attack runs out of memory: the sector key is marked as failed** (by @mishamyte | PR #589 | Fixes #578)

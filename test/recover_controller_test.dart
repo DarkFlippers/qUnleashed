@@ -18,6 +18,7 @@ import 'package:qunleashed/pages/tools/mifare/nested_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
 
 /// Which answer "Recover MIFARE Keys" gives before it cracks anything.
 ///
@@ -341,6 +342,32 @@ void main() {
         reason: 'the write should end soon after the page went away',
       );
     });
+
+    // An engine that could not allocate fails the card, and the row says the
+    // card failed.
+    // Read as zero candidates, it told the user to collect again the nonces
+    // that were fine (#578).
+    test(
+      'a card whose generation threw is a failure, not no candidates',
+      () async {
+        final controller = buildWithDicts([
+          StaticCandidateDict.failed(
+            0xe37aa759,
+            StateError('static-encrypted could not allocate'),
+          ),
+        ]);
+
+        await controller.start();
+
+        expect(
+          controller.entries
+              .where((e) => e.kind == RecoverKind.staticEncrypted)
+              .map((e) => e.note),
+          [l10n.mfCandidatesFailed],
+        );
+        expect((controller.state as RecoverSaved).hasFailures, isTrue);
+      },
+    );
   });
 
   // Cracking a key the user already has is the largest avoidable cost in a
@@ -754,19 +781,14 @@ class FakeStoppingMfKey32 implements MfKey32Recoverer {
   int calls = 0;
 
   @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) async {
-    if (++calls == 1) onFirstCall();
-    return key;
-  }
-
-  // Never reached: each sector key here has a single line, and a line's
-  // halves are not paired with each other.
-  @override
-  Future<BigInt?> pairKey(
+  Future<PairResult> pairKey(
     int uid,
     ReaderAttempt attempt,
     List<ReaderAttempt> partners,
-  ) => throw UnimplementedError();
+  ) async {
+    if (++calls == 1) onFirstCall();
+    return (key: key, ambiguous: false);
+  }
 }
 
 /// Parks inside the attack until [release] completes, so a test can act on the

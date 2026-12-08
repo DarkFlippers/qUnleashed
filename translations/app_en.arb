@@ -4499,11 +4499,6 @@
     "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
   },
 
-  "mfPairingReaderAttempts": "Matching up a reader''s attempts…",
-  "@mfPairingReaderAttempts": {
-    "description": "Progress label while the app tries a reader's authentication attempts against each other. A reader that tries several keys on one sector can leave every logged pair of attempts mixed between two keys; the app then matches attempts from different pairs to find the ones made with the same key."
-  },
-
   "mfAttackUnavailable": "Key recovery is unavailable on this build.",
   "@mfAttackUnavailable": {
     "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
