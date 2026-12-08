@@ -90,6 +90,31 @@ const mfUltralightCKeyDict = (
   keyChars: 32,
 );
 
+/// MIFARE Plus's pair: 16-byte AES-128 keys (`MF_PLUS_KEY_SIZE`).
+const mfPlusKeyDict = (
+  user: '/ext/nfc/assets/mf_plus_dict_user.nfc',
+  system: '/ext/nfc/assets/mf_plus_dict.nfc',
+  backup: '/ext/nfc/assets/mf_plus_dict_user.nfc.bak',
+  keyChars: 32,
+);
+
+/// Ultralight AES's pair: 16-byte AES-128 keys.
+const mfUltralightAesKeyDict = (
+  user: '/ext/nfc/assets/mf_ultralight_aes_dict_user.nfc',
+  system: '/ext/nfc/assets/mf_ultralight_aes_dict.nfc',
+  backup: '/ext/nfc/assets/mf_ultralight_aes_dict_user.nfc.bak',
+  keyChars: 32,
+);
+
+/// The T5577 passwords: one 32-bit word per line (`T5577_DICT_KEY_SIZE`),
+/// read with the same `keys_dict` reader as the NFC dictionaries.
+const t5577KeyDict = (
+  user: '/ext/lfrfid/assets/t5577_dict_user.lfrfid',
+  system: '/ext/lfrfid/assets/t5577_dict.lfrfid',
+  backup: '/ext/lfrfid/assets/t5577_dict_user.lfrfid.bak',
+  keyChars: 8,
+);
+
 /// What happened to the copy of the user dictionary a write was replacing.
 ///
 /// One value rather than two booleans: they were mutually exclusive by

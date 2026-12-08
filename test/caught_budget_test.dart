@@ -503,8 +503,15 @@ import 'ratchet.dart';
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
+///
+/// The fortieth and forty-first are `FileBuiltInDictCache`, the copy of a
+/// firmware's built-in key dictionary kept under its MD5. `get` failing for a
+/// reason other than the copy not being there, and `put` failing, each mean
+/// the stock MIFARE list - 67 KB, half a minute over Bluetooth - is read off
+/// the Flipper again on the next visit instead of once per firmware. Once per
+/// dictionary opened.
 const Map<String, int> kBudget = {
-  'services': 39,
+  'services': 41,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -553,7 +560,23 @@ const Map<String, int> kBudget = {
   //
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
-  'pages/tools': 17,
+  //
+  // 18-22. Key Dictionaries, each an operation that did not do what was asked
+  //    and that the page shows as a sentence; the line carries the exception
+  //    the sentence cannot:
+  //
+  //    * `KeyDictsPage._list` unable to list the folders the dictionaries
+  //      live in, so the page has nothing to show.
+  //    * `KeyDictController.reload` unable to read a user dictionary.
+  //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
+  //    * `KeyDictController._flush` finding the file changed on the Flipper
+  //      since it was read, and reloading it instead of writing over a key it
+  //      had never seen: the edit made on the page was not saved.
+  //    * `KeyDictController._flush` failing to write the file.
+  //
+  //    At most one per read, refresh or save; saves are coalesced to one per
+  //    burst of edits.
+  'pages/tools': 22,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,
