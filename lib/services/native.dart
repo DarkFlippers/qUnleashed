@@ -229,14 +229,7 @@ Future<R> spawnAttackIsolate<P, R>(R Function(P) body, P payload) async {
     // telemetry as one written here. The level survives the trip as its index,
     // because an enum is not sendable.
     final (int level, String body) = message as (int, String);
-    switch (KeptLevel.values[level]) {
-      case KeptLevel.error:
-        LogService.error(body);
-      case KeptLevel.warning:
-        LogService.warn(body);
-      case KeptLevel.caught:
-        LogService.caught(body);
-    }
+    LogService.relay(KeptLevel.values[level], body);
   });
 
   try {

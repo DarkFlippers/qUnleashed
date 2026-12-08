@@ -467,6 +467,26 @@ class LogService {
   static void caught(String msg) =>
       _emit('[caught] $msg', level: KeptLevel.caught, console: infoOn);
 
+  /// Emits a kept line another isolate wrote, keeping the prefix it already
+  /// has.
+  ///
+  /// [keptSink] is per-isolate, so `spawnAttackIsolate` hands the spawned
+  /// isolate a sink that sends each `(level, body)` back. That body has been
+  /// through [_emit] once already and starts with its level, `[caught] ...`.
+  /// Passing it to [caught] again kept `[caught] [caught] ...` (#580).
+  ///
+  /// Printed under the same gate as the level's own entry point, so a
+  /// forwarded line reaches the console only when a line written here would.
+  static void relay(KeptLevel level, String body) => _emit(
+    body,
+    level: level,
+    console: switch (level) {
+      KeptLevel.error => errorOn,
+      KeptLevel.warning => warnOn,
+      KeptLevel.caught => infoOn,
+    },
+  );
+
   /// Running commentary, and the one level that does not survive.
   ///
   /// Never kept, in any build: [keptSink] is handed errors, warnings and

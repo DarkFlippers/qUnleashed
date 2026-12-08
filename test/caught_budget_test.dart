@@ -453,18 +453,13 @@ import 'ratchet.dart';
 ///
 /// At most one line per dictionary read, naming the first five, so a file of
 /// the wrong protocol costs two lines and not one per key.
-/// The thirty-first is `spawnAttackIsolate`'s relay, which is not a failure of
-/// its own: it re-emits a line a spawned isolate wrote, at the level that
-/// isolate chose.
+/// `spawnAttackIsolate`'s relay used to be counted here, as the `caught` arm
+/// of a switch that passed a spawned isolate's line back through
+/// `LogService.caught` - which prefixed it a second time (#580). It goes
+/// through `LogService.relay` now, which this rule does not count, and the
+/// isolate's own call is counted in its own area.
 ///
-/// Counted here because this is where such a line re-enters `LogService` - the
-/// `caught` arm of a three-way switch over `KeptLevel`. The alternative was
-/// handing the line straight to the sink, which would keep this number down by
-/// skipping the console and the gates the level exists for. One site stands in
-/// for every `caught` an engine writes while it runs in an isolate, so this
-/// number does not grow as engines are added.
-///
-/// The thirty-second to thirty-fifth are the Windows app update (ADR 0018),
+/// The thirty-first to thirty-fourth are the Windows app update (ADR 0018),
 /// each a fallback that changes what the user is offered:
 ///
 ///  * `AppUpdateSettings.onLoadFailed` - the stored channel could not be
@@ -480,31 +475,31 @@ import 'ratchet.dart';
 ///  * `_check` failing outright. The timer adds at most four a day on an
 ///    offline machine, plus one per launch, Check now or channel switch.
 ///
-/// The thirty-sixth is `install` finding the release it was about to
+/// The thirty-fifth is `install` finding the release it was about to
 /// download gone - the `dev` one is replaced on every push to `main`, so an
 /// update found hours ago can be a 404 now. It checks again, which offers
 /// the replacement; the line is the record that the first attempt went
 /// nowhere.
 ///
-/// The thirty-seventh is `WindowsSetupController.justRun` failing to leave
+/// The thirty-sixth is `WindowsSetupController.justRun` failing to leave
 /// its marker beside the executable the Windows download unpacked. The app
 /// still runs, but "Just run" was asked to be remembered and is not: that
 /// download asks again at its next start.
 ///
-/// The thirty-eighth is `WindowsUninstallController.windowIsOpen` unable
+/// The thirty-seventh is `WindowsUninstallController.windowIsOpen` unable
 /// to delete the file the uninstaller waits on - usually because it stopped
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that
 /// a copy took that long to open it, or of what else stood in the way.
 ///
-/// The thirty-ninth is `WindowsSetupController.startUpdate` unable to take
+/// The thirty-eighth is `WindowsSetupController.startUpdate` unable to take
 /// the app's own update from the app, which waits for its window and gives up
 /// by deleting the file the window would have: usually because it did that
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
 const Map<String, int> kBudget = {
-  'services': 39,
+  'services': 38,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
