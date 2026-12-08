@@ -10,7 +10,7 @@
 - Tools: **A Device logs page that streams the device's log over USB and saves it to a file** (by @mishamyte | PR #565)
 - Theme: **Snow over the app from December 1 to January 14, with a switch in Theme settings to turn it off** (by @mishamyte | PR #566)
 - Theme: **A holiday app icon and Unleashed logo until January 14** (by @mishamyte | PR #567)
-- Tools: **Key Dictionaries, to add, delete and reorder the keys your Flipper tries before its built-in ones** (by @mishamyte | PR #587)
+- Tools: **Key Dictionaries, to add, delete and reorder the keys your Flipper tries before its built-in ones** (by @mishamyte | PR #587 | Closes #588)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
