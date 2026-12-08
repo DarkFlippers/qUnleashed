@@ -50,7 +50,6 @@ class KeyDictsPage extends StatefulWidget {
   State<KeyDictsPage> createState() => _KeyDictsPageState();
 }
 
-/// The folder part of a path on the Flipper.
 String _folder(String path) => path.substring(0, path.lastIndexOf('/'));
 
 String _name(String path) => path.substring(path.lastIndexOf('/') + 1);
@@ -64,6 +63,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   Map<KeyDictKind, KeyDictController>? _controllers;
   bool _listing = false;
   bool _listFailed = false;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -92,6 +92,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   bool get _unsettled =>
       _controllers?.values.any((c) => c.save != KeyDictSave.saved) ?? false;
 
+  bool get _anyFailed =>
+      _controllers?.values.any((c) => c.save == KeyDictSave.failed) ?? false;
+
   /// Lists the folders the dictionaries live in, then reads each user list.
   ///
   /// A dictionary is shown when either of its files is on the card: the
@@ -103,19 +106,21 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       _listing = true;
       _listFailed = false;
     });
-    // A fresh device each time, so a refresh after reconnecting to another
-    // Flipper binds to that one rather than failing against the old session.
-    final device = widget.device ?? FlipperKeyDictDevice(widget.client);
     try {
-      final folders = {
-        for (final kind in KeyDictKind.values) _folder(kind.paths.user),
+      // A fresh device each time, so a refresh after connecting another
+      // Flipper binds to that one rather than failing against the old session.
+      final device = widget.device ?? FlipperKeyDictDevice(widget.client);
+      final folders = [
+        ...{for (final kind in KeyDictKind.values) _folder(kind.paths.user)},
+      ];
+      // Both at once, and both listened to: awaited one after the other, the
+      // second's failure would have nobody to catch it once the first threw.
+      final listed = await Future.wait([
+        for (final f in folders) device.files(f),
+      ]);
+      final present = {
+        for (var i = 0; i < folders.length; i++) folders[i]: listed[i] ?? {},
       };
-      // Started together, awaited in order: two round trips on one link.
-      final pending = {for (final f in folders) f: device.files(f)};
-      final present = <String, Set<String>>{};
-      for (final entry in pending.entries) {
-        present[entry.key] = await entry.value ?? const {};
-      }
       final available = [
         for (final kind in KeyDictKind.values)
           if (present[_folder(kind.paths.user)]!.any(
@@ -125,7 +130,10 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
           ))
             kind,
       ];
-      if (!mounted) return;
+      // The rows cannot be opened while this runs, so nothing can have been
+      // edited since the check at the top; checked again all the same, because
+      // replacing a controller with an edit not on the Flipper drops the edit.
+      if (!mounted || _unsettled) return;
       _disposeControllers();
       final controllers = {
         for (final kind in available)
@@ -144,20 +152,34 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     }
   }
 
-  /// Leaving with a save that failed asks first. One still waiting or under
-  /// way is finished after the page has gone, so it does not.
-  Future<bool> _confirmLeave() async {
-    final failed =
-        _controllers?.values.any((c) => c.save == KeyDictSave.failed) ?? false;
-    if (!failed) return true;
-    final l10n = context.l10n;
-    return QConfirmDialog.show(
-      context,
-      title: l10n.keyDictsLeaveTitle,
-      message: l10n.keyDictsLeaveMessage,
-      confirmLabel: l10n.keyDictsLeave,
-      cancelLabel: l10n.keyDictsStay,
-    );
+  /// Leaving waits for every save to land or fail, here, where a failure can
+  /// be seen - a save let go with the page would fail with nobody told - and
+  /// asks before leaving one that failed behind.
+  Future<void> _leave() async {
+    if (_leaving) return;
+    setState(() => _leaving = true);
+    final navigator = Navigator.of(context);
+    try {
+      await Future.wait([
+        for (final controller in _controllers?.values ?? <KeyDictController>[])
+          controller.settle(),
+      ]);
+      if (!mounted) return;
+      if (_anyFailed) {
+        final l10n = context.l10n;
+        final leave = await QConfirmDialog.show(
+          context,
+          title: l10n.keyDictsLeaveTitle,
+          message: l10n.keyDictsLeaveMessage,
+          confirmLabel: l10n.keyDictsLeave,
+          cancelLabel: l10n.keyDictsStay,
+        );
+        if (!leave || !mounted) return;
+      }
+      navigator.pop();
+    } finally {
+      if (mounted) setState(() => _leaving = false);
+    }
   }
 
   @override
@@ -165,20 +187,11 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final colors = context.appColors;
     final l10n = context.l10n;
     final controllers = _controllers;
-    final failed =
-        controllers?.values.any((c) => c.save == KeyDictSave.failed) ?? false;
 
     return PopScope(
-      canPop: !failed,
-      onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
-        final navigator = Navigator.of(context);
-        if (await _confirmLeave() && mounted) {
-          // Dropped on purpose, and said so in the dialog.
-          _disposeControllers();
-          _controllers = null;
-          navigator.pop();
-        }
+      canPop: !_unsettled && !_leaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(guarded('[KeyDict] leave the tool', _leave));
       },
       child: Scaffold(
         backgroundColor: colors.background,
@@ -241,11 +254,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
                         for (final kind in controllers.keys)
                           if (kind.band == band) kind,
                       ],
-                      onTap: (kind) =>
-                          () => pushPage<void>(
-                            context,
-                            (_) => KeyDictPage(controller: controllers[kind]!),
-                          ),
+                      // Not while listing: the controller a row opens with is
+                      // about to be replaced.
+                      onTap: (kind) => _listing || _leaving
+                          ? null
+                          : () => pushPage<void>(
+                              context,
+                              (_) =>
+                                  KeyDictPage(controller: controllers[kind]!),
+                            ),
                       itemBuilder: (context, kind) =>
                           _DictRow(kind: kind, controller: controllers[kind]!),
                     ),
@@ -275,7 +292,7 @@ class _DictRow extends StatelessWidget {
         controller.save == KeyDictSave.failed;
     final String status;
     if (controller.save == KeyDictSave.failed) {
-      // Left behind on the dictionary's own page, which has the Retry.
+      // The Retry is on the dictionary's own page.
       status = switch (controller.saveFailure) {
         KeyDictFailure.inUse => l10n.keyDictsNotSavedInUse,
         KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,

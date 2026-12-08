@@ -9311,194 +9311,307 @@
   },
 
   "toolKeyDicts": "Key Dictionaries",
-  "@toolKeyDicts": {"description": "Title of the key dictionary tool on the tools overview page. The Flipper's lists of keys and passwords it tries on a card or tag."},
-
+  "@toolKeyDicts": {
+    "description": "Title of the key dictionary tool on the tools overview page. The Flipper's lists of keys and passwords it tries on a card or tag."
+  },
   "toolKeyDictsSubtitle": "Add, delete and reorder the keys your Flipper tries",
-  "@toolKeyDictsSubtitle": {"description": "One-line description of the key dictionary tool."},
-
+  "@toolKeyDictsSubtitle": {
+    "description": "One-line description of the key dictionary tool."
+  },
   "keyDictsTitle": "Key Dictionaries",
-  "@keyDictsTitle": {"description": "Title of the key dictionary overview page."},
-
+  "@keyDictsTitle": {
+    "description": "Title of the key dictionary overview page."
+  },
   "keyDictsIntro": "Your lists are tried first, from the top, then the built-in lists. Firmware updates replace the built-in lists and never touch yours.",
-  "@keyDictsIntro": {"description": "Text at the top of the key dictionary overview, explaining the two kinds of list."},
-
+  "@keyDictsIntro": {
+    "description": "Text at the top of the key dictionary overview, explaining the two kinds of list."
+  },
   "keyDictsGroupNfc": "NFC",
-  "@keyDictsGroupNfc": {"description": "Header above the NFC key dictionaries."},
-
+  "@keyDictsGroupNfc": {
+    "description": "Header above the NFC key dictionaries."
+  },
   "keyDictsGroupRfid": "RFID 125 kHz",
-  "@keyDictsGroupRfid": {"description": "Header above the 125 kHz RFID dictionaries (T5577 passwords)."},
-
+  "@keyDictsGroupRfid": {
+    "description": "Header above the 125 kHz RFID dictionaries (T5577 passwords)."
+  },
   "keyDictsMfClassic": "MIFARE Classic",
-  "@keyDictsMfClassic": {"description": "Name of the MIFARE Classic key dictionary. Product name, usually not translated."},
-
+  "@keyDictsMfClassic": {
+    "description": "Name of the MIFARE Classic key dictionary. Product name, usually not translated."
+  },
   "keyDictsMfPlus": "MIFARE Plus",
-  "@keyDictsMfPlus": {"description": "Name of the MIFARE Plus key dictionary. Product name, usually not translated."},
-
+  "@keyDictsMfPlus": {
+    "description": "Name of the MIFARE Plus key dictionary. Product name, usually not translated."
+  },
   "keyDictsMfUltralightC": "MIFARE Ultralight C",
-  "@keyDictsMfUltralightC": {"description": "Name of the MIFARE Ultralight C key dictionary. Product name, usually not translated."},
-
+  "@keyDictsMfUltralightC": {
+    "description": "Name of the MIFARE Ultralight C key dictionary. Product name, usually not translated."
+  },
   "keyDictsMfUltralightAes": "MIFARE Ultralight AES",
-  "@keyDictsMfUltralightAes": {"description": "Name of the MIFARE Ultralight AES key dictionary. Product name, usually not translated."},
-
+  "@keyDictsMfUltralightAes": {
+    "description": "Name of the MIFARE Ultralight AES key dictionary. Product name, usually not translated."
+  },
   "keyDictsT5577": "T5577 passwords",
-  "@keyDictsT5577": {"description": "Name of the dictionary of T5577 tag passwords."},
-
+  "@keyDictsT5577": {
+    "description": "Name of the dictionary of T5577 tag passwords."
+  },
   "keyDictsKeyBytes": "{count, plural, one{{count}-byte keys} other{{count}-byte keys}}",
-  "@keyDictsKeyBytes": {"description": "What one entry of a key dictionary is, with its size.", "placeholders": {"count": {"type": "int"}}},
-
+  "@keyDictsKeyBytes": {
+    "description": "What one entry of a key dictionary is, with its size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsPasswordBytes": "{count, plural, one{{count}-byte passwords} other{{count}-byte passwords}}",
-  "@keyDictsPasswordBytes": {"description": "What one entry of the T5577 dictionary is, with its size.", "placeholders": {"count": {"type": "int"}}},
-
+  "@keyDictsPasswordBytes": {
+    "description": "What one entry of the T5577 dictionary is, with its size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsYourCount": "{count, plural, =0{Your list is empty} one{1 in your list} other{{count} in your list}}",
-  "@keyDictsYourCount": {"description": "How many keys the user's own list of a dictionary holds, on the overview.", "placeholders": {"count": {"type": "int"}}},
-
+  "@keyDictsYourCount": {
+    "description": "How many lines the user's own list of a dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsNoneOnFlipper": "This Flipper has no key dictionaries.",
-  "@keyDictsNoneOnFlipper": {"description": "Shown on the overview when the Flipper's firmware has none of the dictionaries."},
-
+  "@keyDictsNoneOnFlipper": {
+    "description": "Shown on the overview when the Flipper's firmware has none of the dictionaries."
+  },
   "keyDictsListFailed": "Could not read the dictionaries from the Flipper.",
-  "@keyDictsListFailed": {"description": "Shown on the overview when the dictionary folders could not be read."},
-
+  "@keyDictsListFailed": {
+    "description": "Shown on the overview when the dictionary folders could not be read."
+  },
   "keyDictsTabYours": "Yours · {count}",
-  "@keyDictsTabYours": {"description": "Tab with the user's own list, and how many entries it has.", "placeholders": {"count": {"type": "int"}}},
-
+  "@keyDictsTabYours": {
+    "description": "Tab with the user's own list, and how many entries it has.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsTabBuiltIn": "Built-in",
-  "@keyDictsTabBuiltIn": {"description": "Tab with the list that comes with the firmware, before its size is known."},
-
+  "@keyDictsTabBuiltIn": {
+    "description": "Tab with the list that comes with the firmware, before its size is known."
+  },
   "keyDictsTabBuiltInCount": "Built-in · {count}",
-  "@keyDictsTabBuiltInCount": {"description": "Tab with the list that comes with the firmware, and how many keys it has.", "placeholders": {"count": {"type": "int"}}},
-
+  "@keyDictsTabBuiltInCount": {
+    "description": "Tab with the list that comes with the firmware, and how many keys it has.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsYoursHint": "The Flipper tries these first, from the top, then the built-in list.",
-  "@keyDictsYoursHint": {"description": "Line above the user's own list, saying why the order matters."},
-
+  "@keyDictsYoursHint": {
+    "description": "Line above the user's own list, saying why the order matters."
+  },
   "keyDictsBuiltInHint": "Comes with the firmware, and every update replaces it. Add a key to your list to have it tried sooner.",
-  "@keyDictsBuiltInHint": {"description": "Line above the built-in list."},
-
+  "@keyDictsBuiltInHint": {
+    "description": "Line above the built-in list."
+  },
   "keyDictsEmpty": "Your list is empty. Keys you add here are tried before the built-in list.",
-  "@keyDictsEmpty": {"description": "Shown in place of the user's list when it has no keys."},
-
+  "@keyDictsEmpty": {
+    "description": "Shown in place of the user's list when it has no keys."
+  },
   "keyDictsSearch": "Search",
-  "@keyDictsSearch": {"description": "Hint in the search field above a key list."},
-
+  "@keyDictsSearch": {
+    "description": "Hint in the search field above a key list."
+  },
   "keyDictsNoMatch": "No keys match",
-  "@keyDictsNoMatch": {"description": "Shown when the search matches nothing."},
-
+  "@keyDictsNoMatch": {
+    "description": "Shown when the search matches nothing."
+  },
   "keyDictsAlsoBuiltIn": "also built-in",
-  "@keyDictsAlsoBuiltIn": {"description": "Tag on a key of the user's list that is in the built-in list too. Lower case, it sits beside the key."},
-
+  "@keyDictsAlsoBuiltIn": {
+    "description": "Tag on a key of the user's list that is in the built-in list too. Lower case, it sits beside the key."
+  },
   "keyDictsDuplicate": "duplicate",
-  "@keyDictsDuplicate": {"description": "Tag on a key that appears higher up in the same list already. Lower case, it sits beside the key."},
-
+  "@keyDictsDuplicate": {
+    "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits beside the key."
+  },
   "keyDictsInYours": "in your list",
-  "@keyDictsInYours": {"description": "Tag on a built-in key that the user's list has too. Lower case, it sits beside the key."},
-
+  "@keyDictsInYours": {
+    "description": "Tag on a built-in key that the user's list has too. Lower case, it sits beside the key."
+  },
   "keyDictsMisreadAs": "The Flipper reads this line as {key}",
-  "@keyDictsMisreadAs": {"description": "Warning under a line of the user's list that the Flipper reads differently from how it is written. The key follows in hex.", "placeholders": {"key": {"type": "String"}}},
-
+  "@keyDictsMisreadAs": {
+    "description": "Warning under a line of the user's list that the Flipper reads differently from how it is written. The key follows in hex.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
   "keyDictsMisread": "The Flipper reads this line as a different key",
-  "@keyDictsMisread": {"description": "Warning under a line the Flipper reads as a key other than the one written, when that key cannot be shown."},
-
+  "@keyDictsMisread": {
+    "description": "Warning under a line the Flipper reads as a key other than the one written, when that key cannot be shown."
+  },
   "keyDictsSkipped": "The Flipper skips this line",
-  "@keyDictsSkipped": {"description": "Warning under a line that is too short to be a key, so the Flipper ignores it."},
-
+  "@keyDictsSkipped": {
+    "description": "Warning under a line that is too short to be a key, so the Flipper ignores it."
+  },
   "keyDictsMoveTop": "Move to top",
-  "@keyDictsMoveTop": {"description": "Menu item that moves a key to the top of the list, so it is tried first."},
-
+  "@keyDictsMoveTop": {
+    "description": "Menu item that moves a key to the top of the list, so it is tried first."
+  },
   "keyDictsMoveBottom": "Move to bottom",
-  "@keyDictsMoveBottom": {"description": "Menu item that moves a key to the bottom of the list."},
-
+  "@keyDictsMoveBottom": {
+    "description": "Menu item that moves a key to the bottom of the list."
+  },
   "keyDictsEdit": "Edit",
-  "@keyDictsEdit": {"description": "Menu item that changes a key."},
-
+  "@keyDictsEdit": {
+    "description": "Menu item that changes a key."
+  },
   "keyDictsDeleted": "Deleted {key}. Tap to undo.",
-  "@keyDictsDeleted": {"description": "Notice after a key was deleted. Tapping it puts the key back.", "placeholders": {"key": {"type": "String"}}},
-
+  "@keyDictsDeleted": {
+    "description": "Notice after a key was deleted. Tapping it puts the key back.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
   "keyDictsAddToYours": "Add to your list",
-  "@keyDictsAddToYours": {"description": "Button on a built-in key that copies it to the top of the user's list."},
-
+  "@keyDictsAddToYours": {
+    "description": "Button on a built-in key that copies it to the top of the user's list."
+  },
   "keyDictsAddedToTop": "Added to the top of your list",
-  "@keyDictsAddedToTop": {"description": "Notice after a built-in key was copied to the user's list."},
-
+  "@keyDictsAddedToTop": {
+    "description": "Notice after a built-in key was copied to the user's list."
+  },
   "keyDictsAdd": "Add",
-  "@keyDictsAdd": {"description": "Button that adds a key to the user's list."},
-
+  "@keyDictsAdd": {
+    "description": "Button that adds a key to the user's list."
+  },
   "keyDictsAddKeyTitle": "Add a key",
-  "@keyDictsAddKeyTitle": {"description": "Title of the sheet that adds a key."},
-
+  "@keyDictsAddKeyTitle": {
+    "description": "Title of the sheet that adds a key."
+  },
   "keyDictsAddPasswordTitle": "Add a password",
-  "@keyDictsAddPasswordTitle": {"description": "Title of the sheet that adds a T5577 password."},
-
+  "@keyDictsAddPasswordTitle": {
+    "description": "Title of the sheet that adds a T5577 password."
+  },
   "keyDictsEditTitle": "Edit",
-  "@keyDictsEditTitle": {"description": "Title of the sheet that changes an entry of the list."},
-
+  "@keyDictsEditTitle": {
+    "description": "Title of the sheet that changes an entry of the list."
+  },
   "keyDictsHexField": "Hex",
-  "@keyDictsHexField": {"description": "Label of the field a key is typed into, in hexadecimal."},
-
+  "@keyDictsHexField": {
+    "description": "Label of the field a key is typed into, in hexadecimal."
+  },
   "keyDictsDigits": "{count} of {total} digits",
-  "@keyDictsDigits": {"description": "Counter under the key field.", "placeholders": {"count": {"type": "int"}, "total": {"type": "int"}}},
-
+  "@keyDictsDigits": {
+    "description": "Counter under the key field.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsNotHex": "Only 0-9 and A-F",
-  "@keyDictsNotHex": {"description": "Error under the key field when it holds something that is not hexadecimal."},
-
+  "@keyDictsNotHex": {
+    "description": "Error under the key field when it holds something that is not hexadecimal."
+  },
   "keyDictsTooLong": "Too long: a key has {total} digits",
-  "@keyDictsTooLong": {"description": "Error under the key field when it holds too many digits.", "placeholders": {"total": {"type": "int"}}},
-
+  "@keyDictsTooLong": {
+    "description": "Error under the key field when it holds too many digits.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsAlreadyYours": "Already in your list",
-  "@keyDictsAlreadyYours": {"description": "Error under the key field when the user's list already has that key."},
-
+  "@keyDictsAlreadyYours": {
+    "description": "Error under the key field when the user's list already has that key."
+  },
   "keyDictsWillBeAlsoBuiltIn": "Also in the built-in list. Yours is tried first.",
-  "@keyDictsWillBeAlsoBuiltIn": {"description": "Note under the key field when the key is in the built-in list too. Allowed, because the user's list is tried first."},
-
+  "@keyDictsWillBeAlsoBuiltIn": {
+    "description": "Note under the key field when the key is in the built-in list too. Allowed, because the user's list is tried first."
+  },
   "keyDictsAtTop": "At the top",
-  "@keyDictsAtTop": {"description": "Option to add a key at the top of the list, so it is tried first."},
-
+  "@keyDictsAtTop": {
+    "description": "Option to add a key at the top of the list, so it is tried first."
+  },
   "keyDictsAtBottom": "At the bottom",
-  "@keyDictsAtBottom": {"description": "Option to add a key at the bottom of the list."},
-
+  "@keyDictsAtBottom": {
+    "description": "Option to add a key at the bottom of the list."
+  },
   "keyDictsSaving": "Saving…",
-  "@keyDictsSaving": {"description": "Status line while a change is being written to the Flipper."},
-
+  "@keyDictsSaving": {
+    "description": "Status line from the moment a change is made until it has been written to the Flipper, about a second later or more."
+  },
   "keyDictsSaved": "Saved on the Flipper",
-  "@keyDictsSaved": {"description": "Status line once every change is on the Flipper."},
-
+  "@keyDictsSaved": {
+    "description": "Status line once every change is on the Flipper."
+  },
   "keyDictsNotSavedInUse": "Not saved: the Flipper is using this list. Finish what it is doing, then retry.",
-  "@keyDictsNotSavedInUse": {"description": "Status line when the Flipper refused the write because the file is open there, for example during an attack."},
-
+  "@keyDictsNotSavedInUse": {
+    "description": "Status line when the Flipper refused the write because the file is open there, for example during an attack."
+  },
   "keyDictsNotSavedDisconnected": "Not saved: the Flipper is not connected.",
-  "@keyDictsNotSavedDisconnected": {"description": "Status line when a change could not be written because the Flipper went away."},
-
+  "@keyDictsNotSavedDisconnected": {
+    "description": "Status line when a change could not be written because the Flipper went away."
+  },
   "keyDictsNotSaved": "Not saved.",
-  "@keyDictsNotSaved": {"description": "Status line when a change could not be written, for another reason."},
-
-  "keyDictsReloaded": "This list changed on the Flipper, so it was read again. Your last change was not saved.",
-  "@keyDictsReloaded": {"description": "Status line after the app found the list changed on the device and reloaded it instead of overwriting it."},
-
+  "@keyDictsNotSaved": {
+    "description": "Status line when a change could not be written, for another reason."
+  },
+  "keyDictsReloaded": "This list changed on the Flipper, so it was read again. Your changes since the last save were not saved.",
+  "@keyDictsReloaded": {
+    "description": "Status line after the app found the list changed on the device and reloaded it instead of overwriting it."
+  },
   "keyDictsReadInUse": "The Flipper is using this list. Finish what it is doing, then retry.",
-  "@keyDictsReadInUse": {"description": "Shown in place of a list that could not be read because the file is open on the Flipper."},
-
+  "@keyDictsReadInUse": {
+    "description": "Shown in place of a list that could not be read because the file is open on the Flipper."
+  },
   "keyDictsReadDisconnected": "The Flipper is not connected.",
-  "@keyDictsReadDisconnected": {"description": "Shown in place of a list that could not be read because the Flipper went away."},
-
+  "@keyDictsReadDisconnected": {
+    "description": "Shown in place of a list that could not be read because the Flipper went away."
+  },
   "keyDictsReadFailed": "Could not read this list from the Flipper.",
-  "@keyDictsReadFailed": {"description": "Shown in place of a list that could not be read, for another reason."},
-
+  "@keyDictsReadFailed": {
+    "description": "Shown in place of a list that could not be read, for another reason."
+  },
   "keyDictsBuiltInLoading": "Reading the built-in list. The first time can take half a minute over Bluetooth.",
-  "@keyDictsBuiltInLoading": {"description": "Shown while the built-in list is read from the Flipper. Later visits use a saved copy."},
-
+  "@keyDictsBuiltInLoading": {
+    "description": "Shown while the built-in list is read from the Flipper. Later visits use a saved copy."
+  },
   "keyDictsBuiltInMissing": "This firmware has no built-in list here.",
-  "@keyDictsBuiltInMissing": {"description": "Shown in place of the built-in list when the firmware does not ship one."},
-
+  "@keyDictsBuiltInMissing": {
+    "description": "Shown in place of the built-in list when the firmware does not ship one."
+  },
   "keyDictsBuiltInFailed": "Could not read the built-in list.",
-  "@keyDictsBuiltInFailed": {"description": "Shown in place of the built-in list when it could not be read."},
-
+  "@keyDictsBuiltInFailed": {
+    "description": "Shown in place of the built-in list when it could not be read."
+  },
   "keyDictsLeaveTitle": "Leave without saving?",
-  "@keyDictsLeaveTitle": {"description": "Title of the dialog shown when leaving while a change is not on the Flipper."},
-
-  "keyDictsLeaveMessage": "Your last change is not on the Flipper.",
-  "@keyDictsLeaveMessage": {"description": "Text of the dialog shown when leaving while a change is not on the Flipper."},
-
+  "@keyDictsLeaveTitle": {
+    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+  },
+  "keyDictsLeaveMessage": "Your changes since the last save are not on the Flipper.",
+  "@keyDictsLeaveMessage": {
+    "description": "Text of the dialog shown when leaving while a change is not on the Flipper."
+  },
   "keyDictsLeave": "Leave",
-  "@keyDictsLeave": {"description": "Button that leaves the page without the unsaved change."},
-
+  "@keyDictsLeave": {
+    "description": "Button that leaves the page without the unsaved change."
+  },
   "keyDictsStay": "Stay",
-  "@keyDictsStay": {"description": "Button that stays on the page."}
+  "@keyDictsStay": {
+    "description": "Button that stays on the page."
+  }
 }

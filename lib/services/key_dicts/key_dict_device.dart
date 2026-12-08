@@ -1,5 +1,5 @@
-// The three things the key dictionary page asks of a Flipper: read a file,
-// say whether it is still what was read, and replace it.
+// What the key dictionary page asks of a Flipper: read a file, list a folder,
+// say whether a file is still what was read, replace one, delete one.
 //
 // An interface over the client rather than the client itself, because what
 // the page does with these - coalescing saves, telling a changed file from an
@@ -7,6 +7,7 @@
 // about, and none of that needs a protobuf frame to be checked.
 import 'package:crypto/crypto.dart';
 import 'package:flipperlib/flipperlib.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 abstract interface class KeyDictDevice {
   /// [path]'s bytes, or null when there is no such file - which for a user
@@ -20,45 +21,98 @@ abstract interface class KeyDictDevice {
   /// directory.
   Future<Set<String>?> files(String directory);
 
-  /// Replaces [path] with [bytes], so that a failure part-way leaves either
-  /// the old file or the new one whole on the card.
-  Future<void> replace(String path, List<int> bytes);
+  /// Replaces [path] with [bytes], provided its MD5 is still [ifMd5] - null
+  /// for a file that is not there - when the new bytes are ready to take its
+  /// place. Throws [KeyDictChangedException] otherwise, leaving [path] as it
+  /// is.
+  ///
+  /// A failure part-way leaves [path] whole, old or new.
+  Future<void> replace(String path, List<int> bytes, {required String? ifMd5});
 
-  /// Whether the Flipper the page was opened on is still the one connected.
+  /// Deletes [path]. One that is not there is not an error.
+  Future<void> delete(String path);
+
+  /// Whether the Flipper the page was opened on is connected.
   bool get isAlive;
+}
+
+/// A save refused because the file changed on the Flipper since it was read.
+class KeyDictChangedException implements Exception {
+  const KeyDictChangedException(this.path);
+
+  final String path;
+
+  @override
+  String toString() => 'KeyDictChangedException: $path changed on the Flipper';
 }
 
 /// MD5 of [bytes] in the spelling [KeyDictDevice.md5] uses.
 String md5Of(List<int> bytes) => md5.convert(bytes).toString();
 
+/// Whether a binding that has died may be replaced by [nowAlive]/[nowId]: only
+/// by a live one to the same Flipper.
+///
+/// A link that drops and is brought back by hand is a new session to the same
+/// device, and a save that failed while it was down has to be able to go
+/// through on it - otherwise "Not saved" with a Retry that can never work is
+/// all the page has left. Another Flipper is never the same one, however the
+/// user got to it.
+@visibleForTesting
+bool rebindsTo({
+  required bool wasAlive,
+  required String? wasId,
+  required bool nowAlive,
+  required String? nowId,
+}) => !wasAlive && nowAlive && wasId != null && wasId == nowId;
+
 /// [KeyDictDevice] over a [FlipperClient].
 ///
-/// Every request runs under the session that was current when this was built,
-/// so a save that outlives a switch to another Flipper fails rather than
-/// writing this dictionary onto that one. flipperlib promises a request under
-/// a dead binding fails instead of retargeting - the same guarantee the
-/// Ultralight-C page relies on for its writes.
+/// Every request runs under the session that was current when this was built
+/// - or a later session to the same Flipper, see [rebindsTo] - so a save that
+/// outlives a switch to another Flipper fails rather than writing this
+/// dictionary onto that one.
+///
+/// None of them is [FlipperRequestPriority.foreground]. flipperlib sends a
+/// foreground request to the Flipper on screen whatever task it runs in
+/// (`FlipperClient._sessionFor`), so the binding would not hold for it: a save
+/// let go as the user switched Flipper would land on the other one. The user
+/// list is [FlipperRequestPriority.unattended], the ordinary business of a
+/// task, and still ahead of the built-in list's bulk read.
 final class FlipperKeyDictDevice implements KeyDictDevice {
   FlipperKeyDictDevice(this._client) : _binding = _client.bindCurrentSession();
 
   final FlipperClient _client;
-  final FlipperSessionBinding _binding;
+  FlipperSessionBinding _binding;
+
+  static const _priority = FlipperRequestPriority.unattended;
+
+  FlipperSessionBinding get _session {
+    if (!_binding.isAlive) {
+      final fresh = _client.bindCurrentSession();
+      if (rebindsTo(
+        wasAlive: false,
+        wasId: _binding.device?.id,
+        nowAlive: fresh.isAlive,
+        nowId: fresh.device?.id,
+      )) {
+        _binding = fresh;
+      }
+    }
+    return _binding;
+  }
 
   @override
-  bool get isAlive => _binding.isAlive;
+  bool get isAlive => _session.isAlive;
 
   @override
   Future<List<int>?> read(String path, {bool large = false}) =>
-      _binding.run(() async {
+      _session.run(() async {
         try {
           return await _client.storageReadChunked(
             path,
-            // A user dictionary is what the person is waiting on. The stock
-            // MIFARE one is 67 KB the page can show without, so it queues
-            // behind anything they asked for.
-            priority: large
-                ? FlipperRequestPriority.background
-                : FlipperRequestPriority.foreground,
+            // The stock MIFARE list is 67 KB the page can show without, so it
+            // queues behind anything else this task asks for.
+            priority: large ? FlipperRequestPriority.background : _priority,
           );
         } on FlipperRpcStorageNotExistException {
           return null;
@@ -66,11 +120,11 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
       });
 
   @override
-  Future<String?> md5(String path) => _binding.run(() async {
+  Future<String?> md5(String path) => _session.run(() async {
     try {
       final batch = await _client.storageMd5sum(
         Md5sumRequest(path: path),
-        priority: FlipperRequestPriority.foreground,
+        priority: _priority,
       );
       if (batch.items.isEmpty) {
         throw StateError('No MD5 in the answer for $path');
@@ -82,11 +136,11 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   });
 
   @override
-  Future<Set<String>?> files(String directory) => _binding.run(() async {
+  Future<Set<String>?> files(String directory) => _session.run(() async {
     try {
       final batch = await _client.storageList(
         ListRequest(path: directory),
-        priority: FlipperRequestPriority.foreground,
+        priority: _priority,
       );
       return {
         for (final response in batch.items)
@@ -98,39 +152,68 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
     }
   });
 
-  /// Written beside the dictionary, then renamed over it.
-  ///
-  /// The firmware's storage write opens its target with CREATE_ALWAYS, so a
-  /// write straight to the dictionary truncates it on the first frame, and one
-  /// that then fails leaves neither the old keys nor the new. Its rename is
-  /// remove-then-copy-then-remove (`storage_common_rename`), so at every point
-  /// one complete copy is on the card: the dictionary until the copy starts,
-  /// the temporary file until the copy has finished.
-  ///
-  /// A dictionary the Flipper has open - an attack running - fails the rename
-  /// with [FlipperRpcStorageAlreadyOpenException] and is left untouched: the
-  /// remove's refusal is ignored there and the copy's open refuses again.
-  ///
-  /// Foreground, unlike the storage calls' own defaults: the page says
-  /// "Saving…" until this is done, so it is something the person is waiting
-  /// on, and a dictionary is a few kilobytes.
   @override
-  Future<void> replace(String path, List<int> bytes) => _binding.run(() async {
-    const priority = FlipperRequestPriority.foreground;
-    final temporary = '$path.tmp';
-    final rename = RenameRequest(oldPath: temporary, newPath: path);
-    await _client.storageWriteChunked(temporary, bytes, priority: priority);
+  Future<void> delete(String path) => _session.run(() async {
     try {
-      await _client.storageRename(rename, priority: priority);
-    } on FlipperRpcStorageExistException {
-      // Unleashed renames over an existing file. A firmware that refuses to
-      // gets the old file removed first: the temporary copy is whole by now,
-      // so there is still one complete copy on the card throughout.
       await _client.storageDelete(
         DeleteRequest(path: path),
-        priority: priority,
+        priority: _priority,
       );
-      await _client.storageRename(rename, priority: priority);
+    } on FlipperRpcStorageNotExistException {
+      return;
     }
   });
+
+  /// Written beside the dictionary, checked, then renamed over it.
+  ///
+  /// The RPC storage write opens its target with CREATE_ALWAYS, so a write
+  /// straight to the dictionary truncates it on the first frame, and one that
+  /// then fails leaves neither the old keys nor the new. The firmware's rename
+  /// (`storage_common_rename`) removes the target and copies the source onto
+  /// it, so the dictionary is whole until the rename and new after it.
+  ///
+  /// The MD5 is checked after the upload rather than only before it: the
+  /// upload restarts by itself after a dropped link, which can take half a
+  /// minute, and a key the Flipper added in that time would otherwise be
+  /// written over.
+  ///
+  /// A dictionary the Flipper has open - an attack working through it - is
+  /// refused by the rename with [FlipperRpcStorageAlreadyOpenException] and
+  /// left untouched.
+  ///
+  /// The temporary file is deleted when the dictionary was certainly not
+  /// touched: it changed, or it was open. After any other failure it stays,
+  /// because a rename whose copy failed part-way leaves it the only whole
+  /// copy on the card.
+  @override
+  Future<void> replace(
+    String path,
+    List<int> bytes, {
+    required String? ifMd5,
+  }) => _session.run(() async {
+    final temporary = '$path.tmp';
+    await _client.storageWriteChunked(temporary, bytes, priority: _priority);
+    try {
+      if (await md5(path) != ifMd5) throw KeyDictChangedException(path);
+      await _client.storageRename(
+        RenameRequest(oldPath: temporary, newPath: path),
+        priority: _priority,
+      );
+    } on KeyDictChangedException {
+      await _discard(temporary);
+      rethrow;
+    } on FlipperRpcStorageAlreadyOpenException {
+      await _discard(temporary);
+      rethrow;
+    }
+  });
+
+  /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
+  /// for temp-file cleanup: the refusal being reported is the one that
+  /// matters, and the next save's write replaces the file anyway.
+  Future<void> _discard(String temporary) async {
+    try {
+      await delete(temporary);
+    } catch (_) {}
+  }
 }

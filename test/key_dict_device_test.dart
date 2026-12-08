@@ -1,5 +1,5 @@
 // FlipperKeyDictDevice over a fake client: which requests a save sends, in
-// which order, and what a missing file reads as.
+// which order, under which priority, and what a missing file reads as.
 //
 // The order is the point. The firmware's storage write truncates its target
 // on the first frame, so a save that wrote the dictionary in place and then
@@ -7,6 +7,7 @@
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/services/key_dicts/key_dict_device.dart';
 
 import 'archive_fakes.dart';
@@ -23,15 +24,18 @@ class _Card with FlipperRpcFake {
   /// Every request, in order.
   final List<String> calls = [];
 
+  /// The priority of every request, in order.
+  final List<FlipperRequestPriority> priorities = [];
+
   /// Frames written so far to each path, joined.
   final Map<String, List<int>> _writing = {};
 
-  /// Answer a rename onto an existing file the way a firmware that does not
-  /// rename over one would.
-  bool refuseRenameOver = false;
-
   /// Thrown by the next rename.
   Object? renameFailure;
+
+  /// Run when the upload is done, before the next request: an app on the
+  /// Flipper writing the dictionary while the page's upload was under way.
+  void Function()? afterUpload;
 
   @override
   FlipperSessionBinding bindCurrentSession() =>
@@ -46,13 +50,58 @@ class _Card with FlipperRpcFake {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    priorities.add(priority);
     await send((frame) async {
       final write = frame.storageWriteRequest;
       if (!_writing.containsKey(write.path)) calls.add('write ${write.path}');
       (_writing[write.path] ??= []).addAll(write.file.data);
       if (!frame.hasNext) disk[write.path] = _writing.remove(write.path)!;
     });
+    afterUpload?.call();
+    afterUpload = null;
     return const [];
+  }
+
+  @override
+  Future<List<Main>> callRpcFrames(
+    Main request, {
+    Duration timeout = const Duration(seconds: 8),
+    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
+    void Function(Main frame)? onFrame,
+    void Function()? onSent,
+    bool retainFrames = true,
+    bool interleavable = false,
+    bool pipelined = true,
+  }) {
+    priorities.add(priority);
+    return super.callRpcFrames(
+      request,
+      timeout: timeout,
+      priority: priority,
+      onFrame: onFrame,
+      onSent: onSent,
+      retainFrames: retainFrames,
+      interleavable: interleavable,
+      pipelined: pipelined,
+    );
+  }
+
+  @override
+  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
+    Main request,
+    T? Function(Main frame) pick, {
+    Duration timeout = const Duration(seconds: 8),
+    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
+    void Function(Main frame)? onFrame,
+  }) {
+    priorities.add(priority);
+    return super.callRpc(
+      request,
+      pick,
+      timeout: timeout,
+      priority: priority,
+      onFrame: onFrame,
+    );
   }
 
   @override
@@ -109,9 +158,6 @@ class _Card with FlipperRpcFake {
         renameFailure = null;
         throw failure;
       }
-      if (refuseRenameOver && disk.containsKey(rename.newPath)) {
-        throw FlipperRpcStorageExistException(Main());
-      }
       disk[rename.newPath] = disk.remove(rename.oldPath)!;
       return const [];
     }
@@ -133,34 +179,66 @@ class _Card with FlipperRpcFake {
 }
 
 void main() {
-  test('a save is written beside the file, then renamed over it', () async {
-    final card = _Card({
-      _path: [1, 2, 3],
-    });
-    await FlipperKeyDictDevice(card).replace(_path, [4, 5]);
-
-    expect(card.calls, ['write $_tmp', 'rename $_tmp -> $_path']);
-    expect(card.disk, {
-      _path: [4, 5],
-    }, reason: 'no temporary file left behind');
-  });
-
   test(
-    'a firmware that will not rename over a file gets it deleted first',
+    'a save is written beside the file, checked, then renamed over it',
     () async {
       final card = _Card({
-        _path: [1],
-      })..refuseRenameOver = true;
-      await FlipperKeyDictDevice(card).replace(_path, [2]);
+        _path: [1, 2, 3],
+      });
+      await FlipperKeyDictDevice(card)
+          .replace(_path, [4, 5], ifMd5: md5Of([1, 2, 3]));
 
       expect(card.calls, [
         'write $_tmp',
-        'rename $_tmp -> $_path',
-        'delete $_path',
+        'md5 $_path',
         'rename $_tmp -> $_path',
       ]);
       expect(card.disk, {
-        _path: [2],
+        _path: [4, 5],
+      }, reason: 'no temporary file left behind');
+    },
+  );
+
+  test('a file that is not there yet is created', () async {
+    final card = _Card({});
+    await FlipperKeyDictDevice(card).replace(_path, [4], ifMd5: null);
+
+    expect(card.disk, {
+      _path: [4],
+    });
+  });
+
+  test('a file changed during the upload is left as it was', () async {
+    // The check is made after the upload, not before it: an upload restarts
+    // by itself after a dropped link, and the Flipper can add a key meanwhile.
+    final card = _Card({
+      _path: [1],
+    });
+    card.afterUpload = () => card.disk[_path] = [1, 9];
+
+    await expectLater(
+      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+      throwsA(isA<KeyDictChangedException>()),
+    );
+    expect(card.disk, {
+      _path: [1, 9],
+    }, reason: 'untouched, and the temporary file gone');
+    expect(card.calls, isNot(contains('rename $_tmp -> $_path')));
+  });
+
+  test(
+    'a file created since it was read as missing counts as changed',
+    () async {
+      final card = _Card({
+        _path: [1],
+      });
+
+      await expectLater(
+        FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: null),
+        throwsA(isA<KeyDictChangedException>()),
+      );
+      expect(card.disk, {
+        _path: [1],
       });
     },
   );
@@ -171,11 +249,48 @@ void main() {
     })..renameFailure = FlipperRpcStorageAlreadyOpenException(Main());
 
     await expectLater(
-      FlipperKeyDictDevice(card).replace(_path, [2]),
+      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
       throwsA(isA<FlipperRpcStorageAlreadyOpenException>()),
     );
-    expect(card.disk[_path], [1]);
+    expect(card.disk, {
+      _path: [1],
+    }, reason: 'and the temporary file gone');
     expect(card.calls, isNot(contains('delete $_path')));
+  });
+
+  test('any other failed rename keeps the temporary file', () async {
+    // The firmware's rename removes the target before it copies, so a copy
+    // that failed part-way leaves the temporary file the only whole one.
+    final card = _Card({
+      _path: [1],
+    })..renameFailure = StateError('copy failed');
+
+    await expectLater(
+      FlipperKeyDictDevice(card).replace(_path, [2], ifMd5: md5Of([1])),
+      throwsA(isA<StateError>()),
+    );
+    expect(card.disk[_tmp], [2]);
+  });
+
+  test('nothing is sent as foreground', () async {
+    // flipperlib sends a foreground request to the Flipper on screen whatever
+    // session it was bound to, so a save let go as the user switched Flipper
+    // would land on the other one.
+    final card = _Card({
+      _path: [1],
+      '/ext/nfc/assets/mf_classic_dict.nfc': [2],
+    });
+    final device = FlipperKeyDictDevice(card);
+
+    await device.read(_path);
+    await device.read('/ext/nfc/assets/mf_classic_dict.nfc', large: true);
+    await device.md5(_path);
+    await device.files('/ext/nfc/assets');
+    await device.replace(_path, [3], ifMd5: md5Of([1]));
+    await device.delete(_path);
+
+    expect(card.priorities, hasLength(greaterThanOrEqualTo(7)));
+    expect(card.priorities, isNot(contains(FlipperRequestPriority.foreground)));
   });
 
   test('a missing file reads as null, not as a failure', () async {
@@ -194,5 +309,42 @@ void main() {
     expect(await device.read(_path), [65, 10]);
     expect(await device.md5(_path), md5Of([65, 10]));
     expect(await device.files('/ext/nfc/assets'), {'mf_classic_dict_user.nfc'});
+  });
+
+  group('a binding that died is replaced', () {
+    test('by a live one to the same Flipper', () {
+      expect(
+        rebindsTo(wasAlive: false, wasId: 'a', nowAlive: true, nowId: 'a'),
+        isTrue,
+      );
+    });
+
+    test('not by one to another Flipper', () {
+      expect(
+        rebindsTo(wasAlive: false, wasId: 'a', nowAlive: true, nowId: 'b'),
+        isFalse,
+      );
+    });
+
+    test('not by one that is not live either', () {
+      expect(
+        rebindsTo(wasAlive: false, wasId: 'a', nowAlive: false, nowId: 'a'),
+        isFalse,
+      );
+    });
+
+    test('not when it named no Flipper', () {
+      expect(
+        rebindsTo(wasAlive: false, wasId: null, nowAlive: true, nowId: null),
+        isFalse,
+      );
+    });
+
+    test('and one that is live is kept', () {
+      expect(
+        rebindsTo(wasAlive: true, wasId: 'a', nowAlive: true, nowId: 'a'),
+        isFalse,
+      );
+    });
   });
 }

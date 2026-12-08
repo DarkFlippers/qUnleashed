@@ -58,7 +58,8 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (mounted) setState(() {});
   }
 
-  /// [text] as it is compared against a search: digits only, upper case.
+  /// [text] as it is compared against a search: separators dropped, upper
+  /// case.
   static String _plain(String text) =>
       text.replaceAll(RegExp(r'[\s:\-]'), '').toUpperCase();
 
@@ -100,14 +101,15 @@ class _KeyDictPageState extends State<KeyDictPage> {
   }
 
   void _delete(int at) {
-    final line = _controller.remove(at);
-    if (line == null) return;
+    final removed = _controller.remove(at);
+    if (removed == null) return;
+    final line = removed.line;
     context.showNotification(
       context.l10n.keyDictsDeleted(
         line.key == null ? line.text.trim() : groupKey(line.key!),
       ),
       duration: const Duration(seconds: 5),
-      onTap: () => _controller.restore(line, at),
+      onTap: () => _controller.restore(removed),
     );
   }
 
@@ -225,17 +227,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final duplicate = [
       for (final line in entries) line.key != null && !seen.add(line.key!),
     ];
-    // A stable identity per row for the reorder animation and the swipe: the
-    // line, and which copy of it this is.
-    final copies = <String, int>{};
-    final ids = [
-      for (final line in entries)
-        '${line.text}#${copies.update(line.text, (n) => n + 1, ifAbsent: () => 0)}',
-    ];
-
+    // A row is its line object, which every edit carries over: two copies of
+    // one key are two rows, and a swiped one never hands its spent Dismissible
+    // to the copy that slides up into its place.
     Widget row(int i, {required bool reorderable}) => _EntryRow(
-      key: ValueKey(ids[i]),
-      id: ids[i],
+      key: ObjectKey(entries[i]),
       line: entries[i],
       index: i,
       count: entries.length,
@@ -277,9 +273,13 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final l10n = context.l10n;
     final colors = context.appColors;
     final keys = _controller.builtIn;
-    if (_controller.builtInFailure != null) {
+    if (_controller.builtInFailure case final failure?) {
       return _Failure(
-        text: l10n.keyDictsBuiltInFailed,
+        text: switch (failure) {
+          KeyDictFailure.inUse => l10n.keyDictsReadInUse,
+          KeyDictFailure.disconnected => l10n.keyDictsReadDisconnected,
+          KeyDictFailure.other => l10n.keyDictsBuiltInFailed,
+        },
         onRetry: () => guarded(
           '[KeyDict] read the built-in list again',
           _controller.loadBuiltIn,
@@ -339,11 +339,9 @@ class _KeyDictPageState extends State<KeyDictPage> {
   }
 }
 
-/// One line of the user's list.
 class _EntryRow extends StatelessWidget {
   const _EntryRow({
     super.key,
-    required this.id,
     required this.line,
     required this.index,
     required this.count,
@@ -355,8 +353,6 @@ class _EntryRow extends StatelessWidget {
     required this.onMove,
   });
 
-  /// The row's identity in the list, which the swipe needs as well.
-  final String id;
   final KeyLine line;
   final int index;
   final int count;
@@ -395,7 +391,7 @@ class _EntryRow extends StatelessWidget {
     }
 
     return Dismissible(
-      key: ValueKey('dismiss-$id'),
+      key: ObjectKey(line),
       direction: DismissDirection.endToStart,
       onDismissed: (_) => onDelete(),
       background: Container(

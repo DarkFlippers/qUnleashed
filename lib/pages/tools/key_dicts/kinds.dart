@@ -9,10 +9,12 @@ enum KeyDictBand { nfc, rfid }
 
 /// The key dictionaries the Flipper keeps a user copy of.
 ///
-/// The paths are the records recovery already writes through, so the page that
-/// edits a dictionary and the run that adds to it cannot disagree about which
-/// file that is. Every one is read with the firmware's `keys_dict` reader and
-/// tried user list first, top to bottom, then the built-in list.
+/// The paths are the records in `key_dict_storage.dart`, which MIFARE Classic
+/// and Ultralight-C recovery write through, so the page that edits a
+/// dictionary and the run that adds to it cannot disagree about which file
+/// that is. Every one is read with the firmware's `keys_dict` reader and tried
+/// user list first, top to bottom, then the built-in list - after, for MIFARE
+/// Classic, a per-card `mf_classic_dict_<uid>.nfc` when there is one.
 ///
 /// KeeLoq's `keeloq_mfcodes_user` is not here on purpose: a different format,
 /// out of scope for this page.

@@ -1,4 +1,4 @@
-// Read-modify-write of a Flipper NFC key dictionary, with deduplication against
+// Read-modify-write of a Flipper key dictionary, with deduplication against
 // the stock dictionary beside it and a copy kept while the write is in flight.
 //
 // Outside any feature folder on purpose. It lived in `pages/tools/mifare/` for
@@ -43,22 +43,24 @@ typedef KeyDictPaths = ({
   /// `upload` writes is a strict superset of what is on the card, because the
   /// write-back is the lines that were read plus the keys that are new, so a
   /// crash between deleting the dictionary and renaming the temp file over it
-  /// would leave the superset behind rather than nothing. It is not the shape
-  /// used because the firmware's rename has not been tried against an existing
-  /// target from this app, and a copy needs nothing tried. Worth revisiting
-  /// with a device in hand.
+  /// would leave the superset behind rather than nothing. The Key Dictionaries
+  /// page writes that way (`FlipperKeyDictDevice.replace`), on the firmware's
+  /// rename removing an existing target first (`storage_common_rename`); this
+  /// class has not been moved over, which would be a task of its own.
   ///
   /// A copy still here when [KeyDictStorage.upload] starts is not clutter: it
   /// is the evidence that a previous write failed after the firmware had
   /// already truncated the dictionary, so it is read back in and merged rather
-  /// than overwritten. See `_absorbBackup`.
+  /// than overwritten. See `_absorbBackup`. The Key Dictionaries page reads it
+  /// the same way, and deletes it once a save of its own has landed.
   String backup,
 
   /// Hex characters in one key of this dictionary: 12 for MIFARE Classic's
-  /// 6-byte keys, 32 for Ultralight-C's 16-byte 2TDEA keys.
+  /// 6-byte keys, 32 for the 16-byte keys of Ultralight-C, MIFARE Plus and
+  /// Ultralight AES, 8 for a T5577 password.
   ///
-  /// Used to decide what counts as a key of this dictionary. Two dictionaries
-  /// now live in the same folder with the same extension, and a 12-character
+  /// Used to decide what counts as a key of this dictionary. Four dictionaries
+  /// live in the same folder with the same extension, and a 12-character
   /// line in the Ultralight-C file would otherwise be deduplicated against and
   /// counted as a key the card might accept. Entry at a time with a line naming
   /// what was skipped, per `docs/adr/0005-tolerant-decoding.md`.
@@ -91,6 +93,10 @@ const mfUltralightCKeyDict = (
 );
 
 /// MIFARE Plus's pair: 16-byte AES-128 keys (`MF_PLUS_KEY_SIZE`).
+///
+/// This and the two below are edited by the Key Dictionaries page only. No
+/// recovery tool writes them, so their [KeyDictPaths.backup] is looked for and
+/// never made.
 const mfPlusKeyDict = (
   user: '/ext/nfc/assets/mf_plus_dict_user.nfc',
   system: '/ext/nfc/assets/mf_plus_dict.nfc',

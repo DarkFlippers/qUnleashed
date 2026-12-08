@@ -27,8 +27,15 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// Thrown by the next request whose `op path` it names, once.
   final Map<String, Object> failNext = {};
 
-  /// When set, `replace` waits for it before it lands.
+  /// When set, `replace` waits for it before it lands - the upload under way.
+  /// Its MD5 check is made after the wait, as the real one is made after the
+  /// upload.
   Completer<void>? holdReplace;
+
+  /// Thrown by the next request whose `op path` it names, once, after the
+  /// request has done what it was asked: a write that landed and whose answer
+  /// was lost.
+  final Map<String, Object> failAfter = {};
 
   bool alive = true;
 
@@ -45,6 +52,10 @@ class FakeKeyDictDevice implements KeyDictDevice {
   void writeBehind(String path, String text) => disk[path] = utf8.encode(text);
 
   int count(String op) => calls.where((c) => c.startsWith('$op ')).length;
+
+  /// How many times [op] was asked of [path].
+  int countOf(String op, String path) =>
+      calls.where((c) => c == '$op $path').length;
 
   Future<void> _call(String op, String path) async {
     calls.add('$op $path');
@@ -78,11 +89,27 @@ class FakeKeyDictDevice implements KeyDictDevice {
   }
 
   @override
-  Future<void> replace(String path, List<int> bytes) async {
+  Future<void> replace(
+    String path,
+    List<int> bytes, {
+    required String? ifMd5,
+  }) async {
     await _call('replace', path);
     final hold = holdReplace;
     if (hold != null) await hold.future;
+    final current = disk[path];
+    if ((current == null ? null : md5Of(current)) != ifMd5) {
+      throw KeyDictChangedException(path);
+    }
     disk[path] = List.of(bytes);
+    final after = failAfter.remove('replace $path');
+    if (after != null) throw after;
+  }
+
+  @override
+  Future<void> delete(String path) async {
+    await _call('delete', path);
+    disk.remove(path);
   }
 }
 

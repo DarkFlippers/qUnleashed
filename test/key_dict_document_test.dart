@@ -228,6 +228,36 @@ void main() {
     });
   });
 
+  group("the recovery tools' copy", () {
+    test(
+      'entries only in the copy go on top, in its order, below a header',
+      () {
+        final doc = _parse('# header\nA0A1A2A3A4A5\n');
+        final copy = _parse('C0C1C2C3C4C5\nA0A1A2A3A4A5\nB0B1B2B3B4B5\n');
+
+        final merged = doc.absorb(copy);
+        expect(_keys(merged), ['C0C1C2C3C4C5', 'B0B1B2B3B4B5', 'A0A1A2A3A4A5']);
+        expect(merged.lines.first.text, '# header');
+      },
+    );
+
+    test('a copy with nothing new gives back the same document', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\n');
+      expect(identical(doc.absorb(_parse('b0b1b2b3b4b5\n')), doc), isTrue);
+    });
+
+    test('a problem line in both is one line', () {
+      final doc = _parse('A0A1A2A3A4A5\n  BAD\n');
+      final merged = doc.absorb(_parse('  bad  \n'));
+      expect(merged.entries, hasLength(2));
+    });
+
+    test("the copy's comments stay out", () {
+      final merged = _parse('').absorb(_parse('# old\nA0A1A2A3A4A5\n'));
+      expect(merged.serialize(), 'A0A1A2A3A4A5\n');
+    });
+  });
+
   group('typed input', () {
     test('separators are dropped and case is folded', () {
       final parsed = parseKeyInput('a0:a1-a2 a3a4a5', _mfc);

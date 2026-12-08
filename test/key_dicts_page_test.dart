@@ -22,6 +22,11 @@ final _t5577 = KeyDictKind.t5577.paths;
 
 const _a = 'A0A1A2A3A4A5';
 const _b = 'B0B1B2B3B4B5';
+const _c = 'C0C1C2C3C4C5';
+
+const _aShown = 'A0A1 A2A3 A4A5';
+const _bShown = 'B0B1 B2B3 B4B5';
+const _cShown = 'C0C1 C2C3 C4C5';
 
 Future<void> _pump(WidgetTester tester, FakeKeyDictDevice device) async {
   await tester.pumpWidget(
@@ -39,10 +44,63 @@ Future<void> _pump(WidgetTester tester, FakeKeyDictDevice device) async {
   await tester.pump();
 }
 
+/// The tool one screen in, as it is reached from the tools list, so that it
+/// has somewhere to go back to.
+Future<void> _pumpBehind(WidgetTester tester, FakeKeyDictDevice device) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: buildAppTheme(Brightness.dark, const Color(0xFFFF8A00)),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => KeyDictsPage(
+                  client: _NoClient(),
+                  device: device,
+                  cache: FakeBuiltInCache(),
+                ),
+              ),
+            ),
+            child: const Text('tools'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('tools'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 Future<void> _open(WidgetTester tester, String title) async {
   await tester.tap(find.text(title));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 500));
+}
+
+Future<void> _back(WidgetTester tester) async {
+  await tester.pageBack();
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
+/// Swipes a row away, through the slide and the row closing up:
+/// Dismissible calls back after both.
+Future<void> _swipe(WidgetTester tester, Finder row) async {
+  await tester.drag(row, const Offset(-600, 0));
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> _moveToTop(WidgetTester tester) async {
+  await tester.tap(find.byIcon(Icons.more_vert).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Move to top'));
+  await tester.pump();
 }
 
 void main() {
@@ -134,12 +192,8 @@ void main() {
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
-    await tester.drag(find.text('A0A1 A2A3 A4A5'), const Offset(-600, 0));
-    // The slide, then the row closing up: Dismissible calls back after both.
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.text('A0A1 A2A3 A4A5'), findsNothing);
+    await _swipe(tester, find.text(_aShown));
+    expect(find.text(_aShown), findsNothing);
 
     await tester.tap(find.textContaining('Tap to undo'));
     await tester.pump();
@@ -161,10 +215,7 @@ void main() {
     await _open(tester, 'MIFARE Classic');
     device.failNext['replace ${_mfc.user}'] = alreadyOpen();
 
-    await tester.tap(find.byIcon(Icons.more_vert).last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Move to top'));
-    await tester.pump();
+    await _moveToTop(tester);
     await tester.pump(const Duration(seconds: 1));
 
     expect(
@@ -175,5 +226,166 @@ void main() {
     await tester.pump();
     expect(device.text(_mfc.user), '$_b\n$_a\n');
     expect(find.text('Saved on the Flipper'), findsOneWidget);
+  });
+
+  testWidgets('a listing that fails says so, and leaves nothing uncaught', (
+    tester,
+  ) async {
+    // Both folders are listed at once. Were the second awaited only after
+    // the first, its failure would have no listener once the first threw.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+    device.failNext['files /ext/nfc/assets'] = alreadyOpen();
+    device.failNext['files /ext/lfrfid/assets'] = alreadyOpen();
+    await _pump(tester, device);
+
+    expect(find.text('MIFARE Classic'), findsNothing);
+    expect(
+      find.text('Could not read the dictionaries from the Flipper.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a swipe on one of two copies of a key deletes that copy', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    expect(find.text(_aShown), findsNWidgets(2));
+
+    await _swipe(tester, find.text(_aShown).first);
+    expect(tester.takeException(), isNull);
+    expect(find.text(_aShown), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+  });
+
+  testWidgets('a swipe under a search deletes the row swiped', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await tester.enterText(find.byType(TextField).first, 'c0:c1');
+    await tester.pump();
+    expect(find.text(_aShown), findsNothing);
+
+    await _swipe(tester, find.text(_cShown));
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+  });
+
+  testWidgets('a row dragged down one place goes down one place', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    final step =
+        tester.getCenter(find.text(_bShown)).dy -
+        tester.getCenter(find.text(_aShown)).dy;
+    final drag = await tester.startGesture(
+      tester.getCenter(find.byIcon(Icons.drag_handle).first),
+    );
+    await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await drag.moveBy(Offset(0, step * 1.2 / 6));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await drag.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_b\n$_a\n$_c\n');
+  });
+
+  testWidgets('a built-in list the Flipper has open says so, and Retry reads '
+      'it', (tester) async {
+    final device = FakeKeyDictDevice({
+      _mfc.user: '$_a\n',
+      _mfc.system: '$_b\n',
+    });
+    device.failNext['readLarge ${_mfc.system}'] = alreadyOpen();
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await tester.tap(find.text('Built-in'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+      find.text(
+        'The Flipper is using this list. Finish what it is doing, then retry.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text(_bShown), findsOneWidget);
+    expect(find.text('Built-in · 1'), findsOneWidget);
+  });
+
+  testWidgets('a T5577 password is added as a password', (tester) async {
+    final device = FakeKeyDictDevice({_t5577.system: '51243648\n'});
+    await _pump(tester, device);
+    await _open(tester, 'T5577 passwords');
+
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'aabbccdd');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(device.text(_t5577.user), 'AABBCCDD\n');
+  });
+
+  testWidgets('leaving saves a waiting change first, then goes', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pumpBehind(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    await _moveToTop(tester);
+
+    await _back(tester);
+    expect(device.count('replace'), 0, reason: 'the second is not up yet');
+    await tester.pageBack();
+    await tester.pump();
+
+    expect(device.text(_mfc.user), '$_b\n$_a\n');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('tools'), findsOneWidget);
+  });
+
+  testWidgets('leaving after a failed save asks; Stay stays, Leave goes', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pumpBehind(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    device.failNext['replace ${_mfc.user}'] = alreadyOpen();
+    await _moveToTop(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await _back(tester);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    await tester.tap(find.text('Stay'));
+    await tester.pumpAndSettle();
+    expect(find.text('Key Dictionaries'), findsOneWidget);
+    expect(find.text('tools'), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leave'));
+    await tester.pumpAndSettle();
+    expect(find.text('tools'), findsOneWidget);
+    expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'dropped, as said');
   });
 }

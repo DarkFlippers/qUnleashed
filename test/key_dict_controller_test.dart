@@ -13,6 +13,7 @@ import 'key_dict_fakes.dart';
 
 final _user = KeyDictKind.mfClassic.paths.user;
 final _system = KeyDictKind.mfClassic.paths.system;
+final _backup = KeyDictKind.mfClassic.paths.backup;
 
 const _a = 'A0A1A2A3A4A5';
 const _b = 'B0B1B2B3B4B5';
@@ -81,6 +82,91 @@ void main() {
       expect(controller.loadFailure, KeyDictFailure.disconnected);
       controller.dispose();
     });
+
+    testWidgets('nothing is edited while the list on screen is not the one '
+        'read', (tester) async {
+      // A read that failed after an earlier one worked leaves that earlier
+      // list on screen; an edit to it would be written over whatever the
+      // Flipper holds now.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['read $_user'] = alreadyOpen();
+      await controller.reload();
+      expect(controller.load, KeyDictLoad.failed);
+      expect(controller.document, isNotNull);
+
+      controller.add(_c, top: true);
+      expect(controller.remove(0), isNull);
+      controller.move(0, 1);
+      controller.replace(0, _c);
+      await tester.pump(_second);
+
+      expect(_keys(controller), [_a, _b]);
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+  });
+
+  group("the recovery tools' copy", () {
+    testWidgets('keys only in the copy are put back on top, saved, and the '
+        'copy deleted', (tester) async {
+      // Recovery wrote the copy, then failed part-way through the dictionary:
+      // its next run would take the union of the two. So does this page.
+      final device = FakeKeyDictDevice({
+        _user: '$_a\n',
+        _backup: '$_b\n$_a\n$_c\n',
+      });
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_b, _c, _a]);
+      expect(controller.save, KeyDictSave.pending);
+
+      await tester.pump(_second);
+      expect(device.text(_user), '$_b\n$_c\n$_a\n');
+      expect(device.disk.containsKey(_backup), isFalse);
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('a copy that adds nothing is deleted with the next save', (
+      tester,
+    ) async {
+      // Left alone, it would bring back at the next recovery run a key
+      // deleted here.
+      final device = FakeKeyDictDevice({
+        _user: '$_a\n$_b\n',
+        _backup: '$_a\n$_b\n',
+      });
+      final controller = await _loaded(device);
+      expect(controller.save, KeyDictSave.saved, reason: 'nothing to put back');
+
+      controller.remove(1);
+      await tester.pump(_second);
+
+      expect(device.text(_user), '$_a\n');
+      expect(device.disk.containsKey(_backup), isFalse);
+      controller.dispose();
+    });
+
+    testWidgets('a copy that cannot be deleted is tried again next save', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n', _backup: '$_a\n'});
+      device.failNext['delete $_backup'] = alreadyOpen();
+      final controller = await _loaded(device);
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.saved, reason: 'the save landed');
+      expect(device.disk.containsKey(_backup), isTrue);
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      expect(device.countOf('delete', _backup), 2);
+      expect(device.disk.containsKey(_backup), isFalse);
+      controller.dispose();
+    });
   });
 
   group('saving', () {
@@ -120,7 +206,6 @@ void main() {
       device.writeBehind(_user, '$_a\n$_c\n');
       await tester.pump(_second);
 
-      expect(device.count('replace'), 0);
       expect(device.text(_user), '$_a\n$_c\n', reason: 'untouched');
       expect(_keys(controller), [_a, _c], reason: 'what the Flipper holds');
       expect(controller.reloadedAfterChange, isTrue);
@@ -143,8 +228,25 @@ void main() {
       device.disk.remove(_user);
       await tester.pump(_second);
 
-      expect(device.count('replace'), 0);
+      expect(device.disk.containsKey(_user), isFalse, reason: 'not recreated');
       expect(controller.document!.entries, isEmpty);
+      expect(controller.reloadedAfterChange, isTrue);
+      controller.dispose();
+    });
+
+    testWidgets('a file created on the Flipper after it was read as missing '
+        'counts as changed', (tester) async {
+      // MFKey saved the first key it found while the page showed an empty
+      // list: "no file" is a state of the card like any other.
+      final device = FakeKeyDictDevice();
+      final controller = await _loaded(device);
+
+      controller.add(_b, top: false);
+      device.writeBehind(_user, '$_c\n');
+      await tester.pump(_second);
+
+      expect(device.text(_user), '$_c\n');
+      expect(_keys(controller), [_c]);
       expect(controller.reloadedAfterChange, isTrue);
       controller.dispose();
     });
@@ -168,6 +270,47 @@ void main() {
       expect(controller.save, KeyDictSave.saved);
       expect(controller.saveFailure, isNull);
       expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a write that landed with its answer lost is not taken for '
+        'a change made on the Flipper', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failAfter['replace $_user'] = TimeoutException('no answer');
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.text(_user), '$_a\n$_b\n', reason: 'it did land');
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+
+      expect(controller.reloadedAfterChange, isFalse);
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      controller.dispose();
+    });
+
+    testWidgets('a delete undone after its answer was lost is written back', (
+      tester,
+    ) async {
+      // The list on screen is the one last read, but the Flipper holds the
+      // delete: saved only once the key is back on the card.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failAfter['replace $_user'] = TimeoutException('no answer');
+
+      final removed = controller.remove(1)!;
+      await tester.pump(_second);
+      expect(device.text(_user), '$_a\n');
+
+      controller.restore(removed);
+      await tester.pump(_second);
+
+      expect(device.text(_user), '$_a\n$_b\n');
+      expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });
 
@@ -225,8 +368,25 @@ void main() {
       await tester.pump();
 
       expect(device.text(_user), '');
+    });
+
+    testWidgets('leaving while a write is out saves the edit made during it', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      final hold = device.holdReplace = Completer<void>();
+
+      controller.add(_b, top: false);
       await tester.pump(_second);
-      expect(device.count('replace'), 1, reason: 'not twice');
+      controller.add(_c, top: false);
+      controller.dispose();
+
+      device.holdReplace = null;
+      hold.complete();
+      await tester.pump();
+
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
     });
 
     testWidgets('a reload is refused while an edit is waiting', (tester) async {
@@ -235,7 +395,7 @@ void main() {
 
       controller.add(_b, top: false);
       await controller.reload();
-      expect(device.count('read'), 1, reason: 'only the first');
+      expect(device.countOf('read', _user), 1, reason: 'only the first');
       expect(_keys(controller), [_a, _b]);
 
       await tester.pump(_second);
@@ -255,24 +415,106 @@ void main() {
       expect(controller.save, KeyDictSave.failed);
 
       await controller.reload();
-      expect(device.count('read'), 1, reason: 'only the first');
+      expect(device.countOf('read', _user), 1, reason: 'only the first');
       expect(_keys(controller), [_a, _b], reason: 'the edit is still here');
       controller.dispose();
     });
+  });
 
-    testWidgets('remove and restore put a line back where it was', (
+  group('settle', () {
+    testWidgets('saves a waiting edit now, without the second', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+
+      controller.add(_b, top: false);
+      await controller.settle();
+
+      expect(device.text(_user), '$_a\n$_b\n');
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('waits for a write that is out, then the edit behind it', (
       tester,
     ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      final hold = device.holdReplace = Completer<void>();
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      controller.add(_c, top: false);
+
+      var settled = false;
+      unawaited(controller.settle().then((_) => settled = true));
+      await tester.pump();
+      expect(settled, isFalse, reason: 'the first write is still out');
+
+      device.holdReplace = null;
+      hold.complete();
+      await tester.pump();
+
+      expect(settled, isTrue);
+      expect(device.text(_user), '$_a\n$_b\n$_c\n');
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
+    testWidgets('returns on a failed save, leaving it failed', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = alreadyOpen();
+
+      controller.add(_b, top: false);
+      await controller.settle();
+
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.count('replace'), 1, reason: 'not retried by itself');
+      controller.dispose();
+    });
+  });
+
+  group('undo', () {
+    testWidgets('puts a line back where it was', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n'});
       final controller = await _loaded(device);
 
-      final line = controller.remove(1)!;
+      final removed = controller.remove(1)!;
       expect(_keys(controller), [_a, _c]);
-      controller.restore(line, 1);
+      controller.restore(removed);
       expect(_keys(controller), [_a, _b, _c]);
 
       await tester.pump(_second);
       expect(device.count('replace'), 0, reason: 'nothing changed in the end');
+      controller.dispose();
+    });
+
+    testWidgets('twice puts it back once', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+
+      final removed = controller.remove(1)!;
+      controller.restore(removed);
+      controller.restore(removed);
+
+      expect(_keys(controller), [_a, _b]);
+      controller.dispose();
+    });
+
+    testWidgets('after the list was read again does nothing', (tester) async {
+      // The delete was dropped with the reload, which already shows the key;
+      // putting it back again would list it twice.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+
+      final removed = controller.remove(1)!;
+      device.writeBehind(_user, '$_a\n$_b\n$_c\n');
+      await tester.pump(_second);
+      expect(controller.reloadedAfterChange, isTrue);
+
+      controller.restore(removed);
+      expect(_keys(controller), [_a, _b, _c]);
+      expect(controller.save, KeyDictSave.saved);
       controller.dispose();
     });
   });

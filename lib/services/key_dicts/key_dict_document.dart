@@ -7,15 +7,25 @@
 // its length is checked, with the newline counted as one more character - so a
 // line one digit short is accepted with the newline parsed as its last digit,
 // a line one digit long is accepted with the digit dropped, an indented
-// comment is read as a key, and a character that is not hex is turned into
-// whatever byte was in the buffer. None of that is visible on the Flipper's
-// own screen, which caps its list at 100 keys and prints the bytes it parsed.
+// comment is read as a key, and a pair of characters that is not hex is read
+// as whatever byte the pair before it left in the buffer (`keys_dict_str_to_int`
+// reuses one; for the first pair, whatever was there). None of that is visible
+// on the Flipper's own screen, which caps its list at 100 keys and prints the
+// bytes it parsed.
 //
 // So this classifies every line twice: what a person reading the file meant,
 // and what the Flipper will actually try. Where the two agree the line is a
-// key; where they do not it is a problem the page shows. Comments and blank
-// lines are neither, and stay where they are - the app moves and deletes key
-// lines only, which is exactly what the Flipper's own Delete does.
+// key; where they do not it is a problem the page shows. Two disagreements are
+// not shown but corrected on the next save, because what was meant is not in
+// doubt: an indented comment is written back in column 0, and a line of
+// nothing but spaces - long enough for the Flipper to try as a key - is
+// written back empty. Comments and blank lines are not listed, and stay where
+// they are - the app moves and deletes key lines only, which is exactly what
+// the Flipper's own Delete does.
+//
+// Lengths here are counted in UTF-16 code units where the firmware counts
+// bytes, and a byte that is not UTF-8 is read as U+FFFD. A dictionary is
+// ASCII; only a problem line with other text in it can come out differently.
 //
 // The other half is the write. The firmware deletes a key in place by seeking
 // back exactly `width + 1` bytes from the end of its line
@@ -63,7 +73,7 @@ final class KeyLine {
     this.flipperReads,
   });
 
-  /// A key, upper-cased: the only spelling this writes.
+  /// A key. Callers upper-case it: the only spelling this writes.
   const KeyLine._key(String key) : this._(kind: KeyLineKind.key, text: key);
 
   const KeyLine._comment(String text)
@@ -82,9 +92,8 @@ final class KeyLine {
   final KeyLineProblem? problem;
 
   /// The key the Flipper reads from a [KeyLineProblem.misread] line, when the
-  /// characters it reads are all hex. Null when it parses a character that is
-  /// not: `args_char_to_hex` then leaves the byte unset, and what the Flipper
-  /// tries is whatever was in the buffer - nothing worth printing.
+  /// characters it reads are all hex. Null when one pair is not: that byte is
+  /// then whatever the buffer held, and the key is nothing worth printing.
   final String? flipperReads;
 
   /// The key, for a [KeyLineKind.key] line.
@@ -93,16 +102,9 @@ final class KeyLine {
   /// Whether this line is one the page lists: a key or a problem.
   bool get isEntry => kind == KeyLineKind.key || kind == KeyLineKind.problem;
 
-  @override
-  bool operator ==(Object other) =>
-      other is KeyLine &&
-      other.kind == kind &&
-      other.text == text &&
-      other.problem == problem &&
-      other.flipperReads == flipperReads;
-
-  @override
-  int get hashCode => Object.hash(kind, text, problem, flipperReads);
+  // No value equality, on purpose. Two copies of one key are two lines, and
+  // the page tells rows apart by which line object they are; a `==` on the
+  // text would invite a `ValueKey(line)` that makes them one row again.
 
   @override
   String toString() => 'KeyLine(${kind.name}, $text)';
@@ -145,7 +147,9 @@ List<KeyLine> _classify(String line, int keyChars) {
     }
     if (hash < 0) return [KeyLine._key(key)];
     // A note after a key reads fine, and is what breaks the Flipper's own
-    // Delete. On a line of its own above the key it is still next to it.
+    // Delete. Kept on a line of its own above the key. Like any comment it
+    // stays where it is after that, so a key later put in between, or this one
+    // moved, leaves it beside another.
     return [KeyLine._comment(trimmed.substring(hash)), KeyLine._key(key)];
   }
 
@@ -175,8 +179,8 @@ List<KeyLine> _classify(String line, int keyChars) {
 /// A dictionary: every line of the file, in order.
 ///
 /// Immutable. An edit returns a new document, which is what lets a page show
-/// one while the previous one is still being written, and puts an undo one
-/// assignment away.
+/// one while the previous one is still being written. Lines are carried over
+/// by reference, so a line keeps its identity through every edit.
 final class KeyDictDocument {
   KeyDictDocument._(this.keyChars, List<KeyLine> lines)
     : lines = List.unmodifiable(lines);
@@ -225,7 +229,9 @@ final class KeyDictDocument {
   ]);
 
   /// Every key, upper-cased, once each.
-  late final Set<String> keys = {for (final line in lines) ?line.key};
+  late final Set<String> keys = Set.unmodifiable({
+    for (final line in lines) ?line.key,
+  });
 
   /// The file this document writes. Empty for an empty dictionary, and
   /// otherwise every line followed by `\n` - the last one included, which
@@ -237,10 +243,10 @@ final class KeyDictDocument {
 
   /// Where a line goes to become entry number [at].
   ///
-  /// Directly after the entry above it, or directly before the first entry when
-  /// it is to be first - so a header comment at the top of the file stays on
-  /// top, and comments between entries stay where they are. With no entries at
-  /// all, at the end of the file.
+  /// Directly before the entry it is to precede - below any comment above
+  /// that entry, so a header comment at the top of the file stays on top -
+  /// or directly after the last entry when it is to be last. With no entries
+  /// at all, at the end of the file.
   static int _insertionLine(List<KeyLine> lines, int at) {
     var seen = 0;
     var lastEntry = -1;
@@ -292,6 +298,27 @@ final class KeyDictDocument {
   KeyDictDocument restore(KeyLine line, int at) {
     final next = [...lines];
     next.insert(_insertionLine(next, at), line);
+    return KeyDictDocument._(keyChars, next);
+  }
+
+  /// This document with the entries of [older] that it lacks put back at the
+  /// top, in [older]'s order. Itself when there are none.
+  ///
+  /// For the recovery tools' copy of a dictionary, left on the card by a write
+  /// that did not finish: it is an earlier copy of the same file, so every
+  /// entry in it either is here already or belongs here. In front, as
+  /// `KeyDictStorage._absorbBackup` puts them, because the copy is the older
+  /// file. Compared the way it compares lines: a key by its upper-case digits,
+  /// a problem line trimmed and upper-cased.
+  KeyDictDocument absorb(KeyDictDocument older) {
+    String identity(KeyLine line) => line.key ?? line.text.trim().toUpperCase();
+    final have = {for (final line in entries) identity(line)};
+    final missing = [
+      for (final line in older.entries)
+        if (have.add(identity(line))) line,
+    ];
+    if (missing.isEmpty) return this;
+    final next = [...lines]..insertAll(_insertionLine(lines, 0), missing);
     return KeyDictDocument._(keyChars, next);
   }
 

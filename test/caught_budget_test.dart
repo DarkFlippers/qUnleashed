@@ -505,11 +505,11 @@ import 'ratchet.dart';
 /// too late, or of what else stood in the way.
 ///
 /// The fortieth and forty-first are `FileBuiltInDictCache`, the copy of a
-/// firmware's built-in key dictionary kept under its MD5. `get` failing for a
-/// reason other than the copy not being there, and `put` failing, each mean
-/// the stock MIFARE list - 67 KB, half a minute over Bluetooth - is read off
-/// the Flipper again on the next visit instead of once per firmware. Once per
-/// dictionary opened.
+/// firmware's built-in key dictionary kept under its MD5, through which the
+/// stock MIFARE list - 67 KB, half a minute over Bluetooth - is read off the
+/// Flipper once per firmware. `get` failing, or finding a copy that no longer
+/// matches its MD5, means this visit reads it off the Flipper; `put` failing
+/// means the next one does too. Once per dictionary opened.
 const Map<String, int> kBudget = {
   'services': 41,
   // `_openSetupWindow` unable to tell what the Windows download should do -
@@ -561,22 +561,28 @@ const Map<String, int> kBudget = {
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18-22. Key Dictionaries, each an operation that did not do what was asked
-  //    and that the page shows as a sentence; the line carries the exception
-  //    the sentence cannot:
+  // 18-23. Key Dictionaries, each an operation that did not do what was asked;
+  //    the line carries the exception the page's sentence cannot:
   //
   //    * `KeyDictsPage._list` unable to list the folders the dictionaries
   //      live in, so the page has nothing to show.
-  //    * `KeyDictController.reload` unable to read a user dictionary.
+  //    * `KeyDictController.reload` unable to read a user dictionary, or the
+  //      recovery tools' copy of it.
   //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
   //    * `KeyDictController._flush` finding the file changed on the Flipper
-  //      since it was read, and reloading it instead of writing over a key it
-  //      had never seen: the edit made on the page was not saved.
-  //    * `KeyDictController._flush` failing to write the file.
+  //      since it was read - a key added or deleted there, the file removed -
+  //      and reloading it instead of undoing that: the changes made on the
+  //      page since the last save were not saved.
+  //    * `KeyDictController._failed`, a save that did not land: the MD5
+  //      check, the write, the rename, or the read after a change.
+  //    * `KeyDictController._write` unable to delete the recovery tools' copy
+  //      after a save landed. Not shown - the save did what was asked - but
+  //      until it goes, a recovery run would put back keys deleted here, so
+  //      the line is the record of why one came back.
   //
   //    At most one per read, refresh or save; saves are coalesced to one per
   //    burst of edits.
-  'pages/tools': 22,
+  'pages/tools': 23,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,
