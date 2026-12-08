@@ -1,9 +1,11 @@
 //-----------------------------------------------------------------------------
 // Namespace this lib's vendored crapto1/crypto1/bucketsort symbols with an `hn_`
-// prefix. They are identical (Proxmark3-derived) to the crapto1 in
-// qunleashed_mfkey32, and on Apple every FFI library is linked into the single
-// Runner binary - without renaming, the 17 shared symbols (crypto1_word,
-// lfsr_recovery32, ...) would be duplicate-symbol link errors.
+// prefix. They are the same (Proxmark3-derived) symbols as the crapto1 in
+// qunleashed_mfkey32 - whose lfsr_recovery32 has since been fixed to return
+// NULL on every allocation failure, which nothing here calls - and on Apple
+// every FFI library is linked into the single Runner binary - without
+// renaming, the 17 shared symbols (crypto1_word, lfsr_recovery32, ...) would
+// be duplicate-symbol link errors.
 //
 // Force-included into every hardnested source (see CMakeLists.txt / the Apple
 // podspec), so both the definitions and all internal callers are renamed

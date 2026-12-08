@@ -2,6 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/static_encrypted_recoverer.dart';
+import 'package:qunleashed/services/logging.dart';
+
+import 'kept_lines.dart';
 
 StaticNonce _nonce({
   int cuid = 0x5bcbb2e4,
@@ -20,6 +23,10 @@ Uint64List _keys(List<int> values) => Uint64List.fromList(values);
 
 List<String> _lines(Uint8List bytes) =>
     String.fromCharCodes(bytes).trimRight().split('\n');
+
+/// A throw from a frame of its own, so a stack that reaches the log can be told
+/// from one taken where the error was caught.
+Never _badCandidate() => throw ArgumentError('bad candidate');
 
 /// A pair solver that never runs — for cases with no two-key sector.
 CandidatePair _noPair(int cuid, StaticNonce a, StaticNonce b) =>
@@ -116,6 +123,7 @@ void main() {
     });
 
     test('one failing card costs one card, and names itself', () {
+      recordKeptLines();
       // A throw used to unwind the whole batch, discarding every dictionary
       // already built and filing the note under whichever card came first.
       final dicts = buildStaticDicts(
@@ -126,7 +134,7 @@ void main() {
         ],
         solvePair: _noPair,
         solveOne: (cuid, one) {
-          if (cuid == 0x22222222) throw ArgumentError('bad candidate');
+          if (cuid == 0x22222222) _badCandidate();
           return (keys: _keys([0x000000000002]), atCapacity: false);
         },
       );
@@ -136,6 +144,23 @@ void main() {
       expect(dicts[1].body, isNull);
       expect(dicts[1].error, isArgumentError);
       expect(dicts[2].body, isNotNull);
+      // Logged where the stack still is - the throwing frame is in it - and
+      // the row the controller makes of it says only that the card failed.
+      // The failed dictionary carries its cuid; the kept line names no card,
+      // in either form.
+      expect(
+        keptLines.single,
+        allOf(
+          startsWith(
+            '[error] [Recover] static candidates failed for a card: '
+            'Invalid argument(s): bad candidate\n',
+          ),
+          contains('_badCandidate'),
+          isNot(contains('22222222')),
+          isNot(contains('${0x22222222}')),
+        ),
+      );
+      expect(keptLevels.single, KeptLevel.error);
     });
 
     test(

@@ -224,19 +224,12 @@ Future<R> spawnAttackIsolate<P, R>(R Function(P) body, P payload) async {
   final port = ReceivePort();
   final send = port.sendPort;
   final replay = port.listen((message) {
-    // Re-emitted at its own level rather than handed straight to the sink, so a
-    // forwarded line goes through the same gates, the same console and the same
-    // telemetry as one written here. The level survives the trip as its index,
-    // because an enum is not sendable.
+    // Kept at its own level through this isolate's fold, so a forwarded line
+    // reaches the same telemetry as one written here - and is not printed
+    // again, since the child printed it. The level survives the trip as its
+    // index.
     final (int level, String body) = message as (int, String);
-    switch (KeptLevel.values[level]) {
-      case KeptLevel.error:
-        LogService.error(body);
-      case KeptLevel.warning:
-        LogService.warn(body);
-      case KeptLevel.caught:
-        LogService.caught(body);
-    }
+    LogService.relay(KeptLevel.values[level], body);
   });
 
   try {

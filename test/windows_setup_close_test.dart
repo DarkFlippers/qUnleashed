@@ -50,6 +50,7 @@ void main() {
   WindowsSetupController controller() => WindowsSetupController(
     executablePath: r'C:\Temp\qunleashed-self-1\qunleashed.exe',
     installed: null,
+    version: null,
     onJustRun: () async {},
     quit: () async => quits++,
   );

@@ -116,8 +116,9 @@ class WindowsSetupApp extends StatelessWidget {
   );
 }
 
-/// The download's page: Install, Update or Reinstall; Just run, Cancel; then
-/// the setup running, and how it went. Follows [WindowsSetupController.step].
+/// The download's page: Install, Update or Reinstall - and Open, for a copy
+/// of this version or a newer one; Just run, Cancel; then the setup running,
+/// and how it went. Follows [WindowsSetupController.step].
 class WindowsSetupPage extends StatelessWidget {
   const WindowsSetupPage({
     super.key,
@@ -300,10 +301,7 @@ class _SetupStep extends StatelessWidget {
     final c = controller;
     final installedLabel = c.installed?.version?.label;
     final willNotStart = c.installedWillNotStart;
-    // A copy that will not start is reinstalled whichever version is newer:
-    // never called an update, which it may not be.
-    final repair = willNotStart != null;
-    final update = c.isUpdate && !repair;
+    final offer = c.offer;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
     Widget closeButton(String label) => TextButton(
@@ -314,18 +312,32 @@ class _SetupStep extends StatelessWidget {
       onPressed: run('just running', c.justRun),
       child: Text(l10n.windowsSetupJustRun),
     );
-    Widget installButton(String label) => FilledButton(
+    // The main button takes Enter. Not [main] is Reinstall beside Open: an
+    // autofocus of its own, coming first, would give Enter to Reinstall.
+    Widget installButton(String label, {bool main = true}) {
+      final onPressed = run('installing', c.install);
+      return main
+          ? FilledButton(
+              autofocus: true,
+              onPressed: onPressed,
+              child: Text(label),
+            )
+          : OutlinedButton(onPressed: onPressed, child: Text(label));
+    }
+
+    final openButton = FilledButton(
       autofocus: true,
-      onPressed: run('installing', c.install),
-      child: Text(label),
+      onPressed: run('opening the installed copy', c.openInstalled),
+      child: Text(l10n.windowsSetupOpen),
     );
     final (String title, Widget body, List<Widget> actions) = switch (c.step) {
       SetupStep.choose => (
-        repair
-            ? l10n.windowsSetupRepairTitle
-            : update
-            ? l10n.windowsSetupUpdateTitle
-            : l10n.windowsSetupInstallTitle,
+        switch (offer) {
+          SetupOffer.install => l10n.windowsSetupInstallTitle,
+          SetupOffer.update => l10n.windowsSetupUpdateTitle,
+          SetupOffer.reinstall => l10n.windowsSetupInstalledTitle,
+          SetupOffer.repair => l10n.windowsSetupRepairTitle,
+        },
         // The reason it will not start, when it will not.
         switch (willNotStart) {
           final String why => _Log(
@@ -335,27 +347,42 @@ class _SetupStep extends StatelessWidget {
           ),
           // Scrolls rather than overflows, like the uninstall window's.
           null => SingleChildScrollView(
-            child: _Text(switch ((update, installedLabel)) {
-              (false, _) => l10n.windowsSetupInstallBody,
-              (true, final String label) => l10n.windowsSetupUpdateBody(label),
-              (true, null) => l10n.windowsSetupUpdateBodyUnknownVersion,
+            child: _Text(switch ((offer, installedLabel)) {
+              (SetupOffer.update, final String label) =>
+                l10n.windowsSetupUpdateBody(label),
+              (SetupOffer.update, null) =>
+                l10n.windowsSetupUpdateBodyUnknownVersion,
+              // Reinstall is offered only when both versions are known, so
+              // its label is never null here; `_` is Install, as the repair
+              // shows its reason instead.
+              (SetupOffer.reinstall, final label?) when c.newerInstalled =>
+                l10n.windowsSetupInstalledNewerBody(label),
+              (SetupOffer.reinstall, final label?) =>
+                l10n.windowsSetupInstalledBody(label),
+              _ => l10n.windowsSetupInstallBody,
             }),
           ),
         },
         [
           closeButton(l10n.commonCancel),
           justRunButton,
-          installButton(
-            repair
-                ? l10n.windowsSetupReinstall
-                : update
-                ? l10n.windowsSetupUpdate
-                : l10n.windowsSetupInstall,
-          ),
+          // Open takes Enter: a double-click on the version already
+          // installed most often wants that copy. Reinstall is beside it,
+          // because this download is the installer.
+          if (c.offersOpen) ...[
+            installButton(l10n.windowsSetupReinstall, main: false),
+            openButton,
+          ] else
+            installButton(switch (offer) {
+              SetupOffer.install => l10n.windowsSetupInstall,
+              SetupOffer.update => l10n.windowsSetupUpdate,
+              SetupOffer.reinstall ||
+              SetupOffer.repair => l10n.windowsSetupReinstall,
+            }),
         ],
       ),
       SetupStep.installing => (
-        update ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
+        c.isUpdate ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
         // In a column, which lets the bar keep its own height: straight in
         // the step's `Expanded` it is stretched to fill the whole body.
         Column(
@@ -399,14 +426,7 @@ class _SetupStep extends StatelessWidget {
             fromEnd: false,
           ),
         },
-        [
-          closeButton(l10n.commonClose),
-          FilledButton(
-            autofocus: true,
-            onPressed: run('opening the installed copy', c.openInstalled),
-            child: Text(l10n.windowsSetupOpen),
-          ),
-        ],
+        [closeButton(l10n.commonClose), openButton],
       ),
       SetupStep.failed => (
         l10n.windowsSetupFailedTitle,

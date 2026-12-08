@@ -14,6 +14,7 @@ import '../remote/desktop/page.dart';
 import '../remote/cli/page.dart';
 import '../remote/logs/page.dart';
 import '../infrared/categories_page.dart';
+import '../key_dicts/key_dicts_page.dart';
 import '../mifare/recover_page.dart';
 import '../ulc/ulc_page.dart';
 import '../subghz/seed/seed_page.dart';
@@ -124,6 +125,13 @@ class ToolsPage extends StatelessWidget {
           description: s.toolUlcRecoverySubtitle,
           routeBuilder: _buildUlcPage,
           badge: s.toolBadgeBeta,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/action/lock.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolKeyDicts,
+          description: s.toolKeyDictsSubtitle,
+          routeBuilder: _buildKeyDictsPage,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/fileformat/ir.svg',
@@ -300,6 +308,9 @@ Widget _buildUlcPage(BuildContext context) =>
 
 Widget _buildSeedPage(BuildContext context) =>
     SeedPage(client: DeviceScope.clientOf(context));
+
+Widget _buildKeyDictsPage(BuildContext context) =>
+    KeyDictsPage(client: DeviceScope.clientOf(context));
 
 Widget _buildPlotterPage(BuildContext context) => const PulsePlotterPage();
 
