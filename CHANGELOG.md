@@ -26,3 +26,4 @@
 - Tools: **Recover MIFARE Keys matches up a reader's attempts several times faster, and no longer picks between two keys that both fit** (by @mishamyte | PR #582 | Fixes #575)
 - Fixed: **Recover MIFARE Keys names a reader's key A or B in capitals, as it does a nested one** (by @mishamyte | PR #582)
 - Windows: **The download keeps offering to install after Just run was chosen** (by @mishamyte | PR #583 | Fixes #581)
+- Windows: **The download asks even when this version or a newer one is installed, rather than opening that copy** (by @mishamyte | PR #590)
