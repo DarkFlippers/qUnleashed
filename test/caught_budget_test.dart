@@ -457,7 +457,9 @@ import 'ratchet.dart';
 /// of a switch that passed a spawned isolate's line back through
 /// `LogService.caught` - which prefixed it a second time (#580). It goes
 /// through `LogService.relay` now, which this rule does not count, and the
-/// isolate's own call is counted in its own area.
+/// isolate's own call is counted in its own area. The last test below keeps
+/// `relay` to that one caller, since a line kept through it is one no budget
+/// sees.
 ///
 /// The thirty-first to thirty-fourth are the Windows app update (ADR 0018),
 /// each a fallback that changes what the user is offered:
@@ -649,6 +651,25 @@ void main() {
           'test/caught_budget_test.dart and say which operation. If it is '
           'commentary, it belongs at info.\n'
           'See $kAdr',
+    );
+  });
+
+  // `relay` keeps a line at any level and is counted by no budget, which is
+  // right for the one line that was already counted where an isolate wrote it
+  // and a way around every budget anywhere else.
+  test('nothing but spawnAttackIsolate relays a line', () {
+    final result = countAcrossLib(
+      (unit, _) => linesWhere(
+        unit,
+        (node) => node.methodName.name == 'relay' && isLogServiceCall(node),
+      ),
+    );
+    expect(
+      [
+        for (final site in result.sites.values.expand((sites) => sites))
+          site.substring(0, site.lastIndexOf(':')),
+      ],
+      ['lib/services/native.dart'],
     );
   });
 }

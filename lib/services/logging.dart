@@ -432,11 +432,9 @@ class LogService {
     return trace.isEmpty ? '$error' : '$error\n$trace';
   }
 
-  static void error(String msg) =>
-      _emit('[error] $msg', level: KeptLevel.error, console: errorOn);
+  static void error(String msg) => _keep(KeptLevel.error, '[error] $msg');
 
-  static void warn(String msg) =>
-      _emit('[warning] $msg', level: KeptLevel.warning, console: warnOn);
+  static void warn(String msg) => _keep(KeptLevel.warning, '[warning] $msg');
 
   /// A failure that was caught and handled, kept so somebody can read it later.
   ///
@@ -446,8 +444,8 @@ class LogService {
   /// once ADR 0013 lands, a Sentry log at info rather than warning - tell the
   /// two apart without the second firing any alerting.
   ///
-  /// Kept like [warn], printed like [info]: a [KeptLevel] with
-  /// `console: infoOn`, which is why this is one line rather than a mechanism.
+  /// Kept like [warn], printed like [info]: a [KeptLevel] that [_keep] prints
+  /// under [infoOn], which is why this is one line rather than a mechanism.
   /// The difference from warn's combination is deliberate — in a build made to
   /// talk at `QLOG_LEVEL=warn` a warning prints and these do not, because the
   /// console is not the surface they are for. The keeping is the point: [info]
@@ -464,8 +462,7 @@ class LogService {
   /// argues that reversal; `test/caught_budget_test.dart` is the ceiling that
   /// keeps it honest, because moving *commentary* here would lower
   /// `test/log_level_budget_test.dart` as legitimately as a real failure does.
-  static void caught(String msg) =>
-      _emit('[caught] $msg', level: KeptLevel.caught, console: infoOn);
+  static void caught(String msg) => _keep(KeptLevel.caught, '[caught] $msg');
 
   /// Emits a kept line another isolate wrote, keeping the prefix it already
   /// has.
@@ -475,10 +472,16 @@ class LogService {
   /// through [_emit] once already and starts with its level, `[caught] ...`.
   /// Passing it to [caught] again kept `[caught] [caught] ...` (#580).
   ///
-  /// Printed under the same gate as the level's own entry point, so a
-  /// forwarded line reaches the console only when a line written here would.
-  static void relay(KeptLevel level, String body) => _emit(
-    body,
+  /// `spawnAttackIsolate` is its one caller, and `test/caught_budget_test.dart`
+  /// keeps it so: a line kept through here is one no level budget counts.
+  static void relay(KeptLevel level, String body) => _keep(level, body);
+
+  /// Keeps [line] at [level] and prints it under that level's gate.
+  ///
+  /// The one table of gates, so a line [relay]ed reaches the console exactly
+  /// when one written here at its level would.
+  static void _keep(KeptLevel level, String line) => _emit(
+    line,
     level: level,
     console: switch (level) {
       KeptLevel.error => errorOn,
