@@ -62,11 +62,10 @@ void main() {
 
     test('reads a partner index as the key, the first partner included', () {
       for (final index in [0, 1]) {
-        expect(
-          crackWith(index),
-          (key: BigInt.from(FakeEngine.key), ambiguous: false),
-          reason: 'index $index',
-        );
+        expect(crackWith(index), (
+          key: BigInt.from(FakeEngine.key),
+          ambiguous: false,
+        ), reason: 'index $index');
       }
     });
 

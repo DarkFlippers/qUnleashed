@@ -804,10 +804,7 @@ ReaderParts buildRun(
       mfClassicKeyDict.user: dictionary,
     },
   );
-  final reader = FakeReaderCrack(
-    onAttack: onAttack,
-    ambiguousOn: ambiguousOn,
-  );
+  final reader = FakeReaderCrack(onAttack: onAttack, ambiguousOn: ambiguousOn);
   final filters = <FakeReaderKeys>[];
   final controller = RecoverController(
     client: client,
