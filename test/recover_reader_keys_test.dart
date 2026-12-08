@@ -6,6 +6,7 @@ import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_controller.dart';
 import 'package:qunleashed/pages/tools/mifare/recover_models.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/native.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
@@ -86,13 +87,18 @@ void main() {
     });
 
     // Either half opened by a key already in hand means the line is that key or
-    // a mix of it and another - and a mix cannot crack. Attacking it anyway is
-    // the one avoidable cost of a multi-key sector.
-    test('is not attacked when either half is a key already found', () async {
-      final run = await recover([line(1, 1), line(2, 1), line(1, 3)]);
+    // a mix of it and another - and a mix cannot crack. The half left over is
+    // still cracked, against the attempts in reach after it that no key in hand
+    // opens - so never the half beside it: that pair could only give back the
+    // key that opened its neighbour.
+    test(
+      'does not pair a half with the one beside it a found key opens',
+      () async {
+        final run = await recover([line(1, 1), line(2, 1), line(1, 3)]);
 
-      expect(run.reader.lineAttacks, 1);
-    });
+        expect(run.reader.lineAttacks, 1);
+      },
+    );
 
     test('gives up a dictionary key from either half', () async {
       final dictionary = '${keyHex(1)}\n';
@@ -116,10 +122,9 @@ void main() {
       expect(run.reader.attacked, 0);
     });
 
-    // Each half is checked on its own, so a known key sharing a line with a
-    // key already found is still seen - whichever line came first. In the
-    // backward run the known key sits in the second half, behind K2, already
-    // found: checking a line only until one half opens would miss it.
+    // Each half is checked on its own, so a known key is seen whichever half
+    // of whichever line it is in - and the key it shares a line with is still
+    // cracked, from attempts made with it.
     test('reports the same keys whichever order its lines come in', () async {
       final dictionary = '${keyHex(1)}\n';
       final forward = await recover([
@@ -281,7 +286,11 @@ void main() {
 
     expect(run.keysOn('0', 'A'), [keyHex(1), keyHex(2)]);
     expect(run.saved, containsAll([keyHex(1), keyHex(2)]));
-    expect(run.reader.attacked, 3, reason: 'every line is attacked instead');
+    expect(
+      run.reader.attacked,
+      5,
+      reason: 'every half with a partner after it is cracked instead',
+    );
   });
 
   group('a Stop part way through a sector', () {
@@ -297,6 +306,11 @@ void main() {
       expect(row.key, isNull);
       expect(row.note, l10n.mfHardnestedStopped);
       expect(run.stopped, isTrue);
+      expect(
+        run.controller.doneUnits,
+        0,
+        reason: 'the line under way, and those after it, were not finished',
+      );
     });
 
     test('keeps a key it already had, and says nothing more', () async {
@@ -346,6 +360,24 @@ void main() {
       expect(run.saved, containsAll([keyHex(1), keyHex(2), keyHex(3)]));
     });
 
+    // Attempts 1 2 | 3 1 | 2 3 | 1 2 | 3 1 | 2 3. The first 1, 2 and 3 each
+    // find their key, and the keys then open every later attempt. Cracking
+    // each line as it stands first, as the run used to, cost six cracks that
+    // could find nothing before the three that did. #576
+    test('finds each key in one crack', () async {
+      final run = await recover([
+        line(1, 2),
+        line(3, 1),
+        line(2, 3),
+        line(1, 2),
+        line(3, 1),
+        line(2, 3),
+      ]);
+
+      expect(run.keysOn('0', 'A'), [keyHex(1), keyHex(2), keyHex(3)]);
+      expect(run.reader.attacked, 3);
+    });
+
     // Eight attempts on, and no further: the first key 1 here is the first
     // attempt, the second is the ninth or the tenth.
     test('pairs an attempt with the next eight, and no later one', () async {
@@ -368,55 +400,53 @@ void main() {
       expect(far.keysOn('0', 'A'), [null]);
     });
 
-    test('does not attack a line again as a pair of its own halves', () async {
+    // The second half was already tried against the first, as its first
+    // partner: pairing them the other way round is the same attack again.
+    test('does not pair a half with one before it', () async {
       final run = await recover([line(1, 2)]);
 
       expect(run.reader.attacked, 1);
+      expect(run.reader.pairsTried, 1);
     });
 
-    // Attempts 1 2 | 3 1 | 2 3. Three line attacks, then: 1 with 3 (no), 1
-    // with 1 (key 1); 2 with 3 (no), 2 with 2 (key 2) - passing the second 1,
-    // which key 1 now opens; 3 with 3 (key 3) - passing its own line's 1, and
-    // the 2 key 2 opens. Each half a key opens and is passed is a pair that
+    // Attempts 1 2 | 3 1 | 2 3. 1 with 2, 3 and the second 1 (key 1); 2 with
+    // 3 and the second 2 (key 2) - passing the second 1, which key 1 now
+    // opens; 3 with the last 3 (key 3) - passing the second 1 and the 2 the
+    // keys found open. Each half a key opens and is passed is a pair that
     // could only repeat a key already found.
     test('does not pair an attempt a key already found opens', () async {
       final run = await recover([line(1, 2), line(3, 1), line(2, 3)]);
 
       expect(run.keysOn('0', 'A'), [keyHex(1), keyHex(2), keyHex(3)]);
-      expect(run.reader.pairsTried, 5);
-      expect(
-        run.reader.attacked,
-        3 + 3,
-        reason: 'one crack per attempt paired',
-      );
+      expect(run.reader.pairsTried, 3 + 2 + 1);
+      expect(run.reader.attacked, 3, reason: 'one crack per attempt paired');
     });
 
-    // Attempts 1 2 | 3 1 | 4 5. Key 1 comes from the first pairing, which
-    // opens the fourth attempt too - so that one is not then paired with the 4
-    // and the 5 after it, two pairs that could only find key 1 again.
+    // Attempts 1 2 | 3 1 | 4 5. Key 1 comes from the first crack, which opens
+    // the fourth attempt too - so that one is not then paired with the 4 and
+    // the 5 after it, two pairs that could only find key 1 again.
     test('does not start a pairing from an attempt already opened', () async {
       final run = await recover([line(1, 2), line(3, 1), line(4, 5)]);
 
       expect(run.keysOn('0', 'A'), [keyHex(1)]);
-      // 1 with 3, 1 with 1; 2 with 3, 4 and 5; 3 with 4 and 5.
-      expect(run.reader.pairsTried, 7);
-      expect(run.reader.attacked, 3 + 3);
+      // 1 with 2, 3 and 1; 2 with 3, 4 and 5; 3 with 4 and 5; 4 with 5.
+      expect(run.reader.pairsTried, 3 + 3 + 2 + 1);
+      expect(run.reader.attacked, 4);
     });
 
     // A reader that tried a list of keys once each: no pair opens anything,
-    // so every attempt meets every partner in reach - 15 pairs per line, less
-    // the 36 that would reach past the last attempt: 114 here. Still one
-    // crack for each attempt that has a partner, which is all but the last
-    // line's two.
+    // so every attempt meets every partner in reach - eight, less those that
+    // would reach past the last attempt: 124 here. Still one crack for each
+    // attempt that has a partner, which is all but the last.
     test('cracks each attempt once, however many partners it has', () async {
       final run = await recover([
         for (var i = 0; i < 10; i++) line(2 * i + 1, 2 * i + 2),
       ]);
 
       expect(run.keysOn('0', 'A'), [null]);
-      expect(run.reader.pairsTried, 15 * 10 - 36);
+      expect(run.reader.pairsTried, 12 * 8 + (7 + 6 + 5 + 4 + 3 + 2 + 1));
       expect(run.reader.lineAttacks, 10);
-      expect(run.reader.attacked, 10 + 18);
+      expect(run.reader.attacked, 19);
     });
 
     // The likeliest reader of all: one alternating a stock key with its own.
@@ -434,76 +464,60 @@ void main() {
       expect(run.skippedKnown, 0, reason: 'a pairing is an attack');
     });
 
-    test('says what it is doing while it pairs', () async {
-      RecoverState? during;
-      final run = await recover(
-        [line(1, 2), line(3, 1)],
-        onAttack: (controller, attacked) {
-          if (attacked == 3) during = controller.state;
-        },
-      );
+    // A dictionary scan is milliseconds on the UI isolate. Asked of every half
+    // before any crack, a reader that used one new key on a hundred lines froze
+    // the page for two hundred scans. Asked as each half is needed, the first
+    // crack finds the key, and the key then opens every half after it without
+    // a scan. The dictionary holds an unrelated key, so the run has one to ask.
+    test('asks the dictionaries only about the halves it needs', () async {
+      final dictionary = '${keyHex(99)}\n';
+      final oneKey = await recover([
+        for (var i = 0; i < 50; i++) line(1, 1),
+      ], dictionary: dictionary);
+      final everyKeyOnce = await recover([
+        for (var i = 0; i < 10; i++) line(2 * i + 1, 2 * i + 2),
+      ], dictionary: dictionary);
 
-      expect(run.reader.lineAttacks, 2);
+      expect(oneKey.filters.first.scans, 9, reason: 'a half and 8 partners');
       expect(
-        during,
-        isA<RecoverCalculating>().having(
-          (s) => s.label,
-          'label',
-          l10n.mfPairingReaderAttempts,
-        ),
+        everyKeyOnce.filters.first.scans,
+        20,
+        reason: 'each half once, however many times it is a partner',
       );
     });
 
-    // Attempts 1 2 | 3 1 take four cracks - two lines, then the 1 paired
-    // (key 1) and the 2; the fifth is the next sector's line, which must not
-    // still read as pairing.
-    test('stops saying so once it is done', () async {
-      RecoverState? after;
+    // Attempts 1 2 | 3 4: the first line's halves are both cracked before it
+    // counts as done, and the second line's first half after.
+    test('finishes a line once its halves are cracked', () async {
+      final done = <int, int>{};
       final run = await recover(
-        [line(1, 2), line(3, 1), line(5, 5, sector: 1)],
-        onAttack: (controller, attacked) {
-          if (attacked == 5) after = controller.state;
-        },
+        [line(1, 2), line(3, 4)],
+        onAttack: (controller, attacked) =>
+            done[attacked] = controller.doneUnits,
       );
 
-      expect(run.reader.lineAttacks, 3);
-      expect(
-        after,
-        isA<RecoverCalculating>().having((s) => s.label, 'label', isNull),
-      );
+      expect(done, {1: 0, 2: 0, 3: 1});
+      expect(run.controller.doneUnits, 2);
     });
 
     test('stops like any attack', () async {
       final run = await recover(
-        [line(1, 2), line(3, 4)],
+        [line(1, 2), line(3, 4), line(5, 6)],
         onAttack: (controller, attacked) {
           if (attacked == 3) controller.stop();
         },
       );
 
-      expect(run.reader.attacked, 3, reason: 'one pairing, then the Stop');
+      expect(run.reader.attacked, 3, reason: 'no crack after the Stop');
       expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (null, l10n.mfHardnestedStopped),
       ]);
     });
 
-    test('starts no pairing after a Stop during the last line', () async {
-      final run = await recover(
-        [line(1, 2), line(3, 4)],
-        onAttack: (controller, attacked) {
-          if (attacked == 2) controller.stop();
-        },
-      );
-
-      expect(run.reader.attacked, 2, reason: 'no pairing after the Stop');
-      expect(run.controller.entries.map((e) => (e.key, e.note)), [
-        (null, l10n.mfHardnestedStopped),
-      ]);
-    });
-
-    // Attempts 1 2 | 3 3 | 3 3 | 3 3 | 4 1. The middle lines leave none of
-    // their halves open, so the second 1 is only three open halves after the
-    // first - but nine attempts on, past the reach.
+    // Attempts 1 2 | 3 3 | 3 3 | 3 3 | 4 1, with 3 in the dictionary. The
+    // middle lines are opened before anything is cracked, so among the halves
+    // left open the second 1 is only three after the first - but it is nine
+    // attempts on, past the reach.
     test('counts its reach in attempts, not in halves left open', () async {
       final run = await recover([
         line(1, 2),
@@ -511,9 +525,61 @@ void main() {
         line(3, 3),
         line(3, 3),
         line(4, 1),
-      ]);
+      ], dictionary: '${keyHex(3)}\n');
 
       expect(run.keysOn('0', 'A'), [keyHex(3)]);
+      // What the test rests on: the middle lines opened, not cracked. With
+      // them cracked, the halves left open are counted the same as attempts.
+      expect(run.reader.attacked, 3);
+    });
+
+    // More than one key fits, so none is reported - and nothing else in the
+    // run would say a key the reader surely used never came. #577
+    test('names the sector key when more than one key fits', () async {
+      recordKeptLines();
+      final run = await recover([line(1, 2)], ambiguousOn: {1});
+
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
+        (null, null),
+      ]);
+      final lines = keptAbout('more than one key fits');
+      expect(lines, [
+        matches(
+          RegExp(
+            r'^\[caught\] \[Recover\] mfkey32 on 0/A: more than one key fits '
+            r'reader attempt nt=0001[0-9a-f]{4} and a partner, so none was '
+            r'reported$',
+          ),
+        ),
+      ]);
+      expect(keptLevelOf(lines.single), KeptLevel.caught);
+      expect(run.hasFailures, isFalse, reason: 'a miss, not a failure');
+    });
+
+    // The nonce names the attempt - here a line's first half, then its second
+    // - and is what keeps two such log lines in a row from folding into one.
+    test('names each attempt more than one key fits', () async {
+      recordKeptLines();
+      await recover([line(1, 2), line(3, 4)], ambiguousOn: {1, 2});
+
+      expect(keptAbout('more than one key fits'), [
+        contains('nt=0001'),
+        contains('nt=0003'),
+      ]);
+    });
+
+    // Stop is checked before a crack, not before a half with no partner left
+    // is passed over: a sector whose last crack saw the Stop ends as it would
+    // have without one - no key, and its line counted.
+    test('ends a sector whose last crack is done as if not stopped', () async {
+      final run = await recover([
+        line(1, 2),
+      ], onAttack: (controller, _) => controller.stop());
+
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
+        (null, null),
+      ]);
+      expect(run.controller.doneUnits, 1);
     });
   });
 
@@ -550,20 +616,21 @@ void main() {
       expect(keptAbout('[Recover] mfkey32 attack failed on 1/A'), isNotEmpty);
     });
 
-    test('during pairing costs its sector key, not the run', () async {
+    test('pairing across lines costs its sector key, not the run', () async {
       recordKeptLines();
-      // Two line attacks on sector 0, then its first pairing throws.
-      final run = await failOn(3, [
+      // The second half of sector 0's first line, whose partners are all on
+      // the line after it, throws.
+      final run = await failOn(2, [
         line(1, 2),
-        line(3, 1),
-        line(4, 4, sector: 1),
+        line(3, 4),
+        line(5, 5, sector: 1),
       ]);
 
-      expect(run.reader.attacked, 4, reason: 'no pairing after the throw');
-      expect(run.saved, [keyHex(4)]);
+      expect(run.reader.attacked, 3, reason: 'nothing more on sector 0');
+      expect(run.saved, [keyHex(5)]);
       expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
         ('0', null, l10n.mfAttackFailed),
-        ('1', keyHex(4), null),
+        ('1', keyHex(5), null),
       ]);
       expect(keptAbout('[Recover] mfkey32 attack failed on 0/A'), isNotEmpty);
     });
@@ -598,25 +665,28 @@ void main() {
 
     // The rest of the sector's lines are given up - an engine that failed
     // once would fail on each, and say so every time - but they still count
-    // as done, or the readout never reaches the end.
+    // as done, or the readout never reaches the end. And the failure has a
+    // row beside the key: on its own, that key reads as a sector key finished,
+    // when the lines given up might have held another.
     test('keeps what its sector key had found, and the count whole', () async {
       final run = await failOn(2, [line(1, 1), line(2, 3), line(4, 4)]);
 
       expect(run.reader.attacked, 2);
+      expect(run.saved, [keyHex(1)]);
       expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (keyHex(1), null),
+        (null, l10n.mfAttackFailed),
       ]);
       expect(run.controller.doneUnits, run.controller.totalUnits);
       expect(run.hasFailures, isTrue);
     });
 
-    // Two failed lines before the throw leave four halves that could be paired
-    // with each other - four pairs, in two more cracks on an engine that just
-    // broke.
+    // A throw on the third half leaves two more with partners after them - two
+    // more cracks on an engine that just broke.
     test('is not tried again on the halves it left', () async {
       final run = await failOn(3, [line(1, 2), line(3, 4), line(5, 6)]);
 
-      expect(run.reader.attacked, 3, reason: 'no pairing after it');
+      expect(run.reader.attacked, 3, reason: 'no crack after it');
     });
   });
 
@@ -693,65 +763,59 @@ String line(
 BigInt keyOf(int id) => BigInt.from(0xA0A1A2A30000 + id);
 String keyHex(int id) => formatMifareKey(keyOf(id).toInt());
 
-/// Cracks a line only when both halves were made with the same key, as
-/// mfkey32 does - and an attempt paired with others the same way, one pair at
-/// a time.
+/// Cracks an attempt paired with others as mfkey32 does: one pair at a time,
+/// in order, and a pair only when both were made with the same key.
 class FakeReaderCrack implements MfKey32Recoverer {
-  FakeReaderCrack({this.onAttack});
+  FakeReaderCrack({this.onAttack, this.ambiguousOn = const {}});
 
   final void Function(int attacked)? onAttack;
 
-  /// Cracks made: one per line attacked, and one per attempt paired, however
-  /// many partners it was tried against.
+  /// The cracks, by number, that answer "more than one key fits" instead.
+  final Set<int> ambiguousOn;
+
+  /// Cracks made: one per attempt paired, however many partners it was tried
+  /// against.
   int attacked = 0;
 
   /// The pairs [pairKey] tried, stopping at the first that cracked: what the
   /// choice of partners decides, where [attacked] counts the cracks.
   int pairsTried = 0;
 
-  /// The attacks made on a whole line as logged. Every [bruteforceKey] call
-  /// should be one; counting them by their nonces is what would show two
-  /// halves from different lines sent there instead. A [line] gives its first
-  /// half an `nt` from 0x10000 and its second from 0x30000, with the same low
-  /// bits.
+  /// The cracks whose first partner was the attempt's own line's other half:
+  /// a line attacked as logged. Counted by their nonces - a [line] gives its
+  /// first half an `nt` from 0x10000 and its second from 0x30000, with the
+  /// same low bits.
   int lineAttacks = 0;
 
   @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce n) async {
-    // Counted on its own line: as the argument of `?.call` it would not be
-    // evaluated at all whenever onAttack is null.
-    attacked++;
-    if (n.nt0 >> 16 == 0x1 &&
-        n.nt1 >> 16 == 0x3 &&
-        n.nt0 & 0xFFFF == n.nt1 & 0xFFFF) {
-      lineAttacks++;
-    }
-    onAttack?.call(attacked);
-    final id = _keyIn(n.nr0);
-    final clean =
-        _madeWith(n.uid, n.nt0, n.nr0, n.ar0, id) &&
-        _madeWith(n.uid, n.nt1, n.nr1, n.ar1, id);
-    return clean ? keyOf(id) : null;
-  }
-
-  @override
-  Future<BigInt?> pairKey(
+  Future<PairResult> pairKey(
     int uid,
     ReaderAttempt attempt,
     List<ReaderAttempt> partners,
   ) async {
+    // Counted on its own line: as the argument of `?.call` it would not be
+    // evaluated at all whenever onAttack is null.
     attacked++;
+    final other = partners.first;
+    if (attempt.nt >> 16 == 0x1 &&
+        other.nt >> 16 == 0x3 &&
+        attempt.nt & 0xFFFF == other.nt & 0xFFFF) {
+      lineAttacks++;
+    }
     onAttack?.call(attacked);
+    if (ambiguousOn.contains(attacked)) return (key: null, ambiguous: true);
     final id = _keyIn(attempt.nr);
     if (!_madeWith(uid, attempt.nt, attempt.nr, attempt.ar, id)) {
       pairsTried += partners.length;
-      return null;
+      return (key: null, ambiguous: false);
     }
     for (final p in partners) {
       pairsTried++;
-      if (_madeWith(uid, p.nt, p.nr, p.ar, id)) return keyOf(id);
+      if (_madeWith(uid, p.nt, p.nr, p.ar, id)) {
+        return (key: keyOf(id), ambiguous: false);
+      }
     }
-    return null;
+    return (key: null, ambiguous: false);
   }
 }
 
@@ -764,6 +828,9 @@ class FakeReaderKeys implements KnownKeyFilter {
   final Set<String> keys;
   bool disposed = false;
 
+  /// How many times [readerMatch] was asked: one scan each, in the real one.
+  int scans = 0;
+
   @override
   BigInt? readerMatch({
     required int uid,
@@ -771,6 +838,7 @@ class FakeReaderKeys implements KnownKeyFilter {
     required int nr,
     required int ar,
   }) {
+    scans++;
     if (disposed) return null;
     final id = _keyIn(nr);
     final known = keys.contains(keyHex(id)) && _madeWith(uid, nt, nr, ar, id);
@@ -798,6 +866,7 @@ ReaderParts buildRun(
   String dictionary = '',
   void Function(int attacked)? onAttack,
   bool foundKeysFilterFails = false,
+  Set<int> ambiguousOn = const {},
 }) {
   final client = FakeUploadClient(
     '',
@@ -806,7 +875,7 @@ ReaderParts buildRun(
       mfClassicKeyDict.user: dictionary,
     },
   );
-  final reader = FakeReaderCrack(onAttack: onAttack);
+  final reader = FakeReaderCrack(onAttack: onAttack, ambiguousOn: ambiguousOn);
   final filters = <FakeReaderKeys>[];
   final controller = RecoverController(
     client: client,
@@ -833,13 +902,14 @@ ReaderParts buildRun(
 }
 
 /// Runs [lines] to the end, with the page kept open throughout. [onAttack]
-/// runs as each brute force begins, with the number of attacks so far - to
+/// runs as each crack begins, with the number of attacks so far - to
 /// press Stop, read the state, or throw as a failing engine would.
 Future<ReaderParts> recover(
   List<String> lines, {
   String dictionary = '',
   void Function(RecoverController controller, int attacked)? onAttack,
   bool foundKeysFilterFails = false,
+  Set<int> ambiguousOn = const {},
 }) async {
   late final ReaderParts parts;
   parts = buildRun(
@@ -849,6 +919,7 @@ Future<ReaderParts> recover(
         ? null
         : (attacked) => onAttack(parts.controller, attacked),
     foundKeysFilterFails: foundKeysFilterFails,
+    ambiguousOn: ambiguousOn,
   );
   addTearDown(parts.controller.dispose);
 

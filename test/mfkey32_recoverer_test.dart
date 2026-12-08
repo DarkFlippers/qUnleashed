@@ -1,11 +1,7 @@
 import 'dart:ffi';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
-import 'package:qunleashed/services/logging.dart';
-
-import 'kept_lines.dart';
 
 /// Stands in for `qunleashed_mfkey32_recover_paired`: records what it was
 /// handed, reading the partners back the way the C does - `count` triples - and
@@ -37,21 +33,6 @@ class FakeEngine {
   }
 }
 
-/// Records the call [bruteforceKey] makes instead of spawning the engine.
-class RecordingRecoverer extends NativeMfKey32Recoverer {
-  (int, ReaderAttempt, List<ReaderAttempt>)? paired;
-
-  @override
-  Future<BigInt?> pairKey(
-    int uid,
-    ReaderAttempt attempt,
-    List<ReaderAttempt> partners,
-  ) async {
-    paired = (uid, attempt, partners);
-    return null;
-  }
-}
-
 void main() {
   const uid = 0x9DAEF650;
   const attempt = (nt: 0x45EE5956, nr: 0x5DBDA898, ar: 0xC10FF355);
@@ -60,10 +41,8 @@ void main() {
     (nt: 0x01020304, nr: 0x05060708, ar: 0xFFFFFFFF),
   ];
 
-  setUp(recordKeptLines);
-
   group('pairWith', () {
-    BigInt? crackWith(int code) =>
+    PairResult crackWith(int code) =>
         pairWith(FakeEngine(code).call, uid, attempt, partners);
 
     test(
@@ -83,26 +62,19 @@ void main() {
 
     test('reads a partner index as the key, the first partner included', () {
       for (final index in [0, 1]) {
-        expect(
-          crackWith(index),
-          BigInt.from(FakeEngine.key),
-          reason: 'index $index',
-        );
+        expect(crackWith(index), (
+          key: BigInt.from(FakeEngine.key),
+          ambiguous: false,
+        ), reason: 'index $index');
       }
     });
 
     test('reads -1 as no key', () {
-      expect(crackWith(-1), isNull);
-      expect(keptAbout('mfkey32'), isEmpty);
+      expect(crackWith(-1), (key: null, ambiguous: false));
     });
 
-    test('reads -3 as no key, and keeps a line naming the attempt', () {
-      expect(crackWith(-3), isNull);
-
-      final lines = keptAbout('more than one key fits');
-      expect(lines, isNotEmpty);
-      expect(lines.single, contains('nt=45ee5956'));
-      expect(keptLevelOf(lines.single), KeptLevel.caught);
+    test('reads -3 as no key, because more than one fits', () {
+      expect(crackWith(-3), (key: null, ambiguous: true));
     });
 
     test('reads -2 as a failed attack, not as no key', () {
@@ -130,30 +102,10 @@ void main() {
     });
   });
 
-  test('a line is its first attempt paired with its second alone', () async {
-    final recoverer = RecordingRecoverer();
-    const nonce = MfKey32Nonce(
-      sectorName: '0',
-      keyName: 'A',
-      uid: uid,
-      nt0: 1,
-      nr0: 2,
-      ar0: 3,
-      nt1: 4,
-      nr1: 5,
-      ar1: 6,
-    );
-
-    await recoverer.bruteforceKey(nonce);
-
-    // Field by field: a record holding a list compares the list by identity.
-    final (pairedUid, first, others) = recoverer.paired!;
-    expect(pairedUid, uid);
-    expect(first, (nt: 1, nr: 2, ar: 3));
-    expect(others, [(nt: 4, nr: 5, ar: 6)]);
-  });
-
   test('an empty partner list is no key, without the engine', () async {
-    expect(await NativeMfKey32Recoverer().pairKey(uid, attempt, []), isNull);
+    expect(await NativeMfKey32Recoverer().pairKey(uid, attempt, []), (
+      key: null,
+      ambiguous: false,
+    ));
   });
 }

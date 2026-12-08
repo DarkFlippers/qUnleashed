@@ -467,6 +467,23 @@ class LogService {
   static void caught(String msg) =>
       _emit('[caught] $msg', level: KeptLevel.caught, console: infoOn);
 
+  /// Emits a kept line another isolate wrote, keeping the prefix it already
+  /// has.
+  ///
+  /// [keptSink] is per-isolate, so `spawnAttackIsolate` hands the spawned
+  /// isolate a sink that sends each `(level, body)` back. That body has been
+  /// through [_emit] once already and starts with its level, `[caught] ...`.
+  /// Passing it to [caught] again kept `[caught] [caught] ...` (#580).
+  ///
+  /// Kept, through this isolate's fold, and not printed: the isolate that wrote
+  /// it printed it already, under the same const gate, so a second print here
+  /// showed every forwarded line twice.
+  ///
+  /// `spawnAttackIsolate` is its one caller, and `test/caught_budget_test.dart`
+  /// keeps it so: a line kept through here is one no level budget counts.
+  static void relay(KeptLevel level, String body) =>
+      _emit(body, level: level, console: false);
+
   /// Running commentary, and the one level that does not survive.
   ///
   /// Never kept, in any build: [keptSink] is handed errors, warnings and

@@ -453,18 +453,15 @@ import 'ratchet.dart';
 ///
 /// At most one line per dictionary read, naming the first five, so a file of
 /// the wrong protocol costs two lines and not one per key.
-/// The thirty-first is `spawnAttackIsolate`'s relay, which is not a failure of
-/// its own: it re-emits a line a spawned isolate wrote, at the level that
-/// isolate chose.
+/// `spawnAttackIsolate`'s relay used to be counted here, as the `caught` arm
+/// of a switch that passed a spawned isolate's line back through
+/// `LogService.caught` - which prefixed it a second time (#580). It goes
+/// through `LogService.relay` now, which this rule does not count, and the
+/// isolate's own call is counted in its own area. The last test below keeps
+/// `relay` to that one caller, since a line kept through it is one no budget
+/// sees.
 ///
-/// Counted here because this is where such a line re-enters `LogService` - the
-/// `caught` arm of a three-way switch over `KeptLevel`. The alternative was
-/// handing the line straight to the sink, which would keep this number down by
-/// skipping the console and the gates the level exists for. One site stands in
-/// for every `caught` an engine writes while it runs in an isolate, so this
-/// number does not grow as engines are added.
-///
-/// The thirty-second to thirty-fifth are the Windows app update (ADR 0018),
+/// The thirty-first to thirty-fourth are the Windows app update (ADR 0018),
 /// each a fallback that changes what the user is offered:
 ///
 ///  * `AppUpdateSettings.onLoadFailed` - the stored channel could not be
@@ -480,26 +477,26 @@ import 'ratchet.dart';
 ///  * `_check` failing outright. The timer adds at most four a day on an
 ///    offline machine, plus one per launch, Check now or channel switch.
 ///
-/// The thirty-sixth is `install` finding the release it was about to
+/// The thirty-fifth is `install` finding the release it was about to
 /// download gone - the `dev` one is replaced on every push to `main`, so an
 /// update found hours ago can be a 404 now. It checks again, which offers
 /// the replacement; the line is the record that the first attempt went
 /// nowhere.
 ///
-/// The thirty-seventh is `WindowsUninstallController.windowIsOpen` unable
+/// The thirty-sixth is `WindowsUninstallController.windowIsOpen` unable
 /// to delete the file the uninstaller waits on - usually because it stopped
 /// waiting and deleted it first. The stock uninstall goes on without the
 /// window, as designed, and the window closes; the line is the record that
 /// a copy took that long to open it, or of what else stood in the way.
 ///
-/// The thirty-eighth is `WindowsSetupController.startUpdate` unable to take
+/// The thirty-seventh is `WindowsSetupController.startUpdate` unable to take
 /// the app's own update from the app, which waits for its window and gives up
 /// by deleting the file the window would have: usually because it did that
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
 ///
-/// The thirty-ninth is `AppUpdateController.loadNotes` failing to read the
+/// The thirty-eighth is `AppUpdateController.loadNotes` failing to read the
 /// release notes the update prompt shows, or reading notes that do not hash
 /// to what `SHA256SUMS` gives. The prompt then shows none, which is what it
 /// showed before there were any, and nothing on screen says notes were meant
@@ -509,8 +506,15 @@ import 'ratchet.dart';
 /// wrong file. A read that fails otherwise is retried and logged once per
 /// check that answers with a newer build, plus once per opening of the
 /// prompt.
+///
+/// The thirty-ninth and fortieth are `FileBuiltInDictCache`, the copy of a
+/// firmware's built-in key dictionary kept under its MD5, through which the
+/// stock MIFARE list - 67 KB, half a minute over Bluetooth - is read off the
+/// Flipper once per firmware. `get` failing, or finding a copy that no longer
+/// matches its MD5, means this visit reads it off the Flipper; `put` failing
+/// means the next one does too. Once per dictionary opened.
 const Map<String, int> kBudget = {
-  'services': 39,
+  'services': 40,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -560,12 +564,45 @@ const Map<String, int> kBudget = {
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18. `pairWith` in `mfkey32_recoverer.dart`: more than one key fits a pair
-  //    of reader attempts, so none is reported. Not a failure, and to the user
-  //    the same as no key - but the only record of a key the reader surely
-  //    used and the run never gave. At most once per crack, written in the
-  //    attack isolate and forwarded by `spawnAttackIsolate`.
-  'pages/tools': 18,
+  // 18. `_recoverReader`'s crack in `recover_controller.dart`: more than one
+  //    key fits a pair of reader attempts, so none is reported. Not a
+  //    failure, and to the user the same as no key - but the only record of a
+  //    key the reader surely used and the run never gave. At most once per
+  //    crack, naming the sector key (#577).
+  //
+  // 19-26. Key Dictionaries, each an operation that did not do what was asked;
+  //    the line carries the exception the page's sentence cannot:
+  //
+  //    * `KeyDictsPage._list` unable to list the folders the dictionaries
+  //      live in, so the page has nothing to show.
+  //    * `KeyDictController.reload` unable to list a user dictionary's folder
+  //      or read the dictionary or a copy beside it.
+  //    * `KeyDictController._readUser` taking in a copy left by a write that
+  //      did not finish - the `.tmp` of a rename cut short, the recovery
+  //      tools' `.bak` - and saving the keys it put back. Not a failure of
+  //      this visit's, and the page shows only the result; the line is the
+  //      record of where those keys came from, and says what was seen - which
+  //      save left a `.tmp` cannot be known once its page is gone.
+  //    * `KeyDictController._write` finding the file cut short by its own
+  //      rename, which failed or whose answer was lost, and writing it again.
+  //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
+  //    * `KeyDictController._readChanged` after the file was found changed on
+  //      the Flipper since it was read - a key added or deleted there, the
+  //      file removed - and reloading it instead of undoing that: the changes
+  //      made on the page since the last save were not saved. Not a file a
+  //      rename of this page's cut short, which the line above writes again.
+  //    * `KeyDictController._failed`, a save that did not land: the MD5
+  //      check, the write, the rename, or the read after a change, which
+  //      names the change.
+  //    * `KeyDictController._write` unable to delete the recovery tools' copy
+  //      after a save landed. Not shown - the save did what was asked - but
+  //      until it goes, a recovery run would put back keys deleted here, so
+  //      the line is the record of why one came back.
+  //
+  //    At most three per save - a file cut short, the write over it refused,
+  //    the reload taking in the recovery tools' copy - and two otherwise; saves
+  //    are coalesced to one per burst of edits.
+  'pages/tools': 26,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 4,
@@ -660,6 +697,29 @@ void main() {
           'test/caught_budget_test.dart and say which operation. If it is '
           'commentary, it belongs at info.\n'
           'See $kAdr',
+    );
+  });
+
+  // `relay` keeps a line at any level and is counted by no budget, which is
+  // right for the one line that was already counted where an isolate wrote it
+  // and a way around every budget anywhere else.
+  test('nothing but spawnAttackIsolate relays a line', () {
+    final result = countAcrossLib(
+      (unit, _) => linesWhere(
+        unit,
+        (node) => node.methodName.name == 'relay' && isLogServiceCall(node),
+      ),
+    );
+    expect(
+      [
+        for (final site in result.sites.values.expand((sites) => sites))
+          site.substring(0, site.lastIndexOf(':')),
+      ],
+      ['lib/services/native.dart'],
+      reason:
+          'LogService.relay keeps a line no level budget counts; only '
+          'spawnAttackIsolate, forwarding a line already counted where an '
+          'attack isolate wrote it, may call it',
     );
   });
 }
