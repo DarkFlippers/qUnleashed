@@ -6,6 +6,14 @@
 # This file owns the reasoning; `auto-release.yml`, `docs/releasing.md` and ADR
 # 0014 §7 describe what it produces and point here for why.
 #
+# The same body is uploaded as `RELEASE_NOTES.md`, which the Windows update
+# prompt shows (ADR 0018 §3). It leaves out the first line by its `version: `
+# prefix and a last line starting `[All changes](`, matched on that text in
+# `lib/services/app_update/release_feed.dart` - and installed copies keep
+# matching it. So rewording the version line, which `auto-release.yml` builds
+# and passes in as `--summary`, puts it back into every prompt, and rewording
+# the link here puts it back into every dev build's.
+#
 # A release gets `CHANGELOG.md` as it stands, which is what the file is for: it
 # accumulates until a stable release, so the page answers "what is new since the
 # last release" in the prose somebody wrote at the time.

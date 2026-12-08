@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/changelog_renderer.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/navigation.dart';
 import '../../../components/open_url.dart';
@@ -9,6 +12,7 @@ import '../../../services/app_update/release_feed.dart';
 import '../../../services/flipper_activity.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../services/logging.dart';
 import '../../../theme/theme.dart';
 import '../app_update_scope.dart';
 
@@ -338,18 +342,134 @@ class _StatusCard extends StatelessWidget {
 /// Settings button. Stays open through the download, drawing its progress,
 /// and through a failure, saying so; once the update window is up, the app
 /// closes from under it. Closing it cancels nothing.
+///
+/// Shows the release's notes when they have been read, and reads them again
+/// on opening if the check could not.
+///
+/// [renderHtml] stands in for the markdown-to-HTML pass, for tests: no input
+/// is known to make [buildChangelogHtml] throw, so the fallback for when it
+/// does is not reachable from a test any other way. A parameter rather than a
+/// global, as on the firmware changelog page, so that nothing can replace
+/// the renderer for the whole process.
 Future<void> showAppUpdatePrompt(
   BuildContext context,
-  AppUpdateController updates,
-) => showDialog<void>(
-  context: context,
-  builder: (_) => _AppUpdatePrompt(updates: updates),
-);
+  AppUpdateController updates, {
+  @visibleForTesting String Function(String source)? renderHtml,
+}) {
+  unawaited(
+    guarded('[AppUpdate] reading the release notes', updates.loadNotes),
+  );
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _AppUpdatePrompt(updates: updates, renderHtml: renderHtml),
+  );
+}
+
+/// The release notes in the prompt: a box that grows with them up to
+/// [maxHeight] and scrolls past it, so a release with seventy-four notes, as
+/// 0.16.0 had, does not push the buttons off the window, and a dev build with
+/// two does not sit in a box mostly empty.
+class _ReleaseNotes extends StatefulWidget {
+  const _ReleaseNotes({required this.notes, this.renderHtml});
+
+  final String notes;
+  final String Function(String source)? renderHtml;
+
+  /// Tall enough for a typical dev build's notes whole and a few of a
+  /// release's.
+  static const double maxHeight = 280;
+
+  /// The notes' own width rather than the title's: prose read at the title's
+  /// width would wrap every few words.
+  static const double width = 520;
+
+  @override
+  State<_ReleaseNotes> createState() => _ReleaseNotesState();
+}
+
+class _ReleaseNotesState extends State<_ReleaseNotes> {
+  final _scroll = ScrollController();
+
+  /// The notes as drawn, kept and handed back unchanged by [build], so that
+  /// the prompt's rebuild at every step of a download does not lay them out
+  /// again: each new `Html` widget is a new parser, and laying out 0.16.0's
+  /// notes - past 20 KB - took 80 ms in a debug build. Null until the first
+  /// build after the notes or the theme change.
+  Widget? _body;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The colours it was drawn in may have changed.
+    _body = null;
+  }
+
+  @override
+  void didUpdateWidget(_ReleaseNotes oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notes != oldWidget.notes) _body = null;
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The notes as Markdown rendered, or as the plain text they arrived as
+  /// when rendering them throws.
+  Widget _draw(QAppColors colors) {
+    try {
+      return ChangelogRenderer(
+        html: (widget.renderHtml ?? buildChangelogHtml)(widget.notes),
+        textColor: colors.dialogText,
+        mutedColor: colors.dialogMuted,
+        compact: true,
+      );
+    } catch (e, st) {
+      // Error, as on the firmware changelog page: no input is known to make
+      // the markdown pass throw, so a throw is this app's own and would be
+      // everyone's.
+      LogService.error(
+        '[AppUpdate] release notes render failed: '
+        '${LogService.describe(e, st)}',
+      );
+      return Text(widget.notes, style: TextStyle(color: colors.dialogText));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final body = _body ??= _draw(colors);
+    return Container(
+      width: _ReleaseNotes.width,
+      constraints: const BoxConstraints(maxHeight: _ReleaseNotes.maxHeight),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.dialogDivider),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      // Always drawn: on a desktop nothing else says the box scrolls, and
+      // the notes cut off at its edge read as the whole of them.
+      child: Scrollbar(
+        controller: _scroll,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: _scroll,
+          padding: const EdgeInsets.fromLTRB(14, 12, 18, 4),
+          child: body,
+        ),
+      ),
+    );
+  }
+}
 
 class _AppUpdatePrompt extends StatelessWidget {
-  const _AppUpdatePrompt({required this.updates});
+  const _AppUpdatePrompt({required this.updates, this.renderHtml});
 
   final AppUpdateController updates;
+  final String Function(String source)? renderHtml;
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +502,7 @@ class _AppUpdatePrompt extends StatelessWidget {
         // that.
         final release = updates.latest;
         final note = _cannotInstallNote(l10n, updates);
+        final notes = updates.releaseNotes;
         return AlertDialog(
           title: Text(
             release == null
@@ -396,6 +517,14 @@ class _AppUpdatePrompt extends StatelessWidget {
                 l10n.appUpdateInstalledVersion(updates.current?.label ?? ''),
                 style: muted,
               ),
+              // Flexible, so on a window too short for the box at its full
+              // height it gives way rather than the dialog overflowing.
+              if (notes != null) ...[
+                const SizedBox(height: 12),
+                Flexible(
+                  child: _ReleaseNotes(notes: notes, renderHtml: renderHtml),
+                ),
+              ],
               // "Available" is what the title says already.
               if (status != AppUpdateStatus.available) ...[
                 const SizedBox(height: 8),
