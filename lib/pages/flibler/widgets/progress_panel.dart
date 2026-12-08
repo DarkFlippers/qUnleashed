@@ -30,7 +30,9 @@ class AssemblerProgressPanel extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final progress = controller.progress;
-        final busy = controller.busy;
+        // A job, not [AssemblerController.busy]: between the setup's two
+        // downloads no job runs, and its label would be blank.
+        final busy = controller.job != AssemblerJob.none;
         final fraction = progress?.fraction;
         final title = progress?.title.isNotEmpty == true
             ? progress!.title

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../services/assembler/controller.dart';
+import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/appbar.dart';
 import '../../../components/cardlist.dart';
@@ -17,6 +19,7 @@ import '../../apps/actions.dart';
 import '../page.dart';
 import 'build_failure_card.dart';
 import 'controller.dart';
+import 'setup_card.dart';
 import '../../devices/device_scope.dart';
 
 class FliblerProjectPage extends StatefulWidget {
@@ -131,6 +134,17 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
 
   void _openSettings() {
     openRoute(context, AppRoute.assemblerSettings);
+  }
+
+  /// The setup card's button. A failure stays on the card, which says so;
+  /// success removes the card, so this says it in a notification instead,
+  /// unless the page has been left by then.
+  Future<void> _installMissing() async {
+    if (!await _ctrl.assembler.installMissing() || !mounted) return;
+    context.showNotification(
+      context.l10n.fliblerSetupDone,
+      type: QNotificationType.good,
+    );
   }
 
   Widget _padded(Widget child) => Padding(
@@ -288,7 +302,7 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     );
   }
 
-  Widget _bigButton(String label, Color color, VoidCallback onTap) {
+  Widget _bigButton(String label, Color color, VoidCallback? onTap) {
     return ProgressButton(
       text: label,
       color: color,
@@ -324,8 +338,15 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     if (_ctrl.loading) {
       return _bigProgress(context.l10n.fliblerLoadAction, colors.accent);
     }
-    if (_ctrl.assembler.busy) {
+    final assembler = _ctrl.assembler;
+    if (assembler.job == AssemblerJob.build) {
       return _bigProgress(context.l10n.fliblerBuildAction, colors.accent);
+    }
+    // An SDK or a toolchain downloading - from the card above, or the
+    // settings - is no build, and a Build spinning for the whole toolchain
+    // download read as one.
+    if (assembler.busy) {
+      return _bigButton(context.l10n.fliblerBuildAction, colors.accent, null);
     }
 
     final built = _ctrl.fap != null;
@@ -508,6 +529,16 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(0, 14, 0, 24),
               children: [
+                // First, so a missing part is seen before a build finds it.
+                if (AssemblerController.isSupported)
+                  FliblerSetupCard(
+                    assembler: _ctrl.assembler,
+                    onInstall: () => guarded(
+                      '[Flibler] installing the build tools',
+                      _installMissing,
+                    ),
+                    onOpenConsole: _openConsole,
+                  ),
                 _padded(_sourceField(context)),
                 if (_ctrl.kind == FliblerSourceKind.folder &&
                     _ctrl.folderPath.isNotEmpty) ...[

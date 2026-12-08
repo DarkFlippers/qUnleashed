@@ -10,6 +10,7 @@ import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../../../services/assembler/controller.dart';
 import '../../../services/assembler/remote_build_service.dart';
+import '../../flibler/widgets/status_text.dart';
 
 class AssemblerSettingsPage extends StatefulWidget {
   const AssemblerSettingsPage({
@@ -366,7 +367,8 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
           ? strings.fliblerToolchainReinstall('${toolchain?.installedVersion}')
           : deployed
           ? strings.fliblerToolchainUpdate(
-              '${toolchain?.installedVersion}',
+              // A folder without its VERSION file is v?, not vnull.
+              toolchain?.installedVersion ?? '?',
               '${toolchain?.version}',
             )
           : strings.fliblerToolchainDownload(toolchain?.version ?? '?'),
@@ -431,19 +433,13 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       _statusRow(
         context,
         'SDK',
-        status.sdkDeployed
-            ? '${status.version ?? '—'} · ${status.target ?? '—'}'
-            : context.l10n.fliblerNotInstalled,
+        sdkSummary(status, context.l10n),
         ok: status.sdkDeployed,
       ),
       _statusRow(
         context,
         context.l10n.fliblerStatusToolchain,
-        toolchain.isUpToDate
-            ? 'v${toolchain.installedVersion}'
-            : toolchain.isDeployed
-            ? 'v${toolchain.installedVersion} → v${toolchain.version}'
-            : context.l10n.fliblerNotInstalled,
+        toolchainSummary(toolchain, context.l10n),
         ok: toolchain.isUpToDate,
       ),
       _statusRow(context, context.l10n.fliblerStatusStateDir, status.stateDir),

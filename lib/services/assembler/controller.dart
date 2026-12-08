@@ -93,7 +93,10 @@ class AssemblerController extends ChangeNotifier {
   UfbtStatus? get status => _status;
   UfbtProgress? get progress => _progress;
   AssemblerJob get job => _job;
-  bool get busy => _job != AssemblerJob.none;
+
+  /// A job is running, or [installMissing] is - in the moment between its two
+  /// downloads as well, so nothing else starts there.
+  bool get busy => _job != AssemblerJob.none || _settingUp;
   UfbtUpdateChannel get channel => _channel;
   AssemblerSdkSource get sdkSource => _sdkSource;
   String get customIndexUrl => _customIndexUrl;
@@ -312,6 +315,9 @@ class AssemblerController extends ChangeNotifier {
         '[Assembler] status failed: ${LogService.describe(e, st)}',
       );
     }
+    // However they got there - the settings page, or ufbt outside the app -
+    // a failure to install says nothing about parts now in place.
+    if (localReady) _setupFailed = false;
     notifyListeners();
   }
 
@@ -321,32 +327,108 @@ class AssemblerController extends ChangeNotifier {
     force: force,
   );
 
-  Future<bool> downloadSdk({bool force = false}) {
-    return _run(
-      AssemblerJob.sdk,
-      () => installer.installSdk(taskForChannel(force: force)),
+  Future<bool> downloadSdk({bool force = false}) =>
+      _run(AssemblerJob.sdk, () => _deploySdk(force: force));
+
+  /// Forced while no SDK is deployed, which skips only the check whether the
+  /// one there is up to date: on Windows a toolchain installed first leaves
+  /// the SDK's folder behind with no state file in it, and that check throws
+  /// on it every time. dartufbt is where this belongs.
+  Future<bool> _deploySdk({bool force = false}) => installer.installSdk(
+    taskForChannel(force: force || !(_status?.sdkDeployed ?? false)),
+  );
+
+  Future<bool> downloadToolchain({bool force = false}) =>
+      _run(AssemblerJob.toolchain, () => _deployToolchain(force: force));
+
+  Future<bool> _deployToolchain({bool force = false}) async {
+    final before = installer.toolchainDeployer.status();
+    _logger.info(
+      'Checking toolchain: '
+      '${before.isDeployed ? 'installed v${before.installedVersion}' : 'not installed'}, '
+      'SDK needs v${before.version}',
     );
+    final ok = await installer.installToolchain(force: force);
+    final after = installer.toolchainDeployer.status();
+    if (!ok) {
+      _logger.error('Toolchain deploy failed');
+    } else if (before.isUpToDate && !force) {
+      _logger.info('Toolchain v${after.installedVersion} is up to date');
+    } else {
+      _logger.info('Toolchain deployed: v${after.installedVersion}');
+    }
+    return ok;
   }
 
-  Future<bool> downloadToolchain({bool force = false}) {
-    return _run(AssemblerJob.toolchain, () async {
-      final before = installer.toolchainDeployer.status();
-      _logger.info(
-        'Checking toolchain: '
-        '${before.isDeployed ? 'installed v${before.installedVersion}' : 'not installed'}, '
-        'SDK needs v${before.version}',
-      );
-      final ok = await installer.installToolchain(force: force);
-      final after = installer.toolchainDeployer.status();
-      if (!ok) {
-        _logger.error('Toolchain deploy failed');
-      } else if (before.isUpToDate && !force) {
-        _logger.info('Toolchain v${after.installedVersion} is up to date');
-      } else {
-        _logger.info('Toolchain deployed: v${after.installedVersion}');
+  bool _settingUp = false;
+  bool _setupFailed = false;
+
+  /// Whether [installMissing] is under way, for the card that shows it as one
+  /// run rather than two downloads. [busy] covers it as well.
+  bool get settingUp => _settingUp;
+
+  /// Whether the last [installMissing] that ran ended without both parts in
+  /// place. Each way it fails writes the reason to the console. Cleared by
+  /// the next attempt, and by any read that finds both parts in place,
+  /// however they got there.
+  bool get setupFailed => _setupFailed;
+
+  /// What [installMissing]'s two steps deploy, or a test's stand-ins, since
+  /// the real ones download hundreds of megabytes. Either runs as the
+  /// settings page's downloads do ([_runJob]): holding the job, and reading
+  /// the status again once it is done.
+  @visibleForTesting
+  late Future<bool> Function() installSdkStep = _deploySdk;
+  @visibleForTesting
+  late Future<bool> Function() installToolchainStep = _deployToolchain;
+
+  /// Installs whatever [status] says this computer still needs to build: the
+  /// SDK if none is deployed, then the toolchain if it is missing or is not
+  /// the version the SDK asks for - in that order, as the toolchain's version
+  /// is read from the SDK, and one without the other builds nothing. Stops at
+  /// the first that fails. Whether both are in place at the end; false
+  /// without trying while the assembler is [busy], this included, or where
+  /// it cannot build at all.
+  ///
+  /// Each download is the settings page's own, with the channel and the
+  /// index chosen there.
+  Future<bool> installMissing() async {
+    if (busy || !isSupported) return false;
+    _settingUp = true;
+    _setupFailed = false;
+    notifyListeners();
+    var ready = false;
+    try {
+      refreshStatus();
+      // Each step reads the status again once it is done, so the toolchain
+      // is judged against the version the new SDK names.
+      if (!(_status?.sdkDeployed ?? false) &&
+          !await _runJob(AssemblerJob.sdk, installSdkStep)) {
+        return false;
       }
-      return ok;
-    });
+      if (!(_status?.toolchain.isUpToDate ?? false) &&
+          !await _runJob(AssemblerJob.toolchain, installToolchainStep)) {
+        return false;
+      }
+      ready = localReady;
+      if (!ready) {
+        // Every step that ran said it worked and the status disagrees, or
+        // could not be read - which refreshStatus logs, but not to the
+        // console.
+        final status = _status;
+        _logger.error(
+          'Installed, but still not ready to build: SDK '
+          '${(status?.sdkDeployed ?? false) ? 'deployed' : 'not deployed'}, '
+          'toolchain ${status?.toolchain.installedVersion ?? 'none'} '
+          'of ${status?.toolchain.version ?? '?'}',
+        );
+      }
+      return ready;
+    } finally {
+      _settingUp = false;
+      _setupFailed = !ready;
+      notifyListeners();
+    }
   }
 
   String? _buildAlias;
@@ -365,7 +447,11 @@ class AssemblerController extends ChangeNotifier {
   /// as a build that took no time.
   Future<T> runBuild<T>(String alias, Future<T> Function() action) async {
     if (busy) {
-      throw StateError('Assembler is busy: ${_job.name}');
+      // `none` would be the gap between the setup's two downloads, or the
+      // wait after the last one.
+      throw StateError(
+        'Assembler is busy: ${_settingUp ? 'setup' : _job.name}',
+      );
     }
     return traced('assembler.build', (trace) async {
       _job = AssemblerJob.build;
@@ -383,14 +469,22 @@ class AssemblerController extends ChangeNotifier {
     });
   }
 
+  /// [_runJob], unless another job or the setup holds the assembler.
+  Future<bool> _run(AssemblerJob job, Future<bool> Function() action) async {
+    if (busy || !isSupported) return false;
+    return _runJob(job, action);
+  }
+
   /// Timed per job, so install, update and the rest are told apart rather
   /// than lumped under one name.
   ///
   /// `trace.failed()` because this catches its own failure and answers
   /// `false`: without it a failed SDK install would arrive as a successful
   /// operation. The same reason `FirmwareInstaller.install` needs it.
-  Future<bool> _run(AssemblerJob job, Future<bool> Function() action) async {
-    if (busy || !isSupported) return false;
+  ///
+  /// Without [_run]'s check, for [installMissing], which holds the assembler
+  /// across its steps and so reads as [busy] to [_run].
+  Future<bool> _runJob(AssemblerJob job, Future<bool> Function() action) {
     return traced('assembler.${job.name}', (trace) async {
       _job = job;
       _progress = null;
@@ -410,9 +504,9 @@ class AssemblerController extends ChangeNotifier {
         if (ok) _localFaulted = false;
         // Through refreshStatus for its catch: this runs in a finally, so an
         // unreadable ufbt state here would replace whatever the operation was
-        // reporting with a filesystem error from the cleanup. Unpinned - no
-        // test drives _run, which would want the installer faked and not just
-        // readStatus - so a change back to a bare readStatus() passes.
+        // reporting with a filesystem error from the cleanup. Unpinned: the
+        // setup card's tests run their steps through here, but with a status
+        // that always reads, so a change back to a bare readStatus() passes.
         refreshStatus();
       }
       return ok;
@@ -446,8 +540,26 @@ class AssemblerController extends ChangeNotifier {
         }
       case UfbtRawEvent():
         _appendRaw(event.text, event.newline);
-      case UfbtProgressEvent():
-        _progress = event.progress.isDone ? null : event.progress;
+      case UfbtProgressEvent(:final progress):
+        _progress = progress.isDone ? null : progress;
+        // ufbt's own console prints a failed task as an empty line, and the
+        // toolchain's unpacking says why it failed nowhere else: without this
+        // a Windows extract that ran out of disk reads "Toolchain deploy
+        // failed" and nothing more (tar elsewhere gives only its exit code).
+        // A failed download logs its reason as well, so that one is said
+        // twice. Reported as a warning, though the console shows it as an
+        // error: the step's own failure is the error report, and this is its
+        // reason.
+        final message = progress.message;
+        if (progress.state == UfbtProgressState.failed && message != null) {
+          final text = progress.title.isEmpty
+              ? message
+              : '${progress.title}: $message';
+          _append(
+            AssemblerLine(text, AssemblerLineKind.message, UfbtLogLevel.error),
+          );
+          LogService.warn('[Assembler] $text');
+        }
     }
     notifyListeners();
   }
