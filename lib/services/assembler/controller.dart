@@ -445,7 +445,8 @@ class AssemblerController extends ChangeNotifier {
   /// as a build that took no time.
   Future<T> runBuild<T>(String alias, Future<T> Function() action) async {
     if (busy) {
-      // `none` would be the gap between the setup's two downloads.
+      // `none` would be the gap between the setup's two downloads, or the
+      // wait after the last one.
       throw StateError(
         'Assembler is busy: ${_settingUp ? 'setup' : _job.name}',
       );
@@ -466,19 +467,21 @@ class AssemblerController extends ChangeNotifier {
     });
   }
 
+  /// [_runJob], unless another job or the setup holds the assembler.
+  Future<bool> _run(AssemblerJob job, Future<bool> Function() action) async {
+    if (busy || !isSupported) return false;
+    return _runJob(job, action);
+  }
+
   /// Timed per job, so install, update and the rest are told apart rather
   /// than lumped under one name.
   ///
   /// `trace.failed()` because this catches its own failure and answers
   /// `false`: without it a failed SDK install would arrive as a successful
   /// operation. The same reason `FirmwareInstaller.install` needs it.
-  Future<bool> _run(AssemblerJob job, Future<bool> Function() action) async {
-    if (busy || !isSupported) return false;
-    return _runJob(job, action);
-  }
-
-  /// [_run] without its check, for [installMissing], which holds the
-  /// assembler across its steps and so reads as [busy] to [_run].
+  ///
+  /// Without [_run]'s check, for [installMissing], which holds the assembler
+  /// across its steps and so reads as [busy] to [_run].
   Future<bool> _runJob(AssemblerJob job, Future<bool> Function() action) {
     return traced('assembler.${job.name}', (trace) async {
       _job = job;
@@ -500,8 +503,8 @@ class AssemblerController extends ChangeNotifier {
         // Through refreshStatus for its catch: this runs in a finally, so an
         // unreadable ufbt state here would replace whatever the operation was
         // reporting with a filesystem error from the cleanup. Unpinned: the
-        // setup card's tests drive _run, but with a status that always reads,
-        // so a change back to a bare readStatus() passes.
+        // setup card's tests run their steps through here, but with a status
+        // that always reads, so a change back to a bare readStatus() passes.
         refreshStatus();
       }
       return ok;

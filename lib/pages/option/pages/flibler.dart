@@ -367,7 +367,8 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
           ? strings.fliblerToolchainReinstall('${toolchain?.installedVersion}')
           : deployed
           ? strings.fliblerToolchainUpdate(
-              '${toolchain?.installedVersion}',
+              // A folder without its VERSION file is v?, not vnull.
+              toolchain?.installedVersion ?? '?',
               '${toolchain?.version}',
             )
           : strings.fliblerToolchainDownload(toolchain?.version ?? '?'),
