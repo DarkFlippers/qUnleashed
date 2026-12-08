@@ -17,6 +17,11 @@ InstalledCopy _copy(String? version) => InstalledCopy(
   version: version == null ? null : AppVersion.tryParse(version),
 );
 
+/// The file [copy] cannot start without.
+File _snapshotOf(InstalledCopy copy) => File(
+  [copy.directory, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
+);
+
 void main() {
   group('offerFor', () {
     final current = AppVersion.tryParse('0.19.0-dev.120')!;
@@ -72,8 +77,9 @@ void main() {
     final body = main.substring(from, to);
     expect(body, isNot(contains('.start(')));
     expect(body, isNot(contains(RegExp(r'\bexit\('))));
-    // What it found wrong with that copy reaches the window instead.
-    expect(body, contains('installedWillNotStart: willNotStart'));
+    // It checks that copy instead, so the window opens on the repair when
+    // it will not start.
+    expect(body, contains('controller.checkInstalled()'));
   });
 
   group('what the packaging files must agree on', () {
@@ -105,9 +111,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final copy = InstalledCopy(directory: dir.path, version: null);
       expect(await copy.whyNotWhole(), contains('app.so'));
-      await File(
-        [dir.path, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
-      ).create(recursive: true);
+      await _snapshotOf(copy).create(recursive: true);
       expect(await copy.whyNotWhole(), isNull);
     });
 
@@ -179,12 +183,7 @@ void main() {
         version: AppVersion.tryParse('0.19.0-dev.120'),
       );
       // Whole, since Open checks for the snapshot before it starts the copy.
-      await File(
-        [
-          afterInstall!.directory,
-          ...InstalledCopy.snapshotPath,
-        ].join(Platform.pathSeparator),
-      ).create(recursive: true);
+      await _snapshotOf(afterInstall!).create(recursive: true);
       runError = null;
       readError = null;
       startError = null;
@@ -205,12 +204,10 @@ void main() {
     WindowsSetupController controller({
       InstalledCopy? installed,
       AppUpdateRequest? update,
-      String? willNotStart,
     }) => WindowsSetupController(
       executablePath: exe,
       installed: installed,
       version: AppVersion.tryParse('0.19.0-dev.120'),
-      installedWillNotStart: willNotStart,
       update: update,
       onJustRun: () async {
         justRuns++;
@@ -401,12 +398,7 @@ void main() {
         () async {
           final c = controller(installed: afterInstall);
           await c.install();
-          await File(
-            [
-              afterInstall!.directory,
-              ...InstalledCopy.snapshotPath,
-            ].join(Platform.pathSeparator),
-          ).delete();
+          await _snapshotOf(afterInstall!).delete();
           await c.openInstalled();
           expect(c.step, SetupStep.failed);
           expect(c.missingFile, contains('app.so'));
@@ -455,15 +447,10 @@ void main() {
       );
 
       test('a copy that lost its snapshot turns it into a repair', () async {
-        // The window checks for it when it opens (main.dart); this is the
-        // snapshot going after that, found when Open checks again.
-        await File(
-          [
-            afterInstall!.directory,
-            ...InstalledCopy.snapshotPath,
-          ].join(Platform.pathSeparator),
-        ).delete();
+        // Gone after checkInstalled looked, found when Open checks again.
         final c = controller(installed: afterInstall);
+        await c.checkInstalled();
+        await _snapshotOf(afterInstall!).delete();
         await c.openInstalled();
         expect(started, isEmpty);
         expect(c.step, SetupStep.choose);
@@ -473,11 +460,39 @@ void main() {
         expect(c.missingFile, isNull);
       });
 
-      test('one found not whole when the window opened offers no Open', () {
-        final c = controller(installed: afterInstall, willNotStart: 'gone');
-        expect(c.offer, SetupOffer.repair);
-        expect(c.offersOpen, isFalse);
+      test(
+        'one found not whole before the window shows offers no Open',
+        () async {
+          await _snapshotOf(afterInstall!).delete();
+          final c = controller(installed: afterInstall);
+          await c.checkInstalled();
+          expect(c.offer, SetupOffer.repair);
+          expect(c.offersOpen, isFalse);
+          expect(c.installedWillNotStart, contains('app.so'));
+          expect(
+            keptAbout('[Setup] the installed copy will not start').single,
+            contains('app.so'),
+          );
+        },
+      );
+
+      test('a whole copy is left as it is', () async {
+        final c = controller(installed: afterInstall);
+        await c.checkInstalled();
+        expect(c.offersOpen, isTrue);
+        expect(keptLines, isEmpty);
       });
+
+      test(
+        'an older copy is not checked: its update writes every file',
+        () async {
+          // No snapshot where _copy points, so a check would find one missing.
+          final c = controller(installed: _copy('0.19.0-dev.100'));
+          await c.checkInstalled();
+          expect(c.offer, SetupOffer.update);
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
     });
 
     test('open starts the installed copy, then ends', () async {
@@ -513,13 +528,7 @@ void main() {
       // this one had gone. Open, or the Start menu, would find the same.
       final c = controller();
       await c.install();
-      final snapshot = File(
-        [
-          afterInstall!.directory,
-          ...InstalledCopy.snapshotPath,
-        ].join(Platform.pathSeparator),
-      );
-      await snapshot.delete();
+      await _snapshotOf(afterInstall!).delete();
       await c.openInstalled();
       expect(started, isEmpty);
       expect(quits, 0);
@@ -533,7 +542,7 @@ void main() {
 
       // Retry: the setup puts it back - here, the test does - and Open then
       // starts the copy.
-      await snapshot.create(recursive: true);
+      await _snapshotOf(afterInstall!).create(recursive: true);
       await c.install();
       expect(c.missingFile, isNull);
       await c.openInstalled();

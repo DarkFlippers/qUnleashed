@@ -18,6 +18,11 @@ import 'package:qunleashed/theme/theme.dart';
 
 import 'view_size.dart';
 
+/// The file [copy] cannot start without.
+File snapshotOf(InstalledCopy copy) => File(
+  [copy.directory, ...InstalledCopy.snapshotPath].join(Platform.pathSeparator),
+);
+
 void main() {
   final l10n = l10nGlobal;
   late Directory dir;
@@ -39,12 +44,7 @@ void main() {
       version: AppVersion.tryParse('0.19.0-dev.100'),
     );
     // Whole, since Open checks for the snapshot before it starts the copy.
-    await File(
-      [
-        copy.directory,
-        ...InstalledCopy.snapshotPath,
-      ].join(Platform.pathSeparator),
-    ).create(recursive: true);
+    await snapshotOf(copy).create(recursive: true);
     exitCode = 0;
     holdSetup = null;
     runError = null;
@@ -61,14 +61,12 @@ void main() {
 
   WindowsSetupController controller({
     InstalledCopy? installed,
-    String? willNotStart,
     AppUpdateRequest? update,
     String version = '0.19.0-dev.120',
   }) => WindowsSetupController(
     executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
     installed: installed,
     version: AppVersion.tryParse(version),
-    installedWillNotStart: willNotStart,
     update: update,
     onJustRun: () async => justRuns++,
     quit: () async => quits++,
@@ -106,24 +104,36 @@ void main() {
     ready: '${dir.path}${Platform.pathSeparator}update-window.ready',
   );
 
-  // Behind some taps is real file I/O - the log read after a failure, the
-  // installed copy's snapshot Open checks for - which never completes on the
-  // test's fake clock. So the tap is made on the real one, and waited on
-  // until [done].
-  Future<void> tapUntil(
+  // Behind some taps and keys is real file I/O - the log read after a
+  // failure, the installed copy's snapshot Open checks for - which never
+  // completes on the test's fake clock. So the action is made on the real
+  // one, and waited on until [done].
+  Future<void> actUntil(
     WidgetTester tester,
-    String label,
+    Future<void> Function() act,
     bool Function() done,
+    String what,
   ) async {
     await tester.runAsync(() async {
-      await tester.tap(find.text(label));
+      await act();
       for (var i = 0; i < 500 && !done(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     });
-    expect(done(), isTrue, reason: 'after tapping $label');
+    expect(done(), isTrue, reason: 'after $what');
     await tester.pumpAndSettle();
   }
+
+  Future<void> tapUntil(
+    WidgetTester tester,
+    String label,
+    bool Function() done,
+  ) => actUntil(
+    tester,
+    () => tester.tap(find.text(label)),
+    done,
+    'tapping $label',
+  );
 
   testWidgets('a first run offers Install, Just run and Cancel', (
     tester,
@@ -182,13 +192,12 @@ void main() {
     (tester) async {
       final c = controller(installed: copy, version: '0.18.2');
       await show(tester, c);
-      await tester.runAsync(() async {
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        for (var i = 0; i < 500 && quits == 0; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 10));
-        }
-      });
-      expect(quits, 1, reason: 'Enter did not open it');
+      await actUntil(
+        tester,
+        () => tester.sendKeyEvent(LogicalKeyboardKey.enter),
+        () => quits == 1,
+        'pressing Enter',
+      );
       expect(started, [copy.executable]);
       // Reinstall would have moved it on, to Installing and then Ready.
       expect(c.step, SetupStep.choose);
@@ -307,14 +316,7 @@ void main() {
       l10n.windowsSetupInstall,
       () => c.step == SetupStep.ready,
     );
-    await tester.runAsync(
-      () => File(
-        [
-          copy.directory,
-          ...InstalledCopy.snapshotPath,
-        ].join(Platform.pathSeparator),
-      ).delete(),
-    );
+    await tester.runAsync(() => snapshotOf(copy).delete());
     await tapUntil(
       tester,
       l10n.windowsSetupOpen,
@@ -349,17 +351,15 @@ void main() {
   ) async {
     // Only a copy of this version or newer is checked, so the repair puts
     // the same version back, or an older one: never "Update".
-    await show(
-      tester,
-      controller(
-        installed: copy,
-        version: '0.19.0-dev.100',
-        willNotStart: 'blocked by policy',
-      ),
-    );
+    final c = controller(installed: copy, version: '0.19.0-dev.100');
+    await tester.runAsync(() async {
+      await snapshotOf(copy).delete();
+      await c.checkInstalled();
+    });
+    await show(tester, c);
     expect(find.text(l10n.windowsSetupRepairTitle), findsOneWidget);
     expect(find.text(l10n.windowsSetupRepairBody), findsOneWidget);
-    expect(find.text('blocked by policy'), findsOneWidget);
+    expect(find.textContaining('app.so'), findsOneWidget);
     expect(find.text(l10n.windowsSetupReinstall), findsOneWidget);
     expect(find.text(l10n.windowsSetupUpdate), findsNothing);
     expect(find.text(l10n.windowsSetupJustRun), findsOneWidget);

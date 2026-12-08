@@ -78,31 +78,12 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
-    // Only for a copy the window would offer to open, so it never offers an
-    // Open that a missing snapshot would fail; one Windows refuses turns the
-    // choice into the repair when Open is pressed (openInstalled). Any other
-    // copy is offered Update, whose setup writes every file again.
-    String? willNotStart;
-    if (installed != null &&
-        offerFor(installed: installed, current: current) ==
-            SetupOffer.reinstall) {
-      willNotStart = await installed.whyNotWhole();
-      if (willNotStart != null) {
-        // Warn: the installed copy will not start, from here or from its
-        // Start menu entry. This download can reinstall it.
-        LogService.warn(
-          '[Setup] the installed copy will not start, offering to reinstall '
-          'it: $willNotStart',
-        );
-      }
-    }
     late final WindowsSetupController controller;
     final closeButton = CloseThrough('[Setup]', () => controller.cancel());
     controller = WindowsSetupController(
       executablePath: executable,
       installed: installed,
       version: current,
-      installedWillNotStart: willNotStart,
       onJustRun: () async {
         await fitWindowToApp();
         // The app's own shutdown takes the button over.
@@ -125,6 +106,9 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
       },
       quit: () => exitAfterReports(core.telemetry, '[Setup]'),
     );
+    // Before the window shows, so it opens on the repair rather than on an
+    // Open that would fail.
+    await controller.checkInstalled();
     resized = true;
     await fitWindowToSetup();
     await _showSetupWindow(

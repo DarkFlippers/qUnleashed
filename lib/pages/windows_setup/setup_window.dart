@@ -302,8 +302,6 @@ class _SetupStep extends StatelessWidget {
     final installedLabel = c.installed?.version?.label;
     final willNotStart = c.installedWillNotStart;
     final offer = c.offer;
-    // Reinstall and the repair read Installing: see isUpdate.
-    final update = c.isUpdate;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
     Widget closeButton(String label) => TextButton(
@@ -314,11 +312,19 @@ class _SetupStep extends StatelessWidget {
       onPressed: run('just running', c.justRun),
       child: Text(l10n.windowsSetupJustRun),
     );
-    Widget installButton(String label) => FilledButton(
-      autofocus: true,
-      onPressed: run('installing', c.install),
-      child: Text(label),
-    );
+    // The main button takes Enter. Not [main] is Reinstall beside Open: an
+    // autofocus of its own, coming first, would give Enter to Reinstall.
+    Widget installButton(String label, {bool main = true}) {
+      final onPressed = run('installing', c.install);
+      return main
+          ? FilledButton(
+              autofocus: true,
+              onPressed: onPressed,
+              child: Text(label),
+            )
+          : OutlinedButton(onPressed: onPressed, child: Text(label));
+    }
+
     final openButton = FilledButton(
       autofocus: true,
       onPressed: run('opening the installed copy', c.openInstalled),
@@ -362,13 +368,9 @@ class _SetupStep extends StatelessWidget {
           justRunButton,
           // Open takes Enter: a double-click on the version already
           // installed most often wants that copy. Reinstall is beside it,
-          // because this download is the installer. Not installButton, whose
-          // autofocus, coming first, would give Enter to Reinstall.
+          // because this download is the installer.
           if (c.offersOpen) ...[
-            OutlinedButton(
-              onPressed: run('installing', c.install),
-              child: Text(l10n.windowsSetupReinstall),
-            ),
+            installButton(l10n.windowsSetupReinstall, main: false),
             openButton,
           ] else
             installButton(switch (offer) {
@@ -380,7 +382,7 @@ class _SetupStep extends StatelessWidget {
         ],
       ),
       SetupStep.installing => (
-        update ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
+        c.isUpdate ? l10n.windowsSetupUpdating : l10n.windowsSetupInstalling,
         // In a column, which lets the bar keep its own height: straight in
         // the step's `Expanded` it is stretched to fill the whole body.
         Column(
