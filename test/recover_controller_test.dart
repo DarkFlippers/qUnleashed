@@ -759,7 +759,8 @@ class FakeStoppingMfKey32 implements MfKey32Recoverer {
     return key;
   }
 
-  // Never reached: every line cracks, so no attempt is left to pair.
+  // Never reached: each sector key here has a single line, and a line's
+  // halves are not paired with each other.
   @override
   Future<BigInt?> pairKey(
     int uid,

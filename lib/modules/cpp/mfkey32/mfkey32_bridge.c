@@ -14,18 +14,23 @@
 #endif
 
 // Every state the reader's cipher could have been in, given one attempt, each
-// rolled back to just after the card's nonce went in. NULL when the list
-// could not be allocated.
+// rolled back to just after the card's nonce went in, with their number in
+// `*count`. NULL when lfsr_recovery32 returns NULL.
 //
 // Rolled back no further, to the key, because that point serves every attempt
 // made with the same key: feeding the nonce in is linear - no keystream bit
 // goes back into the register - so two attempts' states there differ only by
 // the state a zero register reaches when fed the XOR of their nonces. The UID
 // cancels out.
+//
+// Counted rather than read up to the list's zero terminator: a candidate
+// rolled back this far can itself be zero - key 000000000000, on a nonce equal
+// to the UID - and would end the list early.
 static struct Crypto1State* candidates_after_nonce(
     uint32_t nt,
     uint32_t nr,
-    uint32_t ar) {
+    uint32_t ar,
+    uint32_t* count) {
   struct Crypto1State *s, *t;
 
   s = lfsr_recovery32(ar ^ prng_successor(nt, 64), 0);
@@ -36,6 +41,7 @@ static struct Crypto1State* candidates_after_nonce(
     lfsr_rollback_word(t, 0, 0);
     lfsr_rollback_word(t, nr, 1);
   }
+  *count = (uint32_t)(t - s);
   return s;
 }
 
@@ -50,17 +56,22 @@ static int next_keystream_is(struct Crypto1State* s, uint32_t ks) {
   return 1;
 }
 
-// Whether exactly one key among `candidates` - recovered from an attempt on
-// tag nonce `nt0` - also made the attempt (nt, nr, ar), with that key in
-// `*key` when it did.
+#define ONE_KEY 1
+#define NO_KEY 0
+#define TWO_KEYS 2
+
+// Which keys among `candidates` - recovered from an attempt on tag nonce
+// `nt0` - also made the attempt (nt, nr, ar): NO_KEY, ONE_KEY with it in
+// `*key`, or TWO_KEYS when more than one did.
 //
 // Two that both fit leave the key undecided, and taking the first would be a
-// guess between them: like Proxmark3's mfkey32_moebius, that answers nothing.
-// Rare - a wrong candidate passes a 32-bit check by chance - but a key a run
-// reports is saved, and tried first on every run after. The same key twice in
-// the list is one key, not two.
+// guess between them - so, as Proxmark3's mfkey32_moebius does, that reports
+// no key. Rare - a wrong candidate passes a 32-bit check by chance - but a key
+// a run reports is saved, and tried first on every run after. The same key
+// twice in the list is one key, not two.
 static int unique_key(
     const struct Crypto1State* candidates,
+    uint32_t count,
     uint32_t uid,
     uint32_t nt0,
     uint32_t nt,
@@ -69,12 +80,12 @@ static int unique_key(
     uint64_t* key) {
   struct Crypto1State shift = {0, 0};
   const uint32_t ks = ar ^ prng_successor(nt, 64);
-  const struct Crypto1State* t;
   uint64_t first = 0;
   int matches = 0;
 
   crypto1_word(&shift, nt0 ^ nt, 0);
-  for (t = candidates; t->odd | t->even; ++t) {
+  for (uint32_t i = 0; i < count; i++) {
+    const struct Crypto1State* t = candidates + i;
     struct Crypto1State s = {t->odd ^ shift.odd, t->even ^ shift.even};
     uint64_t found;
     crypto1_word(&s, nr, 1);
@@ -88,20 +99,21 @@ static int unique_key(
       continue;
     }
     if (++matches == 2) {
-      return 0;
+      return TWO_KEYS;
     }
     first = found;
   }
   if (matches == 0) {
-    return 0;
+    return NO_KEY;
   }
   *key = first;
-  return 1;
+  return ONE_KEY;
 }
 
-// The key both halves of a line were made with, if they were made with one.
-// `*found` is 1 when they were, 0 when not, and -1 when the candidate list
-// could not be allocated - which must not read as "no key".
+// The key both halves of a line were made with. `*found`, which must not be
+// NULL, is 1 when exactly one key fits both halves, 0 when none does, 2 when
+// more than one does, and -1 when lfsr_recovery32 returned NULL - which must
+// not read as "no key".
 QUNLEASHED_EXPORT uint64_t qunleashed_mfkey32_recover_key(
     uint32_t uid,
     uint32_t nt0,
@@ -112,27 +124,29 @@ QUNLEASHED_EXPORT uint64_t qunleashed_mfkey32_recover_key(
     uint32_t ar1,
     int32_t* found) {
   struct Crypto1State* s;
+  uint32_t count;
   uint64_t key = 0;
 
-  s = candidates_after_nonce(nt0, nr0, ar0);
+  s = candidates_after_nonce(nt0, nr0, ar0, &count);
   if (s == NULL) {
     *found = -1;
     return 0;
   }
-  *found = unique_key(s, uid, nt0, nt1, nr1, ar1, &key);
+  *found = unique_key(s, count, uid, nt0, nt1, nr1, ar1, &key);
   free(s);
   return key;
 }
 
 // Pairs one reader attempt with each of `count` others, in order, and returns
-// the index of the first made with the same key - with that key in `*key` - or
-// -1 when none was. -2 means the candidate list could not be allocated.
+// the index of the first that exactly one key fits along with it - that key in
+// `*key`. Otherwise -1 when no pair had a key, -3 when some pair had more than
+// one, and -2 when lfsr_recovery32 returned NULL.
 //
 // The same answer as qunleashed_mfkey32_recover_key over (attempt, partner i)
-// for each i in turn, stopping at the first found, for a fraction of the
-// cost: the candidates come from the attempt alone, so they are recovered and
-// rolled back once rather than once per partner. `partners` holds `count`
-// (nt, nr, ar) triples.
+// for each i in turn, stopping at the first found, for a fraction of the cost:
+// the candidates come from the attempt alone, so they are recovered and rolled
+// back once rather than once per partner. `partners` holds `count` (nt, nr,
+// ar) triples.
 QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
     uint32_t uid,
     uint32_t nt,
@@ -142,23 +156,26 @@ QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
     uint32_t count,
     uint64_t* key) {
   struct Crypto1State* s;
+  uint32_t candidates;
+  int32_t result = -1;
 
-  if (count == 0) {
-    return -1;
-  }
-  s = candidates_after_nonce(nt, nr, ar);
+  s = candidates_after_nonce(nt, nr, ar, &candidates);
   if (s == NULL) {
     return -2;
   }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t* p = partners + 3 * i;
-    if (unique_key(s, uid, nt, p[0], p[1], p[2], key)) {
-      free(s);
-      return (int32_t)i;
+    const int fit = unique_key(s, candidates, uid, nt, p[0], p[1], p[2], key);
+    if (fit == ONE_KEY) {
+      result = (int32_t)i;
+      break;
+    }
+    if (fit == TWO_KEYS) {
+      result = -3;
     }
   }
   free(s);
-  return -1;
+  return result;
 }
 
 // Returns the index of the first key in `keys` that already opens this nonce,

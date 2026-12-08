@@ -179,7 +179,7 @@ class RecoverController extends ChangeNotifier {
   /// Honoured per step, not instantly, and the step differs by attack: the
   /// hardnested attack polls [_stopping] through its `isCancelled` callback and
   /// returns [HardnestedOutcome.stopped]; the reader loop checks once per line
-  /// and once per pair of attempts it tries; the weak loop once per batch of
+  /// and once per attempt it pairs with others; the weak loop once per batch of
   /// four.
   ///
   /// The one thing it does interrupt mid-step is the static-encrypted candidate
@@ -648,11 +648,11 @@ class RecoverController extends ChangeNotifier {
       // false key as a line does, so a long one would add that chance for
       // halves that, used once, no pair can open.
       //
-      // One crack per half, however many partners it has: the work is in
-      // recovering a half's candidate keys, and trying each partner against
-      // them is cheap. Its partners are chosen up front, in the order the
-      // pairs would be tried one at a time - what can rule one out is a key
-      // found, and a key found ends this half's pairing.
+      // One crack per half, however many partners it has: recovering a half's
+      // candidate keys is done once, and each partner then costs less than a
+      // tenth of that. Its partners are chosen up front, in the order the pairs
+      // would be tried one at a time - what can rule one out is a key found,
+      // and a key found ends this half's pairing.
       //
       // Not after a failure: an engine that failed on a line would fail on
       // every pair as well.

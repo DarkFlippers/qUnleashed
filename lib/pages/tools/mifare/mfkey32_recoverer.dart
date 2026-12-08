@@ -2,6 +2,7 @@ import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
 
+import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import 'mfkey32_models.dart';
 
@@ -14,8 +15,10 @@ abstract class MfKey32Recoverer {
   /// The key [attempt] was made with, if one of [partners] was made with it
   /// too - found by trying them in order, stopping at the first.
   ///
-  /// The same key [bruteforceKey] gives for the first of those pairs that
-  /// cracks, at the cost of one crack rather than one per partner.
+  /// The same key [bruteforceKey] gives for the first pair, [attempt] as its
+  /// first half and a partner as its second, that cracks - a pair more than
+  /// one key fits is passed over - at the cost of one crack rather than one
+  /// per partner.
   Future<BigInt?> pairKey(
     int uid,
     ReaderAttempt attempt,
@@ -74,10 +77,20 @@ typedef _PairPayload = ({
 class NativeMfKey32Recoverer implements MfKey32Recoverer {
   NativeMfKey32Recoverer();
 
-  /// The candidate list did not fit in memory: an attack that failed, not one
+  /// The engine returned no candidate list: an attack that failed, not one
   /// that found nothing.
   static StateError _noCandidates() =>
       StateError('mfkey32 could not allocate its candidate states');
+
+  /// More than one key fits, so none is reported - see `unique_key` in
+  /// mfkey32_bridge.c. Not a failure, and to the user the same as no key: more
+  /// attempts are what settles it either way. Kept so a report of a key the
+  /// reader surely used, and that never came, can be told apart from one the
+  /// attempts did not hold.
+  static void _ambiguous() => LogService.caught(
+    '[Recover] mfkey32: more than one key fits a pair of reader attempts, '
+    'so none was reported',
+  );
 
   @override
   Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) {
@@ -118,9 +131,17 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
         p.ar1,
         found,
       );
-      if (found.value < 0) throw _noCandidates();
-      if (found.value == 0) return null;
-      return BigInt.from(key);
+      switch (found.value) {
+        case 1:
+          return BigInt.from(key);
+        case 2:
+          _ambiguous();
+          return null;
+        case < 0:
+          throw _noCandidates();
+        default:
+          return null;
+      }
     } finally {
       calloc.free(found);
     }
@@ -129,23 +150,27 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
   static BigInt? _pairInIsolate(_PairPayload p) {
     final pair = _loadPair();
     if (p.partners.isEmpty) return null;
-    final partners = calloc<Uint32>(3 * p.partners.length);
-    final key = calloc<Uint64>();
-    try {
+    return using((arena) {
+      final partners = arena<Uint32>(3 * p.partners.length);
+      final key = arena<Uint64>();
       for (final (i, (:nt, :nr, :ar)) in p.partners.indexed) {
         partners[3 * i] = nt;
         partners[3 * i + 1] = nr;
         partners[3 * i + 2] = ar;
       }
       final (:nt, :nr, :ar) = p.attempt;
-      final found = pair(p.uid, nt, nr, ar, partners, p.partners.length, key);
-      if (found == -2) throw _noCandidates();
-      if (found < 0) return null;
-      return BigInt.from(key.value);
-    } finally {
-      calloc.free(partners);
-      calloc.free(key);
-    }
+      switch (pair(p.uid, nt, nr, ar, partners, p.partners.length, key)) {
+        case >= 0:
+          return BigInt.from(key.value);
+        case -3:
+          _ambiguous();
+          return null;
+        case -2:
+          throw _noCandidates();
+        default:
+          return null;
+      }
+    });
   }
 
   static _RecoverDart _loadRecover() {

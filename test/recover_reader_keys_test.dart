@@ -384,12 +384,16 @@ void main() {
 
       expect(run.keysOn('0', 'a'), [keyHex(1), keyHex(2), keyHex(3)]);
       expect(run.reader.pairsTried, 5);
-      expect(run.reader.attacked, 3 + 3, reason: 'one crack per attempt');
+      expect(
+        run.reader.attacked,
+        3 + 3,
+        reason: 'one crack per attempt paired',
+      );
     });
 
     // Attempts 1 2 | 3 1 | 4 5. Key 1 comes from the first pairing, which
     // opens the fourth attempt too - so that one is not then paired with the 4
-    // and the 5 after it, two attacks that could only find key 1 again.
+    // and the 5 after it, two pairs that could only find key 1 again.
     test('does not start a pairing from an attempt already opened', () async {
       final run = await recover([line(1, 2), line(3, 1), line(4, 5)]);
 
@@ -400,10 +404,10 @@ void main() {
     });
 
     // A reader that tried a list of keys once each: no pair opens anything,
-    // so every attempt meets every partner in reach - 15 per line less 36,
-    // here 114 pairs, each a crack of its own before an attempt's pairs went
-    // into one. Now it is one crack for each attempt that has a partner: all
-    // but the last line's two.
+    // so every attempt meets every partner in reach - 15 pairs per line, less
+    // the 36 that would reach past the last attempt: 114 here. Still one
+    // crack for each attempt that has a partner, which is all but the last
+    // line's two.
     test('cracks each attempt once, however many partners it has', () async {
       final run = await recover([
         for (var i = 0; i < 10; i++) line(2 * i + 1, 2 * i + 2),
@@ -482,6 +486,35 @@ void main() {
         (null, l10n.mfHardnestedStopped),
       ]);
     });
+
+    test('starts no pairing after a Stop during the last line', () async {
+      final run = await recover(
+        [line(1, 2), line(3, 4)],
+        onAttack: (controller, attacked) {
+          if (attacked == 2) controller.stop();
+        },
+      );
+
+      expect(run.reader.attacked, 2, reason: 'no pairing after the Stop');
+      expect(run.controller.entries.map((e) => (e.key, e.note)), [
+        (null, l10n.mfHardnestedStopped),
+      ]);
+    });
+
+    // Attempts 1 2 | 3 3 | 3 3 | 3 3 | 4 1. The middle lines leave none of
+    // their halves open, so the second 1 is only three open halves after the
+    // first - but nine attempts on, past the reach.
+    test('counts its reach in attempts, not in halves left open', () async {
+      final run = await recover([
+        line(1, 2),
+        line(3, 3),
+        line(3, 3),
+        line(3, 3),
+        line(4, 1),
+      ]);
+
+      expect(run.keysOn('0', 'a'), [keyHex(3)]);
+    });
   });
 
   // Left to propagate, the throw reached the run's own catch, which ends the
@@ -519,7 +552,7 @@ void main() {
 
     test('during pairing costs its sector key, not the run', () async {
       recordKeptLines();
-      // Two line attacks on sector 0, then the first of its pairs throws.
+      // Two line attacks on sector 0, then its first pairing throws.
       final run = await failOn(3, [
         line(1, 2),
         line(3, 1),
@@ -671,13 +704,15 @@ class FakeReaderCrack implements MfKey32Recoverer {
   /// many partners it was tried against.
   int attacked = 0;
 
-  /// The pairs [pairKey] tried, stopping at the first that cracked - each one
-  /// that was a crack of its own before the pairs of an attempt were batched.
+  /// The pairs [pairKey] tried, stopping at the first that cracked: what the
+  /// choice of partners decides, where [attacked] counts the cracks.
   int pairsTried = 0;
 
-  /// The attacks made on a whole line as logged, rather than on two halves
-  /// from different lines paired up. A [line] gives its first half an `nt`
-  /// from 0x10000 and its second from 0x30000, with the same low bits.
+  /// The attacks made on a whole line as logged. Every [bruteforceKey] call
+  /// should be one; counting them by their nonces is what would show two
+  /// halves from different lines sent there instead. A [line] gives its first
+  /// half an `nt` from 0x10000 and its second from 0x30000, with the same low
+  /// bits.
   int lineAttacks = 0;
 
   @override
