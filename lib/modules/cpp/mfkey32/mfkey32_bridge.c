@@ -121,8 +121,8 @@ static int unique_key(
 // The same answer as cracking (attempt, partner i) for each i in turn,
 // stopping at the first found, for a fraction of the cost: the candidates come
 // from the attempt alone, so they are recovered and rolled back once rather
-// than once per partner. `partners` holds `count` (nt, nr, ar) triples; the
-// first is the attempt's own line's other half when that is still unopened.
+// than once per partner. `partners` holds `count` (nt, nr, ar) triples, tried
+// in the order given - which is the caller's to choose.
 QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
     uint32_t uid,
     uint32_t nt,

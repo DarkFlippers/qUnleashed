@@ -87,13 +87,17 @@ void main() {
     });
 
     // Either half opened by a key already in hand means the line is that key or
-    // a mix of it and another - and a mix cannot crack. Pairing its halves
-    // anyway is the one avoidable cost of a multi-key sector.
-    test('is not attacked when either half is a key already found', () async {
-      final run = await recover([line(1, 1), line(2, 1), line(1, 3)]);
+    // a mix of it and another - and a mix cannot crack. The half left over is
+    // still cracked, against the attempts after it, but never against the half
+    // beside it: that pair is the one avoidable cost of a multi-key sector.
+    test(
+      'does not pair a half with the one beside it a found key opens',
+      () async {
+        final run = await recover([line(1, 1), line(2, 1), line(1, 3)]);
 
-      expect(run.reader.lineAttacks, 1);
-    });
+        expect(run.reader.lineAttacks, 1);
+      },
+    );
 
     test('gives up a dictionary key from either half', () async {
       final dictionary = '${keyHex(1)}\n';
@@ -119,7 +123,7 @@ void main() {
 
     // Each half is checked on its own, so a known key is seen whichever half
     // of whichever line it is in - and the key it shares a line with is still
-    // cracked from the lines that hold it twice.
+    // cracked, from that half and another attempt with the same key.
     test('reports the same keys whichever order its lines come in', () async {
       final dictionary = '${keyHex(1)}\n';
       final forward = await recover([
@@ -406,7 +410,8 @@ void main() {
 
     // Attempts 1 2 | 3 1 | 2 3. 1 with 2, 3 and the second 1 (key 1); 2 with
     // 3 and the second 2 (key 2) - passing the second 1, which key 1 now
-    // opens; 3 with the last 3 (key 3) - passing the 2 key 2 opens. Each half
+    // opens; 3 with the last 3 (key 3) - passing the second 1 and the 2 the
+    // keys found open. Each half
     // a key opens and is passed is a pair that could only repeat a key already
     // found.
     test('does not pair an attempt a key already found opens', () async {
@@ -487,9 +492,10 @@ void main() {
       ]);
     });
 
-    // Attempts 1 2 | 3 3 | 3 3 | 3 3 | 4 1. The middle lines leave none of
-    // their halves open, so the second 1 is only three open halves after the
-    // first - but nine attempts on, past the reach.
+    // Attempts 1 2 | 3 3 | 3 3 | 3 3 | 4 1, with 3 in the dictionary. The
+    // middle lines are opened before anything is cracked, so among the halves
+    // left open the second 1 is only three after the first - but it is nine
+    // attempts on, past the reach.
     test('counts its reach in attempts, not in halves left open', () async {
       final run = await recover([
         line(1, 2),
@@ -497,7 +503,7 @@ void main() {
         line(3, 3),
         line(3, 3),
         line(4, 1),
-      ]);
+      ], dictionary: '${keyHex(3)}\n');
 
       expect(run.keysOn('0', 'A'), [keyHex(3)]);
     });
@@ -607,13 +613,16 @@ void main() {
 
     // The rest of the sector's lines are given up - an engine that failed
     // once would fail on each, and say so every time - but they still count
-    // as done, or the readout never reaches the end.
+    // as done, or the readout never reaches the end. And the failure has a
+    // row beside the key: on its own, that key reads as a sector key finished,
+    // when the lines given up might have held another.
     test('keeps what its sector key had found, and the count whole', () async {
       final run = await failOn(2, [line(1, 1), line(2, 3), line(4, 4)]);
 
       expect(run.reader.attacked, 2);
       expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (keyHex(1), null),
+        (null, l10n.mfAttackFailed),
       ]);
       expect(run.controller.doneUnits, run.controller.totalUnits);
       expect(run.hasFailures, isTrue);

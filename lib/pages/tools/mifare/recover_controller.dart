@@ -178,9 +178,8 @@ class RecoverController extends ChangeNotifier {
   ///
   /// Honoured per step, not instantly, and the step differs by attack: the
   /// hardnested attack polls [_stopping] through its `isCancelled` callback and
-  /// returns [HardnestedOutcome.stopped]; the reader loop checks once per line
-  /// and once per attempt it pairs with others; the weak loop once per batch of
-  /// four.
+  /// returns [HardnestedOutcome.stopped]; the reader loop checks before each
+  /// attempt it cracks; the weak loop once per batch of four.
   ///
   /// The one thing it does interrupt mid-step is the static-encrypted candidate
   /// upload, which is cancelled in flight - that card's half-written dictionary
@@ -535,13 +534,15 @@ class RecoverController extends ChangeNotifier {
   ///
   /// Each half of a line is one authentication, and is checked on its own,
   /// every one of them before any is attacked: against the keys this sector
-  /// key has yielded so far, then against the dictionaries. The first check is
-  /// what keeps a reader that used one key on fifty lines to one attack.
-  /// Checking the other half even when one is already open is what finds a
-  /// known key that only ever shared a line with another.
+  /// key has yielded so far, which spares a dictionary scan for a key it
+  /// already gave, then against the dictionaries. Checking the other half even
+  /// when one is already open is what finds a known key that only ever shared
+  /// a line with another.
   ///
-  /// The halves still unopened are then cracked, each once - see the comment
-  /// there.
+  /// The halves still unopened are then cracked, each at most once, and each
+  /// is checked again first against the keys found since: that check is what
+  /// keeps a reader that used one key on fifty lines to one attack. See the
+  /// comment there.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
     void record(BigInt? key, {String? note}) => _recordKey(
@@ -616,8 +617,8 @@ class RecoverController extends ChangeNotifier {
     try {
       // Halves no key has opened, in the order the reader made them. All of
       // them are checked before any is attacked, so a half the dictionary
-      // opens is never somebody's partner: it cannot hold a key the dictionary
-      // did not open the other half with.
+      // opens is never somebody's partner: a half it could crack with shares
+      // its key, which the dictionary then opens too.
       final loose = <_ReaderHalf>[];
       for (final (i, n) in group.indexed) {
         for (final (j, attempt) in [n.attempt0, n.attempt1].indexed) {
@@ -633,14 +634,15 @@ class RecoverController extends ChangeNotifier {
       }
 
       // Each unopened half is cracked once, against the unopened halves after
-      // it, nearest first - its own line's other half first of all, so a line
-      // made with one key cracks on the first partner tried. A reader cycling
-      // through its keys leaves every line of the sector holding halves of two
-      // keys, and the halves that share a key then sit on different lines.
+      // it, nearest first - for a line's first half, its own line's other
+      // half, so a line made with one key cracks on the first partner tried.
+      // A reader cycling through its keys leaves every line of the sector
+      // holding halves of two keys, and the halves that share a key then sit
+      // on different lines.
       //
       // Only against the next few. A reader that cycles repeats a key after as
       // many attempts as it has keys, so a short reach is enough - and every
-      // pair tried carries the same small chance of a false key, so a long one
+      // pair tried carries a small chance of a false key, so a long one
       // would add that chance for halves that, used once, no pair can open.
       //
       // One crack per half, however many partners it has: recovering a half's
@@ -650,7 +652,7 @@ class RecoverController extends ChangeNotifier {
       // and a key found ends this half's pairing.
       //
       // Line by line, because a line is the unit the progress counts: one is
-      // finished once its halves have been cracked.
+      // finished once its halves have been cracked or passed over.
       var next = 0;
       for (var i = 0; i < group.length; i++) {
         for (; next < loose.length && loose[next].at ~/ 2 == i; next++) {
@@ -688,15 +690,17 @@ class RecoverController extends ChangeNotifier {
     // qualify, however many of its keys were already known. With nothing
     // attacked, every key found came from the dictionary.
     if (!attacked && found.isNotEmpty) _skippedKnown++;
-    if (found.isEmpty) {
+    if (failure != null) {
+      // A row of its own even beside keys found: the lines given up might
+      // have held another, and the rows for the keys it did find read as a
+      // sector key finished.
+      record(null, note: failure);
+    } else if (found.isEmpty) {
       // Cut short, it is not "not found": a line not reached might have held
       // the key. Still a row, though - this sector was being worked on, and
       // leaving it off the summary reads as though it never was. The
       // hardnested string, on purpose: no translation of it names an attack.
-      record(
-        null,
-        note: failure ?? (stopped ? l10n.mfHardnestedStopped : null),
-      );
+      record(null, note: stopped ? l10n.mfHardnestedStopped : null);
     }
   }
 
