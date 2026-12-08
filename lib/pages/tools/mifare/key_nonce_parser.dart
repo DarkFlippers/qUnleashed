@@ -54,7 +54,10 @@ class KeyNonceParser {
 
     return MfKey32Nonce(
       sectorName: sectorName,
-      keyName: keyName,
+      // Back to the firmware's capital: every token was lowercased above so
+      // that hex reads in either case, and the letter is shown beside nested
+      // results, which name their keys 'A' and 'B'.
+      keyName: keyName.toUpperCase(),
       uid: uid,
       nt0: nt0,
       nr0: nr0,
