@@ -5,7 +5,6 @@ import 'package:qunleashed/services/app_update/app_version.dart';
 import 'package:qunleashed/services/app_update/controller.dart';
 import 'package:qunleashed/services/app_update/release_feed.dart';
 import 'package:qunleashed/services/app_update/settings.dart';
-import 'package:qunleashed/services/app_update/windows_installer.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/http/app_http.dart';
@@ -646,6 +645,265 @@ void main() {
       await c.start();
       expect(c.status, AppUpdateStatus.available);
       expect(installer.unfinished, 'x');
+    });
+  });
+
+  group('release notes', () {
+    const first = 'version: 0.18.2-dev (109780)\n\n## New in this build\n- A';
+    const second = 'version: 0.18.2-dev (109790)\n\n## New in this build\n- B';
+
+    /// The notes requests made so far.
+    Iterable<Uri> notesAsked() =>
+        feed.asked.where((u) => u.pathSegments.last == ReleaseFeed.notesName);
+
+    void serve(String build, String notes) {
+      feed.dev = fakeSums('0.18.2-dev.$build', notes: notes);
+      feed.devNotes = notes;
+    }
+
+    /// Starts [c] and lets the notes read it starts, and does not wait for,
+    /// run to its end.
+    Future<void> startAndRead(AppUpdateController c) async {
+      await c.start();
+      await pumpEventQueue();
+    }
+
+    /// The same for a check made with Check now.
+    Future<void> checkAndRead(AppUpdateController c) async {
+      await c.checkNow();
+      await pumpEventQueue();
+    }
+
+    test('a check that finds a newer build reads its notes, once', () async {
+      serve('109780', first);
+      final c = controller();
+      await startAndRead(c);
+      expect(c.releaseNotes, '## New in this build\n- A');
+
+      await checkAndRead(c);
+      await c.loadNotes();
+      expect(notesAsked(), hasLength(1));
+    });
+
+    test('a release that lists none is never asked for them', () async {
+      // The default server: a dev build newer than this one, without notes,
+      // as every release published before the app read them is.
+      final c = controller();
+      await startAndRead(c);
+      expect(c.offer, isNotNull);
+      expect(c.releaseNotes, isNull);
+      expect(notesAsked(), isEmpty);
+    });
+
+    test('notes that say nothing are read once', () async {
+      // A stable release with nothing written publishes its version line
+      // alone; served here on the dev track.
+      serve('109780', 'version: 0.18.2-dev (109780)\n');
+      final c = controller();
+      await startAndRead(c);
+      expect(c.releaseNotes, isNull);
+
+      await checkAndRead(c);
+      await c.loadNotes();
+      expect(notesAsked(), hasLength(1));
+    });
+
+    test('notes not read are logged, and read again on the next try', () async {
+      recordKeptLines();
+      serve('109780', first);
+      // Listed, and not uploaded yet.
+      feed.devNotes = null;
+      final c = controller();
+      await startAndRead(c);
+      expect(c.offer, isNotNull, reason: 'the update is offered all the same');
+      expect(c.releaseNotes, isNull);
+      expectKeptOnce('[AppUpdate] reading the notes of', KeptLevel.caught);
+
+      feed.devNotes = first;
+      await c.loadNotes();
+      expect(c.releaseNotes, '## New in this build\n- A');
+    });
+
+    test(
+      'notes that are another release\'s are given up, and said once',
+      () async {
+        recordKeptLines();
+        // The release replaced between the check and the read: the file at
+        // the address is the next build's.
+        serve('109780', first);
+        feed.devNotes = second;
+        final c = controller();
+        await startAndRead(c);
+        expect(c.releaseNotes, isNull);
+
+        // Opening the prompt again does not read them again: they will not
+        // start matching.
+        await c.loadNotes();
+        await c.loadNotes();
+        expect(notesAsked(), hasLength(1));
+        expectKeptOnce('given up for this build', KeptLevel.caught);
+
+        // The check that finds the build that replaced it reads its notes.
+        serve('109790', second);
+        await checkAndRead(c);
+        expect(c.releaseNotes, '## New in this build\n- B');
+      },
+    );
+
+    test('notes not read are tried again by the next check that answers, '
+        'and not by one that fails', () async {
+      serve('109780', first);
+      // Listed, and not uploaded yet.
+      feed.devNotes = null;
+      final c = controller();
+      await startAndRead(c);
+      expect(notesAsked(), hasLength(1));
+
+      // Offline: the check fails, and a notes read would fail beside it.
+      feed.error = StateError('offline');
+      await checkAndRead(c);
+      expect(c.status, AppUpdateStatus.checkFailed);
+      expect(notesAsked(), hasLength(1));
+
+      // Back, and uploaded: the same build, whose notes were not given up,
+      // so the check reads them - nothing opens the prompt here.
+      feed.error = null;
+      feed.devNotes = first;
+      await checkAndRead(c);
+      expect(c.offer!.version.devBuild, 109780);
+      expect(c.releaseNotes, '## New in this build\n- A');
+    });
+
+    test(
+      'notes stay while the dev release is swapped for its next build',
+      () async {
+        serve('109780', first);
+        final c = controller();
+        await startAndRead(c);
+        // Deleted for its replacement, notes and all: the build stays on
+        // offer, and so do the notes already read.
+        feed.dev = null;
+        feed.devNotes = null;
+        await checkAndRead(c);
+        expect(c.offer!.version.devBuild, 109780);
+        expect(c.releaseNotes, '## New in this build\n- A');
+        expect(notesAsked(), hasLength(1));
+      },
+    );
+
+    test('a build replaced by a check takes its notes with it', () async {
+      serve('109780', first);
+      final c = controller();
+      await startAndRead(c);
+      expect(c.releaseNotes, isNotNull);
+      // The next build, published without notes: the last one's must not
+      // stand in for them.
+      feed.dev = fakeSums('0.18.2-dev.109790');
+      await c.checkNow();
+      expect(c.offer!.version.devBuild, 109790);
+      expect(c.releaseNotes, isNull);
+    });
+
+    test(
+      'notes read for a build a check has since replaced are dropped',
+      () async {
+        serve('109780', first);
+        final held = feed.holdNotes = Completer<void>();
+        final c = controller();
+        await c.start();
+        // The notes request is made, and waits.
+        expect(notesAsked(), hasLength(1));
+        feed.holdNotes = null;
+        serve('109790', second);
+        await checkAndRead(c);
+        expect(c.releaseNotes, '## New in this build\n- B');
+
+        // The first build's notes arrive late, and do not replace the
+        // second's.
+        held.complete();
+        await pumpEventQueue();
+        expect(c.releaseNotes, '## New in this build\n- B');
+      },
+    );
+
+    test('a late mismatch for a build a check has since replaced leaves the '
+        'next build\'s notes', () async {
+      recordKeptLines();
+      // Listed for 109780, and the file at the address already 109790's.
+      serve('109780', first);
+      feed.devNotes = second;
+      final held = feed.holdNotes = Completer<void>();
+      final c = controller();
+      await c.start();
+      expect(notesAsked(), hasLength(1));
+      feed.holdNotes = null;
+      serve('109790', second);
+      await checkAndRead(c);
+      expect(c.releaseNotes, '## New in this build\n- B');
+
+      // 109780's read lands now, and does not match: given up for 109780,
+      // which is no longer the build on offer.
+      held.complete();
+      await pumpEventQueue();
+      expect(c.releaseNotes, '## New in this build\n- B');
+      expectKeptOnce('given up for this build', KeptLevel.caught);
+    });
+
+    test(
+      'an earlier read ending does not let the current one start twice',
+      () async {
+        serve('109780', first);
+        final heldFirst = feed.holdNotes = Completer<void>();
+        final c = controller();
+        await c.start();
+        expect(notesAsked(), hasLength(1));
+        serve('109790', second);
+        final heldSecond = feed.holdNotes = Completer<void>();
+        await checkAndRead(c);
+        expect(notesAsked(), hasLength(2));
+        // 109780's read ends while 109790's is still under way, and the prompt
+        // opens.
+        heldFirst.complete();
+        await pumpEventQueue();
+        unawaited(c.loadNotes());
+        await pumpEventQueue();
+        expect(notesAsked(), hasLength(2));
+        heldSecond.complete();
+        await pumpEventQueue();
+        expect(c.releaseNotes, '## New in this build\n- B');
+      },
+    );
+
+    test('a read already under way is not started again', () async {
+      serve('109780', first);
+      final held = feed.holdNotes = Completer<void>();
+      final c = controller();
+      await c.start();
+      expect(notesAsked(), hasLength(1));
+      // What the prompt does on opening. Not awaited: a second read, if one
+      // started, would be held too.
+      unawaited(c.loadNotes());
+      await pumpEventQueue();
+      expect(notesAsked(), hasLength(1));
+      held.complete();
+      await pumpEventQueue();
+      expect(c.releaseNotes, '## New in this build\n- A');
+    });
+
+    test('an update that did not take is reported without waiting for the '
+        'notes', () async {
+      installer.unfinished = 'the setup left 0.18.2-dev.109000 installed';
+      serve('109780', first);
+      final held = feed.holdNotes = Completer<void>();
+      final c = controller();
+      await c.start();
+      // The notes are still on their way.
+      expect(notesAsked(), hasLength(1));
+      expect(c.releaseNotes, isNull);
+      expect(c.status, AppUpdateStatus.installFailed);
+      held.complete();
+      await pumpEventQueue();
+      expect(c.releaseNotes, '## New in this build\n- A');
     });
   });
 }

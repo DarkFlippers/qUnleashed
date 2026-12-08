@@ -100,6 +100,20 @@ while the release job uploads, and stays absent after a job that failed in
 between. `releases/latest` always exists, so a 404 there means the latest
 release has no `SHA256SUMS` - one made by hand - and is a failure.
 
+**Amended 2026-12-08: the notes come the same way.** The update prompt shows
+the release's notes, and the API's `body` field would have been the obvious
+source - and the quota this section avoids. So the publish job writes the
+release page's body into `dist/` as `RELEASE_NOTES.md` before `SHA256SUMS` is
+written, and uploads it with the rest. The manifest then says whether a
+release has notes, so one published before this costs no request at all, and
+it gives their digest: the app shows notes only when they hash to it, because
+the `dev` release is replaced on every push and notes read a moment after the
+check can be the next build's. Notes that do not match are given up until a
+check finds another build. Notes that cannot be read are tried again by the
+next check and when the prompt opens - the `dev` release is published before
+its files finish uploading, so its manifest can list notes that are not there
+yet. Either way the prompt is as it was before there were any.
+
 ### 4. Two channels, and the default follows the build
 
 - **Stable** reads the latest release.

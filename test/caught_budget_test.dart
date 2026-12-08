@@ -498,8 +498,19 @@ import 'ratchet.dart';
 /// first. The window closes without installing, as designed, and the app
 /// reports the failed update; the line is the record that a window came, and
 /// too late, or of what else stood in the way.
+///
+/// The thirty-ninth is `AppUpdateController.loadNotes` failing to read the
+/// release notes the update prompt shows, or reading notes that do not hash
+/// to what `SHA256SUMS` gives. The prompt then shows none, which is what it
+/// showed before there were any, and nothing on screen says notes were meant
+/// to be there. A mismatch is routine on `dev` - the release replaced
+/// between the check and the read - and is logged once per build and run;
+/// one that repeats for a build across runs is the pipeline uploading the
+/// wrong file. A read that fails otherwise is retried and logged once per
+/// check that answers with a newer build, plus once per opening of the
+/// prompt.
 const Map<String, int> kBudget = {
-  'services': 38,
+  'services': 39,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
