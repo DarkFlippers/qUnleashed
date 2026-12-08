@@ -32,8 +32,8 @@ enum SetupOffer {
 /// for none, Reinstall for this version or a newer one, Update otherwise.
 ///
 /// A copy or a build whose version is unknown - a local build has none - is
-/// offered the update: an update over the same version is a repair, and
-/// never loses anything.
+/// offered the update: over the same version that reinstalls it, and keeps
+/// the user's files and settings.
 SetupOffer offerFor({
   required InstalledCopy? installed,
   required AppVersion? current,
@@ -49,8 +49,10 @@ SetupOffer offerFor({
 
 /// Where the setup window is.
 enum SetupStep {
-  /// Install, Update or Reinstall - with Open beside Reinstall for a copy
-  /// that starts; Just run, Cancel ([WindowsSetupController.offer]).
+  /// Install, Update or Reinstall - with Open beside Reinstall for a copy of
+  /// this version or a newer one, until it turns out not to start
+  /// ([WindowsSetupController.offersOpen]); Just run, Cancel
+  /// ([WindowsSetupController.offer]).
   choose,
 
   /// The setup is running - or, for the app's own update, about to.
@@ -92,7 +94,9 @@ class WindowsSetupController extends ChangeNotifier {
     required InstalledCopy? installed,
     required this._onJustRun,
     required this._quit,
-    AppVersion? version,
+    // Required although it may be null: left out, every installed copy would
+    // be offered the update, and Open would quietly never appear.
+    required AppVersion? version,
     String? installedWillNotStart,
     this.update,
     Future<InstalledCopy?> Function()? readInstalled,
@@ -125,7 +129,8 @@ class WindowsSetupController extends ChangeNotifier {
   ///
   /// An installed copy is ruled out by its marker as well as by having no
   /// setup: one that found a setup beside itself would find itself installed,
-  /// at its own version, and offer to open itself on every start.
+  /// at its own version, and ask on every start - its Open starting only
+  /// itself, into the same window again.
   static Future<bool> offersSetup(String executablePath) async {
     final dir = File(executablePath).parent.path;
     Future<bool> has(String name) => File(pathJoin([dir, name])).exists();
@@ -146,8 +151,8 @@ class WindowsSetupController extends ChangeNotifier {
 
   /// What the window offers for the copy found installed when it opened -
   /// [SetupOffer.repair] once [installedWillNotStart] says why it will not
-  /// start. Not read for the app's own update, [update], which offers
-  /// nothing.
+  /// start. Meaningless for the app's own update, [update], which offers no
+  /// choice: [isUpdate] and [offersOpen] look at [update] first.
   SetupOffer get offer => _willNotStart == null ? _found : SetupOffer.repair;
   final SetupOffer _found;
 
@@ -163,10 +168,10 @@ class WindowsSetupController extends ChangeNotifier {
         installedVersion > version;
   }
 
-  /// Whether the setup this window runs replaces a copy already there, and
-  /// is shown as Updating rather than Installing: the app's own [update], or
-  /// [SetupOffer.update]. A reinstall is not one, being the same version or
-  /// an older one.
+  /// Whether the window calls the setup it runs an update - Updating rather
+  /// than Installing: the app's own [update], or [SetupOffer.update]. A
+  /// reinstall or a repair replaces the installed copy too, but with the same
+  /// version or an older one, which is no update.
   bool get isUpdate => update != null || offer == SetupOffer.update;
 
   /// What the app's own update asked for, when it started this window; null

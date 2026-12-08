@@ -5,7 +5,9 @@ download in place of three, with the setup inside it, and the app's own setup
 and uninstall windows - §9. Amended again the same day: the app's own update
 runs in that window, "Updating qUnleashed…", rather than with nothing on
 screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
-Just run, and goes through §9's choice on every start - §9.
+Just run, and goes through §9's choice on every start - §9. Amended again the
+same day: an installed copy of this version or newer is offered Open beside
+Reinstall rather than started without asking - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -342,12 +344,13 @@ beside the app, as `setup.exe`.
   default size every time.
 
   **Amended 2026-12-08: an installed copy of this version or newer no longer
-  starts without asking.** 0.19.0 dev builds handed over to it and showed no
-  window at all, so the download of the version already installed could not
-  reinstall it - only a copy that failed to start reached the window. It
-  asks like every other start, for the same reason as above, with Open as the
+  starts without asking.** Dev builds of 0.19.0 before this started that copy
+  and ended, with no window of the download's own, so the download of the
+  version already installed - or of an older one - could not install over it:
+  such a copy reached the window only when it failed to start. It now asks
+  like every other start, for the same reason as above, with Open as the
   button Enter presses, since opening is what that double-click most often
-  wants.
+  wants. Reinstall beside it says that an open copy is closed first.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
   Windows and not silently, creates a file, starts `qunleashed.exe
   --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)

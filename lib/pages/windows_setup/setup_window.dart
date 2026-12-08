@@ -302,8 +302,7 @@ class _SetupStep extends StatelessWidget {
     final installedLabel = c.installed?.version?.label;
     final willNotStart = c.installedWillNotStart;
     final offer = c.offer;
-    // A reinstall - of this version, a newer one, or one that will not start -
-    // is never called an update, which it may not be.
+    // Reinstall and the repair read Installing: see isUpdate.
     final update = c.isUpdate;
     VoidCallback run(String what, Future<void> Function() action) =>
         _run('[Setup] $what', action);
@@ -347,7 +346,9 @@ class _SetupStep extends StatelessWidget {
                 l10n.windowsSetupUpdateBody(label),
               (SetupOffer.update, null) =>
                 l10n.windowsSetupUpdateBodyUnknownVersion,
-              // Reinstall is offered only for a version it could compare.
+              // Reinstall is offered only when both versions are known, so
+              // its label is never null here; `_` is Install, as the repair
+              // shows its reason instead.
               (SetupOffer.reinstall, final label?) when c.newerInstalled =>
                 l10n.windowsSetupInstalledNewerBody(label),
               (SetupOffer.reinstall, final label?) =>
@@ -359,9 +360,10 @@ class _SetupStep extends StatelessWidget {
         [
           closeButton(l10n.commonCancel),
           justRunButton,
-          // Open is what a copy that starts is most often wanted for, so it
-          // takes Enter; Reinstall is beside it, as the installer's own
-          // answer.
+          // Open takes Enter: a double-click on the version already
+          // installed most often wants that copy. Reinstall is beside it,
+          // because this download is the installer. Not installButton, whose
+          // autofocus, coming first, would give Enter to Reinstall.
           if (c.offersOpen) ...[
             OutlinedButton(
               onPressed: run('installing', c.install),

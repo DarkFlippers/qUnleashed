@@ -45,8 +45,9 @@ void main() {
     });
 
     test('a version it cannot compare is offered the update', () {
-      // An update over the same version is a repair; offering to open a copy
-      // that may be older would hide that it is.
+      // An update over the same version reinstalls it, and loses nothing;
+      // Open, for a copy that may be older, would leave it out of date
+      // without a word.
       expect(
         offerFor(installed: _copy(null), current: current),
         SetupOffer.update,
@@ -56,6 +57,23 @@ void main() {
         SetupOffer.update,
       );
     });
+  });
+
+  test('the download never starts the installed copy without asking', () {
+    // main.dart's _openSetupWindow runs in no test - it reads the registry
+    // and opens a window - and it used to start a copy of this version or
+    // newer and end, which left the download no way to install over it. A
+    // weak test, and stronger than the nothing it replaces.
+    final main = File('lib/main.dart').readAsStringSync();
+    final from = main.indexOf('Future<bool> _openSetupWindow(');
+    final to = main.indexOf('Future<void> _openUpdateWindow(');
+    expect(from, isNot(-1));
+    expect(to, greaterThan(from));
+    final body = main.substring(from, to);
+    expect(body, isNot(contains('.start(')));
+    expect(body, isNot(contains(RegExp(r'\bexit\('))));
+    // What it found wrong with that copy reaches the window instead.
+    expect(body, contains('installedWillNotStart: willNotStart'));
   });
 
   group('what the packaging files must agree on', () {
@@ -352,12 +370,49 @@ void main() {
         expect(c.step, SetupStep.choose);
         expect(c.offer, SetupOffer.reinstall);
         expect(c.offersOpen, isTrue);
-        // Installing, not Updating: it may put an older version in place.
+        // Installing, not Updating: a reinstall puts the same version back,
+        // or an older one over a newer.
         expect(c.isUpdate, isFalse);
         expect(c.newerInstalled, isFalse);
-        expect(started, isEmpty);
         expect(controller(installed: _copy('0.19.0')).newerInstalled, isTrue);
+        expect(
+          controller(installed: _copy('0.19.0-dev.100')).newerInstalled,
+          isFalse,
+        );
       });
+
+      test(
+        'after Reinstall, an Open that fails is the Ready step\'s',
+        () async {
+          // Not the choice's: what is installed now is what this window made.
+          final c = controller(installed: afterInstall);
+          await c.install();
+          expect(c.offersOpen, isFalse);
+          startError = const ProcessException('qunleashed.exe', [], 'gone', 2);
+          await c.openInstalled();
+          expect(c.step, SetupStep.ready);
+          expect(c.error, contains('gone'));
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
+
+      test(
+        'after Reinstall, a copy missing its snapshot failed the setup',
+        () async {
+          final c = controller(installed: afterInstall);
+          await c.install();
+          await File(
+            [
+              afterInstall!.directory,
+              ...InstalledCopy.snapshotPath,
+            ].join(Platform.pathSeparator),
+          ).delete();
+          await c.openInstalled();
+          expect(c.step, SetupStep.failed);
+          expect(c.missingFile, contains('app.so'));
+          expect(c.installedWillNotStart, isNull);
+        },
+      );
 
       test('Open starts that copy, then ends', () async {
         final c = controller(installed: afterInstall);
@@ -400,8 +455,8 @@ void main() {
       );
 
       test('a copy that lost its snapshot turns it into a repair', () async {
-        // Found when the window opened, or - should it go in between - when
-        // Open checks it.
+        // The window checks for it when it opens (main.dart); this is the
+        // snapshot going after that, found when Open checks again.
         await File(
           [
             afterInstall!.directory,

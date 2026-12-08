@@ -78,8 +78,9 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final stamp = await BuildIdentity.resolve();
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
-    // Only for a copy the window would offer to open: an update replaces
-    // whatever an older copy is missing anyway.
+    // Only for a copy the window would offer to open, so it never offers an
+    // Open that would fail. Any other copy is offered Update, whose setup
+    // writes every file again, the missing one included.
     String? willNotStart;
     if (installed != null &&
         offerFor(installed: installed, current: current) ==
@@ -173,6 +174,8 @@ Future<void> _openUpdateWindow(AppCore core, List<String> args) async {
       // What is installed is the setup's to find: one more thing to read
       // here is one more way for the window not to open at all.
       installed: null,
+      // Nothing to compare against: the update offers no choice.
+      version: null,
       update: update,
       onJustRun: null,
       quit: () => exitAfterReports(core.telemetry, '[Setup]'),

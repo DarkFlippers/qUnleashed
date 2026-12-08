@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/windows_setup/setup_window.dart';
 import 'package:qunleashed/services/app_update/app_version.dart';
@@ -150,11 +151,8 @@ void main() {
   testWidgets('this version installed asks, with Open and Reinstall', (
     tester,
   ) async {
-    // It used to start that copy without a word, which left the download no
-    // way to reinstall it.
     final c = controller(installed: copy, version: '0.19.0-dev.100');
     await show(tester, c);
-    expect(started, isEmpty);
     expect(find.text(l10n.windowsSetupInstalledTitle), findsOneWidget);
     expect(
       find.text(l10n.windowsSetupInstalledBody('0.19.0-dev · 100')),
@@ -168,7 +166,8 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
-    // Open takes Enter.
+    // Open is the main button, and Reinstall beside it is not.
+    expect(find.byType(FilledButton), findsOneWidget);
     expect(
       find.widgetWithText(FilledButton, l10n.windowsSetupOpen),
       findsOneWidget,
@@ -177,6 +176,24 @@ void main() {
     await tapUntil(tester, l10n.windowsSetupOpen, () => quits == 1);
     expect(started, [copy.executable]);
   });
+
+  testWidgets(
+    'Enter opens a newer copy, rather than putting this one over it',
+    (tester) async {
+      final c = controller(installed: copy, version: '0.18.2');
+      await show(tester, c);
+      await tester.runAsync(() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        for (var i = 0; i < 500 && quits == 0; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      expect(quits, 1, reason: 'Enter did not open it');
+      expect(started, [copy.executable]);
+      // Reinstall would have moved it on, to Installing and then Ready.
+      expect(c.step, SetupStep.choose);
+    },
+  );
 
   testWidgets('a newer copy installed is named as newer', (tester) async {
     await show(tester, controller(installed: copy, version: '0.18.2'));
@@ -330,10 +347,15 @@ void main() {
   testWidgets('an installed copy that would not start is offered Reinstall', (
     tester,
   ) async {
-    // Not "Update": the download may be older than the copy it replaces.
+    // Only a copy of this version or newer is checked, so the repair puts
+    // the same version back, or an older one: never "Update".
     await show(
       tester,
-      controller(installed: copy, willNotStart: 'blocked by policy'),
+      controller(
+        installed: copy,
+        version: '0.19.0-dev.100',
+        willNotStart: 'blocked by policy',
+      ),
     );
     expect(find.text(l10n.windowsSetupRepairTitle), findsOneWidget);
     expect(find.text(l10n.windowsSetupRepairBody), findsOneWidget);

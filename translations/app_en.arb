@@ -9246,28 +9246,28 @@
   },
   "windowsSetupRepairBody": "The installed copy did not start. Install this version over it? The files you saved and your settings stay. The error:",
   "@windowsSetupRepairBody": {
-    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+    "description": "Text in the Windows download's first window when the installed qUnleashed, in this version or a newer one, will not start: the window found a file it needs missing when it opened, before anything tried to start it, or 'Open qUnleashed' found it missing or Windows refused to start it. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
   },
   "windowsSetupReinstall": "Reinstall",
   "@windowsSetupReinstall": {
-    "description": "Button of the Windows download's first window when qUnleashed is installed in this version or a newer one, or did not start: installs the download's version over it. Windows only."
+    "description": "Button of the Windows download's first window when qUnleashed is installed in this version or a newer one: beside 'Open qUnleashed', or alone as the main button when that copy will not start. Installs the download's version over it, closing it first if it is open. Windows only."
   },
   "windowsSetupInstalledTitle": "qUnleashed is already installed",
   "@windowsSetupInstalledTitle": {
     "description": "Title of the Windows download's first window when qUnleashed is already installed in the download's own version or a newer one. The window offers to open the installed app, to reinstall, or to run the download without installing. Windows only."
   },
-  "windowsSetupInstalledBody": "This version, {installed}, is installed. Open it, or reinstall it if it does not work as it should. The files you saved and your settings stay.",
+  "windowsSetupInstalledBody": "This version, {installed}, is installed. Open it, or reinstall it if it does not work as it should: if it is open, it is closed first. The files you saved and your settings stay.",
   "@windowsSetupInstalledBody": {
-    "description": "Text under windowsSetupInstalledTitle when the installed version is the download's own. {installed} is that version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Windows only.",
+    "description": "Text under windowsSetupInstalledTitle when the installed version is the download's own. {installed} is that version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Reinstalling closes the installed app if it is running. Windows only.",
     "placeholders": {
       "installed": {
         "type": "String"
       }
     }
   },
-  "windowsSetupInstalledNewerBody": "qUnleashed {installed} is installed, which is newer than this download. Open it, or reinstall to put this version in its place. The files you saved and your settings stay.",
+  "windowsSetupInstalledNewerBody": "qUnleashed {installed} is installed, which is newer than this download. Open it, or reinstall to put this version in its place: if it is open, it is closed first. The files you saved and your settings stay.",
   "@windowsSetupInstalledNewerBody": {
-    "description": "Text under windowsSetupInstalledTitle when the installed version is newer than the download's own. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. 'This version' is the download's own, shown above. Windows only.",
+    "description": "Text under windowsSetupInstalledTitle when the installed version is newer than the download's own. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. 'This version' is the download's own, shown above. Reinstalling closes the installed app if it is running. Windows only.",
     "placeholders": {
       "installed": {
         "type": "String"
