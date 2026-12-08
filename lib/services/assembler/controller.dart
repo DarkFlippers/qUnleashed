@@ -203,7 +203,7 @@ class AssemblerController extends ChangeNotifier {
   void markLocalFault(Object error, StackTrace stack) {
     if (error is FapBuildException) {
       // dartufbt logged it at error level before throwing it on - with what
-      // ran, when a tool did.
+      // ran, when a tool did. Only the issue below, once a run, adds a line.
       _logger.warning('Local builds are unavailable: $error');
     } else {
       // Nobody else did: neither caller logs a failure it hands here. A
