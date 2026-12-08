@@ -342,7 +342,10 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       primary: !deployed,
       onPressed: () async {
         _showConsole();
-        await _ctrl.downloadSdk();
+        // Forced while none is deployed: on Windows a toolchain installed
+        // first leaves the SDK's folder without its state file, which an
+        // unforced deploy throws on every time. An update keeps its check.
+        await _ctrl.downloadSdk(force: !deployed);
       },
     );
   }

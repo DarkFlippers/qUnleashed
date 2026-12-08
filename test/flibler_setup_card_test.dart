@@ -12,6 +12,7 @@ import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/pages/flibler/project/setup_card.dart';
+import 'package:qunleashed/pages/flibler/widgets/progress_panel.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
@@ -74,9 +75,9 @@ void main() {
     });
     assembler.readStatus = () => status;
     // Each step leaves on disk what a real one would: its part in place and,
-    // with a new SDK, the toolchain version it asks for. Unlike a real step
-    // it neither holds busy nor reads the status again afterwards, so what
-    // installMissing decides comes from its own reads.
+    // with a new SDK, the toolchain version it asks for. It stands in for the
+    // download only: the assembler runs it as it would the real one, busy
+    // while it runs and reading the status again after.
     assembler.installSdkStep = () async {
       steps.add('sdk');
       await holdSdk?.future;
@@ -176,24 +177,51 @@ void main() {
       expect(assembler.setupFailed, isFalse);
     });
 
-    test('ends the run when a step throws', () async {
+    test('a step that throws fails the run, and says why', () async {
       assembler.installSdkStep = () async => throw StateError('disk full');
-      await expectLater(assembler.installMissing(), throwsStateError);
+      final before = assembler.lines.length;
+      expect(await assembler.installMissing(), isFalse);
       expect(assembler.settingUp, isFalse);
       expect(assembler.setupFailed, isTrue);
+      expect(
+        assembler.lines.skip(before).map((line) => line.text).join('\n'),
+        contains('disk full'),
+      );
     });
 
-    test('runs once at a time, across the gap between its steps', () async {
+    test('is busy while a step runs', () async {
       holdSdk = Completer<void>();
-      final first = assembler.installMissing();
-      expect(assembler.settingUp, isTrue);
-      // The stand-in never sets busy, so while it waits the assembler looks
-      // as it does between two real steps: only settingUp turns this away.
-      final second = assembler.installMissing();
-      expect(steps, ['sdk']);
-      expect(await second, isFalse);
+      final run = assembler.installMissing();
+      await pumpEventQueue();
+      expect(assembler.job, AssemblerJob.sdk);
+      expect(await assembler.installMissing(), isFalse);
       holdSdk!.complete();
-      expect(await first, isTrue);
+      expect(await run, isTrue);
+      expect(steps, ['sdk', 'toolchain v40']);
+    });
+
+    test('runs once at a time, the gap between its steps included', () async {
+      // Between the two steps nothing holds the assembler, and only
+      // settingUp keeps a second run out: tried from the status read there.
+      var sdkDone = false;
+      var tried = false;
+      Future<bool>? second;
+      final sdk = assembler.installSdkStep;
+      assembler.installSdkStep = () async {
+        final ok = await sdk();
+        sdkDone = true;
+        return ok;
+      };
+      assembler.readStatus = () {
+        // Set before the call, which would read the status again itself.
+        if (sdkDone && !assembler.busy && !tried) {
+          tried = true;
+          second = assembler.installMissing();
+        }
+        return status;
+      };
+      expect(await assembler.installMissing(), isTrue);
+      expect(await second, isFalse);
       expect(steps, ['sdk', 'toolchain v40']);
     });
 
@@ -210,16 +238,26 @@ void main() {
 
     test('is no failure when another job takes the assembler between its '
         'steps', () async {
-      // The settings page's download, pressed in the gap: the real toolchain
-      // step is then turned away as busy, which this stands in for.
+      // A download pressed on the settings page as the SDK finished: it
+      // takes the assembler before the toolchain's turn.
       final hold = Completer<void>();
-      late Future<void> other;
-      assembler.installToolchainStep = () async {
-        other = assembler.runBuild('settings', () => hold.future);
-        return false;
+      var sdkDone = false;
+      Future<void>? other;
+      final sdk = assembler.installSdkStep;
+      assembler.installSdkStep = () async {
+        final ok = await sdk();
+        sdkDone = true;
+        return ok;
+      };
+      assembler.readStatus = () {
+        if (sdkDone && !assembler.busy) {
+          other ??= assembler.runBuild('settings', () => hold.future);
+        }
+        return status;
       };
       final before = assembler.lines.length;
       expect(await assembler.installMissing(), isFalse);
+      expect(steps, ['sdk']);
       expect(assembler.setupFailed, isFalse);
       expect(
         assembler.lines.skip(before).map((line) => line.text).join('\n'),
@@ -342,6 +380,10 @@ void main() {
       await tester.pump();
       expect(installs, 1);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        find.text(AssemblerProgressPanel.jobLabel(AssemblerJob.sdk)),
+        findsOneWidget,
+      );
       expect(find.text(l10n.fliblerSetupInstall), findsNothing);
 
       holdSdk!.complete();

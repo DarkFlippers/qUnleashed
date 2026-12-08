@@ -324,32 +324,32 @@ class AssemblerController extends ChangeNotifier {
     force: force,
   );
 
-  Future<bool> downloadSdk({bool force = false}) {
-    return _run(
-      AssemblerJob.sdk,
-      () => installer.installSdk(taskForChannel(force: force)),
-    );
-  }
+  Future<bool> downloadSdk({bool force = false}) =>
+      _run(AssemblerJob.sdk, () => _deploySdk(force: force));
 
-  Future<bool> downloadToolchain({bool force = false}) {
-    return _run(AssemblerJob.toolchain, () async {
-      final before = installer.toolchainDeployer.status();
-      _logger.info(
-        'Checking toolchain: '
-        '${before.isDeployed ? 'installed v${before.installedVersion}' : 'not installed'}, '
-        'SDK needs v${before.version}',
-      );
-      final ok = await installer.installToolchain(force: force);
-      final after = installer.toolchainDeployer.status();
-      if (!ok) {
-        _logger.error('Toolchain deploy failed');
-      } else if (before.isUpToDate && !force) {
-        _logger.info('Toolchain v${after.installedVersion} is up to date');
-      } else {
-        _logger.info('Toolchain deployed: v${after.installedVersion}');
-      }
-      return ok;
-    });
+  Future<bool> _deploySdk({bool force = false}) =>
+      installer.installSdk(taskForChannel(force: force));
+
+  Future<bool> downloadToolchain({bool force = false}) =>
+      _run(AssemblerJob.toolchain, () => _deployToolchain(force: force));
+
+  Future<bool> _deployToolchain({bool force = false}) async {
+    final before = installer.toolchainDeployer.status();
+    _logger.info(
+      'Checking toolchain: '
+      '${before.isDeployed ? 'installed v${before.installedVersion}' : 'not installed'}, '
+      'SDK needs v${before.version}',
+    );
+    final ok = await installer.installToolchain(force: force);
+    final after = installer.toolchainDeployer.status();
+    if (!ok) {
+      _logger.error('Toolchain deploy failed');
+    } else if (before.isUpToDate && !force) {
+      _logger.info('Toolchain v${after.installedVersion} is up to date');
+    } else {
+      _logger.info('Toolchain deployed: v${after.installedVersion}');
+    }
+    return ok;
   }
 
   bool _settingUp = false;
@@ -362,24 +362,25 @@ class AssemblerController extends ChangeNotifier {
   bool get settingUp => _settingUp;
 
   /// Whether the last [installMissing] that ran ended without both parts in
-  /// place, with nothing else holding the assembler: a download started from
-  /// the settings in the gap between its steps is no failure of its own.
+  /// place, other than by a step turned away because another job held the
+  /// assembler - a download started from the settings between its steps.
   /// Each way it fails writes the reason to the console. Cleared by the next
   /// attempt, and by any read that finds both parts in place, however they
   /// got there.
   bool get setupFailed => _setupFailed;
 
-  /// [installMissing]'s two steps, or a test's stand-ins, since the real ones
-  /// download about 360 MB between them. A stand-in replaces the whole step,
-  /// [_run] included, so it neither sets [busy] nor reads the status after.
+  /// What [installMissing]'s two steps deploy, or a test's stand-ins, since
+  /// the real ones download about 360 MB between them. Either runs inside
+  /// [_run], as the settings page's downloads do: holding [busy], and reading
+  /// the status again once it is done.
   ///
-  /// The SDK's is forced because it runs only when no SDK is deployed, and on
+  /// The SDK is forced because it is deployed here only when none is, and on
   /// Windows a toolchain installed first leaves the SDK's folder behind with
   /// no state file in it, which an unforced deploy throws on every time.
   @visibleForTesting
-  late Future<bool> Function() installSdkStep = () => downloadSdk(force: true);
+  late Future<bool> Function() installSdkStep = () => _deploySdk(force: true);
   @visibleForTesting
-  late Future<bool> Function() installToolchainStep = downloadToolchain;
+  late Future<bool> Function() installToolchainStep = _deployToolchain;
 
   /// Installs whatever [status] says this computer still needs to build: the
   /// SDK if none is deployed, then the toolchain if it is missing or older
@@ -396,17 +397,37 @@ class AssemblerController extends ChangeNotifier {
     _setupFailed = false;
     notifyListeners();
     var ready = false;
+    var turnedAway = false;
+    // [_run] turns a step away while another job holds the assembler, and
+    // says nothing: so it is said here, and is no failure of this one's.
+    Future<bool> step(
+      String part,
+      AssemblerJob job,
+      Future<bool> Function() deploy,
+    ) {
+      if (!busy) return _run(job, deploy);
+      _logger.warning('Not installing the $part: busy with ${_job.name}');
+      turnedAway = true;
+      return Future.value(false);
+    }
+
     try {
       refreshStatus();
       if (!(_status?.sdkDeployed ?? false)) {
-        if (!await _step('SDK', installSdkStep)) return false;
-        // The real step reads the status again in _run's finally; this does
-        // not rely on that, because whether the toolchain is up to date has
-        // to be judged against the version the new SDK names.
+        if (!await step('SDK', AssemblerJob.sdk, installSdkStep)) return false;
+        // _run's finally reads the status again; this does not rely on that,
+        // because whether the toolchain is up to date has to be judged
+        // against the version the new SDK names.
         refreshStatus();
       }
       if (!(_status?.toolchain.isUpToDate ?? false)) {
-        if (!await _step('toolchain', installToolchainStep)) return false;
+        if (!await step(
+          'toolchain',
+          AssemblerJob.toolchain,
+          installToolchainStep,
+        )) {
+          return false;
+        }
         refreshStatus();
       }
       ready = localReady;
@@ -424,19 +445,9 @@ class AssemblerController extends ChangeNotifier {
       return ready;
     } finally {
       _settingUp = false;
-      _setupFailed = !ready && !busy;
+      _setupFailed = !ready && !turnedAway;
       notifyListeners();
     }
-  }
-
-  /// One of [installMissing]'s steps. [_run] turns a step away while the
-  /// assembler is busy and writes nothing, so this says it here.
-  Future<bool> _step(String part, Future<bool> Function() step) async {
-    if (await step()) return true;
-    if (busy) {
-      _logger.warning('Not installing the $part: busy with ${_job.name}');
-    }
-    return false;
   }
 
   String? _buildAlias;
@@ -500,9 +511,9 @@ class AssemblerController extends ChangeNotifier {
         if (ok) _localFaulted = false;
         // Through refreshStatus for its catch: this runs in a finally, so an
         // unreadable ufbt state here would replace whatever the operation was
-        // reporting with a filesystem error from the cleanup. Unpinned - no
-        // test drives _run, which would want the installer faked and not just
-        // readStatus - so a change back to a bare readStatus() passes.
+        // reporting with a filesystem error from the cleanup. Unpinned: the
+        // setup card's tests drive _run, but with a status that always reads,
+        // so a change back to a bare readStatus() passes.
         refreshStatus();
       }
       return ok;
@@ -540,9 +551,11 @@ class AssemblerController extends ChangeNotifier {
         _progress = progress.isDone ? null : progress;
         // ufbt's own console prints a failed task as an empty line, and the
         // toolchain's unpacking says why it failed nowhere else: without this
-        // an extract that ran out of disk reads "Toolchain deploy failed" and
-        // nothing more. A warning, not an error: the step's own failure is
-        // the error report, and this is its reason.
+        // a Windows extract that ran out of disk reads "Toolchain deploy
+        // failed" and nothing more (tar elsewhere gives only its exit code).
+        // A failed download logs its reason as well, so that one is said
+        // twice. A warning, not an error: the step's own failure is the
+        // error report, and this is its reason.
         final message = progress.message;
         if (progress.state == UfbtProgressState.failed && message != null) {
           final text = progress.title.isEmpty
