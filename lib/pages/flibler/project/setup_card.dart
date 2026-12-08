@@ -11,8 +11,9 @@ import '../widgets/progress_panel.dart';
 /// missing, so that a first build does not find them one failure at a time.
 ///
 /// Shown only while something is missing, or being installed from here.
-/// Nothing while the state is unknown: [AssemblerController.status] is null
-/// until it has been read, and a read that failed is logged where it failed.
+/// Nothing while [AssemblerController.status] is null, which it is until a
+/// read of it has succeeded; a read that fails later keeps the state before
+/// it, so this shows that state rather than nothing.
 class FliblerSetupCard extends StatelessWidget {
   const FliblerSetupCard({
     super.key,
@@ -28,7 +29,10 @@ class FliblerSetupCard extends StatelessWidget {
   final VoidCallback onInstall;
   final VoidCallback onOpenConsole;
 
-  /// What each part downloads, as the settings page's captions say.
+  /// What each part downloads, as fliblerSdkSize and fliblerToolchainDownload
+  /// say on the settings page: change them together. Without an SDK the
+  /// toolchain is judged against ufbt's fallback version, so the sum can be
+  /// off by the toolchain either way.
   static const int sdkMegabytes = 22;
   static const int toolchainMegabytes = 340;
 
@@ -66,7 +70,8 @@ class FliblerSetupCard extends StatelessWidget {
               value: toolchain.isUpToDate
                   ? 'v${toolchain.installedVersion}'
                   : toolchain.isDeployed
-                  ? 'v${toolchain.installedVersion} → v${toolchain.version}'
+                  // A folder without its VERSION file is v?, not vnull.
+                  ? 'v${toolchain.installedVersion ?? '?'} → v${toolchain.version}'
                   : l10n.fliblerNotInstalled,
             ),
             const SizedBox(height: 12),
@@ -129,18 +134,18 @@ class _Part extends StatelessWidget {
           color: ready ? colors.success : colors.danger,
         ),
         const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            ),
+        Text(
+          label,
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
           ),
         ),
-        const SizedBox(width: 8),
-        Flexible(
+        const SizedBox(width: 12),
+        // The value takes the rest of the row, so it sits at the right edge
+        // rather than halfway across it.
+        Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
@@ -177,7 +182,8 @@ class _Note extends StatelessWidget {
   }
 }
 
-/// Which part is downloading, and how far it has got.
+/// Which part is downloading, and how far it has got. Empty, with a bar that
+/// does not fill, in the moment between the two.
 class _Running extends StatelessWidget {
   const _Running({required this.assembler});
 

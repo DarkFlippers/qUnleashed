@@ -136,9 +136,9 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     openRoute(context, AppRoute.assemblerSettings);
   }
 
-  /// The setup card's button. Its outcome is on the card - gone once both
-  /// parts are in place, or saying it failed - and this says the first out
-  /// loud, since the card it was read on disappears with it.
+  /// The setup card's button. A failure stays on the card, which says so;
+  /// success removes the card, so this says it in a notification instead,
+  /// unless the page has been left by then.
   Future<void> _installMissing() async {
     if (!await _ctrl.assembler.installMissing() || !mounted) return;
     context.showNotification(
@@ -302,7 +302,7 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     );
   }
 
-  Widget _bigButton(String label, Color color, VoidCallback onTap) {
+  Widget _bigButton(String label, Color color, VoidCallback? onTap) {
     return ProgressButton(
       text: label,
       color: color,
@@ -338,8 +338,14 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     if (_ctrl.loading) {
       return _bigProgress(context.l10n.fliblerLoadAction, colors.accent);
     }
-    if (_ctrl.assembler.busy) {
+    final assembler = _ctrl.assembler;
+    if (assembler.job == AssemblerJob.build) {
       return _bigProgress(context.l10n.fliblerBuildAction, colors.accent);
+    }
+    // An SDK or a toolchain downloading - from the card above, or the
+    // settings - is no build, and a spinning Build for 340 MB read as one.
+    if (assembler.busy || assembler.settingUp) {
+      return _bigButton(context.l10n.fliblerBuildAction, colors.accent, null);
     }
 
     final built = _ctrl.fap != null;

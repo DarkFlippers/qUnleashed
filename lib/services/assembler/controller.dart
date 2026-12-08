@@ -312,6 +312,9 @@ class AssemblerController extends ChangeNotifier {
         '[Assembler] status failed: ${LogService.describe(e, st)}',
       );
     }
+    // However they got there - a retry, or the settings page - a failure to
+    // install says nothing about parts now in place.
+    if (localReady) _setupFailed = false;
     notifyListeners();
   }
 
@@ -352,27 +355,38 @@ class AssemblerController extends ChangeNotifier {
   bool _settingUp = false;
   bool _setupFailed = false;
 
-  /// Whether [installMissing] is under way: in the moment between its two
-  /// downloads as well as during them, so the screen that started it shows
-  /// one run rather than two.
+  /// Whether [installMissing] is under way, including the moment between its
+  /// two downloads, when [busy] is false: it keeps a second call out then,
+  /// and keeps the card showing one run rather than its button coming back
+  /// between the two.
   bool get settingUp => _settingUp;
 
-  /// Whether the last [installMissing] ended without both parts in place.
-  /// The console has the account of why; cleared by the next attempt.
+  /// Whether the last [installMissing] that ran ended without both parts in
+  /// place, with nothing else holding the assembler: a download started from
+  /// the settings in the gap between its steps is no failure of its own.
+  /// Each way it fails writes the reason to the console. Cleared by the next
+  /// attempt, and by any read that finds both parts in place, however they
+  /// got there.
   bool get setupFailed => _setupFailed;
 
-  /// [installMissing]'s two steps: [downloadSdk] and [downloadToolchain],
-  /// or a test's stand-ins, since the real ones download hundreds of
-  /// megabytes.
+  /// [installMissing]'s two steps, or a test's stand-ins, since the real ones
+  /// download about 360 MB between them. A stand-in replaces the whole step,
+  /// [_run] included, so it neither sets [busy] nor reads the status after.
+  ///
+  /// The SDK's is forced because it runs only when no SDK is deployed, and on
+  /// Windows a toolchain installed first leaves the SDK's folder behind with
+  /// no state file in it, which an unforced deploy throws on every time.
   @visibleForTesting
-  late Future<bool> Function() installSdkStep = downloadSdk;
+  late Future<bool> Function() installSdkStep = () => downloadSdk(force: true);
   @visibleForTesting
   late Future<bool> Function() installToolchainStep = downloadToolchain;
 
   /// Installs whatever [status] says this computer still needs to build: the
-  /// SDK, then the toolchain - in that order, as the toolchain's version is
+  /// SDK if none is deployed, then the toolchain if it is missing or older
+  /// than the SDK asks for - in that order, as the toolchain's version is
   /// read from the SDK, and one without the other builds nothing. Stops at
-  /// the first that fails. Whether both are in place at the end.
+  /// the first that fails. Whether both are in place at the end; false
+  /// without trying while the assembler is busy or this is already running.
   ///
   /// Each download is the settings page's own, with the channel and the
   /// index chosen there.
@@ -385,22 +399,44 @@ class AssemblerController extends ChangeNotifier {
     try {
       refreshStatus();
       if (!(_status?.sdkDeployed ?? false)) {
-        if (!await installSdkStep()) return false;
-        // Read again here rather than trusting the step to have: the
-        // toolchain this needs is the new SDK's.
+        if (!await _step('SDK', installSdkStep)) return false;
+        // The real step reads the status again in _run's finally; this does
+        // not rely on that, because whether the toolchain is up to date has
+        // to be judged against the version the new SDK names.
         refreshStatus();
       }
       if (!(_status?.toolchain.isUpToDate ?? false)) {
-        if (!await installToolchainStep()) return false;
+        if (!await _step('toolchain', installToolchainStep)) return false;
         refreshStatus();
       }
       ready = localReady;
+      if (!ready) {
+        // Both steps said they worked and the status disagrees, or could not
+        // be read - which refreshStatus logs, but not to the console.
+        final status = _status;
+        _logger.error(
+          'Installed, but still not ready to build: SDK '
+          '${(status?.sdkDeployed ?? false) ? 'deployed' : 'not deployed'}, '
+          'toolchain ${status?.toolchain.installedVersion ?? 'none'} '
+          'of ${status?.toolchain.version ?? '?'}',
+        );
+      }
       return ready;
     } finally {
       _settingUp = false;
-      _setupFailed = !ready;
+      _setupFailed = !ready && !busy;
       notifyListeners();
     }
+  }
+
+  /// One of [installMissing]'s steps. [_run] turns a step away while the
+  /// assembler is busy and writes nothing, so this says it here.
+  Future<bool> _step(String part, Future<bool> Function() step) async {
+    if (await step()) return true;
+    if (busy) {
+      _logger.warning('Not installing the $part: busy with ${_job.name}');
+    }
+    return false;
   }
 
   String? _buildAlias;
@@ -500,8 +536,23 @@ class AssemblerController extends ChangeNotifier {
         }
       case UfbtRawEvent():
         _appendRaw(event.text, event.newline);
-      case UfbtProgressEvent():
-        _progress = event.progress.isDone ? null : event.progress;
+      case UfbtProgressEvent(:final progress):
+        _progress = progress.isDone ? null : progress;
+        // ufbt's own console prints a failed task as an empty line, and the
+        // toolchain's unpacking says why it failed nowhere else: without this
+        // an extract that ran out of disk reads "Toolchain deploy failed" and
+        // nothing more. A warning, not an error: the step's own failure is
+        // the error report, and this is its reason.
+        final message = progress.message;
+        if (progress.state == UfbtProgressState.failed && message != null) {
+          final text = progress.title.isEmpty
+              ? message
+              : '${progress.title}: $message';
+          _append(
+            AssemblerLine(text, AssemblerLineKind.message, UfbtLogLevel.error),
+          );
+          LogService.warn('[Assembler] $text');
+        }
     }
     notifyListeners();
   }
