@@ -178,7 +178,9 @@ class KeyDictController extends ChangeNotifier {
   /// dictionary apps put on such a file when they open it.
   Set<String?> get _unchanged {
     final saved = _savedBytes;
-    if (saved == null) return {null};
+    // Every dictionary app opens its file create-if-missing
+    // (`KeysDictModeOpenAlways`): an empty one is as missing as none.
+    if (saved == null) return {null, md5Of(const [])};
     return {
       md5Of(saved),
       if (saved.isNotEmpty && saved.last != _newline)
@@ -187,8 +189,8 @@ class KeyDictController extends ChangeNotifier {
   }
 
   /// Whether a write of this page's may have left `<dictionary>.tmp` behind -
-  /// one that failed, other than by the MD5 check's refusal, after which
-  /// `replace` deletes it - for the next visit to take back in. Until a
+  /// one that failed, other than by an MD5 check's refusal after which
+  /// `replace` deleted it - for the next visit to take back in. Until a
   /// write's rename has consumed it, the page writes rather than call itself
   /// saved.
   bool _tmpStanding = false;
@@ -327,8 +329,9 @@ class KeyDictController extends ChangeNotifier {
   /// usual case - costs nothing to look for. Its names are compared without
   /// case: on the card's FAT a name in capitals is the same file.
   ///
-  /// Without [takeTemporary] after a refused save: a `.tmp` then is the one
-  /// that save wrote, which the page has just decided not to put in place.
+  /// Without [takeTemporary] after a save that found the file changed: a
+  /// `.tmp` then is this page's own - the refused write's, or the earlier one
+  /// in doubt - which it has just decided not to put in place.
   Future<void> _readUser({bool takeTemporary = true}) async {
     final paths = kind.paths;
     final names = {
@@ -357,6 +360,8 @@ class KeyDictController extends ChangeNotifier {
             _cutShort(bytes, temporary)
         ? _decode(temporary)
         : null;
+    // Until a rename consumes it, or the next visit takes it again.
+    if (taken != null) _tmpStanding = true;
     final shown = taken ?? onCard;
     final doc = backup == null ? shown : shown.absorb(_decode(backup));
     _doc = doc;
@@ -385,6 +390,8 @@ class KeyDictController extends ChangeNotifier {
       return;
     }
     _schedule();
+    // Also after a reload inside a save, which [_schedule] leaves as it is.
+    _save = KeyDictSave.pending;
   }
 
   /// Reads the built-in list, from the copy kept under its MD5 when there is
@@ -592,16 +599,24 @@ class KeyDictController extends ChangeNotifier {
       // as good as written: the Flipper reads no file as no keys.
       if (current == attempt.md5 ||
           (current == null && attempt.doc.encode().isEmpty)) {
+        // Landed, and its rename consumed the copy.
+        _tmpStanding = false;
         _savedDoc = attempt.doc;
         _savedBytes = current == null ? null : attempt.doc.encode();
       } else if (!_unchanged.contains(current)) {
         // Neither what was read nor what was written: this page's rename cut
         // short, or a change made on the Flipper - see the header.
-        if (await _device.md5('$path.tmp') != attempt.md5) {
+        final copy = await _device.md5('$path.tmp');
+        if (copy != attempt.md5) {
+          if (copy == null) _tmpStanding = false;
           throw KeyDictChangedException(path);
         }
         final bytes = await _device.read(path);
         if (!_cutShort(bytes, attempt.doc.encode())) {
+          // Not written over by the reload: cut short and then changed, the
+          // file would leave the copy the only whole one of the keys past
+          // the cut. The next save's upload replaces it.
+          _tmpStanding = false;
           throw KeyDictChangedException(path);
         }
         _savedDoc = bytes == null
@@ -627,10 +642,10 @@ class KeyDictController extends ChangeNotifier {
           ifMd5: _unchanged,
           onRename: () => _attempt = (doc: doc, md5: md5),
         );
-      } on KeyDictChangedException {
-        // Refused by the MD5 check, with the Flipper answering: `replace`
-        // deleted its copy then and there.
-        _tmpStanding = false;
+      } on KeyDictChangedException catch (e) {
+        // Refused by the MD5 check: `replace` deleted its copy, or says it
+        // could not.
+        _tmpStanding = e.copyLeft;
         rethrow;
       } on FlipperRpcStorageExistException {
         // The rename's copy found the file there and wrote nothing.

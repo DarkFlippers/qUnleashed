@@ -102,16 +102,7 @@ const Map<String, int> kBudget = {
   // and nothing waits on the delete. A file left behind costs disk; for the
   // note, it repeats a report that is still true; for the log, it may be
   // quoted for a later setup that died before writing its own.
-  //
-  // The twelfth is temp-file cleanup on the Flipper's card:
-  // `FlipperKeyDictDevice._discard`, the `<dictionary>.tmp` a key dictionary
-  // save wrote and then did not rename - because the dictionary changed on
-  // the Flipper, or the rename's copy found it still there and never wrote
-  // it. Both are rethrown to the page, which says so; that is the failure
-  // that matters. A `.tmp` left behind is read back only when the dictionary
-  // is missing or the start of it, which is what a rename cut short leaves
-  // and seldom what a changed one is, and the next save's rename consumes it.
-  'services': 12,
+  'services': 11,
   // Was 12. Five went: a display that would not come up and said nothing
   // while the screen sat blank, a preview that failed the same way, a draft
   // folder left behind by "save as" and listed beside its own copy, and a

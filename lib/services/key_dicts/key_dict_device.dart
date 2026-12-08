@@ -47,9 +47,13 @@ abstract interface class KeyDictDevice {
 
 /// A save refused because the file changed on the Flipper since it was read.
 class KeyDictChangedException implements Exception {
-  const KeyDictChangedException(this.path);
+  const KeyDictChangedException(this.path, {this.copyLeft = false});
 
   final String path;
+
+  /// Whether the copy the refused save wrote beside the file is still there:
+  /// [KeyDictDevice.replace] deletes it, and the delete failed.
+  final bool copyLeft;
 
   @override
   String toString() => 'KeyDictChangedException: $path changed on the Flipper';
@@ -244,32 +248,32 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   }) => _session.run(() async {
     final temporary = '$path.tmp';
     await _client.storageWriteChunked(temporary, bytes, priority: _priority);
+    if (!ifMd5.contains(await md5(path))) {
+      throw KeyDictChangedException(path, copyLeft: !await _discard(temporary));
+    }
+    onRename?.call();
     try {
-      if (!ifMd5.contains(await md5(path))) {
-        throw KeyDictChangedException(path);
-      }
-      onRename?.call();
       await _client.storageRename(
         RenameRequest(oldPath: temporary, newPath: path),
         priority: _priority,
       );
-    } on KeyDictChangedException {
-      await _discard(temporary);
-      rethrow;
     } on FlipperRpcStorageExistException {
       await _discard(temporary);
       rethrow;
     }
   });
 
-  /// Deletes a temporary file nobody needs. Best-effort, as CLAUDE.md allows
-  /// for temp-file cleanup: the refusal being reported is the one that
-  /// matters. One left behind is taken as the list only if it ends in a
-  /// newline and the dictionary is missing or cut short of it - see
-  /// `KeyDictController` - and is consumed by the next save's rename.
-  Future<void> _discard(String temporary) async {
+  /// Deletes a temporary file nobody needs, and says whether it is gone. The
+  /// refusal being reported is the failure that matters; one left behind is
+  /// taken as the list only if it ends in a newline and the dictionary is
+  /// missing or cut short of it - see `KeyDictController` - and the page
+  /// writes until a rename has consumed it.
+  Future<bool> _discard(String temporary) async {
     try {
       await delete(temporary);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

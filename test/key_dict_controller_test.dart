@@ -130,6 +130,25 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('one taken in and then undone is still written over', (
+      tester,
+    ) async {
+      // Left there, the copy would put B and C back on the next visit.
+      final device = FakeKeyDictDevice({
+        _user: '$_a\n',
+        _tmp: '$_a\n$_b\n$_c\n',
+      });
+      final controller = await _loaded(device);
+      controller.remove(2);
+      controller.remove(1);
+      await tester.pump(_second);
+
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.disk.containsKey(_tmp), isFalse);
+      expect(device.text(_user), '$_a\n');
+      controller.dispose();
+    });
+
     testWidgets('so is one beside no file at all', (tester) async {
       // The rename removed the file, and its copy never opened the new one.
       final device = FakeKeyDictDevice({_tmp: '$_a\n$_b\n'});
@@ -504,15 +523,20 @@ void main() {
 
       expect(_keys(controller), [_a]);
       expect(controller.reloadedAfterChange, isTrue);
+      expect(controller.save, KeyDictSave.pending, reason: 'its copy is next');
+      device.discardFails = false;
+      await tester.pump(_second);
+      expect(device.disk.containsKey(_tmp), isFalse, reason: 'written over');
       expect(device.text(_user), '$_a\n');
       controller.dispose();
     });
 
-    testWidgets('a reload after a write in doubt writes once more, so that '
-        'its copy is consumed', (tester) async {
-      // The rename failed, and then an app added K: a change, reloaded. The
-      // copy the rename left is that write's, and the next visit must not
-      // find it.
+    testWidgets('a reload after a write in doubt leaves its copy alone', (
+      tester,
+    ) async {
+      // The rename failed, and then an app added D: a change, reloaded. Had
+      // the rename cut the file short first, its copy would be the only
+      // whole one of the keys past the cut.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
       device.failInRename[_user] = StateError('copy failed');
@@ -525,9 +549,10 @@ void main() {
 
       expect(_keys(controller), [_a, _b, _d]);
       expect(controller.reloadedAfterChange, isTrue);
+      expect(controller.save, KeyDictSave.saved);
       await tester.pump(_second);
-      expect(device.disk.containsKey(_tmp), isFalse);
-      expect(device.text(_user), '$_a\n$_b\n$_d\n');
+      expect(device.disk.containsKey(_tmp), isTrue);
+      expect(device.count('replace'), 1);
       controller.dispose();
     });
 
@@ -693,6 +718,22 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('an empty file a dictionary app made is no change', (
+      tester,
+    ) async {
+      // Opening a dictionary creates it when it is not there.
+      final device = FakeKeyDictDevice({});
+      final controller = await _loaded(device);
+
+      controller.add(_a, top: false);
+      device.writeBehind(_user, '');
+      await tester.pump(_second);
+
+      expect(controller.reloadedAfterChange, isFalse);
+      expect(device.text(_user), '$_a\n');
+      controller.dispose();
+    });
+
     testWidgets('a newline a dictionary app put on the file is no change', (
       tester,
     ) async {
@@ -705,6 +746,21 @@ void main() {
 
       expect(controller.reloadedAfterChange, isFalse);
       expect(device.text(_user), '$_a\n$_b\n');
+      controller.dispose();
+    });
+
+    testWidgets('a write found landed after its answer was lost writes '
+        'nothing more', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failAfter['replace $_user'] = noAnswer();
+
+      controller.add(_b, top: false);
+      await tester.pump(_second);
+      await controller.retry();
+
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.count('replace'), 1);
       controller.dispose();
     });
 

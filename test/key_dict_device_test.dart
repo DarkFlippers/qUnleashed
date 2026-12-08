@@ -33,6 +33,9 @@ class _Card with FlipperRpcFake {
   /// Thrown by the next rename.
   Object? renameFailure;
 
+  /// Thrown by every delete.
+  Object? deleteFailure;
+
   /// Run when the upload is done, before the next request: an app on the
   /// Flipper writing the dictionary while the page's upload was under way.
   void Function()? afterUpload;
@@ -164,6 +167,8 @@ class _Card with FlipperRpcFake {
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
       calls.add('delete $path');
+      final failure = deleteFailure;
+      if (failure != null) throw failure;
       disk.remove(path);
       return const [];
     }
@@ -258,6 +263,30 @@ void main() {
     }, reason: 'untouched, and the temporary file gone');
     expect(card.calls, isNot(contains('rename $_tmp -> $_path')));
     expect(card.calls, isNot(contains('onRename')));
+  });
+
+  test('a refused save whose copy cannot be deleted says so', () async {
+    final card = _Card({
+      _path: [1],
+    })..deleteFailure = StateError('no answer');
+
+    await expectLater(
+      FlipperKeyDictDevice(card).replace(
+        _path,
+        [2],
+        ifMd5: {
+          md5Of([9]),
+        },
+      ),
+      throwsA(
+        isA<KeyDictChangedException>().having(
+          (e) => e.copyLeft,
+          'copyLeft',
+          isTrue,
+        ),
+      ),
+    );
+    expect(card.disk[_tmp], [2]);
   });
 
   test(

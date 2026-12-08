@@ -63,8 +63,8 @@ class FakeKeyDictDevice implements KeyDictDevice {
   /// the file open does. The copy is left beside the untouched file.
   final Map<String, Object> failAtCheck = {};
 
-  /// When set, a `replace` refused because the file changed leaves its copy
-  /// beside it, as `FlipperKeyDictDevice._discard` does when its delete fails.
+  /// When set, a `replace` refused leaves its copy beside it, as
+  /// `FlipperKeyDictDevice._discard` does when its delete fails.
   bool discardFails = false;
 
   bool alive = true;
@@ -132,29 +132,25 @@ class FakeKeyDictDevice implements KeyDictDevice {
     await _call('replace', path);
     final hold = holdReplace;
     if (hold != null) await hold.future;
+    // The upload, over any copy already there.
+    disk['$path.tmp'] = List.of(bytes);
     final atCheck = failAtCheck.remove(path);
-    if (atCheck != null) {
-      disk['$path.tmp'] = List.of(bytes);
-      throw atCheck;
-    }
+    if (atCheck != null) throw atCheck;
     final current = disk[path];
     if (!ifMd5.contains(current == null ? null : md5Of(current))) {
-      // `FlipperKeyDictDevice.replace` deletes the copy it wrote - unless
-      // that delete fails.
-      if (discardFails) {
-        disk['$path.tmp'] = List.of(bytes);
-      } else {
-        disk.remove('$path.tmp');
-      }
+      // `FlipperKeyDictDevice.replace` deletes the copy it wrote, and says
+      // when that delete fails.
+      if (discardFails) throw KeyDictChangedException(path, copyLeft: true);
+      disk.remove('$path.tmp');
       throw KeyDictChangedException(path);
     }
     onRename?.call();
     final inRename = failInRename.remove(path);
     if (inRename != null) {
-      // Kept, but after the copy's refusal, which
-      // `FlipperKeyDictDevice.replace` answers by deleting it.
-      if (inRename is! FlipperRpcStorageExistException) {
-        disk['$path.tmp'] = List.of(bytes);
+      // The copy stays, as the firmware leaves it - but after the copy's
+      // refusal `FlipperKeyDictDevice.replace` deletes it.
+      if (inRename is FlipperRpcStorageExistException && !discardFails) {
+        disk.remove('$path.tmp');
       }
       throw inRename;
     }
