@@ -90,6 +90,17 @@ Future<void> guarded<T>(
   }
 }
 
+/// Records a failure its caller has handled, the way [guarded] records one
+/// nobody was waiting on: an error line in the log, then [guardedFailureSink],
+/// which makes it an issue fingerprinted on [what] and the error's type.
+///
+/// For the narrow case of a caught failure that is still the app's own fault -
+/// shown to the user, and worth an issue as well. Not for every catch that
+/// logs: an ordinary failure is a `LogService.error` and stays a log, ADR 0013
+/// §2. One caller, `AssemblerController.markLocalFault`.
+void recordFailure(String what, Object error, StackTrace stack) =>
+    _record(what, 'failed', error, stack);
+
 /// A second reader for what [guarded] catches, installed by whoever has one.
 ///
 /// [what] is the label the call site passed, [verb] says whether it was the

@@ -3572,6 +3572,46 @@
     "description": "Heading of the list of recently opened projects."
   },
 
+  "fliblerFailureTitle": "Build failure",
+  "@fliblerFailureTitle": {
+    "description": "Heading of the card that explains why building the project failed."
+  },
+
+  "fliblerFailureCompile": "The app did not compile",
+  "@fliblerFailureCompile": {
+    "description": "Headline when the compiler rejected the app's source code."
+  },
+
+  "fliblerFailureCompileHint": "The compiler's messages below say what it rejected and where. An app written for another firmware's API often fails this way.",
+  "@fliblerFailureCompileHint": {
+    "description": "Explanation under the headline when the app's source code did not compile."
+  },
+
+  "fliblerFailureEnvironment": "The build tools on this computer did not work",
+  "@fliblerFailureEnvironment": {
+    "description": "Headline when the SDK or the compiler toolchain on this computer failed, rather than the app."
+  },
+
+  "fliblerFailureEnvironmentHint": "This is not a problem with the app. Reinstalling the toolchain in Assembler settings may fix it.",
+  "@fliblerFailureEnvironmentHint": {
+    "description": "Explanation under the headline when this computer's build tools failed. 'Assembler settings' is the name of the settings screen."
+  },
+
+  "fliblerFailureOther": "The app could not be built",
+  "@fliblerFailureOther": {
+    "description": "Headline for a build failure that is neither a compile error nor a problem with the build tools."
+  },
+
+  "fliblerFailureDetails": "Details",
+  "@fliblerFailureDetails": {
+    "description": "Expander that shows the command that failed and the folder it ran in."
+  },
+
+  "fliblerFailureOpenConsole": "Open console",
+  "@fliblerFailureOpenConsole": {
+    "description": "Button that opens the full build log."
+  },
+
   "fliblerOpenAction": "OPEN",
   "@fliblerOpenAction": {
     "description": "Wide button that launches the built app on the Flipper. Shown in capitals."

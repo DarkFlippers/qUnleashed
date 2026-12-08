@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../settings/persist.dart';
 
+import '../guarded.dart';
 import '../logging.dart';
 import '../prefs_reader.dart';
 import '../telemetry/traced.dart';
@@ -81,6 +82,7 @@ class AssemblerController extends ChangeNotifier {
   String _customIndexUrl = '';
   AssemblerBackendPreference _preference = AssemblerBackendPreference.auto;
   bool _localFaulted = false;
+  bool _toolchainFaultReported = false;
   bool _pendingNewline = false;
 
   static const String _prefSdkSource = 'assembler_sdk_source';
@@ -190,8 +192,19 @@ class AssemblerController extends ChangeNotifier {
   /// Called when a local build could not run at all — a missing toolchain
   /// binary, an unreadable state folder, a process that would not start. The
   /// server takes over until the SDK or the toolchain is deployed again.
-  void markLocalFault(Object error) {
+  ///
+  /// A toolchain that is deployed and still fails without a word is also an
+  /// issue, once a run: everything else here is something missing that the
+  /// user can put back, and that one is a fault in how this app drives the
+  /// toolchain - it was a PATH that left `cc1.exe` without its DLL, for every
+  /// Windows build started from the Start menu, and it reached Sentry only as
+  /// log lines nobody was alerted to. ADR 0013 §2.
+  void markLocalFault(Object error, StackTrace stack) {
     _logger.warning('Local builds are unavailable: $error');
+    if (error is FapToolchainException && !_toolchainFaultReported) {
+      _toolchainFaultReported = true;
+      recordFailure('[Assembler] the local toolchain', error, stack);
+    }
     if (_localFaulted) return;
     _localFaulted = true;
     notifyListeners();

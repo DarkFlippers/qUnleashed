@@ -15,6 +15,7 @@ import '../../../components/progress_button.dart';
 import '../../../components/fap_facts.dart';
 import '../../apps/actions.dart';
 import '../page.dart';
+import 'build_failure_card.dart';
 import 'controller.dart';
 import '../../devices/device_scope.dart';
 
@@ -516,6 +517,13 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
                 const SizedBox(height: 16),
                 _padded(_actions(context)),
                 _padded(_status(context)),
+                if (_ctrl.buildFailure case final failure?) ...[
+                  const SizedBox(height: 18),
+                  FliblerBuildFailureCard(
+                    failure: failure,
+                    onOpenConsole: _openConsole,
+                  ),
+                ],
                 if (_ctrl.builtInfo != null) ...[
                   const SizedBox(height: 18),
                   GroupedCardList<int>(

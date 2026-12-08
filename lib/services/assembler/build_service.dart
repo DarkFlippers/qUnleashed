@@ -21,9 +21,14 @@ class AssemblerNotReadyException implements Exception {
 /// The toolchain ran and the app did not build. Rebuilding it elsewhere would
 /// fail the same way, so this one is shown to the user as is.
 class AssemblerBuildFailedException implements Exception {
-  const AssemblerBuildFailedException(this.message);
+  const AssemblerBuildFailedException(this.message, {this.failure});
 
   final String message;
+
+  /// The dartufbt failure [message] was read from, when there was one: what
+  /// the compiler printed and what ran, which a screen that shows the failure
+  /// needs and the one line does not carry.
+  final FapBuildException? failure;
 
   @override
   String toString() => message;
@@ -86,6 +91,7 @@ class AssemblerBuildService {
         if (!result.success || result.fap == null) {
           throw AssemblerBuildFailedException(
             result.error ?? l10n.buildErrorFailed,
+            failure: result.failure,
           );
         }
         controller.logger.info('Built ${result.fap!.path}');
@@ -147,6 +153,7 @@ class AssemblerBuildService {
       if (!result.success || result.fap == null) {
         throw AssemblerBuildFailedException(
           result.error ?? l10n.buildErrorFailed,
+          failure: result.failure,
         );
       }
       controller.logger.info('Built ${result.fap!.path}');

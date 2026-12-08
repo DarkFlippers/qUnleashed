@@ -193,7 +193,10 @@ void main() {
 
     // Same for a catalog build that faulted earlier in the session. #248
     await controller.setPreference(AssemblerBackendPreference.auto);
-    controller.markLocalFault(const FileSystemException('toolchain gone'));
+    controller.markLocalFault(
+      const FileSystemException('toolchain gone'),
+      StackTrace.empty,
+    );
     await tester.pumpAndSettle();
     expect(controller.localFaulted, isTrue);
     expect(find.text('Flibler'), findsOneWidget);
