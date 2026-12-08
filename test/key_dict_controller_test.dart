@@ -154,6 +154,22 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('and one longer than a file that changed since', (
+      tester,
+    ) async {
+      // The save that never reached its rename added C; then A was deleted
+      // on the Flipper. Shorter, and not its start.
+      final device = FakeKeyDictDevice({
+        _user: '$_b\n',
+        _tmp: '$_c\n$_a\n$_b\n',
+      });
+      final controller = await _loaded(device);
+
+      expect(_keys(controller), [_b]);
+      expect(controller.save, KeyDictSave.saved);
+      controller.dispose();
+    });
+
     testWidgets('names on the card are matched without case', (tester) async {
       // FAT: a dictionary written in capitals is the same file.
       final device = FakeKeyDictDevice({_user: '$_a\n'})
