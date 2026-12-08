@@ -17,6 +17,11 @@
 // rolled back to just after the card's nonce went in, with their number in
 // `*count`. NULL when lfsr_recovery32 returns NULL.
 //
+// That NULL is defensive. As vendored, crapto1 does not reach it on an
+// allocation failure - its cleanup frees bucket pointers it never set - and on
+// 64-bit these callocs do not fail anyway. It is checked so that a fixed
+// upstream reports a failed attack rather than "no key".
+//
 // Rolled back no further, to the key, because that point serves every attempt
 // made with the same key: feeding the nonce in is linear - no keystream bit
 // goes back into the register - so two attempts' states there differ only by
@@ -81,7 +86,7 @@ static int unique_key(
   struct Crypto1State shift = {0, 0};
   const uint32_t ks = ar ^ prng_successor(nt, 64);
   uint64_t first = 0;
-  int matches = 0;
+  int have = 0;
 
   crypto1_word(&shift, nt0 ^ nt, 0);
   for (uint32_t i = 0; i < count; i++) {
@@ -95,46 +100,17 @@ static int unique_key(
     s = *t;
     lfsr_rollback_word(&s, uid ^ nt0, 0);
     crypto1_get_lfsr(&s, &found);
-    if (matches > 0 && found == first) {
-      continue;
-    }
-    if (++matches == 2) {
+    if (have && found != first) {
       return TWO_KEYS;
     }
     first = found;
+    have = 1;
   }
-  if (matches == 0) {
+  if (!have) {
     return NO_KEY;
   }
   *key = first;
   return ONE_KEY;
-}
-
-// The key both halves of a line were made with. `*found`, which must not be
-// NULL, is 1 when exactly one key fits both halves, 0 when none does, 2 when
-// more than one does, and -1 when lfsr_recovery32 returned NULL - which must
-// not read as "no key".
-QUNLEASHED_EXPORT uint64_t qunleashed_mfkey32_recover_key(
-    uint32_t uid,
-    uint32_t nt0,
-    uint32_t nr0,
-    uint32_t ar0,
-    uint32_t nt1,
-    uint32_t nr1,
-    uint32_t ar1,
-    int32_t* found) {
-  struct Crypto1State* s;
-  uint32_t count;
-  uint64_t key = 0;
-
-  s = candidates_after_nonce(nt0, nr0, ar0, &count);
-  if (s == NULL) {
-    *found = -1;
-    return 0;
-  }
-  *found = unique_key(s, count, uid, nt0, nt1, nr1, ar1, &key);
-  free(s);
-  return key;
 }
 
 // Pairs one reader attempt with each of `count` others, in order, and returns
@@ -142,11 +118,11 @@ QUNLEASHED_EXPORT uint64_t qunleashed_mfkey32_recover_key(
 // `*key`. Otherwise -1 when no pair had a key, -3 when some pair had more than
 // one, and -2 when lfsr_recovery32 returned NULL.
 //
-// The same answer as qunleashed_mfkey32_recover_key over (attempt, partner i)
-// for each i in turn, stopping at the first found, for a fraction of the cost:
-// the candidates come from the attempt alone, so they are recovered and rolled
-// back once rather than once per partner. `partners` holds `count` (nt, nr,
-// ar) triples.
+// The same answer as cracking (attempt, partner i) for each i in turn,
+// stopping at the first found, for a fraction of the cost: the candidates come
+// from the attempt alone, so they are recovered and rolled back once rather
+// than once per partner. `partners` holds `count` (nt, nr, ar) triples. A line
+// is the case of one partner: its own second half.
 QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
     uint32_t uid,
     uint32_t nt,

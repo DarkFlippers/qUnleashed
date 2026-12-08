@@ -26,28 +26,6 @@ abstract class MfKey32Recoverer {
   );
 }
 
-typedef _RecoverNative = Uint64 Function(
-  Uint32 uid,
-  Uint32 nt0,
-  Uint32 nr0,
-  Uint32 ar0,
-  Uint32 nt1,
-  Uint32 nr1,
-  Uint32 ar1,
-  Pointer<Int32> found,
-);
-
-typedef _RecoverDart = int Function(
-  int uid,
-  int nt0,
-  int nr0,
-  int ar0,
-  int nt1,
-  int nr1,
-  int ar1,
-  Pointer<Int32> found,
-);
-
 typedef _PairNative = Int32 Function(
   Uint32 uid,
   Uint32 nt,
@@ -78,7 +56,8 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
   NativeMfKey32Recoverer();
 
   /// The engine returned no candidate list: an attack that failed, not one
-  /// that found nothing.
+  /// that found nothing. Defensive - see `candidates_after_nonce` in
+  /// mfkey32_bridge.c for why crapto1 as vendored does not get this far.
   static StateError _noCandidates() =>
       StateError('mfkey32 could not allocate its candidate states');
 
@@ -92,64 +71,27 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
     'so none was reported',
   );
 
+  /// One native call for both: a line is an attempt with one partner.
   @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) {
-    final payload = _RecoverPayload(
-      nonce.uid,
-      nonce.nt0,
-      nonce.nr0,
-      nonce.ar0,
-      nonce.nt1,
-      nonce.nr1,
-      nonce.ar1,
-    );
-    return spawnAttackIsolate(_recoverInIsolate, payload);
-  }
+  Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) =>
+      pairKey(nonce.uid, nonce.attempt0, [nonce.attempt1]);
 
   @override
   Future<BigInt?> pairKey(
     int uid,
     ReaderAttempt attempt,
     List<ReaderAttempt> partners,
-  ) => spawnAttackIsolate(_pairInIsolate, (
-    uid: uid,
-    attempt: attempt,
-    partners: partners,
-  ));
-
-  static BigInt? _recoverInIsolate(_RecoverPayload p) {
-    final recover = _loadRecover();
-    final found = calloc<Int32>();
-    try {
-      final key = recover(
-        p.uid,
-        p.nt0,
-        p.nr0,
-        p.ar0,
-        p.nt1,
-        p.nr1,
-        p.ar1,
-        found,
-      );
-      switch (found.value) {
-        case 1:
-          return BigInt.from(key);
-        case 2:
-          _ambiguous();
-          return null;
-        case < 0:
-          throw _noCandidates();
-        default:
-          return null;
-      }
-    } finally {
-      calloc.free(found);
-    }
+  ) async {
+    if (partners.isEmpty) return null;
+    return spawnAttackIsolate(_pairInIsolate, (
+      uid: uid,
+      attempt: attempt,
+      partners: partners,
+    ));
   }
 
   static BigInt? _pairInIsolate(_PairPayload p) {
     final pair = _loadPair();
-    if (p.partners.isEmpty) return null;
     return using((arena) {
       final partners = arena<Uint32>(3 * p.partners.length);
       final key = arena<Uint64>();
@@ -173,15 +115,6 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
     });
   }
 
-  static _RecoverDart _loadRecover() {
-    return lookupNativeFunction(
-      () => openMifareNativeLibrary()
-          .lookupFunction<_RecoverNative, _RecoverDart>(
-            'qunleashed_mfkey32_recover_key',
-          ),
-    );
-  }
-
   static _PairDart _loadPair() {
     return lookupNativeFunction(
       () => openMifareNativeLibrary().lookupFunction<_PairNative, _PairDart>(
@@ -189,24 +122,4 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
       ),
     );
   }
-}
-
-class _RecoverPayload {
-  const _RecoverPayload(
-    this.uid,
-    this.nt0,
-    this.nr0,
-    this.ar0,
-    this.nt1,
-    this.nr1,
-    this.ar1,
-  );
-
-  final int uid;
-  final int nt0;
-  final int nr0;
-  final int ar0;
-  final int nt1;
-  final int nr1;
-  final int ar1;
 }

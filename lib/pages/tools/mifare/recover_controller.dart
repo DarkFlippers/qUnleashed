@@ -28,7 +28,7 @@ import 'static_encrypted_recoverer.dart';
 
 /// One authentication from a reader line: [at] is its place in the order the
 /// reader made them, two per line.
-typedef _ReaderHalf = ({int at, int nt, int nr, int ar});
+typedef _ReaderHalf = ({int at, ReaderAttempt attempt});
 
 /// Unified "Recover MIFARE Keys" flow: pulls whichever of `.mfkey32.log`
 /// (reader) and `.nested.log` (tag) exist, auto-routes each entry to the right
@@ -570,8 +570,8 @@ class RecoverController extends ChangeNotifier {
       );
     }
 
-    bool opens(_ReaderHalf h) =>
-        inHand.readerMatch(uid: first.uid, nt: h.nt, nr: h.nr, ar: h.ar) !=
+    bool opens(ReaderAttempt a) =>
+        inHand.readerMatch(uid: first.uid, nt: a.nt, nr: a.nr, ar: a.ar) !=
         null;
 
     var attacked = false;
@@ -608,15 +608,12 @@ class RecoverController extends ChangeNotifier {
           break;
         }
         final unopened = <_ReaderHalf>[];
-        for (final (j, (nt, nr, ar)) in [
-          (n.nt0, n.nr0, n.ar0),
-          (n.nt1, n.nr1, n.ar1),
-        ].indexed) {
-          final half = (at: 2 * i + j, nt: nt, nr: nr, ar: ar);
-          if (opens(half)) continue;
+        for (final (j, attempt) in [n.attempt0, n.attempt1].indexed) {
+          if (opens(attempt)) continue;
+          final (:nt, :nr, :ar) = attempt;
           final known = _known.readerMatch(uid: n.uid, nt: nt, nr: nr, ar: ar);
           if (known == null) {
-            unopened.add(half);
+            unopened.add((at: 2 * i + j, attempt: attempt));
           } else {
             add(known);
           }
@@ -659,7 +656,7 @@ class RecoverController extends ChangeNotifier {
       final pending = failure == null ? loose : const <_ReaderHalf>[];
       var labelled = false;
       for (final (a, h) in pending.indexed) {
-        if (opens(h)) continue;
+        if (opens(h.attempt)) continue;
         final partners = [
           for (final other
               in pending
@@ -667,8 +664,8 @@ class RecoverController extends ChangeNotifier {
                   .takeWhile((other) => other.at - h.at <= _pairReach))
             // Not its own line's other half: both unopened means that line
             // was attacked as it stood, so this pair is that attack again.
-            if (other.at ~/ 2 != h.at ~/ 2 && !opens(other))
-              (nt: other.nt, nr: other.nr, ar: other.ar),
+            if (other.at ~/ 2 != h.at ~/ 2 && !opens(other.attempt))
+              other.attempt,
         ];
         if (partners.isEmpty) continue;
         if (_stopping) {
@@ -681,13 +678,7 @@ class RecoverController extends ChangeNotifier {
           // that line with nothing saying what is still being worked on.
           _emit(RecoverCalculating(label: l10n.mfPairingReaderAttempts));
         }
-        await crack(
-          () => _mfRecoverer.pairKey(first.uid, (
-            nt: h.nt,
-            nr: h.nr,
-            ar: h.ar,
-          ), partners),
-        );
+        await crack(() => _mfRecoverer.pairKey(first.uid, h.attempt, partners));
         if (failure != null) break;
       }
       if (labelled) _emit(const RecoverCalculating());
