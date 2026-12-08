@@ -447,6 +447,19 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('a rename an app got in ahead of is busy too', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = stillThere();
+
+      controller.add(_b, top: true);
+      await tester.pump(_second);
+
+      expect(controller.save, KeyDictSave.failed);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
     testWidgets('a write that landed with its answer lost is not taken for '
         'a change made on the Flipper', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n'});

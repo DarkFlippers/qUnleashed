@@ -4,7 +4,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart'
-    show FlipperRpcStorageAlreadyOpenException, Main;
+    show
+        FlipperRpcStorageAlreadyOpenException,
+        FlipperRpcStorageExistException,
+        Main;
 import 'package:qunleashed/services/key_dicts/built_in_cache.dart';
 import 'package:qunleashed/services/key_dicts/key_dict_device.dart';
 
@@ -17,6 +20,11 @@ FlipperRpcStorageAlreadyOpenException alreadyOpen() =>
 /// working through it - comes back as: no answer before the client's timeout.
 /// The firmware's open waits for the file to close (`storage_file_open`).
 TimeoutException noAnswer() => TimeoutException('RPC timeout');
+
+/// The rename's refusal when an app opened the dictionary between the MD5
+/// check and the rename: its remove failed, and its copy found the file there.
+FlipperRpcStorageExistException stillThere() =>
+    FlipperRpcStorageExistException(Main());
 
 class FakeKeyDictDevice implements KeyDictDevice {
   FakeKeyDictDevice([Map<String, String> files = const {}])
