@@ -71,6 +71,15 @@ void main() {
       );
     });
 
+    test('so is a tool that would not start', () {
+      expect(
+        FliblerBuildFailure.of(
+          const ProcessException('arm-none-eabi-gcc.exe', [], 'Access denied'),
+        ).kind,
+        FliblerFailureKind.environment,
+      );
+    });
+
     test('a file the app names that is not there is not this computer', () {
       // dartufbt's own error for a `fap_icon_assets` folder that is missing.
       // The build may still go to the server on it; the card must not tell
