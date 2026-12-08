@@ -353,10 +353,6 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    // A request the link took fails ahead of the session saying so, with the
-    // link's own error. flipperlib gives one only for a link that went - a
-    // Flipper that stopped answering fails it with a timeout (#593) - so the
-    // drop it names is seen next, and the request is sent again after it.
     if (!_device.isAlive || _device.isLinkDrop(error)) {
       return KeyDictFailure.disconnected;
     }
