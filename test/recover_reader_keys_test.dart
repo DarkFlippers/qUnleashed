@@ -88,7 +88,7 @@ void main() {
 
     // Either half opened by a key already in hand means the line is that key or
     // a mix of it and another - and a mix cannot crack. The half left over is
-    // still cracked, against the attempts after it, but never against the half
+    // still cracked, against any attempts in reach after it, but never the half
     // beside it: that pair could only give back the key that opened its
     // neighbour.
     test(
@@ -124,7 +124,7 @@ void main() {
 
     // Each half is checked on its own, so a known key is seen whichever half
     // of whichever line it is in - and the key it shares a line with is still
-    // cracked, from that half and another attempt with the same key.
+    // cracked, from attempts made with it.
     test('reports the same keys whichever order its lines come in', () async {
       final dictionary = '${keyHex(1)}\n';
       final forward = await recover([
@@ -531,10 +531,11 @@ void main() {
         ),
       ]);
       expect(keptLevelOf(lines.single), KeptLevel.caught);
+      expect(run.hasFailures, isFalse, reason: 'a miss, not a failure');
     });
 
     // The nonce names the attempt - here a line's first half, then its second
-    // - and is what keeps two such lines in a row from folding into one.
+    // - and is what keeps two such log lines in a row from folding into one.
     test('names each attempt more than one key fits', () async {
       recordKeptLines();
       await recover([line(1, 2), line(3, 4)], ambiguousOn: {1, 2});

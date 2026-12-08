@@ -603,8 +603,8 @@ class RecoverController extends ChangeNotifier {
         // same as no key: more attempts are what settles it either way. Kept so
         // a report of a key the reader surely used, and that never came, can
         // be told apart from one the attempts did not hold. The nonce says
-        // which attempt, and keeps two such lines in a row from folding into
-        // one.
+        // which attempt, and keeps two such log lines in a row from folding
+        // into one.
         final nt = half.nt.toRadixString(16).padLeft(8, '0');
         LogService.caught(
           '[Recover] mfkey32 on ${first.sectorName}/${first.keyName}: more '

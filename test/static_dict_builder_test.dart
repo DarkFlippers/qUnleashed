@@ -146,6 +146,8 @@ void main() {
       expect(dicts[2].body, isNotNull);
       // Logged where the stack still is - the throwing frame is in it - and
       // the row the controller makes of it says only that the card failed.
+      // The failed dictionary carries its cuid; the kept line names no card,
+      // in either form.
       expect(
         keptLines.single,
         allOf(
@@ -155,6 +157,7 @@ void main() {
           ),
           contains('_badCandidate'),
           isNot(contains('22222222')),
+          isNot(contains('${0x22222222}')),
         ),
       );
       expect(keptLevels.single, KeptLevel.error);
