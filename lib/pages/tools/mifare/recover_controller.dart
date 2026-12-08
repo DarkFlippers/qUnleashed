@@ -577,13 +577,14 @@ class RecoverController extends ChangeNotifier {
     var attacked = false;
     var stopped = false;
     String? failure;
-    // One attack, on a line or a pair. A throw costs this sector key: it is
-    // left in [failure], and the caller gives up what remains.
-    Future<BigInt?> crack(MfKey32Nonce n) async {
+    // One attack, on a line or on an attempt and its partners. A throw costs
+    // this sector key: it is left in [failure], and the caller gives up what
+    // remains.
+    Future<BigInt?> crack(Future<BigInt?> Function() attack) async {
       attacked = true;
       final BigInt? key;
       try {
-        key = await _mfRecoverer.bruteforceKey(n);
+        key = await attack();
       } catch (e, st) {
         failure = _attackFailed(
           'mfkey32',
@@ -622,7 +623,9 @@ class RecoverController extends ChangeNotifier {
         }
         // Neither half opened, so the line is attacked as it stands.
         if (unopened.length == 2) {
-          if (await crack(n) != null) unopened.clear();
+          if (await crack(() => _mfRecoverer.bruteforceKey(n)) != null) {
+            unopened.clear();
+          }
           if (failure != null) {
             // This line and the rest are given up: an engine that failed on
             // one would only fail again on each, and log it every time.
@@ -641,51 +644,51 @@ class RecoverController extends ChangeNotifier {
       //
       // Each only against the next few, nearest first. A reader that cycles
       // repeats a key after as many attempts as it has keys, so a short reach
-      // is enough - and every pair tried costs a crack and carries the same
-      // small chance of a false key as a line does, so a long one would cost
-      // both for halves that, used once, no pair can open.
+      // is enough - and every pair tried carries the same small chance of a
+      // false key as a line does, so a long one would add that chance for
+      // halves that, used once, no pair can open.
+      //
+      // One crack per half, however many partners it has: the work is in
+      // recovering a half's candidate keys, and trying each partner against
+      // them is cheap. Its partners are chosen up front, in the order the
+      // pairs would be tried one at a time - what can rule one out is a key
+      // found, and a key found ends this half's pairing.
       //
       // Not after a failure: an engine that failed on a line would fail on
       // every pair as well.
       final pending = failure == null ? loose : const <_ReaderHalf>[];
       var labelled = false;
-      pairing:
-      for (var a = 0; a < pending.length; a++) {
-        final h = pending[a];
+      for (final (a, h) in pending.indexed) {
         if (opens(h)) continue;
-        for (var b = a + 1; b < pending.length; b++) {
-          final other = pending[b];
-          if (other.at - h.at > _pairReach) break;
-          // Its own line's other half: both unopened means that line was
-          // attacked as it stood, so this pair is that attack again.
-          if (other.at ~/ 2 == h.at ~/ 2) continue;
-          if (opens(other)) continue;
-          if (_stopping) {
-            stopped = true;
-            break pairing;
-          }
-          if (!labelled) {
-            labelled = true;
-            // Past the last line's tick: the counter would otherwise sit at
-            // that line with nothing saying what is still being worked on.
-            _emit(RecoverCalculating(label: l10n.mfPairingReaderAttempts));
-          }
-          final key = await crack(
-            MfKey32Nonce(
-              sectorName: first.sectorName,
-              keyName: first.keyName,
-              uid: first.uid,
-              nt0: h.nt,
-              nr0: h.nr,
-              ar0: h.ar,
-              nt1: other.nt,
-              nr1: other.nr,
-              ar1: other.ar,
-            ),
-          );
-          if (failure != null) break pairing;
-          if (key != null) break;
+        final partners = [
+          for (final other
+              in pending
+                  .skip(a + 1)
+                  .takeWhile((other) => other.at - h.at <= _pairReach))
+            // Not its own line's other half: both unopened means that line
+            // was attacked as it stood, so this pair is that attack again.
+            if (other.at ~/ 2 != h.at ~/ 2 && !opens(other))
+              (nt: other.nt, nr: other.nr, ar: other.ar),
+        ];
+        if (partners.isEmpty) continue;
+        if (_stopping) {
+          stopped = true;
+          break;
         }
+        if (!labelled) {
+          labelled = true;
+          // Past the last line's tick: the counter would otherwise sit at
+          // that line with nothing saying what is still being worked on.
+          _emit(RecoverCalculating(label: l10n.mfPairingReaderAttempts));
+        }
+        await crack(
+          () => _mfRecoverer.pairKey(first.uid, (
+            nt: h.nt,
+            nr: h.nr,
+            ar: h.ar,
+          ), partners),
+        );
+        if (failure != null) break;
       }
       if (labelled) _emit(const RecoverCalculating());
     } finally {
@@ -712,8 +715,8 @@ class RecoverController extends ChangeNotifier {
   ///
   /// A reader that cycles through up to this many keys repeats each within
   /// reach. Beyond it, a sector key with many unopened halves - a reader trying
-  /// a list of keys once each, which nothing can recover - would cost a crack
-  /// for every pair.
+  /// a list of keys once each, which nothing can recover - would have every
+  /// pair tried, each a small chance of a false key.
   static const _pairReach = 8;
 
   /// Records an attack that threw, and returns the note its row carries.

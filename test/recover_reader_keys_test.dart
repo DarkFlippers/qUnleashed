@@ -377,13 +377,14 @@ void main() {
     // Attempts 1 2 | 3 1 | 2 3. Three line attacks, then: 1 with 3 (no), 1
     // with 1 (key 1); 2 with 3 (no), 2 with 2 (key 2) - passing the second 1,
     // which key 1 now opens; 3 with 3 (key 3) - passing its own line's 1, and
-    // the 2 key 2 opens. Each half a key opens and is passed is an attack that
+    // the 2 key 2 opens. Each half a key opens and is passed is a pair that
     // could only repeat a key already found.
     test('does not pair an attempt a key already found opens', () async {
       final run = await recover([line(1, 2), line(3, 1), line(2, 3)]);
 
       expect(run.keysOn('0', 'a'), [keyHex(1), keyHex(2), keyHex(3)]);
-      expect(run.reader.attacked, 3 + 5);
+      expect(run.reader.pairsTried, 5);
+      expect(run.reader.attacked, 3 + 3, reason: 'one crack per attempt');
     });
 
     // Attempts 1 2 | 3 1 | 4 5. Key 1 comes from the first pairing, which
@@ -394,7 +395,24 @@ void main() {
 
       expect(run.keysOn('0', 'a'), [keyHex(1)]);
       // 1 with 3, 1 with 1; 2 with 3, 4 and 5; 3 with 4 and 5.
-      expect(run.reader.attacked, 3 + 7);
+      expect(run.reader.pairsTried, 7);
+      expect(run.reader.attacked, 3 + 3);
+    });
+
+    // A reader that tried a list of keys once each: no pair opens anything,
+    // so every attempt meets every partner in reach - 15 per line less 36,
+    // here 114 pairs, each a crack of its own before an attempt's pairs went
+    // into one. Now it is one crack for each attempt that has a partner: all
+    // but the last line's two.
+    test('cracks each attempt once, however many partners it has', () async {
+      final run = await recover([
+        for (var i = 0; i < 10; i++) line(2 * i + 1, 2 * i + 2),
+      ]);
+
+      expect(run.keysOn('0', 'a'), [null]);
+      expect(run.reader.pairsTried, 15 * 10 - 36);
+      expect(run.reader.lineAttacks, 10);
+      expect(run.reader.attacked, 10 + 18);
     });
 
     // The likeliest reader of all: one alternating a stock key with its own.
@@ -432,14 +450,15 @@ void main() {
       );
     });
 
-    // Attempts 1 2 | 3 1 take five attacks - two lines, then three pairs; the
-    // sixth is the next sector's line, which must not still read as pairing.
+    // Attempts 1 2 | 3 1 take four cracks - two lines, then the 1 paired
+    // (key 1) and the 2; the fifth is the next sector's line, which must not
+    // still read as pairing.
     test('stops saying so once it is done', () async {
       RecoverState? after;
       final run = await recover(
         [line(1, 2), line(3, 1), line(5, 5, sector: 1)],
         onAttack: (controller, attacked) {
-          if (attacked == 6) after = controller.state;
+          if (attacked == 5) after = controller.state;
         },
       );
 
@@ -458,7 +477,7 @@ void main() {
         },
       );
 
-      expect(run.reader.attacked, 3, reason: 'one pair, then the Stop');
+      expect(run.reader.attacked, 3, reason: 'one pairing, then the Stop');
       expect(run.controller.entries.map((e) => (e.key, e.note)), [
         (null, l10n.mfHardnestedStopped),
       ]);
@@ -507,7 +526,7 @@ void main() {
         line(4, 4, sector: 1),
       ]);
 
-      expect(run.reader.attacked, 4, reason: 'no pair after the throw');
+      expect(run.reader.attacked, 4, reason: 'no pairing after the throw');
       expect(run.saved, [keyHex(4)]);
       expect(run.controller.entries.map((e) => (e.sectorName, e.key, e.note)), [
         ('0', null, l10n.mfAttackFailed),
@@ -641,12 +660,20 @@ BigInt keyOf(int id) => BigInt.from(0xA0A1A2A30000 + id);
 String keyHex(int id) => formatMifareKey(keyOf(id).toInt());
 
 /// Cracks a line only when both halves were made with the same key, as
-/// mfkey32 does.
+/// mfkey32 does - and an attempt paired with others the same way, one pair at
+/// a time.
 class FakeReaderCrack implements MfKey32Recoverer {
   FakeReaderCrack({this.onAttack});
 
   final void Function(int attacked)? onAttack;
+
+  /// Cracks made: one per line attacked, and one per attempt paired, however
+  /// many partners it was tried against.
   int attacked = 0;
+
+  /// The pairs [pairKey] tried, stopping at the first that cracked - each one
+  /// that was a crack of its own before the pairs of an attempt were batched.
+  int pairsTried = 0;
 
   /// The attacks made on a whole line as logged, rather than on two halves
   /// from different lines paired up. A [line] gives its first half an `nt`
@@ -669,6 +696,26 @@ class FakeReaderCrack implements MfKey32Recoverer {
         _madeWith(n.uid, n.nt0, n.nr0, n.ar0, id) &&
         _madeWith(n.uid, n.nt1, n.nr1, n.ar1, id);
     return clean ? keyOf(id) : null;
+  }
+
+  @override
+  Future<BigInt?> pairKey(
+    int uid,
+    ReaderAttempt attempt,
+    List<ReaderAttempt> partners,
+  ) async {
+    attacked++;
+    onAttack?.call(attacked);
+    final id = _keyIn(attempt.nr);
+    if (!_madeWith(uid, attempt.nt, attempt.nr, attempt.ar, id)) {
+      pairsTried += partners.length;
+      return null;
+    }
+    for (final p in partners) {
+      pairsTried++;
+      if (_madeWith(uid, p.nt, p.nr, p.ar, id)) return keyOf(id);
+    }
+    return null;
   }
 }
 

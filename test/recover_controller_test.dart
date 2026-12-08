@@ -758,6 +758,14 @@ class FakeStoppingMfKey32 implements MfKey32Recoverer {
     if (++calls == 1) onFirstCall();
     return key;
   }
+
+  // Never reached: every line cracks, so no attempt is left to pair.
+  @override
+  Future<BigInt?> pairKey(
+    int uid,
+    ReaderAttempt attempt,
+    List<ReaderAttempt> partners,
+  ) => throw UnimplementedError();
 }
 
 /// Parks inside the attack until [release] completes, so a test can act on the
