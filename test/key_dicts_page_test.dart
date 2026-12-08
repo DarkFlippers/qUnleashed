@@ -962,9 +962,11 @@ void main() {
   testWidgets('a second Back that leaves while the first waits leaves once', (
     tester,
   ) async {
-    // The first Back's wait ends while the tool is on its way out: closing
-    // it again would take every route under it.
+    // The first Back's wait ends, with the save failed, while the tool is on
+    // its way out: asking now would stand over what is left, and closing it
+    // again would take every route under it.
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    device.failAtCheck[_mfc.user] = noAnswer();
     await _pumpBehind(tester, device, open: _mfc.user);
     device.holdReplace = Completer<void>();
     await _moveToTop(tester);
@@ -982,6 +984,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('tools'), findsOneWidget);
+    expect(find.text('Leave without saving?'), findsNothing);
+    await tester.pump(const Duration(seconds: 7));
   });
 
   testWidgets('the link going while a dictionary opened alone closes leaves '

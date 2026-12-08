@@ -286,19 +286,16 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final navigator = Navigator.of(context);
     // Closed by its route, not by whatever is on top: a dictionary shown
     // alone can open a dialog of its own - the link going says so in one -
-    // while the saves are waited for. Not once that route is on its way out,
-    // which the other Back can have started while this one waited: no longer
-    // present, it would have popUntil take every route under it.
+    // while the saves are waited for.
     final route = ModalRoute.of(context);
     bool here() => mounted && (route?.isActive ?? false);
     void close() {
-      if (!here()) return;
       navigator.popUntil((r) => r == route);
       navigator.pop();
     }
 
     if (_leaving) {
-      if (await _confirmLeave()) close();
+      if (await _confirmLeave() && here()) close();
       return;
     }
     setState(() => _leaving = true);
@@ -310,10 +307,13 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     } finally {
       if (mounted) setState(() => _leaving = false);
     }
-    // An open dialog is the one that decides.
+    // Not once the route is on its way out, which the other Back can have
+    // started while this one waited: no longer present, it would have
+    // popUntil take every route under it, and a question asked now would
+    // stand over whatever is left. An open dialog is the one that decides.
     if (!here() || _asking) return;
     if (_anyFailed && !await _confirmLeave()) return;
-    close();
+    if (here()) close();
   }
 
   /// Asks whether to leave changes the Flipper does not hold. False when the
