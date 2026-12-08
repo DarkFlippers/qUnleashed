@@ -36,8 +36,9 @@
 // landed and something put it back. A file removed on the Flipper, or its
 // last keys deleted there, after that rename went out and before the next
 // save looks, with the copy still there, looks the same as one cut short and
-// is written over; nothing else does. That newline is never a change of
-// anybody's, on any file.
+// is written over; so does a file put back as it was read beside a copy the
+// rename copied and then failed to remove. Nothing else does. That newline
+// is never a change of anybody's, on any file.
 //
 // Two gaps are left, each narrower than a storage message: a card with room
 // for the upload and not quite for the copy, whose short write the copy
@@ -606,7 +607,7 @@ class KeyDictController extends ChangeNotifier {
     try {
       await _readUser(takeTemporary: false);
     } catch (e) {
-      _failed(e);
+      _failed(e, after: change);
       return;
     }
     _reloadedAfterChange = true;
@@ -652,7 +653,7 @@ class KeyDictController extends ChangeNotifier {
             // file would leave the copy the only whole one of the keys past
             // the cut. The next save's upload replaces it.
             _tmpStanding = false;
-            throw KeyDictChangedException(path);
+            throw KeyDictChangedException(path, copyLeft: true);
           }
           _savedDoc = bytes == null
               ? KeyDictDocument.empty(keyChars: kind.keyChars)
@@ -705,9 +706,16 @@ class KeyDictController extends ChangeNotifier {
     }
   }
 
-  void _failed(Object error) {
+  /// A save that failed - or, [after] a save found the file changed, the
+  /// read that was to show the change.
+  void _failed(Object error, {KeyDictChangedException? after}) {
     _saveFailure = _classify(error);
     _save = KeyDictSave.failed;
-    LogService.caught('[KeyDict] saving ${kind.paths.user} failed: $error');
+    final path = kind.paths.user;
+    LogService.caught(
+      after == null
+          ? '[KeyDict] saving $path failed: $error'
+          : '[KeyDict] reading $path again failed: $error, after $after',
+    );
   }
 }

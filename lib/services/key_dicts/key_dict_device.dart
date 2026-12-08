@@ -51,14 +51,15 @@ class KeyDictChangedException implements Exception {
 
   final String path;
 
-  /// Whether the copy the refused save wrote beside the file is still there:
-  /// [KeyDictDevice.replace] deletes it, and the delete failed.
+  /// Whether a copy written beside the file is still there: one
+  /// [KeyDictDevice.replace] could not delete, or one `KeyDictController`
+  /// leaves as the only whole copy of a list a rename cut short.
   final bool copyLeft;
 
   @override
   String toString() =>
       'KeyDictChangedException: $path changed on the Flipper'
-      '${copyLeft ? ', and the copy written beside it could not be deleted' : ''}';
+      '${copyLeft ? ', and the copy written beside it is still there' : ''}';
 }
 
 /// MD5 of [bytes] in the spelling [KeyDictDevice.md5] uses.

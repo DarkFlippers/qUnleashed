@@ -577,13 +577,15 @@ const Map<String, int> kBudget = {
   //    * `KeyDictController._write` finding the file cut short by its own
   //      rename, which failed or whose answer was lost, and writing it again.
   //    * `KeyDictController.loadBuiltIn` unable to read the built-in one.
-  //    * `KeyDictController._flush` finding the file changed on the Flipper
-  //      since it was read - a key added or deleted there, the file removed -
+  //    * `KeyDictController._readChanged` after the file was found changed on
+  //      the Flipper since it was read - a key added or deleted there, the
+  //      file removed -
   //      and reloading it instead of undoing that: the changes made on the
   //      page since the last save were not saved. Not a file a rename of this
   //      page's cut short, which the line above writes again.
   //    * `KeyDictController._failed`, a save that did not land: the MD5
-  //      check, the write, the rename, or the read after a change.
+  //      check, the write, the rename, or the read after a change, which
+  //      names the change.
   //    * `KeyDictController._write` unable to delete the recovery tools' copy
   //      after a save landed. Not shown - the save did what was asked - but
   //      until it goes, a recovery run would put back keys deleted here, so
