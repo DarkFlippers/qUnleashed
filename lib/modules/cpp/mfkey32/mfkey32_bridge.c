@@ -15,12 +15,14 @@
 
 // Every state the reader's cipher could have been in, given one attempt, each
 // rolled back to just after the card's nonce went in, with their number in
-// `*count`. NULL when lfsr_recovery32 returns NULL.
+// `*count`. NULL when lfsr_recovery32 could not allocate - which it reports as
+// NULL or as an empty list.
 //
-// That NULL is defensive. As vendored, crapto1 does not reach it on an
-// allocation failure - its cleanup frees bucket pointers it never set - and on
-// 64-bit these callocs do not fail anyway. It is checked so that a fixed
-// upstream reports a failed attack rather than "no key".
+// Empty, because crapto1 as vendored returns the state list it already has
+// when a bucket allocation fails, with no states in it. A real 32-bit keystream
+// leaves tens of thousands, so an empty list is memory running out, and taken
+// as "no key" it would hide that. A failure before the buckets frees pointers
+// it never set, which no check here can catch - #578.
 //
 // Rolled back no further, to the key, because that point serves every attempt
 // made with the same key: feeding the nonce in is linear - no keystream bit
@@ -47,6 +49,10 @@ static struct Crypto1State* candidates_after_nonce(
     lfsr_rollback_word(t, nr, 1);
   }
   *count = (uint32_t)(t - s);
+  if (*count == 0) {
+    free(s);
+    return NULL;
+  }
   return s;
 }
 
@@ -113,10 +119,15 @@ static int unique_key(
   return ONE_KEY;
 }
 
+#define PAIRED_NONE -1
+#define PAIRED_NO_CANDIDATES -2
+#define PAIRED_AMBIGUOUS -3
+
 // Pairs one reader attempt with each of `count` others, in order, and returns
 // the index of the first that exactly one key fits along with it - that key in
-// `*key`. Otherwise -1 when no pair had a key, -3 when some pair had more than
-// one, and -2 when lfsr_recovery32 returned NULL.
+// `*key`. Otherwise PAIRED_NONE when no pair had a key, PAIRED_AMBIGUOUS when
+// some pair had more than one, and PAIRED_NO_CANDIDATES when the candidates
+// could not be recovered. The Dart side reads these as numbers, in `pairWith`.
 //
 // The same answer as cracking (attempt, partner i) for each i in turn,
 // stopping at the first found, for a fraction of the cost: the candidates come
@@ -133,11 +144,11 @@ QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
     uint64_t* key) {
   struct Crypto1State* s;
   uint32_t candidates;
-  int32_t result = -1;
+  int32_t result = PAIRED_NONE;
 
   s = candidates_after_nonce(nt, nr, ar, &candidates);
   if (s == NULL) {
-    return -2;
+    return PAIRED_NO_CANDIDATES;
   }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t* p = partners + 3 * i;
@@ -147,7 +158,7 @@ QUNLEASHED_EXPORT int32_t qunleashed_mfkey32_recover_paired(
       break;
     }
     if (fit == TWO_KEYS) {
-      result = -3;
+      result = PAIRED_AMBIGUOUS;
     }
   }
   free(s);

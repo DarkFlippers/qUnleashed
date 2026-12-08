@@ -611,7 +611,8 @@ void main() {
     });
 
     // Two failed lines before the throw leave four halves that could be paired
-    // with each other - four more attacks on an engine that just broke.
+    // with each other - four pairs, in two more cracks on an engine that just
+    // broke.
     test('is not tried again on the halves it left', () async {
       final run = await failOn(3, [line(1, 2), line(3, 4), line(5, 6)]);
 

@@ -21,4 +21,4 @@
 - Tools: **Recover MIFARE Keys tries every line a reader logged for a sector, not only the first** (by @mishamyte | PR #569)
 - Tools: **Recover MIFARE Keys finds the keys a reader split across lines, and keeps what it found when an attack fails** (by @mishamyte | PR #574 | Fixes #570, #571, #573)
 - Fixed: **Recover MIFARE Keys no longer says a run stopped mid-attack attempted nothing** (by @mishamyte | PR #574 | Fixes #572)
-- Tools: **Recover MIFARE Keys matches up a reader's attempts several times faster, and no longer picks between two keys that both fit** (by @mishamyte | PR #576 | Fixes #575)
+- Tools: **Recover MIFARE Keys matches up a reader's attempts several times faster, and no longer picks between two keys that both fit** (by @mishamyte | PR #581 | Fixes #575)

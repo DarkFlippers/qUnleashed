@@ -554,8 +554,8 @@ const Map<String, int> kBudget = {
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
   //
-  // 18. `NativeMfKey32Recoverer._ambiguous`: more than one key fits a pair of
-  //    reader attempts, so none is reported. Not a failure, and to the user
+  // 18. `pairWith` in `mfkey32_recoverer.dart`: more than one key fits a pair
+  //    of reader attempts, so none is reported. Not a failure, and to the user
   //    the same as no key - but the only record of a key the reader surely
   //    used and the run never gave. At most once per crack, written in the
   //    attack isolate and forwarded by `spawnAttackIsolate`.
