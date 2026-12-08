@@ -313,6 +313,34 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
   });
 
+  testWidgets('a refused save is told once, not again with each change after '
+      'it', (tester) async {
+    final device = FakeKeyDictDevice({
+      _mfc.user: '$_a\n$_b\n',
+      _mfc.system: '$_c\n',
+    });
+    device.failNext['readLarge ${_mfc.system}'] = noAnswer();
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    device.failNext['replace ${_mfc.user}'] = noAnswer();
+    await _moveToTop(tester);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.textContaining('Not saved: the Flipper is busy'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 7));
+
+    // The system list read again: the controller changes, the save does not.
+    await tester.tap(find.text('System'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(find.text(_cShown), findsOneWidget);
+    expect(find.textContaining('Not saved: the Flipper is busy'), findsNothing);
+  });
+
   testWidgets('a listing that fails says so, and leaves nothing uncaught', (
     tester,
   ) async {
