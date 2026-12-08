@@ -121,6 +121,27 @@ const t5577KeyDict = (
   keyChars: 8,
 );
 
+/// Every dictionary the Key Dictionaries tool edits, for a feature that needs
+/// only to know whether a file is one: Files, which opens those in that tool
+/// rather than as text. `test/key_dict_kinds_test.dart` holds this to the
+/// tool's own list.
+const keyDictPaths = [
+  mfClassicKeyDict,
+  mfPlusKeyDict,
+  mfUltralightCKeyDict,
+  mfUltralightAesKeyDict,
+  t5577KeyDict,
+];
+
+/// Whether [path] is the user or the system file of one of [keyDictPaths]:
+/// by name without case, as the card's FAT matches it.
+bool isKeyDictFile(String path) {
+  final asked = path.toLowerCase();
+  return keyDictPaths.any(
+    (d) => d.user.toLowerCase() == asked || d.system.toLowerCase() == asked,
+  );
+}
+
 /// What happened to the copy of the user dictionary a write was replacing.
 ///
 /// One value rather than two booleans: they were mutually exclusive by

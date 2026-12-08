@@ -11,6 +11,7 @@ import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'key_dict_fakes.dart';
 
@@ -59,11 +60,13 @@ Widget _app(Widget home) => MaterialApp(
   home: home,
 );
 
-Widget _page(FakeKeyDictDevice device, {_LinkClient? client}) => KeyDictsPage(
-  client: client ?? _LinkClient(),
-  device: device,
-  cache: FakeBuiltInCache(),
-);
+Widget _page(FakeKeyDictDevice device, {_LinkClient? client, String? open}) =>
+    KeyDictsPage(
+      client: client ?? _LinkClient(),
+      open: open,
+      device: device,
+      cache: FakeBuiltInCache(),
+    );
 
 Future<void> _pump(
   WidgetTester tester,
@@ -89,14 +92,21 @@ Future<void> _setLink(
 
 /// The tool one screen in, as it is reached from the tools list, so that it
 /// has somewhere to go back to.
-Future<void> _pumpBehind(WidgetTester tester, FakeKeyDictDevice device) async {
+Future<void> _pumpBehind(
+  WidgetTester tester,
+  FakeKeyDictDevice device, {
+  String? open,
+}) async {
   await tester.pumpWidget(
     _app(
       Builder(
         builder: (context) => Scaffold(
           body: TextButton(
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute<void>(builder: (_) => _page(device))),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _page(device, open: open),
+              ),
+            ),
             child: const Text('tools'),
           ),
         ),
@@ -137,6 +147,9 @@ Future<void> _moveToTop(WidgetTester tester) async {
 }
 
 void main() {
+  // The clean-up's choice is read when its dialog opens.
+  setUp(() => SharedPreferences.setMockInitialValues(const {}));
+
   testWidgets('offers the dictionaries this Flipper has, with their size', (
     tester,
   ) async {
@@ -182,7 +195,11 @@ void main() {
 
     expect(find.text('A0A1 A2A3 A4A5'), findsOneWidget);
     expect(find.text('B0B1 B2B3 B4B5'), findsOneWidget);
-    expect(find.text('also in system dictionary'), findsOneWidget, reason: 'A, not B');
+    expect(
+      find.text('also in system dictionary'),
+      findsOneWidget,
+      reason: 'A, not B',
+    );
     expect(find.text('The Flipper skips this line'), findsOneWidget);
     expect(find.text('User · 3'), findsOneWidget);
     expect(find.text('System · 1'), findsOneWidget);
@@ -669,5 +686,89 @@ void main() {
       find.textContaining('it tries the user dictionary first'),
       findsNothing,
     );
+  });
+
+  testWidgets('a dictionary file opened alone is its page, on the tab of '
+      'that file, and the others are not read', (tester) async {
+    final device = FakeKeyDictDevice({
+      _mfc.user: '$_a\n',
+      _mfc.system: '$_b\n',
+      _t5577.user: 'AABBCCDD\n',
+    });
+    await tester.pumpWidget(_app(_page(device, open: _mfc.system)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('MIFARE Classic'), findsOneWidget, reason: 'its title');
+    expect(find.text(_bShown), findsOneWidget, reason: 'the System tab');
+    expect(find.text('T5577 passwords'), findsNothing);
+    expect(device.countOf('read', _t5577.user), 0);
+  });
+
+  testWidgets('leaving a dictionary opened alone saves its change, then '
+      'leaves the tool', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pumpBehind(tester, device, open: _mfc.user.toUpperCase());
+    expect(find.text(_aShown), findsOneWidget, reason: 'the User tab');
+    await _moveToTop(tester);
+
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(device.text(_mfc.user), '$_b\n$_a\n');
+    expect(find.text('tools'), findsOneWidget);
+    expect(find.text('Key Dictionaries'), findsNothing, reason: 'no overview');
+  });
+
+  testWidgets('clean up takes the duplicates by default, says how many, and '
+      'keeps what was chosen', (tester) async {
+    final device = FakeKeyDictDevice({
+      _mfc.user: '$_a\n$_b\n$_a\n$_c\n',
+      _mfc.system: '$_c\n',
+    });
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    Finder option(String title) => find.widgetWithText(CheckboxListTile, title);
+    bool ticked(String title) =>
+        tester.widget<CheckboxListTile>(option(title)).value!;
+    final confirm = find.widgetWithText(TextButton, 'Clean up');
+
+    await tester.tap(find.byTooltip('Clean up'));
+    await tester.pumpAndSettle();
+    expect(ticked('Duplicates'), isTrue);
+    expect(ticked('Also in the system dictionary'), isFalse);
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(find.text('Deleted 1 duplicate'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n$_c\n');
+
+    await tester.tap(find.byTooltip('Clean up'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(option('Also in the system dictionary'));
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(
+      find.text('Deleted 1 key also in the system dictionary'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+
+    await tester.tap(find.byTooltip('Clean up'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(ticked('Also in the system dictionary'), isTrue, reason: 'kept');
+    expect(
+      tester.widget<TextButton>(confirm).onPressed,
+      isNull,
+      reason: 'nothing left to take',
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(seconds: 6));
   });
 }

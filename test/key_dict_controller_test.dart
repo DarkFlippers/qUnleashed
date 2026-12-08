@@ -1264,4 +1264,83 @@ void main() {
       controller.dispose();
     });
   });
+  group('clean-up', () {
+    // A, B, a lower A, C which the system dictionary has, a lower C, and a
+    // line the Flipper skips.
+    const file = '$_a\n$_b\n$_a\n$_c\n$_c\n  BAD\n';
+
+    Future<KeyDictController> withSystem(FakeKeyDictDevice device) async {
+      final controller = await _loaded(device);
+      await controller.loadBuiltIn();
+      return controller;
+    }
+
+    testWidgets('duplicates are every copy below the first', (tester) async {
+      final controller = await withSystem(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      final plan = controller.planCleanUp(duplicates: true, inSystem: false);
+      expect(plan.duplicates, {2, 4});
+      expect(plan.inSystem, isEmpty);
+      controller.dispose();
+    });
+
+    testWidgets('keys in the system dictionary are every copy of them, the '
+        'lower ones duplicates when both are asked for', (tester) async {
+      final controller = await withSystem(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      expect(
+        controller.planCleanUp(duplicates: false, inSystem: true).inSystem,
+        {3, 4},
+      );
+      final both = controller.planCleanUp(duplicates: true, inSystem: true);
+      expect(both.duplicates, {2, 4});
+      expect(both.inSystem, {3});
+      controller.dispose();
+    });
+
+    testWidgets('keys in the system dictionary are none until it is read', (
+      tester,
+    ) async {
+      final controller = await _loaded(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      expect(
+        controller.planCleanUp(duplicates: false, inSystem: true).inSystem,
+        isEmpty,
+      );
+      controller.dispose();
+    });
+
+    testWidgets('takes them out in one save, and leaves a line that is not a '
+        'key', (tester) async {
+      final device = FakeKeyDictDevice({_user: file, _system: '$_c\n'});
+      final controller = await withSystem(device);
+
+      final removed = controller.cleanUp(duplicates: true, inSystem: true);
+      expect(removed.duplicates, {2, 4});
+      expect(removed.inSystem, {3});
+      await tester.pump(_second);
+
+      expect(device.text(_user), '$_a\n$_b\n  BAD\n');
+      expect(device.count('replace'), 1);
+      controller.dispose();
+    });
+
+    testWidgets('does nothing while the list may not be edited', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: file});
+      final controller = await _loaded(device);
+      device.failNext['read $_user'] = noAnswer();
+      await controller.reload();
+
+      final removed = controller.cleanUp(duplicates: true, inSystem: false);
+      expect(removed.duplicates, isEmpty);
+      await tester.pump(_second);
+      expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+  });
 }

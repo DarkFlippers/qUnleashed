@@ -81,6 +81,7 @@ class KeyDictPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.cleanUpSettings,
+    this.initialTab = 0,
   });
 
   final KeyDictController controller;
@@ -88,6 +89,9 @@ class KeyDictPage extends StatefulWidget {
   /// What a clean-up takes out, as last chosen. The overview's, shared by
   /// every dictionary.
   final KeyDictCleanUpSettings cleanUpSettings;
+
+  /// The tab it opens on: 0 for the user dictionary, 1 for the system one.
+  final int initialTab;
 
   @override
   State<KeyDictPage> createState() => _KeyDictPageState();
@@ -298,6 +302,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
 
     return DefaultTabController(
       length: 2,
+      initialIndex: widget.initialTab,
       child: Scaffold(
         backgroundColor: colors.background,
         appBar: AppBar(

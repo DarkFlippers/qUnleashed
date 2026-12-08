@@ -16,6 +16,19 @@ enum AppRoute {
   about,
   assemblerConsole,
   assemblerSettings,
+  keyDictionary,
+}
+
+/// Arguments for [AppRoute.keyDictionary]: the user or the system file of a
+/// key dictionary - see `isKeyDictFile` - opened in the Key Dictionaries
+/// tool.
+class KeyDictionaryArgs {
+  const KeyDictionaryArgs({required this.remotePath, required this.client});
+
+  final String remotePath;
+
+  /// The Flipper the file is on. ADR 0002.
+  final FlipperClient client;
 }
 
 /// Arguments for [AppRoute.pixelEditor]: one image file on the Flipper.

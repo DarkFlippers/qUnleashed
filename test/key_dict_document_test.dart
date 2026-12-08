@@ -165,6 +165,17 @@ void main() {
       );
     });
 
+    test('remove several takes those entries and leaves the comments', () {
+      final doc = base.removeEntries({0, 2});
+      expect(_keys(doc), ['B0B1B2B3B4B5']);
+      expect(doc.lines.map((l) => l.text), [
+        '# header',
+        '# note on B',
+        'B0B1B2B3B4B5',
+      ]);
+      expect(identical(base.removeEntries({}), base), isTrue);
+    });
+
     test('move down: the index is where it ends up', () {
       expect(_keys(base.move(0, 2)), [
         'B0B1B2B3B4B5',

@@ -28,14 +28,23 @@ import 'kinds.dart';
 /// page opens on what was already read rather than reading it again - and a
 /// save still running when that page is left goes on here rather than being
 /// dropped with it.
+///
+/// With [open], one dictionary's page is all it shows: what Files opens a
+/// dictionary file in. Leaving that page leaves this, after the same wait for
+/// its save.
 class KeyDictsPage extends StatefulWidget {
   const KeyDictsPage({
     super.key,
     required this.client,
+    this.open,
     this.device,
     this.cache,
     this.cleanUpSettings,
   });
+
+  /// The user or the system file of a dictionary, to show alone - on the tab
+  /// of the file it is. A path that is neither shows the overview.
+  final String? open;
 
   /// The Flipper the dictionaries are on. Every request is bound to the
   /// session that was current when the list was read, so a save cannot land
@@ -70,6 +79,15 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       widget.cache ?? const FileBuiltInDictCache();
   late final KeyDictCleanUpSettings _cleanUp =
       widget.cleanUpSettings ?? KeyDictCleanUpSettings();
+
+  /// The dictionary [KeyDictsPage.open] names, and whether it named its
+  /// system file. Compared without case, as [_isFile] is.
+  late final KeyDictKind? _only = KeyDictKind.values
+      .where((kind) => _named(kind.paths.user) || _named(kind.paths.system))
+      .firstOrNull;
+  late final bool _onSystem = _only != null && _named(_only.paths.system);
+
+  bool _named(String path) => widget.open?.toLowerCase() == path.toLowerCase();
 
   /// The dictionaries this Flipper has, in [KeyDictKind] order. Null until the
   /// folders have been listed.
@@ -182,8 +200,12 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       _connected = true;
     });
     try {
+      final kinds = [
+        for (final kind in KeyDictKind.values)
+          if (_only == null || kind == _only) kind,
+      ];
       final folders = [
-        ...{for (final kind in KeyDictKind.values) dirname(kind.paths.user)},
+        ...{for (final kind in kinds) dirname(kind.paths.user)},
       ];
       // Both at once, and both listened to: awaited one after the other, the
       // second's failure would have nobody to catch it once the first threw.
@@ -194,7 +216,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
         for (var i = 0; i < folders.length; i++) folders[i]: listed[i] ?? {},
       };
       final available = [
-        for (final kind in KeyDictKind.values)
+        for (final kind in kinds)
           if (present[dirname(kind.paths.user)]!.any(
             (name) =>
                 _isFile(name, kind.paths.user) ||
@@ -280,105 +302,122 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final colors = context.appColors;
     final l10n = context.l10n;
     final controllers = _controllers;
+    final only = _only;
+    final shown = only == null ? null : controllers?[only];
 
     return PopScope(
       canPop: !_unsettled && !_leaving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(guarded('[KeyDict] leave the tool', _leave));
       },
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          backgroundColor: colors.accent,
-          foregroundColor: colors.onAccent,
-          title: Text(l10n.keyDictsTitle),
-          actions: [
-            const KeyDictsInfoButton(),
-            IconButton(
-              tooltip: l10n.commonRefresh,
-              onPressed: _listing || _unsettled
-                  ? null
-                  : () => guarded('[KeyDict] refresh', _list),
-              // Also while leaving waits for the saves: the one sign that
-              // Back is doing something.
-              icon: _listing || _leaving
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.onAccent,
-                      ),
-                    )
-                  : const Icon(Icons.refresh),
-            ),
-          ],
-        ),
-        body: RefreshIndicator(
-          // `guarded`, as the other pull-to-refresh pages do: RefreshIndicator
-          // does not catch a rejected onRefresh (#23).
-          onRefresh: () => guarded('[KeyDict] pull to refresh', _list),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              // A list with a change still to save stays, and its row says
-              // the save waits for the Flipper.
-              if (!_connected && !_unsettled)
-                _Message(
-                  l10n.keyDictsNotConnected,
-                  hint: l10n.keyDictsNotConnectedHint,
-                  action: l10n.commonConnect,
-                  onAction: () => guarded(
-                    '[KeyDict] connect a Flipper',
-                    () => promptConnectDevice(context),
-                  ),
-                )
-              else if (_listFailure case final failure?)
-                _Message(
-                  failure == KeyDictFailure.disconnected
-                      ? l10n.keyDictsReadDisconnected
-                      : l10n.keyDictsListFailed,
-                  action: l10n.commonRetry,
-                  onAction: _unsettled
-                      ? null
-                      : () => guarded('[KeyDict] list again', _list),
-                )
-              else if (controllers == null)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (controllers.isEmpty)
-                _Message(l10n.keyDictsNoneOnFlipper)
-              else
-                for (final category in {
-                  for (final kind in KeyDictKind.values) kind.category,
-                })
-                  if (controllers.keys.any((k) => k.category == category)) ...[
-                    GroupedCardList<KeyDictKind>(
-                      title: category.title,
-                      items: [
-                        for (final kind in controllers.keys)
-                          if (kind.category == category) kind,
-                      ],
-                      // Not while listing: the controller a row opens with is
-                      // about to be replaced.
-                      onTap: (kind) => _listing || _leaving
-                          ? null
-                          : () => guarded(
-                              '[KeyDict] open ${kind.name}',
-                              () => _open(kind, controllers[kind]!),
+      // Kept up when the link goes, as the page is when opened from the rows:
+      // it says so itself, and stops taking edits. Keyed by its controller: a
+      // listing on another Flipper hands it a new one, and the page's state
+      // follows the one it was built with.
+      child: shown != null
+          ? KeyDictPage(
+              key: ObjectKey(shown),
+              controller: shown,
+              cleanUpSettings: _cleanUp,
+              initialTab: _onSystem ? 1 : 0,
+            )
+          : Scaffold(
+              backgroundColor: colors.background,
+              appBar: AppBar(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.onAccent,
+                title: Text(only?.title(l10n) ?? l10n.keyDictsTitle),
+                actions: [
+                  const KeyDictsInfoButton(),
+                  IconButton(
+                    tooltip: l10n.commonRefresh,
+                    onPressed: _listing || _unsettled
+                        ? null
+                        : () => guarded('[KeyDict] refresh', _list),
+                    // Also while leaving waits for the saves: the one sign that
+                    // Back is doing something.
+                    icon: _listing || _leaving
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: colors.onAccent,
                             ),
-                      itemBuilder: (context, kind) =>
-                          _DictRow(kind: kind, controller: controllers[kind]!),
-                    ),
-                    const SizedBox(height: 16),
+                          )
+                        : const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
+              body: RefreshIndicator(
+                // `guarded`, as the other pull-to-refresh pages do: RefreshIndicator
+                // does not catch a rejected onRefresh (#23).
+                onRefresh: () => guarded('[KeyDict] pull to refresh', _list),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  children: [
+                    // A list with a change still to save stays, and its row says
+                    // the save waits for the Flipper.
+                    if (!_connected && !_unsettled)
+                      _Message(
+                        l10n.keyDictsNotConnected,
+                        hint: l10n.keyDictsNotConnectedHint,
+                        action: l10n.commonConnect,
+                        onAction: () => guarded(
+                          '[KeyDict] connect a Flipper',
+                          () => promptConnectDevice(context),
+                        ),
+                      )
+                    else if (_listFailure case final failure?)
+                      _Message(
+                        failure == KeyDictFailure.disconnected
+                            ? l10n.keyDictsReadDisconnected
+                            : l10n.keyDictsListFailed,
+                        action: l10n.commonRetry,
+                        onAction: _unsettled
+                            ? null
+                            : () => guarded('[KeyDict] list again', _list),
+                      )
+                    else if (controllers == null)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (controllers.isEmpty)
+                      _Message(l10n.keyDictsNoneOnFlipper)
+                    else
+                      for (final category in {
+                        for (final kind in KeyDictKind.values) kind.category,
+                      })
+                        if (controllers.keys.any(
+                          (k) => k.category == category,
+                        )) ...[
+                          GroupedCardList<KeyDictKind>(
+                            title: category.title,
+                            items: [
+                              for (final kind in controllers.keys)
+                                if (kind.category == category) kind,
+                            ],
+                            // Not while listing: the controller a row opens with is
+                            // about to be replaced.
+                            onTap: (kind) => _listing || _leaving
+                                ? null
+                                : () => guarded(
+                                    '[KeyDict] open ${kind.name}',
+                                    () => _open(kind, controllers[kind]!),
+                                  ),
+                            itemBuilder: (context, kind) => _DictRow(
+                              kind: kind,
+                              controller: controllers[kind]!,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                   ],
-            ],
-          ),
-        ),
-      ),
+                ),
+              ),
+            ),
     );
   }
 }
