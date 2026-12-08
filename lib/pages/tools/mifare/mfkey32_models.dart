@@ -21,7 +21,16 @@ class MfKey32Nonce {
   final int nt1;
   final int nr1;
   final int ar1;
+
+  /// The line's first authentication.
+  ReaderAttempt get attempt0 => (nt: nt0, nr: nr0, ar: ar0);
+
+  /// The line's second authentication.
+  ReaderAttempt get attempt1 => (nt: nt1, nr: nr1, ar: ar1);
 }
+
+/// One reader authentication: either half of a [MfKey32Nonce].
+typedef ReaderAttempt = ({int nt, int nr, int ar});
 
 /// Formats a recovered 48-bit MIFARE Classic key as 12 uppercase hex digits.
 String formatMifareKey(int key) =>
