@@ -342,6 +342,42 @@ void main() {
         reason: 'the write should end soon after the page went away',
       );
     });
+
+    // An engine that could not allocate fails the card, and the row says the
+    // card failed.
+    // Read as zero candidates, it told the user to collect again the nonces
+    // that were fine (#578).
+    test(
+      'a card whose generation threw is a failure, not no candidates',
+      () async {
+        final controller = RecoverController(
+          client: FakeUploadClient(
+            'Sec 3 key A cuid e37aa759 nt0 db7df8ae ks0 77ff617e par0 1111 '
+            'dist 0\n',
+          ),
+          mfApi: FakeReaderApi(),
+          nestedApi: FakeTagApi(exists: true),
+          staticRecoverer: FakeStaticRecoverer([
+            StaticCandidateDict.failed(
+              0xe37aa759,
+              StateError('static-encrypted could not allocate'),
+            ),
+          ]),
+          knownKeyFilter: (_) => FakeKnownKeys(),
+        );
+        addTearDown(controller.dispose);
+
+        await controller.start();
+
+        expect(
+          controller.entries
+              .where((e) => e.kind == RecoverKind.staticEncrypted)
+              .map((e) => e.note),
+          [l10n.mfCandidatesFailed],
+        );
+        expect((controller.state as RecoverSaved).hasFailures, isTrue);
+      },
+    );
   });
 
   // Cracking a key the user already has is the largest avoidable cost in a
@@ -1193,41 +1229,6 @@ void _stopGroup() {
         reason: 'and it gets no row, because it was not attempted',
       );
     });
-
-    // An engine that could not allocate fails the card, and the row says so.
-    // Read as zero candidates, it told the user to collect again the nonces
-    // that were fine (#578).
-    test(
-      'a card whose generation threw is a failure, not no candidates',
-      () async {
-        final controller = RecoverController(
-          client: FakeUploadClient(
-            'Sec 3 key A cuid e37aa759 nt0 db7df8ae ks0 77ff617e par0 1111 '
-            'dist 0\n',
-          ),
-          mfApi: FakeReaderApi(),
-          nestedApi: FakeTagApi(exists: true),
-          staticRecoverer: FakeStaticRecoverer([
-            StaticCandidateDict.failed(
-              0xe37aa759,
-              StateError('static-encrypted could not allocate'),
-            ),
-          ]),
-          knownKeyFilter: (_) => FakeKnownKeys(),
-        );
-        addTearDown(controller.dispose);
-
-        await controller.start();
-
-        expect(
-          controller.entries
-              .where((e) => e.kind == RecoverKind.staticEncrypted)
-              .map((e) => e.note),
-          [l10n.mfCandidatesFailed],
-        );
-        expect((controller.state as RecoverSaved).hasFailures, isTrue);
-      },
-    );
 
     // The whole static-encrypted batch is skipped by a guard of its own, which
     // runs after the hardnested groups. Without a fixture carrying both kinds

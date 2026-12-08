@@ -88,9 +88,9 @@ void main() {
 
     // Either half opened by a key already in hand means the line is that key or
     // a mix of it and another - and a mix cannot crack. The half left over is
-    // still cracked, against any attempts in reach after it, but never the half
-    // beside it: that pair could only give back the key that opened its
-    // neighbour.
+    // still cracked, against the attempts in reach after it that no key in hand
+    // opens - so never the half beside it: that pair could only give back the
+    // key that opened its neighbour.
     test(
       'does not pair a half with the one beside it a found key opens',
       () async {
