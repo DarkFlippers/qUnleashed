@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/components/navigation.dart';
+import 'package:qunleashed/pages/tools/key_dicts/key_dict_controller.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -932,7 +933,7 @@ void main() {
       reason: 'the dialog would say it, were the link gone',
     );
 
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(KeyDictController.dropGrace);
     expect(
       find.textContaining('Not saved: the Flipper is busy'),
       findsOneWidget,

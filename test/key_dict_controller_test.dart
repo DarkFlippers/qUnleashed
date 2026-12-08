@@ -1187,7 +1187,7 @@ void main() {
       expect(controller.saveFailure, KeyDictFailure.disconnected);
       // Away for longer than the wait for a drop: one seen already is no
       // guess to make.
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       expect(controller.saveFailure, KeyDictFailure.disconnected);
 
       // Back, and not answering requests yet.
@@ -1231,7 +1231,7 @@ void main() {
       await tester.pump(_second);
       expect(controller.saveFailure, KeyDictFailure.disconnected);
 
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       expect(controller.saveFailure, KeyDictFailure.busy);
       controller.dispose();
     });
@@ -1243,7 +1243,7 @@ void main() {
       device.failNext['replace $_user'] = const FakeLinkDrop();
       controller.move(1, 0);
       await tester.pump(_second);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       expect(controller.saveFailure, KeyDictFailure.busy);
 
       device.alive = false;
@@ -1266,7 +1266,7 @@ void main() {
       device.failNext['replace $_user'] = const FakeLinkDrop();
       controller.move(1, 0);
       await tester.pump(_second);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       expect(controller.saveFailure, KeyDictFailure.busy);
 
       device.alive = false;
@@ -1292,7 +1292,7 @@ void main() {
       device.failNext['replace $_user'] = const FakeLinkDrop();
       controller.move(1, 0);
       await tester.pump(_second);
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       device.failNext['replace $_user'] = noAnswer();
       await controller.retry();
       expect(controller.saveFailure, KeyDictFailure.busy);
@@ -1328,7 +1328,7 @@ void main() {
       device.alive = true;
       controller.linkChanged(rpcReady: false);
 
-      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(KeyDictController.dropGrace);
       expect(controller.saveFailure, KeyDictFailure.disconnected);
       controller.linkChanged(rpcReady: true);
       await tester.pump();

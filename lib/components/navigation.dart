@@ -135,6 +135,16 @@ Future<T?> openRoute<T>(
 bool isTopRoute(BuildContext context) =>
     ModalRoute.isCurrentOf(context) ?? true;
 
+/// Closes every route above [route], so that it is on top. False, closing
+/// nothing, once [route] is no longer active - on its way out or gone - for
+/// `popUntil` looking for a route that is not there closes every route under
+/// it, the app's first page included.
+bool closeAbove(NavigatorState navigator, Route<dynamic> route) {
+  if (!route.isActive) return false;
+  navigator.popUntil((r) => r == route);
+  return true;
+}
+
 /// Pushes a page built by [builder], unless something is already above
 /// [context]'s page.
 ///

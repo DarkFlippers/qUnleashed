@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../components/clipboard.dart';
+import '../../../components/navigation.dart';
 import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/key_dict_document.dart';
@@ -27,49 +28,6 @@ String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
   KeyDictFailure.disconnected => l10n.keyDictsNotSavedDisconnected,
   _ => l10n.keyDictsNotSaved,
 };
-
-/// The overview's title-bar button that explains the two parts of a
-/// dictionary. A dictionary's own page does not carry it.
-class KeyDictsInfoButton extends StatelessWidget {
-  const KeyDictsInfoButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return IconButton(
-      tooltip: l10n.keyDictsInfo,
-      icon: const Icon(Icons.info_outline),
-      onPressed: () {
-        final colors = context.appColors;
-        unawaited(
-          guarded(
-            '[KeyDict] explain the dictionaries',
-            () => showDialog<void>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                backgroundColor: colors.dialogBackground,
-                title: Text(
-                  l10n.keyDictsInfoTitle,
-                  style: TextStyle(color: colors.dialogText),
-                ),
-                content: Text(
-                  l10n.keyDictsInfoBody,
-                  style: TextStyle(color: colors.dialogMuted, height: 1.4),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialog).pop(),
-                    child: Text(l10n.commonGotIt),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
 
 /// One dictionary: the user's list, which can be added to, reordered and
 /// deleted from, and the built-in list beside it, read-only.
@@ -103,16 +61,20 @@ class _KeyDictPageState extends State<KeyDictPage> {
   String _query = '';
 
   /// What the controller last said, so that a change of it is told once: a
-  /// save that failed, a list read again under the user's changes, a link
-  /// that went.
+  /// save failure for the notice, a link that went.
   ///
   /// Taken in [initState]. A `late` initialiser would be run by the first
   /// read, which is in [_onChanged] after the change: on a second visit, with
   /// nothing else said first, that change would never be told.
-  late KeyDictSave _lastSave;
-  late KeyDictFailure? _lastSaveFailure;
-  late bool _lastReloaded;
+  late bool _lastSaveFailed;
   late bool _lastConnected;
+
+  /// Whether a save failed in a way the notice tells. One the link took down
+  /// is the dialog's to tell - until it turns out the link never went, see
+  /// `_expectDrop`.
+  bool get _saveFailed =>
+      _controller.save == KeyDictSave.failed &&
+      _controller.saveFailure != KeyDictFailure.disconnected;
 
   /// Whether the dialog saying the Flipper went is on screen.
   bool _toldDisconnected = false;
@@ -120,14 +82,12 @@ class _KeyDictPageState extends State<KeyDictPage> {
   @override
   void initState() {
     super.initState();
-    _lastSave = _controller.save;
-    _lastSaveFailure = _controller.saveFailure;
-    _lastReloaded = _controller.reloadedAfterChange;
+    _lastSaveFailed = _saveFailed;
     _lastConnected = _controller.connected;
     _controller.addListener(_onChanged);
     // The system list is what the "also in system dictionary" tag is read
-    // from, so it
-    // is asked for as soon as a dictionary is open, not when its tab is.
+    // from, so it is asked for as soon as a dictionary is open, not when its
+    // tab is.
     // After the first frame: the read says it has started before its first
     // await, and the overview listening to the same controller cannot be
     // rebuilt while this page is being built.
@@ -155,30 +115,19 @@ class _KeyDictPageState extends State<KeyDictPage> {
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
-    final save = _controller.save;
-    final saveFailure = _controller.saveFailure;
-    final reloaded = _controller.reloadedAfterChange;
+    final saveFailed = _saveFailed;
     final connected = _controller.connected;
-    // A save the link took down is the dialog's to tell, not a notice's -
-    // until it turns out the link never went, see `_expectDrop`.
-    if (save == KeyDictSave.failed &&
-        saveFailure != KeyDictFailure.disconnected &&
-        (_lastSave != KeyDictSave.failed ||
-            _lastSaveFailure == KeyDictFailure.disconnected)) {
+    if (saveFailed && !_lastSaveFailed) {
       context.showNotification(
-        notSavedText(context.l10n, saveFailure),
+        notSavedText(context.l10n, _controller.saveFailure),
         type: QNotificationType.error,
         duration: const Duration(seconds: 6),
         onTap: () => guarded('[KeyDict] retry the save', _controller.retry),
       );
     }
-    if (reloaded && !_lastReloaded && _controller.takeReloadNotice()) {
-      _tellReloaded();
-    }
+    if (_controller.takeReloadNotice()) _tellReloaded();
     if (!connected && _lastConnected) _tellDisconnected();
-    _lastSave = save;
-    _lastSaveFailure = saveFailure;
-    _lastReloaded = reloaded;
+    _lastSaveFailed = saveFailed;
     _lastConnected = connected;
   }
 
@@ -195,15 +144,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
   /// is closed first, so that nothing begun before the drop is confirmed
   /// after it.
   void _tellDisconnected() {
-    final route = ModalRoute.of(context);
-    // A page on its way out has nobody to tell - and its route, no longer
-    // present, would have popUntil take every route under it.
-    if (route != null && !route.isActive) return;
     if (_toldDisconnected) return;
+    final route = ModalRoute.of(context);
+    // A page on its way out has nobody to tell.
+    if (route != null && !closeAbove(Navigator.of(context), route)) return;
     _toldDisconnected = true;
-    if (route != null && !route.isCurrent) {
-      Navigator.of(context).popUntil((r) => r == route);
-    }
     unawaited(
       guarded('[KeyDict] say the Flipper went', () async {
         try {
@@ -433,7 +378,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (doc == null) return const SizedBox.shrink();
 
     final entries = doc.entries;
-    if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty, centred: true);
+    if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty);
 
     // Nothing is saved until the Flipper is back, so no edit is offered.
     final editable = _controller.connected;
@@ -463,7 +408,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
         for (var i = 0; i < entries.length; i++)
           if (_matches(entries[i].key ?? normalizeKeyInput(entries[i].text))) i,
       ];
-      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch, centred: true);
+      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
       // No drag handles under a filter: a row dropped between two others that
       // are not next to each other in the list has no position to go to.
       return ListView.builder(
@@ -518,7 +463,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       );
     }
     if (_controller.builtInMissing) {
-      return _Hint(l10n.keyDictsSystemMissing, centred: true);
+      return _Hint(l10n.keyDictsSystemMissing);
     }
 
     final yours = _controller.document?.keys ?? const <String>{};
@@ -526,7 +471,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       for (final key in keys)
         if (_matches(key)) key,
     ];
-    if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch, centred: true);
+    if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: shown.length,
@@ -794,9 +739,7 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
     widget.controller.removeListener(_onChanged);
     // Only from the top: anything opened over it is not this dialog's to
     // close, and then it waits for the user like any other.
-    if (ModalRoute.of(context)?.isCurrent ?? false) {
-      Navigator.of(context).pop();
-    }
+    if (isTopRoute(context)) Navigator.of(context).pop();
   }
 
   @override
@@ -804,7 +747,6 @@ class _DisconnectedDialogState extends State<_DisconnectedDialog> {
     final colors = context.appColors;
     final l10n = context.l10n;
     return AlertDialog(
-      backgroundColor: colors.dialogBackground,
       icon: Icon(Icons.link_off, color: colors.danger),
       title: Text(
         l10n.keyDictsDisconnectedTitle,
@@ -862,25 +804,19 @@ class _CleanUpDialogState extends State<_CleanUpDialog> {
       // Duplicates are taken ahead of system keys, so with only the system
       // box ticked, the lower copies of a system key are going already and
       // are not counted again.
-      final copies = controller
-          .planCleanUp(duplicates: true, inSystem: _inSystem)
-          .duplicates;
+      final both = controller.planCleanUp(duplicates: true, inSystem: true);
+      final system = controller
+          .planCleanUp(duplicates: false, inSystem: true)
+          .inSystem;
       final duplicates =
-          (_duplicates
-                  ? copies
-                  : copies.difference(
-                      controller
-                          .planCleanUp(duplicates: false, inSystem: _inSystem)
-                          .inSystem,
-                    ))
+          (_duplicates || !_inSystem
+                  ? both.duplicates
+                  : both.duplicates.difference(system))
               .length;
-      final inSystem = controller
-          .planCleanUp(duplicates: _duplicates, inSystem: true)
-          .inSystem
-          .length;
+      final inSystem = (_duplicates ? both.inSystem : system).length;
+      // No system key is known until the system dictionary is read.
       final any =
-          (_duplicates && duplicates > 0) ||
-          (_inSystem && systemRead && inSystem > 0);
+          (_duplicates && duplicates > 0) || (_inSystem && inSystem > 0);
 
       Widget option({
         required bool value,
@@ -901,7 +837,6 @@ class _CleanUpDialogState extends State<_CleanUpDialog> {
       );
 
       return AlertDialog(
-        backgroundColor: colors.dialogBackground,
         title: Text(
           l10n.keyDictsCleanUpTitle,
           style: TextStyle(color: colors.dialogText),
@@ -989,23 +924,21 @@ class _Tag extends StatelessWidget {
 }
 
 class _Hint extends StatelessWidget {
-  const _Hint(this.text, {this.centred = false});
+  const _Hint(this.text);
 
   final String text;
-  final bool centred;
 
   @override
-  Widget build(BuildContext context) {
-    final child = Padding(
+  Widget build(BuildContext context) => Center(
+    child: Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Text(
         text,
-        textAlign: centred ? TextAlign.center : TextAlign.start,
+        textAlign: TextAlign.center,
         style: TextStyle(color: context.appColors.textMuted, fontSize: 12.5),
       ),
-    );
-    return centred ? Center(child: child) : child;
-  }
+    ),
+  );
 }
 
 class _Failure extends StatelessWidget {

@@ -161,7 +161,6 @@ class KeyDictController extends ChangeNotifier {
     required this._device,
     required this._cache,
     this.saveDelay = const Duration(seconds: 1),
-    this.dropGrace = const Duration(seconds: 5),
   }) : _connected = _device.isAlive;
 
   final KeyDictKind kind;
@@ -173,8 +172,8 @@ class KeyDictController extends ChangeNotifier {
   final Duration saveDelay;
 
   /// How long a save error that looks like the link going waits for the link
-  /// to be seen going - see [_expectDrop]. A seam for tests.
-  final Duration dropGrace;
+  /// to be seen going - see [_expectDrop]. The tests wait it out by name.
+  static const dropGrace = Duration(seconds: 5);
 
   KeyDictLoad _load = KeyDictLoad.loading;
   KeyDictFailure? _loadFailure;
@@ -240,9 +239,7 @@ class KeyDictController extends ChangeNotifier {
   bool _reloadedAfterChange = false;
   bool _reloadUntold = false;
 
-  /// Counts the times the link was seen to go, so that a save error that
-  /// looked like it going can be checked against what followed.
-  int _drops = 0;
+  /// The wait of [_expectDrop]; a drop seen ends it.
   Timer? _dropCheck;
 
   /// Whether the save's failure reads busy because [_expectDrop] took it for
@@ -326,7 +323,8 @@ class KeyDictController extends ChangeNotifier {
     if (now != _connected) {
       _connected = now;
       if (!now) {
-        _drops++;
+        _dropCheck?.cancel();
+        _dropCheck = null;
         // Later than [dropGrace], but a drop: the save it took is retried
         // once the Flipper is back, as the dialog says.
         if (_saveGuessedBusy &&
@@ -399,14 +397,15 @@ class KeyDictController extends ChangeNotifier {
   /// The save's alone: a read that fails has its Retry on screen whatever it
   /// is told as, where a save the link took is told by the dialog, and only
   /// if the link is seen to go.
+  ///
+  /// A guess for as long as flipperlib fails an upload it timed out before
+  /// sending with the same `Request dropped` it fails one the link took.
   void _expectDrop() {
     // A save let go with its page can still fail after [dispose].
     if (_disposed) return;
-    final drops = _drops;
     _dropCheck?.cancel();
     _dropCheck = Timer(dropGrace, () {
       _dropCheck = null;
-      if (_disposed || _drops != drops) return;
       if (_save != KeyDictSave.failed ||
           _saveFailure != KeyDictFailure.disconnected) {
         return;
