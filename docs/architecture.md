@@ -269,8 +269,8 @@ back into. That counter is the only metric the app emits.
 beyond the template.
 
 **Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`, `faaccrack/`,
-`hardnested/`, `mfkey32/`, `nfc-tools/` (the last one is a submodule too, from
-the flipperdevices repo). Reached through `ffi ^2.1.3`.
+`hardnested/`, `mfkey32/`, `nfc-tools/` (the last one is a submodule too, a
+DarkFlippers fork of the flipperdevices repo). Reached through `ffi ^2.1.3`.
 
 `faaccrack/` is the odd one: its engine is **generated, obfuscated C** whose
 readable source is deliberately not in this repository, so it cannot be read or
@@ -313,8 +313,10 @@ Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist.
 is, separate repositories (`.gitmodules`). Both belong to the same
 organisation (`DarkFlippers/dart-flipperlib`, `DarkFlippers/dart-ufbt`), so a
 change to either is a PR in its own repository and arrives here as a submodule
-bump. A third submodule, `lib/modules/cpp/nfc-tools`, belongs to someone else
-(`flipperdevices/flipperzero-nfc-tools`).
+bump. A third submodule, `lib/modules/cpp/nfc-tools`, is a fork of someone
+else's (`flipperdevices/flipperzero-nfc-tools`), kept in the same organisation
+as `DarkFlippers/flipperzero-nfc-tools`: its `qunleashed` branch is the
+upstream commit this app pinned, plus the fixes the app needed (#578).
 
 | Package | Path | Role |
 |---|---|---|

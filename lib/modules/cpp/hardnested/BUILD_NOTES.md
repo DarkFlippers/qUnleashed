@@ -93,8 +93,10 @@ loading 319 embedded tables through minlzlib - no external files.
 `sal.h` that minlzlib references); real MSVC has `sal.h`, Linux/macOS don't take
 the `_WIN32` path.
 
-Note: this lib bundles its own crapto1 (from the CUG fork), identical to the
-`nfc-tools` submodule crapto1 used by `qunleashed_mfkey32`. On Windows/Linux/
+Note: this lib bundles its own crapto1 (from the CUG fork), the same as the
+`nfc-tools` submodule crapto1 used by `qunleashed_mfkey32` - except that the
+fork's `lfsr_recovery32` returns NULL on every allocation failure (#578), and
+nothing in this lib calls `lfsr_recovery32`. On Windows/Linux/
 Android they are separate DLLs/SOs (no clash). On Apple the two end up in one
 process either way, so `hn_namespace.h` renames this lib's 17 crapto1 symbols
 with an `hn_` prefix (force-included via the CMake and the podspec). The exported
