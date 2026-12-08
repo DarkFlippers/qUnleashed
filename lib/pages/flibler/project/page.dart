@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../services/assembler/controller.dart';
+import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/appbar.dart';
 import '../../../components/cardlist.dart';
@@ -17,6 +19,7 @@ import '../../apps/actions.dart';
 import '../page.dart';
 import 'build_failure_card.dart';
 import 'controller.dart';
+import 'setup_card.dart';
 import '../../devices/device_scope.dart';
 
 class FliblerProjectPage extends StatefulWidget {
@@ -131,6 +134,17 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
 
   void _openSettings() {
     openRoute(context, AppRoute.assemblerSettings);
+  }
+
+  /// The setup card's button. Its outcome is on the card - gone once both
+  /// parts are in place, or saying it failed - and this says the first out
+  /// loud, since the card it was read on disappears with it.
+  Future<void> _installMissing() async {
+    if (!await _ctrl.assembler.installMissing() || !mounted) return;
+    context.showNotification(
+      context.l10n.fliblerSetupDone,
+      type: QNotificationType.good,
+    );
   }
 
   Widget _padded(Widget child) => Padding(
@@ -508,6 +522,16 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(0, 14, 0, 24),
               children: [
+                // First, so a missing part is seen before a build finds it.
+                if (AssemblerController.isSupported)
+                  FliblerSetupCard(
+                    assembler: _ctrl.assembler,
+                    onInstall: () => guarded(
+                      '[Flibler] installing the build tools',
+                      _installMissing,
+                    ),
+                    onOpenConsole: _openConsole,
+                  ),
                 _padded(_sourceField(context)),
                 if (_ctrl.kind == FliblerSourceKind.folder &&
                     _ctrl.folderPath.isNotEmpty) ...[

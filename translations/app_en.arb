@@ -3611,6 +3611,27 @@
   "@fliblerFailureOpenConsole": {
     "description": "Button that opens the full build log."
   },
+  "fliblerSetupHint": "Building needs both on this computer. About {megabytes} MB to download.",
+  "@fliblerSetupHint": {
+    "description": "Text on the Flibler screen's card that lists the SDK and the toolchain while one of them is missing or out of date, above the button that installs them. {megabytes} is the size of what is missing.",
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
+  "fliblerSetupInstall": "Install what is missing",
+  "@fliblerSetupInstall": {
+    "description": "Button on the Flibler screen's card that downloads and installs the SDK and the toolchain, whichever this computer lacks or has out of date."
+  },
+  "fliblerSetupFailed": "Installing did not finish. The console says why.",
+  "@fliblerSetupFailed": {
+    "description": "Text on the Flibler screen's card after installing the SDK or the toolchain failed. A button beside it opens the console with the full log."
+  },
+  "fliblerSetupDone": "The SDK and the toolchain are installed",
+  "@fliblerSetupDone": {
+    "description": "Short message shown once the Flibler screen's card has installed what was missing: apps can now be built on this computer."
+  },
 
   "fliblerOpenAction": "OPEN",
   "@fliblerOpenAction": {

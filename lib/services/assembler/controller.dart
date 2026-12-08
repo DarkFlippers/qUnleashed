@@ -349,6 +349,60 @@ class AssemblerController extends ChangeNotifier {
     });
   }
 
+  bool _settingUp = false;
+  bool _setupFailed = false;
+
+  /// Whether [installMissing] is under way: in the moment between its two
+  /// downloads as well as during them, so the screen that started it shows
+  /// one run rather than two.
+  bool get settingUp => _settingUp;
+
+  /// Whether the last [installMissing] ended without both parts in place.
+  /// The console has the account of why; cleared by the next attempt.
+  bool get setupFailed => _setupFailed;
+
+  /// [installMissing]'s two steps: [downloadSdk] and [downloadToolchain],
+  /// or a test's stand-ins, since the real ones download hundreds of
+  /// megabytes.
+  @visibleForTesting
+  late Future<bool> Function() installSdkStep = downloadSdk;
+  @visibleForTesting
+  late Future<bool> Function() installToolchainStep = downloadToolchain;
+
+  /// Installs whatever [status] says this computer still needs to build: the
+  /// SDK, then the toolchain - in that order, as the toolchain's version is
+  /// read from the SDK, and one without the other builds nothing. Stops at
+  /// the first that fails. Whether both are in place at the end.
+  ///
+  /// Each download is the settings page's own, with the channel and the
+  /// index chosen there.
+  Future<bool> installMissing() async {
+    if (busy || _settingUp || !isSupported) return false;
+    _settingUp = true;
+    _setupFailed = false;
+    notifyListeners();
+    var ready = false;
+    try {
+      refreshStatus();
+      if (!(_status?.sdkDeployed ?? false)) {
+        if (!await installSdkStep()) return false;
+        // Read again here rather than trusting the step to have: the
+        // toolchain this needs is the new SDK's.
+        refreshStatus();
+      }
+      if (!(_status?.toolchain.isUpToDate ?? false)) {
+        if (!await installToolchainStep()) return false;
+        refreshStatus();
+      }
+      ready = localReady;
+      return ready;
+    } finally {
+      _settingUp = false;
+      _setupFailed = !ready;
+      notifyListeners();
+    }
+  }
+
   String? _buildAlias;
 
   String? get buildAlias => _buildAlias;
