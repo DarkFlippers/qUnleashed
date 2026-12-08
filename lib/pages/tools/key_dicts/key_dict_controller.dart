@@ -240,14 +240,15 @@ class KeyDictController extends ChangeNotifier {
   bool _reloadedAfterChange = false;
   bool _reloadUntold = false;
 
-  /// Counts the times the link was seen to go, so that a request error that
+  /// Counts the times the link was seen to go, so that a save error that
   /// looked like it going can be checked against what followed.
   int _drops = 0;
   Timer? _dropCheck;
 
-  /// Whether the failures now reading busy were read so by [_expectDrop]
-  /// rather than answered so: a drop seen after all puts them back.
-  bool _guessedBusy = false;
+  /// Whether the save's failure reads busy because [_expectDrop] took it for
+  /// that, rather than because the Flipper answered so: a drop seen after all
+  /// puts it back. Set again by every failure of a save, in [_failed].
+  bool _saveGuessedBusy = false;
 
   Timer? _timer;
   bool _saveAgain = false;
@@ -326,12 +327,14 @@ class KeyDictController extends ChangeNotifier {
       _connected = now;
       if (!now) {
         _drops++;
-        // Later than [dropGrace], but a drop: what it took is retried once
-        // the Flipper is back, as the dialog says, not left waiting for Retry.
-        if (_guessedBusy) {
-          _guessedBusy = false;
-          _relabel(KeyDictFailure.busy, KeyDictFailure.disconnected);
+        // Later than [dropGrace], but a drop: the save it took is retried
+        // once the Flipper is back, as the dialog says.
+        if (_saveGuessedBusy &&
+            _save == KeyDictSave.failed &&
+            _saveFailure == KeyDictFailure.busy) {
+          _saveFailure = KeyDictFailure.disconnected;
         }
+        _saveGuessedBusy = false;
       }
       _changed();
     }
@@ -377,11 +380,7 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    // A failure of its own, not one [_expectDrop] guessed at.
-    _guessedBusy = false;
-    if (!_device.isAlive) return KeyDictFailure.disconnected;
-    if (_device.isLinkDrop(error)) {
-      _expectDrop();
+    if (!_device.isAlive || _device.isLinkDrop(error)) {
       return KeyDictFailure.disconnected;
     }
     // What a file held open on the Flipper looks like from here - see busy.
@@ -391,11 +390,15 @@ class KeyDictController extends ChangeNotifier {
     return KeyDictFailure.other;
   }
 
-  /// A request error that looks like the link going arrives ahead of the
-  /// session saying so. One that no drop follows within [dropGrace] - a
-  /// request flipperlib timed out before it went out reads the same - is the
-  /// Flipper not answering: told as busy, with its Retry, rather than left
-  /// waiting for a return that is not coming.
+  /// A save error that looks like the link going arrives ahead of the
+  /// session saying so. One that no drop follows within [dropGrace] - an
+  /// upload flipperlib timed out before it went out reads the same - is the
+  /// Flipper not answering: told as busy, with its notice and Retry, rather
+  /// than left waiting for a return that is not coming.
+  ///
+  /// The save's alone: a read that fails has its Retry on screen whatever it
+  /// is told as, where a save the link took is told by the dialog, and only
+  /// if the link is seen to go.
   void _expectDrop() {
     // A save let go with its page can still fail after [dispose].
     if (_disposed) return;
@@ -404,29 +407,14 @@ class KeyDictController extends ChangeNotifier {
     _dropCheck = Timer(dropGrace, () {
       _dropCheck = null;
       if (_disposed || _drops != drops) return;
-      if (_relabel(KeyDictFailure.disconnected, KeyDictFailure.busy)) {
-        _guessedBusy = true;
-        _changed();
+      if (_save != KeyDictSave.failed ||
+          _saveFailure != KeyDictFailure.disconnected) {
+        return;
       }
+      _saveFailure = KeyDictFailure.busy;
+      _saveGuessedBusy = true;
+      _changed();
     });
-  }
-
-  /// Reads every failure that is [from] as [to]; whether there was one.
-  bool _relabel(KeyDictFailure from, KeyDictFailure to) {
-    var changed = false;
-    if (_save == KeyDictSave.failed && _saveFailure == from) {
-      _saveFailure = to;
-      changed = true;
-    }
-    if (_load == KeyDictLoad.failed && _loadFailure == from) {
-      _loadFailure = to;
-      changed = true;
-    }
-    if (_builtInFailure == from) {
-      _builtInFailure = to;
-      changed = true;
-    }
-    return changed;
   }
 
   /// Reads the user's list.
@@ -885,6 +873,10 @@ class KeyDictController extends ChangeNotifier {
   /// read that was to show the change.
   void _failed(Object error, {KeyDictChangedException? after}) {
     _saveFailure = _classify(error);
+    _saveGuessedBusy = false;
+    if (_saveFailure == KeyDictFailure.disconnected && _device.isAlive) {
+      _expectDrop();
+    }
     _save = KeyDictSave.failed;
     final path = kind.paths.user;
     LogService.caught(
