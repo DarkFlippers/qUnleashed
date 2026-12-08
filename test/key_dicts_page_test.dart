@@ -362,6 +362,23 @@ void main() {
     expect(find.text('tools'), findsOneWidget);
   });
 
+  testWidgets('a waiting change whose save fails on the way out is asked '
+      'about, not lost unseen', (tester) async {
+    // Let go with the page, the save would fail where nobody could see it.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pumpBehind(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    await _moveToTop(tester);
+    await _back(tester);
+    device.failNext['replace ${_mfc.user}'] = alreadyOpen();
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Leave without saving?'), findsOneWidget);
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+  });
+
   testWidgets('leaving after a failed save asks; Stay stays, Leave goes', (
     tester,
   ) async {
