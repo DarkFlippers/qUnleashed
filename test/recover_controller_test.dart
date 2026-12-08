@@ -754,19 +754,14 @@ class FakeStoppingMfKey32 implements MfKey32Recoverer {
   int calls = 0;
 
   @override
-  Future<BigInt?> bruteforceKey(MfKey32Nonce nonce) async {
-    if (++calls == 1) onFirstCall();
-    return key;
-  }
-
-  // Never reached: each sector key here has a single line, and a line's
-  // halves are not paired with each other.
-  @override
-  Future<BigInt?> pairKey(
+  Future<PairResult> pairKey(
     int uid,
     ReaderAttempt attempt,
     List<ReaderAttempt> partners,
-  ) => throw UnimplementedError();
+  ) async {
+    if (++calls == 1) onFirstCall();
+    return (key: key, ambiguous: false);
+  }
 }
 
 /// Parks inside the attack until [release] completes, so a test can act on the
