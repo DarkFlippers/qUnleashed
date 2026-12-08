@@ -637,8 +637,12 @@ void main() {
     test('each button works only where its step offers it', () async {
       final c = controller(installed: _copy('0.19.0-dev.100'));
       // Open is for the copy the setup made, not the older one found first.
+      // That copy has no snapshot, so an Open let through would fail rather
+      // than start it: what it would leave behind is the repair.
       await c.openInstalled();
       expect(started, isEmpty);
+      expect(c.offer, SetupOffer.update);
+      expect(c.installedWillNotStart, isNull);
 
       await c.install();
       expect(c.step, SetupStep.ready);

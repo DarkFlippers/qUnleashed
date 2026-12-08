@@ -79,8 +79,9 @@ Future<bool> _openSetupWindow(AppCore core, List<String> args) async {
     final current = AppVersion.ofBuild(stamp);
     final installed = await InstalledCopy.read();
     // Only for a copy the window would offer to open, so it never offers an
-    // Open that would fail. Any other copy is offered Update, whose setup
-    // writes every file again, the missing one included.
+    // Open that a missing snapshot would fail; one Windows refuses turns the
+    // choice into the repair when Open is pressed (openInstalled). Any other
+    // copy is offered Update, whose setup writes every file again.
     String? willNotStart;
     if (installed != null &&
         offerFor(installed: installed, current: current) ==
