@@ -2942,6 +2942,59 @@
   "@fliblerSectionRecent": {
     "description": "Heading of the list of recently opened projects."
   },
+  "fliblerFailureTitle": "Build fehlgeschlagen",
+  "@fliblerFailureTitle": {
+    "description": "Heading of the card that explains why building the project failed."
+  },
+  "fliblerFailureCompile": "Die App ließ sich nicht kompilieren",
+  "@fliblerFailureCompile": {
+    "description": "Headline when the compiler rejected the app's source code."
+  },
+  "fliblerFailureCompileHint": "Die Meldungen des Compilers unten zeigen, was er abgelehnt hat und wo. Eine App, die für die API einer anderen Firmware geschrieben wurde, scheitert oft auf diese Weise.",
+  "@fliblerFailureCompileHint": {
+    "description": "Explanation under the headline when the app's source code did not compile."
+  },
+  "fliblerFailureEnvironment": "Die Build-Werkzeuge auf diesem Computer fehlen oder funktionieren nicht",
+  "@fliblerFailureEnvironment": {
+    "description": "Headline when the SDK or the compiler toolchain on this computer is not installed or failed, rather than the app."
+  },
+  "fliblerFailureEnvironmentHint": "Das ist kein Problem der App. SDK und Toolchain in den Assembler-Einstellungen zu installieren oder neu zu installieren, kann es beheben.",
+  "@fliblerFailureEnvironmentHint": {
+    "description": "Explanation under the headline when this computer's build tools are missing or failed. 'Assembler settings' is the name of the settings screen."
+  },
+  "fliblerFailureOther": "Die App konnte nicht gebaut werden",
+  "@fliblerFailureOther": {
+    "description": "Headline for any other build failure: not an error at a line of the app's source, and not build tools that are missing or failed without saying why."
+  },
+  "fliblerFailureDetails": "Details",
+  "@fliblerFailureDetails": {
+    "description": "Expander that shows the command that failed and the folder it ran in."
+  },
+  "fliblerFailureOpenConsole": "Konsole öffnen",
+  "@fliblerFailureOpenConsole": {
+    "description": "Button that opens the full build log."
+  },
+  "fliblerSetupHint": "Zum Bauen braucht dieser Computer beides. Etwa {megabytes} MB zum Herunterladen.",
+  "@fliblerSetupHint": {
+    "description": "Text on the Flibler screen's card that lists the SDK and the toolchain while the SDK is missing, or the toolchain is missing or not the version the SDK asks for, above the button that installs them. {megabytes} is the size of what is missing.",
+    "placeholders": {
+      "megabytes": {
+        "type": "int"
+      }
+    }
+  },
+  "fliblerSetupInstall": "Fehlendes installieren",
+  "@fliblerSetupInstall": {
+    "description": "Button on the Flibler screen's card that downloads and installs what this computer lacks to build apps: the SDK if it is not installed, the toolchain if it is missing or not the version the SDK asks for."
+  },
+  "fliblerSetupFailed": "Die Installation wurde nicht abgeschlossen. Die Konsole zeigt den Grund.",
+  "@fliblerSetupFailed": {
+    "description": "Text on the Flibler screen's card after installing the SDK or the toolchain failed. Below it are a Retry button and a button that opens the console with the full log."
+  },
+  "fliblerSetupDone": "SDK und Toolchain sind installiert",
+  "@fliblerSetupDone": {
+    "description": "Short message shown once the Flibler screen's card has installed what was missing: apps can now be built on this computer."
+  },
   "fliblerOpenAction": "ÖFFNEN",
   "@fliblerOpenAction": {
     "description": "Wide button that launches the built app on the Flipper. Shown in capitals."
@@ -3676,6 +3729,14 @@
   "mfHardnestedFailed": "Die Hardnested-Wiederherstellung ist für diesen Sektorschlüssel fehlgeschlagen.",
   "@mfHardnestedFailed": {
     "description": "Note when the native attack engine errored on one sector key."
+  },
+  "mfAttackFailed": "Die Wiederherstellung ist für diesen Sektorschlüssel fehlgeschlagen.",
+  "@mfAttackFailed": {
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+  },
+  "mfAttackUnavailable": "Die Schlüsselwiederherstellung ist in diesem Build nicht verfügbar.",
+  "@mfAttackUnavailable": {
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
   },
   "mfLogAllDropped": "Keine der {count} Zeilen im Tag-Protokoll konnte gelesen werden. Sammeln Sie die Nonces auf dem Gerät erneut.",
   "@mfLogAllDropped": {
@@ -7797,15 +7858,37 @@
   },
   "windowsSetupRepairTitle": "qUnleashed konnte nicht gestartet werden",
   "@windowsSetupRepairTitle": {
-    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, but that copy will not start: a file it needs is missing, or Windows refused to start it when 'Open qUnleashed' was pressed. Windows only."
   },
   "windowsSetupRepairBody": "Die installierte Kopie ist nicht gestartet. Diese Version darüber installieren? Ihre gespeicherten Dateien und Einstellungen bleiben erhalten. Der Fehler:",
   "@windowsSetupRepairBody": {
-    "description": "Text in the Windows download's first window when the installed qUnleashed did not start. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
+    "description": "Text in the Windows download's first window when the installed qUnleashed, in this version or a newer one, will not start: the window found a file it needs missing when it opened, before anything tried to start it, or 'Open qUnleashed' found it missing or Windows refused to start it. 'This version' is the download's own, shown above, and may be older than the installed one. The reason follows below, untranslated: the system's own error, partly in English, or an English line naming a file of the app that is missing. Windows only."
   },
   "windowsSetupReinstall": "Neu installieren",
   "@windowsSetupReinstall": {
-    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+    "description": "Button of the Windows download's first window when qUnleashed is installed in this version or a newer one: beside 'Open qUnleashed', or alone as the main button when that copy will not start. Installs the download's version over it, closing it first if it is open. Windows only."
+  },
+  "windowsSetupInstalledTitle": "qUnleashed ist bereits installiert",
+  "@windowsSetupInstalledTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in the download's own version or a newer one. The window offers to open the installed app, to reinstall, or to run the download without installing. Windows only."
+  },
+  "windowsSetupInstalledBody": "Diese Version, {installed}, ist installiert. Öffnen Sie sie, oder installieren Sie sie neu, wenn sie nicht richtig funktioniert: Ist sie geöffnet, wird sie zuerst geschlossen. Ihre gespeicherten Dateien und Einstellungen bleiben erhalten.",
+  "@windowsSetupInstalledBody": {
+    "description": "Text under windowsSetupInstalledTitle when the installed version is the download's own. {installed} is that version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Reinstalling closes the installed app if it is running. Windows only.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupInstalledNewerBody": "qUnleashed {installed} ist installiert, eine neuere Version als dieser Download. Öffnen Sie sie, oder installieren Sie neu, um sie durch diese Version zu ersetzen: Ist sie geöffnet, wird sie zuerst geschlossen. Ihre gespeicherten Dateien und Einstellungen bleiben erhalten.",
+  "@windowsSetupInstalledNewerBody": {
+    "description": "Text under windowsSetupInstalledTitle when the installed version is newer than the download's own. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. 'This version' is the download's own, shown above. Reinstalling closes the installed app if it is running. Windows only.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
   },
   "windowsSetupClosesWhenDone": "Das Fenster schließt sich, sobald die Installation abgeschlossen ist. Schließen Sie es erneut, um es sofort zu schließen.",
   "@windowsSetupClosesWhenDone": {
@@ -7837,7 +7920,7 @@
   },
   "windowsSetupOpen": "qUnleashed öffnen",
   "@windowsSetupOpen": {
-    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+    "description": "Main button of the Windows download's window once installing has finished, or when qUnleashed is already installed in this version or a newer one: starts the installed app and closes this window. Windows only."
   },
   "windowsSetupFailedTitle": "Installation nicht abgeschlossen",
   "@windowsSetupFailedTitle": {
@@ -7862,7 +7945,7 @@
   },
   "windowsSetupOpenFailed": "Es konnte von hier aus nicht gestartet werden. Versuchen Sie den Eintrag im Startmenü. Der Fehler:",
   "@windowsSetupOpenFailed": {
-    "description": "Text under 'qUnleashed is installed' when Windows would not start the installed app from the 'Open qUnleashed' button. The error follows below, untranslated: the system's own message, partly in English. Windows only."
+    "description": "Text under windowsSetupReadyTitle ('qUnleashed is installed'), after installing has finished, when Windows would not start the installed app from the 'Open qUnleashed' button. Not shown on the first window, which says windowsSetupRepairBody instead. The error follows below, untranslated: the system's own message, partly in English. Windows only."
   },
   "windowsSetupFailedMissingFile": "qUnleashed wurde installiert, aber eine benötigte Datei fehlt — möglicherweise hat eine Antivirensoftware sie entfernt. \"Erneut versuchen\" installiert es noch einmal.",
   "@windowsSetupFailedMissingFile": {
@@ -7903,5 +7986,367 @@
   "windowsUninstallFailedBody": "Es wurde nichts entfernt. Der Fehler:",
   "@windowsUninstallFailedBody": {
     "description": "Text of the uninstall window when the uninstall could not be started. The error follows below, untranslated: the system's own message, partly in English. The choice to delete the app's data is shown again under it, to change before Retry. Windows only."
+  },
+  "toolKeyDicts": "Schlüsselwörterbücher",
+  "@toolKeyDicts": {
+    "description": "Title of the key dictionary tool on the tools overview page. The Flipper's lists of keys and passwords it tries on a card or tag."
+  },
+  "toolKeyDictsSubtitle": "Schlüssel, die Ihr Flipper probiert, hinzufügen, löschen und neu ordnen",
+  "@toolKeyDictsSubtitle": {
+    "description": "One-line description of the key dictionary tool."
+  },
+  "keyDictsTitle": "Schlüsselwörterbücher",
+  "@keyDictsTitle": {
+    "description": "Title of the key dictionary overview page."
+  },
+  "keyDictsMfClassic": "MIFARE Classic",
+  "@keyDictsMfClassic": {
+    "description": "Name of the MIFARE Classic key dictionary. Product name, usually not translated."
+  },
+  "keyDictsMfPlus": "MIFARE Plus",
+  "@keyDictsMfPlus": {
+    "description": "Name of the MIFARE Plus key dictionary. Product name, usually not translated."
+  },
+  "keyDictsMfUltralightC": "MIFARE Ultralight C",
+  "@keyDictsMfUltralightC": {
+    "description": "Name of the MIFARE Ultralight C key dictionary. Product name, usually not translated."
+  },
+  "keyDictsMfUltralightAes": "MIFARE Ultralight AES",
+  "@keyDictsMfUltralightAes": {
+    "description": "Name of the MIFARE Ultralight AES key dictionary. Product name, usually not translated."
+  },
+  "keyDictsT5577": "T5577-Passwörter",
+  "@keyDictsT5577": {
+    "description": "Name of the dictionary of T5577 tag passwords."
+  },
+  "keyDictsKeyBytes": "{count, plural, one{{count}-Byte-Schlüssel} other{{count}-Byte-Schlüssel}}",
+  "@keyDictsKeyBytes": {
+    "description": "What one entry of a key dictionary is, with its size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsPasswordBytes": "{count, plural, one{{count}-Byte-Passwörter} other{{count}-Byte-Passwörter}}",
+  "@keyDictsPasswordBytes": {
+    "description": "What one entry of the T5577 dictionary is, with its size.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsUserCount": "{count, plural, =0{Benutzerwörterbuch ist leer} one{1 im Benutzerwörterbuch} other{{count} im Benutzerwörterbuch}}",
+  "@keyDictsUserCount": {
+    "description": "How many lines the user dictionary has, on the overview: its keys, and any line the Flipper reads differently from how it is written or skips. A dictionary has two parts: the user dictionary, which the user edits, and the system dictionary, which comes with the firmware.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsNoneOnFlipper": "Dieser Flipper hat keine Schlüsselwörterbücher.",
+  "@keyDictsNoneOnFlipper": {
+    "description": "Shown on the overview when the Flipper's firmware has none of the dictionaries."
+  },
+  "keyDictsListFailed": "Die Wörterbücher konnten nicht vom Flipper gelesen werden.",
+  "@keyDictsListFailed": {
+    "description": "Shown on the overview when the dictionary folders could not be read."
+  },
+  "keyDictsNotConnected": "Kein Flipper verbunden",
+  "@keyDictsNotConnected": {
+    "description": "Shown on the key dictionary overview when no Flipper is connected."
+  },
+  "keyDictsNotConnectedHint": "Verbinden Sie einen Flipper, um seine Schlüsselwörterbücher zu bearbeiten.",
+  "@keyDictsNotConnectedHint": {
+    "description": "Line under the message that no Flipper is connected, above a Connect button."
+  },
+  "keyDictsInfo": "So funktionieren Wörterbücher",
+  "@keyDictsInfo": {
+    "description": "Tooltip on the info button in the title bar, which explains the two parts of a dictionary."
+  },
+  "keyDictsInfoTitle": "Schlüsselwörterbücher",
+  "@keyDictsInfoTitle": {
+    "description": "Title of the dialog the info button opens."
+  },
+  "keyDictsInfoBody": "Braucht der Flipper einen Schlüssel, probiert er zuerst das Benutzerwörterbuch, von oben nach unten, und danach das Systemwörterbuch.\n\nDas Systemwörterbuch gehört zur Firmware, und jedes Firmware-Update ersetzt es. Das Benutzerwörterbuch rühren Updates nie an.\n\nÄnderungen werden sofort auf dem Flipper gespeichert.",
+  "@keyDictsInfoBody": {
+    "description": "Body of the dialog the info button opens. The user dictionary is the part the user edits; the system dictionary comes with the firmware."
+  },
+  "keyDictsTabUser": "Benutzer · {count}",
+  "@keyDictsTabUser": {
+    "description": "Tab with the user dictionary, the part the user edits, and how many entries it has. Short: it shares the tab bar with the system dictionary's tab.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsTabSystem": "System",
+  "@keyDictsTabSystem": {
+    "description": "Tab with the system dictionary, the part that comes with the firmware, before its size is known or when there is none. Short: it shares the tab bar with the user dictionary's tab."
+  },
+  "keyDictsTabSystemCount": "System · {count}",
+  "@keyDictsTabSystemCount": {
+    "description": "Tab with the system dictionary, the part that comes with the firmware, and how many keys it has.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsEmpty": "Dieses Wörterbuch ist leer",
+  "@keyDictsEmpty": {
+    "description": "Shown in place of the user dictionary when it has no keys."
+  },
+  "keyDictsSearch": "Suchen",
+  "@keyDictsSearch": {
+    "description": "Hint in the search field above a key list."
+  },
+  "keyDictsNoMatch": "Keine passenden Schlüssel",
+  "@keyDictsNoMatch": {
+    "description": "Shown when the search matches nothing."
+  },
+  "keyDictsAlsoSystem": "auch im Systemwörterbuch",
+  "@keyDictsAlsoSystem": {
+    "description": "Tag on a key of the user dictionary that the system dictionary has too. Lower case, it sits under the key."
+  },
+  "keyDictsDuplicate": "Duplikat",
+  "@keyDictsDuplicate": {
+    "description": "Tag on a key that appears higher up in the same list already. Lower case, it sits under the key."
+  },
+  "keyDictsInUser": "im Benutzerwörterbuch",
+  "@keyDictsInUser": {
+    "description": "Tag on a key of the system dictionary that the user dictionary has too. Lower case, it sits under the key."
+  },
+  "keyDictsMisreadAs": "Der Flipper liest diese Zeile als {key}",
+  "@keyDictsMisreadAs": {
+    "description": "Warning under a line of the user's list that the Flipper reads differently from how it is written. The key follows in hex.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "keyDictsMisread": "Der Flipper liest diese Zeile als einen anderen Schlüssel",
+  "@keyDictsMisread": {
+    "description": "Warning under a line the Flipper reads as a key other than the one written, when that key cannot be shown."
+  },
+  "keyDictsSkipped": "Der Flipper überspringt diese Zeile",
+  "@keyDictsSkipped": {
+    "description": "Warning under a line that is too short to be a key, so the Flipper ignores it."
+  },
+  "keyDictsMoveTop": "Nach ganz oben",
+  "@keyDictsMoveTop": {
+    "description": "Menu item that moves a key to the top of the list, so it is tried first."
+  },
+  "keyDictsMoveBottom": "Nach ganz unten",
+  "@keyDictsMoveBottom": {
+    "description": "Menu item that moves a key to the bottom of the list."
+  },
+  "keyDictsEdit": "Bearbeiten",
+  "@keyDictsEdit": {
+    "description": "Menu item that changes a key."
+  },
+  "keyDictsDeleted": "{key} gelöscht. Zum Rückgängigmachen tippen.",
+  "@keyDictsDeleted": {
+    "description": "Notice after a key was deleted. Tapping it puts the key back.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "keyDictsAddToUser": "Zum Benutzerwörterbuch hinzufügen",
+  "@keyDictsAddToUser": {
+    "description": "Button on a key of the system dictionary that copies it to the top of the user dictionary."
+  },
+  "keyDictsAddedToTop": "Oben im Benutzerwörterbuch hinzugefügt",
+  "@keyDictsAddedToTop": {
+    "description": "Notice after a key of the system dictionary was copied to the user dictionary."
+  },
+  "keyDictsAdd": "Hinzufügen",
+  "@keyDictsAdd": {
+    "description": "Button that adds a key to the user's list."
+  },
+  "keyDictsAddKeyTitle": "Schlüssel hinzufügen",
+  "@keyDictsAddKeyTitle": {
+    "description": "Title of the sheet that adds a key."
+  },
+  "keyDictsAddPasswordTitle": "Passwort hinzufügen",
+  "@keyDictsAddPasswordTitle": {
+    "description": "Title of the sheet that adds a T5577 password."
+  },
+  "keyDictsEditTitle": "Bearbeiten",
+  "@keyDictsEditTitle": {
+    "description": "Title of the sheet that changes an entry of the list."
+  },
+  "keyDictsHexField": "Hex",
+  "@keyDictsHexField": {
+    "description": "Label of the field a key is typed into, in hexadecimal."
+  },
+  "keyDictsDigits": "{count} von {total} Ziffern",
+  "@keyDictsDigits": {
+    "description": "Counter under the key field.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsNotHex": "Nur 0-9 und A-F",
+  "@keyDictsNotHex": {
+    "description": "Error under the key field when it holds something that is not hexadecimal."
+  },
+  "keyDictsTooLong": "Zu lang: Ein Schlüssel hat {total} Ziffern",
+  "@keyDictsTooLong": {
+    "description": "Error under the key field when it holds too many digits.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsAlreadyInUser": "Bereits im Benutzerwörterbuch",
+  "@keyDictsAlreadyInUser": {
+    "description": "Error under the key field when the user dictionary already has that key."
+  },
+  "keyDictsWillBeAlsoSystem": "Auch im Systemwörterbuch. Das Benutzerwörterbuch wird zuerst probiert.",
+  "@keyDictsWillBeAlsoSystem": {
+    "description": "Note under the key field when the key is in the system dictionary too. Allowed, because the user dictionary is tried first."
+  },
+  "keyDictsAtTop": "Ganz oben",
+  "@keyDictsAtTop": {
+    "description": "Option to add a key at the top of the list, so it is tried first."
+  },
+  "keyDictsAtBottom": "Ganz unten",
+  "@keyDictsAtBottom": {
+    "description": "Option to add a key at the bottom of the list."
+  },
+  "keyDictsCleanUp": "Aufräumen",
+  "@keyDictsCleanUp": {
+    "description": "Tooltip on the title-bar button that opens the clean-up dialog, and the dialog's confirm button. The clean-up deletes keys of the user dictionary that are not needed."
+  },
+  "keyDictsCleanUpTitle": "Benutzerwörterbuch aufräumen",
+  "@keyDictsCleanUpTitle": {
+    "description": "Title of the clean-up dialog. It offers two kinds of key to delete, each with a checkbox."
+  },
+  "keyDictsCleanUpDuplicates": "Duplikate",
+  "@keyDictsCleanUpDuplicates": {
+    "description": "Checkbox in the clean-up dialog: delete the copies of a key below its first one."
+  },
+  "keyDictsCleanUpDuplicatesHint": "Kopien eines Schlüssels weiter unten. Der Flipper probiert sie umsonst noch einmal.",
+  "@keyDictsCleanUpDuplicatesHint": {
+    "description": "Line under the Duplicates checkbox in the clean-up dialog."
+  },
+  "keyDictsCleanUpInSystem": "Auch im Systemwörterbuch",
+  "@keyDictsCleanUpInSystem": {
+    "description": "Checkbox in the clean-up dialog: delete the keys of the user dictionary that the system dictionary has too."
+  },
+  "keyDictsCleanUpInSystemHint": "Der Flipper probiert sie weiterhin, aber erst nach dem ganzen Benutzerwörterbuch.",
+  "@keyDictsCleanUpInSystemHint": {
+    "description": "Line under the checkbox for keys also in the system dictionary: what deleting them changes."
+  },
+  "keyDictsCleanUpInSystemWaiting": "Verfügbar, sobald das Systemwörterbuch gelesen wurde.",
+  "@keyDictsCleanUpInSystemWaiting": {
+    "description": "Line under the checkbox for keys also in the system dictionary while that dictionary is still being read from the Flipper. The checkbox is disabled meanwhile."
+  },
+  "keyDictsRemovedDuplicates": "{count, plural, one{1 Duplikat gelöscht} other{{count} Duplikate gelöscht}}",
+  "@keyDictsRemovedDuplicates": {
+    "description": "Notice after a clean-up, for the duplicates it deleted. Shown on its own line: alone, or above the line for keys also in the system dictionary.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsRemovedInSystem": "{count, plural, one{1 Schlüssel gelöscht, der auch im Systemwörterbuch steht} other{{count} Schlüssel gelöscht, die auch im Systemwörterbuch stehen}}",
+  "@keyDictsRemovedInSystem": {
+    "description": "Notice after a clean-up, for the keys it deleted that the system dictionary has too. Shown on its own line: alone, or below the line for duplicates.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsNothingToCleanUp": "Nichts aufzuräumen",
+  "@keyDictsNothingToCleanUp": {
+    "description": "Notice when a clean-up found nothing to delete, because the dictionary changed while its dialog was open."
+  },
+  "keyDictsSaving": "Speichern…",
+  "@keyDictsSaving": {
+    "description": "Tooltip on the indicator in the title bar from the moment a change is made until it has been written to the Flipper, about a second later or more."
+  },
+  "keyDictsSaved": "Auf dem Flipper gespeichert",
+  "@keyDictsSaved": {
+    "description": "Tooltip on the indicator in the title bar once every change is on the Flipper."
+  },
+  "keyDictsNotSavedBusy": "Nicht gespeichert: Der Flipper ist beschäftigt. Läuft darauf ein Angriff mit diesem Wörterbuch, versuchen Sie es erneut, wenn er fertig ist.",
+  "@keyDictsNotSavedBusy": {
+    "description": "Shown in a notice and as the tooltip of the warning icon in the title bar (tapping either tries again), and under the dictionary's name in the list of dictionaries, when a change could not be written because the Flipper did not answer in time, or refused because an app had just opened the dictionary. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
+  },
+  "keyDictsNotSavedDisconnected": "Noch nicht gespeichert: Der Flipper ist getrennt. Gespeichert wird, sobald er wieder da ist.",
+  "@keyDictsNotSavedDisconnected": {
+    "description": "Shown under a dictionary's name in the list of dictionaries, and as the tooltip of the warning icon in a dictionary's title bar, when a change could not be written because the connection to the Flipper was lost. While Key Dictionaries stays open, the app writes it by itself once the same Flipper is connected and answering again."
+  },
+  "keyDictsNotSaved": "Nicht gespeichert.",
+  "@keyDictsNotSaved": {
+    "description": "Shown in a notice and as the tooltip of the warning icon in the title bar (tapping either tries again), and under the dictionary's name in the list of dictionaries, when a change could not be written for another reason."
+  },
+  "keyDictsDisconnectedTitle": "Flipper getrennt",
+  "@keyDictsDisconnectedTitle": {
+    "description": "Title of the dialog shown when the Flipper disconnects while a dictionary is open, and tooltip on the indicator in the title bar while it stays disconnected."
+  },
+  "keyDictsDisconnectedMessage": "Das Bearbeiten pausiert, bis er wieder da ist. Noch nicht gespeicherte Änderungen bleiben hier und werden dann gespeichert.",
+  "@keyDictsDisconnectedMessage": {
+    "description": "Body of the dialog shown when the Flipper disconnects while a dictionary is open. The dialog closes by itself when the Flipper connects again."
+  },
+  "keyDictsReloaded": "Dieses Wörterbuch hat sich auf dem Flipper geändert und wurde daher neu gelesen. Ihre Änderungen seit dem letzten Speichern wurden nicht gespeichert.",
+  "@keyDictsReloaded": {
+    "description": "Notice, the tooltip of an icon in the title bar, and the line under the dictionary's name in the list of dictionaries - the last two until the next change - after the app found the dictionary changed on the device and read it again instead of overwriting it."
+  },
+  "keyDictsReadBusy": "Der Flipper hat nicht geantwortet. Läuft darauf ein Angriff mit diesem Wörterbuch, versuchen Sie es erneut, wenn er fertig ist.",
+  "@keyDictsReadBusy": {
+    "description": "Shown in place of a dictionary, and under a dictionary's name on the overview, when it could not be read because the Flipper did not answer in time. The usual reason is an app on the Flipper (a key attack) that has this dictionary open: the Flipper waits for it to be closed before answering."
+  },
+  "keyDictsReadDisconnected": "Der Flipper wurde getrennt. Dies wird neu gelesen, sobald er wieder da ist.",
+  "@keyDictsReadDisconnected": {
+    "description": "Shown in place of a dictionary or its system dictionary, under a dictionary's name in the list of dictionaries, or in place of that list, when it could not be read because the connection to the Flipper was lost. While Key Dictionaries is open, the app reads it again by itself once a Flipper is connected and answering again; for a single dictionary it has to be the same Flipper."
+  },
+  "keyDictsReadFailed": "Dieses Wörterbuch konnte nicht vom Flipper gelesen werden.",
+  "@keyDictsReadFailed": {
+    "description": "Shown in place of a dictionary that could not be read, for another reason."
+  },
+  "keyDictsSystemLoading": "Das Systemwörterbuch wird gelesen. Beim ersten Mal kann das über Bluetooth eine halbe Minute dauern.",
+  "@keyDictsSystemLoading": {
+    "description": "Shown while the system dictionary is read from the Flipper. Later visits use a saved copy."
+  },
+  "keyDictsSystemMissing": "Diese Firmware hat hier kein Systemwörterbuch.",
+  "@keyDictsSystemMissing": {
+    "description": "Shown in place of the system dictionary when the firmware does not ship one."
+  },
+  "keyDictsSystemFailed": "Das Systemwörterbuch konnte nicht gelesen werden.",
+  "@keyDictsSystemFailed": {
+    "description": "Shown in place of the system dictionary when it could not be read, and under the clean-up's checkbox for keys also in the system dictionary, which is then disabled."
+  },
+  "keyDictsLeaveTitle": "Ohne Speichern verlassen?",
+  "@keyDictsLeaveTitle": {
+    "description": "Title of the dialog shown when leaving the tool after a save to the Flipper failed."
+  },
+  "keyDictsLeaveMessage": "Ihre Änderungen seit dem letzten Speichern sind nicht auf dem Flipper.",
+  "@keyDictsLeaveMessage": {
+    "description": "Text of the dialog shown when leaving while a change is not on the Flipper."
+  },
+  "keyDictsLeave": "Verlassen",
+  "@keyDictsLeave": {
+    "description": "Button that leaves the page without the unsaved change."
+  },
+  "keyDictsStay": "Bleiben",
+  "@keyDictsStay": {
+    "description": "Button that stays on the page."
   }
 }
