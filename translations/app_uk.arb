@@ -3911,7 +3911,7 @@
   },
   "mfHardnestedStopped": "Зупинено до того, як цей ключ було відновлено.",
   "@mfHardnestedStopped": {
-    "description": "Summary row for a sector whose hardnested attack was interrupted by the user pressing Stop. Not a failure - the nonces are kept and the attack can be run again."
+    "description": "Summary row for a sector key whose attack was interrupted by the user pressing Stop before it found a key - a hardnested attack, or the lines a reader left for that sector. Not a failure - the nonces are kept and the attack can be run again."
   },
   "mfCandidatesStopped": "Зупинено до того, як кандидатів ключів було збережено.",
   "@mfCandidatesStopped": {
@@ -3919,7 +3919,7 @@
   },
   "mfStoppedNothingYet": "Зупинено до того, як було спробувано хоч один ключ.",
   "@mfStoppedNothingYet": {
-    "description": "Headline after the user pressed Stop while the logs were still downloading, so no attack had begun and nothing was recovered."
+    "description": "Headline after the user pressed Stop before the work was planned - while the logs were downloading or the key dictionaries were loading - so no attack had begun and nothing was recovered."
   },
   "mfStoppedEarly": "Зупинено на {done} з {total} кроків.",
   "@mfStoppedEarly": {
@@ -7813,7 +7813,7 @@
   },
   "windowsSetupJustRun": "Просто запустити",
   "@windowsSetupJustRun": {
-    "description": "Button in the Windows download's first window that starts the app from the download without installing it. The download remembers the choice and starts the app straight away next time. Windows only."
+    "description": "Button in the Windows download's first window that starts the app from the download without installing it, for this start only: the download asks again the next time it is opened. Windows only."
   },
   "windowsSetupInstalling": "Триває встановлення qUnleashed…",
   "@windowsSetupInstalling": {
