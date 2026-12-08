@@ -17,11 +17,11 @@ import 'package:qunleashed/pages/flibler/project/build_failure_card.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';
-import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
 import 'quiet_log.dart';
 import 'view_size.dart';
 
@@ -239,11 +239,15 @@ void main() {
       ),
     );
     expect(await controller.loadProject(), isTrue, reason: controller.error);
+    recordKeptLines();
 
     await quietlyAsync(controller.build);
 
     expect(controller.buildFailure?.kind, FliblerFailureKind.other);
-    expect(AssemblerController.instance.localFaulted, isFalse);
+    // markLocalFault logs this before its once-a-session flag, so the check
+    // holds in any order - CI shuffles, and another test sets the flag.
+    expect(keptAbout('Icons directory not found'), isNotEmpty);
+    expect(keptAbout('Local builds are unavailable'), isEmpty);
   });
 
   testWidgets('the project screen shows the card after a failed build', (
@@ -453,8 +457,9 @@ void main() {
     });
   });
 
-  // Last in the file: it spends AssemblerController's once-a-run latch and
-  // leaves local builds marked faulted, which nothing above should meet.
+  // The only test here that spends AssemblerController's once-a-run latch.
+  // It also leaves local builds marked faulted, so no other test may read
+  // that flag: CI shuffles the order.
   test('a silent toolchain is this computer, and raised as an issue', () async {
     final raised = <Object>[];
     guardedFailureSink = (what, verb, error, stack) => raised.add(error);
