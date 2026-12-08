@@ -62,9 +62,11 @@ void main() {
     InstalledCopy? installed,
     String? willNotStart,
     AppUpdateRequest? update,
+    String version = '0.19.0-dev.120',
   }) => WindowsSetupController(
     executablePath: '${dir.path}${Platform.pathSeparator}qunleashed.exe',
     installed: installed,
+    version: AppVersion.tryParse(version),
     installedWillNotStart: willNotStart,
     update: update,
     onJustRun: () async => justRuns++,
@@ -143,6 +145,81 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(l10n.windowsSetupUpdate), findsOneWidget);
+  });
+
+  testWidgets('this version installed asks, with Open and Reinstall', (
+    tester,
+  ) async {
+    // It used to start that copy without a word, which left the download no
+    // way to reinstall it.
+    final c = controller(installed: copy, version: '0.19.0-dev.100');
+    await show(tester, c);
+    expect(started, isEmpty);
+    expect(find.text(l10n.windowsSetupInstalledTitle), findsOneWidget);
+    expect(
+      find.text(l10n.windowsSetupInstalledBody('0.19.0-dev · 100')),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.windowsSetupUpdate), findsNothing);
+    for (final label in [
+      l10n.commonCancel,
+      l10n.windowsSetupJustRun,
+      l10n.windowsSetupReinstall,
+    ]) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // Open takes Enter.
+    expect(
+      find.widgetWithText(FilledButton, l10n.windowsSetupOpen),
+      findsOneWidget,
+    );
+
+    await tapUntil(tester, l10n.windowsSetupOpen, () => quits == 1);
+    expect(started, [copy.executable]);
+  });
+
+  testWidgets('a newer copy installed is named as newer', (tester) async {
+    await show(tester, controller(installed: copy, version: '0.18.2'));
+    expect(
+      find.text(l10n.windowsSetupInstalledNewerBody('0.19.0-dev · 100')),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.windowsSetupReinstall), findsOneWidget);
+    expect(find.text(l10n.windowsSetupOpen), findsOneWidget);
+  });
+
+  testWidgets('Reinstall over this version reads Installing', (tester) async {
+    holdSetup = Completer<void>();
+    await show(tester, controller(installed: copy, version: '0.19.0-dev.100'));
+    await tester.tap(find.text(l10n.windowsSetupReinstall));
+    await tester.pump();
+    expect(find.text(l10n.windowsSetupInstalling), findsOneWidget);
+    expect(find.text(l10n.windowsSetupUpdating), findsNothing);
+    holdSetup!.complete();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.windowsSetupReadyTitle), findsOneWidget);
+  });
+
+  testWidgets('an Open that fails turns the window into the repair', (
+    tester,
+  ) async {
+    openError = const ProcessException('qunleashed.exe', [], 'blocked', 5);
+    final c = controller(installed: copy, version: '0.19.0-dev.100');
+    await show(tester, c);
+    await tapUntil(
+      tester,
+      l10n.windowsSetupOpen,
+      () => c.offer == SetupOffer.repair,
+    );
+    expect(find.text(l10n.windowsSetupRepairTitle), findsOneWidget);
+    expect(find.textContaining('blocked'), findsOneWidget);
+    expect(find.text(l10n.windowsSetupOpen), findsNothing);
+    expect(
+      find.widgetWithText(FilledButton, l10n.windowsSetupReinstall),
+      findsOneWidget,
+    );
+    expect(quits, 0);
   });
 
   testWidgets('an update reads Updating, and the X waits for it, saying so', (

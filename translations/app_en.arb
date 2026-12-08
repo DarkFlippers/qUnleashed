@@ -9242,7 +9242,7 @@
   },
   "windowsSetupRepairTitle": "qUnleashed could not be started",
   "@windowsSetupRepairTitle": {
-    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, which the download would have opened, but that copy will not start: a file it needs is missing, or Windows refused to start it. Windows only."
+    "description": "Title of the Windows download's first window when qUnleashed is installed in this version or a newer one, but that copy will not start: a file it needs is missing, or Windows refused to start it when 'Open qUnleashed' was pressed. Windows only."
   },
   "windowsSetupRepairBody": "The installed copy did not start. Install this version over it? The files you saved and your settings stay. The error:",
   "@windowsSetupRepairBody": {
@@ -9250,7 +9250,29 @@
   },
   "windowsSetupReinstall": "Reinstall",
   "@windowsSetupReinstall": {
-    "description": "Main button of the Windows download's first window when the installed qUnleashed did not start: installs the download's version over it. Windows only."
+    "description": "Button of the Windows download's first window when qUnleashed is installed in this version or a newer one, or did not start: installs the download's version over it. Windows only."
+  },
+  "windowsSetupInstalledTitle": "qUnleashed is already installed",
+  "@windowsSetupInstalledTitle": {
+    "description": "Title of the Windows download's first window when qUnleashed is already installed in the download's own version or a newer one. The window offers to open the installed app, to reinstall, or to run the download without installing. Windows only."
+  },
+  "windowsSetupInstalledBody": "This version, {installed}, is installed. Open it, or reinstall it if it does not work as it should. The files you saved and your settings stay.",
+  "@windowsSetupInstalledBody": {
+    "description": "Text under windowsSetupInstalledTitle when the installed version is the download's own. {installed} is that version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. Windows only.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
+  },
+  "windowsSetupInstalledNewerBody": "qUnleashed {installed} is installed, which is newer than this download. Open it, or reinstall to put this version in its place. The files you saved and your settings stay.",
+  "@windowsSetupInstalledNewerBody": {
+    "description": "Text under windowsSetupInstalledTitle when the installed version is newer than the download's own. {installed} is the installed version, like '0.18.2' or '0.18.2-dev · 109780', and is not translated. 'This version' is the download's own, shown above. Windows only.",
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      }
+    }
   },
   "windowsSetupClosesWhenDone": "The window closes when the setup has finished. Close it again to close it now.",
   "@windowsSetupClosesWhenDone": {
@@ -9282,7 +9304,7 @@
   },
   "windowsSetupOpen": "Open qUnleashed",
   "@windowsSetupOpen": {
-    "description": "Main button of the Windows download's window once installing has finished: starts the installed app and closes this window. Windows only."
+    "description": "Main button of the Windows download's window once installing has finished, or when qUnleashed is already installed in this version or a newer one: starts the installed app and closes this window. Windows only."
   },
   "windowsSetupFailedTitle": "Installing did not finish",
   "@windowsSetupFailedTitle": {

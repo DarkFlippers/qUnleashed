@@ -313,11 +313,12 @@ beside the app, as `setup.exe`.
   - nothing installed: **Install**, Just run, Cancel;
   - an older copy, or one whose version cannot be compared: **Update**, Just
     run, Cancel;
-  - this version or newer: no window - the installed copy starts, and this
-    process ends. When it will not start - its snapshot is missing, or
-    Windows refuses it - the window opens with the reason and offers
-    **Reinstall**, Just run, Cancel; Reinstall installs this version over it
-    whichever is newer.
+  - this version or newer: **Open qUnleashed**, Reinstall, Just run, Cancel.
+    Open starts the installed copy and ends this process; Reinstall installs
+    this version over it, whichever is newer. When that copy will not start -
+    its snapshot is missing when the window opens, or Open finds it missing
+    or Windows refuses it - the window says why and offers **Reinstall**,
+    Just run, Cancel.
 
   An installed copy never asks: it has no `setup.exe` beside it, and its §1
   marker rules it out even if one appeared there.
@@ -339,6 +340,14 @@ beside the app, as `setup.exe`.
   for a run whose first window is the app's (`ShowFirst` in
   `windows/runner/flutter_window.cpp`), so the app run this way opens at the
   default size every time.
+
+  **Amended 2026-12-08: an installed copy of this version or newer no longer
+  starts without asking.** 0.19.0 dev builds handed over to it and showed no
+  window at all, so the download of the version already installed could not
+  reinstall it - only a copy that failed to start reached the window. It
+  asks like every other start, for the same reason as above, with Open as the
+  button Enter presses, since opening is what that double-click most often
+  wants.
 - **Uninstalling goes through the app too.** Inno's uninstaller, started from
   Windows and not silently, creates a file, starts `qunleashed.exe
   --uninstall --ready=<file> --uninstaller=<itself>` (`InitializeUninstall`)
