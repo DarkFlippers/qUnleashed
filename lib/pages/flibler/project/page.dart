@@ -344,7 +344,7 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
     }
     // An SDK or a toolchain downloading - from the card above, or the
     // settings - is no build, and a spinning Build for 340 MB read as one.
-    if (assembler.busy || assembler.settingUp) {
+    if (assembler.busy) {
       return _bigButton(context.l10n.fliblerBuildAction, colors.accent, null);
     }
 

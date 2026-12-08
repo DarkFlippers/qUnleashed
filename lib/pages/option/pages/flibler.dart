@@ -10,6 +10,7 @@ import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../../../services/assembler/controller.dart';
 import '../../../services/assembler/remote_build_service.dart';
+import '../../flibler/widgets/status_text.dart';
 
 class AssemblerSettingsPage extends StatefulWidget {
   const AssemblerSettingsPage({
@@ -342,10 +343,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       primary: !deployed,
       onPressed: () async {
         _showConsole();
-        // Forced while none is deployed: on Windows a toolchain installed
-        // first leaves the SDK's folder without its state file, which an
-        // unforced deploy throws on every time. An update keeps its check.
-        await _ctrl.downloadSdk(force: !deployed);
+        await _ctrl.downloadSdk();
       },
     );
   }
@@ -434,19 +432,13 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       _statusRow(
         context,
         'SDK',
-        status.sdkDeployed
-            ? '${status.version ?? '—'} · ${status.target ?? '—'}'
-            : context.l10n.fliblerNotInstalled,
+        sdkSummary(status, context.l10n),
         ok: status.sdkDeployed,
       ),
       _statusRow(
         context,
         context.l10n.fliblerStatusToolchain,
-        toolchain.isUpToDate
-            ? 'v${toolchain.installedVersion}'
-            : toolchain.isDeployed
-            ? 'v${toolchain.installedVersion} → v${toolchain.version}'
-            : context.l10n.fliblerNotInstalled,
+        toolchainSummary(toolchain, context.l10n),
         ok: toolchain.isUpToDate,
       ),
       _statusRow(context, context.l10n.fliblerStatusStateDir, status.stateDir),

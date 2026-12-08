@@ -5,6 +5,7 @@ import '../../../services/assembler/controller.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../widgets/progress_panel.dart';
+import '../widgets/status_text.dart';
 
 /// What this computer still needs before Flibler can build - the SDK and the
 /// toolchain, each with its state - and one button that installs whatever is
@@ -43,6 +44,8 @@ class FliblerSetupCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final l10n = context.l10n;
+    final colors = context.appColors;
+    final failed = assembler.setupFailed;
     final toolchain = status.toolchain;
     final megabytes =
         (status.sdkDeployed ? 0 : sdkMegabytes) +
@@ -59,30 +62,27 @@ class FliblerSetupCard extends StatelessWidget {
             _Part(
               label: 'SDK',
               ready: status.sdkDeployed,
-              value: status.sdkDeployed
-                  ? '${status.version ?? '—'} · ${status.target ?? '—'}'
-                  : l10n.fliblerNotInstalled,
+              value: sdkSummary(status, l10n),
             ),
             const SizedBox(height: 8),
             _Part(
               label: l10n.fliblerStatusToolchain,
               ready: toolchain.isUpToDate,
-              value: toolchain.isUpToDate
-                  ? 'v${toolchain.installedVersion}'
-                  : toolchain.isDeployed
-                  // A folder without its VERSION file is v?, not vnull.
-                  ? 'v${toolchain.installedVersion ?? '?'} → v${toolchain.version}'
-                  : l10n.fliblerNotInstalled,
+              value: toolchainSummary(toolchain, l10n),
             ),
             const SizedBox(height: 12),
             if (assembler.settingUp)
               _Running(assembler: assembler)
             else ...[
-              _Note(
-                assembler.setupFailed
+              Text(
+                failed
                     ? l10n.fliblerSetupFailed
                     : l10n.fliblerSetupHint(megabytes),
-                failed: assembler.setupFailed,
+                style: TextStyle(
+                  color: failed ? colors.danger : colors.textSecondary,
+                  fontSize: 12.5,
+                  height: 1.3,
+                ),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -94,12 +94,10 @@ class FliblerSetupCard extends StatelessWidget {
                     // settings, holds the assembler.
                     onPressed: assembler.busy ? null : onInstall,
                     child: Text(
-                      assembler.setupFailed
-                          ? l10n.commonRetry
-                          : l10n.fliblerSetupInstall,
+                      failed ? l10n.commonRetry : l10n.fliblerSetupInstall,
                     ),
                   ),
-                  if (assembler.setupFailed)
+                  if (failed)
                     TextButton.icon(
                       icon: const Icon(Icons.terminal, size: 18),
                       label: Text(l10n.fliblerFailureOpenConsole),
@@ -158,26 +156,6 @@ class _Part extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _Note extends StatelessWidget {
-  const _Note(this.text, {required this.failed});
-
-  final String text;
-  final bool failed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Text(
-      text,
-      style: TextStyle(
-        color: failed ? colors.danger : colors.textSecondary,
-        fontSize: 12.5,
-        height: 1.3,
-      ),
     );
   }
 }

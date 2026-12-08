@@ -60,7 +60,6 @@ void main() {
     // or failed would show up as the next test's card being wrong.
     expect(assembler.settingUp, isFalse, reason: 'leaked from a test');
     expect(assembler.busy, isFalse, reason: 'leaked from a test');
-    status = _status(sdk: false);
     steps = [];
     sdkWorks = true;
     toolchainWorks = true;
@@ -106,7 +105,22 @@ void main() {
     assembler.refreshStatus();
     status = _status(sdk: false);
     assembler.refreshStatus();
+    assembler.clearLog();
   });
+
+  /// Does [then] once, from the status read between the two steps: the one
+  /// in the SDK step's cleanup, once it has let go of its job.
+  void betweenSteps(void Function() then) {
+    var done = false;
+    assembler.readStatus = () {
+      // Set before [then], which may read the status again itself.
+      if (!done && steps.isNotEmpty && assembler.job == AssemblerJob.none) {
+        done = true;
+        then();
+      }
+      return status;
+    };
+  }
 
   group('installMissing', () {
     test('installs the SDK, then the toolchain the new SDK asks for', () async {
@@ -157,14 +171,10 @@ void main() {
     test('is ready only when the status says so, not the steps', () async {
       // A step that says it worked and put nothing in place.
       assembler.installToolchainStep = () async => true;
-      final before = assembler.lines.length;
       expect(await assembler.installMissing(), isFalse);
       expect(assembler.setupFailed, isTrue);
       // The card points at the console, so the console has to say it.
-      expect(
-        assembler.lines.skip(before).map((line) => line.text).join('\n'),
-        contains('still not ready to build'),
-      );
+      expect(assembler.logAsText(), contains('still not ready to build'));
     });
 
     test('forgets a failure once a read finds both parts in place', () async {
@@ -179,14 +189,10 @@ void main() {
 
     test('a step that throws fails the run, and says why', () async {
       assembler.installSdkStep = () async => throw StateError('disk full');
-      final before = assembler.lines.length;
       expect(await assembler.installMissing(), isFalse);
       expect(assembler.settingUp, isFalse);
       expect(assembler.setupFailed, isTrue);
-      expect(
-        assembler.lines.skip(before).map((line) => line.text).join('\n'),
-        contains('disk full'),
-      );
+      expect(assembler.logAsText(), contains('disk full'));
     });
 
     test('is busy while a step runs', () async {
@@ -201,25 +207,9 @@ void main() {
     });
 
     test('runs once at a time, the gap between its steps included', () async {
-      // Between the two steps nothing holds the assembler, and only
-      // settingUp keeps a second run out: tried from the status read there.
-      var sdkDone = false;
-      var tried = false;
+      // No job runs between the two steps; the setup still holds it.
       Future<bool>? second;
-      final sdk = assembler.installSdkStep;
-      assembler.installSdkStep = () async {
-        final ok = await sdk();
-        sdkDone = true;
-        return ok;
-      };
-      assembler.readStatus = () {
-        // Set before the call, which would read the status again itself.
-        if (sdkDone && !assembler.busy && !tried) {
-          tried = true;
-          second = assembler.installMissing();
-        }
-        return status;
-      };
+      betweenSteps(() => second = assembler.installMissing());
       expect(await assembler.installMissing(), isTrue);
       expect(await second, isFalse);
       expect(steps, ['sdk', 'toolchain v40']);
@@ -236,44 +226,34 @@ void main() {
       await build;
     });
 
-    test('is no failure when another job takes the assembler between its '
-        'steps', () async {
-      // A download pressed on the settings page as the SDK finished: it
-      // takes the assembler before the toolchain's turn.
-      final hold = Completer<void>();
-      var sdkDone = false;
-      Future<void>? other;
-      final sdk = assembler.installSdkStep;
-      assembler.installSdkStep = () async {
-        final ok = await sdk();
-        sdkDone = true;
-        return ok;
-      };
-      assembler.readStatus = () {
-        if (sdkDone && !assembler.busy) {
-          other ??= assembler.runBuild('settings', () => hold.future);
-        }
-        return status;
-      };
-      final before = assembler.lines.length;
-      expect(await assembler.installMissing(), isFalse);
-      expect(steps, ['sdk']);
-      expect(assembler.setupFailed, isFalse);
-      expect(
-        assembler.lines.skip(before).map((line) => line.text).join('\n'),
-        contains('Not installing the toolchain'),
-      );
-      hold.complete();
-      await other;
+    test('keeps other jobs out between its steps', () async {
+      // A build, or the settings page's download, started as the SDK
+      // finished would take the assembler before the toolchain's turn. A
+      // build rather than a download here: one let through runs nothing.
+      Object? refused;
+      betweenSteps(() {
+        assembler
+            .runBuild('settings', () async => 'built')
+            .then<void>(
+              (_) {},
+              onError: (Object e) {
+                refused = e;
+              },
+            );
+      });
+      expect(await assembler.installMissing(), isTrue);
+      expect(refused, isStateError);
+      expect('$refused', contains('setup'));
+      expect(steps, ['sdk', 'toolchain v40']);
     });
 
     test('a step that failed says why in the console', () {
       // The toolchain's unpacking fails its task with the reason and returns
       // false; ufbt's console prints that as an empty line.
-      final before = assembler.lines.length;
       assembler.logger.progress('').fail(message: 'No space left on device');
+      // Bare: an empty title adds no "title: " before it.
       expect(
-        assembler.lines.skip(before).map((line) => line.text),
+        assembler.lines.map((line) => line.text),
         contains('No space left on device'),
       );
     });

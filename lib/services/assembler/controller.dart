@@ -93,7 +93,10 @@ class AssemblerController extends ChangeNotifier {
   UfbtStatus? get status => _status;
   UfbtProgress? get progress => _progress;
   AssemblerJob get job => _job;
-  bool get busy => _job != AssemblerJob.none;
+
+  /// A job is running, or [installMissing] is - in the moment between its two
+  /// downloads as well, so nothing else starts there.
+  bool get busy => _job != AssemblerJob.none || _settingUp;
   UfbtUpdateChannel get channel => _channel;
   AssemblerSdkSource get sdkSource => _sdkSource;
   String get customIndexUrl => _customIndexUrl;
@@ -327,8 +330,13 @@ class AssemblerController extends ChangeNotifier {
   Future<bool> downloadSdk({bool force = false}) =>
       _run(AssemblerJob.sdk, () => _deploySdk(force: force));
 
-  Future<bool> _deploySdk({bool force = false}) =>
-      installer.installSdk(taskForChannel(force: force));
+  /// Forced while no SDK is deployed, which skips only the check whether the
+  /// one there is up to date: on Windows a toolchain installed first leaves
+  /// the SDK's folder behind with no state file in it, and that check throws
+  /// on it every time. dartufbt is where this belongs.
+  Future<bool> _deploySdk({bool force = false}) => installer.installSdk(
+    taskForChannel(force: force || !(_status?.sdkDeployed ?? false)),
+  );
 
   Future<bool> downloadToolchain({bool force = false}) =>
       _run(AssemblerJob.toolchain, () => _deployToolchain(force: force));
@@ -355,30 +363,22 @@ class AssemblerController extends ChangeNotifier {
   bool _settingUp = false;
   bool _setupFailed = false;
 
-  /// Whether [installMissing] is under way, including the moment between its
-  /// two downloads, when [busy] is false: it keeps a second call out then,
-  /// and keeps the card showing one run rather than its button coming back
-  /// between the two.
+  /// Whether [installMissing] is under way, for the card that shows it as one
+  /// run rather than two downloads. [busy] covers it as well.
   bool get settingUp => _settingUp;
 
   /// Whether the last [installMissing] that ran ended without both parts in
-  /// place, other than by a step turned away because another job held the
-  /// assembler - a download started from the settings between its steps.
-  /// Each way it fails writes the reason to the console. Cleared by the next
-  /// attempt, and by any read that finds both parts in place, however they
-  /// got there.
+  /// place. Each way it fails writes the reason to the console. Cleared by
+  /// the next attempt, and by any read that finds both parts in place,
+  /// however they got there.
   bool get setupFailed => _setupFailed;
 
   /// What [installMissing]'s two steps deploy, or a test's stand-ins, since
-  /// the real ones download about 360 MB between them. Either runs inside
-  /// [_run], as the settings page's downloads do: holding [busy], and reading
+  /// the real ones download about 360 MB between them. Either runs as the
+  /// settings page's downloads do ([_runJob]): holding the job, and reading
   /// the status again once it is done.
-  ///
-  /// The SDK is forced because it is deployed here only when none is, and on
-  /// Windows a toolchain installed first leaves the SDK's folder behind with
-  /// no state file in it, which an unforced deploy throws on every time.
   @visibleForTesting
-  late Future<bool> Function() installSdkStep = () => _deploySdk(force: true);
+  late Future<bool> Function() installSdkStep = _deploySdk;
   @visibleForTesting
   late Future<bool> Function() installToolchainStep = _deployToolchain;
 
@@ -387,48 +387,27 @@ class AssemblerController extends ChangeNotifier {
   /// than the SDK asks for - in that order, as the toolchain's version is
   /// read from the SDK, and one without the other builds nothing. Stops at
   /// the first that fails. Whether both are in place at the end; false
-  /// without trying while the assembler is busy or this is already running.
+  /// without trying while the assembler is [busy], this included.
   ///
   /// Each download is the settings page's own, with the channel and the
   /// index chosen there.
   Future<bool> installMissing() async {
-    if (busy || _settingUp || !isSupported) return false;
+    if (busy || !isSupported) return false;
     _settingUp = true;
     _setupFailed = false;
     notifyListeners();
     var ready = false;
-    var turnedAway = false;
-    // [_run] turns a step away while another job holds the assembler, and
-    // says nothing: so it is said here, and is no failure of this one's.
-    Future<bool> step(
-      String part,
-      AssemblerJob job,
-      Future<bool> Function() deploy,
-    ) {
-      if (!busy) return _run(job, deploy);
-      _logger.warning('Not installing the $part: busy with ${_job.name}');
-      turnedAway = true;
-      return Future.value(false);
-    }
-
     try {
       refreshStatus();
-      if (!(_status?.sdkDeployed ?? false)) {
-        if (!await step('SDK', AssemblerJob.sdk, installSdkStep)) return false;
-        // _run's finally reads the status again; this does not rely on that,
-        // because whether the toolchain is up to date has to be judged
-        // against the version the new SDK names.
-        refreshStatus();
+      // Each step reads the status again once it is done, so the toolchain
+      // is judged against the version the new SDK names.
+      if (!(_status?.sdkDeployed ?? false) &&
+          !await _runJob(AssemblerJob.sdk, installSdkStep)) {
+        return false;
       }
-      if (!(_status?.toolchain.isUpToDate ?? false)) {
-        if (!await step(
-          'toolchain',
-          AssemblerJob.toolchain,
-          installToolchainStep,
-        )) {
-          return false;
-        }
-        refreshStatus();
+      if (!(_status?.toolchain.isUpToDate ?? false) &&
+          !await _runJob(AssemblerJob.toolchain, installToolchainStep)) {
+        return false;
       }
       ready = localReady;
       if (!ready) {
@@ -445,7 +424,7 @@ class AssemblerController extends ChangeNotifier {
       return ready;
     } finally {
       _settingUp = false;
-      _setupFailed = !ready && !turnedAway;
+      _setupFailed = !ready;
       notifyListeners();
     }
   }
@@ -466,7 +445,10 @@ class AssemblerController extends ChangeNotifier {
   /// as a build that took no time.
   Future<T> runBuild<T>(String alias, Future<T> Function() action) async {
     if (busy) {
-      throw StateError('Assembler is busy: ${_job.name}');
+      // `none` would be the gap between the setup's two downloads.
+      throw StateError(
+        'Assembler is busy: ${_settingUp ? 'setup' : _job.name}',
+      );
     }
     return traced('assembler.build', (trace) async {
       _job = AssemblerJob.build;
@@ -492,6 +474,12 @@ class AssemblerController extends ChangeNotifier {
   /// operation. The same reason `FirmwareInstaller.install` needs it.
   Future<bool> _run(AssemblerJob job, Future<bool> Function() action) async {
     if (busy || !isSupported) return false;
+    return _runJob(job, action);
+  }
+
+  /// [_run] without its check, for [installMissing], which holds the
+  /// assembler across its steps and so reads as [busy] to [_run].
+  Future<bool> _runJob(AssemblerJob job, Future<bool> Function() action) {
     return traced('assembler.${job.name}', (trace) async {
       _job = job;
       _progress = null;
