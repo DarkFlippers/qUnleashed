@@ -5,15 +5,18 @@ import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/dialogs/connection.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
-import '../../../components/path.dart' show basename, dirname;
+import '../../../components/path.dart' show dirname;
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/built_in_cache.dart';
 import '../../../services/key_dicts/key_dict_device.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
+import '../../../services/storage/key_dict_storage.dart' show keyDictFileOf;
 import '../../../theme/theme.dart';
+import 'clean_up_settings.dart';
 import 'key_dict_controller.dart';
 import 'key_dict_page.dart';
 import 'kinds.dart';
@@ -26,13 +29,24 @@ import 'kinds.dart';
 /// page opens on what was already read rather than reading it again - and a
 /// save still running when that page is left goes on here rather than being
 /// dropped with it.
+///
+/// With [open], one dictionary's page is all it shows once that dictionary
+/// is read - before, or with no Flipper, the overview's messages under its
+/// title: what Files opens a dictionary file in. Leaving that page leaves
+/// this, after the same wait for its save.
 class KeyDictsPage extends StatefulWidget {
   const KeyDictsPage({
     super.key,
     required this.client,
+    this.open,
     this.device,
     this.cache,
+    this.cleanUpSettings,
   });
+
+  /// The user or the system file of a dictionary, to show alone - on the tab
+  /// of the file it is. A path that is neither shows the overview.
+  final String? open;
 
   /// The Flipper the dictionaries are on. Every request is bound to the
   /// session that was current when the list was read, so a save cannot land
@@ -47,19 +61,31 @@ class KeyDictsPage extends StatefulWidget {
   @visibleForTesting
   final BuiltInDictCache? cache;
 
+  /// What a clean-up takes out, for a test. Production builds one, read when
+  /// a clean-up is first asked for.
+  @visibleForTesting
+  final KeyDictCleanUpSettings? cleanUpSettings;
+
   @override
   State<KeyDictsPage> createState() => _KeyDictsPageState();
 }
 
-/// Whether [listed], a name in a folder listing, is the file at [path] -
-/// compared without case, as `KeyDictController` does: on the card's FAT a
-/// name in capitals is the same file.
-bool _isFile(String listed, String path) =>
-    listed.toLowerCase() == basename(path).toLowerCase();
-
 class _KeyDictsPageState extends State<KeyDictsPage> {
   late final BuiltInDictCache _cache =
       widget.cache ?? const FileBuiltInDictCache();
+  late final KeyDictCleanUpSettings _cleanUp =
+      widget.cleanUpSettings ?? KeyDictCleanUpSettings();
+
+  /// The dictionary [KeyDictsPage.open] names, and whether it named its
+  /// system file - by [keyDictFileOf], the matcher Files opened it by.
+  late final _opened = switch (widget.open) {
+    final path? => keyDictFileOf(path),
+    null => null,
+  };
+  late final KeyDictKind? _only = KeyDictKind.values
+      .where((kind) => kind.paths == _opened?.paths)
+      .firstOrNull;
+  late final bool _onSystem = _opened?.system ?? false;
 
   /// The dictionaries this Flipper has, in [KeyDictKind] order. Null until the
   /// folders have been listed.
@@ -70,6 +96,25 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// is told apart, the rest is [KeyDictFailure.other].
   KeyDictFailure? _listFailure;
 
+  /// The Flipper the dictionaries were listed on; null until one was there.
+  KeyDictDevice? _device;
+
+  /// Whether [_device] could be reached, as of the last listing or change of
+  /// the link. While false, the page says no Flipper is connected in place of
+  /// the rows - unless a list has a change still to save.
+  bool _connected = false;
+
+  /// Whether the link came back while a listing was out, to be looked at
+  /// once it is over: the listing may fail for that very drop, and the event
+  /// that would have listed again has gone by.
+  bool _listWhenDone = false;
+
+  StreamSubscription<FlipperConnectionState>? _link;
+
+  /// Whether a dictionary's page is open over this one: its controller is in
+  /// use, so the list is not replaced under it.
+  bool _inside = false;
+
   bool _leaving = false;
 
   /// Whether the leave dialog is open, so that it is never shown twice.
@@ -78,17 +123,58 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   @override
   void initState() {
     super.initState();
+    _link = widget.client.connectionStream.listen(_onLink);
     unawaited(guarded('[KeyDict] list the dictionaries', _list));
   }
 
   @override
   void dispose() {
+    unawaited(guarded('[KeyDict] stop following the link', _link!.cancel));
     _disposeControllers();
     super.dispose();
   }
 
+  /// Follows the link. Every list hears of it, so that a save or read the
+  /// link took runs again once the same Flipper answers. Once a Flipper
+  /// answers, the dictionaries are listed afresh if none was listed yet, if
+  /// they were listed on another Flipper, or if the last listing failed -
+  /// not when that would drop a change, and not while a dictionary's page is
+  /// open over this one: [_open] lists when that page closes.
+  void _onLink(FlipperConnectionState state) {
+    if (!mounted) return;
+    final ready = state.rpcReady;
+    for (final controller in _all) {
+      controller.linkChanged(rpcReady: ready);
+    }
+    setState(() => _connected = _device?.isAlive ?? false);
+    if (!ready) return;
+    if (_listing) {
+      _listWhenDone = true;
+    } else if (!_connected || _listFailure != null) {
+      unawaited(guarded('[KeyDict] list the dictionaries once back', _list));
+    }
+  }
+
+  Future<void> _open(KeyDictController controller) async {
+    _inside = true;
+    try {
+      await pushPage<void>(
+        context,
+        (_) => KeyDictPage(controller: controller, cleanUpSettings: _cleanUp),
+      );
+    } finally {
+      _inside = false;
+    }
+    // What the link did while the page was open, and was held off for it.
+    if (mounted && !(_device?.isAlive ?? false)) await _list();
+  }
+
+  /// The dictionaries' controllers; none before the first listing.
+  Iterable<KeyDictController> get _all =>
+      _controllers?.values ?? const <KeyDictController>[];
+
   void _disposeControllers() {
-    for (final controller in _controllers?.values ?? <KeyDictController>[]) {
+    for (final controller in _all) {
       controller.removeListener(_onChanged);
       controller.dispose();
     }
@@ -99,11 +185,9 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   }
 
   /// Whether any list has a change the Flipper does not hold yet.
-  bool get _unsettled =>
-      _controllers?.values.any((c) => c.save != KeyDictSave.saved) ?? false;
+  bool get _unsettled => _all.any((c) => c.save != KeyDictSave.saved);
 
-  bool get _anyFailed =>
-      _controllers?.values.any((c) => c.save == KeyDictSave.failed) ?? false;
+  bool get _anyFailed => _all.any((c) => c.save == KeyDictSave.failed);
 
   /// Lists the folders the dictionaries live in, then reads each user list.
   ///
@@ -111,33 +195,47 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// built-in file says this firmware tries that list at all, and a user file
   /// on its own is still keys somebody kept.
   Future<void> _list() async {
-    if (_listing || _unsettled) return;
+    if (_listing || _unsettled || _inside) return;
+    // A fresh device each time, so a refresh after connecting another
+    // Flipper binds to that one rather than failing against the old session.
+    final device = widget.device ?? FlipperKeyDictDevice(widget.client);
+    // Nothing to list on: said as it is, rather than as a link that was lost.
+    if (!device.isAlive) {
+      setState(() => _connected = false);
+      return;
+    }
     setState(() {
       _listing = true;
       _listFailure = null;
+      _device = device;
+      _connected = true;
     });
-    KeyDictDevice? device;
     try {
-      // A fresh device each time, so a refresh after connecting another
-      // Flipper binds to that one rather than failing against the old session.
-      device = widget.device ?? FlipperKeyDictDevice(widget.client);
+      final kinds = [
+        for (final kind in KeyDictKind.values)
+          if (_only == null || kind == _only) kind,
+      ];
       final folders = [
-        ...{for (final kind in KeyDictKind.values) dirname(kind.paths.user)},
+        ...{for (final kind in kinds) dirname(kind.paths.user)},
       ];
       // Both at once, and both listened to: awaited one after the other, the
       // second's failure would have nobody to catch it once the first threw.
+      // Failing at the first error, so that it is classified while the link
+      // that caused it is still the one in question.
       final listed = await Future.wait([
         for (final f in folders) device.files(f),
-      ]);
+      ], eagerError: true);
       final present = {
         for (var i = 0; i < folders.length; i++) folders[i]: listed[i] ?? {},
       };
+      // Matched as Files matches them, without case: on the card's FAT a
+      // name in capitals is the same file.
       final available = [
-        for (final kind in KeyDictKind.values)
+        for (final kind in kinds)
           if (present[dirname(kind.paths.user)]!.any(
             (name) =>
-                _isFile(name, kind.paths.user) ||
-                _isFile(name, kind.paths.system),
+                keyDictFileOf('${dirname(kind.paths.user)}/$name')?.paths ==
+                kind.paths,
           ))
             kind,
       ];
@@ -159,12 +257,20 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
       ]);
     } catch (e) {
       LogService.caught('[KeyDict] listing the dictionary folders failed: $e');
-      final failure = device != null && !device.isAlive
+      final failure = !device.isAlive || device.isLinkDrop(e)
           ? KeyDictFailure.disconnected
           : KeyDictFailure.other;
       if (mounted) setState(() => _listFailure = failure);
     } finally {
       if (mounted) setState(() => _listing = false);
+      if (_listWhenDone) {
+        _listWhenDone = false;
+        if (mounted && (_listFailure != null || !device.isAlive)) {
+          unawaited(
+            guarded('[KeyDict] list the dictionaries once back', _list),
+          );
+        }
+      }
     }
   }
 
@@ -176,23 +282,30 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
   /// link the wait can run to minutes, the upload's own timeout.
   Future<void> _leave() async {
     final navigator = Navigator.of(context);
+    // Closed by its route, not by whatever is on top: a dictionary shown
+    // alone can open a dialog of its own - the link going says so in one -
+    // while the saves are waited for.
+    final route = ModalRoute.of(context);
+    void close() {
+      if (route != null && closeAbove(navigator, route)) navigator.pop();
+    }
+
     if (_leaving) {
-      if (await _confirmLeave() && mounted) navigator.pop();
+      if (await _confirmLeave()) close();
       return;
     }
     setState(() => _leaving = true);
     try {
-      await Future.wait([
-        for (final controller in _controllers?.values ?? <KeyDictController>[])
-          controller.settle(),
-      ]);
+      await Future.wait([for (final controller in _all) controller.settle()]);
     } finally {
       if (mounted) setState(() => _leaving = false);
     }
-    // An open dialog is the one that decides.
-    if (!mounted || _asking) return;
+    // Not once the route is on its way out, which the other Back can have
+    // started while this one waited: a question asked now would stand over
+    // whatever is left. An open dialog is the one that decides.
+    if (!mounted || !(route?.isActive ?? false) || _asking) return;
     if (_anyFailed && !await _confirmLeave()) return;
-    if (mounted) navigator.pop();
+    close();
   }
 
   /// Asks whether to leave changes the Flipper does not hold. False when the
@@ -216,102 +329,171 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final l10n = context.l10n;
     final controllers = _controllers;
+    final only = _only;
+    final shown = only == null ? null : controllers?[only];
 
     return PopScope(
       canPop: !_unsettled && !_leaving,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(guarded('[KeyDict] leave the tool', _leave));
       },
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          backgroundColor: colors.accent,
-          foregroundColor: colors.onAccent,
-          title: Text(l10n.keyDictsTitle),
-          actions: [
-            IconButton(
-              tooltip: l10n.commonRefresh,
-              onPressed: _listing || _unsettled
-                  ? null
-                  : () => guarded('[KeyDict] refresh', _list),
-              // Also while leaving waits for the saves: the one sign that
-              // Back is doing something.
-              icon: _listing || _leaving
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: colors.onAccent,
-                      ),
-                    )
-                  : const Icon(Icons.refresh),
-            ),
+      // Kept up when the link goes, as the page is when opened from the rows:
+      // it says so itself, and stops taking edits. Keyed by its controller: a
+      // listing on another Flipper hands it a new one, and the page's state
+      // follows the one it was built with.
+      child: shown != null
+          ? KeyDictPage(
+              key: ObjectKey(shown),
+              controller: shown,
+              cleanUpSettings: _cleanUp,
+              onSystem: _onSystem,
+            )
+          : _overview(context, controllers),
+    );
+  }
+
+  /// The rows, or what is said in their place.
+  Widget _overview(
+    BuildContext context,
+    Map<KeyDictKind, KeyDictController>? controllers,
+  ) {
+    final colors = context.appColors;
+    final l10n = context.l10n;
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        backgroundColor: colors.accent,
+        foregroundColor: colors.onAccent,
+        title: Text(_only?.title(l10n) ?? l10n.keyDictsTitle),
+        actions: [
+          const _InfoButton(),
+          IconButton(
+            tooltip: l10n.commonRefresh,
+            onPressed: _listing || _unsettled
+                ? null
+                : () => guarded('[KeyDict] refresh', _list),
+            // Also while leaving waits for the saves: the one sign that
+            // Back is doing something.
+            icon: _listing || _leaving
+                ? SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colors.onAccent,
+                    ),
+                  )
+                : const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        // `guarded`, as the other pull-to-refresh pages do: RefreshIndicator
+        // does not catch a rejected onRefresh (#23).
+        onRefresh: () => guarded('[KeyDict] pull to refresh', _list),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            // While any list has a change still to save, every row
+            // stays, and that list's row says the save waits for the
+            // Flipper once the save has failed.
+            if (!_connected && !_unsettled)
+              _Message(
+                l10n.keyDictsNotConnected,
+                hint: l10n.keyDictsNotConnectedHint,
+                action: l10n.commonConnect,
+                onAction: () => guarded(
+                  '[KeyDict] connect a Flipper',
+                  () => promptConnectDevice(context),
+                ),
+              )
+            else if (_listFailure case final failure?)
+              _Message(
+                failure == KeyDictFailure.disconnected
+                    ? l10n.keyDictsReadDisconnected
+                    : l10n.keyDictsListFailed,
+                action: l10n.commonRetry,
+                onAction: _unsettled
+                    ? null
+                    : () => guarded('[KeyDict] list again', _list),
+              )
+            else if (controllers == null)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (controllers.isEmpty)
+              _Message(l10n.keyDictsNoneOnFlipper)
+            else
+              for (final category in {
+                for (final kind in KeyDictKind.values) kind.category,
+              })
+                if (controllers.keys.any((k) => k.category == category)) ...[
+                  GroupedCardList<KeyDictKind>(
+                    title: category.title,
+                    items: [
+                      for (final kind in controllers.keys)
+                        if (kind.category == category) kind,
+                    ],
+                    // Not while listing: the controller a row opens with is
+                    // about to be replaced.
+                    onTap: (kind) => _listing || _leaving
+                        ? null
+                        : () => guarded(
+                            '[KeyDict] open ${kind.name}',
+                            () => _open(controllers[kind]!),
+                          ),
+                    itemBuilder: (context, kind) =>
+                        _DictRow(kind: kind, controller: controllers[kind]!),
+                  ),
+                  const SizedBox(height: 16),
+                ],
           ],
         ),
-        body: RefreshIndicator(
-          // `guarded`, as the other pull-to-refresh pages do: RefreshIndicator
-          // does not catch a rejected onRefresh (#23).
-          onRefresh: () => guarded('[KeyDict] pull to refresh', _list),
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  l10n.keyDictsIntro,
-                  style: TextStyle(fontSize: 13, color: colors.textMuted),
-                ),
-              ),
-              if (_listFailure case final failure?)
-                _Message(
-                  failure == KeyDictFailure.disconnected
-                      ? l10n.keyDictsReadDisconnected
-                      : l10n.keyDictsListFailed,
-                  onRetry: _unsettled
-                      ? null
-                      : () => guarded('[KeyDict] list again', _list),
-                )
-              else if (controllers == null)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else if (controllers.isEmpty)
-                _Message(l10n.keyDictsNoneOnFlipper)
-              else
-                for (final category in {
-                  for (final kind in KeyDictKind.values) kind.category,
-                })
-                  if (controllers.keys.any((k) => k.category == category)) ...[
-                    GroupedCardList<KeyDictKind>(
-                      title: category.title,
-                      items: [
-                        for (final kind in controllers.keys)
-                          if (kind.category == category) kind,
-                      ],
-                      // Not while listing: the controller a row opens with is
-                      // about to be replaced.
-                      onTap: (kind) => _listing || _leaving
-                          ? null
-                          : () => pushPage<void>(
-                              context,
-                              (_) =>
-                                  KeyDictPage(controller: controllers[kind]!),
-                            ),
-                      itemBuilder: (context, kind) =>
-                          _DictRow(kind: kind, controller: controllers[kind]!),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-            ],
-          ),
-        ),
       ),
+    );
+  }
+}
+
+/// The title-bar button that explains the two parts of a dictionary.
+class _InfoButton extends StatelessWidget {
+  const _InfoButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return IconButton(
+      tooltip: l10n.keyDictsInfo,
+      icon: const Icon(Icons.info_outline),
+      onPressed: () {
+        final colors = context.appColors;
+        unawaited(
+          guarded(
+            '[KeyDict] explain the dictionaries',
+            () => showDialog<void>(
+              context: context,
+              builder: (dialog) => AlertDialog(
+                title: Text(
+                  l10n.keyDictsInfoTitle,
+                  style: TextStyle(color: colors.dialogText),
+                ),
+                content: Text(
+                  l10n.keyDictsInfoBody,
+                  style: TextStyle(color: colors.dialogMuted, height: 1.4),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialog).pop(),
+                    child: Text(l10n.commonGotIt),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -327,20 +509,24 @@ class _DictRow extends StatelessWidget {
     final colors = context.appColors;
     final l10n = context.l10n;
     final doc = controller.document;
-    final failed =
-        controller.load == KeyDictLoad.failed ||
-        controller.save == KeyDictSave.failed;
+    var failed = true;
     final String status;
     if (controller.save == KeyDictSave.failed) {
-      // The Retry is on the dictionary's own page.
+      // Retried from the dictionary's own page, by its title-bar icon - or
+      // by itself once the Flipper is back, after a dropped link.
       status = notSavedText(l10n, controller.saveFailure);
     } else if (controller.load == KeyDictLoad.failed) {
       status = readFailedText(l10n, controller.loadFailure);
-    } else if (doc == null) {
-      status = kind.unit(l10n);
+    } else if (controller.reloadedAfterChange) {
+      // A save that ran on after its page was left, and found the file
+      // changed: here is where the user is when that happens.
+      status = l10n.keyDictsReloaded;
     } else {
-      status =
-          '${kind.unit(l10n)} · ${l10n.keyDictsYourCount(doc.entries.length)}';
+      failed = false;
+      final unit = kind.unit(l10n);
+      status = doc == null
+          ? unit
+          : '$unit · ${l10n.keyDictsUserCount(doc.entries.length)}';
     }
 
     return Row(
@@ -385,28 +571,43 @@ class _DictRow extends StatelessWidget {
 }
 
 class _Message extends StatelessWidget {
-  const _Message(this.text, {this.onRetry});
+  const _Message(this.text, {this.hint, this.action, this.onAction});
 
   final String text;
 
-  /// Shows a Retry button under [text] when set.
-  final VoidCallback? onRetry;
+  /// A smaller line under [text].
+  final String? hint;
+
+  /// The label of a button under them, shown when [onAction] is set.
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      children: [
-        Text(
-          text,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: context.appColors.textMuted),
-        ),
-        if (onRetry case final retry?) ...[
-          const SizedBox(height: 8),
-          TextButton(onPressed: retry, child: Text(context.l10n.commonRetry)),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.textMuted),
+          ),
+          if (hint case final hint?) ...[
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.textMuted, fontSize: 12.5),
+            ),
+          ],
+          if ((action, onAction) case (final label?, final onTap?)) ...[
+            const SizedBox(height: 8),
+            TextButton(onPressed: onTap, child: Text(label)),
+          ],
         ],
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }

@@ -30,6 +30,16 @@ abstract class PrefsBackedSettings extends ChangeNotifier {
   /// [HomeWidgetSettings] gates its push on.
   bool get loaded => _loaded;
 
+  /// Whether the user has made a choice here since this store was created
+  /// or [reset]: a store's own setter says so with [markChosen], and its
+  /// [readFrom] leaves what was chosen alone - see there.
+  @protected
+  bool get chosen => _chosen;
+  bool _chosen = false;
+
+  @protected
+  void markChosen() => _chosen = true;
+
   /// Reads once per process; later callers await the same read.
   ///
   /// Never throws. Every one of these memoises and has at least one caller
@@ -78,8 +88,8 @@ abstract class PrefsBackedSettings extends ChangeNotifier {
   /// the change on screen while the write of it still reaches the disk - so
   /// it reappears at the next launch. The stores here that are only written
   /// from a settings screen cannot be reached in that window;
-  /// `ArchiveSortSettings` can, and guards this with a flag of its own. If a
-  /// second one needs that, it belongs up here instead.
+  /// `ArchiveSortSettings` and `KeyDictCleanUpSettings` can, and skip their
+  /// fields while [chosen] says the user has already picked.
   @protected
   void readFrom(PrefsReader reader);
 
@@ -99,6 +109,7 @@ abstract class PrefsBackedSettings extends ChangeNotifier {
   @visibleForTesting
   void reset() {
     resetFields();
+    _chosen = false;
     _loaded = false;
     _loading = null;
   }

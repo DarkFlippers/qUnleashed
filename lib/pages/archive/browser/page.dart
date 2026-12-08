@@ -18,6 +18,7 @@ import '../../../theme/theme.dart';
 import 'package:flipperlib/flipperlib.dart';
 
 import '../../../services/storage/fap_icons.dart' as icon_repo;
+import '../../../services/storage/key_dict_storage.dart' show isKeyDictFile;
 import '../../../services/storage/picker_memory.dart';
 import '../../../components/folder_pick.dart';
 import '../../../components/notification.dart';
@@ -138,6 +139,8 @@ class _FileManagerPageState extends State<FileManagerPage>
         await _launchFap(path);
       } else if (_isPaintFile(e)) {
         await _openPaintEditor(path);
+      } else if (isKeyDictFile(path)) {
+        await _openKeyDict(path);
       } else {
         await _openTextEditor(e);
       }
@@ -317,6 +320,19 @@ class _FileManagerPageState extends State<FileManagerPage>
       AppRoute.pixelEditor,
       args: PixelEditorArgs(remotePath: remotePath, client: _ctrl.client),
     );
+  }
+
+  /// A key dictionary opens in the Key Dictionaries tool rather than as text:
+  /// the tool knows which lines the Flipper reads as which key, and saves
+  /// without overwriting a change the Flipper made meanwhile.
+  Future<void> _openKeyDict(String remotePath) async {
+    await openRoute(
+      context,
+      AppRoute.keyDictionary,
+      args: KeyDictionaryArgs(remotePath: remotePath, client: _ctrl.client),
+    );
+    if (!mounted) return;
+    await _ctrl.refresh();
   }
 
   bool _isPaintFile(RemoteEntry e) =>

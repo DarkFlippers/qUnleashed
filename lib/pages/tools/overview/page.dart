@@ -116,7 +116,6 @@ class ToolsPage extends StatelessWidget {
           title: s.toolSeedRecovery,
           description: s.toolSeedRecoverySubtitle,
           routeBuilder: _buildSeedPage,
-          badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/fileformat/nfc.svg',
@@ -132,6 +131,7 @@ class ToolsPage extends StatelessWidget {
           title: s.toolKeyDicts,
           description: s.toolKeyDictsSubtitle,
           routeBuilder: _buildKeyDictsPage,
+          badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/fileformat/ir.svg',

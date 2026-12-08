@@ -27,6 +27,12 @@ TimeoutException noAnswer() => TimeoutException('RPC timeout');
 FlipperRpcStorageExistException stillThere() =>
     FlipperRpcStorageExistException(Main());
 
+/// What a request that was out when the link went fails with: at once, while
+/// the session still reads as alive.
+class FakeLinkDrop implements Exception {
+  const FakeLinkDrop();
+}
+
 class FakeKeyDictDevice implements KeyDictDevice {
   FakeKeyDictDevice([Map<String, String> files = const {}])
     : disk = {
@@ -73,6 +79,9 @@ class FakeKeyDictDevice implements KeyDictDevice {
   @override
   bool get isAlive => alive;
 
+  @override
+  bool isLinkDrop(Object error) => error is FakeLinkDrop;
+
   String? text(String path) {
     final bytes = disk[path];
     return bytes == null ? null : utf8.decode(bytes);
@@ -92,11 +101,18 @@ class FakeKeyDictDevice implements KeyDictDevice {
   int countOf(String op, String path) =>
       calls.where((c) => c == '$op $path').length;
 
+  /// Called with each request as it is made, before it is answered: for a
+  /// test that has the link go while one is out.
+  void Function(String op, String path)? onCall;
+
   Future<void> _call(String op, String path) async {
     calls.add('$op $path');
+    onCall?.call(op, path);
     await Future<void>.value();
     final failure = failNext.remove('$op $path');
     if (failure != null) throw failure;
+    // What a request bound to a session that has gone does.
+    if (!alive) throw StateError('no session');
   }
 
   @override

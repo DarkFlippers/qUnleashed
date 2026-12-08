@@ -151,13 +151,17 @@ enum KeyDictSave {
 /// again would write it twice.
 typedef RemovedLine = ({KeyLine line, int at, int generation});
 
+/// The entries a clean-up takes out of the user dictionary, by why: their
+/// indexes in [KeyDictDocument.entries].
+typedef CleanUpPlan = ({Set<int> duplicates, Set<int> inSystem});
+
 class KeyDictController extends ChangeNotifier {
   KeyDictController({
     required this.kind,
     required this._device,
     required this._cache,
     this.saveDelay = const Duration(seconds: 1),
-  });
+  }) : _connected = _device.isAlive;
 
   final KeyDictKind kind;
   final KeyDictDevice _device;
@@ -166,6 +170,10 @@ class KeyDictController extends ChangeNotifier {
   /// How long after the last edit a save starts. A seam for tests, which
   /// drive it with fake time.
   final Duration saveDelay;
+
+  /// How long a save error that looks like the link going waits for the link
+  /// to be seen going - see [_expectDrop]. The tests wait it out by name.
+  static const dropGrace = Duration(seconds: 5);
 
   KeyDictLoad _load = KeyDictLoad.loading;
   KeyDictFailure? _loadFailure;
@@ -229,6 +237,15 @@ class KeyDictController extends ChangeNotifier {
   KeyDictSave _save = KeyDictSave.saved;
   KeyDictFailure? _saveFailure;
   bool _reloadedAfterChange = false;
+  bool _reloadUntold = false;
+
+  /// The wait of [_expectDrop]; a drop seen ends it.
+  Timer? _dropCheck;
+
+  /// Whether the save's failure reads busy because [_expectDrop] took it for
+  /// that, rather than because the Flipper answered so: a drop seen after all
+  /// puts it back. Cleared by every failure of a save, in [_failed].
+  bool _saveGuessedBusy = false;
 
   Timer? _timer;
   bool _saveAgain = false;
@@ -263,14 +280,76 @@ class KeyDictController extends ChangeNotifier {
   /// place of the changes it had. Cleared by the next edit or read.
   bool get reloadedAfterChange => _reloadedAfterChange;
 
+  /// True once for each [reloadedAfterChange]: whether that still has to be
+  /// told in a notice. What lasts is the title bar and the overview's row.
+  bool takeReloadNotice() {
+    final untold = _reloadUntold;
+    _reloadUntold = false;
+    return untold;
+  }
+
   /// The built-in keys in file order, once read. Empty when this firmware has
   /// no built-in list - see [builtInMissing].
   List<String>? get builtIn => _builtIn;
 
   /// Whether [key] is in the built-in list. False until that list is read, so
-  /// the "also built-in" badge appears when it arrives rather than holding up
-  /// the user's list.
+  /// the "also in system dictionary" tag appears when it arrives rather than
+  /// holding up the user's list.
   bool isBuiltIn(String key) => _builtInKeys.contains(key);
+
+  /// Whether the Flipper these lists were read from can be reached, as of
+  /// construction or the last [linkChanged]. The page offers no edit while it
+  /// cannot, and closes what it had open.
+  ///
+  /// Not a condition of [_editable]: Undo of a delete made just before the
+  /// drop still works, and an edit taken is saved once the Flipper is back.
+  bool get connected => _connected;
+  bool _connected;
+
+  /// Reads the link again after it changed. [rpcReady] says the Flipper now
+  /// answers requests, which a link that has just come back does not do at
+  /// once.
+  ///
+  /// Once it does - the same Flipper, see `rebindsTo` - whatever failed for
+  /// the link being gone runs again by itself: a save this controller held
+  /// on to, otherwise a failed read of the user dictionary, and the system
+  /// dictionary's read. A drop is the one failure that ends on its own, and
+  /// "Not saved" with a Retry nobody is told to press is an edit that waits
+  /// for a Flipper that came back long ago. Only while something calls this:
+  /// the overview does, for as long as the tool is open.
+  void linkChanged({required bool rpcReady}) {
+    if (_disposed) return;
+    final now = _device.isAlive;
+    if (now != _connected) {
+      _connected = now;
+      if (!now) {
+        _dropCheck?.cancel();
+        _dropCheck = null;
+        // Later than [dropGrace], but a drop: the save it took is retried
+        // once the Flipper is back, as the dialog says.
+        if (_saveGuessedBusy &&
+            _save == KeyDictSave.failed &&
+            _saveFailure == KeyDictFailure.busy) {
+          _saveFailure = KeyDictFailure.disconnected;
+        }
+        _saveGuessedBusy = false;
+      }
+      _changed();
+    }
+    if (!now || !rpcReady) return;
+    if (_save == KeyDictSave.failed &&
+        _saveFailure == KeyDictFailure.disconnected) {
+      unawaited(guarded('[KeyDict] save ${kind.name} once back', retry));
+    } else if (_load == KeyDictLoad.failed &&
+        _loadFailure == KeyDictFailure.disconnected) {
+      unawaited(guarded('[KeyDict] read ${kind.name} once back', reload));
+    }
+    if (_builtInFailure == KeyDictFailure.disconnected) {
+      unawaited(
+        guarded('[KeyDict] read built-in ${kind.name} once back', loadBuiltIn),
+      );
+    }
+  }
 
   bool get builtInLoading => _builtInLoading;
 
@@ -281,6 +360,7 @@ class KeyDictController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _dropCheck?.cancel();
     // An edit made just before leaving is still saved: the page going away is
     // not a reason to drop it. The write outlives this notifier, which is why
     // `_changed` checks for it. A write already out picks up the edit when it
@@ -298,12 +378,42 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
-    if (!_device.isAlive) return KeyDictFailure.disconnected;
+    if (!_device.isAlive || _device.isLinkDrop(error)) {
+      return KeyDictFailure.disconnected;
+    }
     // What a file held open on the Flipper looks like from here - see busy.
     if (error is TimeoutException || error is FlipperRpcStorageExistException) {
       return KeyDictFailure.busy;
     }
     return KeyDictFailure.other;
+  }
+
+  /// A save error that looks like the link going arrives ahead of the
+  /// session saying so. One that no drop follows within [dropGrace] - an
+  /// upload flipperlib timed out before it went out reads the same - is the
+  /// Flipper not answering: told as busy, with its notice and Retry, rather
+  /// than left waiting for a return that is not coming.
+  ///
+  /// The save's alone: a read that fails has its Retry on screen whatever it
+  /// is told as, where a save the link took is told by the dialog, and only
+  /// if the link is seen to go.
+  ///
+  /// A guess for as long as flipperlib fails an upload it timed out before
+  /// sending with the same `Request dropped` it fails one the link took.
+  void _expectDrop() {
+    // A save let go with its page can still fail after [dispose].
+    if (_disposed) return;
+    _dropCheck?.cancel();
+    _dropCheck = Timer(dropGrace, () {
+      _dropCheck = null;
+      if (_save != KeyDictSave.failed ||
+          _saveFailure != KeyDictFailure.disconnected) {
+        return;
+      }
+      _saveFailure = KeyDictFailure.busy;
+      _saveGuessedBusy = true;
+      _changed();
+    });
   }
 
   /// Reads the user's list.
@@ -330,6 +440,7 @@ class KeyDictController extends ChangeNotifier {
       _load = KeyDictLoad.ready;
       _saveFailure = null;
       _reloadedAfterChange = false;
+      _reloadUntold = false;
       _afterRead();
     } catch (e) {
       _loadFailure = _classify(e);
@@ -508,10 +619,50 @@ class KeyDictController extends ChangeNotifier {
     _edit(doc.replaceAt(at, key));
   }
 
+  /// What [cleanUp] would take out now.
+  ///
+  /// With [duplicates], every copy of a key below its first: the Flipper
+  /// tries it again, and for nothing. With [inSystem], every key the system
+  /// dictionary has too - found only once that is read, see [isBuiltIn] - and
+  /// all its copies, the lower ones counted as duplicates when both are asked
+  /// for. A line that is not a key is never taken: its row says what the
+  /// Flipper makes of it, and only the user can say what it was meant to be.
+  CleanUpPlan planCleanUp({required bool duplicates, required bool inSystem}) {
+    final dup = <int>{};
+    final sys = <int>{};
+    final doc = _doc;
+    if (doc != null) {
+      final repeats = doc.repeats;
+      for (final (i, line) in doc.entries.indexed) {
+        final key = line.key;
+        if (key == null) continue;
+        if (duplicates && repeats[i]) {
+          dup.add(i);
+        } else if (inSystem && isBuiltIn(key)) {
+          sys.add(i);
+        }
+      }
+    }
+    return (duplicates: dup, inSystem: sys);
+  }
+
+  /// Takes out what [planCleanUp] names, as one edit, and returns it: the
+  /// indexes are of the list as it was before. Null while the list may not
+  /// be edited - see [_editable].
+  CleanUpPlan? cleanUp({required bool duplicates, required bool inSystem}) {
+    final doc = _editable;
+    if (doc == null) return null;
+    final plan = planCleanUp(duplicates: duplicates, inSystem: inSystem);
+    final all = {...plan.duplicates, ...plan.inSystem};
+    if (all.isNotEmpty) _edit(doc.removeEntries(all));
+    return plan;
+  }
+
   void _edit(KeyDictDocument next) {
     _doc = next;
     _edited = true;
     _reloadedAfterChange = false;
+    _reloadUntold = false;
     _schedule();
     _changed();
   }
@@ -626,6 +777,7 @@ class KeyDictController extends ChangeNotifier {
       return;
     }
     _reloadedAfterChange = true;
+    _reloadUntold = true;
     _saveAgain = false;
     _afterRead();
     LogService.caught(
@@ -720,6 +872,10 @@ class KeyDictController extends ChangeNotifier {
   /// read that was to show the change.
   void _failed(Object error, {KeyDictChangedException? after}) {
     _saveFailure = _classify(error);
+    _saveGuessedBusy = false;
+    if (_saveFailure == KeyDictFailure.disconnected && _device.isAlive) {
+      _expectDrop();
+    }
     _save = KeyDictSave.failed;
     final path = kind.paths.user;
     LogService.caught(

@@ -1172,4 +1172,308 @@ void main() {
       controller.dispose();
     });
   });
+  group('the link', () {
+    testWidgets('a save the link took down goes out once the Flipper answers '
+        'again', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.connected, isFalse);
+
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.save, KeyDictSave.failed);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      // Away for longer than the wait for a drop: one seen already is no
+      // guess to make.
+      await tester.pump(KeyDictController.dropGrace);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      // Back, and not answering requests yet.
+      device.alive = true;
+      controller.linkChanged(rpcReady: false);
+      await tester.pump();
+      expect(controller.connected, isTrue);
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.count('replace'), 1, reason: 'not before it answers');
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.save, KeyDictSave.saved);
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a request the link drops is the link going, though the '
+        'session has not said so yet', (tester) async {
+      // A request out when the radio goes fails at once; the session is torn
+      // down after. Read as a refusal, it would never be sent again.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a request error that looked like the link going, with no '
+        'drop after it, is the Flipper not answering', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+
+      await tester.pump(KeyDictController.dropGrace);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
+    testWidgets('one the drop follows only after the wait is the link going '
+        'after all, and saved once the Flipper is back', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      await tester.pump(KeyDictController.dropGrace);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a guess at the save stands apart from a read the Flipper '
+        'answered busy', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n', _system: '$_c\n'});
+      final controller = await _loaded(device);
+      device.failNext['md5 $_system'] = noAnswer();
+      await controller.loadBuiltIn();
+      expect(controller.builtInFailure, KeyDictFailure.busy);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      await tester.pump(KeyDictController.dropGrace);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      expect(
+        controller.builtInFailure,
+        KeyDictFailure.busy,
+        reason: 'answered',
+      );
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      expect(device.countOf('md5', _system), 1, reason: 'not read again');
+      controller.dispose();
+    });
+
+    testWidgets('a guessed save retried and answered busy is no longer a '
+        'guess', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      await tester.pump(KeyDictController.dropGrace);
+      device.failNext['replace $_user'] = noAnswer();
+      await controller.retry();
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
+    testWidgets('a save the Flipper answered busy stays busy when the link '
+        'goes', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+      controller.move(1, 0);
+      await tester.pump(_second);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
+    testWidgets('one the drop follows stays the link going', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      device.alive = true;
+      controller.linkChanged(rpcReady: false);
+
+      await tester.pump(KeyDictController.dropGrace);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a save refused for another reason waits for Retry', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.save, KeyDictSave.failed);
+      expect(device.count('replace'), 1);
+      controller.dispose();
+    });
+
+    testWidgets('a read the link took down is read again once it is back', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'})..alive = false;
+      final controller = await _loaded(device);
+      expect(controller.loadFailure, KeyDictFailure.disconnected);
+
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.load, KeyDictLoad.ready);
+      expect(_keys(controller), [_a]);
+      controller.dispose();
+    });
+
+    testWidgets('the built-in list the link took down is read again once it '
+        'is back', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n', _system: '$_b\n'});
+      final controller = await _loaded(device);
+      device.alive = false;
+      await controller.loadBuiltIn();
+      expect(controller.builtInFailure, KeyDictFailure.disconnected);
+
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(controller.builtIn, [_b]);
+      controller.dispose();
+    });
+
+    testWidgets('a change of the link is told once', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n'});
+      final controller = await _loaded(device);
+      var told = 0;
+      controller.addListener(() => told++);
+
+      controller.linkChanged(rpcReady: true);
+      expect(told, 0, reason: 'nothing changed');
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      controller.linkChanged(rpcReady: false);
+      expect(told, 1);
+      expect(controller.connected, isFalse);
+      controller.dispose();
+    });
+  });
+  group('clean-up', () {
+    // A, B, a lower A, C which the system dictionary has, a lower C, and a
+    // line the Flipper skips.
+    const file = '$_a\n$_b\n$_a\n$_c\n$_c\n  BAD\n';
+
+    Future<KeyDictController> withSystem(FakeKeyDictDevice device) async {
+      final controller = await _loaded(device);
+      await controller.loadBuiltIn();
+      return controller;
+    }
+
+    testWidgets('duplicates are every copy below the first', (tester) async {
+      final controller = await withSystem(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      final plan = controller.planCleanUp(duplicates: true, inSystem: false);
+      expect(plan.duplicates, {2, 4});
+      expect(plan.inSystem, isEmpty);
+      controller.dispose();
+    });
+
+    testWidgets('keys in the system dictionary are every copy of them, the '
+        'lower ones duplicates when both are asked for', (tester) async {
+      final controller = await withSystem(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      expect(
+        controller.planCleanUp(duplicates: false, inSystem: true).inSystem,
+        {3, 4},
+      );
+      final both = controller.planCleanUp(duplicates: true, inSystem: true);
+      expect(both.duplicates, {2, 4});
+      expect(both.inSystem, {3});
+      controller.dispose();
+    });
+
+    testWidgets('keys in the system dictionary are none until it is read', (
+      tester,
+    ) async {
+      final controller = await _loaded(
+        FakeKeyDictDevice({_user: file, _system: '$_c\n'}),
+      );
+      expect(
+        controller.planCleanUp(duplicates: false, inSystem: true).inSystem,
+        isEmpty,
+      );
+      controller.dispose();
+    });
+
+    testWidgets('takes them out in one save, and leaves a line that is not a '
+        'key', (tester) async {
+      final device = FakeKeyDictDevice({_user: file, _system: '$_c\n'});
+      final controller = await withSystem(device);
+
+      final removed = controller.cleanUp(duplicates: true, inSystem: true)!;
+      expect(removed.duplicates, {2, 4});
+      expect(removed.inSystem, {3});
+      await tester.pump(_second);
+
+      expect(device.text(_user), '$_a\n$_b\n  BAD\n');
+      expect(device.count('replace'), 1);
+      controller.dispose();
+    });
+
+    testWidgets('refuses, and does nothing, while the list may not be '
+        'edited', (tester) async {
+      final device = FakeKeyDictDevice({_user: file});
+      final controller = await _loaded(device);
+      device.failNext['read $_user'] = noAnswer();
+      await controller.reload();
+
+      expect(controller.cleanUp(duplicates: true, inSystem: false), isNull);
+      await tester.pump(_second);
+      expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+  });
 }

@@ -6,6 +6,7 @@ import '../pages/flibler/project/page.dart';
 import '../pages/option/pages/flibler.dart';
 import '../pages/option/pages/map.dart';
 import '../pages/option/page.dart';
+import '../pages/tools/key_dicts/key_dicts_page.dart';
 import '../pages/tools/paint/editor/page.dart';
 import '../pages/tools/plotter/page.dart';
 import '../pages/tools/remote/desktop/page.dart';
@@ -42,4 +43,8 @@ void registerAppRoutes() {
     AppRoute.assemblerSettings,
     (_, args) => AssemblerSettingsPage(fromConsole: args == true),
   );
+  registerRoute(AppRoute.keyDictionary, (_, args) {
+    final dict = args as KeyDictionaryArgs;
+    return KeyDictsPage(client: dict.client, open: dict.remotePath);
+  });
 }

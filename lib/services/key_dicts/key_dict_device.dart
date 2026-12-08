@@ -43,6 +43,11 @@ abstract interface class KeyDictDevice {
 
   /// Whether the Flipper the page was opened on is connected.
   bool get isAlive;
+
+  /// Whether [error] is the link to the Flipper going. A request out when it
+  /// goes fails at once, before the session is torn down and [isAlive] says
+  /// so.
+  bool isLinkDrop(Object error);
 }
 
 /// A save refused because the file changed on the Flipper since it was read.
@@ -156,6 +161,9 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
 
   @override
   bool get isAlive => _session.isAlive;
+
+  @override
+  bool isLinkDrop(Object error) => _client.isLinkDropError(error);
 
   @override
   Future<List<int>?> read(String path, {bool large = false}) =>

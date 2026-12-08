@@ -45,7 +45,7 @@ final class FileBuiltInDictCache implements BuiltInDictCache {
   /// Checked rather than trusted: a copy damaged on disk, or cut short by a
   /// rename that is not atomic on this platform, would otherwise be served as
   /// the built-in list until the firmware changes, short of keys and of the
-  /// "also built-in" tags they carry.
+  /// "also in system dictionary" tags they carry.
   @override
   Future<List<int>?> get(String md5) async {
     try {

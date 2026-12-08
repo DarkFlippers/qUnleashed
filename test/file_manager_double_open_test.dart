@@ -6,8 +6,10 @@ import 'package:flipperlib/flipperlib.dart' as fl show File;
 // client to size its frames, so a fake has to answer it by name.
 import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
+import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 
@@ -32,6 +34,18 @@ class _ParkedStorage implements FlipperClient {
     '/ext': [
       fl.File(name: 'notes.txt', type: File_FileType.FILE, size: 16),
       fl.File(name: 'other.txt', type: File_FileType.FILE, size: 16),
+    ],
+    '/ext/nfc/assets': [
+      fl.File(
+        name: 'mf_classic_dict_user.nfc',
+        type: File_FileType.FILE,
+        size: 26,
+      ),
+      fl.File(
+        name: 'mf_classic_dict_user.nfc.bak',
+        type: File_FileType.FILE,
+        size: 26,
+      ),
     ],
   };
 
@@ -201,6 +215,50 @@ void main() {
         1,
         reason: 'and the row cannot start a second one behind it',
       );
+    });
+    testWidgets('a key dictionary opens in its editor, not as text', (
+      tester,
+    ) async {
+      KeyDictionaryArgs? opened;
+      registerRoute(AppRoute.keyDictionary, (_, args) {
+        opened = args as KeyDictionaryArgs;
+        return const Scaffold(body: Text('dictionary editor'));
+      });
+      await tester.pumpWidget(
+        wrapWithDevice(
+          FileManagerPage(client: storage, initialPath: '/ext/nfc/assets'),
+          device,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('mf_classic_dict_user.nfc'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('dictionary editor'), findsOneWidget);
+      expect(opened?.remotePath, '/ext/nfc/assets/mf_classic_dict_user.nfc');
+      expect(opened?.client, same(storage));
+      expect(storage.reads, 0, reason: 'the editor reads it, not Files');
+    });
+
+    testWidgets('the copy beside a dictionary is still text', (tester) async {
+      registerRoute(
+        AppRoute.keyDictionary,
+        (_, _) => const Scaffold(body: Text('dictionary editor')),
+      );
+      await tester.pumpWidget(
+        wrapWithDevice(
+          FileManagerPage(client: storage, initialPath: '/ext/nfc/assets'),
+          device,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('mf_classic_dict_user.nfc.bak'));
+      await tester.pump();
+
+      expect(find.text('dictionary editor'), findsNothing);
+      expect(storage.reads, 1, reason: 'downloaded for the text editor');
     });
   });
 }

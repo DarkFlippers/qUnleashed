@@ -88,11 +88,11 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     final String? error = switch (parsed.problem) {
       KeyInputProblem.notHex => l10n.keyDictsNotHex,
       KeyInputProblem.tooLong => l10n.keyDictsTooLong(total),
-      _ when taken => l10n.keyDictsAlreadyYours,
+      _ when taken => l10n.keyDictsAlreadyInUser,
       _ => null,
     };
     final helper = key != null && !taken && widget.isBuiltIn(key)
-        ? l10n.keyDictsWillBeAlsoBuiltIn
+        ? l10n.keyDictsWillBeAlsoSystem
         : null;
 
     void submit() {
