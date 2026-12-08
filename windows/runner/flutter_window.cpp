@@ -58,7 +58,10 @@ void FlutterWindow::ShowFirst() {
   // here, once, for the whole run: after "Just run" the window is the app's,
   // resizable again but at the default size in the middle of the screen, and
   // kept it would put the installed app there too - every copy shares the one
-  // key. Before the window is shown, so the keeper sees it shown.
+  // key. A start of the download that offers Just run always shows the setup
+  // window first, so the app it starts that way opens at that default size
+  // every time and keeps nothing. Before the window is shown, so the keeper
+  // sees it shown.
   if (HasResizableFrame(GetHandle())) {
     placement_.emplace(GetHandle());
   }
