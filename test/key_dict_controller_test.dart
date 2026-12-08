@@ -19,6 +19,7 @@ final _tmp = '${KeyDictKind.mfClassic.paths.user}.tmp';
 const _a = 'A0A1A2A3A4A5';
 const _b = 'B0B1B2B3B4B5';
 const _c = 'C0C1C2C3C4C5';
+const _d = 'D0D1D2D3D4D5';
 
 const _second = Duration(seconds: 1);
 
@@ -504,6 +505,29 @@ void main() {
       expect(_keys(controller), [_a]);
       expect(controller.reloadedAfterChange, isTrue);
       expect(device.text(_user), '$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a reload after a write in doubt writes once more, so that '
+        'its copy is consumed', (tester) async {
+      // The rename failed, and then an app added K: a change, reloaded. The
+      // copy the rename left is that write's, and the next visit must not
+      // find it.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failInRename[_user] = StateError('copy failed');
+
+      controller.add(_c, top: false);
+      await tester.pump(_second);
+      expect(device.disk.containsKey(_tmp), isTrue);
+      device.writeBehind(_user, '$_a\n$_b\n$_d\n');
+      await controller.retry();
+
+      expect(_keys(controller), [_a, _b, _d]);
+      expect(controller.reloadedAfterChange, isTrue);
+      await tester.pump(_second);
+      expect(device.disk.containsKey(_tmp), isFalse);
+      expect(device.text(_user), '$_a\n$_b\n$_d\n');
       controller.dispose();
     });
 

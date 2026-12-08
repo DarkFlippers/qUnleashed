@@ -206,6 +206,25 @@ void main() {
     },
   );
 
+  test('any of the MD5s it is given passes the check', () async {
+    // The file as read, and as a dictionary app on the Flipper leaves it.
+    final card = _Card({
+      _path: [1, 10],
+    });
+    await FlipperKeyDictDevice(card).replace(
+      _path,
+      [2],
+      ifMd5: {
+        md5Of([1]),
+        md5Of([1, 10]),
+      },
+    );
+
+    expect(card.disk, {
+      _path: [2],
+    });
+  });
+
   test('a file that is not there yet is created', () async {
     final card = _Card({});
     await FlipperKeyDictDevice(card).replace(_path, [4], ifMd5: {null});
