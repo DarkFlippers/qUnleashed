@@ -1232,6 +1232,40 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('one the drop follows only after the wait is the link going '
+        'after all, and saved once the Flipper is back', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = const FakeLinkDrop();
+      controller.move(1, 0);
+      await tester.pump(_second);
+      await tester.pump(const Duration(seconds: 5));
+      expect(controller.saveFailure, KeyDictFailure.busy);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.disconnected);
+      device.alive = true;
+      controller.linkChanged(rpcReady: true);
+      await tester.pump();
+      expect(device.text(_user), '$_b\n$_a\n');
+      controller.dispose();
+    });
+
+    testWidgets('a save the Flipper answered busy stays busy when the link '
+        'goes', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      device.failNext['replace $_user'] = noAnswer();
+      controller.move(1, 0);
+      await tester.pump(_second);
+
+      device.alive = false;
+      controller.linkChanged(rpcReady: false);
+      expect(controller.saveFailure, KeyDictFailure.busy);
+      controller.dispose();
+    });
+
     testWidgets('one the drop follows stays the link going', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);

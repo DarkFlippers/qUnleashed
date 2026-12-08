@@ -245,6 +245,10 @@ class KeyDictController extends ChangeNotifier {
   int _drops = 0;
   Timer? _dropCheck;
 
+  /// Whether the failures now reading busy were read so by [_expectDrop]
+  /// rather than answered so: a drop seen after all puts them back.
+  bool _guessedBusy = false;
+
   Timer? _timer;
   bool _saveAgain = false;
 
@@ -320,7 +324,15 @@ class KeyDictController extends ChangeNotifier {
     final now = _device.isAlive;
     if (now != _connected) {
       _connected = now;
-      if (!now) _drops++;
+      if (!now) {
+        _drops++;
+        // Later than [dropGrace], but a drop: what it took is retried once
+        // the Flipper is back, as the dialog says, not left waiting for Retry.
+        if (_guessedBusy) {
+          _guessedBusy = false;
+          _relabel(KeyDictFailure.busy, KeyDictFailure.disconnected);
+        }
+      }
       _changed();
     }
     if (!now || !rpcReady) return;
@@ -365,6 +377,8 @@ class KeyDictController extends ChangeNotifier {
   }
 
   KeyDictFailure _classify(Object error) {
+    // A failure of its own, not one [_expectDrop] guessed at.
+    _guessedBusy = false;
     if (!_device.isAlive) return KeyDictFailure.disconnected;
     if (_device.isLinkDrop(error)) {
       _expectDrop();
@@ -383,28 +397,36 @@ class KeyDictController extends ChangeNotifier {
   /// Flipper not answering: told as busy, with its Retry, rather than left
   /// waiting for a return that is not coming.
   void _expectDrop() {
+    // A save let go with its page can still fail after [dispose].
+    if (_disposed) return;
     final drops = _drops;
     _dropCheck?.cancel();
     _dropCheck = Timer(dropGrace, () {
       _dropCheck = null;
       if (_disposed || _drops != drops) return;
-      const lost = KeyDictFailure.disconnected;
-      const busy = KeyDictFailure.busy;
-      var changed = false;
-      if (_save == KeyDictSave.failed && _saveFailure == lost) {
-        _saveFailure = busy;
-        changed = true;
+      if (_relabel(KeyDictFailure.disconnected, KeyDictFailure.busy)) {
+        _guessedBusy = true;
+        _changed();
       }
-      if (_load == KeyDictLoad.failed && _loadFailure == lost) {
-        _loadFailure = busy;
-        changed = true;
-      }
-      if (_builtInFailure == lost) {
-        _builtInFailure = busy;
-        changed = true;
-      }
-      if (changed) _changed();
     });
+  }
+
+  /// Reads every failure that is [from] as [to]; whether there was one.
+  bool _relabel(KeyDictFailure from, KeyDictFailure to) {
+    var changed = false;
+    if (_save == KeyDictSave.failed && _saveFailure == from) {
+      _saveFailure = to;
+      changed = true;
+    }
+    if (_load == KeyDictLoad.failed && _loadFailure == from) {
+      _loadFailure = to;
+      changed = true;
+    }
+    if (_builtInFailure == from) {
+      _builtInFailure = to;
+      changed = true;
+    }
+    return changed;
   }
 
   /// Reads the user's list.
