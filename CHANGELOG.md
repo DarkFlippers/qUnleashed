@@ -32,3 +32,4 @@
 - Fixed: **Recover MIFARE Keys no longer crashes, or reports no key, when an attack runs out of memory: the sector key is marked as failed** (by @mishamyte | PR #589 | Fixes #578)
 - Windows: **The download asks even when this version or a newer one is installed, rather than opening that copy** (by @mishamyte | PR #590)
 - Tools: **Key Dictionaries cleans up duplicates and system keys, opens from Files, and keeps your edits when the Flipper disconnects** (by @mishamyte | PR #592)
+- Fixed: **A Flipper that stops answering is no longer taken for a lost link** (by @mishamyte | PR #596 | Fixes #593)
