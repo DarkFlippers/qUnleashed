@@ -301,6 +301,7 @@ class FliblerProjectController extends ChangeNotifier {
     _error = null;
     _buildFailure = null;
     _built = const [];
+    _builtInfo = null;
     _installedPath = null;
     notifyListeners();
 
@@ -309,10 +310,14 @@ class FliblerProjectController extends ChangeNotifier {
       _builtInfo = _parseBuilt();
       notifyListeners();
     } catch (e, stack) {
+      final failure = FliblerBuildFailure.of(e);
       // A project has no source bundle the server could fetch, so this build
-      // ends here; the fault still moves catalog builds to the server.
-      if (isLocalEnvironmentFailure(e)) _assembler.markLocalFault(e, stack);
-      _buildFailure = FliblerBuildFailure.of(e);
+      // ends here; a fault in the toolchain still moves catalog builds to the
+      // server. A file error does not: it can be one the project names.
+      if (failure.kind == FliblerFailureKind.environment) {
+        _assembler.markLocalFault(e, stack);
+      }
+      _buildFailure = failure;
       _assembler.logger.error('$e');
       notifyListeners();
       return false;

@@ -104,11 +104,11 @@ void recordFailure(String what, Object error, StackTrace stack) =>
 /// A second reader for what [guarded] catches and [recordFailure] is handed,
 /// installed by whoever has one.
 ///
-/// [what] is the label the call site passed, and [verb] says what failed: the
-/// task, its failure handler, or - from [recordFailure] - something a caller
-/// handled itself. The error and stack are the originals rather than the
-/// formatted line: a crash reporter wants the exception object to group on,
-/// not a string.
+/// [what] is the label the call site passed, and [verb] says whether it was
+/// the task or its failure handler that threw - [recordFailure] reports the
+/// way a failed task does. The error and stack are the originals rather than
+/// the formatted line: a crash reporter wants the exception object to group
+/// on, not a string.
 typedef GuardedFailureSink = void Function(
   String what,
   String verb,

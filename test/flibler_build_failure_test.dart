@@ -17,6 +17,7 @@ import 'package:qunleashed/pages/flibler/project/build_failure_card.dart';
 import 'package:qunleashed/pages/flibler/project/controller.dart';
 import 'package:qunleashed/pages/flibler/project/page.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';
+import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/theme/theme.dart';
 
@@ -90,6 +91,30 @@ void main() {
         ).kind,
         FliblerFailureKind.other,
       );
+    });
+
+    test('a missing header is the app, wherever the source is', () {
+      const failure = FapBuildException(
+        'arm-none-eabi-gcc.exe failed with exit code 1',
+        output:
+            r'C:\apps\hello\hello.c:1:10: fatal error: furi.h: '
+            'No such file or directory',
+      );
+
+      expect(FliblerBuildFailure.of(failure).kind, FliblerFailureKind.compile);
+    });
+
+    test('a toolchain that says it cannot run its compiler is not', () {
+      // What gcc prints when cc1 is gone - quarantined, say. It names no
+      // line of the app, and the card must not tell the user to fix one.
+      const failure = FapBuildException(
+        'arm-none-eabi-gcc.exe failed with exit code 1',
+        output:
+            "arm-none-eabi-gcc.exe: fatal error: cannot execute 'cc1': "
+            'CreateProcess: No such file or directory',
+      );
+
+      expect(FliblerBuildFailure.of(failure).kind, FliblerFailureKind.other);
     });
 
     test('a refusal with nothing printed is neither', () {
@@ -203,6 +228,23 @@ void main() {
       expect(controller.buildFailure, isNull, reason: 'another project');
     },
   );
+
+  test('a file error in a project leaves local builds on', () async {
+    // An icon folder the manifest names and that is not there. Marking the
+    // local toolchain faulted would send every catalog build to the server.
+    final controller = failingProject(
+      buildProject: ({required root}) async => throw const FileSystemException(
+        'Icons directory not found',
+        '/app/icons',
+      ),
+    );
+    expect(await controller.loadProject(), isTrue, reason: controller.error);
+
+    await quietlyAsync(controller.build);
+
+    expect(controller.buildFailure?.kind, FliblerFailureKind.other);
+    expect(AssemblerController.instance.localFaulted, isFalse);
+  });
 
   testWidgets('the project screen shows the card after a failed build', (
     tester,

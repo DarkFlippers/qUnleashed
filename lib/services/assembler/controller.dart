@@ -193,15 +193,22 @@ class AssemblerController extends ChangeNotifier {
   /// binary, an unreadable state folder, a process that would not start. The
   /// server takes over until the SDK or the toolchain is deployed again.
   ///
-  /// A toolchain that is deployed and still fails without a word is, besides,
-  /// raised as an issue, once a run. The other faults here are ones the
-  /// user's machine raises and the user can usually fix, and stay logs. That
-  /// one nobody can diagnose from the screen, and the one case seen was this
-  /// app's: a PATH that left `cc1.exe` without its DLL, on any Windows build
-  /// whose PATH held no other copy of it, which reached Sentry only as log
-  /// lines nobody was alerted to. ADR 0013 §2.
+  /// A toolchain that is deployed and still fails without saying why is,
+  /// besides, raised as an issue, once a run. The other faults here are ones
+  /// the user's machine raises and the user can usually fix, and stay logs.
+  /// That one nobody can diagnose from the screen, and the one case seen was
+  /// this app's: a PATH that left `cc1.exe` without its DLL, on any Windows
+  /// build whose PATH held no other copy of it, which reached Sentry only as
+  /// log lines nobody was alerted to. ADR 0013 §2.
   void markLocalFault(Object error, StackTrace stack) {
-    _logger.warning('Local builds are unavailable: $error');
+    if (error is FapBuildException) {
+      // dartufbt logged it at error level, with what ran, before throwing it.
+      _logger.warning('Local builds are unavailable: $error');
+    } else {
+      // Nobody else did. A catalog build goes on to the server, and without
+      // this the reason it left this computer would be in the console only.
+      _logger.error('Local builds are unavailable: $error');
+    }
     if (error is FapToolchainException && !_toolchainFaultReported) {
       _toolchainFaultReported = true;
       recordFailure('[Assembler] the local toolchain', error, stack);

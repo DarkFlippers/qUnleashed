@@ -10,14 +10,41 @@
 // singleton, so the "raises nothing" checks have to run before anything has
 // spent it, or they would pass because of the latch rather than the type.
 import 'package:dartufbt/dartufbt.dart';
+
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/assembler/build_service.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/guarded.dart';
+import 'package:qunleashed/services/logging.dart';
 
+import 'kept_lines.dart';
 import 'quiet_log.dart';
 
 void main() {
+  test('a fault dartufbt did not log is kept, as an error', () {
+    recordKeptLines();
+    final controller = AssemblerController.instance;
+
+    quietly(() {
+      // dartufbt logs its own before throwing it on, with what ran.
+      controller.markLocalFault(
+        const FapEnvironmentException('Toolchain binary not found: gcc'),
+        StackTrace.empty,
+      );
+      // Nobody logs this one: a catalog build goes on to the server.
+      controller.markLocalFault(
+        const FileSystemException('Access is denied', '/ufbt/build'),
+        StackTrace.empty,
+      );
+    });
+
+    final kept = keptAbout('Local builds are unavailable');
+    expect(kept, [contains('Access is denied')]);
+    expect(keptLevelOf(kept.single), KeptLevel.error);
+  });
+
   test('only a silent toolchain is raised, and once a run', () {
     final raised = <(String, Object)>[];
     guardedFailureSink = (what, verb, error, stack) =>

@@ -6,16 +6,16 @@ import '../../../services/assembler/build_service.dart';
 
 /// Why a build failed, in the terms the project screen explains it in.
 enum FliblerFailureKind {
-  /// A tool ran and printed why it failed - the compiler rejecting the app's
-  /// source, almost always, and the app's to fix.
+  /// The compiler pointed at a line of the app's source: the app's to fix.
   compile,
 
   /// The SDK or the toolchain on this computer could not do the build: not
-  /// installed, would not start, or failed without a word.
+  /// installed, would not start, or failed without saying why.
   environment,
 
   /// Anything else: a manifest the builder refused, an API check that failed,
-  /// a file the app names that is not there.
+  /// a file the app names that is not there, a tool that failed and said why
+  /// without naming a line of the source.
   other,
 }
 
@@ -38,7 +38,7 @@ class FliblerBuildFailure {
     return FliblerBuildFailure(
       kind: _isToolchain(error)
           ? FliblerFailureKind.environment
-          : fap?.output != null
+          : _pointsAtSource(fap?.output)
           ? FliblerFailureKind.compile
           : FliblerFailureKind.other,
       message: '$error',
@@ -69,4 +69,13 @@ class FliblerBuildFailure {
       error is FapEnvironmentException ||
       error is AssemblerNotReadyException ||
       error is ProcessException;
+
+  /// gcc's `file:line:col: error:`, `fatal error:` included - a missing
+  /// header is the app's too. Not every tool that prints is the compiler
+  /// rejecting the app: `gcc: fatal error: cannot execute 'cc1'` is a
+  /// toolchain that cannot run its own compiler, and names no line.
+  static bool _pointsAtSource(String? output) =>
+      output != null && _sourceError.hasMatch(output);
+
+  static final _sourceError = RegExp(r':\d+(:\d+)?: (fatal )?error: ');
 }
