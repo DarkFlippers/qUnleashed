@@ -12,10 +12,12 @@ import 'kept_lines.dart';
 /// answers [code], with [key] written whatever the code, so that a code read
 /// as "no key" is seen to ignore it.
 class FakeEngine {
-  FakeEngine(this.code, {this.key = 0xA0A1A2A3A4A5});
+  FakeEngine(this.code);
+
+  /// Bit 47 set, so a key read back any narrower than 48 bits shows.
+  static const key = 0xA0A1A2A3A4A5;
 
   final int code;
-  final int key;
   List<int>? attempt;
   List<int>? partners;
 
@@ -61,6 +63,9 @@ void main() {
   setUp(recordKeptLines);
 
   group('pairWith', () {
+    BigInt? crackWith(int code) =>
+        pairWith(FakeEngine(code).call, uid, attempt, partners);
+
     test(
       'hands the engine the attempt, and the partners as triples in order',
       () {
@@ -79,20 +84,20 @@ void main() {
     test('reads a partner index as the key, the first partner included', () {
       for (final index in [0, 1]) {
         expect(
-          pairWith(FakeEngine(index).call, uid, attempt, partners),
-          BigInt.from(0xA0A1A2A3A4A5),
+          crackWith(index),
+          BigInt.from(FakeEngine.key),
           reason: 'index $index',
         );
       }
     });
 
     test('reads -1 as no key', () {
-      expect(pairWith(FakeEngine(-1).call, uid, attempt, partners), isNull);
+      expect(crackWith(-1), isNull);
       expect(keptAbout('mfkey32'), isEmpty);
     });
 
     test('reads -3 as no key, and keeps a line naming the attempt', () {
-      expect(pairWith(FakeEngine(-3).call, uid, attempt, partners), isNull);
+      expect(crackWith(-3), isNull);
 
       final lines = keptAbout('more than one key fits');
       expect(lines, isNotEmpty);
@@ -102,7 +107,7 @@ void main() {
 
     test('reads -2 as a failed attack, not as no key', () {
       expect(
-        () => pairWith(FakeEngine(-2).call, uid, attempt, partners),
+        () => crackWith(-2),
         // The message, not only the type: an unknown code throws a StateError
         // too, and would pass for this one with its own case gone.
         throwsA(
@@ -117,7 +122,7 @@ void main() {
 
     test('reads a code this build does not know as a fault, not as no key', () {
       expect(
-        () => pairWith(FakeEngine(-4).call, uid, attempt, partners),
+        () => crackWith(-4),
         throwsA(
           isA<StateError>().having((e) => e.message, 'message', contains('-4')),
         ),

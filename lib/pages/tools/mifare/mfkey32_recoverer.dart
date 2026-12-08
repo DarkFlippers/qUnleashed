@@ -37,7 +37,9 @@ typedef _PairNative = Int32 Function(
   Pointer<Uint64> key,
 );
 
-typedef _PairDart = int Function(
+/// `qunleashed_mfkey32_recover_paired` as Dart calls it - and as a test that
+/// stands in for the engine has to look.
+typedef RecoverPairedCall = int Function(
   int uid,
   int nt,
   int nr,
@@ -46,6 +48,11 @@ typedef _PairDart = int Function(
   int count,
   Pointer<Uint64> key,
 );
+
+// Its return codes besides a partner's index, as mfkey32_bridge.c names them.
+const _pairedNone = -1; // PAIRED_NONE
+const _pairedNoCandidates = -2; // PAIRED_NO_CANDIDATES
+const _pairedAmbiguous = -3; // PAIRED_AMBIGUOUS
 
 typedef _PairPayload = ({
   int uid,
@@ -78,11 +85,12 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
   static BigInt? _pairInIsolate(_PairPayload p) =>
       pairWith(_loadPair(), p.uid, p.attempt, p.partners);
 
-  static _PairDart _loadPair() {
+  static RecoverPairedCall _loadPair() {
     return lookupNativeFunction(
-      () => openMifareNativeLibrary().lookupFunction<_PairNative, _PairDart>(
-        'qunleashed_mfkey32_recover_paired',
-      ),
+      () => openMifareNativeLibrary()
+          .lookupFunction<_PairNative, RecoverPairedCall>(
+            'qunleashed_mfkey32_recover_paired',
+          ),
     );
   }
 }
@@ -96,16 +104,7 @@ class NativeMfKey32Recoverer implements MfKey32Recoverer {
 /// in either reads as every sector having no key.
 @visibleForTesting
 BigInt? pairWith(
-  int Function(
-    int uid,
-    int nt,
-    int nr,
-    int ar,
-    Pointer<Uint32> partners,
-    int count,
-    Pointer<Uint64> key,
-  )
-  recoverPaired,
+  RecoverPairedCall recoverPaired,
   int uid,
   ReaderAttempt attempt,
   List<ReaderAttempt> partners,
@@ -124,9 +123,9 @@ BigInt? pairWith(
     switch (code) {
       case >= 0:
         return BigInt.from(key.value);
-      case -1:
+      case _pairedNone:
         return null;
-      case -3:
+      case _pairedAmbiguous:
         // More than one key fits, so none is reported - see `unique_key` in
         // mfkey32_bridge.c. Not a failure, and to the user the same as no key:
         // more attempts are what settles it either way. Kept so a report of a
@@ -139,7 +138,7 @@ BigInt? pairWith(
           'and a partner, so none was reported',
         );
         return null;
-      case -2:
+      case _pairedNoCandidates:
         // No candidate list: an attack that failed, not one that found
         // nothing - see `candidates_after_nonce` in mfkey32_bridge.c.
         throw StateError('mfkey32 could not allocate its candidate states');
