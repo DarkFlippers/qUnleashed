@@ -150,12 +150,11 @@ String resourceDirectory(String locale) {
 /// An ARB value as text, with ICU's quoting removed.
 ///
 /// `l10n.yaml` sets `use-escaping: true`, so an ARB value is an ICU message
-/// and the apostrophe is its escape character. Nine strings in `app_en.arb`
-/// already rely on it - `"Can''t find my device"` - and `gen-l10n` renders
-/// that as one apostrophe. Passing the raw text through would put **two** on
-/// the widget beside an app showing one, with no build error and no failing
-/// test. Belarusian needs apostrophes inside ordinary words and `app_be.arb`
-/// holds eleven of them.
+/// and the apostrophe is its escape character. Strings in `app_en.arb` already
+/// rely on it - `"Can''t find my device"` - and `gen-l10n` renders that as one
+/// apostrophe. Passing the raw text through would put **two** on the widget
+/// beside an app showing one, with no build error and no failing test.
+/// Belarusian and Ukrainian need apostrophes inside ordinary words.
 ///
 /// Two cases, and only two:
 ///

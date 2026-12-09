@@ -20,10 +20,12 @@
 // every `''` is taken out, no `'` may be left, except the spans
 // `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// What it cannot see in time: a translation. Crowdin's sync pull request runs
-// no tests - its CI waits for a hand approval, and #595 merged without one -
-// so a translator's paired apostrophes fail this on `main` after the merge,
-// and are fixed in Crowdin, since the file is not ours to edit.
+// A translation is where this mistake is likeliest, and `ci.yml` sees one only
+// after it merges: the CI run the Crowdin sync's pull request triggers waits
+// for a hand approval, and #595 merged without one. So `crowdin-rx.yml` runs
+// this file too, against the translations it is about to propose, and puts
+// what it finds in the pull request body (#599). The last two tests keep that
+// call wired in.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -95,6 +97,71 @@ void main() {
           "l10n.yaml sets use-escaping, so an undoubled ' is a quote and is "
           "dropped from what the user sees. Write an apostrophe doubled: ''. "
           'In a translation, fix it in Crowdin, not in the file.',
+    );
+  });
+
+  const sync = '.github/workflows/crowdin-rx.yml';
+
+  // Matched on the line that makes the call rather than on this file's name,
+  // which the comment above the step carries too - why, in
+  // `arb_locale_guard_test.dart`, which guards the locale check this way.
+  final syncCall = RegExp(
+    r'^[ \t]*flutter test test/arb_apostrophe_test\.dart',
+    multiLine: true,
+  );
+
+  test('the Crowdin sync runs this on what it is about to merge', () {
+    final yaml = File(sync).readAsStringSync();
+    final called = syncCall.firstMatch(yaml);
+    expect(
+      called,
+      isNotNull,
+      reason:
+          'a translation is checked only after it merges and turns main red',
+    );
+    const overlay = 'git checkout FETCH_HEAD -- translations';
+    expect(yaml, contains(overlay), reason: 'the overlay step is gone');
+    expect(
+      yaml.indexOf(overlay),
+      lessThan(called!.start),
+      reason: "it has to read the pull request's translations, not main's",
+    );
+  });
+
+  test('the Crowdin sync reports what it finds, even when analyze fails', () {
+    final yaml = File(sync).readAsStringSync();
+    expect(
+      yaml,
+      stringContainsInOrder([
+        r'> "${RUNNER_TEMP}/apostrophe-finding.md"',
+        r'if [ -f "${RUNNER_TEMP}/apostrophe-finding.md" ]; then',
+      ]),
+      reason:
+          'the finding is written and never read, or read and never written - '
+          'either way it reports to nobody',
+    );
+
+    const name = '- name: Check no translation loses an apostrophe';
+    expect(yaml, contains(name), reason: 'the step was renamed; follow it');
+    final start = yaml.indexOf(name);
+    final gate = yaml.substring(start, yaml.indexOf('run: |', start));
+    expect(
+      gate,
+      contains('!cancelled()'),
+      reason:
+          'a bare if: is ANDed with success(), so a failed analyze skips it',
+    );
+    // `!cancelled()` alone would also run it when pub get never did, or when
+    // the overlay failed - against main's translations, which pass.
+    expect(
+      gate,
+      contains("steps.build.outputs.resolved == 'true'"),
+      reason: "it can pass on main's translations and call them the branch's",
+    );
+    expect(
+      yaml,
+      contains(r'echo "resolved=true" >> "$GITHUB_OUTPUT"'),
+      reason: 'the gate reads an output nothing sets, so the check never runs',
     );
   });
 }
