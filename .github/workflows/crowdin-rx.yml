@@ -27,20 +27,20 @@ jobs:
       # GITHUB_TOKEN, so that it runs ci.yml like any other (#599). One opened
       # or pushed with GITHUB_TOKEN ran no CI at all until GitHub's change of
       # 2026-06-11, and since then its runs wait for a maintainer to approve
-      # them: #595 merged with its run still waiting. The App belongs to the
-      # organisation and holds Contents and Pull requests write; the token
-      # minted here covers this repository only, as no owner or repositories
-      # input is given, and is revoked when the job ends. If it cannot be
-      # minted - the key rotated, the App suspended - the steps that need it
-      # are skipped, so that this one is the step that turns red.
+      # them and end with no jobs if it merges first, as #595 did. The App
+      # belongs to the organisation and holds Contents and Pull requests write;
+      # the token minted here covers this repository only, as no owner or
+      # repositories input is given, and is revoked when the job ends. If it
+      # cannot be minted - the key rotated, the App suspended - the steps that
+      # need it are skipped, so that this one is the step that turns red.
       - name: Mint the App's token
         id: app
         uses: actions/create-github-app-token@v3
         with:
           # app-id, though v3 calls it deprecated in favour of client-id: the
-          # action reads either, and actionlint 1.7.12, as lint_workflows.sh
-          # pins it, knows only app-id - so client-id fails "Lint the
-          # workflows" on every pull request.
+          # action reads either, and no actionlint release knows client-id yet
+          # (1.7.12 is the newest), so it fails "Lint the workflows" on every
+          # pull request.
           app-id: ${{ secrets.QUL_HELPER_APP_ID }}
           private-key: ${{ secrets.QUL_HELPER_APP_PRIVATE_KEY }}
 

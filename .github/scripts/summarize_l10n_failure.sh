@@ -26,10 +26,7 @@
 # The translation sync's pull request runs ci.yml (#599), but its red check
 # is the one "Analyze and test" job, and finding the translation means
 # opening its log; this puts what the build blamed in the pull request's
-# body. Until #599 it was also the only look a translation was sure to get
-# before it merged (#40): a pull request opened with GITHUB_TOKEN gets CI
-# runs that wait for a hand approval, and end with zero jobs if it merges
-# first.
+# body.
 #
 # Takes a path rather than reading stdin, unlike check_translation_sources.sh.
 # Returning early from a stdin filter kills the producer with SIGPIPE and the

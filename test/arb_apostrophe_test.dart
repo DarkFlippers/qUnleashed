@@ -20,11 +20,10 @@
 // every `''` is taken out, no `'` may be left, except the spans
 // `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// A translation is where this mistake is likeliest. Since #599 the Crowdin
-// sync's pull request runs `ci.yml` like any other, so this fails there -
-// before that its CI waited for a hand approval, and #595 merged without one.
-// No check is required on `main`, so it holds a merge only for someone who
-// waits for it. It is fixed in Crowdin, since the file is not ours to edit.
+// A translation is where this mistake is likeliest. The Crowdin sync's pull
+// request runs `ci.yml` (#599), so this fails there. No check is required on
+// `main`, so it holds a merge only for someone who waits for it. It is fixed
+// in Crowdin, since the file is not ours to edit.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

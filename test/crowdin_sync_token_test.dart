@@ -1,19 +1,9 @@
 // The Crowdin sync's pull request runs CI only because the sync opens it as a
-// GitHub App (#599).
-//
-// Opened or pushed with the job's own GITHUB_TOKEN, it ran no CI at all until
-// GitHub's change of 2026-06-11, and since then its runs wait for a maintainer
-// to approve them - and if the pull request merges first they end with no
-// jobs, which is how #595 merged with no CI job run against it. Undone,
-// that is silent only if this job's token is made writable again: the sync
-// then goes on working and the pull request's CI quietly goes back to
-// waiting for an approval. So it is held here.
-//
-// Three things carry it. The Crowdin action opens the pull request with the
-// GH_TOKEN it is handed, or GITHUB_TOKEN when there is none; its push goes
-// out with the token checkout left in the git config; and the job's own token
-// is read-only, so a step moved back onto it fails to open its pull request
-// instead of opening one that waits.
+// GitHub App (#599); what one opened with the job's own GITHUB_TOKEN gets
+// instead is in the comment on crowdin-rx.yml's mint step. Undone, that is
+// silent only if this job's token is made writable again: the sync then goes
+// on working and the pull request's CI quietly goes back to waiting for an
+// approval. So it is held here.
 //
 // Matched on lines with comments dropped, or anchored where a comment cannot
 // match, because the comments in this workflow name these tokens too -
@@ -26,14 +16,19 @@ import 'package:flutter_test/flutter_test.dart';
 const _sync = '.github/workflows/crowdin-rx.yml';
 const _appToken = r'${{ steps.app.outputs.token }}';
 
+/// Where [yaml]'s step named [name] starts, failing the test if there is none.
+int _at(String yaml, String name) {
+  final start = yaml.indexOf('- name: $name');
+  expect(start, isNonNegative, reason: 'no step is named "$name" any more');
+  return start;
+}
+
 /// The non-comment lines of [yaml]'s step named [name], trimmed.
 List<String> _step(String yaml, String name) {
-  final marker = '- name: $name';
-  expect(yaml, contains(marker), reason: 'no step is named "$name" any more');
-  final start = yaml.indexOf(marker);
+  final start = _at(yaml, name);
   // A step's own lines sit deeper than six spaces; the next step, or the
   // comment above it, starts at six.
-  final end = yaml.indexOf(RegExp(r'\n {6}[-#]'), start + marker.length);
+  final end = yaml.indexOf(RegExp(r'\n {6}[-#]'), start);
   return yaml
       .substring(start, end < 0 ? yaml.length : end)
       .split('\n')
@@ -49,18 +44,13 @@ void main() {
     final mint = _step(yaml, "Mint the App's token");
     expect(mint, contains('id: app'), reason: 'the steps below read steps.app');
     expect(
-      mint.any(
-        (line) => line.startsWith('uses: actions/create-github-app-token@'),
-      ),
-      isTrue,
+      mint,
+      anyElement(startsWith('uses: actions/create-github-app-token@')),
       reason: 'nothing mints the token the steps below are handed',
     );
-    // Named first, so that a renamed checkout fails as a missing step rather
-    // than as an indexOf of -1 that reads as the wrong order.
-    _step(yaml, 'Check out repository');
     expect(
-      yaml.indexOf("- name: Mint the App's token"),
-      lessThan(yaml.indexOf('- name: Check out repository')),
+      _at(yaml, "Mint the App's token"),
+      lessThan(_at(yaml, 'Check out repository')),
       reason: 'a step reads steps.app before the step that sets it has run',
     );
   });
