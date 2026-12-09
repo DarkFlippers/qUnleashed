@@ -224,8 +224,8 @@ jobs:
       # that builds: gen-l10n reads them as a quoted span and drops both
       # without an error, so the analyze above passes and the screen loses
       # them (#597). The rule and what it allows are in the test's header; it
-      # is run here because this job is the only look a translation gets before
-      # it merges (#599).
+      # is run here because this job is the only look a translation is sure to
+      # get before it merges (#599).
       #
       # Gated on pub get having resolved rather than on the build passing: a
       # translation that also breaks analyze should hear about this too, and

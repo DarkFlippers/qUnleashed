@@ -24,10 +24,11 @@
 # pull request from opening the wrong file.
 #
 # The translation sync opens its pull request with GITHUB_TOKEN, and GitHub
-# does not start jobs for events that token raises: it records a run with zero
-# jobs, so the pull request shows no checks while the Actions tab still lists
+# does not start jobs for events that token raises on its own: it records a
+# run that waits for a hand approval and, unapproved, ends with zero jobs, so
+# the pull request shows no checks while the Actions tab still lists
 # something. See #40. This runs under the schedule instead, which is the only
-# look a translation gets before it merges.
+# look a translation is sure to get before it merges.
 #
 # Takes a path rather than reading stdin, unlike check_translation_sources.sh.
 # Returning early from a stdin filter kills the producer with SIGPIPE and the

@@ -20,12 +20,12 @@
 // every `''` is taken out, no `'` may be left, except the spans
 // `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// A translation is where this mistake is likeliest, and `ci.yml` sees one only
-// after it merges: the CI run the Crowdin sync's pull request triggers waits
-// for a hand approval, and #595 merged without one. So `crowdin-rx.yml` runs
-// this file too, against the translations it is about to propose, and puts
-// what it finds in the pull request body (#599). The last two tests keep that
-// call wired in.
+// A translation is where this mistake is likeliest, and `ci.yml` may see one
+// only after it merges: the CI run the Crowdin sync's pull request triggers
+// waits for a hand approval, and #595 merged without one. So `crowdin-rx.yml`
+// runs this file too, against the translations its pull request carries, and
+// puts what it finds in that pull request's body (#599). The last two tests
+// keep that call wired in.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -103,12 +103,13 @@ void main() {
   const sync = '.github/workflows/crowdin-rx.yml';
   const checkStep = 'Check no translation loses an apostrophe';
 
-  /// The step of [yaml] named [name], up to the next one.
+  /// The step of [yaml] named [name], up to the comment or `- name:` that
+  /// opens the next one - a step's own lines are indented deeper than six.
   String stepNamed(String yaml, String name) {
     final marker = '- name: $name';
     expect(yaml, contains(marker), reason: 'no step is named "$name" any more');
     final start = yaml.indexOf(marker);
-    final end = yaml.indexOf('\n      - name:', start);
+    final end = yaml.indexOf(RegExp(r'\n {6}[-#]'), start + marker.length);
     return yaml.substring(start, end < 0 ? yaml.length : end);
   }
 
@@ -121,14 +122,13 @@ void main() {
     multiLine: true,
   );
 
-  test('the Crowdin sync runs this on what it is about to merge', () {
+  test("the Crowdin sync runs this on its pull request's translations", () {
     final yaml = File(sync).readAsStringSync();
     final called = syncCall.firstMatch(yaml);
     expect(
       called,
       isNotNull,
-      reason:
-          'a translation is checked only after it merges and turns main red',
+      reason: 'a translation may be checked only after it merges and turns main red',
     );
     const overlay = 'git checkout FETCH_HEAD -- translations';
     expect(yaml, contains(overlay), reason: 'the overlay step is gone');
@@ -164,19 +164,23 @@ void main() {
           'either way it reports to nobody',
     );
 
-    final gate = stepNamed(yaml, checkStep).split('run: |').first;
+    // Both terms, on the `if:` line itself so that a comment cannot stand in
+    // for it. Without `!cancelled()` the bare `if:` is ANDed with success(),
+    // and a failed analyze skips the check. Without `resolved` it also runs
+    // where pub get never resolved - after a failed overlay, install or
+    // `pub get` - fails there for want of Flutter or packages, and blames an
+    // apostrophe.
     expect(
-      gate,
-      contains('!cancelled()'),
+      stepNamed(yaml, checkStep),
+      matches(
+        RegExp(
+          r'''^ +if: "!cancelled\(\) && steps\.build\.outputs\.resolved == 'true'"$''',
+          multiLine: true,
+        ),
+      ),
       reason:
-          'a bare if: is ANDed with success(), so a failed analyze skips it',
-    );
-    // `!cancelled()` alone would also run it when pub get never did, or when
-    // the overlay failed - against main's translations, which pass.
-    expect(
-      gate,
-      contains("steps.build.outputs.resolved == 'true'"),
-      reason: "it can pass on main's translations and call them the branch's",
+          'the check is skipped when analyze fails, or runs where pub get did '
+          'not resolve and blames an apostrophe',
     );
     // And `resolved` has to mean that pub get succeeded: set anywhere else,
     // the check never runs, or runs with no packages and no generated l10n
