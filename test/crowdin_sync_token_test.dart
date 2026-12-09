@@ -8,11 +8,11 @@
 // fails: the sync goes on working and the pull request quietly stops running
 // anything. So it is held here.
 //
-// Three things carry it. The Crowdin action pushes and opens the pull request
-// with the GITHUB_TOKEN it is handed; checkout leaves its token in the git
-// config, where that push can pick it up; and the job's own token is
-// read-only, so a step moved back onto it fails its push instead of opening a
-// pull request that waits.
+// Three things carry it. The Crowdin action opens the pull request with the
+// GITHUB_TOKEN it is handed; its push goes out with the token checkout left
+// in the git config; and the job's own token is read-only, so a step moved
+// back onto it fails to open its pull request instead of opening one that
+// waits.
 //
 // Matched on whole lines with comments dropped, because the comments in this
 // workflow name these tokens too - `arb_locale_guard_test.dart` has the case
@@ -88,10 +88,20 @@ void main() {
     expect(permissions, isNotNull, reason: 'the workflow sets no permissions');
     expect(
       permissions!.group(1)!.split('\n').map((line) => line.trim()),
-      contains('contents: read'),
+      containsAll(['contents: read', 'pull-requests: read']),
       reason:
-          'with contents: write a step moved back onto GITHUB_TOKEN pushes, '
-          'and opens a pull request whose CI waits for an approval',
+          'a step moved back onto GITHUB_TOKEN opens a pull request whose CI '
+          'waits for an approval, and nothing turns red',
+    );
+    expect(
+      RegExp(r'^ {4}permissions:', multiLine: true).hasMatch(yaml),
+      isFalse,
+      reason: 'a job-level permissions block replaces the one checked above',
+    );
+    expect(
+      _step(yaml, 'Refresh the pull request'),
+      contains('GH_TOKEN: $_appToken'),
+      reason: 'the body is written with a token that can no longer write it',
     );
   });
 }

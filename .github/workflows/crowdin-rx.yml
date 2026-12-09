@@ -6,13 +6,12 @@ on:
     - cron: "0 4 * * *"
   workflow_dispatch:
 
-# contents: read, because nothing here pushes with GITHUB_TOKEN: the Crowdin
-# action pushes as the App below. A step moved back onto GITHUB_TOKEN then
-# fails its push, rather than opening a pull request whose CI waits for an
-# approval. pull-requests: write is for the body this job writes.
+# Read-only, because everything that writes does it as the App below. A step
+# moved back onto GITHUB_TOKEN then fails to open its pull request, rather
+# than opening one whose CI waits for an approval.
 permissions:
   contents: read
-  pull-requests: write
+  pull-requests: read
 
 concurrency:
   group: crowdin
@@ -247,7 +246,7 @@ jobs:
       - name: Refresh the pull request
         if: "!cancelled()"
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
           CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
           NUMBER: ${{ steps.pr.outputs.number }}
