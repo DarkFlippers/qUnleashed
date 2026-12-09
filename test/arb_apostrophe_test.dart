@@ -16,9 +16,9 @@
 //
 // So the rule is exact rather than a guess at what looks like a word: once
 // every `''` is taken out, no `'` may be left. The exception is two keys that
-// quote on purpose - `mapCustomUrlHint` and `mapSubdomainsEmpty` show a URL
-// template's `{s}` and its neighbours as braces instead of reading them as
-// placeholders - and in them only those spans are allowed.
+// quote on purpose - `mapCustomUrlHint` and `mapSubdomainsEmpty` show the URL
+// template tokens `{z}/{x}/{y}`, `{s}`, `{r}` and `{key}` as braces instead of
+// reading them as placeholders - and in them only those spans are allowed.
 //
 // The French translation writes the typographic ’, which the escaping leaves
 // alone.
@@ -49,14 +49,14 @@ bool _hasStrayQuote(String key, String message) {
 void main() {
   test('the rule refuses what gen-l10n would swallow, and nothing else', () {
     // On known strings, so that a rule which stopped matching anything cannot
-    // pass the check below on clean files.
+    // pass the next test on clean files.
     const swallowed = [
       "The compiler's messages and another firmware's API",
       "{device}'s log and {device}'s storage",
       "Delete '{name}' from this computer?",
       "The users' files and the admins' keys",
       "the 90's and the 2000's",
-      "a'''b",
+      "a'''b'''c",
     ];
     for (final message in swallowed) {
       expect(_hasStrayQuote('k', message), isTrue, reason: message);
@@ -81,7 +81,9 @@ void main() {
     expect(
       arbStrings(File('$kArbDir/app_en.arb')).keys,
       containsAll(_quotesOnPurpose),
-      reason: 'an exception for a key that is gone is a hole for its next name',
+      reason:
+          'a key in _quotesOnPurpose that no longer exists would exempt '
+          'whichever key takes its name next',
     );
 
     final offenders = [
