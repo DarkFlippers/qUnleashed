@@ -98,7 +98,7 @@ void main() {
       expect(controller.document, isNotNull);
 
       controller.add(_c, top: true);
-      expect(controller.remove(0), isNull);
+      expect(controller.remove(controller.document!.entries[0]), isNull);
       controller.move(0, 1);
       controller.replace(0, _c);
       await tester.pump(_second);
@@ -139,8 +139,8 @@ void main() {
         _tmp: '$_a\n$_b\n$_c\n',
       });
       final controller = await _loaded(device);
-      controller.remove(2);
-      controller.remove(1);
+      controller.remove(controller.document!.entries[2]);
+      controller.remove(controller.document!.entries[1]);
       await tester.pump(_second);
 
       expect(controller.save, KeyDictSave.saved);
@@ -268,7 +268,7 @@ void main() {
       final controller = await _loaded(device);
       expect(controller.save, KeyDictSave.saved, reason: 'nothing to put back');
 
-      controller.remove(1);
+      controller.remove(controller.document!.entries[1]);
       await tester.pump(_second);
 
       expect(device.text(_user), '$_a\n');
@@ -305,7 +305,7 @@ void main() {
       final controller = await _loaded(device);
       device.failAfter['replace $_user'] = noAnswer();
 
-      controller.remove(1);
+      controller.remove(controller.document!.entries[1]);
       await tester.pump(_second);
       expect(controller.save, KeyDictSave.failed);
 
@@ -398,7 +398,7 @@ void main() {
       final controller = await _loaded(device);
       device.failInRename[_user] = StateError('copy failed');
 
-      controller.remove(0);
+      controller.remove(controller.document!.entries[0]);
       await tester.pump(_second);
       device.disk.remove(_user);
 
@@ -604,7 +604,7 @@ void main() {
       final controller = await _loaded(device);
       device.failAfter['replace $_user'] = noAnswer();
 
-      controller.remove(1);
+      controller.remove(controller.document!.entries[1]);
       await tester.pump(_second);
       device.writeBehind(_user, '$_a\n$_b\n');
       await controller.retry();
@@ -621,7 +621,7 @@ void main() {
       // The file matching it proves nothing: its copy may still stand.
       final device = FakeKeyDictDevice({_user: '$_a\n', _tmp: '$_a\n$_b\n'});
       final controller = await _loaded(device);
-      controller.remove(1);
+      controller.remove(controller.document!.entries[1]);
       device.failInRename[_user] = StateError('no answer');
       await tester.pump(_second);
       expect(controller.save, KeyDictSave.failed);
@@ -644,7 +644,7 @@ void main() {
       await tester.pump(_second);
       expect(controller.save, KeyDictSave.failed);
 
-      controller.remove(2);
+      controller.remove(controller.document!.entries[2]);
       await tester.pump(_second);
 
       expect(_keys(controller), [_a], reason: 'read again, not called saved');
@@ -660,7 +660,7 @@ void main() {
       final controller = await _loaded(device);
       device.failAfter['replace $_user'] = noAnswer();
 
-      final removed = controller.remove(1)!;
+      final removed = controller.remove(controller.document!.entries[1])!;
       await tester.pump(_second);
       device.writeBehind(_user, '$_a\n$_c\n');
       device.failNext['read $_user'] = noAnswer();
@@ -806,7 +806,7 @@ void main() {
       await tester.pump(_second);
       expect(device.disk.containsKey(_tmp), isTrue);
 
-      controller.remove(1);
+      controller.remove(controller.document!.entries[1]);
       await tester.pump(_second);
 
       expect(controller.save, KeyDictSave.saved);
@@ -890,7 +890,7 @@ void main() {
       final controller = await _loaded(device);
       device.failAfter['replace $_user'] = TimeoutException('no answer');
 
-      final removed = controller.remove(1)!;
+      final removed = controller.remove(controller.document!.entries[1])!;
       await tester.pump(_second);
       expect(device.text(_user), '$_a\n');
 
@@ -951,7 +951,7 @@ void main() {
       final device = FakeKeyDictDevice({_user: '$_a\n'});
       final controller = await _loaded(device);
 
-      controller.remove(0);
+      controller.remove(controller.document!.entries[0]);
       controller.dispose();
       await tester.pump();
 
@@ -1062,12 +1062,47 @@ void main() {
     });
   });
 
+  group('delete', () {
+    testWidgets('takes the line handed to it, wherever it is by then', (
+      tester,
+    ) async {
+      // Two rows swiped away in one frame: the second is handed over after
+      // the first is gone, and below where it was listed.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n'});
+      final controller = await _loaded(device);
+      final [a, b, _] = controller.document!.entries;
+
+      controller.remove(a);
+      final removed = controller.remove(b)!;
+
+      expect(_keys(controller), [_c]);
+      expect(removed.at, 0, reason: 'where Undo puts it back');
+      controller.dispose();
+    });
+
+    testWidgets('of a line the list no longer holds does nothing', (
+      tester,
+    ) async {
+      // Read again under the row: the same key is another line object now.
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
+      final controller = await _loaded(device);
+      final stale = controller.document!.entries[1];
+      await controller.reload();
+
+      expect(controller.remove(stale), isNull);
+      expect(_keys(controller), [_a, _b]);
+      await tester.pump(_second);
+      expect(device.count('replace'), 0);
+      controller.dispose();
+    });
+  });
+
   group('undo', () {
     testWidgets('puts a line back where it was', (tester) async {
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n'});
       final controller = await _loaded(device);
 
-      final removed = controller.remove(1)!;
+      final removed = controller.remove(controller.document!.entries[1])!;
       expect(_keys(controller), [_a, _c]);
       controller.restore(removed);
       expect(_keys(controller), [_a, _b, _c]);
@@ -1081,7 +1116,7 @@ void main() {
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
 
-      final removed = controller.remove(1)!;
+      final removed = controller.remove(controller.document!.entries[1])!;
       controller.restore(removed);
       controller.restore(removed);
 
@@ -1095,7 +1130,7 @@ void main() {
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
 
-      final removed = controller.remove(1)!;
+      final removed = controller.remove(controller.document!.entries[1])!;
       device.writeBehind(_user, '$_a\n$_b\n$_c\n');
       await tester.pump(_second);
       expect(controller.reloadedAfterChange, isTrue);

@@ -215,10 +215,9 @@ class _KeyDictPageState extends State<KeyDictPage> {
     _controller.replace(at, result.key);
   }
 
-  void _delete(int at) {
-    final removed = _controller.remove(at);
+  void _delete(KeyLine line) {
+    final removed = _controller.remove(line);
     if (removed == null) return;
-    final line = removed.line;
     final l10n = context.l10n;
     _undo = removed;
     // Cleared first: one Undo at a time, for the last key to go, rather than a
@@ -432,7 +431,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
       duplicate: duplicate[i],
       alsoBuiltIn:
           entries[i].key != null && _controller.isBuiltIn(entries[i].key!),
-      onDelete: () => _delete(i),
+      onDelete: () => _delete(entries[i]),
       onEdit: () => guarded('[KeyDict] edit a key', () => _edit(i, entries[i])),
       onMove: (to) => _controller.move(i, to),
     );
