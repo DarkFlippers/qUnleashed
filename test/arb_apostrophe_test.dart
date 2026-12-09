@@ -4,7 +4,9 @@
 // undoubled `'` as a quote - stricter than ICU, which quotes only before a
 // syntax character. What follows it, up to the next `'`, is taken literally,
 // and both quotes are dropped. A literal apostrophe is written doubled:
-// `compiler''s`.
+// `compiler''s`. That `''` reaches the screen as one `'` is held, per locale
+// and against `gen-l10n` itself, by "the generator unescapes exactly as
+// gen-l10n does" in `widget_strings_guard_test.dart`.
 //
 // One undoubled `'` has no partner, and `gen-l10n` fails on it ("Unmatched
 // single quotes"), so that mistake cannot get far. Two in one message pair up,
@@ -15,22 +17,21 @@
 // API" that way (#597).
 //
 // So the rule is exact rather than a guess at what looks like a word: once
-// every `''` is taken out, no `'` may be left. The exception is two keys that
-// quote on purpose - `mapCustomUrlHint` and `mapSubdomainsEmpty` show the URL
-// template tokens `{z}/{x}/{y}`, `{s}`, `{r}` and `{key}` as braces instead of
-// reading them as placeholders - and in them only those spans are allowed.
+// every `''` is taken out, no `'` may be left, except the spans
+// `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// The French translation writes the typographic ’, which the escaping leaves
-// alone.
+// What it cannot see in time: a translation. Crowdin's sync pull request runs
+// no tests - its CI waits for a hand approval, and #595 merged without one -
+// so a translator's paired apostrophes fail this on `main` after the merge,
+// and are fixed in Crowdin, since the file is not ours to edit.
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 
 import 'arb.dart';
 
-/// The keys that quote on purpose.
+/// The keys that quote on purpose: they show URL template tokens such as
+/// `{s}` as braces instead of reading them as placeholders.
 const _quotesOnPurpose = {'mapCustomUrlHint', 'mapSubdomainsEmpty'};
 
 /// A quoted URL template - `'{s}'`, `'{z}/{x}/{y}'` - the only thing those
@@ -47,7 +48,7 @@ bool _hasStrayQuote(String key, String message) {
 }
 
 void main() {
-  test('the rule refuses what gen-l10n would swallow, and nothing else', () {
+  test('the rule refuses what gen-l10n would swallow', () {
     // On known strings, so that a rule which stopped matching anything cannot
     // pass the next test on clean files.
     const swallowed = [
@@ -61,17 +62,11 @@ void main() {
     for (final message in swallowed) {
       expect(_hasStrayQuote('k', message), isTrue, reason: message);
     }
-    expect(
-      _hasStrayQuote('mapSubdomainsEmpty', "None, '{s}' stays empty"),
-      isFalse,
-    );
+    // A key that quotes on purpose may quote only a template.
     expect(
       _hasStrayQuote('mapSubdomainsEmpty', "None, '{s}' stays l'URL's"),
       isTrue,
-      reason: 'a key that quotes on purpose may quote only a template',
     );
-    expect(_hasStrayQuote('k', "The compiler''s messages"), isFalse);
-    expect(_hasStrayQuote('k', 'l’application'), isFalse);
   });
 
   test('no message has a quote gen-l10n would swallow', () {
@@ -100,19 +95,6 @@ void main() {
           "l10n.yaml sets use-escaping, so an undoubled ' is a quote and is "
           "dropped from what the user sees. Write an apostrophe doubled: ''. "
           'In a translation, fix it in Crowdin, not in the file.',
-    );
-  });
-
-  test('a doubled apostrophe reaches the screen as one', () {
-    // Built from the ARB rather than restated, so rewording the hint does not
-    // break this.
-    final source = arbStrings(
-      File('$kArbDir/app_en.arb'),
-    )['fliblerFailureCompileHint']!;
-    expect(source, contains("''"), reason: 'without one this proves nothing');
-    expect(
-      lookupL10n(const Locale('en')).fliblerFailureCompileHint,
-      source.replaceAll("''", "'"),
     );
   });
 }
