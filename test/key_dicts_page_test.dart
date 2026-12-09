@@ -471,6 +471,27 @@ void main() {
     expect(find.text(_aShown), findsNothing);
   });
 
+  testWidgets('two rows swiped away together delete the two keys swiped', (
+    tester,
+  ) async {
+    // Both rows slide and close up together, so both call back in the same
+    // frame, before the list is built again: a row that named its key by its
+    // place would take the one slid up into it.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await tester.drag(find.text(_aShown), const Offset(-600, 0));
+    await tester.drag(find.text(_bShown), const Offset(-600, 0));
+    await _pumpSteps(tester, 8, const Duration(milliseconds: 100));
+
+    expect(find.text(_aShown), findsNothing);
+    expect(find.text(_bShown), findsNothing);
+    expect(find.text(_cShown), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    expect(device.text(_mfc.user), '$_c\n');
+  });
+
   testWidgets('the Undo bar stays with its page', (tester) async {
     // Under the app's own messenger it would stay up on the page below, where
     // Undo would put a key back into a list nobody is looking at.
