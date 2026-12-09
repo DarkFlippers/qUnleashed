@@ -56,6 +56,26 @@ class _RefusingFlipper implements FlipperClient {
   /// Paths a delete was asked for, refused or not.
   final deletes = <String>[];
 
+  /// Whether a wait for the session sees the Flipper come back: alive,
+  /// refusing nothing. Otherwise the wait runs its whole timeout out.
+  bool comesBack = false;
+
+  /// The timeout of every wait for the session, in order.
+  final waits = <Duration>[];
+
+  @override
+  Future<bool> waitForRpcSession(Duration timeout) async {
+    waits.add(timeout);
+    if (!comesBack) {
+      await Future<void>.delayed(timeout);
+      return false;
+    }
+    alive = true;
+    connecting = false;
+    refuses = null;
+    return true;
+  }
+
   @override
   bool get isRpcReady => true;
 
@@ -273,6 +293,7 @@ void main() {
       expect(writes, 1, reason: 'the files after it were not tried');
       expect(result.failed, 3, reason: 'and are counted as not sent');
       expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
+      expect(client.waits, isEmpty, reason: 'nothing is coming back');
     });
 
     // The other half: a refusal from a Flipper that is still there - a full
@@ -285,26 +306,63 @@ void main() {
       expect(writes, 3);
       expect(result.failed, 3);
       expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
+      expect(client.waits, isEmpty, reason: 'it never went anywhere');
     });
 
     // An automatic reconnect reads as not alive too, and the Flipper is back
-    // a second later. A batch that stopped there counted every file after a
-    // BLE drop as failed and blamed a disconnect that had already healed.
+    // a second later: a batch that stopped on `isAlive` alone would count
+    // every file after a BLE drop as failed. The file it was on goes again,
+    // because a read does not wait for the session by itself.
     test(
-      'goes on past a file that failed while its Flipper reconnects',
+      'sends a file again once its Flipper is back from a reconnect',
       () async {
         client
           ..refuses = StateError('Bad state: No active transport')
           ..alive = false
-          ..connecting = true;
+          ..connecting = true
+          ..comesBack = true;
+        // What the case stands on: a binding that is reconnecting, which is
+        // neither alive nor gone.
+        final binding = client.bindCurrentSession();
+        expect(binding.isAlive, isFalse);
+        expect(binding.isConnecting, isTrue);
 
         final result = await ctrl.uploadLocal(paths);
 
-        expect(writes, 3, reason: 'a reconnect is not a lost Flipper');
-        expect(result.failed, 3);
-        expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+        expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
+        expect(result.failed, 0);
+        expect(client.waits, [const Duration(seconds: 60)]);
+        expect(
+          ctrl.lastFailure,
+          isNull,
+          reason: 'the reason the first try left was taken back with it',
+        );
+        expect(ctrl.error, isNull);
       },
     );
+
+    // A reconnect can stay in progress without end, and a wait per file
+    // brought back thirty seconds per file. The allowance is the batch's.
+    test('stops once its Flipper has been reconnecting for the whole '
+        'allowance', () async {
+      final impatient = FileManagerController(
+        client: client,
+        initialPath: '/ext',
+        reconnectAllowance: const Duration(milliseconds: 20),
+      );
+      addTearDown(impatient.dispose);
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true;
+
+      final result = await impatient.uploadLocal(paths);
+
+      expect(writes, 1);
+      expect(result.failed, 3);
+      expect(client.waits, hasLength(1), reason: 'one wait, for the batch');
+      expect(impatient.lastFailure, l10n.fmTransferDeviceGone);
+    });
 
     // A file the user chose to skip at the conflict question is not a failure
     // because the batch stopped before it.

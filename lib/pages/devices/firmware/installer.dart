@@ -167,7 +167,6 @@ class FirmwareInstaller {
           }
 
           _log('uploading ${f.name} (${f.data.length}B)');
-          uploaded++;
           uploadThrottle.reset();
           onState(
             UpdateUploading(0, fileIndex: i + 1, fileCount: files.length),
@@ -183,6 +182,7 @@ class FirmwareInstaller {
               }
             },
           );
+          uploaded++;
         }
       } finally {
         trace.note('uploaded', uploaded);
@@ -576,10 +576,10 @@ class FirmwareInstaller {
       // Not there yet: every file of a first install.
       return false;
     } catch (e) {
-      // Uploaded instead, so the install goes on. Per file at info, as ADR
-      // 0013 rules for the md5 check; the count on the span is the tally,
-      // and without it a check that timed out reads in `md5_ms` as one that
-      // was slow.
+      // Uploaded instead, so the install goes on. Per file at info, after
+      // ADR 0013's ruling on the archive sync's per-file md5 line; the count
+      // on the span is the tally, and without it a check that timed out
+      // reads in `md5_ms` as one that was slow.
       trace.count('md5_failed');
       _log('md5 check $path failed, uploading it: $e');
       return false;

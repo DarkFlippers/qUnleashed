@@ -165,8 +165,20 @@ enum FileSortMode { name, size, type }
 enum FileViewMode { list, grid }
 
 class FileManagerController extends ChangeNotifier {
-  FileManagerController({required this._client, String initialPath = '/ext'})
-    : _path = initialPath;
+  FileManagerController({
+    required this._client,
+    String initialPath = '/ext',
+    this._reconnectAllowance = const Duration(seconds: 60),
+  }) : _path = initialPath;
+
+  /// How long one batch waits, in all, for its Flipper to come back from
+  /// automatic reconnects before it takes the Flipper for gone. #615.
+  ///
+  /// Per batch rather than per file: a reconnect can stay in progress without
+  /// end - flipperlib's retry for a PIN entry has no deadline - and a wait per
+  /// file brought back the thirty seconds per file the stop exists to end. A
+  /// minute covers a BLE connect, which universal_ble bounds at sixty seconds.
+  final Duration _reconnectAllowance;
 
   /// How long a cancelled read is given to stop arriving before the firmware
   /// is taken not to know about cancelling at all.
@@ -522,6 +534,9 @@ class FileManagerController extends ChangeNotifier {
     }
 
     if (jobs.length <= 1) t.label = null;
+    // Time spent waiting for the Flipper to reconnect, against
+    // [_reconnectAllowance].
+    final waited = Stopwatch();
     for (var i = 0; i < jobs.length; i++) {
       final job = jobs[i];
       _throwIfCancelled(t, job.remote);
@@ -544,10 +559,23 @@ class FileManagerController extends ChangeNotifier {
       }
       t.busyProgress = progress.item;
       _track(t, row, isDir: pendingDirs?[job.item], size: progress.itemTotal);
-      final ok = await job.run(target, (p) {
+      Future<bool> attempt() => job.run(target, (p) {
         progress.file = p;
         publish();
       });
+      final errorBefore = _error;
+      final failureBefore = _lastFailure;
+      var ok = await attempt();
+      // Failed while its Flipper was reconnecting: sent again once it is
+      // back. A write waits for the session by itself, but a read does not,
+      // and every download left in a batch failed in the same instant. The
+      // reason the first try left is taken back, since it is being retried.
+      if (!ok && await _waitForBoundFlipper(waited)) {
+        _throwIfCancelled(t, job.remote);
+        _error = errorBefore;
+        _lastFailure = failureBefore;
+        ok = await attempt();
+      }
       if (!ok) outcome.fail(job);
       progress.finish();
       publish();
@@ -555,7 +583,7 @@ class FileManagerController extends ChangeNotifier {
       // would fail the same way. Before #615 each upload also waited thirty
       // seconds first for a reconnect that was not coming - hours for a
       // folder, under a progress bar that kept moving.
-      if (!ok && _boundFlipperGone()) {
+      if (!ok && _boundFlipperGone(waited)) {
         final rest = jobs.skip(i + 1).toList();
         for (final left in rest) {
           if (skipped.contains(left)) {
@@ -577,19 +605,38 @@ class FileManagerController extends ChangeNotifier {
     return outcome;
   }
 
-  /// The Flipper this transfer is bound to is gone for good: not connected,
-  /// and not on its way back.
+  /// The Flipper this transfer is bound to is gone: not connected, and not
+  /// on its way back - or on its way back for longer than the batch's whole
+  /// [_reconnectAllowance], which [waited] has been counting.
   ///
   /// Gone, not merely down. A binding is not alive for the whole of an
-  /// automatic reconnect either, and a batch that stopped there counted every
-  /// file after a BLE drop as failed while the Flipper came back a second
-  /// later.
+  /// automatic reconnect either, and a batch that stopped there would count
+  /// every file after a BLE drop as failed while the Flipper came back a
+  /// second later.
   ///
   /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
   /// to the Flipper it started on, and the active one may be another.
-  bool _boundFlipperGone() {
+  bool _boundFlipperGone(Stopwatch waited) {
     final flipper = _client.bindCurrentSession();
-    return !flipper.isAlive && !flipper.isConnecting;
+    if (flipper.isAlive) return false;
+    return !flipper.isConnecting || waited.elapsed >= _reconnectAllowance;
+  }
+
+  /// Waits for the Flipper this transfer is bound to while it reconnects,
+  /// within what [waited] says is left of the allowance. True once it is back.
+  ///
+  /// False at once unless it is reconnecting: when it is up, the failure was
+  /// the Flipper's own answer, and asking again would only be refused again.
+  Future<bool> _waitForBoundFlipper(Stopwatch waited) async {
+    if (!_client.bindCurrentSession().isConnecting) return false;
+    final left = _reconnectAllowance - waited.elapsed;
+    if (left <= Duration.zero) return false;
+    waited.start();
+    try {
+      return await _client.waitForRpcSession(left);
+    } finally {
+      waited.stop();
+    }
   }
 
   Future<bool> _sameContent(_Job job) async {

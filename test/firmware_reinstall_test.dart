@@ -202,7 +202,7 @@ void main() {
     // No real gesture delivers two presses: the navigator absorbs pointers
     // until the dialog has built, and its barrier covers the link after. Which
     // is also why two `tester.tap`s cannot test this - a case built on them
-    // passed with the guard taken out - and the handler is called directly.
+    // passes with the guard taken out - and the handler is called directly.
     testWidgets('asks once when pressed twice', (tester) async {
       await tester.pumpWidget(button(install: neverCalled));
       await tester.pump();

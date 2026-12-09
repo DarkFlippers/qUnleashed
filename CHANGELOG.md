@@ -41,4 +41,4 @@
 - Tools: **Key Dictionaries puts an undo arrow on the Undo button** (by @mishamyte | PR #604)
 - Tools: **Key Dictionaries deletes the keys you swiped when two rows go at once** (by @mishamyte | PR #610 | Fixes #602)
 - Scripts: **Run starts a .js script on Unleashed unlshd-091 and later, and still on firmware that has JS Runner built in** (by @mishamyte | PR #611 | Fixes #608)
-- Fixed: **After the Flipper disconnects in the middle of a batch, the file manager stops after the file it was on instead of waiting thirty seconds for every file left** (by @mishamyte | PR #616 | Fixes #615)
+- Fixed: **After the Flipper disconnects in the middle of a file manager batch, the batch stops instead of waiting thirty seconds for every file left, and a file a Bluetooth drop interrupted is sent again once the Flipper reconnects** (by @mishamyte | PR #616 | Fixes #615)

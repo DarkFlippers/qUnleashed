@@ -51,6 +51,10 @@ class FakeFlashClient implements FlipperClient {
   /// Raised instead of taking any write, when set.
   Object? writeThrows;
 
+  /// How long each md5 check and each write takes to be answered.
+  Duration md5Takes = Duration.zero;
+  Duration writeTakes = Duration.zero;
+
   /// Paths written, in order.
   final uploaded = <String>[];
 
@@ -97,6 +101,7 @@ class FakeFlashClient implements FlipperClient {
       return const [];
     }
     if (request.hasStorageMd5sumRequest()) {
+      await Future<void>.delayed(md5Takes);
       if (md5Throws != null) throw md5Throws!;
       final md5 = remote[request.storageMd5sumRequest.path];
       if (md5 == null) {
@@ -149,6 +154,7 @@ class FakeFlashClient implements FlipperClient {
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
   }) async {
     if (writeThrows != null) throw writeThrows!;
+    await Future<void>.delayed(writeTakes);
     await body((frame) async {
       if (frame.hasStorageWriteRequest()) {
         final path = frame.storageWriteRequest.path;
@@ -466,13 +472,28 @@ void main() {
       final data = sent.single.data;
       expect(data['files'], 2);
       expect(data['uploaded'], 1);
-      expect(data['md5_ms'], isA<int>());
       expect(data['link'], 'ble');
       expect(
         data.containsKey('md5_failed'),
         isFalse,
         reason: 'a file that is not there yet is not a check that failed',
       );
+    });
+
+    // The time the checks took, and not the uploads between them: the number
+    // that says whether a reinstall is worth the wait.
+    test('times the md5 checks, and not the uploads', () async {
+      final sent = await captureTransactions();
+      client
+        ..md5Takes = const Duration(milliseconds: 40)
+        ..writeTakes = const Duration(milliseconds: 400)
+        ..remote['/ext/update/f7-update-1.0/flipper.bin'] = md5Of('image');
+
+      await flash(archiveOf(files));
+
+      final md5Ms = sent.single.data['md5_ms'] as int;
+      expect(md5Ms, greaterThanOrEqualTo(80), reason: 'two checks of 40 ms');
+      expect(md5Ms, lessThan(400), reason: 'the upload is not in it');
     });
 
     // Otherwise a check that timed out reads in md5_ms as one that was slow.
@@ -493,7 +514,11 @@ void main() {
       await flash(archiveOf(files));
 
       expect(errorText(), isNotNull);
-      expect(sent.single.data['uploaded'], 1);
+      expect(
+        sent.single.data['uploaded'],
+        0,
+        reason: 'the one it set out to send did not go up',
+      );
       expect(sent.single.data['md5_ms'], isA<int>());
     });
   });
