@@ -55,6 +55,9 @@ void main() {
       isTrue,
       reason: 'nothing mints the token the steps below are handed',
     );
+    // Named first, so that a renamed checkout fails as a missing step rather
+    // than as an indexOf of -1 that reads as the wrong order.
+    _step(yaml, 'Check out repository');
     expect(
       yaml.indexOf("- name: Mint the App's token"),
       lessThan(yaml.indexOf('- name: Check out repository')),
@@ -63,11 +66,15 @@ void main() {
   });
 
   test('the Crowdin action opens the pull request as the App', () {
+    // Either name, as long as every one is the App's: the action takes
+    // GH_TOKEN over GITHUB_TOKEN, and its own App example sets GH_TOKEN.
+    final tokens = _step(yaml, 'Download translations')
+        .where((line) => RegExp('^(GH_TOKEN|GITHUB_TOKEN):').hasMatch(line))
+        .toList();
+    expect(tokens, isNotEmpty, reason: 'the Crowdin action is handed no token');
     expect(
-      _step(yaml, 'Download translations')
-          .where((line) => RegExp('^(GH_TOKEN|GITHUB_TOKEN):').hasMatch(line))
-          .toList(),
-      ['GITHUB_TOKEN: $_appToken'],
+      tokens,
+      everyElement(endsWith(': $_appToken')),
       reason:
           "the pull request is opened with another token: this job's own "
           'cannot open it at all, and made writable it would open one whose '
