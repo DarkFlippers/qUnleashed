@@ -1,3 +1,5 @@
+import 'dart:io' as io;
+
 import 'package:flipperlib/flipperlib.dart' hide File;
 // Not exported by the package root, and storageWriteChunked reads it off the
 // client to size its frames, so a fake has to answer it by name.
@@ -6,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
+
+import 'fake_device.dart';
 
 /// Why an operation in the file manager failed, and how long that survives.
 ///
@@ -28,6 +33,14 @@ class _RefusingFlipper implements FlipperClient {
 
   @override
   bool get isConnected => true;
+
+  /// Whether the Flipper a transfer is bound to is still there.
+  bool alive = true;
+
+  @override
+  FlipperSessionBinding bindCurrentSession() => alive
+      ? FlipperSessionBinding.to(flipperDevice('A', 'Flipper'))
+      : const FlipperSessionBinding.unbound();
 
   @override
   bool get isRpcReady => true;
@@ -210,6 +223,50 @@ void main() {
       expect(reason, contains('ERROR_STORAGE_FULL'));
       expect(ctrl.lastFailure, reason);
       expect(ctrl.error, isNull, reason: 'which is why it could not be this');
+    });
+  });
+
+  // Every file after a lost Flipper failed the same way, and each one only
+  // after the thirty seconds the write waits for a reconnect: hours for a
+  // folder. A failure with the Flipper gone now ends the batch. #615.
+  group('a batch', () {
+    late List<String> paths;
+    var writes = 0;
+
+    setUp(() {
+      final local = io.Directory.systemTemp.createTempSync('fm_batch');
+      addTearDown(() => local.deleteSync(recursive: true));
+      paths = [
+        for (final name in ['a.sub', 'b.sub', 'c.sub'])
+          (io.File(
+            '${local.path}${io.Platform.pathSeparator}$name',
+          )..writeAsStringSync(name)).path,
+      ];
+      writes = 0;
+      client.onWrite = () => writes++;
+    });
+
+    test('stops at a file that failed with the Flipper gone', () async {
+      client.refuses = StateError('Bad state: No active transport');
+      client.alive = false;
+
+      final result = await ctrl.uploadLocal(paths);
+
+      expect(writes, 1, reason: 'the files after it were not tried');
+      expect(result.failed, 3, reason: 'and are counted as not sent');
+      expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
+    });
+
+    // The other half: a refusal from a Flipper that is still there - a full
+    // card, a denied path - says nothing about the next file.
+    test('goes on past a file the Flipper itself refused', () async {
+      client.refuses = StateError('ERROR_STORAGE_DENIED');
+
+      final result = await ctrl.uploadLocal(paths);
+
+      expect(writes, 3);
+      expect(result.failed, 3);
+      expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
     });
   });
 

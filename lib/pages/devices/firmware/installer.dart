@@ -85,7 +85,12 @@ class FirmwareInstaller {
       FlipperWork.firmwareUpdate,
       () => client.runTask(
         FlipperRequestPriority.background,
-        () => _install(source: source, client: client, onState: onState),
+        () => _install(
+          source: source,
+          client: client,
+          onState: onState,
+          trace: trace,
+        ),
       ),
     );
     trace.note('outcome', state.runtimeType.toString());
@@ -97,6 +102,7 @@ class FirmwareInstaller {
     required FirmwareSource source,
     required FlipperClient client,
     required void Function(UpdateState) onState,
+    required TraceScope trace,
   }) async {
     final tempDir = io.Directory.systemTemp.createTempSync(kFirmwareTempPrefix);
     // The wait for the Flipper to come back happens after this directory is
@@ -133,6 +139,15 @@ class FirmwareInstaller {
       final files = extracted.files;
       String? manifestPath;
       final uploadThrottle = ProgressThrottle();
+      // How many went up and how long asking for the md5s took. A build the
+      // Flipper already holds - a reinstall, a switch back to an earlier
+      // version, a retry - uploads nothing, and the md5 pass is then the whole
+      // of the wait; it was never measured (#614).
+      var uploaded = 0;
+      final checking = Stopwatch();
+      final link = client.bindCurrentSession().device?.link;
+      if (link != null) trace.note('link', link.name);
+      trace.note('files', files.length);
 
       for (var i = 0; i < files.length; i++) {
         final f = files[i];
@@ -140,12 +155,16 @@ class FirmwareInstaller {
         if (f.name == 'update.fuf') manifestPath = flipperPath;
 
         onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
-        if (await _remoteMatches(client, flipperPath, f.md5)) {
+        checking.start();
+        final kept = await _remoteMatches(client, flipperPath, f.md5);
+        checking.stop();
+        if (kept) {
           _log('keeping ${f.name}: md5 matches (${f.md5})');
           continue;
         }
 
         _log('uploading ${f.name} (${f.data.length}B)');
+        uploaded++;
         uploadThrottle.reset();
         onState(UpdateUploading(0, fileIndex: i + 1, fileCount: files.length));
         await client.storageWriteChunked(
@@ -165,8 +184,10 @@ class FirmwareInstaller {
         return _report(onState, UpdateError(l10n.firmwareErrorNoManifest));
       }
 
+      trace.note('uploaded', uploaded);
+      trace.note('md5_ms', checking.elapsedMilliseconds);
       _log('starting update: $manifestPath');
-      onState(const UpdateStarting());
+      onState(UpdateStarting(alreadyOnFlipper: uploaded == 0));
       final target = client.bindCurrentSession().device;
       await client.runUpdate(UpdateRequest(updateManifest: manifestPath));
 

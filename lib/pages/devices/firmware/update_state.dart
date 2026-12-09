@@ -35,7 +35,13 @@ class UpdateUploading extends UpdateState {
 }
 
 class UpdateStarting extends UpdateState {
-  const UpdateStarting();
+  const UpdateStarting({this.alreadyOnFlipper = false});
+
+  /// Every file of the build was already on the Flipper's SD card with the
+  /// same md5, so nothing was uploaded. The firmware never deletes
+  /// `/ext/update/<dir>` after an install, so this is what reinstalling a
+  /// build, or going back to one installed before, usually looks like.
+  final bool alreadyOnFlipper;
 }
 
 class UpdateInstalling extends UpdateState {

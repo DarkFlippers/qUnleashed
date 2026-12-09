@@ -2690,6 +2690,32 @@
   "@fwuDescUpToDate": {
     "description": "Explanation when there is nothing to install."
   },
+  "fwuReinstall": "Reinstall this version",
+  "@fwuReinstall": {
+    "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuReinstallTitle": "Reinstall {version}?",
+  "@fwuReinstallTitle": {
+    "description": "Title of the confirmation shown before installing the build that is already on the Flipper again.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "unlshd-097"
+      }
+    }
+  },
+  "fwuReinstallMessage": "The firmware is downloaded and installed again, as a fresh install. Your settings and your own files stay. If this build is still on the Flipper''s SD card from an earlier install, nothing needs to be uploaded.",
+  "@fwuReinstallMessage": {
+    "description": "Body of the confirmation shown before installing the build that is already on the Flipper again."
+  },
+  "fwuReinstallConfirm": "Reinstall",
+  "@fwuReinstallConfirm": {
+    "description": "Button that confirms installing the same firmware build again."
+  },
+  "fwuAlreadyOnFlipper": "Already on your Flipper, nothing to upload",
+  "@fwuAlreadyOnFlipper": {
+    "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."
+  },
 
   "fwuDescNewer": "A newer version is available in the selected channel",
   "@fwuDescNewer": {
@@ -6375,6 +6401,10 @@
         "type": "String"
       }
     }
+  },
+  "fmTransferDeviceGone": "the Flipper disconnected",
+  "@fmTransferDeviceGone": {
+    "description": "Reason shown after the colon in a transfer failure toast (e.g. 'Upload failed for 12 file(s): the Flipper disconnected') when the Flipper disconnected partway through a batch and the remaining files were not transferred. Starts lowercase because it continues the sentence."
   },
 
   "fmUploaded": "Uploaded {count} file(s)",

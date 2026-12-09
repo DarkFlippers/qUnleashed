@@ -403,6 +403,35 @@ void main() {
       expect(verifying.map((s) => s.fileIndex), [1, 2]);
       expect(verifying.every((s) => s.fileCount == 2), isTrue);
     });
+
+    // A build the Flipper already holds - reinstalled, switched back to, or
+    // retried - uploads nothing, and the start says so for the button to pass
+    // on. #614.
+    test('says the build was already there when every file matched', () async {
+      client.remote['/ext/update/f7-update-1.0/update.fuf'] = md5Of('manifest');
+      client.remote['/ext/update/f7-update-1.0/flipper.bin'] = md5Of('image');
+
+      await flash(archiveOf(files));
+
+      expect(client.uploaded, isEmpty);
+      expect(client.started, isNotNull);
+      expect(
+        states.whereType<UpdateStarting>().single.alreadyOnFlipper,
+        isTrue,
+      );
+    });
+
+    test('does not say so when one file had to go up', () async {
+      client.remote['/ext/update/f7-update-1.0/flipper.bin'] = md5Of('image');
+
+      await flash(archiveOf(files));
+
+      expect(client.uploaded, ['/ext/update/f7-update-1.0/update.fuf']);
+      expect(
+        states.whereType<UpdateStarting>().single.alreadyOnFlipper,
+        isFalse,
+      );
+    });
   });
 
   group('after the update has been told to start', () {

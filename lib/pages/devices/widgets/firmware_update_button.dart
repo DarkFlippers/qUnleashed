@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../components/config.dart';
+import '../../../components/dialogs/confirm.dart';
 import '../../../theme/theme.dart';
 import '../../../components/notification.dart';
 import '../../../components/progress_button.dart';
@@ -167,7 +168,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
+            padding: EdgeInsets.fromLTRB(
+              4,
+              4,
+              4,
+              state.offersReinstall ? 0 : 12,
+            ),
             child: Text(
               state.description,
               textAlign: TextAlign.center,
@@ -178,6 +184,25 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
               ),
             ),
           ),
+          // A link rather than the button: installing what is already there
+          // is the exception, and the button saying NO UPDATE is the answer
+          // most people came for. #614.
+          if (state.offersReinstall)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: TextButton(
+                onPressed: _starting ? null : _confirmReinstall,
+                style: TextButton.styleFrom(
+                  foregroundColor: _activeColor,
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                child: Text(l10n.fwuReinstall),
+              ),
+            ),
         ],
       ),
     );
@@ -199,10 +224,16 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   // second click is refused rather than silently doing nothing.
   bool _starting = false;
 
-  Future<void> _onPressed() async {
+  /// Starts the install, after [confirm] says yes when there is one.
+  ///
+  /// The question is asked inside the guard, so a second click while it is on
+  /// screen - a desktop double click on the reinstall link - is refused like
+  /// one on the button rather than opening a second dialog.
+  Future<void> _onPressed({Future<bool> Function()? confirm}) async {
     if (_inProgress || _starting) return;
     setState(() => _starting = true);
     try {
+      if (confirm != null && (!await confirm() || !mounted)) return;
       await _startUpdate();
     } finally {
       // Only when still mounted: nothing reads _starting once the State is
@@ -210,6 +241,22 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       if (mounted) setState(() => _starting = false);
     }
   }
+
+  /// Installs the build that is already on the Flipper again, once asked.
+  ///
+  /// The same path as the button: a remote source for the selected channel,
+  /// behind the same `_starting` guard. What makes it cheap is not here - the
+  /// installer keeps every file whose md5 the Flipper already has, and a
+  /// build installed before is usually still in `/ext/update`.
+  Future<void> _confirmReinstall() => _onPressed(
+    confirm: () => QConfirmDialog.show(
+      context,
+      title: l10n.fwuReinstallTitle(widget.latestVersion ?? ''),
+      message: l10n.fwuReinstallMessage,
+      confirmLabel: l10n.fwuReinstallConfirm,
+      destructive: false,
+    ),
+  );
 
   Future<void> _startUpdate() async {
     if (!widget.client.isConnected && !_dfuPresent) {
@@ -435,6 +482,16 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         duration: const Duration(seconds: 6),
       );
     }
+    // A notice rather than the description: the starting state lasts as long
+    // as one command, and over BLE the install is reported done straight
+    // after it.
+    if (state is UpdateStarting && state.alreadyOnFlipper) {
+      QNotification.show(
+        context,
+        message: l10n.fwuAlreadyOnFlipper,
+        type: QNotificationType.good,
+      );
+    }
   }
 
   _ResolvedButtonState _resolve() {
@@ -533,6 +590,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
                 ? l10n.fwuDescCantCheck
                 : l10n.fwuDescUpToDate),
         enabled: false,
+        // Not after a failed refresh: the build to fetch is then whatever the
+        // last answer named, which may no longer be the one installed.
+        offersReinstall: !widget.fetchState.hasFailed,
       ),
       InstallAction.update => _ResolvedButtonState(
         label: l10n.fwuLabelUpdate,
@@ -677,12 +737,16 @@ class _ResolvedButtonState {
     required this.color,
     required this.description,
     required this.enabled,
+    this.offersReinstall = false,
   });
 
   final String label;
   final Color color;
   final String description;
   final bool enabled;
+
+  /// Shows the link that installs the build already on the Flipper again.
+  final bool offersReinstall;
 }
 
 class _ProgressVisual {

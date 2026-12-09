@@ -547,6 +547,25 @@ class FileManagerController extends ChangeNotifier {
       if (!ok) outcome.fail(job);
       progress.finish();
       publish();
+      // A failure with the Flipper gone ends the batch. Every file after it
+      // would fail the same way, and each one only after the thirty seconds
+      // the write spends waiting for a reconnect - hours for a folder, under a
+      // progress bar that kept moving. #615.
+      //
+      // Asked of the binding, not `isConnected`: this runs as a task bound to
+      // the Flipper it started on, and the active one may be another.
+      if (!ok && !_client.bindCurrentSession().isAlive) {
+        for (final rest in jobs.skip(i + 1)) {
+          if (skipped.contains(rest)) {
+            outcome.skip(rest);
+          } else {
+            outcome.fail(rest);
+          }
+        }
+        _error = _lastFailure = l10n.fmTransferDeviceGone;
+        _notify();
+        break;
+      }
     }
     return outcome;
   }
@@ -661,6 +680,11 @@ class FileManagerController extends ChangeNotifier {
   ) => traced('file.transfer', (trace) async {
     trace.note('path', remotePath);
     trace.note('bytes', data.length);
+    // Which link carried it, so a failure count can be split by link rather
+    // than guessed from the platform - #615 had to infer it from the connects
+    // of the same releases.
+    final link = _client.bindCurrentSession().device?.link;
+    if (link != null) trace.note('link', link.name);
     var highWater = 0.0;
     try {
       await _client.storageWriteChunked(
