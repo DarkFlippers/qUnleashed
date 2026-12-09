@@ -4,9 +4,9 @@
 // undoubled `'` as a quote - stricter than ICU, which quotes only before a
 // syntax character. What follows it, up to the next `'`, is taken literally,
 // and both quotes are dropped. A literal apostrophe is written doubled:
-// `compiler''s`. That `''` reaches the screen as one `'` is held, per locale
-// and against `gen-l10n` itself, by "the generator unescapes exactly as
-// gen-l10n does" in `widget_strings_guard_test.dart`.
+// `compiler''s`. That `''` reaches the screen as one `'` is held against
+// `gen-l10n` itself by "the generator unescapes exactly as gen-l10n does" in
+// `widget_strings_guard_test.dart`, through the witnesses there that carry one.
 //
 // One undoubled `'` has no partner, and `gen-l10n` fails on it ("Unmatched
 // single quotes"), so that mistake cannot get far. Two in one message pair up,
