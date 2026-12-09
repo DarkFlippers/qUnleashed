@@ -252,6 +252,65 @@ jobs:
           fi
           exit "$status"
 
+      # Filed with the release it ships in (#609): the milestone named after
+      # the version pubspec builds toward, as ensure-cycle-milestone in
+      # auto-release.yml names it - not the newest open one, which is Backlog
+      # right after a release and, mid-cycle, any milestone opened early for
+      # triage. Every run rather than once, so a pull request still open across
+      # a release moves on to the cycle it merges in.
+      #
+      # Between a release and the next cycle's milestone there is nothing to
+      # file it in - docs/releasing.md#milestones has the lifecycle. A
+      # translation pull request merges within minutes and no later sync sees
+      # it, so the reason goes into its body, where whoever merges it reads.
+      - name: File the pull request in the cycle's milestone
+        if: "!cancelled() && steps.pr.outputs.number != ''"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          # The same read as derive_version.sh, normalisation included, which
+          # cannot be called here: it counts commits, and this checkout is
+          # shallow.
+          version="$(sed -nE '/^version:/{
+            s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
+            q
+          }' pubspec.yaml)"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'."
+            exit 1
+          fi
+          version="$((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
+          not_filed() {
+            echo "::warning::#$NUMBER was not filed in the milestone of the release it ships in: $1."
+            echo "**The sync could not file this in the milestone of the release it ships in:** $1. A milestone it shows now is not that one. A later sync files it once there is one; if this merges first, file it by hand." \
+              > "${RUNNER_TEMP}/milestone-note.md"
+            exit 0
+          }
+          # "Gone out" as derive_version.sh's guard two decides it - a tag names
+          # the version, prefixed or not - so this agrees with the check that
+          # refuses a dev build of it.
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" \
+            --paginate --jq '.[].ref | ltrimstr("refs/tags/")')"
+          if tagged="$(grep -E -m1 "(^|[^0-9])${version//./[.]}([^0-9]|$)" <<< "$tags")"; then
+            not_filed "$version has gone out (tag $tagged), and the next cycle's version is not settled until its pull request merges"
+          fi
+          milestone="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
+            --jq ".[] | select(.title == \"$version\") | .number")"
+          if [ -z "$milestone" ]; then
+            not_filed "no open milestone is named $version until the cycle's first published dev build creates it"
+          fi
+          # Read back rather than trusted: GitHub silently drops a milestone
+          # change from a token without push access - the App's Contents
+          # write - instead of refusing it.
+          filed="$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUMBER" \
+            -F milestone="$milestone" --jq '.milestone.title // ""')"
+          if [ "$filed" != "$version" ]; then
+            echo "::error::Asked to file #$NUMBER in $version, and it is in ${filed:-no milestone} - GitHub dropped the change. Check that the App still holds Contents write."
+            exit 1
+          fi
+          echo "Filed #$NUMBER in milestone $version."
+
       # The verdict goes above the status table, not below it. A broken
       # translation under twenty rows of language percentages is a notice
       # nobody reads.
@@ -284,6 +343,12 @@ jobs:
               cat "${RUNNER_TEMP}/verdict.md"
               echo
               echo "---"
+              echo
+            } >> "${RUNNER_TEMP}/pr-body.md"
+          fi
+          if [ -f "${RUNNER_TEMP}/milestone-note.md" ]; then
+            {
+              cat "${RUNNER_TEMP}/milestone-note.md"
               echo
             } >> "${RUNNER_TEMP}/pr-body.md"
           fi
