@@ -1006,8 +1006,7 @@ class _Failure extends StatelessWidget {
 
 /// A [SnackBarAction] with an icon before its label, as an Undo bar
 /// elsewhere has: Material's own takes text only. Still the bar's action, so
-/// the bar lays it out as its own; the accent is every text button's, the
-/// colour the bar's theme gives its own action too.
+/// the bar lays it out as its own.
 class _IconAction extends SnackBarAction {
   const _IconAction({
     required this.icon,
@@ -1025,6 +1024,12 @@ class _IconActionState extends State<_IconAction> {
   @override
   Widget build(BuildContext context) {
     return TextButton.icon(
+      // The theme's action colour, as Material's own action takes: the bar
+      // wraps its action in a button theme of its own, which is the scheme's
+      // secondary - a blue - in light mode.
+      style: TextButton.styleFrom(
+        foregroundColor: SnackBarTheme.of(context).actionTextColor,
+      ),
       // A second press as the bar slides out is harmless: Undo puts a line
       // back only once, and the hide reaches only this bar - the next one
       // shows once it is gone.
