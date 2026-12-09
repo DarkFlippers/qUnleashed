@@ -255,8 +255,8 @@ open, so a milestone set on it by hand lasts only until the next run. From a
 release until the next cycle's milestone exists there is nothing to file it
 in; the sync then says so in the pull request's body, and one merged in that
 gap is yours to file. One still open at a release is named in the release's
-open-item warning and needs no move: the sync files it in the next cycle once
-that milestone exists.
+open-item warning and needs no move if it is still open when that milestone
+exists: the sync then files it in the next cycle.
 
 ## When CI refuses
 
