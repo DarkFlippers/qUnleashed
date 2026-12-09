@@ -539,7 +539,11 @@ const Map<String, int> kBudget = {
   // string that is not a size this build would keep: written by hand, or by a
   // build that kept it in another shape. At most once per launch, on Linux.
   'app': 1,
-  'pages/archive': 24,
+  // The twenty-fifth is `_runJobs` stopping a batch whose Flipper is gone:
+  // once per batch that had files left, naming the file it stopped after and
+  // how many were not tried. No per-file line says so, because those files
+  // are never attempted (#615).
+  'pages/archive': 25,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
   //

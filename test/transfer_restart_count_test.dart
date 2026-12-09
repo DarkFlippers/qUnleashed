@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
+import 'fake_device.dart';
+
 import 'sentry_capture.dart';
 
 /// Raised by [_DroppingFlipper] to look like a lost link.
@@ -60,6 +62,11 @@ class _DroppingFlipper implements FlipperClient {
 
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => true;
+
+  /// A USB Flipper, so the span has a link to name.
+  @override
+  FlipperSessionBinding bindCurrentSession() =>
+      FlipperSessionBinding.to(flipperDevice('A', 'Flipper'));
 
   @override
   Future<T> runTask<T>(
@@ -168,6 +175,15 @@ void main() {
       reason: 'the directory and the extension stay, the filename does not',
     );
     expect(data['bytes'], 2048);
+  });
+
+  // #615 could only split its failures by link through the connects of the
+  // same releases: the span did not say which one carried the file.
+  test('the span names the link the file went over', () async {
+    await write(2048);
+    await Sentry.close();
+
+    expect(sent.single.data['link'], 'usb');
   });
 
   test('a refused write marks the operation failed', () async {
