@@ -538,8 +538,9 @@ class KeyDictController extends ChangeNotifier {
 
   /// Removes [line] - the line itself, which every edit carries over, rather
   /// than a place in the list: two deletes can land before the list is shown
-  /// again, and the second's place would by then be another key. Returns it
-  /// for [restore], or null if it is no longer in the list.
+  /// again, and by the second its place may hold another key. Returns what
+  /// [restore] needs to put it back; null when the line is no longer in the
+  /// list, or while the list may not be edited - see [_editable].
   RemovedLine? remove(KeyLine line) {
     final doc = _editable;
     if (doc == null) return null;

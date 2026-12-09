@@ -474,8 +474,9 @@ void main() {
   testWidgets('two rows swiped away together delete the two keys swiped', (
     tester,
   ) async {
-    // Both swipes end in the same frame, before the list is built again: a
-    // row that named its key by its place would take the one slid up into it.
+    // Both rows slide and close up together, so both call back in the same
+    // frame, before the list is built again: a row that named its key by its
+    // place would take the one slid up into it.
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');

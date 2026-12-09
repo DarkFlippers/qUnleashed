@@ -1067,42 +1067,47 @@ void main() {
       tester,
     ) async {
       // Two rows swiped away in one frame: the second is handed over after
-      // the first is gone, and below where it was listed.
-      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n'});
+      // the first is gone, by when it has moved up into the first's place.
+      // The comment is a line of the file, and no place in the list.
+      final device = FakeKeyDictDevice({_user: '# mine\n$_a\n$_b\n$_c\n$_d\n'});
       final controller = await _loaded(device);
-      final [a, b, _] = controller.document!.entries;
+      final [_, b, c, _] = controller.document!.entries;
 
-      controller.remove(a);
-      final removed = controller.remove(b)!;
+      controller.remove(b);
+      final removed = controller.remove(c)!;
 
-      expect(_keys(controller), [_c]);
-      expect(removed.at, 0, reason: 'where Undo puts it back');
+      expect(_keys(controller), [_a, _d]);
+      expect(removed.at, 1, reason: 'where Undo puts it back');
+      await tester.pump(_second);
+      expect(device.text(_user), '# mine\n$_a\n$_d\n');
       controller.dispose();
     });
 
     testWidgets('of one copy of a key takes that copy, not the first', (
       tester,
     ) async {
-      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_a\n'});
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_a\n$_c\n$_a\n'});
       final controller = await _loaded(device);
 
       controller.remove(controller.document!.entries[2]);
 
-      expect(_keys(controller), [_a, _b]);
+      expect(_keys(controller), [_a, _b, _c, _a]);
       controller.dispose();
     });
 
     testWidgets('of a line the list no longer holds does nothing', (
       tester,
     ) async {
-      // Read again under the row: the same key is another line object now.
+      // Read again under the row: its key is another line object now, and
+      // another key has its place.
       final device = FakeKeyDictDevice({_user: '$_a\n$_b\n'});
       final controller = await _loaded(device);
       final stale = controller.document!.entries[1];
+      device.writeBehind(_user, '$_b\n$_a\n');
       await controller.reload();
 
       expect(controller.remove(stale), isNull);
-      expect(_keys(controller), [_a, _b]);
+      expect(_keys(controller), [_b, _a]);
       await tester.pump(_second);
       expect(device.count('replace'), 0);
       controller.dispose();
