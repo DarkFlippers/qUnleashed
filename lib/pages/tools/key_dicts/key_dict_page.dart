@@ -237,7 +237,8 @@ class _KeyDictPageState extends State<KeyDictPage> {
           // otherwise - which is right for a screen reader, that has to find
           // the button, and only for one.
           persist: MediaQuery.accessibleNavigationOf(context),
-          action: SnackBarAction(
+          action: _IconAction(
+            icon: Icons.undo_rounded,
             label: l10n.keyDictsUndo,
             onPressed: () => _controller.restore(removed),
           ),
@@ -1001,4 +1002,41 @@ class _Failure extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// A [SnackBarAction] with an icon before its label, as an Undo bar
+/// elsewhere has: Material's own takes text only. Still the bar's action, so
+/// the bar lays it out, colours it and closes on it as it would its own.
+class _IconAction extends SnackBarAction {
+  const _IconAction({
+    required this.icon,
+    required super.label,
+    required super.onPressed,
+  });
+
+  final IconData icon;
+
+  @override
+  State<_IconAction> createState() => _IconActionState();
+}
+
+class _IconActionState extends State<_IconAction> {
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: SnackBarTheme.of(context).actionTextColor,
+      ),
+      // A second press as the bar slides out is harmless: Undo puts a line
+      // back only once, and the hide reaches only this bar - the next one
+      // shows once it is gone.
+      onPressed: () {
+        widget.onPressed();
+        ScaffoldMessenger.of(context)
+            .hideCurrentSnackBar(reason: SnackBarClosedReason.action);
+      },
+      icon: Icon(widget.icon, size: 18),
+      label: Text(widget.label),
+    );
+  }
 }

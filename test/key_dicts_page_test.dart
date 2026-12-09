@@ -302,9 +302,19 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byIcon(Icons.undo_rounded),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Undo'));
     await tester.pump();
     expect(find.text(_aShown), findsOneWidget);
+    await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+    expect(find.text('Undo'), findsNothing, reason: 'the bar closes on it');
 
     await tester.pump(const Duration(seconds: 6));
     expect(
