@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,12 +49,16 @@ void main() {
   });
 
   /// The release build `unlshd-091` selected, and [installed] on the Flipper.
+  ///
+  /// Taken off the screen when [shown] is set and goes false - the dialog it
+  /// opened stays, because it is on the navigator above.
   Widget button({
     required _Install install,
     String installed = 'unlshd-091',
     FirmwareFetchState fetchState = FirmwareFetchState.ready,
-  }) => wrapWithDevice(
-    FirmwareUpdateButton(
+    ValueNotifier<bool>? shown,
+  }) {
+    final button = FirmwareUpdateButton(
       entry: unleashed,
       fetchState: fetchState,
       latestVersion: 'unlshd-091',
@@ -62,13 +68,22 @@ void main() {
       selectedVariant: UnleashedVariant.base,
       client: client,
       install: install,
-    ),
-    device,
-  );
+    );
+    return wrapWithDevice(
+      shown == null
+          ? button
+          : ValueListenableBuilder<bool>(
+              valueListenable: shown,
+              builder: (_, on, _) => on ? button : const SizedBox(),
+            ),
+      device,
+    );
+  }
 
   /// Counted rather than thrown: the button catches what an install throws
   /// and shows it as a failure, so a throw here would pass a case that
-  /// installed when it should not have.
+  /// installed when it should not have. Only as good as the `installs` a case
+  /// checks.
   var installs = 0;
   setUp(() => installs = 0);
 
@@ -180,14 +195,15 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    // A desktop double click is one gesture: two presses in one frame. The
-    // question runs inside the start guard, so the second is refused rather
-    // than opening a second dialog behind the first.
+    // The question runs inside the start guard, so the guard holds for as
+    // long as it is open, and a second press is refused rather than opening a
+    // second dialog behind the first.
     //
-    // The handler is called directly, twice, because two `tester.tap`s do not
-    // both arrive: the second misses the link once the first has pushed the
-    // dialog, and a case built on it passed with the guard taken out.
-    testWidgets('asks once for a double click', (tester) async {
+    // No real gesture delivers two presses: the navigator absorbs pointers
+    // until the dialog has built, and its barrier covers the link after. Which
+    // is also why two `tester.tap`s cannot test this - a case built on them
+    // passed with the guard taken out - and the handler is called directly.
+    testWidgets('asks once when pressed twice', (tester) async {
       await tester.pumpWidget(button(install: neverCalled));
       await tester.pump();
 
@@ -203,6 +219,30 @@ void main() {
       expect(find.byType(QConfirmDialog), findsOneWidget);
       await tester.tap(find.text(l10n.commonCancel));
       await tester.pumpAndSettle();
+      expect(installs, 0);
+      await closeDevice(tester, device);
+    });
+
+    // A device switch rebuilds the page under an open dialog. The answer then
+    // arrives at a button that is gone, and starting from there would install
+    // onto whatever the page shows next.
+    testWidgets('installs nothing when the button has gone by the answer', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      await tester.pumpWidget(button(install: neverCalled, shown: shown));
+      await tester.pump();
+
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      shown.value = false;
+      await tester.pump();
+      await tester.tap(find.text(l10n.fwuReinstallConfirm));
+      await tester.pumpAndSettle();
+
+      expect(installs, 0);
+      expect(tester.takeException(), isNull);
       await closeDevice(tester, device);
     });
   });
@@ -245,6 +285,44 @@ void main() {
 
       expect(find.text(l10n.fwuAlreadyOnFlipper), findsNothing);
       await tester.pump(const Duration(seconds: 3));
+      await closeDevice(tester, device);
+    });
+
+    // The install outlives its button - a device switch while files are
+    // checked - and a notice raised on the context it left behind throws
+    // inside the installer, which reports it as a failed update.
+    testWidgets('and says nothing once its button has gone', (tester) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      final checked = Completer<void>();
+      Object? thrown;
+      await tester.pumpWidget(
+        button(
+          installed: 'unlshd-090',
+          shown: shown,
+          install:
+              ({required source, required client, required onState}) async {
+                await checked.future;
+                try {
+                  onState(const UpdateStarting(alreadyOnFlipper: true));
+                } catch (e) {
+                  thrown = e;
+                }
+                return const UpdateDone();
+              },
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byType(ProgressButton));
+      await tester.pump();
+
+      shown.value = false;
+      await tester.pump();
+      checked.complete();
+      await tester.pump();
+
+      expect(thrown, isNull);
+      expect(find.text(l10n.fwuAlreadyOnFlipper), findsNothing);
       await closeDevice(tester, device);
     });
   });

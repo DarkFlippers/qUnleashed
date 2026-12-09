@@ -141,51 +141,58 @@ class FirmwareInstaller {
       final uploadThrottle = ProgressThrottle();
       // How many went up and how long asking for the md5s took. A build the
       // Flipper already holds - a reinstall, a switch back to an earlier
-      // version, a retry - uploads nothing, and the md5 pass is then the whole
-      // of the wait; it was never measured (#614).
+      // version, a retry - uploads nothing, and the md5 pass is then all there
+      // is between the download and the start; it was never measured (#614).
+      // Noted on the way out, so an install that failed partway still says
+      // how far it got.
       var uploaded = 0;
       final checking = Stopwatch();
       final link = client.bindCurrentSession().device?.link;
       if (link != null) trace.note('link', link.name);
       trace.note('files', files.length);
 
-      for (var i = 0; i < files.length; i++) {
-        final f = files[i];
-        final flipperPath = '$remoteDir/${f.name}';
-        if (f.name == 'update.fuf') manifestPath = flipperPath;
+      try {
+        for (var i = 0; i < files.length; i++) {
+          final f = files[i];
+          final flipperPath = '$remoteDir/${f.name}';
+          if (f.name == 'update.fuf') manifestPath = flipperPath;
 
-        onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
-        checking.start();
-        final kept = await _remoteMatches(client, flipperPath, f.md5);
-        checking.stop();
-        if (kept) {
-          _log('keeping ${f.name}: md5 matches (${f.md5})');
-          continue;
+          onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
+          checking.start();
+          final kept = await _remoteMatches(client, flipperPath, f.md5, trace);
+          checking.stop();
+          if (kept) {
+            _log('keeping ${f.name}: md5 matches (${f.md5})');
+            continue;
+          }
+
+          _log('uploading ${f.name} (${f.data.length}B)');
+          uploaded++;
+          uploadThrottle.reset();
+          onState(
+            UpdateUploading(0, fileIndex: i + 1, fileCount: files.length),
+          );
+          await client.storageWriteChunked(
+            flipperPath,
+            f.data,
+            onProgress: (p) {
+              if (uploadThrottle.shouldEmit(p)) {
+                onState(
+                  UpdateUploading(p, fileIndex: i + 1, fileCount: files.length),
+                );
+              }
+            },
+          );
         }
-
-        _log('uploading ${f.name} (${f.data.length}B)');
-        uploaded++;
-        uploadThrottle.reset();
-        onState(UpdateUploading(0, fileIndex: i + 1, fileCount: files.length));
-        await client.storageWriteChunked(
-          flipperPath,
-          f.data,
-          onProgress: (p) {
-            if (uploadThrottle.shouldEmit(p)) {
-              onState(
-                UpdateUploading(p, fileIndex: i + 1, fileCount: files.length),
-              );
-            }
-          },
-        );
+      } finally {
+        trace.note('uploaded', uploaded);
+        trace.note('md5_ms', checking.elapsedMilliseconds);
       }
 
       if (manifestPath == null) {
         return _report(onState, UpdateError(l10n.firmwareErrorNoManifest));
       }
 
-      trace.note('uploaded', uploaded);
-      trace.note('md5_ms', checking.elapsedMilliseconds);
       _log('starting update: $manifestPath');
       onState(UpdateStarting(alreadyOnFlipper: uploaded == 0));
       final target = client.bindCurrentSession().device;
@@ -554,6 +561,7 @@ class FirmwareInstaller {
     FlipperClient client,
     String path,
     String localMd5,
+    TraceScope trace,
   ) async {
     try {
       final batch = await client.storageMd5sum(
@@ -564,8 +572,16 @@ class FirmwareInstaller {
           .trim()
           .toLowerCase();
       return remote.isNotEmpty && remote == localMd5;
+    } on FlipperRpcStorageNotExistException {
+      // Not there yet: every file of a first install.
+      return false;
     } catch (e) {
-      _log('md5 check $path failed: $e');
+      // Uploaded instead, so the install goes on. Per file at info, as ADR
+      // 0013 rules for the md5 check; the count on the span is the tally,
+      // and without it a check that timed out reads in `md5_ms` as one that
+      // was slow.
+      trace.count('md5_failed');
+      _log('md5 check $path failed, uploading it: $e');
       return false;
     }
   }

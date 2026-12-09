@@ -2704,7 +2704,7 @@
       }
     }
   },
-  "fwuReinstallMessage": "The firmware is downloaded and installed again, as a fresh install. Your settings and your own files stay. If this build is still on the Flipper''s SD card from an earlier install, nothing needs to be uploaded.",
+  "fwuReinstallMessage": "The firmware is downloaded and installed again, the same way as an update. Your settings and the files you added stay. If this build is still on the Flipper''s SD card from an earlier install, nothing needs to be uploaded.",
   "@fwuReinstallMessage": {
     "description": "Body of the confirmation shown before installing the build that is already on the Flipper again."
   },
@@ -6404,7 +6404,7 @@
   },
   "fmTransferDeviceGone": "the Flipper disconnected",
   "@fmTransferDeviceGone": {
-    "description": "Reason shown after the colon in a transfer failure toast (e.g. 'Upload failed for 12 file(s): the Flipper disconnected') when the Flipper disconnected partway through a batch and the remaining files were not transferred. Starts lowercase because it continues the sentence."
+    "description": "Reason shown after the colon in a transfer failure toast (e.g. 'Upload failed for 12 file(s): the Flipper disconnected') when a transfer failed because the Flipper disconnected; in a batch, the files still queued were not tried. Starts lowercase because it continues the sentence."
   },
 
   "fmUploaded": "Uploaded {count} file(s)",

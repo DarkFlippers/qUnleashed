@@ -39,8 +39,10 @@ class UpdateStarting extends UpdateState {
 
   /// Every file of the build was already on the Flipper's SD card with the
   /// same md5, so nothing was uploaded. The firmware never deletes
-  /// `/ext/update/<dir>` after an install, so this is what reinstalling a
-  /// build, or going back to one installed before, usually looks like.
+  /// `/ext/update/<dir>` after an install - `update_operation_disarm` removes
+  /// only the `/ext/.fupdate` pointer, and the updater's cleanup only what
+  /// `/ext/Manifest` lists - so this is what reinstalling a build, or going
+  /// back to one installed before, usually looks like.
   final bool alreadyOnFlipper;
 }
 

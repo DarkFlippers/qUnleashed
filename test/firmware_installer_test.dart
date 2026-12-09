@@ -12,6 +12,7 @@ import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 
 import 'kept_lines.dart';
+import 'sentry_capture.dart';
 
 /// Flashing a firmware, which is the one thing in this app where getting it
 /// wrong bricks a device.
@@ -39,8 +40,16 @@ class FakeFlashClient implements FlipperClient {
   /// the Flipper to come back afterwards.
   FlipperDevice? bound;
 
-  /// md5 the device reports per path. Absent means the file is not there.
+  /// md5 the device reports per path. Absent means the file is not there,
+  /// which the Flipper answers with `ERROR_STORAGE_NOT_EXIST`.
   final Map<String, String> remote = {};
+
+  /// Raised instead of answering any md5 check, when set: the check itself
+  /// failing, as opposed to the file not being there.
+  Object? md5Throws;
+
+  /// Raised instead of taking any write, when set.
+  Object? writeThrows;
 
   /// Paths written, in order.
   final uploaded = <String>[];
@@ -88,8 +97,13 @@ class FakeFlashClient implements FlipperClient {
       return const [];
     }
     if (request.hasStorageMd5sumRequest()) {
+      if (md5Throws != null) throw md5Throws!;
       final md5 = remote[request.storageMd5sumRequest.path];
-      if (md5 == null) throw StateError('no such file');
+      if (md5 == null) {
+        throw FlipperRpcStorageNotExistException(
+          Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
+        );
+      }
       return [Main(storageMd5sumResponse: Md5sumResponse(md5sum: md5))];
     }
     if (request.hasSystemUpdateRequest()) {
@@ -122,6 +136,11 @@ class FakeFlashClient implements FlipperClient {
   @override
   Future<void> disconnect() async {}
 
+  /// A refused write is the Flipper's answer, not a link that dropped, so the
+  /// upload does not wait for a session to come back.
+  @override
+  bool isLinkDropError(Object e) => false;
+
   /// Every chunked write arrives here. The first frame carries the path.
   @override
   Future<List<Main>> callRpcFramesMulti(
@@ -129,6 +148,7 @@ class FakeFlashClient implements FlipperClient {
     Duration timeout = const Duration(seconds: 60),
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
   }) async {
+    if (writeThrows != null) throw writeThrows!;
     await body((frame) async {
       if (frame.hasStorageWriteRequest()) {
         final path = frame.storageWriteRequest.path;
@@ -431,6 +451,50 @@ void main() {
         states.whereType<UpdateStarting>().single.alreadyOnFlipper,
         isFalse,
       );
+    });
+
+    // What #614 set out to measure: how much of a build a reinstall actually
+    // sends, over which link, and how long asking for the md5s took.
+    test('notes on its span how many files went up, of how many', () async {
+      final sent = await captureTransactions();
+      client
+        ..bound = device(FlipperLink.ble)
+        ..remote['/ext/update/f7-update-1.0/flipper.bin'] = md5Of('image');
+
+      await flash(archiveOf(files));
+
+      final data = sent.single.data;
+      expect(data['files'], 2);
+      expect(data['uploaded'], 1);
+      expect(data['md5_ms'], isA<int>());
+      expect(data['link'], 'ble');
+      expect(
+        data.containsKey('md5_failed'),
+        isFalse,
+        reason: 'a file that is not there yet is not a check that failed',
+      );
+    });
+
+    // Otherwise a check that timed out reads in md5_ms as one that was slow.
+    test('counts an md5 check that failed, and uploads the file', () async {
+      final sent = await captureTransactions();
+      client.md5Throws = TimeoutException('md5');
+
+      await flash(archiveOf(files));
+
+      expect(client.uploaded, hasLength(2));
+      expect(sent.single.data['md5_failed'], 2);
+    });
+
+    test('still says how far it got when an upload fails', () async {
+      final sent = await captureTransactions();
+      client.writeThrows = StateError('ERROR_STORAGE_FULL');
+
+      await flash(archiveOf(files));
+
+      expect(errorText(), isNotNull);
+      expect(sent.single.data['uploaded'], 1);
+      expect(sent.single.data['md5_ms'], isA<int>());
     });
   });
 

@@ -226,9 +226,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// Starts the install, after [confirm] says yes when there is one.
   ///
-  /// The question is asked inside the guard, so a second click while it is on
-  /// screen - a desktop double click on the reinstall link - is refused like
-  /// one on the button rather than opening a second dialog.
+  /// The question is asked inside the guard, so the guard holds for as long as
+  /// the question is open.
   Future<void> _onPressed({Future<bool> Function()? confirm}) async {
     if (_inProgress || _starting) return;
     setState(() => _starting = true);
@@ -242,11 +241,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
   }
 
-  /// Installs the build that is already on the Flipper again, once asked.
+  /// Installs the selected channel's build again, once asked - offered only
+  /// while that build is the one installed.
   ///
   /// The same path as the button: a remote source for the selected channel,
-  /// behind the same `_starting` guard. What makes it cheap is not here - the
-  /// installer keeps every file whose md5 the Flipper already has, and a
+  /// behind the same `_starting` guard. What spares the upload is not here -
+  /// the installer keeps every file whose md5 the Flipper already has, and a
   /// build installed before is usually still in `/ext/update`.
   Future<void> _confirmReinstall() => _onPressed(
     confirm: () => QConfirmDialog.show(
@@ -590,8 +590,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
                 ? l10n.fwuDescCantCheck
                 : l10n.fwuDescUpToDate),
         enabled: false,
-        // Not after a failed refresh: the build to fetch is then whatever the
-        // last answer named, which may no longer be the one installed.
+        // Not after a failed refresh: "same as installed" was judged against a
+        // directory that may be arbitrarily old, and the install looks the
+        // channel up again when it runs, so what it fetches need not be the
+        // installed build.
         offersReinstall: !widget.fetchState.hasFailed,
       ),
       InstallAction.update => _ResolvedButtonState(
