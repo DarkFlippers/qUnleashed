@@ -66,11 +66,20 @@ void main() {
     device,
   );
 
+  /// Counted rather than thrown: the button catches what an install throws
+  /// and shows it as a failure, so a throw here would pass a case that
+  /// installed when it should not have.
+  var installs = 0;
+  setUp(() => installs = 0);
+
   Future<UpdateState> neverCalled({
     required FirmwareSource source,
     required FlipperClient client,
     required void Function(UpdateState) onState,
-  }) => throw StateError('nothing should have been installed');
+  }) async {
+    installs++;
+    return const UpdateDone();
+  }
 
   final link = find.text(l10n.fwuReinstall);
 
@@ -159,6 +168,7 @@ void main() {
       await tester.tap(find.text(l10n.commonCancel));
       await tester.pumpAndSettle();
 
+      expect(installs, 0);
       expect(find.byType(QConfirmDialog), findsNothing);
       // And it can be asked again: the guard the question runs under was
       // released.
