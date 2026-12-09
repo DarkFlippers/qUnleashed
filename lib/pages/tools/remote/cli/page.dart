@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 
-import 'package:flipperlib/flipperlib.dart';
+import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,12 +12,16 @@ import 'package:xterm/xterm.dart';
 
 import 'package:qunleashed/components/appbar.dart';
 
+import '../../../../components/clipboard.dart';
 import '../../../../components/dialogs/connection_error.dart';
 import '../../../../components/dialogs/connection.dart';
+import '../../../../components/notification.dart';
 import '../../../../services/connection/connect_report.dart';
 import '../../../../services/connection/link_service.dart';
 import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
+import '../save_text.dart';
+import 'settings.dart';
 
 const _kBackgroundColor = Color(0xFF000000);
 const _kForegroundColor = Color(0xFFE0E0E0);
@@ -25,13 +29,22 @@ const _kForegroundColor = Color(0xFFE0E0E0);
 /// `DeviceLogsPage` (tools/remote/logs) copies this page's session handling,
 /// so a fix here belongs there too.
 class CliPage extends StatefulWidget {
-  const CliPage({super.key, required this.client, required this.links});
+  const CliPage({
+    super.key,
+    required this.client,
+    required this.links,
+    this.settings,
+  });
 
   /// The Flipper the session talks to. Required rather than defaulted: a CLI
   /// opened from one device must not end up on another. ADR 0002.
   final FlipperClient client;
 
   final LinkService links;
+
+  /// Where the text size is remembered. The page makes its own when none is
+  /// given, which is what the tools overview does; a test hands one in.
+  final CliSettings? settings;
 
   @override
   State<CliPage> createState() => _CliPageState();
@@ -44,6 +57,40 @@ class _CliPageState extends State<CliPage> {
 
   late final Terminal _terminal;
   late final TerminalController _terminalController;
+  final ScrollController _scroll = ScrollController();
+
+  late final CliSettings _settings = widget.settings ?? CliSettings();
+
+  /// What the device said while text was selected, not yet drawn.
+  ///
+  /// Drawing it would move the text under the selection: a view at the bottom
+  /// follows every new line, and a full scrollback drops its oldest line,
+  /// which can be the one selected. So it waits, and is drawn the moment the
+  /// selection goes - copied, cleared by a tap, or let go by typing. #594.
+  final StringBuffer _held = StringBuffer();
+  int _heldNewlines = 0;
+
+  /// How many lines are in [_held], for the bar that says output is paused.
+  final ValueNotifier<int> _heldLines = ValueNotifier(0);
+
+  /// The most held text before the selection is let go anyway. A selection
+  /// left in place beside a running `log` would otherwise hold it for good.
+  static const int _heldLimit = 1 << 20;
+
+  /// Whether text is selected, which is what the key row's Copy shows.
+  bool _hasSelection = false;
+
+  /// Whether the C key now held is one the page took as a copy key, so its
+  /// repeats are not sent as ^C.
+  bool _copyKeyHeld = false;
+
+  /// Read when a menu opens, to turn Save off; nothing on the page shows it.
+  bool _saving = false;
+
+  /// The style the terminal was last handed, kept so a rebuild hands it the
+  /// same one: `TerminalStyle` has no `==`, and a new one each build relaid
+  /// out the whole terminal.
+  TerminalStyle? _style;
 
   FlipperCliChannel? _channel;
   StreamSubscription<String>? _textSub;
@@ -78,9 +125,19 @@ class _CliPageState extends State<CliPage> {
     _terminal = _CliTerminal(
       maxLines: 10000,
       onOutput: _onTerminalOutput,
+      onResize: _onResize,
       platform: _platform,
     );
-    _terminalController = TerminalController();
+    // No taps as mouse input: output that turns mouse reporting on - a file
+    // shown with `storage read` - would have every tap type escape codes at
+    // the Flipper's prompt, which has no mouse. And a finger's tap asks for
+    // the keyboard on its lift, which xterm does not hand the view when the
+    // tap went to the terminal: a tap would no longer bring it up.
+    _terminalController = TerminalController(
+      pointerInputs: const PointerInputs.none(),
+    )..addListener(_onSelectionChanged);
+    _settings.addListener(_onSettingsChanged);
+    unawaited(guarded('[CLI] load text size', _settings.load));
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -92,6 +149,11 @@ class _CliPageState extends State<CliPage> {
   /// sees while it is happening. A terminal that silently eats keystrokes is
   /// indistinguishable from a Flipper that has hung.
   ///
+  /// It does not wait behind a selection the way the device's output does
+  /// (see [_held]): it lets go of a selection first, which draws everything
+  /// the selection held, and then draws itself, so a link that went down is
+  /// not hidden behind text the user picked.
+  ///
   /// Not a `QNotification`, which is how the rest of the app reports a failure:
   /// a toast that dismisses itself after two seconds and closes the one before
   /// it is the wrong shape here. A terminal's errors belong in the scrollback,
@@ -101,10 +163,13 @@ class _CliPageState extends State<CliPage> {
   /// carries exception text, and that in turn carries driver and OS strings —
   /// anything holding an escape byte would otherwise break out of the colour
   /// and drive the emulator.
-  void _notice(String message) => _terminal.write(
-    '\r\n\x1b[31m${message.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')}'
-    '\x1b[0m\r\n',
-  );
+  void _notice(String message) {
+    _terminalController.clearSelection();
+    _terminal.write(
+      '\r\n\x1b[31m${message.replaceAll(RegExp(r'[\x00-\x1f\x7f]'), ' ')}'
+      '\x1b[0m\r\n',
+    );
+  }
 
   /// Sends something the user is waiting on, and says so when it does not
   /// arrive.
@@ -168,6 +233,10 @@ class _CliPageState extends State<CliPage> {
 
     unawaited(guarded('[CLI] teardown', teardown));
     _terminalController.dispose();
+    _settings.removeListener(_onSettingsChanged);
+    if (widget.settings == null) _settings.dispose();
+    _heldLines.dispose();
+    _scroll.dispose();
     _terminalFocusNode.dispose();
     super.dispose();
   }
@@ -183,6 +252,13 @@ class _CliPageState extends State<CliPage> {
   }
 
   void _onTerminalOutput(String data) {
+    // Typing lets go of a selection that is holding output back, because the
+    // echo of what was typed is part of what it holds. It does so before the
+    // readiness check, so a key does the same to a selection whether or not
+    // the session can take it.
+    if (_terminalController.selection != null) {
+      _terminalController.clearSelection();
+    }
     final channel = _channel;
     if (!_ready || channel == null) return;
     // utf8.encode returns a Uint8List already; wrapping it in
@@ -371,23 +447,381 @@ class _CliPageState extends State<CliPage> {
     // The device answered, so the link works and the next write that does not
     // arrive is news again rather than more of the same failure.
     _writeFailureShown = false;
+    _show(text);
+  }
+
+  /// Draws [text], or holds it while text is selected - see [_held].
+  void _show(String text) {
+    if (_terminalController.selection == null) {
+      _terminal.write(text);
+      return;
+    }
+    _held.write(text);
+    _heldNewlines += '\n'.allMatches(text).length;
+    _heldLines.value = _heldNewlines + (text.endsWith('\n') ? 0 : 1);
+    if (_held.length > _heldLimit) _terminalController.clearSelection();
+  }
+
+  void _releaseHeld() {
+    if (_held.isEmpty) return;
+    final text = _held.toString();
+    _held.clear();
+    _heldNewlines = 0;
+    _heldLines.value = 0;
     _terminal.write(text);
   }
 
+  void _onSelectionChanged() {
+    final selected = _terminalController.selection != null;
+    if (!selected) _releaseHeld();
+    if (selected != _hasSelection && mounted) {
+      setState(() => _hasSelection = selected);
+    }
+  }
+
+  void _onSettingsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// A view that got shorter can pop the line a selection is on, and the
+  /// controller is not told: the Paused bar would stay up over output that
+  /// never comes, and the key row's Copy would stay on. Nothing else here
+  /// loses a selection that way - output waits while text is selected, so no
+  /// line is pushed out from under one. Checked after the frame: this is called
+  /// before the buffer is resized, so the selection is still there now, and
+  /// the resize runs inside layout, where letting go of the selection - which
+  /// writes to the buffer - has no business.
+  void _onResize(int width, int height, int pixelWidth, int pixelHeight) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onSelectionChanged();
+    });
+  }
+
+  /// Wipes the screen and the scrollback, as the Flipper's own Ctrl+L does, so
+  /// Copy all and Save afterwards hold only what came after. Anything held for
+  /// a selection is let go first and wiped with the rest.
   void _clearOutput() {
-    _terminal.write('\x1b[2J\x1b[H');
+    _terminalController.clearSelection();
+    _terminal.write('\x1b[2J\x1b[3J\x1b[H');
     _terminalFocusNode.requestFocus();
   }
+
+  /// Selects from the first line of the scrollback to the cursor's.
+  ///
+  /// Not to the last row of the screen: a view that loses height pops the
+  /// rows below the cursor, which would take a selection ending on one with
+  /// them. Below the cursor there is normally nothing; the list Tab offers is
+  /// drawn there, and is left out.
+  void _selectAll() {
+    final buffer = _terminal.buffer;
+    _terminalController.setSelection(
+      buffer.createAnchor(0, 0),
+      buffer.createAnchor(_terminal.viewWidth, buffer.absoluteCursorY),
+      mode: SelectionMode.line,
+    );
+  }
+
+  void _copySelection() => _copyText(_selectedText());
+
+  /// Copies [text], what [_selectedText] read, and lets go of the selection,
+  /// which also draws what it held.
+  void _copyText(String? text) {
+    if (text == null) return;
+    _terminalController.clearSelection();
+    if (text.trim().isEmpty) {
+      // Said, because the clipboard keeps what it held, and the next Paste
+      // would type that.
+      context.showNotification(l10n.cliNothingToCopy);
+      return;
+    }
+    _putOnClipboard(text);
+  }
+
+  /// What is selected, without the empty rows a selection dragged past the
+  /// last line carries; null when nothing is.
+  String? _selectedText() {
+    final selection = _terminalController.selection;
+    if (selection == null) return null;
+    final text = _terminal.buffer.getText(selection);
+    // Not a regex: on a whole scrollback, `\n+$` cost more than reading it.
+    var end = text.length;
+    while (end > 0 && text.codeUnitAt(end - 1) == 0x0A) {
+      end--;
+    }
+    return text.substring(0, end);
+  }
+
+  void _copyAll() {
+    _terminalController.clearSelection();
+    _putOnClipboard(_transcript());
+  }
+
+  /// Everything the terminal holds, scrollback included, without the empty
+  /// rows below the last line.
+  ///
+  /// The range is given because xterm's default one ends a cell short: a
+  /// full last row lost its last character.
+  String _transcript() {
+    final buffer = _terminal.buffer;
+    return buffer
+        .getText(
+          BufferRangeLine(
+            CellOffset(0, 0),
+            CellOffset(_terminal.viewWidth, buffer.height - 1),
+          ),
+        )
+        .trimRight();
+  }
+
+  /// Whether [_transcript] would hold anything, without building it: a menu
+  /// asks on every open, and the prompt is normally on the bottom screen.
+  bool _hasOutput() {
+    final lines = _terminal.buffer.lines;
+    for (var i = lines.length - 1; i >= 0; i--) {
+      if (lines[i].getText().trim().isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  /// A refusal names Save to file, because the copy most likely to be
+  /// refused is a whole scrollback - Copy all, or Select all and Copy - and
+  /// Android carries it in one transaction capped near a megabyte, which a
+  /// file does not have.
+  void _putOnClipboard(String text) {
+    if (text.isEmpty) return;
+    unawaited(
+      guarded(
+        '[CLI] copy',
+        () => copyTextToClipboard(
+          context,
+          text,
+          failedMessage: l10n.cliCopyFailed,
+        ),
+      ),
+    );
+  }
+
+  void _paste() => unawaited(guarded('[CLI] paste', _pasteFromClipboard));
+
+  Future<void> _pasteFromClipboard() async {
+    final ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } on PlatformException catch (e) {
+      LogService.caught('[CLI] paste failed: $e');
+      if (mounted) {
+        context.showNotification(
+          l10n.cliPasteFailed(failureReason(e)),
+          type: QNotificationType.error,
+        );
+      }
+      return;
+    }
+    final text = data?.text;
+    if (!mounted || text == null || text.isEmpty) return;
+    // Through the terminal rather than straight to the channel, so it goes
+    // the way a typed key does: readiness, line endings, the selection.
+    _terminal.paste(text);
+    _jumpToBottom();
+  }
+
+  Future<void> _saveTranscript() async {
+    _terminalController.clearSelection();
+    _saving = true;
+    try {
+      await saveTextToPickedFile(
+        context,
+        text: '${_transcript()}\n',
+        fileName: stampedFileName('flipper-cli', DateTime.now()),
+        dialogTitle: l10n.cliSaveTitle,
+        savedMessage: l10n.cliSaved,
+        failedMessage: l10n.cliSaveFailed,
+        logTag: '[CLI]',
+      );
+    } finally {
+      _saving = false;
+    }
+  }
+
+  /// A key the phone's keyboard does not have, sent as the terminal would
+  /// send it from a real one.
+  void _sendKey(TerminalKey key) {
+    if (!_ready) return;
+    _terminal.keyInput(key);
+    _jumpToBottom();
+  }
+
+  void _jumpToBottom() {
+    if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+  }
+
+  double get _fontSize =>
+      _settings.fontSize ?? CliSettings.defaultFontSize(touch: _touchPlatform);
+
+  void _stepFontSize(int step) {
+    final next = (_fontSize + step).clamp(
+      CliSettings.minFontSize,
+      CliSettings.maxFontSize,
+    );
+    if (next == _fontSize) return;
+    // A new size can take rows from the view, which can pop the line a
+    // selection is on without a word to the controller; and a selection made
+    // at one size is rarely the one wanted at the next.
+    _terminalController.clearSelection();
+    unawaited(
+      guarded(
+        '[CLI] remember text size',
+        () => _settings.rememberFontSize(next),
+      ),
+    );
+  }
+
+  TerminalStyle _styleFor(double size) {
+    final style = _style;
+    if (style != null && style.fontSize == size) return style;
+    return _style = TerminalStyle(
+      fontSize: size,
+      fontFamily: _monospaceFontFamily,
+      fontFamilyFallback: _monospaceFallback,
+    );
+  }
+
+  /// Copy, paste and select all, on the keys a desktop does them with.
+  ///
+  /// Ctrl+C copies a selection and sends ^C otherwise, as Windows Terminal
+  /// does: before #594 it always went to the Flipper, which stopped whatever
+  /// was running and left the clipboard as it was. Ctrl+Shift+C still copies,
+  /// and on Apple it is Cmd+C, with Ctrl+C always the interrupt. Ctrl+A (Cmd+A)
+  /// selects from the top of the scrollback to the cursor's line, where
+  /// xterm's selected one screen.
+  ///
+  /// Ctrl+V and Ctrl+Shift+V (Cmd+V) paste through [_paste], which says when
+  /// the clipboard cannot be read; xterm's own paste let the error go
+  /// unheard. While the session cannot take input they do nothing, as Paste
+  /// in the key row and the menus is off then.
+  ///
+  /// Ctrl+Alt is AltGr on Windows, which types a letter (ą is AltGr+A on a
+  /// Polish layout), so it is left alone.
+  ///
+  /// This is the whole keymap: the view is given no shortcuts of its own, so
+  /// a key let through here goes to the Flipper and nowhere else.
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    final key = event.logicalKey;
+    if (event is KeyUpEvent) {
+      if (key == LogicalKeyboardKey.keyC) _copyKeyHeld = false;
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    final primary = _applePlatform ? keys.isMetaPressed : keys.isControlPressed;
+    if (!primary || keys.isAltPressed) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.keyC) {
+      // A held key repeats, and the repeats of the press that copied find
+      // nothing selected - they would reach the Flipper as ^C.
+      if (event is KeyRepeatEvent) {
+        return _copyKeyHeld ? KeyEventResult.handled : KeyEventResult.ignored;
+      }
+      // Cmd+C and Ctrl+Shift+C only ever copy: with nothing selected they do
+      // nothing, and over blank space they say there was nothing to copy.
+      // Ctrl+C copies text, and is the interrupt otherwise - blank space
+      // included, which a click that moved a few pixels selects; the ^C it
+      // types lets go of the selection.
+      final text = _selectedText();
+      _copyKeyHeld =
+          _applePlatform ||
+          keys.isShiftPressed ||
+          (text != null && text.trim().isNotEmpty);
+      if (!_copyKeyHeld) return KeyEventResult.ignored;
+      _copyText(text);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyV) {
+      if (event is KeyDownEvent && _ready) _paste();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyA && !keys.isShiftPressed) {
+      if (event is KeyDownEvent) _selectAll();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _openContextMenu(TapDownDetails details, CellOffset _) => unawaited(
+    guarded(
+      '[CLI] context menu',
+      () => _showContextMenu(details.globalPosition),
+    ),
+  );
+
+  Future<void> _showContextMenu(Offset at) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<_CliAction>(
+      context: context,
+      position: RelativeRect.fromRect(
+        at & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final action in const [
+          _CliAction.copy,
+          _CliAction.paste,
+          _CliAction.selectAll,
+          _CliAction.copyAll,
+          _CliAction.clear,
+        ])
+          _menuItem(action),
+      ],
+    );
+    if (choice != null && mounted) _run(choice);
+  }
+
+  PopupMenuItem<_CliAction> _menuItem(_CliAction action) {
+    final s = context.l10n;
+    return PopupMenuItem<_CliAction>(
+      value: action,
+      enabled: switch (action) {
+        _CliAction.copy => _terminalController.selection != null,
+        _CliAction.paste => _ready,
+        // An empty session is nothing to copy, and saving one would write
+        // a file holding a single newline.
+        _CliAction.copyAll => _hasOutput(),
+        _CliAction.save => !_saving && _hasOutput(),
+        _CliAction.selectAll || _CliAction.clear => true,
+      },
+      child: Text(switch (action) {
+        _CliAction.copy => s.commonCopy,
+        _CliAction.paste => s.cliPaste,
+        _CliAction.selectAll => s.cliSelectAll,
+        _CliAction.copyAll => s.cliCopyAll,
+        _CliAction.save => s.cliSaveToFile,
+        _CliAction.clear => s.commonClear,
+      }),
+    );
+  }
+
+  void _run(_CliAction action) => switch (action) {
+    _CliAction.copy => _copySelection(),
+    _CliAction.paste => _paste(),
+    _CliAction.selectAll => _selectAll(),
+    _CliAction.copyAll => _copyAll(),
+    _CliAction.save => unawaited(guarded('[CLI] save', _saveTranscript)),
+    _CliAction.clear => _clearOutput(),
+  };
 
   void _sendCtrlC() {
     final channel = _channel;
     if (!_ready || channel == null) return;
+    // As a typed Ctrl+C does, so what the Flipper answers is not held
+    // behind a selection. Not through the terminal, so a failure is logged
+    // as this button's.
+    _terminalController.clearSelection();
     _fireAndShow(() => channel.write(_ctrlC), 'ctrl-c');
     _terminalFocusNode.requestFocus();
   }
 
   @override
   Widget build(BuildContext context) {
+    final touch = _touchPlatform;
     return Scaffold(
       backgroundColor: _kBackgroundColor,
       appBar: QPageAppBar(
@@ -406,38 +840,280 @@ class _CliPageState extends State<CliPage> {
             onPressed: _clearOutput,
             icon: const Icon(Icons.delete_outline),
           ),
+          PopupMenuButton<_CliAction>(
+            onSelected: _run,
+            itemBuilder: (context) => [
+              _menuItem(_CliAction.selectAll),
+              _menuItem(_CliAction.copyAll),
+              _menuItem(_CliAction.save),
+              const PopupMenuDivider(),
+              _TextSizeEntry(
+                settings: _settings,
+                size: () => _fontSize,
+                onStep: _stepFontSize,
+              ),
+            ],
+          ),
         ],
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          Expanded(
+            // The key row below takes the bottom inset, so the terminal and
+            // the bar over it do not pad for it as well.
+            child: MediaQuery.removePadding(
+              context: context,
+              removeBottom: touch,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _terminalView(touch)),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: _heldBanner(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (touch) _keyRow(),
+        ],
+      ),
     );
   }
 
-  Widget _buildBody() {
-    return _buildTerminal();
+  Widget _terminalView(bool touch) {
+    return TerminalView(
+      _terminal,
+      controller: _terminalController,
+      scrollController: _scroll,
+      focusNode: _terminalFocusNode,
+      autofocus: true,
+      backgroundOpacity: 1.0,
+      padding: EdgeInsets.all(touch ? 4.0 : 8.0),
+      cursorType: TerminalCursorType.block,
+      alwaysShowCursor: true,
+      keyboardType: TextInputType.text,
+      hardwareKeyboardOnly: !touch,
+      onKeyEvent: _onKeyEvent,
+      shortcuts: const {},
+      onSecondaryTapDown: _openContextMenu,
+      theme: _terminalTheme,
+      textStyle: _styleFor(_fontSize),
+    );
   }
 
-  Widget _buildTerminal() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 800;
-        final fontSize = isCompact ? 6.0 : 13.0;
-        final padding = isCompact ? 3.0 : 8.0;
-        return TerminalView(
-          _terminal,
-          controller: _terminalController,
-          focusNode: _terminalFocusNode,
-          autofocus: true,
-          backgroundOpacity: 1.0,
-          padding: EdgeInsets.all(padding),
-          cursorType: TerminalCursorType.block,
-          alwaysShowCursor: true,
-          keyboardType: TextInputType.text,
-          hardwareKeyboardOnly: _useHardwareKeyboardOnly,
-          theme: _terminalTheme,
-          textStyle: TerminalStyle(
-            fontSize: fontSize,
-            fontFamily: _monospaceFontFamily,
-            fontFamilyFallback: _monospaceFallback,
+  Widget _heldBanner() {
+    return ValueListenableBuilder<int>(
+      valueListenable: _heldLines,
+      builder: (context, lines, _) {
+        if (lines == 0) return const SizedBox.shrink();
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Center(
+              child: Material(
+                color: const Color(0xF0303030),
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _terminalController.clearSelection,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.pause_circle_outline,
+                          size: 16,
+                          color: _kForegroundColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            context.l10n.cliHeldOutput(lines),
+                            style: const TextStyle(
+                              color: _kForegroundColor,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// The keys a phone's keyboard does not have, and copy and paste.
+  ///
+  /// The Flipper's shell keeps the last nine commands behind Up and Down and
+  /// completes a command on Tab, and Esc closes the list it offers; none of
+  /// them is on a phone's keyboard. Copy is here because a long-press selects
+  /// and nothing else on a phone would copy what it selected.
+  ///
+  /// Out of focus traversal, so a tap leaves focus - and the keyboard - with
+  /// the terminal.
+  Widget _keyRow() {
+    final s = context.l10n;
+    return ExcludeFocus(
+      child: Material(
+        color: const Color(0xFF161616),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                _keyCapButton('Esc', TerminalKey.escape),
+                _keyCapButton('Tab', TerminalKey.tab),
+                for (final (icon, tooltip, key) in [
+                  (Icons.keyboard_arrow_up, s.cliKeyUp, TerminalKey.arrowUp),
+                  (
+                    Icons.keyboard_arrow_down,
+                    s.cliKeyDown,
+                    TerminalKey.arrowDown,
+                  ),
+                  (
+                    Icons.keyboard_arrow_left,
+                    s.cliKeyLeft,
+                    TerminalKey.arrowLeft,
+                  ),
+                  (
+                    Icons.keyboard_arrow_right,
+                    s.cliKeyRight,
+                    TerminalKey.arrowRight,
+                  ),
+                ])
+                  _rowIconButton(
+                    icon,
+                    tooltip,
+                    _ready ? () => _sendKey(key) : null,
+                  ),
+                _rowIconButton(
+                  Icons.copy,
+                  s.commonCopy,
+                  _hasSelection ? _copySelection : null,
+                ),
+                _rowIconButton(
+                  Icons.content_paste,
+                  s.cliPaste,
+                  _ready ? _paste : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A key named by its label, which is the key's own name and not
+  /// translated - like the "Ctrl+C" inside `cliSendCtrlC`.
+  Widget _keyCapButton(String label, TerminalKey key) {
+    return Expanded(
+      child: TextButton(
+        onPressed: _ready ? () => _sendKey(key) : null,
+        style: TextButton.styleFrom(
+          foregroundColor: _kForegroundColor,
+          padding: EdgeInsets.zero,
+          shape: const RoundedRectangleBorder(),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(fontFamily: _monospaceFontFamily),
+        ),
+      ),
+    );
+  }
+
+  Widget _rowIconButton(
+    IconData icon,
+    String tooltip,
+    VoidCallback? onPressed,
+  ) {
+    return Expanded(
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        color: _kForegroundColor,
+        icon: Icon(icon, size: 22),
+      ),
+    );
+  }
+}
+
+/// What the overflow and right-click menus can do.
+enum _CliAction { copy, paste, selectAll, copyAll, save, clear }
+
+/// The text size row of the overflow menu: smaller, the size, larger.
+///
+/// An entry rather than two items, so stepping through sizes does not close
+/// the menu at every step.
+class _TextSizeEntry extends PopupMenuEntry<_CliAction> {
+  const _TextSizeEntry({
+    required this.settings,
+    required this.size,
+    required this.onStep,
+  });
+
+  /// Listened to, so the size shown follows a step.
+  final CliSettings settings;
+  final double Function() size;
+  final ValueChanged<int> onStep;
+
+  @override
+  double get height => kMinInteractiveDimension;
+
+  @override
+  bool represents(_CliAction? value) => false;
+
+  @override
+  State<_TextSizeEntry> createState() => _TextSizeEntryState();
+}
+
+class _TextSizeEntryState extends State<_TextSizeEntry> {
+  @override
+  Widget build(BuildContext context) {
+    final s = context.l10n;
+    return ListenableBuilder(
+      listenable: widget.settings,
+      builder: (context, _) {
+        final size = widget.size();
+        return Padding(
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(s.cliTextSize)),
+              IconButton(
+                tooltip: s.cliTextSmaller,
+                onPressed: size > CliSettings.minFontSize
+                    ? () => widget.onStep(-1)
+                    : null,
+                icon: const Icon(Icons.remove),
+              ),
+              SizedBox(
+                width: 28,
+                child: Text('${size.round()}', textAlign: TextAlign.center),
+              ),
+              IconButton(
+                tooltip: s.cliTextLarger,
+                onPressed: size < CliSettings.maxFontSize
+                    ? () => widget.onStep(1)
+                    : null,
+                icon: const Icon(Icons.add),
+              ),
+            ],
           ),
         );
       },
@@ -446,7 +1122,29 @@ class _CliPageState extends State<CliPage> {
 }
 
 class _CliTerminal extends Terminal {
-  _CliTerminal({super.maxLines, super.onOutput, super.platform});
+  _CliTerminal({
+    super.maxLines,
+    super.onOutput,
+    super.onResize,
+    super.platform,
+  });
+
+  /// Text, as opposed to a key the terminal translates: every paste the app
+  /// makes (the key row's, the menus', Ctrl+V's) comes through here, and so
+  /// does whatever a keyboard commits - a paste from a phone keyboard's own
+  /// clipboard strip, or an Enter it sends as `\n`. Enter, the arrows and
+  /// Ctrl with a letter go out through `keyInput` and are not turned, so
+  /// Ctrl+J still sends LF.
+  @override
+  void textInput(String text) => super.textInput(_crLineEndings(text));
+
+  /// Never bracketed: output that turns on bracketed paste (ESC[?2004h) can
+  /// reach the screen - a file shown with `storage read` - and the Flipper's
+  /// shell would type the brackets' `00~` as text. Upstream also skipped
+  /// [textInput] when bracketing, which is where the line endings are
+  /// turned.
+  @override
+  void paste(String text) => textInput(text);
 
   @override
   void writeChar(int char) {
@@ -455,10 +1153,36 @@ class _CliTerminal extends Terminal {
   }
 }
 
-bool get _useHardwareKeyboardOnly {
-  if (kIsWeb) return false;
-  return Platform.isWindows || Platform.isLinux || Platform.isMacOS;
-}
+/// A phone or a tablet: a finger selects, the keyboard is on screen, and the
+/// key row is shown.
+///
+/// Read off `defaultTargetPlatform` rather than `Platform`, so a test can put
+/// a desktop under the page.
+bool get _touchPlatform => switch (defaultTargetPlatform) {
+  TargetPlatform.android ||
+  TargetPlatform.iOS ||
+  TargetPlatform.fuchsia => true,
+  TargetPlatform.linux ||
+  TargetPlatform.macOS ||
+  TargetPlatform.windows => false,
+};
+
+/// Where Cmd is the copy key and Ctrl+C is always the interrupt.
+bool get _applePlatform => switch (defaultTargetPlatform) {
+  TargetPlatform.iOS || TargetPlatform.macOS => true,
+  _ => false,
+};
+
+/// The Flipper's shell runs a line on CR and drops LF unseen
+/// (`cli_shell_line.c`), so a pasted block with LF line endings - every
+/// clipboard but Windows' - arrived as one line with its commands run
+/// together. CR LF becomes one CR, not two, or every pasted line would be
+/// followed by an empty one.
+///
+/// The cost: a block pasted into `storage write`, which keeps every byte it
+/// is sent, is saved with CR line endings.
+String _crLineEndings(String data) =>
+    data.replaceAll('\r\n', '\r').replaceAll('\n', '\r');
 
 const String _monospaceFontFamily = 'monospace';
 

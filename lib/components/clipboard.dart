@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../services/localization/l10n.dart';
+import '../services/logging.dart';
 import 'notification.dart';
 
 /// Puts [text] on the clipboard and says so, or says why it did not go.
@@ -17,6 +18,11 @@ import 'notification.dart';
 /// text throws rather than truncating — and the biggest thing anyone copies is
 /// the thing most worth having.
 ///
+/// The failure is kept at `caught` with the length that was refused, since
+/// the toast is gone in two seconds and the length is most of the diagnosis.
+/// [failedMessage] replaces the toast's sentence, for a caller that has
+/// something better to offer than the reason; it is given the reason.
+///
 /// Not in `share.dart`, which is a leaf over `dart:io` and `pasteboard`:
 /// putting this beside it would make every caller of `copyFileToClipboard`
 /// drag in the notification overlay and the localization table.
@@ -24,14 +30,20 @@ Future<void> copyTextToClipboard(
   BuildContext context,
   String text, {
   String? message,
+  String Function(String reason)? failedMessage,
   QNotificationType type = QNotificationType.good,
 }) async {
   try {
     await Clipboard.setData(ClipboardData(text: text));
-  } catch (e) {
+  } catch (e, st) {
+    LogService.caught(
+      '[Clipboard] copying ${text.length} characters failed: '
+      '${LogService.describe(e, st)}',
+    );
     if (context.mounted) {
+      final reason = failureReason(e);
       context.showNotification(
-        context.l10n.commonCopyFailed('$e'),
+        failedMessage?.call(reason) ?? context.l10n.commonCopyFailed(reason),
         type: QNotificationType.error,
       );
     }

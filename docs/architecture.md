@@ -309,19 +309,32 @@ Desktop: `linux/`, `macos/`, `windows/` and `web/` directories exist.
 
 ## 12. Dependencies
 
-**Local packages** are wired with `path:`, but they are git submodules — that
-is, separate repositories (`.gitmodules`). Both belong to the same
-organisation (`DarkFlippers/dart-flipperlib`, `DarkFlippers/dart-ufbt`), so a
-change to either is a PR in its own repository and arrives here as a submodule
-bump. A third submodule, `lib/modules/cpp/nfc-tools`, is a fork of someone
-else's (`flipperdevices/flipperzero-nfc-tools`), kept in the same organisation
-as `DarkFlippers/flipperzero-nfc-tools`: its `qunleashed` branch is the
-upstream commit this app pinned, plus the fixes the app needed (#578).
+**Local packages** are wired with `path:`, and all but one live in git
+submodules — that is, separate repositories (`.gitmodules`) — in the same
+organisation: `DarkFlippers/dart-flipperlib` and `DarkFlippers/dart-ufbt`, and
+the forks under `lib/modules/extensions` (`super_clipboard`,
+`super_drag_and_drop`, `super_native_extensions`) and `lib/modules/irondash`.
+A change to any of them is a PR in its own repository and arrives here as a
+submodule bump. A fifth
+submodule, `lib/modules/cpp/nfc-tools`, is not a Dart package but a fork of
+someone else's C (`flipperdevices/flipperzero-nfc-tools`), kept in the same
+organisation as `DarkFlippers/flipperzero-nfc-tools`: its `qunleashed` branch
+is the upstream commit this app pinned, plus the fixes the app needed (#578).
+
+The one local package that is not a submodule is `third_party/xterm`:
+xterm.dart 4.0.0, the last release, copied into this repository with the
+changes the CLI needed to select and copy (#594). Upstream has not released since, so a
+fix cannot arrive as a version bump, and a change there is an ordinary change
+here. Its README lists every patch, and `test/xterm_patches_test.dart` tests
+them. It keeps upstream's style, so `flutter analyze` excludes it, and
+`check_format.sh` does not cover it either, because that script reads only
+`lib/` and `test/`.
 
 | Package | Path | Role |
 |---|---|---|
 | `flipperlib` | `lib/modules/flipperlib` | transport, session, device RPC client |
 | `dartufbt` | `lib/modules/dartufbt` | Dart port of uFBT: SDK deploy, FAP builds |
+| `xterm` | `third_party/xterm` | terminal emulator for the CLI, patched |
 
 **The external ones that matter:**
 
@@ -339,7 +352,6 @@ upstream commit this app pinned, plus the fixes the app needed (#578).
 | `re_editor`, `re_highlight`, `flutter_highlight`, `highlight` | code editor |
 | `flutter_html`, `flutter_html_table`, `markdown` | rendering descriptions and changelogs |
 | `flutter_map`, `geolocator` | the map |
-| `xterm` | terminal |
 | `window_manager` | desktop window |
 | `file_picker`, `path_provider`, `share_plus`, `pasteboard` | files and sharing |
 | `flutter_svg`, `diffutil_dart`, `permission_handler`, `url_launcher`, `device_info_plus`, `package_info_plus` | the rest |

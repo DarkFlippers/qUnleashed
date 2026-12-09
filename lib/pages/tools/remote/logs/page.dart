@@ -2,26 +2,22 @@ import '../../../../services/localization/l10n.dart';
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show FileSystemException;
 import 'dart:typed_data';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show PlatformException;
 
 import 'package:qunleashed/components/appbar.dart';
 
 import '../../../../components/cardlist.dart';
 import '../../../../components/dialogs/connection_error.dart';
 import '../../../../components/dialogs/connection.dart';
-import '../../../../components/notification.dart';
 import '../../../../services/connection/connect_report.dart';
 import '../../../../services/connection/link_service.dart';
 import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
-import '../../../../services/storage/picker_memory.dart';
 import '../../../../theme/theme.dart';
+import '../save_text.dart';
 import 'log_buffer.dart';
 
 /// The device's own log, streamed over the CLI and saved to a file.
@@ -357,46 +353,19 @@ class _DeviceLogsPageState extends State<DeviceLogsPage> {
     if (_saving || _buffer.isEmpty) return;
     setState(() => _saving = true);
     try {
-      final bytes = utf8.encode(_buffer.export());
-      final start = await pickerStart(PickerPlace.disk);
-      if (!mounted) return;
-      final savedTo = await FilePicker.saveFile(
-        dialogTitle: l10n.logsSaveTitle,
+      await saveTextToPickedFile(
+        context,
+        text: _buffer.export(),
         fileName: logFileName(DateTime.now()),
-        bytes: bytes,
-        initialDirectory: start,
+        dialogTitle: l10n.logsSaveTitle,
+        savedMessage: l10n.logsSaved,
+        failedMessage: l10n.logsSaveFailed,
+        logTag: '[Logs]',
       );
-      // Every platform's picker has written the bytes by the time it answers.
-      if (savedTo == null) return;
-      // Only a desktop answers with a `file:` URI, a folder the next picker can
-      // open in.
-      if (savedTo.scheme == 'file') {
-        await rememberPickedFile(PickerPlace.disk, savedTo.toFilePath());
-      }
-      if (mounted) {
-        context.showNotification(l10n.logsSaved, type: QNotificationType.good);
-      }
-    } catch (e, st) {
-      LogService.caught('[Logs] save failed: ${LogService.describe(e, st)}');
-      if (mounted) {
-        context.showNotification(
-          l10n.fmFailedBecause(l10n.logsSaveFailed, _reasonOf(e)),
-          type: QNotificationType.error,
-        );
-      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
-
-  /// What a person can act on: a full disk or a denied folder, without the
-  /// exception's type and path around it.
-  static String _reasonOf(Object e) => switch (e) {
-    FileSystemException(:final osError?) => osError.message,
-    FileSystemException(:final message) => message,
-    PlatformException(:final message?) => message,
-    _ => '$e',
-  };
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
@@ -575,8 +544,4 @@ class _DeviceLogsPageState extends State<DeviceLogsPage> {
 }
 
 /// `flipper-log-20261207-153012.txt`, from the local time of the save.
-String logFileName(DateTime at) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return 'flipper-log-${at.year}${two(at.month)}${two(at.day)}'
-      '-${two(at.hour)}${two(at.minute)}${two(at.second)}.txt';
-}
+String logFileName(DateTime at) => stampedFileName('flipper-log', at);

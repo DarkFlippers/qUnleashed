@@ -3813,6 +3813,109 @@
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
   },
 
+  "cliPaste": "Paste",
+  "@cliPaste": {
+    "description": "CLI terminal: button and menu item that types the clipboard's text into the terminal, as if it had been typed."
+  },
+
+  "cliPasteFailed": "Could not paste: {error}",
+  "@cliPasteFailed": {
+    "description": "CLI terminal: toast when the clipboard could not be read. {error} is the untranslated exception text.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+
+  "cliNothingToCopy": "Nothing to copy: only blank space is selected",
+  "@cliNothingToCopy": {
+    "description": "CLI terminal: toast when the user copies a selection that holds only blank cells, so nothing went to the clipboard."
+  },
+  "cliCopyFailed": "Could not copy ({error}). Save to file keeps the whole session.",
+  "@cliCopyFailed": {
+    "description": "CLI terminal: toast when the clipboard refused a copy, which happens when it is too long for Android's clipboard, as a whole session can be. {error} is the reason the system gave. Save to file is the menu item of that name.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cliSelectAll": "Select all",
+  "@cliSelectAll": {
+    "description": "CLI terminal: menu item that selects everything the terminal holds, including what has scrolled off the top."
+  },
+
+  "cliCopyAll": "Copy all",
+  "@cliCopyAll": {
+    "description": "CLI terminal: menu item that puts everything the terminal holds on the clipboard at once, without selecting it first."
+  },
+
+  "cliSaveToFile": "Save to file",
+  "@cliSaveToFile": {
+    "description": "CLI terminal: menu item that saves everything the terminal holds to a text file."
+  },
+
+  "cliSaveTitle": "Save the CLI session",
+  "@cliSaveTitle": {
+    "description": "Title of the file picker when saving the CLI terminal's text to a file."
+  },
+
+  "cliSaved": "Session saved",
+  "@cliSaved": {
+    "description": "Toast after the CLI terminal's text was saved to a file."
+  },
+
+  "cliSaveFailed": "Could not save the session",
+  "@cliSaveFailed": {
+    "description": "Toast when the CLI terminal's text could not be saved to a file."
+  },
+
+  "cliTextSize": "Text size",
+  "@cliTextSize": {
+    "description": "CLI terminal: label of the menu row with buttons that make the terminal's text smaller or larger. The size is remembered."
+  },
+
+  "cliTextSmaller": "Smaller text",
+  "@cliTextSmaller": {
+    "description": "CLI terminal: tooltip of the button that makes the terminal's text smaller."
+  },
+
+  "cliTextLarger": "Larger text",
+  "@cliTextLarger": {
+    "description": "CLI terminal: tooltip of the button that makes the terminal's text larger."
+  },
+
+  "cliKeyUp": "Up",
+  "@cliKeyUp": {
+    "description": "CLI terminal on a phone: tooltip of the up-arrow key in the row of keys above the keyboard. On the Flipper it steps back through earlier commands."
+  },
+
+  "cliKeyDown": "Down",
+  "@cliKeyDown": {
+    "description": "CLI terminal on a phone: tooltip of the down-arrow key in the row of keys above the keyboard. On the Flipper it steps forward through earlier commands."
+  },
+
+  "cliKeyLeft": "Left",
+  "@cliKeyLeft": {
+    "description": "CLI terminal on a phone: tooltip of the left-arrow key in the row of keys above the keyboard. Moves the cursor in the line being typed."
+  },
+
+  "cliKeyRight": "Right",
+  "@cliKeyRight": {
+    "description": "CLI terminal on a phone: tooltip of the right-arrow key in the row of keys above the keyboard. Moves the cursor in the line being typed."
+  },
+
+  "cliHeldOutput": "{count, plural, one{Paused while text is selected: 1 new line} other{Paused while text is selected: {count} new lines}}",
+  "@cliHeldOutput": {
+    "description": "CLI terminal: bar over the bottom of the terminal, shown when the device has sent output while the user has text selected. That output is held back so the text does not move under the selection; tapping the bar clears the selection and shows it. {count} is how many lines are waiting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+
   "logsLevelError": "Error",
   "@logsLevelError": {
     "description": "Choice on the device logs page: show only errors."
