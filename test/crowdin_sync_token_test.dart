@@ -3,8 +3,8 @@
 //
 // Opened or pushed with the job's own GITHUB_TOKEN, it ran no CI at all until
 // GitHub's change of 2026-06-11, and since then its runs wait for a maintainer
-// to approve them - and a pull request merged first leaves them expired with
-// no jobs, which is how #595 merged with no CI job run against it. Undone,
+// to approve them - and if the pull request merges first they end with no
+// jobs, which is how #595 merged with no CI job run against it. Undone,
 // that is silent only if this job's token is made writable again: the sync
 // then goes on working and the pull request's CI quietly goes back to
 // waiting for an approval. So it is held here.
