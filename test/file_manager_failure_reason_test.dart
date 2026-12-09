@@ -411,20 +411,21 @@ void main() {
     );
 
     // The retry's own failure is the one to show: taking the first try's
-    // reason back must not take this one with it.
+    // reason back must not take this one with it - not even when it reads the
+    // same, as it does when the link drops again under the retry.
     test('says why a file failed again once its Flipper was back', () async {
       client
         ..refuses = StateError('Bad state: No active transport')
         ..alive = false
         ..connecting = true
         ..comesBack = true
-        ..refusesOnReturn = StateError('ERROR_STORAGE_FULL');
+        ..refusesOnReturn = StateError('Bad state: No active transport');
 
       final result = await ctrl.uploadLocal(paths);
 
       expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
       expect(result.failed, 1, reason: 'a.sub, counted once');
-      expect(ctrl.lastFailure, contains('ERROR_STORAGE_FULL'));
+      expect(ctrl.lastFailure, contains('No active transport'));
     });
 
     // The allowance is for one reconnect. A batch whose link drops twice,
@@ -463,20 +464,26 @@ void main() {
 
     // A cancel is what a frozen progress bar draws, and the wait is where it
     // freezes. It lands at once, and nothing is tried again after it - a
-    // retried write that was cancelled would delete what it replaces.
+    // retried write that was cancelled would delete what it replaces. On the
+    // last file, because no file after it is left to notice the cancel.
     test('takes a cancel during the wait at once', () async {
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
         ..waitEndsAfter = const Duration(seconds: 5)
-        ..onWait = ctrl.cancelTransfer;
+        ..onWait = ctrl.cancelTransfer
+        ..onWrite = () {
+          if (++writes == 3) {
+            client
+              ..refuses = StateError('Bad state: No active transport')
+              ..alive = false
+              ..connecting = true;
+          }
+        };
 
       await expectLater(
         ctrl.uploadLocal(paths).timeout(const Duration(seconds: 1)),
         throwsA(isA<FlipperWriteCancelledException>()),
       );
-      expect(writes, 1);
+      expect(writes, 3);
       expect(client.deletes, isEmpty);
     });
 
