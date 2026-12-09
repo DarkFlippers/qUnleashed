@@ -2096,7 +2096,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// would swallow the answer. A record cannot be read by the wrong flow.
   ///
   /// [FlipperClient.isLinkDropError] is the classifier rather than a substring
-  /// match: it already owns the four `StateError` spellings a dying link
+  /// match: it already owns the `StateError` spellings a dying link
   /// produces plus `FlipperTransportError`, and `storageWriteChunked` waits on
   /// the same answer before restarting an upload - which is the behaviour
   /// [_downloadPending] now mirrors, since `storageReadChunked` has no restart
