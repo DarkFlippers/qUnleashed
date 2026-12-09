@@ -24,6 +24,11 @@ class FakeAppClient implements FlipperClient {
   /// Raised instead of answering `appStart`, when set.
   Object? startThrows;
 
+  /// Raised instead of answering `appStart` of the app with that name or
+  /// path, ahead of [startThrows]: a firmware that knows an app by one and
+  /// not the other.
+  final startThrowsFor = <String, Object>{};
+
   /// Raised instead of answering `appLoadFile`, when set.
   Object? loadThrows;
 
@@ -52,6 +57,9 @@ class FakeAppClient implements FlipperClient {
   bool reportsStarted = true;
 
   final calls = <String>[];
+
+  /// How long each `appStart` in [calls] was given, in seconds, in order.
+  final startTimeouts = <int>[];
 
   Future<void> close() async {
     await _frames.close();
@@ -98,7 +106,9 @@ class FakeAppClient implements FlipperClient {
     if (request.hasAppStartRequest()) {
       final r = request.appStartRequest;
       calls.add('appStart(${r.name}, ${r.args})');
-      if (startThrows != null) throw startThrows!;
+      startTimeouts.add(timeout.inSeconds);
+      final thrown = startThrowsFor[r.name] ?? startThrows;
+      if (thrown != null) throw thrown;
       if (reportsStarted) _notify(AppState.APP_STARTED);
       return const [];
     }

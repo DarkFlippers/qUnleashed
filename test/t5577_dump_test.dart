@@ -247,9 +247,9 @@ void main() {
         );
       });
 
-      // A category's own app is started by name and never looked for: only
-      // a file handed to another app's path costs the extra round trip.
-      test('does not look for the category\'s own app', () async {
+      // An app started by name is never looked for: only an app started by
+      // its path costs the extra round trip.
+      test('does not look for an app started by name', () async {
         final infrared = ArchiveKey(
           name: 'tv',
           category: ArchiveCategory.infrared,
