@@ -3144,6 +3144,93 @@
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
   },
+  "cliPaste": "Einfügen",
+  "@cliPaste": {
+    "description": "CLI terminal: button and menu item that types the clipboard's text into the terminal, as if it had been typed."
+  },
+  "cliPasteFailed": "Einfügen fehlgeschlagen: {error}",
+  "@cliPasteFailed": {
+    "description": "CLI terminal: toast when the clipboard could not be read. {error} is the untranslated exception text.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cliNothingToCopy": "Nichts zu kopieren: Es ist nur Leerraum ausgewählt",
+  "@cliNothingToCopy": {
+    "description": "CLI terminal: toast when the user copies a selection that holds only blank cells, so nothing went to the clipboard."
+  },
+  "cliCopyFailed": "Kopieren fehlgeschlagen ({error}). \"In Datei speichern\" sichert die ganze Sitzung.",
+  "@cliCopyFailed": {
+    "description": "CLI terminal: toast when the clipboard refused a copy, which happens when it is too long for Android's clipboard, as a whole session can be. {error} is the reason the system gave. Save to file is the menu item of that name.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cliSelectAll": "Alles auswählen",
+  "@cliSelectAll": {
+    "description": "CLI terminal: menu item that selects everything the terminal holds, including what has scrolled off the top."
+  },
+  "cliCopyAll": "Alles kopieren",
+  "@cliCopyAll": {
+    "description": "CLI terminal: menu item that puts everything the terminal holds on the clipboard at once, without selecting it first."
+  },
+  "cliSaveToFile": "In Datei speichern",
+  "@cliSaveToFile": {
+    "description": "CLI terminal: menu item that saves everything the terminal holds to a text file."
+  },
+  "cliSaveTitle": "CLI-Sitzung speichern",
+  "@cliSaveTitle": {
+    "description": "Title of the file picker when saving the CLI terminal's text to a file."
+  },
+  "cliSaved": "Sitzung gespeichert",
+  "@cliSaved": {
+    "description": "Toast after the CLI terminal's text was saved to a file."
+  },
+  "cliSaveFailed": "Die Sitzung konnte nicht gespeichert werden",
+  "@cliSaveFailed": {
+    "description": "Toast when the CLI terminal's text could not be saved to a file."
+  },
+  "cliTextSize": "Textgröße",
+  "@cliTextSize": {
+    "description": "CLI terminal: label of the menu row with buttons that make the terminal's text smaller or larger. The size is remembered."
+  },
+  "cliTextSmaller": "Text verkleinern",
+  "@cliTextSmaller": {
+    "description": "CLI terminal: tooltip of the button that makes the terminal's text smaller."
+  },
+  "cliTextLarger": "Text vergrößern",
+  "@cliTextLarger": {
+    "description": "CLI terminal: tooltip of the button that makes the terminal's text larger."
+  },
+  "cliKeyUp": "Nach oben",
+  "@cliKeyUp": {
+    "description": "CLI terminal on a phone: tooltip of the up-arrow key in the row of keys above the keyboard. On the Flipper it steps back through earlier commands."
+  },
+  "cliKeyDown": "Nach unten",
+  "@cliKeyDown": {
+    "description": "CLI terminal on a phone: tooltip of the down-arrow key in the row of keys above the keyboard. On the Flipper it steps forward through earlier commands."
+  },
+  "cliKeyLeft": "Nach links",
+  "@cliKeyLeft": {
+    "description": "CLI terminal on a phone: tooltip of the left-arrow key in the row of keys above the keyboard. Moves the cursor in the line being typed."
+  },
+  "cliKeyRight": "Nach rechts",
+  "@cliKeyRight": {
+    "description": "CLI terminal on a phone: tooltip of the right-arrow key in the row of keys above the keyboard. Moves the cursor in the line being typed."
+  },
+  "cliHeldOutput": "{count, plural, one{Ausgabe angehalten, solange Text ausgewählt ist: 1 neue Zeile} other{Ausgabe angehalten, solange Text ausgewählt ist: {count} neue Zeilen}}",
+  "@cliHeldOutput": {
+    "description": "CLI terminal: bar over the bottom of the terminal, shown when the device has sent output while the user has text selected. That output is held back so the text does not move under the selection; tapping the bar clears the selection and shows it. {count} is how many lines are waiting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "logsLevelError": "Fehler",
   "@logsLevelError": {
     "description": "Choice on the device logs page: show only errors."
@@ -5634,6 +5721,10 @@
   "@fileEmulate": {
     "description": "Menu entry that replays the file on the Flipper."
   },
+  "fileOpenOnFlipper": "Auf dem Flipper öffnen",
+  "@fileOpenOnFlipper": {
+    "description": "Menu entry, in place of Emulate, for a file that is not replayed but opened in the Flipper app that works with it: a T5577 dump opens in the T5577 app, which reads, edits and writes the chip. Flipper is the device's name."
+  },
   "fileEdit": "Bearbeiten",
   "@fileEdit": {
     "description": "Menu entry that opens the file in the text editor."
@@ -5995,6 +6086,10 @@
   "emuUnsupportedType": "Dieser Dateityp kann auf dem Gerät nicht geöffnet werden",
   "@emuUnsupportedType": {
     "description": "Error shown for files the Flipper cannot replay."
+  },
+  "emuAppMissing": "Die App, die diese Datei öffnet, ist nicht auf der SD-Karte des Flippers. Sie gehört zu den Ressourcen der Firmware: Ein Firmware-Update oder die Installation aus einer .tgz-Datei stellt sie wieder her",
+  "@emuAppMissing": {
+    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs. This app does not offer to reinstall the build already on the Flipper, so the second way is a firmware package (.tgz) installed from a file."
   },
   "emuAppOpenFailed": "Die App konnte auf dem Gerät nicht geöffnet werden",
   "@emuAppOpenFailed": {
@@ -8148,6 +8243,20 @@
   "keyDictsEdit": "Bearbeiten",
   "@keyDictsEdit": {
     "description": "Menu item that changes a key."
+  },
+  "keyDictsDeletedKey": "Schlüssel {key} gelöscht",
+  "@keyDictsDeletedKey": {
+    "description": "Bar at the bottom of the screen after a key was deleted, beside an Undo button that puts it back. {key} is the key as shown in the list, a hex code such as A0A1 A2A3 A4A5, not a word.",
+    "placeholders": {
+      "key": {
+        "type": "String",
+        "example": "A0A1 A2A3 A4A5"
+      }
+    }
+  },
+  "keyDictsUndo": "Rückgängig",
+  "@keyDictsUndo": {
+    "description": "Button on the bar shown after a key was deleted, that puts the key back."
   },
   "keyDictsAddToUser": "Zum Benutzerwörterbuch hinzufügen",
   "@keyDictsAddToUser": {
