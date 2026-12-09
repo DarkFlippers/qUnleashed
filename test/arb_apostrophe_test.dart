@@ -1,41 +1,93 @@
-// A single `'` in a message is not an apostrophe.
+// An undoubled `'` in a message is never an apostrophe.
 //
-// `l10n.yaml` sets `use-escaping: true`, and with it `gen-l10n` reads a lone
-// `'` as the start of a quoted span: what follows, up to the next `'`, is taken
-// literally, and both quotes are dropped. A literal apostrophe is written
-// doubled - `compiler''s`. Written once, it disappears from the screen and
-// nothing reports it: the file parses, `gen-l10n` succeeds, the analyzer is
-// clean. `fliblerFailureCompileHint` shipped as "The compilers messages below
-// ... another firmwares API" that way.
+// `l10n.yaml` sets `use-escaping: true`, and with it `gen-l10n` treats every
+// undoubled `'` as a quote - stricter than ICU, which quotes only before a
+// syntax character. What follows it, up to the next `'`, is taken literally,
+// and both quotes are dropped. A literal apostrophe is written doubled:
+// `compiler''s`.
 //
-// The quoting is wanted in two strings, `mapCustomUrlHint` and
-// `mapSubdomainsEmpty`, where `'{s}'` shows a URL template's braces instead of
-// reading them as a placeholder - and there the quote always sits next to a
-// brace. An apostrophe with a letter on each side is never that: it is a word,
-// "compiler's" or "l'app". So that is what this refuses, in every language.
+// One undoubled `'` has no partner, and `gen-l10n` fails on it ("Unmatched
+// single quotes"), so that mistake cannot get far. Two in one message pair up,
+// and then nothing reports it: the file parses, `gen-l10n` succeeds, the
+// analyzer is clean, both apostrophes are gone from the screen, and a
+// placeholder between them prints as a raw `{name}`. `fliblerFailureCompileHint`
+// reached a dev build as "The compilers messages below ... another firmwares
+// API" that way (#597).
 //
-// What it cannot see is an apostrophe that ends a word, as in "users' files".
-// No message has one today. The French translation writes the typographic ’,
-// which the escaping leaves alone.
+// So the rule is exact rather than a guess at what looks like a word: once
+// every `''` is taken out, no `'` may be left. The exception is two keys that
+// quote on purpose - `mapCustomUrlHint` and `mapSubdomainsEmpty` show a URL
+// template's `{s}` and its neighbours as braces instead of reading them as
+// placeholders - and in them only those spans are allowed.
+//
+// The French translation writes the typographic ’, which the escaping leaves
+// alone.
+import 'dart:io';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 
 import 'arb.dart';
 
-/// A `'` with a letter on both sides, once every doubled `''` is taken out.
-final _wordApostrophe = RegExp(r"(?<=\p{L})'(?=\p{L})", unicode: true);
+/// The keys that quote on purpose.
+const _quotesOnPurpose = {'mapCustomUrlHint', 'mapSubdomainsEmpty'};
+
+/// A quoted URL template - `'{s}'`, `'{z}/{x}/{y}'` - the only thing those
+/// keys may quote.
+final _templateSpan = RegExp(r"'\{\w+\}(?:/\{\w+\})*'");
+
+/// Whether `gen-l10n` would read a quote in [message] that is not meant.
+bool _hasStrayQuote(String key, String message) {
+  var rest = message.replaceAll("''", '');
+  if (_quotesOnPurpose.contains(key)) {
+    rest = rest.replaceAll(_templateSpan, '');
+  }
+  return rest.contains("'");
+}
 
 void main() {
-  test('no message writes an apostrophe once', () {
+  test('the rule refuses what gen-l10n would swallow, and nothing else', () {
+    // On known strings, so that a rule which stopped matching anything cannot
+    // pass the check below on clean files.
+    const swallowed = [
+      "The compiler's messages and another firmware's API",
+      "{device}'s log and {device}'s storage",
+      "Delete '{name}' from this computer?",
+      "The users' files and the admins' keys",
+      "the 90's and the 2000's",
+      "a'''b",
+    ];
+    for (final message in swallowed) {
+      expect(_hasStrayQuote('k', message), isTrue, reason: message);
+    }
+    expect(
+      _hasStrayQuote('mapSubdomainsEmpty', "None, '{s}' stays empty"),
+      isFalse,
+    );
+    expect(
+      _hasStrayQuote('mapSubdomainsEmpty', "None, '{s}' stays l'URL's"),
+      isTrue,
+      reason: 'a key that quotes on purpose may quote only a template',
+    );
+    expect(_hasStrayQuote('k', "The compiler''s messages"), isFalse);
+    expect(_hasStrayQuote('k', 'l’application'), isFalse);
+  });
+
+  test('no message has a quote gen-l10n would swallow', () {
     final files = arbFiles();
     // A glob that stopped matching would pass this in silence.
     expect(files, isNotEmpty);
+    expect(
+      arbStrings(File('$kArbDir/app_en.arb')).keys,
+      containsAll(_quotesOnPurpose),
+      reason: 'an exception for a key that is gone is a hole for its next name',
+    );
 
     final offenders = [
       for (final file in files)
         for (final MapEntry(:key, :value) in arbStrings(file).entries)
-          if (_wordApostrophe.hasMatch(value.replaceAll("''", '')))
+          if (_hasStrayQuote(key, value))
             '${file.uri.pathSegments.last} $key: $value',
     ];
 
@@ -43,17 +95,22 @@ void main() {
       offenders,
       isEmpty,
       reason:
-          "l10n.yaml sets use-escaping, so a single ' starts a quoted span and "
-          "is dropped from what the user sees. Write it doubled: ''. In a "
-          'translation, fix it in Crowdin, not in the file.',
+          "l10n.yaml sets use-escaping, so an undoubled ' is a quote and is "
+          "dropped from what the user sees. Write an apostrophe doubled: ''. "
+          'In a translation, fix it in Crowdin, not in the file.',
     );
   });
 
-  test('the doubled form reaches the screen as one apostrophe', () {
-    // The other half of the rule: that `''` is what renders as `'`. Through
-    // the generated class, because that is the text the user is shown.
-    final hint = lookupL10n(const Locale('en')).fliblerFailureCompileHint;
-    expect(hint, contains("The compiler's messages"));
-    expect(hint, contains("another firmware's API"));
+  test('a doubled apostrophe reaches the screen as one', () {
+    // Built from the ARB rather than restated, so rewording the hint does not
+    // break this.
+    final source = arbStrings(
+      File('$kArbDir/app_en.arb'),
+    )['fliblerFailureCompileHint']!;
+    expect(source, contains("''"), reason: 'without one this proves nothing');
+    expect(
+      lookupL10n(const Locale('en')).fliblerFailureCompileHint,
+      source.replaceAll("''", "'"),
+    );
   });
 }
