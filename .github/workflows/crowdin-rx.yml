@@ -33,8 +33,8 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.L10N_APP_CLIENT_ID }}
-          private-key: ${{ secrets.L10N_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.QUL_HELPER_APP_ID }}
+          private-key: ${{ secrets.QUL_HELPER_APP_PRIVATE_KEY }}
 
       # The App's token here too: checkout leaves the token it is given in the
       # repository's git config, where the Crowdin action's push can pick it
