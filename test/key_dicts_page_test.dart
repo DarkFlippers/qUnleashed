@@ -148,8 +148,15 @@ Future<void> _back(WidgetTester tester) async {
 /// Dismissible calls back after both.
 Future<void> _swipe(WidgetTester tester, Finder row) async {
   await tester.drag(row, const Offset(-600, 0));
-  for (var i = 0; i < 8; i++) {
-    await tester.pump(const Duration(milliseconds: 100));
+  await _pumpSteps(tester, 8, const Duration(milliseconds: 100));
+}
+
+/// Pumps [count] frames [step] apart. One long pump is one frame: a timer
+/// that fires inside it shows only in the next, and an animation it starts
+/// has not moved - a bar that timed out would still be up, and tappable.
+Future<void> _pumpSteps(WidgetTester tester, int count, Duration step) async {
+  for (var i = 0; i < count; i++) {
+    await tester.pump(step);
   }
 }
 
@@ -316,10 +323,8 @@ void main() {
 
     await _swipe(tester, find.text(_aShown));
     expect(find.text('Undo'), findsOneWidget);
-    // In steps: the five seconds start once the bar is up, and it slides out.
-    for (var i = 0; i < 7; i++) {
-      await tester.pump(const Duration(seconds: 1));
-    }
+    // The five seconds start once the bar is up, and then it slides out.
+    await _pumpSteps(tester, 7, const Duration(seconds: 1));
 
     expect(find.text('Undo'), findsNothing);
     expect(device.text(_mfc.user), '$_b\n');
@@ -336,9 +341,7 @@ void main() {
     await _open(tester, 'MIFARE Classic');
 
     await _swipe(tester, find.text(_aShown));
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(seconds: 1));
-    }
+    await _pumpSteps(tester, 10, const Duration(seconds: 1));
 
     expect(find.text('Undo'), findsOneWidget);
     await tester.tap(find.text('Undo'));
@@ -354,11 +357,7 @@ void main() {
     await _open(tester, 'MIFARE Classic');
 
     await _swipe(tester, find.text(_aShown));
-    // In steps: one long pump is one frame, and a bar that timed out inside
-    // it would still be on screen, sliding out, and tappable.
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(const Duration(seconds: 1));
-    }
+    await _pumpSteps(tester, 3, const Duration(seconds: 1));
     expect(device.text(_mfc.user), '$_b\n', reason: 'the delete is saved');
     expect(find.text('Undo'), findsOneWidget, reason: 'still up');
 
@@ -382,9 +381,7 @@ void main() {
     await _swipe(tester, find.text(_aShown));
     expect(find.text('Undo'), findsOneWidget);
     device.writeBehind(_mfc.user, '$_a\n$_b\n$_c\n');
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 150));
-    }
+    await _pumpSteps(tester, 10, const Duration(milliseconds: 150));
 
     expect(find.text(_cShown), findsOneWidget, reason: 'read again');
     expect(find.text(_aShown), findsOneWidget, reason: 'and A with it');
@@ -427,10 +424,8 @@ void main() {
 
     await _swipe(tester, find.text(_aShown));
     await _swipe(tester, find.text(_bShown));
-    // In steps: the first bar slides out before the second slides in.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    // The first bar slides out before the second slides in.
+    await _pumpSteps(tester, 10, const Duration(milliseconds: 100));
 
     expect(find.text('Undo'), findsOneWidget);
     expect(find.text('Deleted $_bShown'), findsOneWidget);
@@ -762,9 +757,7 @@ void main() {
     final listed = device.count('files');
 
     await tester.fling(find.text('MIFARE Classic'), const Offset(0, 400), 1000);
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+    await _pumpSteps(tester, 10, const Duration(milliseconds: 100));
 
     expect(device.count('files'), listed, reason: 'not listed again');
     expect(find.textContaining('Not saved'), findsOneWidget);
