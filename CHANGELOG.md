@@ -16,6 +16,7 @@
 - Flibler: **Show what this computer still needs to build apps, and install it in one step** (by @mishamyte | PR #591)
 - CLI: **Copy and paste that work on a phone and a desktop, a row of the keys a phone lacks, and text that holds still while you select** (by @mishamyte | PR #600 | Fixes #594)
 - RFID: **T5577 dumps are listed beside the keys, with the chip's modulation and bit rate, and open in the T5577 app on the Flipper** (by @mishamyte | PR #606)
+- Firmware: **Reinstall the installed build, and say when it is already on the Flipper** (by @mishamyte | PR #616 | Closes #614)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
@@ -40,3 +41,4 @@
 - Tools: **Key Dictionaries puts an undo arrow on the Undo button** (by @mishamyte | PR #604)
 - Tools: **Key Dictionaries deletes the keys you swiped when two rows go at once** (by @mishamyte | PR #610 | Fixes #602)
 - Scripts: **Run starts a .js script on Unleashed unlshd-091 and later, and still on firmware that has JS Runner built in** (by @mishamyte | PR #611 | Fixes #608)
+- Fixed: **After the Flipper disconnects in the middle of a batch, the file manager stops at once instead of waiting thirty seconds for every file left** (by @mishamyte | PR #616 | Fixes #615)
