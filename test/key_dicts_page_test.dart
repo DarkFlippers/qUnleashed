@@ -10,6 +10,7 @@ import 'package:flipperlib/flipperlib.dart'
         FlipperMode,
         FlipperSessionBinding;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/components/navigation.dart';
@@ -338,26 +339,13 @@ void main() {
 
     await _swipe(tester, find.text(_aShown));
 
-    final accent = buildAppTheme(
-      Brightness.light,
-      _accent,
-    ).snackBarTheme.actionTextColor;
     expect(
-      tester
-          .widget<RichText>(
-            find.descendant(
-              of: find.text('Undo'),
-              matching: find.byType(RichText),
-            ),
-          )
-          .text
-          .style
-          ?.color,
-      accent,
+      tester.renderObject<RenderParagraph>(find.text('Undo')).text.style?.color,
+      _accent,
     );
     expect(
       IconTheme.of(tester.element(find.byIcon(Icons.undo_rounded))).color,
-      accent,
+      _accent,
     );
   });
 

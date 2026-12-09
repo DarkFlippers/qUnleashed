@@ -1004,9 +1004,10 @@ class _Failure extends StatelessWidget {
   );
 }
 
-/// A [SnackBarAction] with an icon before its label, as an Undo bar
-/// elsewhere has: Material's own takes text only. Still the bar's action, so
-/// the bar lays it out as its own.
+/// A [SnackBarAction] with an icon before its label, which Material's own
+/// does not take. A subclass rather than a button in the bar's content, so
+/// the bar still places it as its action - measuring only the label when it
+/// decides whether the action fits beside the message.
 class _IconAction extends SnackBarAction {
   const _IconAction({
     required this.icon,
@@ -1038,7 +1039,7 @@ class _IconActionState extends State<_IconAction> {
         ScaffoldMessenger.of(context)
             .hideCurrentSnackBar(reason: SnackBarClosedReason.action);
       },
-      icon: Icon(widget.icon, size: 18),
+      icon: Icon(widget.icon),
       label: Text(widget.label),
     );
   }
