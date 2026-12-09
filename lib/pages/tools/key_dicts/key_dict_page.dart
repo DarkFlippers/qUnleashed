@@ -217,7 +217,6 @@ class _KeyDictPageState extends State<KeyDictPage> {
 
   void _delete(KeyLine line) {
     final removed = _controller.remove(line);
-    // Gone already, read again or deleted another way: nothing to offer back.
     if (removed == null) return;
     final l10n = context.l10n;
     _undo = removed;
