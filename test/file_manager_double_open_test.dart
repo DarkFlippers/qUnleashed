@@ -35,6 +35,10 @@ class _ParkedStorage implements FlipperClient {
       fl.File(name: 'notes.txt', type: File_FileType.FILE, size: 16),
       fl.File(name: 'other.txt', type: File_FileType.FILE, size: 16),
     ],
+    '/ext/lfrfid': [
+      fl.File(name: 'badge.t5577', type: File_FileType.FILE, size: 400),
+      fl.File(name: 'card.rfid', type: File_FileType.FILE, size: 80),
+    ],
     '/ext/nfc/assets': [
       fl.File(
         name: 'mf_classic_dict_user.nfc',
@@ -259,6 +263,45 @@ void main() {
 
       expect(find.text('dictionary editor'), findsNothing);
       expect(storage.reads, 1, reason: 'downloaded for the text editor');
+    });
+  });
+
+  // Not about opening twice: here for the fake above, which already lists a
+  // folder. A T5577 dump is opened in the T5577 app, so the sheet offers that
+  // in place of Emulate - and a card beside it is still emulated.
+  group('the actions sheet in the 125 kHz folder', () {
+    late DeviceController device;
+    late _ParkedStorage storage;
+
+    setUp(() {
+      (device, _) = mountedDevice();
+      storage = _ParkedStorage();
+    });
+
+    Future<void> openSheetOn(WidgetTester tester, String name) async {
+      await tester.pumpWidget(
+        wrapWithDevice(
+          FileManagerPage(client: storage, initialPath: '/ext/lfrfid'),
+          device,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('offers to open a T5577 dump on the Flipper', (tester) async {
+      await openSheetOn(tester, 'badge.t5577');
+
+      expect(find.text('Open on Flipper'), findsOneWidget);
+      expect(find.text('Emulate'), findsNothing);
+    });
+
+    testWidgets('offers to emulate the card beside it', (tester) async {
+      await openSheetOn(tester, 'card.rfid');
+
+      expect(find.text('Emulate'), findsOneWidget);
+      expect(find.text('Open on Flipper'), findsNothing);
     });
   });
 }

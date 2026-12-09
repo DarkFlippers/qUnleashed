@@ -956,13 +956,6 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     return LatLng(latitude + latOffset, longitude + lonOffset);
   }
 
-  static String _assetForPin(MapPin pin) {
-    return switch (pin.extension) {
-      'sub' => 'assets/ic/fileformat/sub.svg',
-      'nfc' => 'assets/ic/fileformat/nfc.svg',
-      'rfid' => 'assets/ic/fileformat/rfid.svg',
-      'ibtn' => 'assets/ic/fileformat/ibutton.svg',
-      _ => pin.category.asset,
-    };
-  }
+  static String _assetForPin(MapPin pin) =>
+      pin.category.assetFor(pin.extension);
 }

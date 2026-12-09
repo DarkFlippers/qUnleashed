@@ -31,7 +31,8 @@ ArchiveCategory? _categoryOf(String ext) => switch (ext) {
 };
 
 /// Resolves the icon and accent color for a directory entry: a Flipper file
-/// format takes its category's, everything else a generic type's.
+/// format takes its category's color and the icon the category draws its
+/// extension with, everything else a generic type's.
 FileVisual fileVisualFor(RemoteEntry e, QAppColors colors) {
   if (e.isDir) {
     return FileVisual(asset: '$_kFileIcon/folder.svg', color: colors.accent);
@@ -39,7 +40,9 @@ FileVisual fileVisualFor(RemoteEntry e, QAppColors colors) {
 
   final ext = _ext(e.name);
   final cat = _categoryOf(ext);
-  if (cat != null) return FileVisual(asset: cat.asset, color: cat.color);
+  if (cat != null) {
+    return FileVisual(asset: cat.assetFor(ext), color: cat.color);
+  }
 
   switch (ext) {
     case 'fap':
@@ -123,6 +126,8 @@ String fileTypeLabel(RemoteEntry e) {
       return l10n.typeInfrared;
     case 'rfid':
       return l10n.typeRfid;
+    case 't5577':
+      return 'T5577';
     case 'ibtn':
       return 'iButton';
     case 'bad':

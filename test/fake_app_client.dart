@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
+import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 
@@ -31,6 +32,10 @@ class FakeAppClient implements FlipperClient {
 
   /// Raised instead of answering a storage read, when set.
   Object? readThrows;
+
+  /// Raised instead of answering a storage stat, when set. A refusal with
+  /// `FlipperRpcStorageNotExistException` is a file that is not there.
+  Object? statThrows;
 
   /// Raised instead of answering `appButtonPress`, when set. A five-second
   /// RPC timeout over a link that has gone quiet is the real one.
@@ -119,6 +124,11 @@ class FakeAppClient implements FlipperClient {
       onFrame?.call(frame);
       return const [];
     }
+    if (request.hasStorageStatRequest()) {
+      calls.add('storageStat(${request.storageStatRequest.path})');
+      if (statThrows != null) throw statThrows!;
+      return [Main(storageStatResponse: StatResponse())];
+    }
     if (request.hasAppButtonPressRequest()) {
       if (pressThrows != null) throw pressThrows!;
       calls.add('appButtonPress');
@@ -131,6 +141,32 @@ class FakeAppClient implements FlipperClient {
     }
     calls.add('unexpected ${request.whichContent()}');
     return const [];
+  }
+
+  /// A class member rather than an extension, so the fake has to answer it
+  /// itself: `storageStat` is one of the calls that go through it. Another
+  /// copy of the forwarder `FlipperRpcFake` in `archive_fakes.dart` carries;
+  /// moving this fake onto it is #267.
+  @override
+  Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
+    Main request,
+    T? Function(Main frame) pick, {
+    Duration timeout = const Duration(seconds: 8),
+    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
+    void Function(Main frame)? onFrame,
+  }) async {
+    final frames = await callRpcFrames(
+      request,
+      timeout: timeout,
+      priority: priority,
+      onFrame: onFrame,
+    );
+    return FlipperRpcBatch<T>(
+      commandId: request.commandId,
+      request: request,
+      frames: frames,
+      items: [for (final f in frames) ?pick(f)],
+    );
   }
 
   @override

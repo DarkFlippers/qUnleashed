@@ -520,8 +520,14 @@ import 'ratchet.dart';
 /// Flipper once per firmware. `get` failing, or finding a copy that no longer
 /// matches its MD5, means this visit reads it off the Flipper; `put` failing
 /// means the next one does too. Once per dictionary opened.
+///
+/// The forty-first is `EmulateService.launchApp` finding that the app a file
+/// is handed to is not on the SD card - the T5577 app, which ships in the
+/// firmware's resources, for a `.t5577` dump. The user is told exactly that,
+/// so it alerts nobody, but the open they asked for did not happen and this
+/// line is the only record of why. Once per tap.
 const Map<String, int> kBudget = {
-  'services': 40,
+  'services': 41,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

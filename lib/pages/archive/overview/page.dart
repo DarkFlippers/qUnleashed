@@ -391,7 +391,7 @@ class _KeyFavTile extends StatelessWidget {
     return Row(
       children: [
         QIconBadge(
-          asset: flipperKey.category.asset,
+          asset: flipperKey.asset,
           color: flipperKey.category.color,
           iconSize: 22,
         ),

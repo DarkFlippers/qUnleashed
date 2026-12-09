@@ -93,6 +93,7 @@ const Map<String, String> _kLanguageByExtension = {
   'ir': 'keyfile',
   'nfc': 'keyfile',
   'rfid': 'keyfile',
+  't5577': 'keyfile',
   'ibtn': 'keyfile',
   'fmf': 'keyfile',
   'u2f': 'keyfile',

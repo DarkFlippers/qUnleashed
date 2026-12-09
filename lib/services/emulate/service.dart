@@ -12,6 +12,11 @@ enum EmulateError {
   notConnected,
   notEmulatable,
   appStartFailed,
+
+  /// The app a file is handed to is not on the SD card: a
+  /// [ArchiveKey.hasExtensionApp] file whose .fap ships in the firmware's
+  /// resources, which a Flipper can be without.
+  appMissing,
   loadFileFailed,
   busy,
 }
@@ -72,6 +77,12 @@ class EmulateService {
   }
 
   Future<EmulateResult> _start(ArchiveKey key) async {
+    // A file handed to an app of its own is opened by [launchApp], never
+    // emulated: that app has no RPC scene to load it into. The callers keep
+    // such files away from here already; this is the rule, not the filter.
+    if (key.hasExtensionApp) {
+      return EmulateResult.fail(EmulateError.notEmulatable);
+    }
     final appName = key.category.flipperAppName;
     if (appName == null) return EmulateResult.fail(EmulateError.notEmulatable);
 
@@ -133,25 +144,67 @@ class EmulateService {
       return EmulateResult.fail(EmulateError.notConnected);
     }
 
-    final appName = key.category.flipperAppName;
+    final appName = key.appName;
     if (appName == null) return EmulateResult.fail(EmulateError.notEmulatable);
 
     try {
       await _client.appStart(
         StartRequest(name: appName, args: key.remotePath),
-        timeout: const Duration(seconds: 10),
+        // A .fap is read off the SD card before the loader answers, and a .fap
+        // started by its path gets 15 seconds everywhere else in the app.
+        timeout: Duration(seconds: key.hasExtensionApp ? 15 : 10),
       );
     } on FlipperRpcAppSystemLockedException {
       return EmulateResult.fail(EmulateError.busy);
     } on FlipperRpcBusyException {
       return EmulateResult.fail(EmulateError.busy);
     } catch (e) {
-      // As above, on the path that opens an app for the user to drive.
-      LogService.warn('[Emulate] launchApp appStart failed: $e');
+      // Over RPC a .fap that is not there comes back as invalid parameters:
+      // rpc_app.c maps the loader's unknown-app status to it and drops the
+      // loader's message. The stat is trusted over that mapping, and asked
+      // only on that answer: any other answer from the Flipper means the
+      // loader found the file, and no answer means a stat would only wait on
+      // the same link. The firmware's 125 kHz RFID app looks for the T5577
+      // app the same way before handing it a dump. Inline until flipperlib
+      // can say whether a path exists (#268).
+      final statError =
+          key.hasExtensionApp && e is FlipperRpcInvalidParametersException
+          ? await _statFailure(appName)
+          : null;
+      if (statError is FlipperRpcStorageNotExistException) {
+        LogService.caught(
+          '[Emulate] the app for .${key.extension} is not on the SD card',
+        );
+        return EmulateResult.fail(EmulateError.appMissing);
+      }
+      // As above, on the path that opens an app for the user to drive. The
+      // category and extension rather than the app: a path's file name goes
+      // out as `<name>`, and the file name is the half that says which app.
+      // Any other stat failure is nobody saying, so the start's failure is
+      // the answer, and the stat's goes into its line rather than one of its
+      // own: it is the same failure, usually the same dead link.
+      LogService.warn(
+        '[Emulate] launchApp failed for ${key.category.name} '
+        '.${key.extension}: $e'
+        '${statError == null ? '' : ', and the stat of the app: $statError'}',
+      );
       return EmulateResult.fail(EmulateError.appStartFailed);
     }
 
     return EmulateResult.ok();
+  }
+
+  /// What a stat of [path] threw, or null when the Flipper answered it.
+  Future<Object?> _statFailure(String path) async {
+    try {
+      await _client.storageStat(
+        StatRequest(path: path),
+        timeout: const Duration(seconds: 10),
+      );
+      return null;
+    } catch (e) {
+      return e;
+    }
   }
 
   Future<String?> fetchProtocol(ArchiveKey key) async {

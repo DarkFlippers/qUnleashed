@@ -337,6 +337,8 @@ class HomeWidgetService {
     EmulateError.notConnected => WidgetState.errorNoDevice,
     EmulateError.notEmulatable ||
     EmulateError.appStartFailed ||
+    // A widget only runs RPC emulations, never a file handed to an app.
+    EmulateError.appMissing ||
     null => WidgetState.errorFailed,
   };
 
