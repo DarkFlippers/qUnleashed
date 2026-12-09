@@ -12,6 +12,8 @@ import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
+import 'archive_fakes.dart' show listingOf, tag;
+import 'documents_root_fakes.dart' show useTempRoot;
 import 'fake_device.dart';
 
 /// Why an operation in the file manager failed, and how long that survives.
@@ -43,6 +45,21 @@ class _RefusingFlipper implements FlipperClient {
   /// reconnect.
   bool connecting = false;
 
+  /// Loses the link: everything but a listing fails, and the Flipper is on
+  /// its way back - or, unless [reconnecting], gone.
+  void drop({bool reconnecting = true}) {
+    refuses = StateError('Bad state: No active transport');
+    alive = false;
+    connecting = reconnecting;
+  }
+
+  /// The Flipper is back, refusing nothing.
+  void restore() {
+    alive = true;
+    connecting = false;
+    refuses = null;
+  }
+
   @override
   FlipperSessionBinding bindCurrentSession() => alive || connecting
       ? FlipperSessionBinding.to(
@@ -60,15 +77,19 @@ class _RefusingFlipper implements FlipperClient {
   /// Reads asked for, refused or not.
   var reads = 0;
 
-  /// Whether a wait for the session sees the Flipper come back, after
-  /// [comeBackAfter]: alive, refusing nothing - or only [refusesOnReturn],
-  /// once. Otherwise the wait runs its whole timeout out, or [waitEndsAfter]
-  /// when set, as a wait does that a disconnect on the active session ends -
-  /// another Flipper's, or a superseded connect's.
+  /// Runs as a read reaches the Flipper, refused or not.
+  void Function()? onRead;
+
+  /// Whether a wait for the session sees the Flipper come back: alive,
+  /// refusing nothing - or only [refusesOnReturn], once.
   bool comesBack = false;
-  Duration comeBackAfter = Duration.zero;
   Object? refusesOnReturn;
-  Duration? waitEndsAfter;
+
+  /// How long a wait takes to end. Unset, one that sees the Flipper come
+  /// back ends at once and one that does not runs its whole timeout out; set
+  /// on the second, it is a wait a disconnect on the active session ends -
+  /// another Flipper's, or a superseded connect's.
+  Duration? waitTakes;
 
   /// Raised instead of taking the next write, once.
   Object? _refusesOnce;
@@ -87,14 +108,11 @@ class _RefusingFlipper implements FlipperClient {
   Future<bool> waitForRpcSession(Duration timeout) async {
     waits.add(timeout);
     onWait?.call();
-    if (!comesBack) {
-      await Future<void>.delayed(waitEndsAfter ?? timeout);
-      return false;
-    }
-    await Future<void>.delayed(comeBackAfter);
-    alive = true;
-    connecting = false;
-    refuses = null;
+    await Future<void>.delayed(
+      waitTakes ?? (comesBack ? Duration.zero : timeout),
+    );
+    if (!comesBack) return false;
+    restore();
     _refusesOnce = refusesOnReturn;
     return true;
   }
@@ -145,13 +163,15 @@ class _RefusingFlipper implements FlipperClient {
   List<Main> _framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       if (listRefuses != null) throw listRefuses!;
-      final files = tree[request.storageListRequest.path] ?? const [];
-      return [Main(storageListResponse: ListResponse()..file.addAll(files))];
+      return [listingOf(tree, request.storageListRequest.path)];
     }
     if (request.hasStorageDeleteRequest()) {
       deletes.add(request.storageDeleteRequest.path);
     }
-    if (request.hasStorageReadRequest()) reads++;
+    if (request.hasStorageReadRequest()) {
+      reads++;
+      onRead?.call();
+    }
     if (refuses != null) throw refuses!;
     return const [];
   }
@@ -303,9 +323,19 @@ void main() {
     late List<String> paths;
     var writes = 0;
 
+    /// A controller that takes its Flipper for gone after [allowance] spent
+    /// waiting for one reconnect.
+    FileManagerController allowing(Duration allowance) {
+      final short = FileManagerController(
+        client: client,
+        reconnectAllowance: allowance,
+      );
+      addTearDown(short.dispose);
+      return short;
+    }
+
     setUp(() {
-      final local = io.Directory.systemTemp.createTempSync('fm_batch');
-      addTearDown(() => local.deleteSync(recursive: true));
+      final local = useTempRoot();
       paths = [
         for (final name in ['a.sub', 'b.sub', 'c.sub'])
           (io.File(
@@ -317,8 +347,7 @@ void main() {
     });
 
     test('stops at a file that failed with the Flipper gone', () async {
-      client.refuses = StateError('Bad state: No active transport');
-      client.alive = false;
+      client.drop(reconnecting: false);
 
       final result = await ctrl.uploadLocal(paths);
 
@@ -351,9 +380,7 @@ void main() {
       'sends a file again once its Flipper is back from a reconnect',
       () async {
         client
-          ..refuses = StateError('Bad state: No active transport')
-          ..alive = false
-          ..connecting = true
+          ..drop()
           ..comesBack = true;
         // What the case stands on: a binding that is reconnecting, which is
         // neither alive nor gone.
@@ -382,10 +409,8 @@ void main() {
     test('goes on past a wait that ended with its Flipper still '
         'reconnecting', () async {
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
-        ..waitEndsAfter = Duration.zero;
+        ..drop()
+        ..waitTakes = Duration.zero;
 
       final result = await ctrl.uploadLocal(paths);
 
@@ -399,18 +424,10 @@ void main() {
     // to fail: a real one waits up to thirty seconds for the reconnect inside
     // flipperlib first, and that would spend the allowance before any wait.
     test('does not count the time a write took to fail as waiting', () async {
-      const allowance = Duration(milliseconds: 300);
-      final short = FileManagerController(
-        client: client,
-        initialPath: '/ext',
-        reconnectAllowance: allowance,
-      );
-      addTearDown(short.dispose);
+      final short = allowing(const Duration(milliseconds: 300));
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
-        ..waitEndsAfter = const Duration(milliseconds: 20)
+        ..drop()
+        ..waitTakes = const Duration(milliseconds: 20)
         ..refuseTakes = const Duration(milliseconds: 150);
 
       final result = await short.uploadLocal(paths);
@@ -428,12 +445,9 @@ void main() {
     test(
       'reads a file again once its Flipper is back from a reconnect',
       () async {
-        final local = io.Directory.systemTemp.createTempSync('fm_down');
-        addTearDown(() => local.deleteSync(recursive: true));
+        final local = useTempRoot();
         client
-          ..refuses = StateError('Bad state: No active transport')
-          ..alive = false
-          ..connecting = true
+          ..drop()
           ..comesBack = true;
 
         final failed = await ctrl.downloadEntriesTo([
@@ -453,9 +467,7 @@ void main() {
     // same, as it does when the link drops again under the retry.
     test('says why a file failed again once its Flipper was back', () async {
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
+        ..drop()
         ..comesBack = true
         ..refusesOnReturn = StateError('Bad state: No active transport');
 
@@ -470,26 +482,14 @@ void main() {
     // each time coming back, has the whole of it for the second as well.
     test('starts the allowance afresh once its Flipper is back', () async {
       const allowance = Duration(milliseconds: 100);
-      final short = FileManagerController(
-        client: client,
-        initialPath: '/ext',
-        reconnectAllowance: allowance,
-      );
-      addTearDown(short.dispose);
+      final short = allowing(allowance);
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
+        ..drop()
         ..comesBack = true
-        ..comeBackAfter = const Duration(milliseconds: 80)
+        ..waitTakes = const Duration(milliseconds: 80)
         ..onWrite = () {
           // c.sub, after a.sub twice and b.sub: the link drops again.
-          if (++writes == 4) {
-            client
-              ..refuses = StateError('Bad state: No active transport')
-              ..alive = false
-              ..connecting = true;
-          }
+          if (++writes == 4) client.drop();
         };
 
       final result = await short.uploadLocal(paths);
@@ -509,33 +509,18 @@ void main() {
     // active one comes back unseen. It is asked once the wait ends, the file
     // goes again, and the next reconnect has an allowance of its own.
     test('finds its Flipper back when the wait could not see it', () async {
-      const allowance = Duration(milliseconds: 100);
-      final short = FileManagerController(
-        client: client,
-        initialPath: '/ext',
-        reconnectAllowance: allowance,
-      );
-      addTearDown(short.dispose);
+      final short = allowing(const Duration(milliseconds: 100));
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
+        ..drop()
         ..onWait = () {
-          Timer(const Duration(milliseconds: 20), () {
-            client
-              ..alive = true
-              ..connecting = false
-              ..refuses = null;
-          });
+          Timer(const Duration(milliseconds: 20), client.restore);
         }
         ..onWrite = () {
           // b.sub, after a.sub twice: the link drops again, and this time the
           // wait sees it come back.
           if (++writes == 3) {
             client
-              ..refuses = StateError('Bad state: No active transport')
-              ..alive = false
-              ..connecting = true
+              ..drop()
               ..onWait = null
               ..comesBack = true;
           }
@@ -555,11 +540,9 @@ void main() {
     test('keeps a reason something else left during the wait', () async {
       Future<bool>? making;
       client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true
+        ..drop()
         ..comesBack = true
-        ..comeBackAfter = const Duration(milliseconds: 20)
+        ..waitTakes = const Duration(milliseconds: 20)
         ..onWait = () {
           client.refuses = StateError('ERROR_STORAGE_DENIED');
           making = ctrl.mkdir('x');
@@ -579,15 +562,10 @@ void main() {
     // because no file after it is left to notice the cancel.
     test('takes a cancel during the wait at once', () async {
       client
-        ..waitEndsAfter = const Duration(seconds: 5)
+        ..waitTakes = const Duration(seconds: 5)
         ..onWait = ctrl.cancelTransfer
         ..onWrite = () {
-          if (++writes == 3) {
-            client
-              ..refuses = StateError('Bad state: No active transport')
-              ..alive = false
-              ..connecting = true;
-          }
+          if (++writes == 3) client.drop();
         };
 
       await expectLater(
@@ -597,20 +575,35 @@ void main() {
       expect(writes, 3, reason: 'nothing is tried again after it');
     });
 
+    // A read the link drop failed while the user was cancelling it comes back
+    // as a failure, not as a cancel - flipperlib sees a cancel only on a frame.
+    // Nothing is waited for then, and nothing is left listening for a
+    // reconnect the batch no longer wants.
+    test('waits for nothing once cancelled', () async {
+      final local = useTempRoot();
+      client
+        ..drop()
+        ..onRead = ctrl.cancelTransfer;
+
+      await expectLater(
+        ctrl
+            .downloadEntriesTo([
+              for (final name in ['a.sub', 'b.sub'])
+                RemoteEntry(name: name, size: 0, isDir: false),
+            ], destDir: local.path)
+            .timeout(const Duration(seconds: 1)),
+        throwsA(isA<FlipperReadCancelledException>()),
+      );
+      expect(client.reads, 1, reason: 'b.sub was not tried');
+      expect(client.waits, isEmpty);
+    });
+
     // A reconnect can stay in progress without end, and a wait per file would
     // cost the whole allowance for every file left.
     test('stops once its Flipper has been reconnecting for the whole '
         'allowance', () async {
-      final impatient = FileManagerController(
-        client: client,
-        initialPath: '/ext',
-        reconnectAllowance: const Duration(milliseconds: 20),
-      );
-      addTearDown(impatient.dispose);
-      client
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false
-        ..connecting = true;
+      final impatient = allowing(const Duration(milliseconds: 20));
+      client.drop();
 
       final result = await impatient.uploadLocal(paths);
 
@@ -625,10 +618,9 @@ void main() {
     test('counts a file the user skipped as skipped when it stops', () async {
       client
         ..tree = {
-          '/ext': [fl.File(name: 'c.sub', type: File_FileType.FILE, size: 5)],
+          '/ext': [tag('c.sub', size: 5)],
         }
-        ..refuses = StateError('Bad state: No active transport')
-        ..alive = false;
+        ..drop(reconnecting: false);
 
       final result = await ctrl.uploadLocal(
         paths,
@@ -648,15 +640,11 @@ void main() {
     // of the reason the batch stopped.
     test('a move that stops deletes no folder, and keeps its reason', () async {
       client.tree = {
-        '/ext/src/X': [fl.File(name: 'x.sub', type: File_FileType.FILE)],
-        '/ext/src/Y': [fl.File(name: 'y.sub', type: File_FileType.FILE)],
+        '/ext/src/X': [tag('x.sub', size: 0)],
+        '/ext/src/Y': [tag('y.sub', size: 0)],
       };
       client.onWrite = () {
-        if (++writes == 2) {
-          client
-            ..refuses = StateError('Bad state: No active transport')
-            ..alive = false;
-        }
+        if (++writes == 2) client.drop(reconnecting: false);
       };
 
       final failures = await ctrl.copyInto([

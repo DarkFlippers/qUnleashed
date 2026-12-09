@@ -590,10 +590,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
                 ? l10n.fwuDescCantCheck
                 : l10n.fwuDescUpToDate),
         enabled: false,
-        // Not after a failed refresh: "same as installed" was judged against a
-        // directory that may be arbitrarily old, and the install looks the
-        // channel up again when it runs, so what it fetches need not be the
-        // installed build.
+        // Not after a failed refresh either: the install looks the channel up
+        // again when it runs, so what it fetches need not be the installed
+        // build.
         offersReinstall: !widget.fetchState.hasFailed,
       ),
       InstallAction.update => _ResolvedButtonState(

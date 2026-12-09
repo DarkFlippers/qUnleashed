@@ -153,10 +153,10 @@ class _Transfer {
   final Map<String, RemoteEntry> pending = {};
   String? label;
   double progress = 0;
-  bool cancelled = false;
 
-  /// Completes when [cancelled] is set, for a wait that has to end on it.
+  /// Completed by a cancel, for a wait that has to end on it.
   final stopped = Completer<void>();
+  bool get cancelled => stopped.isCompleted;
   String? busy;
   double busyProgress = 0;
 }
@@ -271,7 +271,6 @@ class FileManagerController extends ChangeNotifier {
 
   void _cancel(_Transfer? transfer) {
     if (transfer == null || transfer.cancelled) return;
-    transfer.cancelled = true;
     transfer.stopped.complete();
     _notify();
   }
@@ -666,15 +665,12 @@ class FileManagerController extends ChangeNotifier {
     final left = _reconnectAllowance - waited.elapsed;
     if (left <= Duration.zero) return false;
     waited.start();
-    try {
-      final back = await Future.any([
-        _client.waitForRpcSession(left),
-        t.stopped.future.then((_) => false),
-      ]);
-      return back || _client.bindCurrentSession().isAlive;
-    } finally {
-      waited.stop();
-    }
+    final back = await Future.any([
+      _client.waitForRpcSession(left),
+      t.stopped.future.then((_) => false),
+    ]);
+    waited.stop();
+    return back || _client.bindCurrentSession().isAlive;
   }
 
   Future<bool> _sameContent(_Job job) async {
@@ -1142,11 +1138,10 @@ class FileManagerController extends ChangeNotifier {
           // Copied, but the Flipper went before its source could go: the move
           // did not finish. A delete now would fail on the dead link and put
           // its error where the reason the batch stopped was.
-          if (outcome.flipperGone) {
+          if (outcome.flipperGone ||
+              !await delete(source.path, recursive: true)) {
             failures++;
-            continue;
           }
-          if (!await delete(source.path, recursive: true)) failures++;
         }
         return failures;
       },

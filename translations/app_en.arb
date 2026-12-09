@@ -7361,7 +7361,7 @@
 
   "emuAppMissing": "The app that opens this file is not on the Flipper''s SD card. It is part of the firmware''s resources: updating the firmware, or installing it from a .tgz file, puts it back",
   "@emuAppMissing": {
-    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs. This app does not offer to reinstall the build already on the Flipper, so the second way is a firmware package (.tgz) installed from a file."
+    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs - a reinstall of the build already on the Flipper counts as one. The second way is a firmware package (.tgz) installed from a file."
   },
   "emuAppOpenFailed": "Could not open the app on the device",
   "@emuAppOpenFailed": {
