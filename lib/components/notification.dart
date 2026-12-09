@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,17 @@ import '../theme/colors/status.dart';
 import '../theme/theme.dart';
 
 enum QNotificationType { error, info, warning, good }
+
+/// What a person can act on from a failure, for a notification to name: a
+/// full disk, a denied folder, the platform's own sentence - without the
+/// exception's type and path around it.
+String failureReason(Object e) => switch (e) {
+  FileSystemException(:final osError?) => osError.message,
+  FileSystemException(:final message) => message,
+  PlatformException(:final message?) => message,
+  PlatformException(:final code) => code,
+  _ => '$e',
+};
 
 class QNotification {
   const QNotification._();

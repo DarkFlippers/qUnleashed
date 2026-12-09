@@ -212,9 +212,40 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     _updateScrollOffset();
 
+    _keepPlaceOverTrimmedLines();
+
     if (_stickToBottom) {
       _offset.correctBy(_maxScrollExtent - _scrollOffset);
     }
+  }
+
+  /// qUnleashed: the buffer [_seenTrimmed] was counted on, and how many lines
+  /// it had trimmed off the top of its scrollback by the last layout.
+  Object? _seenBuffer;
+  int _seenTrimmed = 0;
+
+  /// qUnleashed: keeps a view that is scrolled up on the lines it shows.
+  ///
+  /// Once the scrollback is full, every new line pushes the oldest one out,
+  /// and everything left moves up a line under an offset that stays put.
+  /// Upstream drew that as text crawling up the screen while it was being
+  /// read or selected. A view that follows the bottom needs nothing here,
+  /// and a switch to the other buffer is not a trim.
+  ///
+  /// ESC[3J - the Flipper's Ctrl+L - trims the whole scrollback at once, and
+  /// counts the same way: a view scrolled up lands at the top, which after a
+  /// clear is all there is.
+  void _keepPlaceOverTrimmedLines() {
+    final lines = _terminal.buffer.lines;
+    final trimmed = lines.trimmedCount;
+    final dropped =
+        identical(_seenBuffer, lines) ? trimmed - _seenTrimmed : 0;
+    _seenBuffer = lines;
+    _seenTrimmed = trimmed;
+    if (dropped <= 0 || _stickToBottom) return;
+    final target =
+        max(_scrollOffset - dropped * _painter.cellSize.height, 0.0);
+    _offset.correctBy(target - _scrollOffset);
   }
 
   /// Total height of the terminal in pixels. Includes scrollback buffer.

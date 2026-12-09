@@ -19,6 +19,7 @@ class TerminalGestureDetector extends StatefulWidget {
     this.onLongPressUp,
     this.onDragStart,
     this.onDragUpdate,
+    this.onDragEnd,
     this.onDoubleTapDown,
   });
 
@@ -50,6 +51,10 @@ class TerminalGestureDetector extends StatefulWidget {
 
   final GestureDragUpdateCallback? onDragUpdate;
 
+  /// qUnleashed: the drag ended or was cancelled - either way it stopped
+  /// selecting, so one callback.
+  final VoidCallback? onDragEnd;
+
   @override
   State<TerminalGestureDetector> createState() =>
       _TerminalGestureDetectorState();
@@ -67,6 +72,11 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   // The down handler is force-run on success of a single tap and optimistically
   // run before a long press success.
   void _handleTapDown(TapDownDetails details) {
+    // qUnleashed: a second press that became a long-press or a drag never
+    // lifted as a tap, so nothing cleared the flag, and the next tap's lift
+    // was taken for the end of a double-tap - and the selection it lets go of
+    // stayed.
+    _isDoubleTap = false;
     widget.onTapDown?.call(details);
 
     if (_doubleTapTimer != null &&
@@ -135,7 +145,12 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
         instance
           ..onLongPressStart = widget.onLongPressStart
           ..onLongPressMoveUpdate = widget.onLongPressMoveUpdate
-          ..onLongPressUp = widget.onLongPressUp;
+          ..onLongPressUp = widget.onLongPressUp
+          // qUnleashed: a touch the system takes back - a call, the app
+          // switcher - ends a long-press with no up, and the edge scroll it
+          // started would run on. A press that never became a long-press
+          // cancels too, and ends nothing.
+          ..onLongPressCancel = widget.onLongPressUp;
       },
     );
 
@@ -149,7 +164,9 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
         instance
           ..dragStartBehavior = DragStartBehavior.down
           ..onStart = widget.onDragStart
-          ..onUpdate = widget.onDragUpdate;
+          ..onUpdate = widget.onDragUpdate
+          ..onEnd = (widget.onDragEnd == null ? null : (_) => widget.onDragEnd!())
+          ..onCancel = widget.onDragEnd;
       },
     );
 

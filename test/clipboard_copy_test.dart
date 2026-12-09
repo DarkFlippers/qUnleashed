@@ -19,26 +19,34 @@ import 'package:qunleashed/components/clipboard.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/components/notification.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/theme/theme.dart';
+
+import 'kept_lines.dart';
 
 /// A button that copies, so the helper runs with a real `BuildContext`.
 ///
 /// `showNotification` reaches for `Overlay.of(context, rootOverlay: true)`, so
 /// the helper cannot be called against a bare context - it needs to be under a
 /// `MaterialApp`, and the tap is the least ceremonious way to get there.
-Widget wrap(String text) => MaterialApp(
-  theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-  home: Scaffold(
-    body: Builder(
-      builder: (context) => Center(
-        child: TextButton(
-          onPressed: () => copyTextToClipboard(context, text),
-          child: const Text('copy'),
+Widget wrap(String text, {String Function(String reason)? failedMessage}) =>
+    MaterialApp(
+      theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Center(
+            child: TextButton(
+              onPressed: () => copyTextToClipboard(
+                context,
+                text,
+                failedMessage: failedMessage,
+              ),
+              child: const Text('copy'),
+            ),
+          ),
         ),
       ),
-    ),
-  ),
-);
+    );
 
 /// Answers `Clipboard.setData` with [refuse], or records what went through.
 ///
@@ -68,8 +76,9 @@ void main() {
   testWidgets('a refused clipboard says so instead of going quiet', (
     tester,
   ) async {
-    // The branch the helper exists for. `TransactionTooLargeException` is the
-    // code Android raises when the text is over the Binder cap.
+    // The branch the helper exists for: Android refuses a text over the
+    // Binder cap with `TransactionTooLargeException`. Here it is a code with
+    // no message, which the toast falls back to.
     mockClipboard(
       tester,
       refuse: PlatformException(code: 'TransactionTooLargeException'),
@@ -83,15 +92,71 @@ void main() {
     await tester.pump();
 
     expect(
-      find.textContaining('TransactionTooLargeException'),
+      find.text(l10nGlobal.commonCopyFailed('TransactionTooLargeException')),
       findsOneWidget,
-      reason: 'the failure names itself, rather than showing no toast at all',
+      reason:
+          'the failure names itself, rather than showing no toast at all, '
+          'and by its code rather than the whole exception',
     );
     expect(
       find.text(l10nGlobal.commonCopied),
       findsNothing,
       reason: 'and does not claim success',
     );
+  });
+
+  // The toast is gone in two seconds; the kept line is what a report has.
+  testWidgets('a refusal is kept at caught, with the length', (tester) async {
+    recordKeptLines();
+    mockClipboard(
+      tester,
+      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    );
+
+    await tester.pumpWidget(wrap('twelve chars'));
+    await tester.tap(find.text('copy'));
+    await tester.pump();
+    await tester.pump();
+
+    final kept = keptAbout('[Clipboard] copying 12 characters failed');
+    expect(kept, hasLength(1));
+    expect(keptLevelOf(kept.single), KeptLevel.caught);
+    expect(kept.single, contains('set refused'));
+  });
+
+  testWidgets("a caller's failure sentence replaces the default", (
+    tester,
+  ) async {
+    mockClipboard(
+      tester,
+      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    );
+    await tester.pumpWidget(
+      wrap('text', failedMessage: (reason) => 'too much ($reason)'),
+    );
+
+    await tester.tap(find.text('copy'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('too much (set refused)'), findsOneWidget);
+  });
+
+  testWidgets('a refusal reads as its message, not as the exception', (
+    tester,
+  ) async {
+    mockClipboard(
+      tester,
+      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    );
+
+    await tester.pumpWidget(wrap('text'));
+    await tester.tap(find.text('copy'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.textContaining('set refused'), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
   });
 
   testWidgets('a write that lands confirms it, and carries the text', (

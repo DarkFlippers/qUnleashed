@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -301,6 +302,7 @@ class TerminalViewState extends State<TerminalView> {
       terminalController: _controller,
       onTapUp: _onTapUp,
       onTapDown: _onTapDown,
+      onSingleTapUp: _onSingleTapUp,
       onSecondaryTapDown:
           widget.onSecondaryTapDown != null ? _onSecondaryTapDown : null,
       onSecondaryTapUp:
@@ -345,16 +347,63 @@ class TerminalViewState extends State<TerminalView> {
     widget.onTapUp?.call(details, offset);
   }
 
-  void _onTapDown(_) {
+  /// qUnleashed: a finger asks for the keyboard when it lifts, not when it
+  /// lands, and a selection is let go when a press lifts as a tap.
+  ///
+  /// A tap-down fires 100 ms into a press that is held, long-press included.
+  /// Upstream opened the keyboard there, so the page shrank and scrolled to
+  /// the bottom under a long-press that had not yet picked its word - which it
+  /// then picked, at 500 ms, from wherever the text had moved to. It cleared a
+  /// selection there too, and on a page that holds its output while text is
+  /// selected, that drew the held output under a long-press about to pick
+  /// another word. Now a long-press or a drag replaces a selection without it
+  /// ever being gone (on blank cells it is left as it was), and a tap lets it
+  /// go on lift without opening the keyboard.
+  ///
+  /// A mouse keeps upstream's tap-down focus: a press held still and then
+  /// dragged never lifts as a tap, so waiting for the lift would never focus
+  /// it. (A quick drag wins before the tap-down fires, so it gets no focus
+  /// either way.)
+  void _onTapDown(TapDownDetails details) {
+    if (_controller.selection != null) return;
+    if (_waitsForLift(details.kind)) return;
+    _requestInput();
+  }
+
+  void _onSingleTapUp(TapUpDetails details) {
     if (_controller.selection != null) {
       _controller.clearSelection();
-    } else {
-      if (!widget.hardwareKeyboardOnly) {
-        _customTextEditKey.currentState?.requestKeyboard();
-      } else {
-        _focusNode.requestFocus();
-      }
+      return;
     }
+    if (!_waitsForLift(details.kind)) return;
+    _requestInput();
+  }
+
+  bool _waitsForLift(PointerDeviceKind? kind) =>
+      !widget.hardwareKeyboardOnly &&
+      kind != PointerDeviceKind.mouse &&
+      kind != PointerDeviceKind.trackpad;
+
+  void _requestInput() {
+    if (!widget.hardwareKeyboardOnly) {
+      _customTextEditKey.currentState?.requestKeyboard();
+    } else {
+      _focusNode.requestFocus();
+    }
+  }
+
+  /// qUnleashed: scrolls the view by [delta] pixels, within its extent, for
+  /// a selection dragged past an edge. False when it was already at that end.
+  bool scrollSelectionBy(double delta) {
+    final position = _scrollableKey.currentState?.position;
+    if (position == null) return false;
+    final target = (position.pixels + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (target == position.pixels) return false;
+    position.jumpTo(target);
+    return true;
   }
 
   void _onSecondaryTapDown(TapDownDetails details) {

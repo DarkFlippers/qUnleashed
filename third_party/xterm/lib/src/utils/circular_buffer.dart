@@ -226,8 +226,17 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     if (count > _length) count = _length;
     _startIndex += count;
     _startIndex %= _array.length;
+    // qUnleashed: upstream moved the start without counting it, so every line
+    // left behind kept its old index. A selection made after ESC[3J - which
+    // the Flipper's own Ctrl+L sends - was drawn, and copied, that many lines
+    // too far down.
+    _absoluteStartIndex += count;
     _length -= count;
   }
+
+  /// qUnleashed: how many elements have ever been trimmed off the start, so a
+  /// view scrolled into the list can stay on the same elements as it shifts.
+  int get trimmedCount => _absoluteStartIndex;
 
   /// Replaces all elements in the list with [replacement].
   void replaceWith(List<T> replacement) {

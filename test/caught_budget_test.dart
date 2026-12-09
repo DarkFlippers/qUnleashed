@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 4. Three are the shim's:
+/// `components` is 5. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the five surfaces
@@ -317,6 +317,13 @@ import 'ratchet.dart';
 /// comment: the record is once per key, not once per widget, because every
 /// later `QIcon` with that key re-asks and sixteen icons on a cold start are
 /// sixteen bodies that cannot fold. #441.
+///
+/// **The fifth is `clipboard.dart`'s** - *the clipboard refused a copy*, in
+/// `copyTextToClipboard`. Android carries the write over a Binder
+/// transaction capped near a megabyte, and since #594 the CLI's Copy all
+/// hands it a whole scrollback, so the refusal arrives exactly when the
+/// payload is biggest. Once per copy the user asked for, with the length.
+///
 /// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
 /// which lived in `storage/paths.dart` when it was written and moved to
 /// `storage/documents_root.dart` with the rest of the resolution in #514.
@@ -558,8 +565,10 @@ const Map<String, int> kBudget = {
   //    the app's key hand-back land nothing on a card whose folder had never
   //    been created, with the card's key already erased.
   //
-  // 16. `DeviceLogsPage._save` unable to write the log the user asked to save.
-  //    The toast says it failed; the line says why (permission, disk, picker).
+  // 16. `saveTextToPickedFile` in `remote/save_text.dart` unable to write
+  //    what the user asked to save - the Device logs page's log, and since
+  //    #594 the CLI's session too, through the one site. The toast says it
+  //    failed; the line says why (permission, disk, picker).
   //
   // 17. `DeviceLogsPage._checkStarted`: a `log` command the device never
   //    answered, so the log the user asked for did not start. Once per start.
@@ -602,10 +611,13 @@ const Map<String, int> kBudget = {
   //    At most three per save - a file cut short, the write over it refused,
   //    the reload taking in the recovery tools' copy - and two otherwise; saves
   //    are coalesced to one per burst of edits.
-  'pages/tools': 26,
+  //
+  // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
+  //    so nothing was pasted. Once per paste the user asked for (#594).
+  'pages/tools': 27,
   'pages/flibler': 0,
   'pages/apps': 1,
-  'components': 4,
+  'components': 5,
 };
 
 const String kAdr = 'docs/adr/0013-observability-with-sentry.md';

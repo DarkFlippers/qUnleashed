@@ -12,6 +12,8 @@ analyzer:
     - lib/modules/*/example/**
     - lib/modules/extensions/**
     - lib/modules/irondash/**
+    # Upstream code under its own style, patched in place; see its README.
+    - third_party/**
     - android/**
     - ios/**
     - web/**

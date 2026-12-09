@@ -159,7 +159,10 @@ dependencies:
   # download is being run beside an installed copy. Already in the graph
   # through device_info_plus; named here because the app now imports it.
   win32_registry: ^3.0.3
-  xterm: ^4.0.0
+  # 4.0.0, the last release (February 2024), carried here with patches for
+  # selecting and copying in the CLI. third_party/xterm/README.md lists them.
+  xterm:
+    path: third_party/xterm
   share_plus: ^13.3.1
   firebase_core: ^4.11.0
   # 16.7.1 rather than 16.4.1 because `push_service.dart` switches on

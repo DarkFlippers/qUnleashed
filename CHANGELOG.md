@@ -14,6 +14,7 @@
 - Flibler: **Compile apps on Windows, and show why a build failed** (by @mishamyte | PR #584)
 - Tools: **Key Dictionaries, to add, delete and reorder the keys your Flipper tries before its built-in ones** (by @mishamyte | PR #587 | Closes #588)
 - Flibler: **Show what this computer still needs to build apps, and install it in one step** (by @mishamyte | PR #591)
+- CLI: **Copy and paste that work on a phone and a desktop, a row of the keys a phone lacks, and text that holds still while you select** (by @mishamyte | PR #597 | Fixes #594)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
