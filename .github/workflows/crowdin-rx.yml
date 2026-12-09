@@ -167,6 +167,9 @@ jobs:
           flutter pub get --enforce-lockfile > "${RUNNER_TEMP}/l10n.txt" 2>&1
           status=$?
           if [ "$status" -eq 0 ]; then
+            # For the apostrophe check below, which needs the packages and
+            # not a clean analyze.
+            echo "resolved=true" >> "$GITHUB_OUTPUT"
             phase=analyze
             flutter analyze >> "${RUNNER_TEMP}/l10n.txt" 2>&1
             status=$?
@@ -217,6 +220,38 @@ jobs:
           fi
           exit "$status"
 
+      # Two undoubled apostrophes in one message are the translation mistake
+      # that builds: gen-l10n reads them as a quoted span and drops both
+      # without an error, so the analyze above passes and the screen loses
+      # them (#597). The rule and what it allows are in the test's header; it
+      # is run here because this job is the only look a translation gets before
+      # it merges (#599).
+      #
+      # Gated on pub get having resolved rather than on the build passing: a
+      # translation that also breaks analyze should hear about this too, and
+      # the gate's bare `if:` would otherwise be ANDed with success(). The
+      # finding goes into the body the way the locale check's does.
+      - name: Check no translation loses an apostrophe
+        if: "!cancelled() && steps.build.outputs.resolved == 'true'"
+        run: |
+          # arbFiles() lists what git knows, and the overlay's `rm -rf` took a
+          # file off disk without telling the index - so a language dropped on
+          # Crowdin would still be listed, and fail to open.
+          git add -A -- translations
+          status=0
+          flutter test test/arb_apostrophe_test.dart > "${RUNNER_TEMP}/apostrophes.txt" 2>&1 || status=$?
+          cat "${RUNNER_TEMP}/apostrophes.txt"
+          if ((status != 0)); then
+            {
+              echo "\`test/arb_apostrophe_test.dart\` fails on these translations - an undoubled \`'\` that gen-l10n would drop. Fix it in Crowdin:"
+              echo
+              echo '```'
+              sed 's/```/\x27\x27\x27/g' "${RUNNER_TEMP}/apostrophes.txt" | sed -n '1,60p'
+              echo '```'
+            } > "${RUNNER_TEMP}/apostrophe-finding.md"
+          fi
+          exit "$status"
+
       # The verdict goes above the status table, not below it. A broken
       # translation under twenty rows of language percentages is a notice
       # nobody reads.
@@ -239,6 +274,16 @@ jobs:
           if [ -f "${RUNNER_TEMP}/locale-finding.md" ]; then
             {
               cat "${RUNNER_TEMP}/locale-finding.md"
+              echo
+              echo "---"
+              echo
+            } >> "${RUNNER_TEMP}/pr-body.md"
+          fi
+          # Above the verdict too: the build passes on this mistake, so the
+          # verdict would otherwise be the first thing read, and say fine.
+          if [ -f "${RUNNER_TEMP}/apostrophe-finding.md" ]; then
+            {
+              cat "${RUNNER_TEMP}/apostrophe-finding.md"
               echo
               echo "---"
               echo
