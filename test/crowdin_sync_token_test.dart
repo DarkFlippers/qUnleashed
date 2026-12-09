@@ -80,7 +80,7 @@ void main() {
     );
   });
 
-  test("the job's own token cannot push", () {
+  test("the job's own token cannot open the pull request", () {
     final permissions = RegExp(
       r'^permissions:\n((?:  .*\n)+)',
       multiLine: true,
