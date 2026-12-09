@@ -108,10 +108,28 @@ class ArchiveKey {
     return '$dir/$subFolder/$fileName';
   }
 
-  /// How this file is launched on the Flipper, resolved from the category's
-  /// rules against this key's protocol and metadata.
-  LaunchMethod get launchMethod =>
-      category.launch.resolve(protocol: protocol, meta: meta);
+  /// How this file is launched on the Flipper: in the app its extension is
+  /// handed to when it has one ([hasExtensionApp]), and otherwise resolved
+  /// from the category's rules against this key's protocol and metadata.
+  ///
+  /// An extension with an app of its own goes to that app whatever the
+  /// protocol says: the category's rules are about the category's own files.
+  LaunchMethod get launchMethod => hasExtensionApp
+      ? LaunchMethod.app
+      : category.launch.resolve(protocol: protocol, meta: meta);
+
+  /// The icon this file is drawn with: its category's, unless the category
+  /// draws its extension differently.
+  String get asset => category.assetFor(extension);
+
+  /// Whether this file opens in an app other than its category's, which is
+  /// opening it rather than emulating it: a T5577 dump is a chip to write,
+  /// not a card to replay.
+  bool get hasExtensionApp => category.hasAppFor(extension);
+
+  /// The app this file opens in, by name or launch path: the category's own,
+  /// unless [ArchiveCategory.extensionApps] names another for its extension.
+  String? get appName => category.appFor(extension);
 
   bool get onDevice => state == ArchiveKeyState.synced;
   bool get hasLocalFile => localPath != null && localPath!.isNotEmpty;

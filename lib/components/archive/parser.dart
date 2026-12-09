@@ -76,6 +76,7 @@ ArchiveKeyMeta _parseNfc(List<String> lines) {
 }
 
 ArchiveKeyMeta _parseRfid(List<String> lines) {
+  if (_field(lines, 'Filetype') == _t5577FileType) return _parseT5577(lines);
   final keyType = _field(lines, 'Key type');
   final data = _field(lines, 'Data');
   final bit = _field(lines, 'Bit');
@@ -84,6 +85,80 @@ ArchiveKeyMeta _parseRfid(List<String> lines) {
     extra: data,
     meta: {'key_type': ?keyType, 'data': ?data, 'bit': ?bit},
   );
+}
+
+/// The `Filetype:` a T5577 dump opens with. `T5577_FILE_TYPE` in the
+/// firmware's `lib/lfrfid/tools/t5577_file.c`.
+const _t5577FileType = 'Flipper T5577 dump';
+
+/// A T5577 dump, which the rfid category lists beside the cards: the type is
+/// the chip, and the data is the modulation and bit rate its configuration
+/// word sets, decoded from block 0.
+///
+/// Not from the comment the firmware writes above the blocks, which is a
+/// different summary: it names ASK/Manchester only at the rates its reader
+/// follows, gives anything else as the masked modulation field, and is
+/// optional besides.
+///
+/// The firmware's `documentation/file_formats/T5577FileFormat.md` is the
+/// format.
+ArchiveKeyMeta _parseT5577(List<String> lines) {
+  const type = 'T5577';
+  final config = _t5577Config(lines);
+  final summary = config == null ? null : _t5577Summary(config);
+  return ArchiveKeyMeta(
+    protocol: type,
+    extra: summary,
+    meta: {'key_type': type, 'data': ?summary},
+  );
+}
+
+/// Page 0 block 0, or null when the dump has nothing for it.
+///
+/// A block the `blocks read` list does not name is padding whatever its key
+/// holds, and zero is not a configuration - it is what a failed read leaves -
+/// so neither is summarised as one.
+int? _t5577Config(List<String> lines) {
+  final read = _field(lines, 'Page 0 blocks read');
+  if (read == null || !read.split(RegExp(r'\s+')).contains('0')) return null;
+  final hex = _field(lines, 'Page 0 Block 0')?.replaceAll(' ', '');
+  if (hex == null || hex.length != 8) return null;
+  final word = int.tryParse(hex, radix: 16);
+  return word == 0 ? null : word;
+}
+
+/// Modulation and bit rate, as `Manchester RF/64`: the names and the reading
+/// of the T5577 app's own dump view, `applications/system/t5577/views/`
+/// `t5577_dump_view.c` in the firmware, so the list and the app agree. Where
+/// they differ: for PSK the app's modulation row adds the carrier, as
+/// `PSK1 RF/2`, where this gives the bit rate as it does for any other.
+///
+/// The cases are `LFRFID_T5577_MODULATION_*` from the firmware's
+/// `lib/lfrfid/tools/t5577.h` shifted down by 12, and the rates are indexed by
+/// `LFRFID_T5577_BITRATE_*` shifted down by `LFRFID_T5577_BITRATE_SHIFT`. Read
+/// as basic mode whatever the X-mode bit says, as the app reads it.
+///
+/// The modulation is compared as the whole field: diphase is Manchester and
+/// biphase together. A value the chip leaves reserved is no modulation, and
+/// gives no summary rather than one the app would call "reserved".
+String? _t5577Summary(int config) {
+  final modulation = switch ((config >> 12) & 0x1F) {
+    0x00 => 'Direct',
+    0x01 => 'PSK1',
+    0x02 => 'PSK2',
+    0x03 => 'PSK3',
+    0x04 => 'FSK1',
+    0x05 => 'FSK2',
+    0x06 => 'FSK1a',
+    0x07 => 'FSK2a',
+    0x08 => 'Manchester',
+    0x10 => 'Biphase',
+    0x18 => 'Diphase',
+    _ => null,
+  };
+  if (modulation == null) return null;
+  const rates = [8, 16, 32, 40, 50, 64, 100, 128];
+  return '$modulation RF/${rates[(config >> 18) & 0x7]}';
 }
 
 ArchiveKeyMeta _parseInfrared(List<String> lines) {

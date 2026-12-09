@@ -6873,6 +6873,10 @@
   "@fileEmulate": {
     "description": "Menu entry that replays the file on the Flipper."
   },
+  "fileOpenOnFlipper": "Open on Flipper",
+  "@fileOpenOnFlipper": {
+    "description": "Menu entry, in place of Emulate, for a file that is not replayed but opened in the Flipper app that works with it: a T5577 dump opens in the T5577 app, which reads, edits and writes the chip. Flipper is the device's name."
+  },
 
   "fileEdit": "Edit",
   "@fileEdit": {
@@ -7325,6 +7329,10 @@
     "description": "Error shown for files the Flipper cannot replay."
   },
 
+  "emuAppMissing": "The app that opens this file is not on the Flipper''s SD card. It is part of the firmware''s resources: updating the firmware, or installing it from a .tgz file, puts it back",
+  "@emuAppMissing": {
+    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs. This app does not offer to reinstall the build already on the Flipper, so the second way is a firmware package (.tgz) installed from a file."
+  },
   "emuAppOpenFailed": "Could not open the app on the device",
   "@emuAppOpenFailed": {
     "description": "Error shown when the Flipper app would not start."

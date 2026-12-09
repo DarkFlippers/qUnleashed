@@ -1725,6 +1725,8 @@ class _FileManagerPageState extends State<FileManagerPage>
       onEmulate: (cat != null && cat.emulatable)
           ? () => _emulateEntry(e, cat)
           : null,
+      // A file another app opens is offered as that, not as an emulation.
+      hasExtensionApp: cat?.hasAppFor(e.extension) ?? false,
       // Through _openFile, so Edit shares the row tap's guard rather than
       // keeping a second copy of the dispatch.
       onEdit: e.isDir

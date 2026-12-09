@@ -79,7 +79,7 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
     final colors = context.appColors;
     return Row(
       children: [
-        QIconBadge(asset: k.category.asset, color: k.category.color),
+        QIconBadge(asset: k.asset, color: k.category.color),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

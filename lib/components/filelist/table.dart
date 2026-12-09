@@ -286,7 +286,7 @@ class ArchiveTableRow extends StatelessWidget {
     return Row(
       children: [
         QIconBadge(
-          asset: k.category.asset,
+          asset: k.asset,
           color: k.category.color,
           size: 28,
           iconSize: 16,

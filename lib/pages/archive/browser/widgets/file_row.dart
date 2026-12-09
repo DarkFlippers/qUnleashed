@@ -26,6 +26,7 @@ class FileEntryActions {
     this.onDownload,
     this.onRename,
     this.onEmulate,
+    this.hasExtensionApp = false,
     this.onEdit,
     this.onIndexIcon,
   });
@@ -43,6 +44,11 @@ class FileEntryActions {
   /// Category capabilities surfaced for files that map to an archive category,
   /// so the file manager offers the same actions as the category pages.
   final VoidCallback? onEmulate;
+
+  /// Whether [onEmulate] hands the file to another app
+  /// (`ArchiveCategory.extensionApps`), which opens it rather than replaying
+  /// it - and is offered as that.
+  final bool hasExtensionApp;
   final VoidCallback? onEdit;
 
   /// Returns a Future so the caller can block taps during the network op.
@@ -340,7 +346,11 @@ class FileActionsSheet {
     add(Icons.drive_file_move_outlined, l10n.fmMove, actions.onCut);
     add(Icons.download_outlined, l10n.fmDownload, actions.onDownload);
     add(Icons.image_outlined, l10n.fmIndexIcon, actions.onIndexIcon);
-    add(Icons.play_arrow, l10n.fileEmulate, actions.onEmulate);
+    add(
+      actions.hasExtensionApp ? Icons.open_in_new : Icons.play_arrow,
+      actions.hasExtensionApp ? l10n.fileOpenOnFlipper : l10n.fileEmulate,
+      actions.onEmulate,
+    );
     add(Icons.edit_note, l10n.fileEdit, actions.onEdit);
     if (!isDir) {
       add(

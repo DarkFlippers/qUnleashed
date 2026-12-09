@@ -50,10 +50,13 @@ class WidgetKey {
     'holdToSend': holdToSend,
   };
 
+  /// The extension is not stored, and is read back off [remotePath]: rfid
+  /// holds two, so the category's first is a guess there.
   ArchiveKey toArchiveKey() => ArchiveKey(
     name: name,
     category: category,
     state: ArchiveKeyState.synced,
+    extension: category.matchExtension(remotePath),
     remotePath: remotePath,
   );
 }

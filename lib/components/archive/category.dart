@@ -6,6 +6,13 @@ import 'launch.dart';
 
 export 'launch.dart';
 
+/// The app that opens a `.t5577` dump: an external .fap the firmware ships in
+/// its SD card resources, so a Flipper without them does not have it.
+///
+/// Mirrors `T5577_APP_PATH` in the firmware's `lib/lfrfid/tools/t5577_file.h`;
+/// change it when that changes.
+const t5577AppPath = '/ext/apps/RFID/t5577.fap';
+
 enum ArchiveCategory {
   nfc(
     flipperDirs: ['nfc'],
@@ -19,10 +26,16 @@ enum ArchiveCategory {
   ),
   rfid(
     flipperDirs: ['lfrfid'],
-    extensions: ['rfid'],
+    // A `.t5577` says what is in a T5577's silicon, where a `.rfid` says what
+    // card a tag is - a T5577 set up as an EM4100 can be saved either way.
+    // The firmware lists both in the 125 kHz Saved list and its archive tab,
+    // and so does this.
+    extensions: ['rfid', 't5577'],
     categoryColor: ArchiveCategoryColor.rfid,
     asset: 'assets/ic/fileformat/rfid.svg',
     flipperAppName: '125 kHz RFID',
+    extensionApps: {'t5577': t5577AppPath},
+    extensionAssets: {'t5577': 'assets/ic/fileformat/t5577.svg'},
     recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.rpc),
     locationSupport: true,
@@ -104,6 +117,8 @@ enum ArchiveCategory {
     required this.asset,
     this.subDirs = const <String>[],
     this.flipperAppName,
+    this.extensionApps = const <String, String>{},
+    this.extensionAssets = const <String, String>{},
     this.recursiveSearch = false,
     this.launch = const LaunchConfig(),
     this.ignoredSubDirs = const <String>[],
@@ -118,6 +133,20 @@ enum ArchiveCategory {
   final String asset;
   final List<String> subDirs;
   final String? flipperAppName;
+
+  /// Extensions this category lists that its own app cannot load as a key,
+  /// each with the app that opens them, by launch path.
+  ///
+  /// Such a file is handed to that app as its argument, the way the firmware's
+  /// archive does it, and its launch method is never resolved from [launch]:
+  /// the category's RPC scene expects one of the category's own files and
+  /// would refuse it.
+  final Map<String, String> extensionApps;
+
+  /// Icons for the extensions that are not drawn as [asset]: a T5577 dump is
+  /// a chip, not the card the rfid icon shows.
+  final Map<String, String> extensionAssets;
+
   final bool recursiveSearch;
   final LaunchConfig launch;
   final List<String> ignoredSubDirs;
@@ -153,6 +182,16 @@ enum ArchiveCategory {
   bool get emulatable => flipperAppName != null && launch.canLaunch;
   bool get holdToSend => launch.holdToSend;
   String get extension => extensions.first;
+
+  /// The icon a file with extension [ext] is drawn with.
+  String assetFor(String ext) => extensionAssets[ext] ?? asset;
+
+  /// Whether a file with extension [ext] opens in an app of its own
+  /// ([extensionApps]) rather than in the category's.
+  bool hasAppFor(String ext) => extensionApps.containsKey(ext);
+
+  /// The app a file with extension [ext] opens in, by name or launch path.
+  String? appFor(String ext) => extensionApps[ext] ?? flipperAppName;
 
   /// Primary directory: where new files are written, and what call sites that
   /// deal with a single directory keep using. Scans walk every [flipperDirs].

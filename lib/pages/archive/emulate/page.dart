@@ -54,7 +54,7 @@ class _EmulatePageState extends State<EmulatePage> {
     if (cat.launch.hasProtocolRules && k.protocol == null) {
       final proto = await _service.fetchProtocol(k);
       if (!mounted) return;
-      method = cat.launch.resolve(protocol: proto, meta: k.meta);
+      method = k.copyWith(protocol: proto).launchMethod;
     }
 
     switch (method) {
@@ -154,6 +154,8 @@ class _EmulatePageState extends State<EmulatePage> {
         return context.l10n.emuUnsupportedType;
       case EmulateError.appStartFailed:
         return context.l10n.emuAppOpenFailed;
+      case EmulateError.appMissing:
+        return context.l10n.emuAppMissing;
       case EmulateError.loadFileFailed:
         return context.l10n.emuLoadFailed;
       case EmulateError.busy:
@@ -197,7 +199,7 @@ class _EmulatePageState extends State<EmulatePage> {
                   child: Row(
                     children: [
                       QIconBadge(
-                        asset: k.category.asset,
+                        asset: k.asset,
                         color: k.category.color,
                         size: 56,
                         iconSize: 32,

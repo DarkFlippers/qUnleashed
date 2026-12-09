@@ -201,6 +201,7 @@ abstract final class Scrub {
     'sub',
     'ir',
     'rfid',
+    't5577',
     'ibtn',
     'picopass',
     'nfcdict',

@@ -45,7 +45,7 @@ class KeyActionsSheet {
     if (!context.mounted) return;
 
     final leading = QIconBadge(
-      asset: key.category.asset,
+      asset: key.asset,
       color: key.category.color,
       iconSize: 22,
     );
@@ -134,8 +134,10 @@ class KeyActionsSheet {
     if (!k.isDeleted && k.category.emulatable) {
       actions.add(
         ActionItem(
-          icon: Icons.play_arrow,
-          label: context.l10n.fileEmulate,
+          icon: k.hasExtensionApp ? Icons.open_in_new : Icons.play_arrow,
+          label: k.hasExtensionApp
+              ? context.l10n.fileOpenOnFlipper
+              : context.l10n.fileEmulate,
           onTap: () => emulateOnFlipper(context, k),
         ),
       );
