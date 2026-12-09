@@ -33,3 +33,4 @@
 - Windows: **The download asks even when this version or a newer one is installed, rather than opening that copy** (by @mishamyte | PR #590)
 - Tools: **Key Dictionaries cleans up duplicates and system keys, opens from Files, and keeps your edits when the Flipper disconnects** (by @mishamyte | PR #592)
 - Fixed: **A Flipper that stops answering is no longer taken for a lost link** (by @mishamyte | PR #596 | Fixes #593)
+- Flibler: **The hint under a compile error keeps the apostrophes in compiler's and firmware's** (by @mishamyte | PR #598 | Fixes #597)

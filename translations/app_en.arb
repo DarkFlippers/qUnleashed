@@ -3582,7 +3582,7 @@
     "description": "Headline when the compiler rejected the app's source code."
   },
 
-  "fliblerFailureCompileHint": "The compiler's messages below say what it rejected and where. An app written for another firmware's API often fails this way.",
+  "fliblerFailureCompileHint": "The compiler''s messages below say what it rejected and where. An app written for another firmware''s API often fails this way.",
   "@fliblerFailureCompileHint": {
     "description": "Explanation under the headline when the app's source code did not compile."
   },

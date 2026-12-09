@@ -403,6 +403,7 @@ void main() {
       // Kotlin draft made.
       var compared = 0;
       var carriedQuoting = 0;
+      var carriedDoubled = 0;
       for (final locale in L10n.supportedLocales) {
         final file = arbFor(locale);
         if (!file.existsSync()) continue;
@@ -416,6 +417,7 @@ void main() {
           if (raw == null) continue;
           compared++;
           if (raw.contains("'")) carriedQuoting++;
+          if (raw.contains("''")) carriedDoubled++;
           expect(
             unescapeIcu(raw),
             entry.value(l10n),
@@ -440,6 +442,14 @@ void main() {
             'would pass with an unescapeIcu that returned its input. The '
             'witnesses above have been reworded in Crowdin; pick new ones '
             'rather than leaving the check toothless',
+      );
+      expect(
+        carriedDoubled,
+        greaterThan(0),
+        reason:
+            "no string compared carries a doubled '', so nothing shows that "
+            "one reaches the app as a single ' - and arb_apostrophe_test.dart "
+            'leaves that proof to this case. Pick a witness that has one',
       );
     });
   });
