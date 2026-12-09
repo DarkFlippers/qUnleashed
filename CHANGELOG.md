@@ -37,3 +37,4 @@
 - Flibler: **The hint under a compile error keeps the apostrophes in compiler's and firmware's** (by @mishamyte | PR #598 | Fixes #597)
 - Tools: **Key Dictionaries adds a new key at the end by default, and offers Undo of a delete in a bar at the bottom** (by @mishamyte | PR #601)
 - Tools: **Key Dictionaries puts an undo arrow on the Undo button** (by @mishamyte | PR #604)
+- Tools: **Key Dictionaries deletes the keys you swiped when two rows go at once** (by @mishamyte | PR #610 | Fixes #602)
