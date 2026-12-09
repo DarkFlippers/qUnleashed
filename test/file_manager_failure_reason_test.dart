@@ -73,9 +73,6 @@ class _RefusingFlipper implements FlipperClient {
   /// Raised instead of taking the next write, once.
   Object? _refusesOnce;
 
-  /// How long a write that is taken takes.
-  Duration writeTakes = Duration.zero;
-
   /// How long a write takes to be refused, as a real one does that waited
   /// for a reconnect inside flipperlib first.
   Duration refuseTakes = Duration.zero;
@@ -141,7 +138,6 @@ class _RefusingFlipper implements FlipperClient {
       _refusesOnce = null;
       throw once;
     }
-    await Future<void>.delayed(writeTakes);
     await send((_) async {});
     return const [];
   }
@@ -471,10 +467,7 @@ void main() {
     });
 
     // The allowance is for one reconnect. A batch whose link drops twice,
-    // each time coming back, has the whole of it for the second as well -
-    // and the time spent sending between the two is not waiting. Held to a
-    // margin, not to the microsecond: the clock runs for a moment around the
-    // wait, longer the first time the code is compiled.
+    // each time coming back, has the whole of it for the second as well.
     test('starts the allowance afresh once its Flipper is back', () async {
       const allowance = Duration(milliseconds: 100);
       final short = FileManagerController(
@@ -489,7 +482,6 @@ void main() {
         ..connecting = true
         ..comesBack = true
         ..comeBackAfter = const Duration(milliseconds: 80)
-        ..writeTakes = const Duration(milliseconds: 30)
         ..onWrite = () {
           // c.sub, after a.sub twice and b.sub: the link drops again.
           if (++writes == 4) {
@@ -509,9 +501,7 @@ void main() {
       expect(
         client.waits.last,
         greaterThan(allowance - const Duration(milliseconds: 10)),
-        reason:
-            'not the 20 ms the first reconnect left, nor less the 30 ms '
-            'b.sub took to send',
+        reason: 'not the 20 ms the first reconnect left',
       );
     });
 

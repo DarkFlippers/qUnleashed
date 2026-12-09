@@ -655,7 +655,10 @@ class FileManagerController extends ChangeNotifier {
   /// `waitForRpcSession` follows the active session. When the bound Flipper
   /// is not the active one, the wait cannot see it come back, and runs until
   /// the allowance is spent or the active one disconnects - so the binding is
-  /// asked again once it ends.
+  /// asked again once it ends. A write meets the same limit inside flipperlib
+  /// first: it waits thirty seconds for a reconnect it cannot see end, and
+  /// fails with its Flipper back. That file is not tried again, as it reads up
+  /// by then.
   Future<bool> _waitForBoundFlipper(_Transfer t, Stopwatch waited) async {
     if (t.cancelled || !_client.bindCurrentSession().isConnecting) {
       return false;
