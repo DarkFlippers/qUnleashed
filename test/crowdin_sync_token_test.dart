@@ -4,10 +4,10 @@
 // Opened or pushed with the job's own GITHUB_TOKEN, it ran no CI at all until
 // GitHub's change of 2026-06-11, and since then its runs wait for a maintainer
 // to approve them - and a pull request merged first leaves them expired with
-// no jobs, which is how #595 merged with no CI run against it. Undone, that
-// is silent only if this job's token is made writable again: the sync then
-// goes on working and the pull request quietly stops running anything. So it
-// is held here.
+// no jobs, which is how #595 merged with no CI job run against it. Undone,
+// that is silent only if this job's token is made writable again: the sync
+// then goes on working and the pull request's CI quietly goes back to
+// waiting for an approval. So it is held here.
 //
 // Three things carry it. The Crowdin action opens the pull request with the
 // GH_TOKEN it is handed, or GITHUB_TOKEN when there is none; its push goes
@@ -15,9 +15,10 @@
 // is read-only, so a step moved back onto it fails to open its pull request
 // instead of opening one that waits.
 //
-// Matched on whole lines with comments dropped, because the comments in this
-// workflow name these tokens too - `arb_locale_guard_test.dart` has the case
-// where prose satisfied an assertion about a step that had been deleted.
+// Matched on lines with comments dropped, or anchored where a comment cannot
+// match, because the comments in this workflow name these tokens too -
+// `arb_locale_guard_test.dart` has the case where prose satisfied an
+// assertion about a step that had been deleted.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -69,8 +70,8 @@ void main() {
       ['GITHUB_TOKEN: $_appToken'],
       reason:
           "the pull request is opened with another token: this job's own "
-          'cannot open it at all, and a writable one opens one whose CI waits '
-          'for an approval',
+          'cannot open it at all, and made writable it would open one whose '
+          'CI waits for an approval',
     );
     expect(
       RegExp(r'^(?: {2}| {6})GH_TOKEN:', multiLine: true).hasMatch(yaml),

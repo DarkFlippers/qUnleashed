@@ -7,8 +7,9 @@ on:
   workflow_dispatch:
 
 # Read-only, because everything that writes does it as the App below. A step
-# moved back onto GITHUB_TOKEN then fails - it can neither push, open nor edit
-# the pull request - rather than opening one whose CI waits for an approval.
+# moved back onto GITHUB_TOKEN then fails the next time it has to write - it
+# can neither push, open nor edit the pull request - rather than opening one
+# whose CI waits for an approval.
 permissions:
   contents: read
   pull-requests: read
@@ -118,8 +119,9 @@ jobs:
         run: sudo chown -R "$(id -u):$(id -g)" .
 
       # Everything from here builds what the pull request contains and writes
-      # into its body what broke, by file - the pull request's own CI only goes
-      # red, and its log has to be read to find which translation. The body
+      # into its body what broke - by file wherever gen-l10n or the locale
+      # check names one - while the pull request's own CI only goes red, and
+      # its log has to be read to find which translation. The body
       # covers what pub get and analyze see; a mistake only a test sees, such
       # as paired apostrophes (#597), shows only as that red check.
       #
