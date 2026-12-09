@@ -238,8 +238,11 @@ jobs:
           # file off disk without telling the index - so a language dropped on
           # Crowdin would still be listed, and fail to open.
           git add -A -- translations
+          # --no-pub: the build resolved with --enforce-lockfile, and a test
+          # that decides to resolve again would do it without, and print the
+          # resolver's output where the finding belongs.
           status=0
-          flutter test test/arb_apostrophe_test.dart > "${RUNNER_TEMP}/apostrophes.txt" 2>&1 || status=$?
+          flutter test --no-pub test/arb_apostrophe_test.dart > "${RUNNER_TEMP}/apostrophes.txt" 2>&1 || status=$?
           cat "${RUNNER_TEMP}/apostrophes.txt"
           if ((status != 0)); then
             {

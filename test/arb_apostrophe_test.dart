@@ -106,7 +106,7 @@ void main() {
   // which the comment above the step carries too - why, in
   // `arb_locale_guard_test.dart`, which guards the locale check this way.
   final syncCall = RegExp(
-    r'^[ \t]*flutter test test/arb_apostrophe_test\.dart',
+    r'^[ \t]*flutter test --no-pub test/arb_apostrophe_test\.dart',
     multiLine: true,
   );
 
