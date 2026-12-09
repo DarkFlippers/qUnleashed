@@ -10,10 +10,10 @@
 // is held here.
 //
 // Three things carry it. The Crowdin action opens the pull request with the
-// GITHUB_TOKEN it is handed; its push goes out with the token checkout left
-// in the git config; and the job's own token is read-only, so a step moved
-// back onto it fails to open its pull request instead of opening one that
-// waits.
+// GH_TOKEN it is handed, or GITHUB_TOKEN when there is none; its push goes
+// out with the token checkout left in the git config; and the job's own token
+// is read-only, so a step moved back onto it fails to open its pull request
+// instead of opening one that waits.
 //
 // Matched on whole lines with comments dropped, because the comments in this
 // workflow name these tokens too - `arb_locale_guard_test.dart` has the case
@@ -63,12 +63,21 @@ void main() {
 
   test('the Crowdin action opens the pull request as the App', () {
     expect(
-      _step(yaml, 'Download translations'),
-      contains('GITHUB_TOKEN: $_appToken'),
+      _step(yaml, 'Download translations')
+          .where((line) => RegExp('^(GH_TOKEN|GITHUB_TOKEN):').hasMatch(line))
+          .toList(),
+      ['GITHUB_TOKEN: $_appToken'],
       reason:
           "the pull request is opened with another token: this job's own "
           'cannot open it at all, and a writable one opens one whose CI waits '
           'for an approval',
+    );
+    expect(
+      RegExp(r'^(?: {2}| {6})GH_TOKEN:', multiLine: true).hasMatch(yaml),
+      isFalse,
+      reason:
+          'a GH_TOKEN set for the whole workflow or job reaches the Crowdin '
+          'container too, and the action prefers it to GITHUB_TOKEN',
     );
   });
 
