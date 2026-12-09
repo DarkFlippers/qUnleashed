@@ -76,6 +76,10 @@ class _RefusingFlipper implements FlipperClient {
   /// How long a write that is taken takes.
   Duration writeTakes = Duration.zero;
 
+  /// How long a write takes to be refused, as a real one does that waited
+  /// for a reconnect inside flipperlib first.
+  Duration refuseTakes = Duration.zero;
+
   /// Runs as a wait for the session begins.
   void Function()? onWait;
 
@@ -128,7 +132,10 @@ class _RefusingFlipper implements FlipperClient {
     bool interleavable = false,
   }) async {
     onWrite?.call();
-    if (refuses != null) throw refuses!;
+    if (refuses != null) {
+      await Future<void>.delayed(refuseTakes);
+      throw refuses!;
+    }
     final once = _refusesOnce;
     if (once != null) {
       _refusesOnce = null;
@@ -390,6 +397,36 @@ void main() {
       expect(result.failed, 3);
       expect(client.waits, hasLength(3), reason: 'one per file, all short');
       expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+    });
+
+    // The allowance counts waiting for the Flipper, not the time a write took
+    // to fail: a real one waits up to thirty seconds for the reconnect inside
+    // flipperlib first, and that would spend the allowance before any wait.
+    test('does not count the time a write took to fail as waiting', () async {
+      const allowance = Duration(milliseconds: 300);
+      final short = FileManagerController(
+        client: client,
+        initialPath: '/ext',
+        reconnectAllowance: allowance,
+      );
+      addTearDown(short.dispose);
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..waitEndsAfter = const Duration(milliseconds: 20)
+        ..refuseTakes = const Duration(milliseconds: 150);
+
+      final result = await short.uploadLocal(paths);
+
+      expect(result.failed, 3);
+      expect(
+        client.waits,
+        hasLength(3),
+        reason: 'the two failed writes before it would have spent the rest',
+      );
+      expect(client.waits.last, greaterThan(const Duration(milliseconds: 200)));
+      expect(short.lastFailure, isNot(l10n.fmTransferDeviceGone));
     });
 
     test(
