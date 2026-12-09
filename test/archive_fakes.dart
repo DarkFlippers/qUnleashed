@@ -24,6 +24,7 @@ import 'package:qunleashed/services/archive/storage.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'fake_device.dart';
 import 'view_size.dart';
 
 /// The RPC plumbing every archive fake needs, so only the answers differ.
@@ -228,6 +229,17 @@ mixin ArchiveRpcFake on FlipperRpcFake {
 
   @override
   bool get isConnected => true;
+
+  /// The Flipper a transfer is bound to, alive exactly while [isConnected]
+  /// says so - a fake that takes the link down by overriding that takes the
+  /// binding with it. The file manager asks it after a failed file whether
+  /// the rest of the batch can still go anywhere (#615).
+  @override
+  FlipperSessionBinding bindCurrentSession() => isConnected
+      ? FlipperSessionBinding.to(
+          flipperDevice(archiveTestDevice, archiveTestDevice),
+        )
+      : const FlipperSessionBinding.unbound();
 
   @override
   String? getName() => archiveTestDevice;
