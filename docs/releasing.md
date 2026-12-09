@@ -238,7 +238,10 @@ the empty one. Renaming the old milestone instead would mean guessing which
 open milestone is the cycle's, which is wrong the first time somebody opens one
 early for triage — so the job warns, names what is still open, and leaves the
 move to you: file the work under the released version, or close the old
-milestone by hand.
+milestone by hand. A Crowdin sync that runs between the push and the tag
+files its pull request in the new milestone, which is then not empty, so the
+release does not warn: after a retarget, check where the cycle's work is
+yourself.
 
 Nothing scheduled sits in a closed milestone, and nothing unscheduled sits in a
 version's one: that is `Backlog`.
@@ -247,8 +250,13 @@ Neither job touches an item's milestone, and neither maintains `Backlog`.
 Putting a pull request or an issue in the current milestone is still a person's
 job, and anything triaged but not scheduled belongs in `Backlog`. The one
 exception is the Crowdin sync's pull request: `crowdin-rx.yml` files it in the
-milestone named after `pubspec.yaml`'s version on every run, and leaves it
-where it is, with a warning, while no open milestone has that name.
+milestone named after `pubspec.yaml`'s version on every run that finds it
+open, so a milestone set on it by hand lasts only until the next run. From a
+release until the next cycle's milestone exists there is nothing to file it
+in; the sync then says so in the pull request's body, and one merged in that
+gap is yours to file. One still open at a release is named in the release's
+open-item warning and needs no move: the sync files it in the next cycle once
+that milestone exists.
 
 ## When CI refuses
 

@@ -252,6 +252,69 @@ jobs:
           fi
           exit "$status"
 
+      # Filed with the release it ships in, as pull requests otherwise are by
+      # hand (#609). The milestone is the one named after the version pubspec
+      # builds toward, which is how ensure-cycle-milestone in auto-release.yml
+      # names it - not the newest open one, which is Backlog right after a
+      # release and, mid-cycle, any milestone opened early for triage. Every
+      # run rather than once, so a pull request still open across a release
+      # moves on to the next cycle, which is where it merges; a milestone set
+      # on it by hand lasts until the next run.
+      #
+      # Sometimes there is nothing to file it in yet. From a release until the
+      # next cycle's pull request merges, pubspec names a version already
+      # tagged; from that merge until the first published dev build creates
+      # the milestone, the version has none. A translation pull request merges
+      # within minutes, so on release day it can merge in that gap and no later
+      # sync sees it - which is why the gap is written into its body, where
+      # whoever merges it reads, and not only into this run's annotations.
+      - name: File the pull request in the cycle's milestone
+        if: "!cancelled() && steps.pr.outputs.number != ''"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          # The same read as derive_version.sh, normalisation included, which
+          # cannot be called here: it counts commits, and this checkout is
+          # shallow.
+          version="$(sed -nE '/^version:/{
+            s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
+            q
+          }' pubspec.yaml)"
+          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'."
+            exit 1
+          fi
+          version="$((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
+          tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
+            --jq ".[] | select(.ref == \"refs/tags/$version\") | .ref")"
+          milestone=""
+          if [ -z "$tagged" ]; then
+            milestone="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
+              --jq ".[] | select(.title == \"$version\") | .number")"
+          fi
+          if [ -z "$milestone" ]; then
+            if [ -n "$tagged" ]; then
+              why="$version is already tagged, and the next cycle's version is not settled until its pull request merges"
+            else
+              why="no open milestone is named $version until the cycle's first published dev build creates it"
+            fi
+            echo "::warning::#$NUMBER was not filed in a milestone: $why."
+            echo "**Not filed in a milestone by the sync:** $why. A later sync files it once there is one to file it in; if this merges first, file it by hand." \
+              > "${RUNNER_TEMP}/milestone-note.md"
+            exit 0
+          fi
+          # Read back rather than trusted: GitHub silently drops a milestone
+          # change from a token without push access - the App's Contents
+          # write - instead of refusing it.
+          filed="$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUMBER" \
+            -F milestone="$milestone" --jq '.milestone.title // ""')"
+          if [ "$filed" != "$version" ]; then
+            echo "::error::Asked to file #$NUMBER in $version, and it is in ${filed:-no milestone} - GitHub dropped the change. Check that the App still holds Contents write."
+            exit 1
+          fi
+          echo "Filed #$NUMBER in milestone $version."
+
       # The verdict goes above the status table, not below it. A broken
       # translation under twenty rows of language percentages is a notice
       # nobody reads.
@@ -287,52 +350,16 @@ jobs:
               echo
             } >> "${RUNNER_TEMP}/pr-body.md"
           fi
+          if [ -f "${RUNNER_TEMP}/milestone-note.md" ]; then
+            {
+              cat "${RUNNER_TEMP}/milestone-note.md"
+              echo
+            } >> "${RUNNER_TEMP}/pr-body.md"
+          fi
           cat "${RUNNER_TEMP}/status.md" >> "${RUNNER_TEMP}/pr-body.md"
           gh pr edit "$NUMBER" --repo "$GITHUB_REPOSITORY" \
             --body-file "${RUNNER_TEMP}/pr-body.md"
           echo "Refreshed pull request #${NUMBER}."
-
-      # Filed with the release it ships in, as every other pull request is by
-      # hand (#609). The milestone is the one named after the version pubspec
-      # builds toward, which is how ensure-cycle-milestone in auto-release.yml
-      # names it - not the newest open one, since Backlog is always open and one
-      # opened early for triage would be newer than the cycle's. Every run
-      # rather than once, so a pull request still open across a release moves
-      # on to the next cycle, which is where it merges.
-      - name: File the pull request in the cycle's milestone
-        if: "!cancelled() && steps.pr.outputs.number != ''"
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          NUMBER: ${{ steps.pr.outputs.number }}
-        run: |
-          # The same read as derive_version.sh, which cannot be called here: it
-          # counts commits, and this checkout is shallow.
-          version="$(sed -nE '/^version:/{
-            s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-            q
-          }' pubspec.yaml)"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'."
-            exit 1
-          fi
-          milestone="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
-            --jq ".[] | select(.title == \"$version\") | .number")"
-          # Not an error: from a release until the next cycle's first dev build
-          # creates its milestone, pubspec's version has no open one, and the
-          # first sync after that files the pull request.
-          if [ -z "$milestone" ]; then
-            echo "::warning::No open milestone is named $version, so #$NUMBER was left where it is; the first sync after one opens files it."
-            exit 0
-          fi
-          # Read back rather than trusted: GitHub drops a milestone change it
-          # does not allow instead of refusing it.
-          filed="$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUMBER" \
-            -F milestone="$milestone" --jq '.milestone.title // ""')"
-          if [ "$filed" != "$version" ]; then
-            echo "::error::Asked to file #$NUMBER in $version, and it is in '${filed}' - GitHub dropped the change."
-            exit 1
-          fi
-          echo "Filed #$NUMBER in milestone $version."
 
       # Built once above rather than fetched again: this is four Crowdin API
       # round trips, and the job already has the answer.
