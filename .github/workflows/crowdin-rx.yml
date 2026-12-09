@@ -28,12 +28,17 @@ jobs:
       # change of 2026-06-11 they wait for a maintainer to approve them, and
       # #595 merged with its run still waiting. The App belongs to the
       # organisation, with Contents and Pull requests write on this repository
-      # only, and its token is revoked when the job ends.
+      # only, and its token is revoked when the job ends. If it cannot be
+      # minted - the key rotated, the App suspended - nothing after it runs, so
+      # that this step is the one that turns red.
       - name: Mint the App's token
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.QUL_HELPER_APP_ID }}
+          # app-id, though v3 calls it deprecated in favour of client-id: the
+          # action reads either, and actionlint knows only app-id, so client-id
+          # fails "Lint the workflows" on every pull request.
+          app-id: ${{ secrets.QUL_HELPER_APP_ID }}
           private-key: ${{ secrets.QUL_HELPER_APP_PRIVATE_KEY }}
 
       # The App's token here too: checkout leaves the token it is given in the
@@ -75,7 +80,7 @@ jobs:
 
       - name: Find the translation pull request
         id: pr
-        if: "!cancelled()"
+        if: "!cancelled() && steps.app.outcome == 'success'"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -244,7 +249,7 @@ jobs:
       # translation under twenty rows of language percentages is a notice
       # nobody reads.
       - name: Refresh the pull request
-        if: "!cancelled()"
+        if: "!cancelled() && steps.app.outcome == 'success'"
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
