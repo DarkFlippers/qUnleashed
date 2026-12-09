@@ -8149,15 +8149,6 @@
   "@keyDictsEdit": {
     "description": "Menu item that changes a key."
   },
-  "keyDictsDeleted": "{key} je izbrisan. Dodirnite za poništavanje.",
-  "@keyDictsDeleted": {
-    "description": "Notice after a key was deleted. Tapping it puts the key back.",
-    "placeholders": {
-      "key": {
-        "type": "String"
-      }
-    }
-  },
   "keyDictsAddToUser": "Dodaj u korisnički rječnik",
   "@keyDictsAddToUser": {
     "description": "Button on a key of the system dictionary that copies it to the top of the user dictionary."
