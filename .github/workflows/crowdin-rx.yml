@@ -262,8 +262,8 @@ jobs:
       # on it by hand lasts until the next run.
       #
       # Sometimes there is nothing to file it in yet. From a release until the
-      # next cycle's pull request merges, pubspec names a version already
-      # tagged; from that merge until the first published dev build creates
+      # next cycle's pull request merges, pubspec names a version that has gone
+      # out; from that merge until the first published dev build creates
       # the milestone, the version has none. A translation pull request merges
       # within minutes, so on release day it can merge in that gap and no later
       # sync sees it - which is why the gap is written into its body, where
@@ -286,8 +286,18 @@ jobs:
             exit 1
           fi
           version="$((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
-          tagged="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$version" \
-            --jq ".[] | select(.ref == \"refs/tags/$version\") | .ref")"
+          # "Gone out" as derive_version.sh's guard two decides it - a tag names
+          # the version, prefixed or not - so this agrees with the check that
+          # refuses a dev build of it.
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags" \
+            --paginate --jq '.[].ref | ltrimstr("refs/tags/")')"
+          tagged=""
+          while IFS= read -r tag; do
+            if [[ "$tag" =~ (^|[^0-9])${version//./\\.}([^0-9]|$) ]]; then
+              tagged="$tag"
+              break
+            fi
+          done <<< "$tags"
           milestone=""
           if [ -z "$tagged" ]; then
             milestone="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
@@ -295,12 +305,12 @@ jobs:
           fi
           if [ -z "$milestone" ]; then
             if [ -n "$tagged" ]; then
-              why="$version is already tagged, and the next cycle's version is not settled until its pull request merges"
+              why="$version has gone out (tag $tagged), and the next cycle's version is not settled until its pull request merges"
             else
               why="no open milestone is named $version until the cycle's first published dev build creates it"
             fi
-            echo "::warning::#$NUMBER was not filed in a milestone: $why."
-            echo "**Not filed in a milestone by the sync:** $why. A later sync files it once there is one to file it in; if this merges first, file it by hand." \
+            echo "::warning::#$NUMBER was not filed in the milestone of the release it ships in: $why."
+            echo "**The sync could not file this in the milestone of the release it ships in:** $why. A milestone it shows now is not that one. A later sync files it once there is one; if this merges first, file it by hand." \
               > "${RUNNER_TEMP}/milestone-note.md"
             exit 0
           fi

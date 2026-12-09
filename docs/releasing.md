@@ -240,8 +240,8 @@ early for triage — so the job warns, names what is still open, and leaves the
 move to you: file the work under the released version, or close the old
 milestone by hand. A Crowdin sync that runs between the push and the tag
 files its pull request in the new milestone, which is then not empty, so the
-release does not warn: after a retarget, check where the cycle's work is
-yourself.
+release's warning that it held nothing stays quiet: after a retarget, check
+where the cycle's work is yourself.
 
 Nothing scheduled sits in a closed milestone, and nothing unscheduled sits in a
 version's one: that is `Backlog`.
