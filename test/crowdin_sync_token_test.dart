@@ -1,12 +1,13 @@
 // The Crowdin sync's pull request runs CI only because the sync opens it as a
 // GitHub App (#599).
 //
-// Opened or pushed with the job's own GITHUB_TOKEN, it still gets CI runs, but
-// since GitHub's change of 2026-06-11 they wait for a maintainer to approve
-// them - and a pull request merged first leaves them expired with no jobs,
-// which is how #595 merged checked by nothing. When that regresses nothing
-// fails: the sync goes on working and the pull request quietly stops running
-// anything. So it is held here.
+// Opened or pushed with the job's own GITHUB_TOKEN, it ran no CI at all until
+// GitHub's change of 2026-06-11, and since then its runs wait for a maintainer
+// to approve them - and a pull request merged first leaves them expired with
+// no jobs, which is how #595 merged with no CI run against it. Undone, that
+// is silent only if this job's token is made writable again: the sync then
+// goes on working and the pull request quietly stops running anything. So it
+// is held here.
 //
 // Three things carry it. The Crowdin action opens the pull request with the
 // GITHUB_TOKEN it is handed; its push goes out with the token checkout left
@@ -60,12 +61,13 @@ void main() {
     );
   });
 
-  test('the Crowdin action pushes and opens the pull request as the App', () {
+  test('the Crowdin action opens the pull request as the App', () {
     expect(
       _step(yaml, 'Download translations'),
       contains('GITHUB_TOKEN: $_appToken'),
       reason:
-          "the pull request is github-actions[bot]'s again, and its CI waits "
+          "the pull request is opened with another token: this job's own "
+          'cannot open it at all, and a writable one opens one whose CI waits '
           'for an approval',
     );
   });
@@ -75,12 +77,12 @@ void main() {
       _step(yaml, 'Check out repository'),
       contains('token: $_appToken'),
       reason:
-          "checkout leaves GITHUB_TOKEN in the git config, and the Crowdin "
-          'push can use it',
+          "checkout's token is what git sends on the Crowdin push, and this "
+          "job's own is read-only",
     );
   });
 
-  test("the job's own token cannot open the pull request", () {
+  test("nothing writes with the job's own token", () {
     final permissions = RegExp(
       r'^permissions:\n((?:  .*\n)+)',
       multiLine: true,

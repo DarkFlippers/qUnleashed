@@ -7,8 +7,8 @@ on:
   workflow_dispatch:
 
 # Read-only, because everything that writes does it as the App below. A step
-# moved back onto GITHUB_TOKEN then fails to open its pull request, rather
-# than opening one whose CI waits for an approval.
+# moved back onto GITHUB_TOKEN then fails - it can neither push, open nor edit
+# the pull request - rather than opening one whose CI waits for an approval.
 permissions:
   contents: read
   pull-requests: read
@@ -24,26 +24,30 @@ jobs:
     steps:
       # The pull request is opened as a GitHub App rather than with this job's
       # GITHUB_TOKEN, so that it runs ci.yml like any other (#599). One opened
-      # or pushed with GITHUB_TOKEN still gets its CI runs, but since GitHub's
-      # change of 2026-06-11 they wait for a maintainer to approve them, and
-      # #595 merged with its run still waiting. The App belongs to the
-      # organisation, with Contents and Pull requests write on this repository
-      # only, and its token is revoked when the job ends. If it cannot be
-      # minted - the key rotated, the App suspended - nothing after it runs, so
-      # that this step is the one that turns red.
+      # or pushed with GITHUB_TOKEN ran no CI at all until GitHub's change of
+      # 2026-06-11, and since then its runs wait for a maintainer to approve
+      # them: #595 merged with its run still waiting. The App belongs to the
+      # organisation and holds Contents and Pull requests write; the token
+      # minted here covers this repository only, as no owner or repositories
+      # input is given, and is revoked when the job ends. If it cannot be
+      # minted - the key rotated, the App suspended - the steps that need it
+      # are skipped, so that this one is the step that turns red.
       - name: Mint the App's token
         id: app
         uses: actions/create-github-app-token@v3
         with:
           # app-id, though v3 calls it deprecated in favour of client-id: the
-          # action reads either, and actionlint knows only app-id, so client-id
-          # fails "Lint the workflows" on every pull request.
+          # action reads either, and actionlint 1.7.12, as lint_workflows.sh
+          # pins it, knows only app-id - so client-id fails "Lint the
+          # workflows" on every pull request.
           app-id: ${{ secrets.QUL_HELPER_APP_ID }}
           private-key: ${{ secrets.QUL_HELPER_APP_PRIVATE_KEY }}
 
-      # The App's token here too: checkout leaves the token it is given in the
-      # repository's git config, where the Crowdin action's push can pick it
-      # up instead of its own.
+      # The App's token here too: checkout persists the token it is given as an
+      # Authorization header the repository's git config includes - mapped
+      # for container actions as well - and git sends that header on the
+      # Crowdin action's push, in place of the token in the action's own push
+      # URL.
       - name: Check out repository
         uses: actions/checkout@v7
         with:
@@ -114,9 +118,10 @@ jobs:
         run: sudo chown -R "$(id -u):$(id -g)" .
 
       # Everything from here builds what the pull request contains and writes
-      # into its body what broke, which the pull request's own CI does not: a
-      # red check says a job failed, not which translation. Why, with the
-      # evidence, is in summarize_l10n_failure.sh's header.
+      # into its body what broke, by file - the pull request's own CI only goes
+      # red, and its log has to be read to find which translation. The body
+      # covers what pub get and analyze see; a mistake only a test sees, such
+      # as paired apostrophes (#597), shows only as that red check.
       #
       # These steps deliberately do not use always(). They run only when the
       # ones before them succeeded, because a build against a tree that was

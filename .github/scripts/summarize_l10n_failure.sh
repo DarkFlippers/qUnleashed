@@ -24,10 +24,11 @@
 # pull request from opening the wrong file.
 #
 # The translation sync's pull request runs ci.yml (#599), but a red check
-# there says only that a job failed; this names the file, in the pull
-# request's body. Until #599 it was also the only look a translation was
-# sure to get before it merged: a pull request opened with GITHUB_TOKEN gets CI runs that
-# wait for a hand approval, and end with zero jobs without one (#40).
+# there names a step, and finding the translation means reading its log; this
+# names the file, in the pull request's body. Until #599 it was also the only
+# look a translation was sure to get before it merged: a pull request opened
+# with GITHUB_TOKEN gets CI runs that wait for a hand approval, and expire
+# with zero jobs without one (#40).
 #
 # Takes a path rather than reading stdin, unlike check_translation_sources.sh.
 # Returning early from a stdin filter kills the producer with SIGPIPE and the

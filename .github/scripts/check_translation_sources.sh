@@ -35,9 +35,9 @@
 #
 # The branch, not the author, though the author looks like the sturdier
 # signal. It is not: it has already changed once - the sync's pull requests
-# arrived as github-actions[bot] until #599 opened them as a GitHub App, so
-# that they would run CI - and the branch name did not. A test keeps this
-# default and crowdin-rx.yml in step.
+# arrived as github-actions[bot] until the fix for #599 opened them as a
+# GitHub App, so that they would run CI - and the branch name did not. A test
+# keeps this default and crowdin-rx.yml in step.
 set -Eeuo pipefail
 
 # Read to the end whatever happens, because the usage above is a pipe and the

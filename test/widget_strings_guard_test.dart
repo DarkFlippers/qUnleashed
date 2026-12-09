@@ -106,7 +106,7 @@ final RegExp _widgetStringDeclaration = RegExp(
 /// that simply returned its input would pass. These six carry both of ICU's
 /// cases between them:
 ///
-///  * `''` for a literal apostrophe, in the languages that write one -
+///  * `''` for a straight apostrophe, in the languages that write one -
 ///    `"Can''t find my device"`, `"Гэты камп''ютар"`, `"Цей комп''ютер"`;
 ///  * a matched pair quoting its contents, which is how `"'{z}/{x}/{y}'"`
 ///    reaches the app with its braces intact instead of as placeholders -
