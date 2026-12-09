@@ -13,7 +13,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/components/navigation.dart';
-import 'package:qunleashed/pages/tools/key_dicts/key_dict_controller.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -944,28 +943,6 @@ void main() {
     expect(find.text(_reloaded), findsOneWidget);
     expect(find.byTooltip(_reloaded), findsOneWidget);
     expect(find.text(_cShown), findsOneWidget);
-    await tester.pump(const Duration(seconds: 7));
-  });
-
-  testWidgets('a request error that looked like the link going, with no '
-      'drop after it, is told as the Flipper not answering', (tester) async {
-    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
-    await _pump(tester, device);
-    await _open(tester, 'MIFARE Classic');
-    device.failNext['replace ${_mfc.user}'] = const FakeLinkDrop();
-    await _moveToTop(tester);
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.textContaining('Not saved: the Flipper is busy'),
-      findsNothing,
-      reason: 'the dialog would say it, were the link gone',
-    );
-
-    await tester.pump(KeyDictController.dropGrace);
-    expect(
-      find.textContaining('Not saved: the Flipper is busy'),
-      findsOneWidget,
-    );
     await tester.pump(const Duration(seconds: 7));
   });
 

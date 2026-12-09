@@ -242,14 +242,14 @@ const String archiveTestDevice = 'TestFlipper';
 
 /// A link that died, as the app's own classifier recognises it.
 ///
-/// A stand-in for `FlipperTransportError` and the four `StateError` spellings
+/// A stand-in for `FlipperTransportError` and the `StateError` spellings
 /// `FlipperClient.isLinkDropError` matches: a fake overrides that to test for
 /// this type, so the real substring list is not duplicated into a test. Shared
 /// because the read and the write halves of the same link-drop restart policy
 /// are tested in different files and should not disagree about what a drop is.
 class LinkDropped implements Exception {
   @override
-  String toString() => 'Bad state: Request dropped';
+  String toString() => 'Bad state: Disconnected';
 }
 
 fl.File dir(String name) => fl.File(name: name, type: File_FileType.DIR);

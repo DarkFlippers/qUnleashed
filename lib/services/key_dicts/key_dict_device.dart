@@ -46,7 +46,8 @@ abstract interface class KeyDictDevice {
 
   /// Whether [error] is the link to the Flipper going. A request out when it
   /// goes fails at once, before the session is torn down and [isAlive] says
-  /// so.
+  /// so - and the drop always follows. A Flipper that stopped answering is not
+  /// one: its request fails with a timeout (#593).
   bool isLinkDrop(Object error);
 }
 
