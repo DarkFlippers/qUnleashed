@@ -1080,6 +1080,18 @@ void main() {
       controller.dispose();
     });
 
+    testWidgets('of one copy of a key takes that copy, not the first', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_a\n'});
+      final controller = await _loaded(device);
+
+      controller.remove(controller.document!.entries[2]);
+
+      expect(_keys(controller), [_a, _b]);
+      controller.dispose();
+    });
+
     testWidgets('of a line the list no longer holds does nothing', (
       tester,
     ) async {
