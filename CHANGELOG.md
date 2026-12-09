@@ -36,3 +36,4 @@
 - Fixed: **A Flipper that stops answering is no longer taken for a lost link** (by @mishamyte | PR #596 | Fixes #593)
 - Flibler: **The hint under a compile error keeps the apostrophes in compiler's and firmware's** (by @mishamyte | PR #598 | Fixes #597)
 - Tools: **Key Dictionaries adds a new key at the end by default, and offers Undo of a delete in a bar at the bottom** (by @mishamyte | PR #601)
+- Tools: **Key Dictionaries puts an undo arrow on the Undo button** (by @mishamyte | PR #604)

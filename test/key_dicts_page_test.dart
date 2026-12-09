@@ -10,6 +10,7 @@ import 'package:flipperlib/flipperlib.dart'
         FlipperMode,
         FlipperSessionBinding;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/components/navigation.dart';
@@ -66,12 +67,15 @@ const _reloaded =
     'This dictionary changed on the Flipper, so it was read again. Your '
     'changes since the last save were not saved.';
 
-Widget _app(Widget home) => MaterialApp(
-  localizationsDelegates: L10n.localizationsDelegates,
-  supportedLocales: L10n.supportedLocales,
-  theme: buildAppTheme(Brightness.dark, const Color(0xFFFF8A00)),
-  home: home,
-);
+const _accent = Color(0xFFFF8A00);
+
+Widget _app(Widget home, {Brightness brightness = Brightness.dark}) =>
+    MaterialApp(
+      localizationsDelegates: L10n.localizationsDelegates,
+      supportedLocales: L10n.supportedLocales,
+      theme: buildAppTheme(brightness, _accent),
+      home: home,
+    );
 
 Widget _page(FakeKeyDictDevice device, {_LinkClient? client, String? open}) =>
     KeyDictsPage(
@@ -302,15 +306,46 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byIcon(Icons.undo_rounded),
+      ),
+      findsOneWidget,
+    );
+
     await tester.tap(find.text('Undo'));
     await tester.pump();
     expect(find.text(_aShown), findsOneWidget);
+    await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+    expect(find.text('Undo'), findsNothing, reason: 'the bar closes on it');
 
     await tester.pump(const Duration(seconds: 6));
     expect(
       device.count('replace'),
       0,
       reason: 'deleted and restored inside one burst: nothing to write',
+    );
+  });
+
+  testWidgets('the Undo button is the accent in light mode too', (
+    tester,
+  ) async {
+    // Where the bar's own button theme would make it the scheme's blue.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await tester.pumpWidget(_app(_page(device), brightness: Brightness.light));
+    await tester.pump();
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+
+    expect(
+      tester.renderObject<RenderParagraph>(find.text('Undo')).text.style?.color,
+      _accent,
+    );
+    expect(
+      IconTheme.of(tester.element(find.byIcon(Icons.undo_rounded))).color,
+      _accent,
     );
   });
 
