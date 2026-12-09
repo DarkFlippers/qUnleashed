@@ -57,8 +57,11 @@ class _RefusingFlipper implements FlipperClient {
   final deletes = <String>[];
 
   /// Whether a wait for the session sees the Flipper come back: alive,
-  /// refusing nothing. Otherwise the wait runs its whole timeout out.
+  /// refusing nothing. Otherwise the wait runs its whole timeout out - or
+  /// [waitEndsAfter], when set, as a wait does that another session's
+  /// disconnect ends.
   bool comesBack = false;
+  Duration? waitEndsAfter;
 
   /// The timeout of every wait for the session, in order.
   final waits = <Duration>[];
@@ -67,7 +70,7 @@ class _RefusingFlipper implements FlipperClient {
   Future<bool> waitForRpcSession(Duration timeout) async {
     waits.add(timeout);
     if (!comesBack) {
-      await Future<void>.delayed(timeout);
+      await Future<void>.delayed(waitEndsAfter ?? timeout);
       return false;
     }
     alive = true;
@@ -340,6 +343,25 @@ void main() {
         expect(ctrl.error, isNull);
       },
     );
+
+    // A wait can end before the Flipper is back and before the allowance is
+    // spent - another session's disconnect ends it - and the Flipper is still
+    // reconnecting then. That is not a lost one.
+    test('goes on past a wait that ended with its Flipper still '
+        'reconnecting', () async {
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..waitEndsAfter = Duration.zero;
+
+      final result = await ctrl.uploadLocal(paths);
+
+      expect(writes, 3);
+      expect(result.failed, 3);
+      expect(client.waits, hasLength(3), reason: 'one per file, all short');
+      expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+    });
 
     // A reconnect can stay in progress without end, and a wait per file
     // brought back thirty seconds per file. The allowance is the batch's.
