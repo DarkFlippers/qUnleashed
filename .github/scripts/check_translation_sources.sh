@@ -36,9 +36,9 @@
 # The branch, not the author, though the sync's pull requests do currently
 # arrive as github-actions[bot] and that looks like the sturdier signal. It is
 # not: #40 weighed opening them under a PAT or app token, precisely so they
-# trigger CI, and closed without it - a decision that can be revisited, and
-# that changes the author while leaving the branch name alone. A test keeps
-# this default and crowdin-rx.yml in step.
+# trigger CI, and was closed without doing it. That can be revisited, and
+# doing it changes the author while leaving the branch name alone. A test
+# keeps this default and crowdin-rx.yml in step.
 set -Eeuo pipefail
 
 # Read to the end whatever happens, because the usage above is a pipe and the

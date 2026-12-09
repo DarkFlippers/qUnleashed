@@ -122,8 +122,9 @@ jobs:
         run: .github/scripts/check_ulcbrute_engine.sh
 
       # The sync's own compile check reports through this. Its pull requests
-      # run no jobs of their own (#40), so a mistake in the summariser would
-      # surface as a translation silently reported as fine.
+      # run no jobs unless someone approves them by hand (#40), so a mistake
+      # in the summariser would surface as a translation silently reported as
+      # fine.
       - name: Test the translation compile summary
         run: .github/scripts/summarize_l10n_failure_test.sh
 

@@ -48,10 +48,9 @@
 // runs `pub get`, `analyze` and one test file, not this one, and the CI run its
 // pull request triggers waits for a hand approval that merging does not (#40,
 // #599), so the first thing to notice would be `ci.yml`'s `push: main` run,
-// after the merge - and
-// the entry could only be removed by committing to `l10n/crowdin`, which is
-// the second-owner cost ADR 0016 exists to refuse and the very reason nothing
-// generated here is checked in.
+// after the merge - and the entry could only be removed by committing to
+// `l10n/crowdin`, which is the second-owner cost ADR 0016 exists to refuse and
+// the very reason nothing generated here is checked in.
 //
 // The fact is reported where it belongs instead: `tool/widget_strings.dart`
 // names every locale that has none, by name, on every build, and
