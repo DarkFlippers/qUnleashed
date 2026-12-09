@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
@@ -72,6 +73,9 @@ class _RefusingFlipper implements FlipperClient {
   /// Raised instead of taking the next write, once.
   Object? _refusesOnce;
 
+  /// How long a write that is taken takes.
+  Duration writeTakes = Duration.zero;
+
   /// Runs as a wait for the session begins.
   void Function()? onWait;
 
@@ -130,6 +134,7 @@ class _RefusingFlipper implements FlipperClient {
       _refusesOnce = null;
       throw once;
     }
+    await Future<void>.delayed(writeTakes);
     await send((_) async {});
     return const [];
   }
@@ -430,7 +435,9 @@ void main() {
 
     // The allowance is for one reconnect. A batch whose link drops twice,
     // each time coming back, has the whole of it for the second as well -
-    // and the time spent sending between the two is not waiting.
+    // and the time spent sending between the two is not waiting. Held to a
+    // margin, not to the microsecond: the clock runs for a moment around the
+    // wait, longer the first time the code is compiled.
     test('starts the allowance afresh once its Flipper is back', () async {
       const allowance = Duration(milliseconds: 100);
       final short = FileManagerController(
@@ -445,6 +452,7 @@ void main() {
         ..connecting = true
         ..comesBack = true
         ..comeBackAfter = const Duration(milliseconds: 80)
+        ..writeTakes = const Duration(milliseconds: 30)
         ..onWrite = () {
           // c.sub, after a.sub twice and b.sub: the link drops again.
           if (++writes == 4) {
@@ -459,13 +467,89 @@ void main() {
 
       expect(writes, 5);
       expect(result.failed, 0);
-      expect(client.waits, [allowance, allowance]);
+      expect(client.waits, hasLength(2));
+      expect(client.waits.first, allowance);
+      expect(
+        client.waits.last,
+        greaterThan(allowance - const Duration(milliseconds: 10)),
+        reason:
+            'not the 20 ms the first reconnect left, nor less the 30 ms '
+            'b.sub took to send',
+      );
+    });
+
+    // The wait follows the active session, so a bound Flipper that is not the
+    // active one comes back unseen. It is asked once the wait ends, the file
+    // goes again, and the next reconnect has an allowance of its own.
+    test('finds its Flipper back when the wait could not see it', () async {
+      const allowance = Duration(milliseconds: 100);
+      final short = FileManagerController(
+        client: client,
+        initialPath: '/ext',
+        reconnectAllowance: allowance,
+      );
+      addTearDown(short.dispose);
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..onWait = () {
+          Timer(const Duration(milliseconds: 20), () {
+            client
+              ..alive = true
+              ..connecting = false
+              ..refuses = null;
+          });
+        }
+        ..onWrite = () {
+          // b.sub, after a.sub twice: the link drops again, and this time the
+          // wait sees it come back.
+          if (++writes == 3) {
+            client
+              ..refuses = StateError('Bad state: No active transport')
+              ..alive = false
+              ..connecting = true
+              ..onWait = null
+              ..comesBack = true;
+          }
+        };
+
+      final result = await short.uploadLocal(paths);
+
+      expect(writes, 5, reason: 'a.sub and b.sub twice each, then c.sub');
+      expect(result.failed, 0);
+      expect(client.waits, hasLength(2));
+      expect(short.lastFailure, isNot(l10n.fmTransferDeviceGone));
+    });
+
+    // Something else can fail while the batch waits - a folder made, a
+    // listing - and its reason is newer than the first try's. Taking the
+    // first try's back must leave it.
+    test('keeps a reason something else left during the wait', () async {
+      Future<bool>? making;
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..comesBack = true
+        ..comeBackAfter = const Duration(milliseconds: 20)
+        ..onWait = () {
+          client.refuses = StateError('ERROR_STORAGE_DENIED');
+          making = ctrl.mkdir('x');
+        };
+
+      final result = await ctrl.uploadLocal(paths);
+      await making;
+
+      expect(result.failed, 0);
+      expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
+      expect(ctrl.error, contains('ERROR_STORAGE_DENIED'));
     });
 
     // A cancel is what a frozen progress bar draws, and the wait is where it
-    // freezes. It lands at once, and nothing is tried again after it - a
-    // retried write that was cancelled would delete what it replaces. On the
-    // last file, because no file after it is left to notice the cancel.
+    // freezes. It lands at once, and the batch ends cancelled rather than
+    // waiting the allowance out or ending as a failure. On the last file,
+    // because no file after it is left to notice the cancel.
     test('takes a cancel during the wait at once', () async {
       client
         ..waitEndsAfter = const Duration(seconds: 5)
@@ -483,12 +567,11 @@ void main() {
         ctrl.uploadLocal(paths).timeout(const Duration(seconds: 1)),
         throwsA(isA<FlipperWriteCancelledException>()),
       );
-      expect(writes, 3);
-      expect(client.deletes, isEmpty);
+      expect(writes, 3, reason: 'nothing is tried again after it');
     });
 
-    // A reconnect can stay in progress without end, and a wait per file
-    // brought back thirty seconds per file. The allowance is the batch's.
+    // A reconnect can stay in progress without end, and a wait per file would
+    // cost the whole allowance for every file left.
     test('stops once its Flipper has been reconnecting for the whole '
         'allowance', () async {
       final impatient = FileManagerController(

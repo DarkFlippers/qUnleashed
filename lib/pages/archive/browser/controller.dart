@@ -179,9 +179,9 @@ class FileManagerController extends ChangeNotifier {
   ///
   /// Counted across every file that fails while the reconnect lasts, not per
   /// file: a reconnect can stay in progress without end - flipperlib's retry
-  /// for a PIN entry has no deadline - and a wait per file brought back the
-  /// thirty seconds per file the stop exists to end. Started afresh once the
-  /// Flipper is back.
+  /// for a PIN entry has no deadline - and a wait per file would make it cost
+  /// the whole allowance for every file left. Started afresh once a file goes
+  /// through again.
   ///
   /// Ninety seconds because a BLE connect alone may take sixty, universal_ble's
   /// bound, and the settle and GATT setup come on top. A write the drop
@@ -592,6 +592,9 @@ class FileManagerController extends ChangeNotifier {
           ok = await attempt();
         }
       }
+      // A file that went through says the Flipper is back, whether or not a
+      // wait saw it return.
+      if (ok) waited.reset();
       if (!ok) outcome.fail(job);
       progress.finish();
       publish();
@@ -642,7 +645,7 @@ class FileManagerController extends ChangeNotifier {
 
   /// Waits for the Flipper this transfer is bound to while it reconnects,
   /// within what [waited] says is left of the allowance, or until [t] is
-  /// cancelled. True once it is back, and the allowance starts afresh.
+  /// cancelled. True when it is back.
   ///
   /// False at once unless it reads as reconnecting. A Flipper that reads up
   /// most likely gave the failure as its own answer, and asking again would
@@ -650,10 +653,13 @@ class FileManagerController extends ChangeNotifier {
   /// noticed yet, which costs that one file.
   ///
   /// `waitForRpcSession` follows the active session. When the bound Flipper
-  /// is not the active one, the wait cannot see it come back: it runs until
-  /// the allowance is spent, or the active one disconnects.
+  /// is not the active one, the wait cannot see it come back, and runs until
+  /// the allowance is spent or the active one disconnects - so the binding is
+  /// asked again once it ends.
   Future<bool> _waitForBoundFlipper(_Transfer t, Stopwatch waited) async {
-    if (!_client.bindCurrentSession().isConnecting) return false;
+    if (t.cancelled || !_client.bindCurrentSession().isConnecting) {
+      return false;
+    }
     final left = _reconnectAllowance - waited.elapsed;
     if (left <= Duration.zero) return false;
     waited.start();
@@ -662,8 +668,7 @@ class FileManagerController extends ChangeNotifier {
         _client.waitForRpcSession(left),
         t.stopped.future.then((_) => false),
       ]);
-      if (back) waited.reset();
-      return back;
+      return back || _client.bindCurrentSession().isAlive;
     } finally {
       waited.stop();
     }
