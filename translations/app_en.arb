@@ -9550,14 +9550,18 @@
   "@keyDictsEdit": {
     "description": "Menu item that changes a key."
   },
-  "keyDictsDeleted": "Deleted {key}. Tap to undo.",
-  "@keyDictsDeleted": {
-    "description": "Notice after a key was deleted. Tapping it puts the key back.",
+  "keyDictsDeletedKey": "Deleted {key}",
+  "@keyDictsDeletedKey": {
+    "description": "Bar at the bottom of the screen after a key was deleted, beside an Undo button that puts it back.",
     "placeholders": {
       "key": {
         "type": "String"
       }
     }
+  },
+  "keyDictsUndo": "Undo",
+  "@keyDictsUndo": {
+    "description": "Button on the bar shown after a key was deleted, that puts the key back."
   },
   "keyDictsAddToUser": "Add to the user dictionary",
   "@keyDictsAddToUser": {

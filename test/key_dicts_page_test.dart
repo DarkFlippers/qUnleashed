@@ -220,7 +220,7 @@ void main() {
   });
 
   testWidgets(
-    'a key added on screen is at the top of the file a second later',
+    'a key added on screen is at the end of the file a second later',
     (tester) async {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
@@ -240,10 +240,27 @@ void main() {
       expect(device.count('replace'), 0, reason: 'not yet');
 
       await tester.pump(const Duration(milliseconds: 600));
-      expect(device.text(_mfc.user), '$_b\n$_a\n');
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
       expect(find.byTooltip('Saved on the Flipper'), findsOneWidget);
     },
   );
+
+  testWidgets('a key added "At the top" goes first', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await tester.tap(find.byTooltip('Add'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, _b);
+    await tester.tap(find.text('At the top'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(device.text(_mfc.user), '$_b\n$_a\n');
+  });
 
   testWidgets('a key already in the list cannot be added twice', (
     tester,
@@ -263,17 +280,24 @@ void main() {
     expect(add.onPressed, isNull);
   });
 
-  testWidgets('a swipe deletes, and the notice puts it back', (tester) async {
+  testWidgets('a swipe deletes, and Undo puts it back', (tester) async {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
     await _swipe(tester, find.text(_aShown));
     expect(find.text(_aShown), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('Deleted $_aShown'),
+      ),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.textContaining('Tap to undo'));
+    await tester.tap(find.text('Undo'));
     await tester.pump();
-    expect(find.text('A0A1 A2A3 A4A5'), findsOneWidget);
+    expect(find.text(_aShown), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 6));
     expect(
@@ -281,6 +305,62 @@ void main() {
       0,
       reason: 'deleted and restored inside one burst: nothing to write',
     );
+  });
+
+  testWidgets('the Undo bar goes by itself, and the key stays deleted', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    expect(find.text('Undo'), findsOneWidget);
+    // In steps: the five seconds start once the bar is up, and it slides out.
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(find.text('Undo'), findsNothing);
+    expect(device.text(_mfc.user), '$_b\n');
+  });
+
+  testWidgets('a second delete takes the first one\'s Undo, and its own '
+      'puts back the second key', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    await _swipe(tester, find.text(_bShown));
+    // In steps: the first bar slides out before the second slides in.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('Deleted $_bShown'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+
+    expect(find.text(_bShown), findsOneWidget);
+    expect(find.text(_aShown), findsNothing);
+  });
+
+  testWidgets('the Undo bar stays with its page', (tester) async {
+    // Under the app's own messenger it would move to the page below, where
+    // Undo would put a key back into a list nobody is looking at.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await _back(tester);
+
+    expect(find.text('MIFARE Classic'), findsOneWidget, reason: 'the list');
+    expect(find.text('Undo'), findsNothing);
   });
 
   testWidgets('a save the Flipper refuses is told, and the title bar '

@@ -481,6 +481,13 @@ ThemeData buildAppTheme(Brightness brightness, Color accent) {
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.accent),
+    // Material's own reads the scheme's inverse colours, which this scheme
+    // leaves to fall back on: a light bar with its action in onAccent white.
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: colors.card,
+      contentTextStyle: TextStyle(color: colors.textPrimary, fontSize: 14),
+      actionTextColor: colors.accent,
+    ),
     extensions: [colors],
   );
 }

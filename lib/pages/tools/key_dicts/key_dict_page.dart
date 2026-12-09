@@ -60,6 +60,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
   final _search = TextEditingController();
   String _query = '';
 
+  /// This page's own, so an Undo never outlives it: under the app's, a bar
+  /// still up when the page is left would move to the page below, and put
+  /// back a key from a list nobody is looking at.
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+
   /// What the controller last said, so that a change of it is told once: a
   /// save failure for the notice, a link that went.
   ///
@@ -205,13 +210,27 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final removed = _controller.remove(at);
     if (removed == null) return;
     final line = removed.line;
-    context.showNotification(
-      context.l10n.keyDictsDeleted(
-        line.key == null ? line.text.trim() : groupKey(line.key!),
-      ),
-      duration: const Duration(seconds: 5),
-      onTap: () => _controller.restore(removed),
-    );
+    final l10n = context.l10n;
+    // Cleared first: one Undo at a time, for the last key to go, rather than a
+    // queue of them each waiting out the one before.
+    _messenger.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            l10n.keyDictsDeletedKey(
+              line.key == null ? line.text.trim() : groupKey(line.key!),
+            ),
+          ),
+          duration: const Duration(seconds: 5),
+          // A bar with an action stays until it is acted on, unless told.
+          persist: false,
+          action: SnackBarAction(
+            label: l10n.keyDictsUndo,
+            onPressed: () => _controller.restore(removed),
+          ),
+        ),
+      );
   }
 
   /// Asks what to take out of the user dictionary, takes it, and says how
@@ -274,84 +293,87 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final doc = _controller.document;
     final builtIn = _controller.builtIn;
 
-    return DefaultTabController(
-      length: 2,
-      initialIndex: widget.onSystem ? 1 : 0,
-      child: Scaffold(
-        backgroundColor: colors.background,
-        appBar: AppBar(
-          backgroundColor: colors.accent,
-          foregroundColor: colors.onAccent,
-          title: Text(_controller.kind.title(l10n)),
-          actions: [
-            _SaveIndicator(controller: _controller),
-            if (doc != null && _controller.connected)
-              IconButton(
-                tooltip: l10n.keyDictsCleanUp,
-                icon: const Icon(Icons.cleaning_services_outlined),
-                onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
+    return ScaffoldMessenger(
+      key: _messenger,
+      child: DefaultTabController(
+        length: 2,
+        initialIndex: widget.onSystem ? 1 : 0,
+        child: Scaffold(
+          backgroundColor: colors.background,
+          appBar: AppBar(
+            backgroundColor: colors.accent,
+            foregroundColor: colors.onAccent,
+            title: Text(_controller.kind.title(l10n)),
+            actions: [
+              _SaveIndicator(controller: _controller),
+              if (doc != null && _controller.connected)
+                IconButton(
+                  tooltip: l10n.keyDictsCleanUp,
+                  icon: const Icon(Icons.cleaning_services_outlined),
+                  onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
+                ),
+            ],
+            bottom: TabBar(
+              labelColor: colors.onAccent,
+              unselectedLabelColor: colors.onAccent.withValues(alpha: 0.7),
+              indicatorColor: colors.onAccent,
+              tabs: [
+                Tab(text: l10n.keyDictsTabUser(doc?.entries.length ?? 0)),
+                Tab(
+                  text: builtIn == null || _controller.builtInMissing
+                      ? l10n.keyDictsTabSystem
+                      : l10n.keyDictsTabSystemCount(builtIn.length),
+                ),
+              ],
+            ),
+          ),
+          floatingActionButton: doc == null || !_controller.connected
+              ? null
+              : FloatingActionButton(
+                  tooltip: l10n.keyDictsAdd,
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.onAccent,
+                  onPressed: () => guarded('[KeyDict] add a key', _add),
+                  child: const Icon(Icons.add),
+                ),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: TextField(
+                  controller: _search,
+                  onChanged: (value) =>
+                      setState(() => _query = normalizeKeyInput(value)),
+                  style: TextStyle(color: colors.textPrimary),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l10n.keyDictsSearch,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: l10n.commonClear,
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => setState(() {
+                              _search.clear();
+                              _query = '';
+                            }),
+                          ),
+                  ),
+                ),
               ),
-          ],
-          bottom: TabBar(
-            labelColor: colors.onAccent,
-            unselectedLabelColor: colors.onAccent.withValues(alpha: 0.7),
-            indicatorColor: colors.onAccent,
-            tabs: [
-              Tab(text: l10n.keyDictsTabUser(doc?.entries.length ?? 0)),
-              Tab(
-                text: builtIn == null || _controller.builtInMissing
-                    ? l10n.keyDictsTabSystem
-                    : l10n.keyDictsTabSystemCount(builtIn.length),
+              Expanded(
+                // Built only when shown: the built-in list runs to thousands
+                // of keys, and is filtered afresh at every keystroke.
+                child: TabBarView(
+                  children: [
+                    Builder(builder: _yours),
+                    Builder(builder: _builtIn),
+                  ],
+                ),
               ),
             ],
           ),
-        ),
-        floatingActionButton: doc == null || !_controller.connected
-            ? null
-            : FloatingActionButton(
-                tooltip: l10n.keyDictsAdd,
-                backgroundColor: colors.accent,
-                foregroundColor: colors.onAccent,
-                onPressed: () => guarded('[KeyDict] add a key', _add),
-                child: const Icon(Icons.add),
-              ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-              child: TextField(
-                controller: _search,
-                onChanged: (value) =>
-                    setState(() => _query = normalizeKeyInput(value)),
-                style: TextStyle(color: colors.textPrimary),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: l10n.keyDictsSearch,
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: l10n.commonClear,
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: () => setState(() {
-                            _search.clear();
-                            _query = '';
-                          }),
-                        ),
-                ),
-              ),
-            ),
-            Expanded(
-              // Built only when shown: the built-in list runs to thousands
-              // of keys, and is filtered afresh at every keystroke.
-              child: TabBarView(
-                children: [
-                  Builder(builder: _yours),
-                  Builder(builder: _builtIn),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
