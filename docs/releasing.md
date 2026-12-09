@@ -245,7 +245,10 @@ version's one: that is `Backlog`.
 
 Neither job touches an item's milestone, and neither maintains `Backlog`.
 Putting a pull request or an issue in the current milestone is still a person's
-job, and anything triaged but not scheduled belongs in `Backlog`.
+job, and anything triaged but not scheduled belongs in `Backlog`. The one
+exception is the Crowdin sync's pull request: `crowdin-rx.yml` files it in the
+milestone named after `pubspec.yaml`'s version on every run, and leaves it
+where it is, with a warning, while no open milestone has that name.
 
 ## When CI refuses
 

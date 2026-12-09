@@ -292,6 +292,48 @@ jobs:
             --body-file "${RUNNER_TEMP}/pr-body.md"
           echo "Refreshed pull request #${NUMBER}."
 
+      # Filed with the release it ships in, as every other pull request is by
+      # hand (#609). The milestone is the one named after the version pubspec
+      # builds toward, which is how ensure-cycle-milestone in auto-release.yml
+      # names it - not the newest open one, since Backlog is always open and one
+      # opened early for triage would be newer than the cycle's. Every run
+      # rather than once, so a pull request still open across a release moves
+      # on to the next cycle, which is where it merges.
+      - name: File the pull request in the cycle's milestone
+        if: "!cancelled() && steps.pr.outputs.number != ''"
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          # The same read as derive_version.sh, which cannot be called here: it
+          # counts commits, and this checkout is shallow.
+          version="$(sed -nE '/^version:/{
+            s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
+            q
+          }' pubspec.yaml)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'."
+            exit 1
+          fi
+          milestone="$(gh api "repos/$GITHUB_REPOSITORY/milestones?state=open&per_page=100" \
+            --jq ".[] | select(.title == \"$version\") | .number")"
+          # Not an error: from a release until the next cycle's first dev build
+          # creates its milestone, pubspec's version has no open one, and the
+          # first sync after that files the pull request.
+          if [ -z "$milestone" ]; then
+            echo "::warning::No open milestone is named $version, so #$NUMBER was left where it is; the first sync after one opens files it."
+            exit 0
+          fi
+          # Read back rather than trusted: GitHub drops a milestone change it
+          # does not allow instead of refusing it.
+          filed="$(gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUMBER" \
+            -F milestone="$milestone" --jq '.milestone.title // ""')"
+          if [ "$filed" != "$version" ]; then
+            echo "::error::Asked to file #$NUMBER in $version, and it is in '${filed}' - GitHub dropped the change."
+            exit 1
+          fi
+          echo "Filed #$NUMBER in milestone $version."
+
       # Built once above rather than fetched again: this is four Crowdin API
       # round trips, and the job already has the answer.
       - name: Report translation status
