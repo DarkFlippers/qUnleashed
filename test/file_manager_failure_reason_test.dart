@@ -56,12 +56,24 @@ class _RefusingFlipper implements FlipperClient {
   /// Paths a delete was asked for, refused or not.
   final deletes = <String>[];
 
-  /// Whether a wait for the session sees the Flipper come back: alive,
-  /// refusing nothing. Otherwise the wait runs its whole timeout out - or
-  /// [waitEndsAfter], when set, as a wait does that another session's
-  /// disconnect ends.
+  /// Reads asked for, refused or not.
+  var reads = 0;
+
+  /// Whether a wait for the session sees the Flipper come back, after
+  /// [comeBackAfter]: alive, refusing nothing - or only [refusesOnReturn],
+  /// once. Otherwise the wait runs its whole timeout out, or [waitEndsAfter]
+  /// when set, as a wait does that a disconnect on the active session ends -
+  /// another Flipper's, or a superseded connect's.
   bool comesBack = false;
+  Duration comeBackAfter = Duration.zero;
+  Object? refusesOnReturn;
   Duration? waitEndsAfter;
+
+  /// Raised instead of taking the next write, once.
+  Object? _refusesOnce;
+
+  /// Runs as a wait for the session begins.
+  void Function()? onWait;
 
   /// The timeout of every wait for the session, in order.
   final waits = <Duration>[];
@@ -69,13 +81,16 @@ class _RefusingFlipper implements FlipperClient {
   @override
   Future<bool> waitForRpcSession(Duration timeout) async {
     waits.add(timeout);
+    onWait?.call();
     if (!comesBack) {
       await Future<void>.delayed(waitEndsAfter ?? timeout);
       return false;
     }
+    await Future<void>.delayed(comeBackAfter);
     alive = true;
     connecting = false;
     refuses = null;
+    _refusesOnce = refusesOnReturn;
     return true;
   }
 
@@ -110,6 +125,11 @@ class _RefusingFlipper implements FlipperClient {
   }) async {
     onWrite?.call();
     if (refuses != null) throw refuses!;
+    final once = _refusesOnce;
+    if (once != null) {
+      _refusesOnce = null;
+      throw once;
+    }
     await send((_) async {});
     return const [];
   }
@@ -123,6 +143,7 @@ class _RefusingFlipper implements FlipperClient {
     if (request.hasStorageDeleteRequest()) {
       deletes.add(request.storageDeleteRequest.path);
     }
+    if (request.hasStorageReadRequest()) reads++;
     if (refuses != null) throw refuses!;
     return const [];
   }
@@ -314,8 +335,10 @@ void main() {
 
     // An automatic reconnect reads as not alive too, and the Flipper is back
     // a second later: a batch that stopped on `isAlive` alone would count
-    // every file after a BLE drop as failed. The file it was on goes again,
-    // because a read does not wait for the session by itself.
+    // every file after a BLE drop as failed. The file it was on goes again.
+    // A real write waits for the session inside flipperlib first; this fake's
+    // does not, since its drop is not a link drop, so it stands in for a read
+    // here - the download case below is the read itself.
     test(
       'sends a file again once its Flipper is back from a reconnect',
       () async {
@@ -334,7 +357,7 @@ void main() {
 
         expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
         expect(result.failed, 0);
-        expect(client.waits, [const Duration(seconds: 60)]);
+        expect(client.waits, [const Duration(seconds: 90)]);
         expect(
           ctrl.lastFailure,
           isNull,
@@ -345,8 +368,9 @@ void main() {
     );
 
     // A wait can end before the Flipper is back and before the allowance is
-    // spent - another session's disconnect ends it - and the Flipper is still
-    // reconnecting then. That is not a lost one.
+    // spent - a disconnect on the active session ends it, another Flipper's
+    // or a superseded connect's - and the Flipper is still reconnecting then.
+    // That is not a lost one.
     test('goes on past a wait that ended with its Flipper still '
         'reconnecting', () async {
       client
@@ -361,6 +385,99 @@ void main() {
       expect(result.failed, 3);
       expect(client.waits, hasLength(3), reason: 'one per file, all short');
       expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+    });
+
+    test(
+      'reads a file again once its Flipper is back from a reconnect',
+      () async {
+        final local = io.Directory.systemTemp.createTempSync('fm_down');
+        addTearDown(() => local.deleteSync(recursive: true));
+        client
+          ..refuses = StateError('Bad state: No active transport')
+          ..alive = false
+          ..connecting = true
+          ..comesBack = true;
+
+        final failed = await ctrl.downloadEntriesTo([
+          for (final name in ['a.sub', 'b.sub', 'c.sub'])
+            RemoteEntry(name: name, size: 0, isDir: false),
+        ], destDir: local.path);
+
+        expect(client.reads, 4, reason: 'a.sub twice, then b.sub and c.sub');
+        expect(failed, 0);
+        expect(client.waits, hasLength(1));
+        expect(ctrl.lastFailure, isNull);
+      },
+    );
+
+    // The retry's own failure is the one to show: taking the first try's
+    // reason back must not take this one with it.
+    test('says why a file failed again once its Flipper was back', () async {
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..comesBack = true
+        ..refusesOnReturn = StateError('ERROR_STORAGE_FULL');
+
+      final result = await ctrl.uploadLocal(paths);
+
+      expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
+      expect(result.failed, 1, reason: 'a.sub, counted once');
+      expect(ctrl.lastFailure, contains('ERROR_STORAGE_FULL'));
+    });
+
+    // The allowance is for one reconnect. A batch whose link drops twice,
+    // each time coming back, has the whole of it for the second as well -
+    // and the time spent sending between the two is not waiting.
+    test('starts the allowance afresh once its Flipper is back', () async {
+      const allowance = Duration(milliseconds: 100);
+      final short = FileManagerController(
+        client: client,
+        initialPath: '/ext',
+        reconnectAllowance: allowance,
+      );
+      addTearDown(short.dispose);
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..comesBack = true
+        ..comeBackAfter = const Duration(milliseconds: 80)
+        ..onWrite = () {
+          // c.sub, after a.sub twice and b.sub: the link drops again.
+          if (++writes == 4) {
+            client
+              ..refuses = StateError('Bad state: No active transport')
+              ..alive = false
+              ..connecting = true;
+          }
+        };
+
+      final result = await short.uploadLocal(paths);
+
+      expect(writes, 5);
+      expect(result.failed, 0);
+      expect(client.waits, [allowance, allowance]);
+    });
+
+    // A cancel is what a frozen progress bar draws, and the wait is where it
+    // freezes. It lands at once, and nothing is tried again after it - a
+    // retried write that was cancelled would delete what it replaces.
+    test('takes a cancel during the wait at once', () async {
+      client
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false
+        ..connecting = true
+        ..waitEndsAfter = const Duration(seconds: 5)
+        ..onWait = ctrl.cancelTransfer;
+
+      await expectLater(
+        ctrl.uploadLocal(paths).timeout(const Duration(seconds: 1)),
+        throwsA(isA<FlipperWriteCancelledException>()),
+      );
+      expect(writes, 1);
+      expect(client.deletes, isEmpty);
     });
 
     // A reconnect can stay in progress without end, and a wait per file
