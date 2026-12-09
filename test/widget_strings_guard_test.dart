@@ -44,13 +44,11 @@
 // arbitrary. A named budget of the waiting locales - the shape
 // `translation_completeness_test.dart` uses for a different fact - was written
 // and removed, because every one of the seven would be in it on day one (no
-// signal), and it would then go red when a translation *succeeded*. The sync
-// runs `pub get` and `analyze` and never `flutter test`, and its pull requests
-// arrive as `github-actions[bot]` without triggering CI (#40), so the first
-// thing to notice would be `ci.yml`'s `push: main` run, after the merge - and
-// the entry could only be removed by committing to `l10n/crowdin`, which is
-// the second-owner cost ADR 0016 exists to refuse and the very reason nothing
-// generated here is checked in.
+// signal), and it would then go red when a translation *succeeded*. The sync's
+// pull request runs `ci.yml` (#599), so the first thing to notice would be
+// that pull request going red - and the entry could only be removed by
+// committing to `l10n/crowdin`, which is the second-owner cost ADR 0016 exists
+// to refuse and the very reason nothing generated here is checked in.
 //
 // The fact is reported where it belongs instead: `tool/widget_strings.dart`
 // names every locale that has none, by name, on every build, and
@@ -104,16 +102,15 @@ final RegExp _widgetStringDeclaration = RegExp(
 /// Strings that already carry ICU quoting, with their generated getters.
 ///
 /// The agreement check below would be worthless without them: none of the ten
-/// widget strings carries an apostrophe yet - English has none, and no
-/// translation has the keys - so an `unescapeIcu` that simply returned its
-/// input would pass. These six carry both of ICU's cases between them, in
-/// every locale:
+/// widget strings carries an apostrophe in any locale yet, so an `unescapeIcu`
+/// that simply returned its input would pass. These six carry both of ICU's
+/// cases between them:
 ///
-///  * `''` for a literal apostrophe - `"Can''t find my device"`,
-///    `"Гэты камп''ютар"`, `"Цей комп''ютер"`;
+///  * `''` for a straight apostrophe, in the languages that write one -
+///    `"Can''t find my device"`, `"Гэты камп''ютар"`, `"Цей комп''ютер"`;
 ///  * a matched pair quoting its contents, which is how `"'{z}/{x}/{y}'"`
 ///    reaches the app with its braces intact instead of as placeholders -
-///    `mapCustomUrlHint` and `mapSubdomainsEmpty`, in all eight.
+///    `mapCustomUrlHint` and `mapSubdomainsEmpty`, in every locale.
 ///
 /// They are not the widget's strings and are not generated into resources.
 /// They are here because they are the evidence that this file's unescaping and

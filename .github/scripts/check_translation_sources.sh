@@ -33,11 +33,11 @@
 # catches the mistake of not knowing the rule, and someone who does know it
 # has a legitimate reason now and then.
 #
-# The branch, not the author, though the sync's pull requests do currently
-# arrive as github-actions[bot] and that looks like the sturdier signal. It is
-# not: #40 is open to reopen those pull requests under a PAT or app token,
-# precisely so they trigger CI, and that changes the author while leaving the
-# branch name alone. A test keeps this default and crowdin-rx.yml in step.
+# The branch, not the author, though the author looks like the sturdier
+# signal. It is not: it has already changed once - the sync's pull requests
+# arrived as github-actions[bot] until the fix for #599 opened them as a
+# GitHub App, so that they would run CI - and the branch name did not. A test
+# keeps this default and crowdin-rx.yml in step.
 set -Eeuo pipefail
 
 # Read to the end whatever happens, because the usage above is a pipe and the

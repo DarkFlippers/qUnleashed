@@ -20,10 +20,10 @@
 // every `''` is taken out, no `'` may be left, except the spans
 // `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// What it cannot see in time: a translation. Crowdin's sync pull request runs
-// no tests - its CI waits for a hand approval, and #595 merged without one -
-// so a translator's paired apostrophes fail this on `main` after the merge,
-// and are fixed in Crowdin, since the file is not ours to edit.
+// A translation is where this mistake is likeliest. The Crowdin sync's pull
+// request runs `ci.yml` (#599), so this fails there. No check is required on
+// `main`, so it holds a merge only for someone who waits for it. It is fixed
+// in Crowdin, since the file is not ours to edit.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

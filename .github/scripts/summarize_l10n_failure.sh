@@ -23,11 +23,10 @@
 # reached is not a translator's mistake, and saying so keeps whoever reads the
 # pull request from opening the wrong file.
 #
-# The translation sync opens its pull request with GITHUB_TOKEN, and GitHub
-# does not start jobs for events that token raises: it records a run with zero
-# jobs, so the pull request shows no checks while the Actions tab still lists
-# something. See #40. This runs under the schedule instead, which is the only
-# look a translation gets before it merges.
+# The translation sync's pull request runs ci.yml (#599), but its red check
+# is the one "Analyze and test" job, and finding the translation means
+# opening its log; this puts what the build blamed in the pull request's
+# body.
 #
 # Takes a path rather than reading stdin, unlike check_translation_sources.sh.
 # Returning early from a stdin filter kills the producer with SIGPIPE and the
