@@ -101,10 +101,21 @@ void main() {
   });
 
   const sync = '.github/workflows/crowdin-rx.yml';
+  const checkStep = 'Check no translation loses an apostrophe';
+
+  /// The step of [yaml] named [name], up to the next one.
+  String stepNamed(String yaml, String name) {
+    final marker = '- name: $name';
+    expect(yaml, contains(marker), reason: 'no step is named "$name" any more');
+    final start = yaml.indexOf(marker);
+    final end = yaml.indexOf('\n      - name:', start);
+    return yaml.substring(start, end < 0 ? yaml.length : end);
+  }
 
   // Matched on the line that makes the call rather than on this file's name,
-  // which the comment above the step carries too - why, in
-  // `arb_locale_guard_test.dart`, which guards the locale check this way.
+  // which the finding's own message carries too: an assertion on the name
+  // stays green with the call deleted. `arb_locale_guard_test.dart` guards the
+  // locale check the same way.
   final syncCall = RegExp(
     r'^[ \t]*flutter test --no-pub test/arb_apostrophe_test\.dart',
     multiLine: true,
@@ -126,6 +137,18 @@ void main() {
       lessThan(called!.start),
       reason: "it has to read the pull request's translations, not main's",
     );
+    // The overlay takes a language dropped on Crowdin off disk and leaves it
+    // in the index, and `arbFiles()` asks the index.
+    expect(
+      stepNamed(yaml, checkStep),
+      stringContainsInOrder([
+        'git add -A -- translations',
+        'flutter test --no-pub',
+      ]),
+      reason:
+          'a dropped language is listed but gone, the test fails opening it, '
+          'and the pull request is told about an apostrophe',
+    );
   });
 
   test('the Crowdin sync reports what it finds, even when analyze fails', () {
@@ -141,10 +164,7 @@ void main() {
           'either way it reports to nobody',
     );
 
-    const name = '- name: Check no translation loses an apostrophe';
-    expect(yaml, contains(name), reason: 'the step was renamed; follow it');
-    final start = yaml.indexOf(name);
-    final gate = yaml.substring(start, yaml.indexOf('run: |', start));
+    final gate = stepNamed(yaml, checkStep).split('run: |').first;
     expect(
       gate,
       contains('!cancelled()'),
@@ -158,10 +178,18 @@ void main() {
       contains("steps.build.outputs.resolved == 'true'"),
       reason: "it can pass on main's translations and call them the branch's",
     );
+    // And `resolved` has to mean that pub get succeeded: set anywhere else,
+    // the check never runs, or runs with no packages and no generated l10n
+    // and blames an apostrophe for the failure.
     expect(
-      yaml,
-      contains(r'echo "resolved=true" >> "$GITHUB_OUTPUT"'),
-      reason: 'the gate reads an output nothing sets, so the check never runs',
+      stepNamed(yaml, 'Build the translations'),
+      stringContainsInOrder([
+        'flutter pub get --enforce-lockfile',
+        r'if [ "$status" -eq 0 ]; then',
+        r'echo "resolved=true" >> "$GITHUB_OUTPUT"',
+        'flutter analyze',
+      ]),
+      reason: 'resolved is set somewhere that does not mean pub get resolved',
     );
   });
 }
