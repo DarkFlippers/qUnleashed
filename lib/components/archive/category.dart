@@ -13,6 +13,16 @@ export 'launch.dart';
 /// change it when that changes.
 const t5577AppPath = '/ext/apps/RFID/t5577.fap';
 
+/// The app that runs a `.js` script: an external .fap since Unleashed
+/// `unlshd-091`, which the loader no longer knows by a name. It is neither
+/// built in nor one of the .faps the main menu or Settings lists, the only
+/// ones the loader resolves a name for.
+///
+/// Mirrors the path the firmware's archive opens a script with
+/// (`archive_scene_browser.c`) and `JS_RUNNER_APP` in
+/// `loader_applications.c`; change it when those change.
+const jsRunnerAppPath = '/ext/apps/assets/js_app.fap';
+
 enum ArchiveCategory {
   nfc(
     flipperDirs: ['nfc'],
@@ -105,7 +115,8 @@ enum ArchiveCategory {
     extensions: ['js'],
     categoryColor: ArchiveCategoryColor.javascript,
     asset: 'assets/ic/fileformat/js.svg',
-    flipperAppName: 'JS Runner',
+    flipperAppName: jsRunnerAppPath,
+    legacyAppName: 'JS Runner',
     recursiveSearch: true,
     launch: LaunchConfig(defaultMethod: LaunchMethod.app),
   );
@@ -117,6 +128,7 @@ enum ArchiveCategory {
     required this.asset,
     this.subDirs = const <String>[],
     this.flipperAppName,
+    this.legacyAppName,
     this.extensionApps = const <String, String>{},
     this.extensionAssets = const <String, String>{},
     this.recursiveSearch = false,
@@ -132,7 +144,17 @@ enum ArchiveCategory {
   final ArchiveCategoryColor categoryColor;
   final String asset;
   final List<String> subDirs;
+
+  /// The app this category's files open in, by the name or the launch path
+  /// the firmware's own archive starts it by (`archive_get_flipper_app_name`
+  /// in `archive_scene_browser.c`): a change there is a change here.
   final String? flipperAppName;
+
+  /// The name a firmware that built the app in knows it by, when
+  /// [flipperAppName] is a launch path: the app is started by this name when
+  /// the Flipper refuses the path as an app it does not know. JS Runner was
+  /// built in, with no .fap, before Unleashed `unlshd-091`.
+  final String? legacyAppName;
 
   /// Extensions this category lists that its own app cannot load as a key,
   /// each with the app that opens them, by launch path.

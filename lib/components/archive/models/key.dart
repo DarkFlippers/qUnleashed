@@ -131,6 +131,11 @@ class ArchiveKey {
   /// unless [ArchiveCategory.extensionApps] names another for its extension.
   String? get appName => category.appFor(extension);
 
+  /// The name an older firmware knows [appName] by, started when the Flipper
+  /// refuses [appName] as an app it does not know. Only the category's own
+  /// app has one: a file handed to an app of its own has none.
+  String? get legacyAppName => hasExtensionApp ? null : category.legacyAppName;
+
   bool get onDevice => state == ArchiveKeyState.synced;
   bool get hasLocalFile => localPath != null && localPath!.isNotEmpty;
   bool get inLocal => state != ArchiveKeyState.deleted && hasLocalFile;

@@ -522,10 +522,10 @@ import 'ratchet.dart';
 /// means the next one does too. Once per dictionary opened.
 ///
 /// The forty-first is `EmulateService.launchApp` finding that the app a file
-/// is handed to is not on the SD card - the T5577 app, which ships in the
-/// firmware's resources, for a `.t5577` dump. The user is told exactly that,
-/// so it alerts nobody, but the open they asked for did not happen and this
-/// line is the only record of why. Once per tap.
+/// is handed to is not on the SD card - a .fap that ships in the firmware's
+/// resources: the T5577 app for a `.t5577` dump, JS Runner for a script. The
+/// user is told exactly that, so it alerts nobody, but the open they asked
+/// for did not happen and this line is the only record of why. Once per tap.
 const Map<String, int> kBudget = {
   'services': 41,
   // `_openSetupWindow` unable to tell what the Windows download should do -
