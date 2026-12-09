@@ -6,8 +6,12 @@ on:
     - cron: "0 4 * * *"
   workflow_dispatch:
 
+# contents: read, because nothing here pushes with GITHUB_TOKEN: the Crowdin
+# action pushes as the App below. A step moved back onto GITHUB_TOKEN then
+# fails its push, rather than opening a pull request whose CI waits for an
+# approval. pull-requests: write is for the body this job writes.
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
 
 concurrency:
@@ -19,8 +23,27 @@ jobs:
     name: Bring translations back from Crowdin
     runs-on: ubuntu-latest
     steps:
+      # The pull request is opened as a GitHub App rather than with this job's
+      # GITHUB_TOKEN, so that it runs ci.yml like any other (#599). One opened
+      # or pushed with GITHUB_TOKEN still gets its CI runs, but since GitHub's
+      # change of 2026-06-11 they wait for a maintainer to approve them, and
+      # #595 merged with its run still waiting. The App belongs to the
+      # organisation, with Contents and Pull requests write on this repository
+      # only, and its token is revoked when the job ends.
+      - name: Mint the App's token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.L10N_APP_CLIENT_ID }}
+          private-key: ${{ secrets.L10N_APP_PRIVATE_KEY }}
+
+      # The App's token here too: checkout leaves the token it is given in the
+      # repository's git config, where the Crowdin action's push can pick it
+      # up instead of its own.
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          token: ${{ steps.app.outputs.token }}
 
       - name: Download translations
         uses: crowdin/github-action@v2
@@ -47,7 +70,7 @@ jobs:
           pull_request_base_branch_name: main
           commit_message: "Update translations from Crowdin"
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
           CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
           CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
 
@@ -86,9 +109,10 @@ jobs:
         if: steps.pr.outputs.number != ''
         run: sudo chown -R "$(id -u):$(id -g)" .
 
-      # Everything from here builds what the pull request contains, because
-      # nothing else will - why is in summarize_l10n_failure.sh's header, with
-      # the evidence. See #40.
+      # Everything from here builds what the pull request contains and writes
+      # into its body what broke, which the pull request's own CI does not: a
+      # red check says a job failed, not which translation. Why, with the
+      # evidence, is in summarize_l10n_failure.sh's header.
       #
       # These steps deliberately do not use always(). They run only when the
       # ones before them succeeded, because a build against a tree that was
@@ -167,9 +191,6 @@ jobs:
           flutter pub get --enforce-lockfile > "${RUNNER_TEMP}/l10n.txt" 2>&1
           status=$?
           if [ "$status" -eq 0 ]; then
-            # For the apostrophe check below, which needs the packages and
-            # not a clean analyze.
-            echo "resolved=true" >> "$GITHUB_OUTPUT"
             phase=analyze
             flutter analyze >> "${RUNNER_TEMP}/l10n.txt" 2>&1
             status=$?
@@ -220,41 +241,6 @@ jobs:
           fi
           exit "$status"
 
-      # Two undoubled apostrophes in one message are the translation mistake
-      # that builds: gen-l10n reads them as a quoted span and drops both
-      # without an error, so the analyze above passes and the screen loses
-      # them (#597). The rule and what it allows are in the test's header; it
-      # is run here because this job is the only look a translation is sure to
-      # get before it merges (#599).
-      #
-      # Gated on pub get having resolved rather than on the build passing: a
-      # translation that also breaks analyze should hear about this too, and
-      # the gate's bare `if:` would otherwise be ANDed with success(). The
-      # finding goes into the body the way the locale check's does.
-      - name: Check no translation loses an apostrophe
-        if: "!cancelled() && steps.build.outputs.resolved == 'true'"
-        run: |
-          # arbFiles() lists what git knows, and the overlay's `rm -rf` took a
-          # file off disk without telling the index - so a language dropped on
-          # Crowdin would still be listed, and fail to open.
-          git add -A -- translations
-          # --no-pub: the build resolved with --enforce-lockfile, and a test
-          # that decides to resolve again would do it without, and print the
-          # resolver's output where the finding belongs.
-          status=0
-          flutter test --no-pub test/arb_apostrophe_test.dart > "${RUNNER_TEMP}/apostrophes.txt" 2>&1 || status=$?
-          cat "${RUNNER_TEMP}/apostrophes.txt"
-          if ((status != 0)); then
-            {
-              echo "\`test/arb_apostrophe_test.dart\` fails on these translations - an undoubled \`'\` that gen-l10n would drop. Fix it in Crowdin:"
-              echo
-              echo '```'
-              sed 's/```/\x27\x27\x27/g' "${RUNNER_TEMP}/apostrophes.txt" | sed -n '1,60p'
-              echo '```'
-            } > "${RUNNER_TEMP}/apostrophe-finding.md"
-          fi
-          exit "$status"
-
       # The verdict goes above the status table, not below it. A broken
       # translation under twenty rows of language percentages is a notice
       # nobody reads.
@@ -277,16 +263,6 @@ jobs:
           if [ -f "${RUNNER_TEMP}/locale-finding.md" ]; then
             {
               cat "${RUNNER_TEMP}/locale-finding.md"
-              echo
-              echo "---"
-              echo
-            } >> "${RUNNER_TEMP}/pr-body.md"
-          fi
-          # Above the verdict too: the build passes on this mistake, so the
-          # verdict would otherwise be the first thing read, and say fine.
-          if [ -f "${RUNNER_TEMP}/apostrophe-finding.md" ]; then
-            {
-              cat "${RUNNER_TEMP}/apostrophe-finding.md"
               echo
               echo "---"
               echo

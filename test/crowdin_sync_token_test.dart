@@ -1,0 +1,97 @@
+// The Crowdin sync's pull request runs CI only because the sync opens it as a
+// GitHub App (#599).
+//
+// Opened or pushed with the job's own GITHUB_TOKEN, it still gets CI runs, but
+// since GitHub's change of 2026-06-11 they wait for a maintainer to approve
+// them - and a pull request merged first leaves them expired with no jobs,
+// which is how #595 merged checked by nothing. When that regresses nothing
+// fails: the sync goes on working and the pull request quietly stops running
+// anything. So it is held here.
+//
+// Three things carry it. The Crowdin action pushes and opens the pull request
+// with the GITHUB_TOKEN it is handed; checkout leaves its token in the git
+// config, where that push can pick it up; and the job's own token is
+// read-only, so a step moved back onto it fails its push instead of opening a
+// pull request that waits.
+//
+// Matched on whole lines with comments dropped, because the comments in this
+// workflow name these tokens too - `arb_locale_guard_test.dart` has the case
+// where prose satisfied an assertion about a step that had been deleted.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+const _sync = '.github/workflows/crowdin-rx.yml';
+const _appToken = r'${{ steps.app.outputs.token }}';
+
+/// The non-comment lines of [yaml]'s step named [name], trimmed.
+List<String> _step(String yaml, String name) {
+  final marker = '- name: $name';
+  expect(yaml, contains(marker), reason: 'no step is named "$name" any more');
+  final start = yaml.indexOf(marker);
+  // A step's own lines sit deeper than six spaces; the next step, or the
+  // comment above it, starts at six.
+  final end = yaml.indexOf(RegExp(r'\n {6}[-#]'), start + marker.length);
+  return yaml
+      .substring(start, end < 0 ? yaml.length : end)
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => !line.startsWith('#'))
+      .toList();
+}
+
+void main() {
+  final yaml = File(_sync).readAsStringSync();
+
+  test('the sync mints the App token before checking out', () {
+    final mint = _step(yaml, "Mint the App's token");
+    expect(mint, contains('id: app'), reason: 'the steps below read steps.app');
+    expect(
+      mint.any(
+        (line) => line.startsWith('uses: actions/create-github-app-token@'),
+      ),
+      isTrue,
+      reason: 'nothing mints the token the steps below are handed',
+    );
+    expect(
+      yaml.indexOf("- name: Mint the App's token"),
+      lessThan(yaml.indexOf('- name: Check out repository')),
+      reason: 'a step reads steps.app before the step that sets it has run',
+    );
+  });
+
+  test('the Crowdin action pushes and opens the pull request as the App', () {
+    expect(
+      _step(yaml, 'Download translations'),
+      contains('GITHUB_TOKEN: $_appToken'),
+      reason:
+          "the pull request is github-actions[bot]'s again, and its CI waits "
+          'for an approval',
+    );
+  });
+
+  test('checkout hands the push the App token, not its own', () {
+    expect(
+      _step(yaml, 'Check out repository'),
+      contains('token: $_appToken'),
+      reason:
+          "checkout leaves GITHUB_TOKEN in the git config, and the Crowdin "
+          'push can use it',
+    );
+  });
+
+  test("the job's own token cannot push", () {
+    final permissions = RegExp(
+      r'^permissions:\n((?:  .*\n)+)',
+      multiLine: true,
+    ).firstMatch(yaml);
+    expect(permissions, isNotNull, reason: 'the workflow sets no permissions');
+    expect(
+      permissions!.group(1)!.split('\n').map((line) => line.trim()),
+      contains('contents: read'),
+      reason:
+          'with contents: write a step moved back onto GITHUB_TOKEN pushes, '
+          'and opens a pull request whose CI waits for an approval',
+    );
+  });
+}

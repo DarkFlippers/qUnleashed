@@ -20,12 +20,10 @@
 // every `''` is taken out, no `'` may be left, except the spans
 // `_templateSpan` matches in the keys `_quotesOnPurpose` names.
 //
-// A translation is where this mistake is likeliest, and `ci.yml` may see one
-// only after it merges: the CI run the Crowdin sync's pull request triggers
-// waits for a hand approval, and #595 merged without one. So `crowdin-rx.yml`
-// runs this file too, against the translations its pull request carries, and
-// puts what it finds in that pull request's body (#599). The last two tests
-// keep that call wired in.
+// A translation is where this mistake is likeliest, and it is caught on the
+// Crowdin sync's pull request, which runs `ci.yml` like any other since #599 -
+// before that its CI waited for a hand approval, and #595 merged without one.
+// It is fixed in Crowdin, since the file is not ours to edit.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -97,103 +95,6 @@ void main() {
           "l10n.yaml sets use-escaping, so an undoubled ' is a quote and is "
           "dropped from what the user sees. Write an apostrophe doubled: ''. "
           'In a translation, fix it in Crowdin, not in the file.',
-    );
-  });
-
-  const sync = '.github/workflows/crowdin-rx.yml';
-  const checkStep = 'Check no translation loses an apostrophe';
-
-  /// The step of [yaml] named [name], up to the comment or `- name:` that
-  /// opens the next one - a step's own lines are indented deeper than six.
-  String stepNamed(String yaml, String name) {
-    final marker = '- name: $name';
-    expect(yaml, contains(marker), reason: 'no step is named "$name" any more');
-    final start = yaml.indexOf(marker);
-    final end = yaml.indexOf(RegExp(r'\n {6}[-#]'), start + marker.length);
-    return yaml.substring(start, end < 0 ? yaml.length : end);
-  }
-
-  // Matched on the line that makes the call rather than on this file's name,
-  // which the finding's own message carries too: an assertion on the name
-  // stays green with the call deleted. `arb_locale_guard_test.dart` guards the
-  // locale check the same way.
-  final syncCall = RegExp(
-    r'^[ \t]*flutter test --no-pub test/arb_apostrophe_test\.dart',
-    multiLine: true,
-  );
-
-  test("the Crowdin sync runs this on its pull request's translations", () {
-    final yaml = File(sync).readAsStringSync();
-    final called = syncCall.firstMatch(yaml);
-    expect(
-      called,
-      isNotNull,
-      reason: 'a translation may be checked only after it merges and turns main red',
-    );
-    const overlay = 'git checkout FETCH_HEAD -- translations';
-    expect(yaml, contains(overlay), reason: 'the overlay step is gone');
-    expect(
-      yaml.indexOf(overlay),
-      lessThan(called!.start),
-      reason: "it has to read the pull request's translations, not main's",
-    );
-    // The overlay takes a language dropped on Crowdin off disk and leaves it
-    // in the index, and `arbFiles()` asks the index.
-    expect(
-      stepNamed(yaml, checkStep),
-      stringContainsInOrder([
-        'git add -A -- translations',
-        'flutter test --no-pub',
-      ]),
-      reason:
-          'a dropped language is listed but gone, the test fails opening it, '
-          'and the pull request is told about an apostrophe',
-    );
-  });
-
-  test('the Crowdin sync reports what it finds, even when analyze fails', () {
-    final yaml = File(sync).readAsStringSync();
-    expect(
-      yaml,
-      stringContainsInOrder([
-        r'> "${RUNNER_TEMP}/apostrophe-finding.md"',
-        r'if [ -f "${RUNNER_TEMP}/apostrophe-finding.md" ]; then',
-      ]),
-      reason:
-          'the finding is written and never read, or read and never written - '
-          'either way it reports to nobody',
-    );
-
-    // Both terms, on the `if:` line itself so that a comment cannot stand in
-    // for it. Without `!cancelled()` the bare `if:` is ANDed with success(),
-    // and a failed analyze skips the check. Without `resolved` it also runs
-    // where pub get never resolved - after a failed overlay, install or
-    // `pub get` - fails there for want of Flutter or packages, and blames an
-    // apostrophe.
-    expect(
-      stepNamed(yaml, checkStep),
-      matches(
-        RegExp(
-          r'''^ +if: "!cancelled\(\) && steps\.build\.outputs\.resolved == 'true'"$''',
-          multiLine: true,
-        ),
-      ),
-      reason:
-          'the check is skipped when analyze fails, or runs where pub get did '
-          'not resolve and blames an apostrophe',
-    );
-    // And `resolved` has to mean that pub get succeeded: set anywhere else,
-    // the check never runs, or runs with no packages and no generated l10n
-    // and blames an apostrophe for the failure.
-    expect(
-      stepNamed(yaml, 'Build the translations'),
-      stringContainsInOrder([
-        'flutter pub get --enforce-lockfile',
-        r'if [ "$status" -eq 0 ]; then',
-        r'echo "resolved=true" >> "$GITHUB_OUTPUT"',
-        'flutter analyze',
-      ]),
-      reason: 'resolved is set somewhere that does not mean pub get resolved',
     );
   });
 }
