@@ -9552,10 +9552,11 @@
   },
   "keyDictsDeletedKey": "Deleted {key}",
   "@keyDictsDeletedKey": {
-    "description": "Bar at the bottom of the screen after a key was deleted, beside an Undo button that puts it back.",
+    "description": "Bar at the bottom of the screen after a key was deleted, beside an Undo button that puts it back. {key} is the key as shown in the list, a hex code such as A0A1 A2A3 A4A5, not a word.",
     "placeholders": {
       "key": {
-        "type": "String"
+        "type": "String",
+        "example": "A0A1 A2A3 A4A5"
       }
     }
   },

@@ -65,8 +65,8 @@ class _KeyInputSheet extends StatefulWidget {
 class _KeyInputSheetState extends State<_KeyInputSheet> {
   late final _field = TextEditingController(text: widget.initial);
 
-  /// The end by default, where a list is added to; the top, tried first, is
-  /// one tap away.
+  /// The bottom by default, where a list is added to; the top, tried first,
+  /// is one tap away.
   bool _top = false;
 
   @override

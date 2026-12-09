@@ -61,9 +61,13 @@ class _KeyDictPageState extends State<KeyDictPage> {
   String _query = '';
 
   /// This page's own, so an Undo never outlives it: under the app's, a bar
-  /// still up when the page is left would move to the page below, and put
+  /// still up when the page is left would stay up on the page below, and put
   /// back a key from a list nobody is looking at.
   final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+  /// The delete the bar offers to undo, so that the bar goes once its Undo
+  /// would do nothing.
+  RemovedLine? _undo;
 
   /// What the controller last said, so that a change of it is told once: a
   /// save failure for the notice, a link that went.
@@ -119,6 +123,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
+    final undo = _undo;
+    if (undo != null && !_controller.canRestore(undo)) {
+      _undo = null;
+      _messenger.currentState?.hideCurrentSnackBar();
+    }
     final saveFailed = _saveFailed;
     final connected = _controller.connected;
     if (saveFailed && !_lastSaveFailed) {
@@ -211,6 +220,7 @@ class _KeyDictPageState extends State<KeyDictPage> {
     if (removed == null) return;
     final line = removed.line;
     final l10n = context.l10n;
+    _undo = removed;
     // Cleared first: one Undo at a time, for the last key to go, rather than a
     // queue of them each waiting out the one before.
     _messenger.currentState
@@ -223,8 +233,10 @@ class _KeyDictPageState extends State<KeyDictPage> {
             ),
           ),
           duration: const Duration(seconds: 5),
-          // A bar with an action stays until it is acted on, unless told.
-          persist: false,
+          // A bar with an action stays until it is acted on unless told
+          // otherwise - which is right for a screen reader, that has to find
+          // the button, and only for one.
+          persist: MediaQuery.accessibleNavigationOf(context),
           action: SnackBarAction(
             label: l10n.keyDictsUndo,
             onPressed: () => _controller.restore(removed),

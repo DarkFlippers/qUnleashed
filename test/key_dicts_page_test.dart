@@ -325,6 +325,100 @@ void main() {
     expect(device.text(_mfc.user), '$_b\n');
   });
 
+  testWidgets('to a screen reader the Undo bar stays until it is used', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(accessibleNavigation: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+
+    expect(find.text('Undo'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(find.text(_aShown), findsOneWidget);
+  });
+
+  testWidgets('Undo after the delete was saved writes the key back', (
+    tester,
+  ) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    // In steps: one long pump is one frame, and a bar that timed out inside
+    // it would still be on screen, sliding out, and tappable.
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(device.text(_mfc.user), '$_b\n', reason: 'the delete is saved');
+    expect(find.text('Undo'), findsOneWidget, reason: 'still up');
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(find.text(_aShown), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+    expect(find.byTooltip('Saved on the Flipper'), findsOneWidget);
+  });
+
+  testWidgets('the Undo bar goes once the list is read again under it', (
+    tester,
+  ) async {
+    // Its Undo would do nothing: the reload brought the line back already,
+    // the delete never having reached the Flipper.
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    expect(find.text('Undo'), findsOneWidget);
+    device.writeBehind(_mfc.user, '$_a\n$_b\n$_c\n');
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+
+    expect(find.text(_cShown), findsOneWidget, reason: 'read again');
+    expect(find.text(_aShown), findsOneWidget, reason: 'and A with it');
+    expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('Undo while the Flipper is away is saved once it is back', (
+    tester,
+  ) async {
+    // Kept on purpose, see KeyDictController.connected: the bar was up
+    // before the link went, and nothing the page offers then is withdrawn.
+    final client = _LinkClient();
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device, client: client);
+    await _open(tester, 'MIFARE Classic');
+
+    await _swipe(tester, find.text(_aShown));
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_b\n', reason: 'the delete is saved');
+    await _setLink(tester, device, client, connected: false);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('OK'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(find.text(_aShown), findsOneWidget);
+    await _setLink(tester, device, client, connected: true);
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+  });
+
   testWidgets('a second delete takes the first one\'s Undo, and its own '
       'puts back the second key', (tester) async {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
@@ -348,7 +442,7 @@ void main() {
   });
 
   testWidgets('the Undo bar stays with its page', (tester) async {
-    // Under the app's own messenger it would move to the page below, where
+    // Under the app's own messenger it would stay up on the page below, where
     // Undo would put a key back into a list nobody is looking at.
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
     await _pump(tester, device);

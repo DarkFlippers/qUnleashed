@@ -547,9 +547,14 @@ class KeyDictController extends ChangeNotifier {
 
   /// Puts back a line [remove] returned - unless the file has been read again
   /// since, or the line is back already.
+  /// Whether [restore] would put [removed] back: not once the list was read
+  /// again under it, see [RemovedLine].
+  bool canRestore(RemovedLine removed) =>
+      _editable != null && removed.generation == _generation;
+
   void restore(RemovedLine removed) {
     final doc = _editable;
-    if (doc == null || removed.generation != _generation) return;
+    if (doc == null || !canRestore(removed)) return;
     if (doc.lines.any((line) => identical(line, removed.line))) return;
     _edit(doc.restore(removed.line, removed.at.clamp(0, doc.entries.length)));
   }
