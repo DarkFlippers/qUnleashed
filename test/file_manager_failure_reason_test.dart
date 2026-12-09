@@ -1,6 +1,7 @@
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
+import 'package:flipperlib/flipperlib.dart' as fl show File;
 // Not exported by the package root, and storageWriteChunked reads it off the
 // client to size its frames, so a fake has to answer it by name.
 import 'package:flipperlib/src/transport/transport.dart';
@@ -37,10 +38,23 @@ class _RefusingFlipper implements FlipperClient {
   /// Whether the Flipper a transfer is bound to is still there.
   bool alive = true;
 
+  /// Whether, not being there, it is on its way back - an automatic
+  /// reconnect.
+  bool connecting = false;
+
   @override
-  FlipperSessionBinding bindCurrentSession() => alive
-      ? FlipperSessionBinding.to(flipperDevice('A', 'Flipper'))
+  FlipperSessionBinding bindCurrentSession() => alive || connecting
+      ? FlipperSessionBinding.to(
+          flipperDevice('A', 'Flipper'),
+          connecting: !alive,
+        )
       : const FlipperSessionBinding.unbound();
+
+  /// What a listing of each folder answers with; an empty folder otherwise.
+  Map<String, List<fl.File>> tree = {};
+
+  /// Paths a delete was asked for, refused or not.
+  final deletes = <String>[];
 
   @override
   bool get isRpcReady => true;
@@ -80,7 +94,11 @@ class _RefusingFlipper implements FlipperClient {
   List<Main> _framesFor(Main request) {
     if (request.hasStorageListRequest()) {
       if (listRefuses != null) throw listRefuses!;
-      return [Main(storageListResponse: ListResponse())];
+      final files = tree[request.storageListRequest.path] ?? const [];
+      return [Main(storageListResponse: ListResponse()..file.addAll(files))];
+    }
+    if (request.hasStorageDeleteRequest()) {
+      deletes.add(request.storageDeleteRequest.path);
     }
     if (refuses != null) throw refuses!;
     return const [];
@@ -267,6 +285,77 @@ void main() {
       expect(writes, 3);
       expect(result.failed, 3);
       expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
+    });
+
+    // An automatic reconnect reads as not alive too, and the Flipper is back
+    // a second later. A batch that stopped there counted every file after a
+    // BLE drop as failed and blamed a disconnect that had already healed.
+    test(
+      'goes on past a file that failed while its Flipper reconnects',
+      () async {
+        client
+          ..refuses = StateError('Bad state: No active transport')
+          ..alive = false
+          ..connecting = true;
+
+        final result = await ctrl.uploadLocal(paths);
+
+        expect(writes, 3, reason: 'a reconnect is not a lost Flipper');
+        expect(result.failed, 3);
+        expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+      },
+    );
+
+    // A file the user chose to skip at the conflict question is not a failure
+    // because the batch stopped before it.
+    test('counts a file the user skipped as skipped when it stops', () async {
+      client
+        ..tree = {
+          '/ext': [fl.File(name: 'c.sub', type: File_FileType.FILE, size: 5)],
+        }
+        ..refuses = StateError('Bad state: No active transport')
+        ..alive = false;
+
+      final result = await ctrl.uploadLocal(
+        paths,
+        resolve: (_, _, conflicts) async => ConflictResolution(
+          choices: [for (final _ in conflicts) const ConflictChoice.skip()],
+          skipIdentical: false,
+        ),
+      );
+
+      expect(writes, 1);
+      expect(result.failed, 2, reason: 'b.sub, and a.sub itself');
+      expect(result.files, 2, reason: 'c.sub was never going to be sent');
+    });
+
+    // A folder copied in full before the Flipper went is left where it was:
+    // its delete would only fail on the dead link and put that error in place
+    // of the reason the batch stopped.
+    test('a move that stops deletes no folder, and keeps its reason', () async {
+      client.tree = {
+        '/ext/src/X': [fl.File(name: 'x.sub', type: File_FileType.FILE)],
+        '/ext/src/Y': [fl.File(name: 'y.sub', type: File_FileType.FILE)],
+      };
+      client.onWrite = () {
+        if (++writes == 2) {
+          client
+            ..refuses = StateError('Bad state: No active transport')
+            ..alive = false;
+        }
+      };
+
+      final failures = await ctrl.copyInto([
+        (path: '/ext/src/X', isDir: true, size: 0),
+        (path: '/ext/src/Y', isDir: true, size: 0),
+      ], move: true);
+
+      expect(writes, 2, reason: 'x.sub went over, y.sub was the one refused');
+      expect(client.deletes, [
+        '/ext/src/X/x.sub',
+      ], reason: 'the file moved before the Flipper went, and no folder');
+      expect(failures, 2, reason: 'neither folder was moved in full');
+      expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
     });
   });
 

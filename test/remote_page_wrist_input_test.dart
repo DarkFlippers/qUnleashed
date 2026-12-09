@@ -30,6 +30,10 @@ class _FakeBinding implements FlipperSessionBinding {
   @override
   bool get isAlive => _client.isConnected;
 
+  /// The remote session reads [isAlive] alone; nothing here reconnects.
+  @override
+  bool get isConnecting => false;
+
   @override
   T run<T>(T Function() body) => body();
 }

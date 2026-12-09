@@ -139,6 +139,10 @@ class _Outcome {
     skipped.add(job.remote);
     skippedItems.add(job.item);
   }
+
+  /// The batch stopped early because the Flipper it was bound to is gone.
+  /// #615.
+  bool flipperGone = false;
 }
 
 class _Transfer {
@@ -547,27 +551,45 @@ class FileManagerController extends ChangeNotifier {
       if (!ok) outcome.fail(job);
       progress.finish();
       publish();
-      // A failure with the Flipper gone ends the batch. Every file after it
-      // would fail the same way, and each one only after the thirty seconds
-      // the write spends waiting for a reconnect - hours for a folder, under a
-      // progress bar that kept moving. #615.
-      //
-      // Asked of the binding, not `isConnected`: this runs as a task bound to
-      // the Flipper it started on, and the active one may be another.
-      if (!ok && !_client.bindCurrentSession().isAlive) {
-        for (final rest in jobs.skip(i + 1)) {
-          if (skipped.contains(rest)) {
-            outcome.skip(rest);
+      // A failure with the Flipper gone ends the batch: every file after it
+      // would fail the same way. Before #615 each upload also waited thirty
+      // seconds first for a reconnect that was not coming - hours for a
+      // folder, under a progress bar that kept moving.
+      if (!ok && _boundFlipperGone()) {
+        final rest = jobs.skip(i + 1).toList();
+        for (final left in rest) {
+          if (skipped.contains(left)) {
+            outcome.skip(left);
           } else {
-            outcome.fail(rest);
+            outcome.fail(left);
           }
         }
+        outcome.flipperGone = true;
+        LogService.caught(
+          '[FileManager] batch stopped after ${job.remote}: the Flipper is '
+          'gone, ${rest.length} not tried',
+        );
         _error = _lastFailure = l10n.fmTransferDeviceGone;
         _notify();
         break;
       }
     }
     return outcome;
+  }
+
+  /// The Flipper this transfer is bound to is gone for good: not connected,
+  /// and not on its way back.
+  ///
+  /// Gone, not merely down. A binding is not alive for the whole of an
+  /// automatic reconnect either, and a batch that stopped there counted every
+  /// file after a BLE drop as failed while the Flipper came back a second
+  /// later.
+  ///
+  /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
+  /// to the Flipper it started on, and the active one may be another.
+  bool _boundFlipperGone() {
+    final flipper = _client.bindCurrentSession();
+    return !flipper.isAlive && !flipper.isConnecting;
   }
 
   Future<bool> _sameContent(_Job job) async {
@@ -1030,6 +1052,13 @@ class FileManagerController extends ChangeNotifier {
               unlisted.contains(name) ||
               outcome.failedItems.contains(name) ||
               outcome.skippedItems.contains(name)) {
+            continue;
+          }
+          // Copied, but the Flipper went before its source could go: the move
+          // did not finish. A delete now would fail on the dead link and put
+          // its error where the reason the batch stopped was.
+          if (outcome.flipperGone) {
+            failures++;
             continue;
           }
           if (!await delete(source.path, recursive: true)) failures++;
