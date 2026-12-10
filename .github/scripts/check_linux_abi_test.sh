@@ -378,7 +378,7 @@ done
 # something else, and none hiding another fault: one out of the bundle,
 # however good its target is here; one inside it; the app binary, set aside
 # from the programs; one named like a library, which would go to objdump; one
-# to a directory, here its own, which a walk would loop through; and one to
+# to a directory, here its own, which a walk would stop on; and one to
 # nothing, which would fail to open and stop the run. Each carries a symbol
 # fault to show it hides none, so a link that fails the run on its own is the
 # first case.
@@ -388,13 +388,14 @@ ln -s "$TMP/outside-elf" "$PROGRAMS/lib/extra-handler"
 expect_red "a link alone fails the run" \
   "::error::lib/extra-handler is a link" -- 2.72.4 "$ON_FLOOR"
 # link_case <scenario> <link, relative to the bundle> <target> <case name>
+#           [VAR=VALUE for the guard...]
 link_case() {
   programs_bundle "$1"
   mkdir -p "$(dirname "$PROGRAMS/$2")"
   rm -f "$PROGRAMS/$2"
   ln -s "$3" "$PROGRAMS/$2"
   expect_red "$4" "::error::$2 is a link" "needs GLIBC_2.38" \
-    -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+    -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)" "${@:5}"
 }
 link_case link-out bin/crashpad_handler "$TMP/outside-elf" \
   "a link out of the bundle is refused, however good its target"
@@ -402,8 +403,11 @@ link_case link-in bin/crashpad_handler ../lib/crashpad_handler \
   "a link inside the bundle is refused too"
 link_case app-link qunleashed "$TMP/outside-elf" \
   "the app binary as a link is refused too"
+# objdump reading it would fail here, and that would stop the run before the
+# symbol fault is counted.
 link_case lib-link lib/libplugin.so "$TMP/outside-elf" \
-  "a link named like a library is refused, not read as one"
+  "a link named like a library is refused, not read as one" \
+  STUB_FAIL_libplugin_so=1
 link_case dir-link lib/extra . \
   "a link to a directory is refused, not walked"
 link_case link-dangling bin/crashpad_handler "$TMP/nowhere" \

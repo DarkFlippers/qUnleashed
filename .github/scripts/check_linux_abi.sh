@@ -346,8 +346,9 @@ check_artifact() {
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
   #
   # One listing feeds both kinds of image below. Links are listed only to be
-  # refused, never followed: a link ships as a link, and the fault below says
-  # why that is a fault.
+  # refused, and this loop follows none: a link ships as a link, and the fault
+  # below says why that is a fault. The app binary is still read for the floor
+  # whatever it is.
   local listed
   if ! listed="$(find "$bundle" \( -type f -o -type l \) | sort)"; then
     die "Could not list the files under $bundle."
