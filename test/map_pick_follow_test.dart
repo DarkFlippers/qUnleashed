@@ -3,21 +3,52 @@
 // The picker opens on whatever position it sees first, which is usually the
 // platform's cached one. Before this it centred there once and never again,
 // so opening the picker and tapping Save could write a position hours old;
-// and a first fix that landed after a drag moved the map back. The cases
-// below pin the rule that replaced both: follow the position until the map is
-// touched, and let the go-to-my-location button start following again.
+// and a first fix that landed after a drag moved the map away from where it
+// had been dragged. The cases below pin the rule that replaced both: follow
+// the position until the map is moved by hand, and let the go-to-my-location
+// button start following again.
 //
-// The page only asks `cameraFor` on every change and moves when it gets an
-// answer, so the rule is tested here rather than through a FlutterMap.
+// The page passes on every camera move and asks `cameraFor` on every change,
+// so the rule is tested here rather than through a FlutterMap.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:qunleashed/components/archive/models/pin.dart';
 import 'package:qunleashed/pages/archive/map/pick_follow.dart';
 
 const _cached = LatLng(50.0, 30.0);
 const _fresh = LatLng(50.001, 30.002);
 
+MapPickTarget _target({double? latitude, double? longitude}) => MapPickTarget(
+  localPath: 'gate.sub',
+  displayName: 'gate',
+  initialLatitude: latitude,
+  initialLongitude: longitude,
+);
+
 void main() {
-  group('a file with no coordinates', () {
+  group('the picker opened for', () {
+    test('a file with no coordinates follows the user', () {
+      expect(PickFollow.forTarget(_target()).following, isTrue);
+    });
+
+    // Following here would move the map off the saved place, and Save would
+    // then write the user's position into the file.
+    test('a pin with saved coordinates stays on them', () {
+      final follow = PickFollow.forTarget(_target(latitude: 1, longitude: 2));
+
+      expect(follow.following, isFalse);
+      expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
+    });
+
+    // Half a coordinate is no place to open on: the map falls back to the
+    // user's position, so following it is what keeps that position current.
+    test('a file with only one coordinate follows the user', () {
+      expect(PickFollow.forTarget(_target(latitude: 1)).following, isTrue);
+      expect(PickFollow.forTarget(_target(longitude: 2)).following, isTrue);
+    });
+  });
+
+  group('while following', () {
     test('moves to the cached position and on to the fresh one', () {
       final follow = PickFollow(following: true);
 
@@ -32,17 +63,9 @@ void main() {
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
     });
 
-    test('stays where the map was dragged', () {
-      final follow = PickFollow(following: true)
-        ..cameraFor(_cached, accuracyMeters: 20)
-        ..stop();
-
-      expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
-      expect(follow.following, isFalse);
-    });
-
-    // Every rebuild of the page asks, and most have nothing to do with the
-    // position: the pins loading, a tile source change, a status update.
+    // The controller and the map settings announce changes that have nothing
+    // to do with the position - the pins loading, a status, a tile source -
+    // and each one asks again.
     test('does not move again for the camera it already moved to', () {
       final follow = PickFollow(following: true);
 
@@ -58,18 +81,40 @@ void main() {
     });
   });
 
-  test('a pin with saved coordinates does not move by itself', () {
-    expect(
-      PickFollow(following: false).cameraFor(_fresh, accuracyMeters: 20),
-      isNull,
-    );
+  group('a camera move', () {
+    test('by hand stops following, and says so once', () {
+      final follow = PickFollow(following: true)
+        ..cameraFor(_cached, accuracyMeters: 20);
+
+      expect(follow.cameraMoved(byGesture: true), isTrue);
+      expect(follow.cameraMoved(byGesture: true), isFalse);
+      expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
+    });
+
+    // The picker's own move to a fix arrives as a camera move too. Taking it
+    // for a drag would end following on the cached position, and the fresh
+    // fix would never be applied.
+    test('the picker made itself keeps following', () {
+      final follow = PickFollow(following: true)
+        ..cameraFor(_cached, accuracyMeters: 20);
+
+      expect(follow.cameraMoved(byGesture: false), isFalse);
+      expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
+    });
+  });
+
+  test('Save stops following', () {
+    final follow = PickFollow(following: true)..stop();
+
+    expect(follow.following, isFalse);
+    expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
   });
 
   group('the go-to-my-location button', () {
     test('follows again after a drag', () {
       final follow = PickFollow(following: true)
         ..cameraFor(_cached, accuracyMeters: 20)
-        ..stop()
+        ..cameraMoved(byGesture: true)
         ..start();
 
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
@@ -81,14 +126,15 @@ void main() {
     test('moves back to a position it already moved to once', () {
       final follow = PickFollow(following: true)
         ..cameraFor(_fresh, accuracyMeters: 20)
-        ..stop()
+        ..cameraMoved(byGesture: true)
         ..start();
 
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
     });
 
     test('moves a pin with saved coordinates too', () {
-      final follow = PickFollow(following: false)..start();
+      final follow = PickFollow.forTarget(_target(latitude: 1, longitude: 2))
+        ..start();
 
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
     });
@@ -114,13 +160,16 @@ void main() {
 
     // Android reports 0 for a fix with no accuracy and iOS a negative number.
     // Neither is a fix to the centimetre, so neither earns street level.
-    test('is the middle band when the platform reports none', () {
-      expect([null, 0.0, -1.0, double.nan].map(PickFollow.zoomForAccuracy), [
-        16,
-        16,
-        16,
-        16,
-      ]);
-    });
+    test(
+      'is the one for a fix within 100 m when the platform reports none',
+      () {
+        expect([null, 0.0, -1.0, double.nan].map(PickFollow.zoomForAccuracy), [
+          16,
+          16,
+          16,
+          16,
+        ]);
+      },
+    );
   });
 }

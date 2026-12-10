@@ -80,10 +80,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     await _settings.load();
     _scanSubfolders = _settings.scanSubfolders;
     _settings.addListener(_onSettingsChanged);
-    // Neither waits for the other. The location picker needs the fix and not
-    // the pins, and reading every file of a large archive first held the fix
-    // back - and with it the picker's centring - for as long as that took.
-    await Future.wait([loadFiles(), requestLocation()]);
+    await loadFiles();
+    await requestLocation();
   }
 
   /// Retries the location handshake when the app comes back to the foreground:
@@ -413,6 +411,9 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       _locationStatus = MapLocationStatus.notSupported;
       _notify();
     } catch (e) {
+      // The location picker answers this with a fixed "could not get your
+      // location", so the platform's own words are kept here or nowhere.
+      LogService.caught('[Map] location request failed: $e');
       _locationStatus = MapLocationStatus.error;
       _locationError = '$e';
       _notify();

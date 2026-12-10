@@ -42,4 +42,4 @@
 - Tools: **Key Dictionaries deletes the keys you swiped when two rows go at once** (by @mishamyte | PR #610 | Fixes #602)
 - Scripts: **Run starts a .js script on Unleashed unlshd-091 and later, and still on firmware that has JS Runner built in** (by @mishamyte | PR #611 | Fixes #608)
 - Fixed: **After the Flipper disconnects in the middle of a file manager batch, the batch stops instead of waiting thirty seconds for every file left, and a file a Bluetooth drop interrupted is tried again once the Flipper reconnects** (by @mishamyte | PR #616 | Fixes #615)
-- Map: **The location picker goes to where you are, and no longer saves an out-of-date position** (by @mishamyte | PR #621 | Closes #620)
+- Map: **The location picker goes to where you are, and moves on from the phone's last known position when a fresh one comes in** (by @mishamyte | PR #621 | Closes #620)
