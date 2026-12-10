@@ -252,6 +252,20 @@ Future<void> _pasteOnPad(
   await tester.pump();
 }
 
+/// Puts the keyboard on the pad key [key] is, or is inside, as Tab would.
+Future<void> _focusPadKey(WidgetTester tester, Finder key) async {
+  // The InkWell's own focus is above what it draws.
+  final inkWell = find.descendant(of: key, matching: find.byType(InkWell));
+  final node = Focus.of(
+    tester.element(
+      find.descendant(of: inkWell, matching: find.byType(Container)).first,
+    ),
+  );
+  node.requestFocus();
+  await tester.pump();
+  expect(primaryFocus, node);
+}
+
 /// Opens the key sheet's Edit on row [row] of the user list.
 Future<void> _openEdit(WidgetTester tester, int row) async {
   await tester.tap(find.byIcon(Icons.more_vert).at(row));
@@ -772,8 +786,8 @@ void main() {
       expect(device.text(_mfc.user), 'C0C1C2C3C4C5\n$_b\n');
     });
 
-    testWidgets('after Tab, choosing the top gives the keyboard back to the '
-        'cells, so Enter adds there', (tester) async {
+    testWidgets('after Tab, a touch anywhere on the sheet gives the keyboard '
+        'back to the cells, so Enter adds', (tester) async {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
@@ -781,11 +795,46 @@ void main() {
       await tester.pumpAndSettle();
       await _typeOnPad(tester, _b);
 
-      // Past both choices, onto Cancel.
+      // Past both choices, onto Cancel; then a tap on the choice already
+      // made, which changes nothing and so calls nothing back.
       for (var i = 0; i < 3; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       }
-      await tester.tap(find.text('At the top'));
+      await tester.tap(find.text('At the bottom'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+    });
+
+    testWidgets('a pad key or a choice pressed from the keyboard gives it back '
+        'to the cells', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      _clipboard(tester, _b);
+
+      await _focusPadKey(tester, _padKey('C'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.pump();
+      expect(find.text('2 of 12 digits'), findsOneWidget, reason: 'CD');
+
+      await _focusPadKey(tester, find.byTooltip('Paste'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+      expect(find.text('11 of 12 digits'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+
+      // One Tab from the cells is the first choice, the top.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();

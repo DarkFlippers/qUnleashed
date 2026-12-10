@@ -113,8 +113,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
 
   /// Runs [change] on the cells, and drops what a paste said: it was about
   /// the clipboard, and the key has moved on since. Takes the keyboard back
-  /// to the cells too: Tab moves it to the buttons, and a tap on a pad key or
-  /// a cell takes no focus of its own.
+  /// to the cells too, for a pad key pressed from the keyboard after Tab; a
+  /// touch anywhere on the sheet does that already.
   void _edit(void Function() change) {
     _edits++;
     setState(() {
@@ -125,8 +125,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   }
 
   /// Fills the cells from the clipboard, from the pad's Paste or Ctrl/Cmd+V.
-  /// Takes the keyboard back to the cells as [_edit] does: after Tab, Paste
-  /// is pressed with it on Cancel, where the next Enter would drop the key.
+  /// Takes the keyboard back to the cells as [_edit] does.
   void _pasteFromClipboard() {
     _cellsFocus.requestFocus();
     unawaited(
@@ -353,77 +352,87 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
         16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SafeArea(
-        // A phone held sideways can be shorter than the sheet: a 32-digit key
-        // always is, and on a 360 dp tall screen an 8- or 12-digit one can be
-        // too.
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                widget.editing
-                    ? l10n.keyDictsEditTitle
-                    : widget.kind == KeyDictKind.t5577
-                    ? l10n.keyDictsAddPasswordTitle
-                    : l10n.keyDictsAddKeyTitle,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 12),
-              input,
-              if (!widget.editing) ...[
-                const SizedBox(height: 12),
-                SegmentedButton<bool>(
-                  segments: [
-                    ButtonSegment(value: true, label: Text(l10n.keyDictsAtTop)),
-                    ButtonSegment(
-                      value: false,
-                      label: Text(l10n.keyDictsAtBottom),
-                    ),
-                  ],
-                  selected: {_top},
-                  onSelectionChanged: (value) {
-                    setState(() => _top = value.first);
-                    // A tap takes no focus: after Tab the keyboard would stay
-                    // on a button, and Enter press it rather than add.
-                    if (pad) _cellsFocus.requestFocus();
-                  },
-                ),
-              ],
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: Text(l10n.commonCancel),
+        // A touch anywhere on the sheet puts the keyboard back on the cells. A
+        // tap takes no focus of its own, so after Tab the keyboard would stay
+        // on a button - Cancel, in Edit - and the next Enter press it rather
+        // than add the key.
+        child: Listener(
+          onPointerDown: pad ? (_) => _cellsFocus.requestFocus() : null,
+          // A phone held sideways can be shorter than the sheet: a 32-digit
+          // key always is, and on a 360 dp tall screen an 8- or 12-digit one
+          // can be too.
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  widget.editing
+                      ? l10n.keyDictsEditTitle
+                      : widget.kind == KeyDictKind.t5577
+                      ? l10n.keyDictsAddPasswordTitle
+                      : l10n.keyDictsAddKeyTitle,
+                  style: TextStyle(
+                    color: colors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(width: 8),
-                  FilledButton(
-                    onPressed: ready ? () => _submit(pad: pad) : null,
-                    child: Text(
-                      widget.editing ? l10n.commonSave : l10n.keyDictsAdd,
-                    ),
+                ),
+                const SizedBox(height: 12),
+                input,
+                if (!widget.editing) ...[
+                  const SizedBox(height: 12),
+                  SegmentedButton<bool>(
+                    segments: [
+                      ButtonSegment(
+                        value: true,
+                        label: Text(l10n.keyDictsAtTop),
+                      ),
+                      ButtonSegment(
+                        value: false,
+                        label: Text(l10n.keyDictsAtBottom),
+                      ),
+                    ],
+                    selected: {_top},
+                    onSelectionChanged: (value) {
+                      setState(() => _top = value.first);
+                      // Chosen from the keyboard, as a pad key can be pressed:
+                      // the keyboard goes back to the cells, where Enter adds.
+                      if (pad) _cellsFocus.requestFocus();
+                    },
                   ),
                 ],
-              ),
-              if (pad) ...[
-                const SizedBox(height: 12),
-                Divider(height: 1, color: colors.divider),
-                const SizedBox(height: 8),
-                KeyPad(
-                  onDigit: (value) => _edit(() => _cells.type(value)),
-                  onMove: (by) =>
-                      _edit(() => _cells.moveTo(_cells.cursor + by)),
-                  onBackspace: () => _edit(_cells.backspace),
-                  onPaste: _pasteFromClipboard,
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(l10n.commonCancel),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: ready ? () => _submit(pad: pad) : null,
+                      child: Text(
+                        widget.editing ? l10n.commonSave : l10n.keyDictsAdd,
+                      ),
+                    ),
+                  ],
                 ),
+                if (pad) ...[
+                  const SizedBox(height: 12),
+                  Divider(height: 1, color: colors.divider),
+                  const SizedBox(height: 8),
+                  KeyPad(
+                    onDigit: (value) => _edit(() => _cells.type(value)),
+                    onMove: (by) =>
+                        _edit(() => _cells.moveTo(_cells.cursor + by)),
+                    onBackspace: () => _edit(_cells.backspace),
+                    onPaste: _pasteFromClipboard,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
