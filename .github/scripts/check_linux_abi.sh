@@ -32,8 +32,9 @@
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
-# program in the bundle that lacks its execute bit: that one cannot start on
-# any system, floor or not (#625).
+# bundle without the programs EXPECTED_PROGRAMS names, or with a program that
+# lacks its execute bit: that one cannot start on any system, floor or not
+# (#625).
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -332,23 +333,12 @@ check_artifact() {
   # substitution's exit status is invisible to both `set -e` and `pipefail` -
   # so the list would be silently short and the guard green over a subset of
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
+  #
+  # One listing feeds both kinds of image below.
   local listed
-  if ! listed="$(find "$bundle" -name '*.so*' -type f | sort)"; then
-    die "Could not list the shared libraries under $bundle."
+  if ! listed="$(find "$bundle" -type f | sort)"; then
+    die "Could not list the files under $bundle."
   fi
-  local -a libraries=()
-  local line
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && libraries+=("$line")
-  done <<<"$listed"
-
-  # The bundle always ships libflutter_linux_gtk.so beside the plugin
-  # libraries, so none at all means the layout changed and this guard is
-  # reading the wrong directory - not that the bundle is clean.
-  ((${#libraries[@]} > 0)) || die \
-    "Found no shared libraries under $bundle, only the binary." \
-    "The bundle layout changed; this guard would check almost nothing." \
-    "Fix its find before trusting a green build."
 
   # Programs the app starts rather than loads. sentry_flutter's crashpad_handler
   # is one: the app spawns it to write a native crash's minidump. Without its
@@ -360,19 +350,19 @@ check_artifact() {
   # A program is an ELF image whose name is not a library's, anywhere in the
   # bundle but the app binary: sentry looks for the handler beside the app, in
   # bin/ and in lib/, so lib/ alone would miss two of its three places. The ELF
-  # test keeps data files out - icudtl.dat, or the native_assets.json a
-  # `flutter test` leaves in lib/ - which would otherwise be refused for a bit
-  # they should not have. Programs are read for the floor below like libraries,
-  # since a program that cannot start on the floor is the same failure one
-  # process later.
-  local files_listed
-  if ! files_listed="$(find "$bundle" -type f ! -name '*.so*' | sort)"; then
-    die "Could not list the files under $bundle."
-  fi
-  local -a programs=()
-  local magic
+  # test keeps data files out - icudtl.dat, or the native_assets.json the
+  # install copies into lib/ after a local `flutter test` - which would
+  # otherwise be refused for a bit they do not need. Programs are read for the
+  # floor below like libraries, since a program that cannot start on the floor
+  # is the same failure one process later.
+  local -a libraries=() programs=()
+  local line magic
   while IFS= read -r line; do
     [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
+    if [[ "${line##*/}" == *.so* ]]; then
+      libraries+=("$line")
+      continue
+    fi
     # An unreadable file would read as "not ELF" and drop out of the check,
     # which is the quiet failure this whole block exists to stop.
     [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
@@ -380,14 +370,24 @@ check_artifact() {
     magic=""
     IFS= read -r -n 4 -d '' magic <"$line" || true
     [[ "$magic" == $'\x7fELF' ]] && programs+=("$line")
-  done <<<"$files_listed"
+  done <<<"$listed"
+
+  # The bundle always ships libflutter_linux_gtk.so beside the plugin
+  # libraries, so none at all means the layout changed and this guard is
+  # reading the wrong directory - not that the bundle is clean.
+  ((${#libraries[@]} > 0)) || die \
+    "Found no shared libraries under $bundle, only the binary." \
+    "The bundle layout changed; this guard would check almost nothing." \
+    "Fix its find before trusting a green build."
 
   # Required by name, so that the check cannot go quiet: with no program found
   # it would pass having checked nothing. sentry_flutter 9.30.1 forces the
-  # crashpad backend on Linux, which is what builds the handler; 10.x forces
-  # breakpad, which runs in-process and bundles none. Moving to it is the one
-  # good reason for this to fire - then empty the list, and update ADR 0013's
-  # backend table in the same change.
+  # crashpad backend on Linux, which is what builds the handler, unless
+  # SENTRY_NATIVE_BACKEND names another; 10.x forces breakpad, which runs
+  # in-process and bundles none. Moving to breakpad, by upgrading or through
+  # that variable, is the one good reason for this to fire - then empty the
+  # list, and change the Linux row of ADR 0013's platform table, whose Native
+  # crashes column says crashpad, in the same change.
   local expected program found
   for expected in "${EXPECTED_PROGRAMS[@]}"; do
     found=""
@@ -402,8 +402,8 @@ check_artifact() {
   for program in "${programs[@]+"${programs[@]}"}"; do
     [[ -x "$program" ]] || fault \
       "${program#"$bundle"/} is a program without its execute bit, so the app" \
-      "cannot start it. Install it with install(PROGRAMS) - see the" \
-      "bundled-libraries loop in linux/CMakeLists.txt."
+      "cannot start it. Install it with install(PROGRAMS), as the" \
+      "bundled-libraries loop in linux/CMakeLists.txt does."
   done
   if ((${#programs[@]} > 0)); then
     echo "Programs checked for their execute bit: $(
@@ -553,10 +553,7 @@ case "${1:-}" in
     # it. Zero matches and two matches are both errors - "the bundle" has to
     # mean one thing. This is the path every release takes, because
     # auto-release.yml calls this with no argument.
-    # Without its trailing slash: tab completion adds one, and every path this
-    # script prints or compares is built as "$bundle/...".
     bundle="${1:-}"
-    bundle="${bundle%/}"
     if [[ -z "$bundle" ]]; then
       candidates=()
       for candidate in "$ROOT_DIR"/build/linux/*/release/bundle; do
@@ -570,6 +567,12 @@ case "${1:-}" in
       bundle="${candidates[0]}"
     fi
     [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
+    # Its physical path, because every path this script prints or compares is
+    # built as "$bundle/...": a trailing slash from tab completion, or two,
+    # would break the comparison with what find prints, and find would list a
+    # symlinked bundle as the link alone.
+    bundle="$(cd -P -- "$bundle" && pwd -P)" ||
+      die "Could not resolve the bundle directory."
     [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
     check_environment
     check_artifact "$bundle"
@@ -577,8 +580,9 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start on the floor this project supports, or" \
-  "ships a program that cannot start at all - the faults above say which." \
+  "The Linux build would not start on the floor this project supports, or a" \
+  "program the app starts is missing from it or cannot start - the faults" \
+  "above say which." \
   "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

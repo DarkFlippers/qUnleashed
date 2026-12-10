@@ -1046,11 +1046,11 @@ most of them are expected.
   native crash's minidump never ran. Everything a plugin bundles now goes
   through `install(PROGRAMS)`, and `check_linux_abi.sh` refuses a bundle
   without the handler, or with a program that lacks the bit. #625.
-- `SentryWidgetsFlutterBinding`, the other half of what was listed here as
-  still to verify, is moot - nothing installs it, because `_initCore`
-  installs Flutter's own and swapping it would mean `main.dart` importing the
-  SDK, which §2 forbids. `enableFramesTracking` is false for that reason,
-  which is recorded at the option.
+- `SentryWidgetsFlutterBinding`, which this list once paired with the handler
+  as still to verify before the first release, is moot - nothing installs it,
+  because `_initCore` installs Flutter's own and swapping it would mean
+  `main.dart` importing the SDK, which §2 forbids. `enableFramesTracking` is
+  false for that reason, which is recorded at the option.
 
 ## Rollout
 
