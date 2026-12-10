@@ -62,5 +62,5 @@ body:
     id: log
     attributes:
       label: Log
-      description: If the Flipper was involved, Tools → Device logs shows its own log. Paste the part around the failure.
+      description: On Android or a computer, with the Flipper on USB, Tools → Device logs shows the Flipper's own log. Paste the part around the failure.
       render: text

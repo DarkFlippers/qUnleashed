@@ -6,46 +6,44 @@
 # area/* is the part of the app or the repository that changed; os/* is the
 # operating system a change is specific to. Paths cannot see everything - a
 # change behind Platform.isLinux, or a submodule bump that only Android feels,
-# is labelled by hand. bug, enhancement and question are never applied here.
+# is labelled by hand.
 #
 # The labels themselves live on GitHub: rename or create one there in the same
 # change that renames or adds it here. Label names are also written in the
 # issue forms (.github/ISSUE_TEMPLATE) and in auto-release.yml's open-cycle
 # `gh pr create`.
 #
-# Bare `changed-files` entries under a label are OR-ed: the labeler folds them
-# into the label's first `any`. Separate `any`/`all` blocks are AND-ed with
-# each other and with that one, so a rule that should apply the label on its
-# own goes inside the existing `any`, never beside it.
+# Each label is one `changed-files` entry, and the options inside it are
+# OR-ed. Keep it that way: the labeler folds bare entries into the label's
+# first `any` and ANDs separate `any`/`all` blocks, so a block added beside the
+# entry can make both conditions required.
 #
 # A submodule's files are not this repository's. A pull request that bumps
 # one changes a single path, the submodule's own - `lib/modules/flipperlib`,
-# which `lib/modules/flipperlib/**` does not match - so each submodule's path
-# is listed: flipperlib, dartufbt, extensions and irondash by name, nfc-tools
-# through lib/modules/cpp/**.
+# which `lib/modules/flipperlib/**` does not match - so every path in
+# .gitmodules needs an entry of its own, without `/**`. nfc-tools is covered by
+# lib/modules/cpp/**.
 
 "area/localization":
-  - any:
+  - changed-files:
       # Every feature that adds a string touches the English source, so that
-      # file alone does not make a pull request a localization change. Read
-      # per file: some file is under translations/ and is not app_en.arb.
-      - changed-files:
-          - all-globs-to-any-file:
-              - "translations/**"
-              - "!translations/app_en.arb"
-      - changed-files:
-          - any-glob-to-any-file:
-              - "lib/services/localization/**"
-              - "crowdin.yml"
-              - "l10n.yaml"
-              - "docs/translating.md"
-              - "tool/widget_strings.dart"
-              - ".github/crowdin/**"
-              - ".github/workflows/crowdin-*.yml"
-              - ".github/scripts/*arb*"
-              - ".github/scripts/*translation*"
-              - ".github/scripts/*l10n*"
-              - ".github/scripts/crowdin_*"
+      # file alone does not make a pull request a localization change: some
+      # one file has to be under translations/ and not be app_en.arb.
+      - all-globs-to-any-file:
+          - "translations/**"
+          - "!translations/app_en.arb"
+      - any-glob-to-any-file:
+          - "lib/services/localization/**"
+          - "crowdin.yml"
+          - "l10n.yaml"
+          - "docs/translating.md"
+          - "tool/widget_strings.dart"
+          - ".github/crowdin/**"
+          - ".github/workflows/crowdin-*.yml"
+          - ".github/scripts/*arb*"
+          - ".github/scripts/*translation*"
+          - ".github/scripts/*l10n*"
+          - ".github/scripts/crowdin_*"
 
 "area/archive":
   - changed-files:
@@ -164,32 +162,32 @@
 # cannot sit in the any-glob list - it labelled every one of them area/docs.
 # A changelog-only PR is still a docs change, hence the second rule.
 "area/docs":
-  - any:
-      - changed-files:
-          - any-glob-to-any-file:
-              - "README.md"
-              - "CONTRIBUTING.md"
-              - "CLAUDE.md"
-              - "LICENSE"
-              - "docs/**"
-              - "screenshots/**"
-      - changed-files:
-          - all-globs-to-all-files:
-              - "CHANGELOG.md"
+  - changed-files:
+      - any-glob-to-any-file:
+          - "README.md"
+          - "CONTRIBUTING.md"
+          - "CLAUDE.md"
+          - "LICENSE"
+          - "docs/**"
+          - "screenshots/**"
+      - all-globs-to-all-files:
+          - "CHANGELOG.md"
 
-# The platform folder, that platform's CI scripts, and the Dart and native
-# code only that platform runs. The home-screen widget is Android's alone; the
-# native libraries' apple/ folders build for both iOS and macOS.
+# A path that names a platform belongs to it - `**/*linux*` for a file,
+# `**/*linux*/**` for a folder - which holds for every such path today. iOS
+# does not use the rule, because `ios` sits inside ordinary words (scenarios,
+# ratios), and some Android-only files do not name Android; both are listed. The home-screen
+# widget is Android's alone; the native libraries' apple/ folders build for
+# both iOS and macOS.
 
 "os/android":
   - changed-files:
       - any-glob-to-any-file:
-          - "android/**"
+          - "**/*android*"
+          - "**/*android*/**"
           - "lib/services/home_widget/**"
           - "lib/pages/archive/home_widget/**"
           - "lib/pages/option/pages/widgets.dart"
-          - ".github/scripts/build/android.sh"
-          - ".github/scripts/android_*"
           - ".github/scripts/verify_apks*"
           - ".github/scripts/upload_r8_mapping*"
           - ".github/scripts/sentry_proguard_uuid.sh"
@@ -205,23 +203,18 @@
 "os/macos":
   - changed-files:
       - any-glob-to-any-file:
-          - "macos/**"
+          - "**/*macos*"
+          - "**/*macos*/**"
           - "lib/modules/cpp/*/apple/**"
-          - ".github/scripts/build/macos.sh"
 
 "os/linux":
   - changed-files:
       - any-glob-to-any-file:
-          - "linux/**"
-          - "lib/app/linux_window_size.dart"
-          - ".github/scripts/build/linux*"
-          - ".github/scripts/*linux*"
+          - "**/*linux*"
+          - "**/*linux*/**"
 
 "os/windows":
   - changed-files:
       - any-glob-to-any-file:
-          - "windows/**"
-          - "lib/services/windows_setup/**"
-          - "lib/pages/windows_setup/**"
-          - "lib/services/app_update/windows_installer.dart"
-          - ".github/scripts/build/windows*"
+          - "**/*windows*"
+          - "**/*windows*/**"

@@ -1127,9 +1127,10 @@ jobs:
           gone four minors and four patches, so a minor is a coin flip, not a
           safe guess.
 
-          This carries no checks: GitHub starts no workflow for an event the
-          repository's own token caused. The release run checked the changelog
-          against the committed files before opening this.
+          Its checks wait for a maintainer to approve them: GitHub holds the
+          runs of an event the repository's own token caused. The release run
+          checked the changelog against the committed files before opening
+          this.
 
           Opened by the release run for $RELEASED.
           EOF
@@ -1168,10 +1169,9 @@ jobs:
           # no settled name yet - `ensure-cycle-milestone` creates it from
           # pubspec once the digit has been merged.
           #
-          # The label is set here because nothing labels this pull request
-          # when it opens: an event caused by GITHUB_TOKEN starts no workflow
-          # run. The Labeler runs only if someone pushes to the branch to
-          # change the digit; #316 and #537, merged as proposed, went
+          # Labelled here, not by the Labeler: a pull request GITHUB_TOKEN
+          # opens gets its workflow runs only once a maintainer approves them
+          # (crowdin-rx.yml has the history), and #316 and #537 merged
           # unlabelled.
           gh pr create \
             --base main \
