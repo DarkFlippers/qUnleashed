@@ -42,3 +42,5 @@
 - Tools: **Key Dictionaries deletes the keys you swiped when two rows go at once** (by @mishamyte | PR #610 | Fixes #602)
 - Scripts: **Run starts a .js script on Unleashed unlshd-091 and later, and still on firmware that has JS Runner built in** (by @mishamyte | PR #611 | Fixes #608)
 - Fixed: **After the Flipper disconnects in the middle of a file manager batch, the batch stops instead of waiting thirty seconds for every file left, and a file a Bluetooth drop interrupted is tried again once the Flipper reconnects** (by @mishamyte | PR #616 | Fixes #615)
+- Connection: **A reconnect gives up after 90 seconds, and a download it interrupted goes on from where it stopped** (by @mishamyte | PR #624 | Closes #618)
+- Fixed: **Cancelling an upload before it sent anything, or while the Flipper reconnects, no longer empties or deletes the file it was replacing** (by @mishamyte | PR #624)
