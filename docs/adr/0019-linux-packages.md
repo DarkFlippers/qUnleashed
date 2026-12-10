@@ -120,8 +120,8 @@ would run the paragraph on after it.
 ### 6. The maintainer address is a placeholder
 
 `DarkFlippers <noreply@q.unleashedflip.com>`. A .deb requires a name and an
-address. GitHub has no noreply address for an organisation, and there is no
-mailbox yet.
+address, and the Arch package names the same one as its packager. GitHub has
+no noreply address for an organisation, and there is no mailbox yet.
 
 ## Rejected alternatives (and why)
 
