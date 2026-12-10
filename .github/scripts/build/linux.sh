@@ -309,6 +309,7 @@ else
   echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
-# The .deb, the .rpm and the AppImage, from the stripped, stamped copy.
+# The .deb, the .rpm, the Arch package and the AppImage, from the stripped,
+# stamped copy.
 "$ROOT_DIR/.github/scripts/build/linux_package.sh" \
   "$STAGE_DIR" "$VERSION_NAME" "$TARGET_ARCH" "$DIST_DIR"

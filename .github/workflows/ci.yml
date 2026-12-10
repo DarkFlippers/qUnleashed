@@ -80,7 +80,7 @@ jobs:
       - name: Install the Linux packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y squashfs-tools rpm rpm2cpio cpio
+          sudo apt-get install -y squashfs-tools rpm rpm2cpio cpio zstd pacman-package-manager
 
       - name: Test the Linux packaging
         run: .github/scripts/linux_package_test.sh

@@ -355,7 +355,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev zlib1g-dev squashfs-tools rpm2cpio cpio
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev zlib1g-dev squashfs-tools rpm2cpio cpio zstd
 
       # Before the build, not after it: this half of the floor is a property of
       # the image and is knowable the moment pkg-config can see GLib, so a
@@ -365,8 +365,9 @@ jobs:
       - name: Check the Linux build image
         run: .github/scripts/check_linux_abi.sh --check-environment
 
-      # The .deb, the .rpm and the AppImage. build/linux_package.sh opens each
-      # one again and runs check_linux_abi.sh over the bundle inside it.
+      # The .deb, the .rpm, the Arch package and the AppImage.
+      # build/linux_package.sh opens each one again and runs check_linux_abi.sh
+      # over the bundle inside it.
       - name: Build the Linux packages
         run: .github/scripts/build/linux.sh
 
@@ -390,6 +391,7 @@ jobs:
           path: |
             dist/qunleashed_*_linux_${{ matrix.arch }}.deb
             dist/qunleashed_*_linux_${{ matrix.arch }}.rpm
+            dist/qunleashed_*_linux_${{ matrix.arch }}.pkg.tar.zst
             dist/qunleashed_*_linux_${{ matrix.arch }}.AppImage
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
@@ -938,6 +940,7 @@ jobs:
             dist/qunleashed_*_ios_*.ipa
             dist/qunleashed_*_linux_*.deb
             dist/qunleashed_*_linux_*.rpm
+            dist/qunleashed_*_linux_*.pkg.tar.zst
             dist/qunleashed_*_linux_*.AppImage
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_windows_x64.exe
