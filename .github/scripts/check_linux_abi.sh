@@ -56,6 +56,10 @@
 # drive every mode against fixtures, the last of them spelled as
 # derive_version.sh spells it.
 set -Eeuo pipefail
+# Every `cd` here takes a path as given. Through CDPATH a relative one could
+# land in another directory, and cd prints a path it found that way, which a
+# `$(cd ... && pwd)` would capture too.
+unset CDPATH
 
 OBJDUMP="${OBJDUMP:-objdump}"
 PKG_CONFIG="${PKG_CONFIG:-pkg-config}"
@@ -342,10 +346,8 @@ check_artifact() {
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
   #
   # One listing feeds both kinds of image below. Links are listed only to be
-  # refused: build/linux.sh copies and tars the bundle keeping a link a link,
-  # so one that leaves it ships dangling, and the bundle needs none - checking
-  # what a link points at on this machine would check something that does not
-  # ship.
+  # refused, never followed: what one points at on this machine does not ship
+  # - the fault below says why.
   local listed
   if ! listed="$(find "$bundle" \( -type f -o -type l \) | sort)"; then
     die "Could not list the files under $bundle."
@@ -383,26 +385,17 @@ check_artifact() {
       libraries+=("$line")
       continue
     fi
-    # cmp gives three answers where `read` gives two: 0 is ELF; 1 is anything
-    # else, a short or empty file included; 2 is a file it could not open or
-    # read. `read` fails the same way at the end of a file and on an error, so
-    # with it an unreadable file would read as "not ELF" and drop out of the
-    # check - the quiet failure this whole block exists to stop. The here
-    # string's newline is past the four bytes compared; not -s, which would
-    # also silence why a file could not be read.
+    # cmp, not `read`, which fails alike at the end of a file and on an
+    # error, so an unreadable file would pass as not ELF - the quiet failure
+    # this block exists to stop. The here string's newline is past the four
+    # bytes compared; no -s, so cmp still says why a file could not be read.
     answer=0
     cmp -n 4 -- "$line" - <<<$'\x7fELF' >/dev/null || answer=$?
-    case "$answer" in
-      0)
-        programs+=("$line")
-        is_program[$line]=1
-        ;;
-      1) ;;
-      *)
-        die "Cannot read $line, so whether it is a program that needs its" \
-          "execute bit is unknown. Refusing to pass."
-        ;;
-    esac
+    ((answer < 2)) || die "Cannot read $line, so whether it is a program" \
+      "that needs its execute bit is unknown. Refusing to pass."
+    ((answer == 0)) || continue
+    programs+=("$line")
+    is_program[$line]=1
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -597,10 +590,8 @@ case "${1:-}" in
     # Its physical path, because every path this script prints or compares is
     # built as "$bundle/...": a trailing slash from tab completion, or two,
     # would break the comparison with what find prints, and find lists a
-    # bundle given as a link as the link itself, not what is in it. Without
-    # CDPATH: a relative path found through it would be another directory, and
-    # cd prints any path it finds that way, which would land in $bundle too.
-    bundle="$(CDPATH='' cd -P -- "$bundle" && pwd -P)" ||
+    # bundle given as a link as the link itself, not what is in it.
+    bundle="$(cd -P -- "$bundle" && pwd -P)" ||
       die "Could not resolve the bundle directory."
     [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
     check_environment

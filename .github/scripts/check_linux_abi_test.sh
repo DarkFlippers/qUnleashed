@@ -313,11 +313,10 @@ expect_red "objdump failing on a library is refused" \
 #
 # The other half - that a library or the app binary is not taken for a program
 # - is held by make_bundle: it writes both as ELF images, the app binary with
-# its execute bit and the libraries without one. (A plugin's library ships
-# 0755 since install(PROGRAMS); only the fixture's mode makes this tell.) A
-# guard that took a library for a program would refuse it in
-# every green case above; one that took the app binary would name it in the
-# summaries below.
+# its execute bit and the libraries without one - real plugin libraries ship
+# 0755 since install(PROGRAMS), so this rests on the fixture's 0644. A guard
+# that took a library for a program would refuse it in every green case above;
+# one that took the app binary would name it in the summaries below.
 programs_bundle() {
   PROGRAMS="$TMP/programs-$1"
   make_bundle "$PROGRAMS"
@@ -363,71 +362,47 @@ expect_green "the summary names every program it checked" \
   "Programs checked for their execute bit: lib/crashpad_handler lib/zz_helper." \
   -- 2.72.4 "$ON_FLOOR"
 
-# The mode, not whether the user running the guard may execute it: CI runs it
-# as the files' owner, and root may execute anything with any bit set. Neither
-# is the user who starts an installed app.
-programs_bundle owner-only
-chmod 744 "$PROGRAMS/lib/crashpad_handler"
-expect_red "a program only its owner may run is refused" \
-  "lib/crashpad_handler is a program without its execute bit for" \
-  "everyone (mode 744)" \
-  -- 2.72.4 "$ON_FLOOR"
-
-# Each bit on its own: a mode short of exactly one is what tells "all three"
-# from any two - 750, a copy under umask 027, is the realistic one.
-for mode in 655 745 750; do
-  programs_bundle "missing-one-$mode"
+# The mode, not whether the user running the guard may execute it. 744 only
+# its owner may run; each of the others is short of exactly one bit, which is
+# what tells "all three" from any two - 750, a copy under umask 027, is the
+# realistic one.
+for mode in 744 655 745 750; do
+  programs_bundle "mode-$mode"
   chmod "$mode" "$PROGRAMS/lib/crashpad_handler"
-  expect_red "a program missing one execute bit ($mode) is refused" \
+  expect_red "a program with mode $mode is refused" \
+    "lib/crashpad_handler is a program without its execute bit for" \
     "everyone (mode $mode)" -- 2.72.4 "$ON_FLOOR"
 done
 
-# A link ships as a link. One out of the bundle is missing on the user's
-# machine however good its target is here, so a good target is the test; one
-# inside it is refused as well, as the bundle needs none.
-programs_bundle link-out
-elf "$TMP/outside-handler" 755
-mkdir -p "$PROGRAMS/bin"
-ln -s "$TMP/outside-handler" "$PROGRAMS/bin/crashpad_handler"
-expect_red "a link out of the bundle is refused, however good its target" \
-  "::error::bin/crashpad_handler is a link" -- 2.72.4 "$ON_FLOOR"
-
-programs_bundle link-in
-mkdir -p "$PROGRAMS/bin"
-ln -s ../lib/crashpad_handler "$PROGRAMS/bin/crashpad_handler"
-expect_red "a link inside the bundle is refused too, and hides no other fault" \
-  "::error::bin/crashpad_handler is a link" "needs GLIBC_2.38" \
-  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
-
-# Every kind of link, so that none is first taken for something else: the app
-# binary, set aside from the programs; one named like a library, which would
-# go to objdump; one to a directory, which would be walked; and one to
-# nothing, which would fail to open and stop the run.
-programs_bundle app-link
-elf "$TMP/outside-app" 755
-rm "$PROGRAMS/qunleashed"
-ln -s "$TMP/outside-app" "$PROGRAMS/qunleashed"
-expect_red "the app binary as a link is refused too" \
-  "::error::qunleashed is a link" -- 2.72.4 "$ON_FLOOR"
-
-programs_bundle lib-link
-elf "$TMP/outside-lib.so" 644
-ln -s "$TMP/outside-lib.so" "$PROGRAMS/lib/libplugin.so"
-expect_red "a link named like a library is refused, not read as one" \
-  "::error::lib/libplugin.so is a link" -- 2.72.4 "$ON_FLOOR"
-
-programs_bundle dir-link
-elf "$TMP/outside-dir/helper" 755
-ln -s "$TMP/outside-dir" "$PROGRAMS/lib/extra"
-expect_red "a link to a directory is refused, not walked" \
-  "::error::lib/extra is a link" -- 2.72.4 "$ON_FLOOR"
-
-programs_bundle link-dangling
-mkdir -p "$PROGRAMS/bin"
-ln -s "$TMP/nowhere" "$PROGRAMS/bin/crashpad_handler"
-expect_red "a dangling link is refused, and hides no other fault" \
-  "::error::bin/crashpad_handler is a link" "needs GLIBC_2.38" \
-  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+# A link ships as a link, so every kind is refused, none first taken for
+# something else, and none hiding another fault: one out of the bundle,
+# however good its target is here; one inside it; the app binary, set aside
+# from the programs; one named like a library, which would go to objdump; one
+# to a directory, which would be walked; and one to nothing, which would fail
+# to open and stop the run.
+elf "$TMP/outside-elf" 755
+mkdir -p "$TMP/outside-dir"
+# link_case <scenario> <link, relative to the bundle> <target> <case name>
+link_case() {
+  programs_bundle "$1"
+  mkdir -p "$(dirname "$PROGRAMS/$2")"
+  rm -f "$PROGRAMS/$2"
+  ln -s "$3" "$PROGRAMS/$2"
+  expect_red "$4" "::error::$2 is a link" "needs GLIBC_2.38" \
+    -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+}
+link_case link-out bin/crashpad_handler "$TMP/outside-elf" \
+  "a link out of the bundle is refused, however good its target"
+link_case link-in bin/crashpad_handler ../lib/crashpad_handler \
+  "a link inside the bundle is refused too"
+link_case app-link qunleashed "$TMP/outside-elf" \
+  "the app binary as a link is refused too"
+link_case lib-link lib/libplugin.so "$TMP/outside-elf" \
+  "a link named like a library is refused, not read as one"
+link_case dir-link lib/extra "$TMP/outside-dir" \
+  "a link to a directory is refused, not walked"
+link_case link-dangling bin/crashpad_handler "$TMP/nowhere" \
+  "a dangling link is refused"
 
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
@@ -470,14 +445,11 @@ expect_red "a versioned shared library is still read for the floor" \
 
 # A library's name ends in `.so` or a version after it; `.so` elsewhere in a
 # program's name does not make it one, nor excuse its bit.
-programs_bundle so-inside
+programs_bundle so-names
 elf "$PROGRAMS/lib/crashpad_handler.sock-helper" 644
-expect_red "a program with .so inside its name is still a program" \
-  "lib/crashpad_handler.sock-helper is a program without its execute bit" \
-  -- 2.72.4 "$ON_FLOOR"
-programs_bundle so-suffix
 elf "$PROGRAMS/lib/helper_also" 644
-expect_red "a program whose name merely ends in so is still a program" \
+expect_red "a program with .so inside its name, or ending in so, is a program" \
+  "lib/crashpad_handler.sock-helper is a program without its execute bit" \
   "lib/helper_also is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
