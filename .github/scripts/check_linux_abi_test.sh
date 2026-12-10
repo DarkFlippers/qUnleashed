@@ -302,9 +302,8 @@ expect_red "objdump failing on a library is refused" \
 
 # --- programs the app starts ------------------------------------------------
 
-# sentry_flutter's crashpad_handler, in the place the real bundle has it. Every
-# Linux build from 0.16.0 to 0.18.2 shipped it 0644, so the app could not start
-# it and the handler never ran (#625). Each scenario gets a fresh bundle, so
+# sentry_flutter's crashpad_handler, in the place the real bundle has it, which
+# shipped without its execute bit (#625). Each scenario gets a fresh bundle, so
 # that what one leaves behind cannot be what makes the next pass; the cases
 # inside one share it on purpose.
 #
@@ -376,9 +375,6 @@ mkdir -p "$PROGRAMS/data/flutter_assets"
 printf 'icu' >"$PROGRAMS/data/icudtl.dat"
 printf 'manifest' >"$PROGRAMS/data/flutter_assets/AssetManifest.bin"
 printf '{}' >"$PROGRAMS/lib/native_assets.json"
-chmod 644 "$PROGRAMS/data/icudtl.dat" \
-  "$PROGRAMS/data/flutter_assets/AssetManifest.bin" \
-  "$PROGRAMS/lib/native_assets.json"
 expect_green "a data file is not taken for a program" \
   "Programs checked for their execute bit: lib/crashpad_handler." \
   -- 2.72.4 "$ON_FLOOR"
@@ -456,7 +452,6 @@ if ((EUID != 0)); then
   chmod 000 "$PROGRAMS/lib/locked"
   expect_red "a file that cannot be read is refused, not skipped" \
     "Cannot read $PROGRAMS/lib/locked" -- 2.72.4 "$ON_FLOOR"
-  chmod 644 "$PROGRAMS/lib/locked"
 
   programs_bundle unlistable
   elf "$PROGRAMS/lib/private/helper" 644
@@ -571,24 +566,14 @@ fi
 # The only path auto-release.yml takes, so the program check has to be seen
 # running on it, not merely the run staying green.
 make_bundle "$ROOT/build/linux/x64/release/bundle"
-if ! out="$(root_run)"; then
-  fail "the bundle is found from the repository root" "$out"
-elif grep -qF "Programs checked for their execute bit: lib/crashpad_handler." <<<"$out"; then
-  pass "the bundle is found from the repository root"
-else
-  fail "the bundle is found from the repository root" \
-    "green, but the program check did not run:"$'\n'"$out"
-fi
+expect_green "the bundle is found from the repository root" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
 
 chmod 644 "$ROOT/build/linux/x64/release/bundle/lib/crashpad_handler"
-if out="$(root_run)"; then
-  fail "the release path refuses a program without its bit" "expected a refusal, got:"$'\n'"$out"
-elif grep -qF "::error::lib/crashpad_handler is a program without its execute bit" <<<"$out"; then
-  pass "the release path refuses a program without its bit"
-else
-  fail "the release path refuses a program without its bit" "$out"
-fi
-chmod 755 "$ROOT/build/linux/x64/release/bundle/lib/crashpad_handler"
+expect_red "the release path refuses a program without its bit" \
+  "::error::lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
 
 make_bundle "$ROOT/build/linux/arm64/release/bundle"
 if out="$(root_run)"; then

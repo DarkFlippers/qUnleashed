@@ -142,15 +142,12 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
-# PROGRAMS, not FILES: the list holds programs as well as libraries.
-# sentry_flutter puts its crashpad_handler in it, which the app starts to catch
-# a native crash, and install(FILES) writes 0644 - so every Linux build from
-# 0.16.0, the first with sentry_flutter, shipped a handler that could not start
-# (#625). Every entry is a path - a $<TARGET_FILE:...> expression or a file a
-# plugin built itself - so telling programs from libraries would mean parsing
-# names back out, with FILES, silently, for whatever the parse missed. So
-# everything gets 0755: the loader needs no bit on a library and is not hurt by
-# one. check_linux_abi.sh refuses a bundle whose programs lack the bit.
+# PROGRAMS, not FILES: sentry_flutter puts its crashpad_handler in this list,
+# and install(FILES) writes 0644, so the app could not start it (#625). Every
+# entry is a path, not a target, so programs cannot be told from libraries
+# without parsing names; everything gets 0755 instead, which a library does
+# not need and is not hurt by. check_linux_abi.sh refuses a bundle whose
+# programs lack the bit.
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
   install(PROGRAMS "${bundled_library}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"

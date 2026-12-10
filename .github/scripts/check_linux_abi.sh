@@ -137,7 +137,14 @@ ROOT_DIR="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # same name, so an override could only ever name a bundle that does not exist.
 APP_NAME=qunleashed
 
-# Programs the bundle must carry, relative to it - see check_artifact.
+# Programs the bundle must carry, relative to it, so that the program check
+# cannot go quiet: with none found it would pass having checked nothing.
+# sentry_flutter 9.30.1 forces the crashpad backend on Linux, which is what
+# builds the handler, unless SENTRY_NATIVE_BACKEND names another; 10.x forces
+# breakpad, which runs in-process and bundles none. Moving to breakpad, by
+# upgrading or through that variable, is the one good reason for this to fire -
+# then empty the list, and change the Linux row of ADR 0013's platform table,
+# whose Native crashes column says crashpad, in the same change.
 EXPECTED_PROGRAMS=(lib/crashpad_handler)
 
 failures=0
@@ -343,8 +350,7 @@ check_artifact() {
   # Programs the app starts rather than loads. sentry_flutter's crashpad_handler
   # is one: the app spawns it to write a native crash's minidump. Without its
   # execute bit the spawn fails with EACCES on every start; the build says
-  # nothing, and the app's only trace is a `failed to spawn` line on stderr.
-  # Every Linux build from 0.16.0, the first with sentry_flutter, shipped it so
+  # nothing, and the app's only trace is a `failed to spawn` line on stderr
   # (#625).
   #
   # A program is an ELF image whose name is not a library's, anywhere in the
@@ -356,6 +362,7 @@ check_artifact() {
   # floor below like libraries, since a program that cannot start on the floor
   # is the same failure one process later.
   local -a libraries=() programs=()
+  local -A is_program=()
   local line magic
   while IFS= read -r line; do
     [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
@@ -367,9 +374,11 @@ check_artifact() {
     # which is the quiet failure this whole block exists to stop.
     [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
       "that needs its execute bit is unknown. Refusing to pass."
-    magic=""
     IFS= read -r -n 4 -d '' magic <"$line" || true
-    [[ "$magic" == $'\x7fELF' ]] && programs+=("$line")
+    if [[ "$magic" == $'\x7fELF' ]]; then
+      programs+=("$line")
+      is_program[$line]=1
+    fi
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -380,38 +389,24 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  # Required by name, so that the check cannot go quiet: with no program found
-  # it would pass having checked nothing. sentry_flutter 9.30.1 forces the
-  # crashpad backend on Linux, which is what builds the handler, unless
-  # SENTRY_NATIVE_BACKEND names another; 10.x forces breakpad, which runs
-  # in-process and bundles none. Moving to breakpad, by upgrading or through
-  # that variable, is the one good reason for this to fire - then empty the
-  # list, and change the Linux row of ADR 0013's platform table, whose Native
-  # crashes column says crashpad, in the same change.
-  local expected program found
+  local expected program
   for expected in "${EXPECTED_PROGRAMS[@]}"; do
-    found=""
-    for program in "${programs[@]+"${programs[@]}"}"; do
-      [[ "$program" == "$bundle/$expected" ]] && found=1
-    done
-    [[ -n "$found" ]] || fault \
+    [[ -n "${is_program[$bundle/$expected]:-}" ]] || fault \
       "$expected is not in the bundle as an ELF program. The app starts it" \
       "to catch a native crash; see EXPECTED_PROGRAMS in this script."
   done
 
-  for program in "${programs[@]+"${programs[@]}"}"; do
+  for program in "${programs[@]}"; do
     [[ -x "$program" ]] || fault \
       "${program#"$bundle"/} is a program without its execute bit, so the app" \
       "cannot start it. Install it with install(PROGRAMS), as the" \
       "bundled-libraries loop in linux/CMakeLists.txt does."
   done
   if ((${#programs[@]} > 0)); then
-    echo "Programs checked for their execute bit: $(
-      printf '%s\n' "${programs[@]#"$bundle"/}" | paste -sd' ' -
-    )."
+    echo "Programs checked for their execute bit: ${programs[*]#"$bundle"/}."
   fi
 
-  local -a images=("$bundle/$APP_NAME" "${libraries[@]}" "${programs[@]+"${programs[@]}"}")
+  local -a images=("$bundle/$APP_NAME" "${libraries[@]}" "${programs[@]}")
   # Which image asked for each reference, first one wins. A refusal that names
   # only the bundle leaves the next person reading 14 images to find out
   # whether it came from something built in this job or from a prebuilt
