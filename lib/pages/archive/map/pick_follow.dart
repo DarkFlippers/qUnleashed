@@ -33,8 +33,8 @@ class PickFollow {
   /// Saving began: leave the map where it is.
   void stop() => _following = false;
 
-  /// Follow again, which moves the map back to the position it was dragged
-  /// away from.
+  /// Follow again: the next [cameraFor] answers with the user's position,
+  /// wherever the map is now.
   void start() => _following = true;
 
   /// The camera moved. Only a move by hand stops following, because the

@@ -357,8 +357,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
 
       // A cached fix lets the map centre and distances appear immediately,
       // before the first GNSS lock lands. Only while there is no position at
-      // all: a later request would otherwise swap a fix the stream already
-      // delivered for an older one.
+      // all: a later request would otherwise swap a fix already in hand for
+      // an older one.
       if (_userPosition == null) {
         final cached = await Geolocator.getLastKnownPosition();
         if (_disposed) return;
@@ -400,8 +400,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       // is a suspension point this code did not have. dispose() landing inside
       // it cancels whatever _posSub holds - the old subscription - and the
       // assignment below would then leave a new one running with nobody to
-      // cancel it. Two runs could once do the same to each other; a second
-      // requestLocation() now joins the first instead.
+      // cancel it. A second requestLocation() joins the first, so two runs
+      // cannot do this to each other.
       //
       // Awaited rather than dropped because cancel() returns when the platform
       // channel has finished tearing down, and opening a new position stream

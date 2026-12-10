@@ -184,6 +184,13 @@ void main() {
     await pumpEventQueue();
     expect(map.locationStatus, MapLocationStatus.granted);
     final second = map.requestLocation();
+    var secondEnded = false;
+    unawaited(second.then((_) => secondEnded = true));
+    await pumpEventQueue();
+
+    // Joining is waiting for the first: a second call that returned at once
+    // would let the picker report an outcome while the first still waits.
+    expect(secondEnded, isFalse);
 
     current.complete(_position(50.001, 30.002));
     await Future.wait([first, second]);
@@ -191,9 +198,28 @@ void main() {
     expect(asked, 1);
   });
 
-  // Each request reads the last known position before it asks for a current
-  // one. Read again after a fix is in hand, it would move a following picker
-  // back to an older place while the new request waits.
+  // The other half of joining: once a request has ended, the next call is a
+  // request of its own. Without that, the picker's button and the retry on
+  // resume would join a finished request and never ask again.
+  test('a request after one has ended asks again', () async {
+    var asked = 0;
+    mockGeolocator(
+      onCurrent: () async {
+        asked++;
+        return _position(50.001, 30.002);
+      },
+    );
+    final map = controller();
+
+    await map.requestLocation();
+    await map.requestLocation();
+
+    expect(asked, 2);
+  });
+
+  // A request reads the last known position only while there is none. Read
+  // again after a fix is in hand, it would move a following picker back to an
+  // older place while the new request waits.
   test(
     'a later request keeps the fix it has over the last known one',
     () async {

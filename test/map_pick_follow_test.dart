@@ -40,9 +40,8 @@ void main() {
       expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
     });
 
-    // One coordinate without the other is no place to open on: the map falls
-    // back to the user's position, so following it is what keeps that
-    // position current.
+    // One coordinate without the other is no place to open on: the map opens
+    // on the world, and following is what brings it to the user.
     test('a file with only one coordinate follows the user', () {
       expect(PickFollow.forTarget(_target(latitude: 1)).following, isTrue);
       expect(PickFollow.forTarget(_target(longitude: 2)).following, isTrue);
@@ -110,17 +109,6 @@ void main() {
 
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
       expect(follow.following, isTrue);
-    });
-
-    // The map has been dragged away from that position since, so the answer
-    // that was already applied is the one the user is asking for again.
-    test('moves back to a position it already moved to once', () {
-      final follow = PickFollow(following: true)
-        ..cameraFor(_fresh, accuracyMeters: 20)
-        ..cameraMoved(byGesture: true)
-        ..start();
-
-      expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
     });
 
     test('moves a pin with saved coordinates too', () {
