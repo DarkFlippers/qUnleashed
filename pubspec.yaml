@@ -1,6 +1,6 @@
 name: qunleashed
 description: "Flipper Zero BLE/USB companion app."
-homepage: https://aperturefox.ru
+homepage: https://q.unleashedflip.com/
 publish_to: 'none'
 # The version being built *toward*, not the last one released: ADR 0014 §2.
 # Moving it opens the next cycle and is a commit somebody makes on purpose,
