@@ -24,8 +24,8 @@ overrides:
   deb:
     # Package names: alternatives cover the 64-bit time_t renames (t64) that
     # Ubuntu 24.04 and Debian 13 made. The C library and GLib carry the floor
-    # check_linux_abi.sh enforces. EGL and GLES are not linked but loaded by
-    # libepoxy at start, so nothing else would pull them in.
+    # check_linux_abi.sh enforces. EGL, GLES, libusb and libudev are loaded at
+    # run time rather than linked, so nothing else would pull them in.
     depends:
       - libc6 (>= 2.35)
       - libgcc-s1
@@ -38,13 +38,15 @@ overrides:
       - libfontconfig1
       - libegl1
       - libgles2
+      - libusb-1.0-0
+      - libudev1
       - bluez
-      - xdg-utils
+      - xdg-desktop-portal
   rpm:
     # Library capabilities rather than package names, which differ between
-    # Fedora (gtk3, libglvnd-egl) and openSUSE (libgtk-3-0, libEGL1); rpm
+    # Fedora (gtk3, libglvnd-egl) and openSUSE (libgtk-3-0, libglvnd); rpm
     # generates these for every shared library either ships. GLIBC_2.35 is the
-    # floor; a distribution with it has GLib 2.72 or later.
+    # floor; a distribution with glibc 2.35 or later has GLib 2.72 or later.
     depends:
       - libc.so.6(GLIBC_2.35)(64bit)
       - libgcc_s.so.1()(64bit)
@@ -58,30 +60,41 @@ overrides:
       - libfontconfig.so.1()(64bit)
       - libEGL.so.1()(64bit)
       - libGLESv2.so.2()(64bit)
+      - libusb-1.0.so.0()(64bit)
+      - libudev.so.1()(64bit)
       - bluez
-      - xdg-utils
+      - xdg-desktop-portal
 
+# The bundle as a tree, so the .rpm owns its directories and an uninstall
+# leaves none behind. Everything else at 0644 whatever the checkout says.
 contents:
   - src: ${QU_PKG_BUNDLE}
     dst: /opt/qunleashed
+    type: tree
   - src: /opt/qunleashed/qunleashed
     dst: /usr/bin/qunleashed
     type: symlink
   - src: ${QU_PKG_SOURCE}/linux/packaging/com.darkflippers.qunleashed.desktop
     dst: /usr/share/applications/com.darkflippers.qunleashed.desktop
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/linux/packaging/com.darkflippers.qunleashed.metainfo.xml
     dst: /usr/share/metainfo/com.darkflippers.qunleashed.metainfo.xml
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/linux/app_icon.png
     dst: /usr/share/icons/hicolor/512x512/apps/com.darkflippers.qunleashed.png
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/linux/packaging/70-qunleashed.rules
     dst: /usr/lib/udev/rules.d/70-qunleashed.rules
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/LICENSE
     dst: /usr/share/doc/qunleashed/copyright
     packager: deb
+    file_info: {mode: 0644}
   - src: ${QU_PKG_SOURCE}/LICENSE
     dst: /usr/share/licenses/qunleashed/LICENSE
     packager: rpm
     type: license
+    file_info: {mode: 0644}
 
 scripts:
   postinstall: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh

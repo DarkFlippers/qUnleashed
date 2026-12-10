@@ -8,22 +8,23 @@ builds all three from the bundle `build/linux.sh` stages, and
 
 Until 0.19.0 the Linux download was one file per architecture: a shell script
 with a tarball of the bundle appended, which unpacked the whole app under
-`/tmp` on every start, ran it, and deleted it on exit. It installed nothing,
-so:
+`/tmp` on every start and ran it from there. It installed nothing, so:
 
 - **No menu entry and no icon.** On Wayland a window's icon comes from the
   `.desktop` file whose name matches the app ID, and none was installed, so
   KDE showed a generic "W" (#502).
-- **A start cost an unpack.** Every launch wrote about 70 MB to `/tmp` and
-  removed it again (#546).
-- **USB needed `dialout`.** Nothing could install a udev rule, so a Flipper's
-  serial port opened only for a user in that group, and otherwise failed with
-  "Permission denied (code 13)".
+- **A start cost an unpack.** Every launch wrote about 70 MB to `/tmp`, and
+  every stable release up to 0.18.2 left it there (#542, #546).
+- **USB needed the serial-port group.** Nothing could install a udev rule, so
+  a Flipper's serial port opened only for a user in the group that owns serial
+  ports - `dialout` on most distributions, `uucp` on Arch - and otherwise
+  failed with "Permission denied (code 13)".
 - **Nothing declared what the app needs.** The engine loads EGL and GLES with
   `dlopen`, which `ldd` cannot see, and a minimal Fedora aborts at start
   without them.
 
-The maintainer of #502 asked for AppImage, .deb and .rpm by name.
+xMasterX, who maintains Unleashed, asked for AppImage, .deb and .rpm by name
+in #502.
 
 ## Decision
 
@@ -48,15 +49,18 @@ match a pinned SHA-256. The self-extracting launcher is gone.
 ### 2. Each package is opened again and checked
 
 After building, the script opens all three - `dpkg-deb -x`, `rpm2cpio`,
-`unsquashfs` - and runs `check_linux_abi.sh` over the bundle inside each.
-That is the check the built bundle already passes, now over what ships: a
-packager can reset a mode or drop a file, and a mode is what #625 shipped
-wrong.
+`unsquashfs` - and compares the bundle inside each with the one that was
+built, path by path with type, mode and size, then runs `check_linux_abi.sh`
+over it. A packager can reset a mode or drop a file, and a mode is what #625
+shipped wrong. The AppImage's head is read the way its runtime reads it: an
+ELF for the right machine, whose image starts where the ELF ends.
 
 ### 3. The dependencies are declared, the ones `ldd` cannot see included
 
-Measured on the 0.19.0 bundle: everything it links from the system, plus EGL
-and GLES, which libepoxy loads at start.
+Measured on the 0.19.0 bundle: every library it links that GTK 3 does not
+already bring, plus four it loads at run time - EGL and GLES, which libepoxy
+loads at start; libusb, through which firmware repair writes to a Flipper in
+DFU mode; and libudev, which watches for a Flipper being plugged in.
 
 - **.deb**: package names, with an alternative for each library Ubuntu 24.04
   and Debian 13 renamed in the 64-bit `time_t` transition
@@ -65,10 +69,11 @@ and GLES, which libepoxy loads at start.
 - **.rpm**: library capabilities, `libgtk-3.so.0()(64bit)`, which rpm
   generates for every shared library on Fedora and openSUSE alike, where the
   package names differ (`gtk3` and `libgtk-3-0`, `libglvnd-egl` and
-  `libEGL1`). The floor is `libc.so.6(GLIBC_2.35)(64bit)`; no distribution
-  with glibc 2.35 has a GLib older than 2.72.
-- **Both**: `bluez`, which Bluetooth LE talks to over D-Bus, and `xdg-utils`,
-  which opens links in the browser.
+  `libglvnd`). The floor is `libc.so.6(GLIBC_2.35)(64bit)`; no distribution
+  with glibc 2.35 or later has a GLib older than 2.72.
+- **Both**: `bluez`, which Bluetooth LE talks to over D-Bus, and
+  `xdg-desktop-portal`, the only way the file picker opens a dialog. The
+  portal's backend, which draws it, comes with the desktop.
 
 `lib/libdartjni.so` asks for `libjvm.so` and `libjawt.so`. It comes with
 `sentry_flutter`'s `jni`, is loaded only when Java is used, and never is on
@@ -76,15 +81,19 @@ Linux, so neither is a dependency.
 
 ### 4. The udev rule grants the session, not a group
 
-`70-qunleashed.rules` tags the Flipper's serial port, 0483:5740 with the
-manufacturer string "Flipper Devices Inc.", with `uaccess`: the user signed
-in at the computer can open it, and nobody else. The manufacturer string is
-there because 0483:5740 is ST's generic virtual COM port. A post-install
-script reloads udev so a Flipper already plugged in is covered, and does
-nothing where there is no udev, such as in a container.
+`70-qunleashed.rules` tags two devices with `uaccess`, so the user signed in
+at the computer can open them without joining a group:
 
-There is no rule for DFU mode, 0483:df11: the app detects a Flipper in DFU
-and does not write to it.
+- **the Flipper's serial port**, 0483:5740 with the manufacturer string
+  "Flipper Devices Inc.". The string is there because 0483:5740 is ST's
+  generic virtual COM port.
+- **the STM32 bootloader of DFU mode**, 0483:df11, which firmware repair
+  writes to through libusb. It reports nothing that tells a Flipper from
+  another STM32 board in DFU mode, so the rule covers any of them.
+
+A post-install script reloads the rules and replays both the USB and the tty
+devices, so a Flipper already plugged in is covered without a replug, and
+does nothing where there is no udev, such as in a container.
 
 ### 5. The maintainer address is a placeholder
 
@@ -102,10 +111,10 @@ mailbox yet.
 - **An apt or dnf repository.** That is what "updates through apt" means, and
   it is a project of its own: hosting, signing keys and their rotation. The
   packages are a step toward it.
-- **appimagetool or linuxdeploy.** Both are published as rolling "continuous"
-  builds, which cannot be pinned by digest. linuxdeploy would also copy the
-  system's GTK into the image, and the app is built to use the host's (the
-  floor in `docs/releasing.md`).
+- **appimagetool or linuxdeploy.** Each would be one more tool to pin for
+  what `mksquashfs` and `cat` already do here. linuxdeploy would also copy
+  the system's GTK into the image, and the app is built to use the host's
+  (the floor in `docs/releasing.md`).
 - **`/usr/lib/qunleashed` rather than `/opt/qunleashed`.** Either works,
   because the bundle finds its libraries through its own RUNPATH. `/opt` is
   where third-party packages put a self-contained tree, and it keeps the
@@ -116,20 +125,24 @@ mailbox yet.
 ## Consequences
 
 - **The release job needs three more tools** on its image: `squashfs-tools`,
-  `rpm2cpio` and `cpio`, installed in `auto-release.yml`, and two downloads,
-  pinned in `linux_package.sh`. A pin that stops resolving fails the
-  pull-request test, `linux_package_test.sh`, first.
+  `rpm2cpio` and `cpio`, installed in `auto-release.yml`, and two downloads
+  per architecture, pinned in `linux_package.sh`. The pull-request test,
+  `linux_package_test.sh`, fetches all four pins, so one that stops resolving
+  fails there first.
 - **The packages are not signed.** apt installs a local .deb without a
-  signature. zypper asks, or needs `--allow-unsigned-rpm`. That changes with
-  a repository.
-- **An AppImage gets neither the udev rule nor a menu entry** unless something
-  like AppImageLauncher integrates it, so on a system that does not, USB
-  needs `dialout` as before.
+  signature, and dnf warns and goes on. zypper asks, or needs
+  `--allow-unsigned-rpm`. That changes with a repository.
+- **An AppImage gets no udev rule**, so USB from one needs the serial-port
+  group as before. AppImageLauncher and the like add a menu entry and an
+  icon, never a udev rule.
 - **The app does not update itself on Linux.** A newer version installs over
   the old one, the same way the first was installed.
 
 ## Migration: what happens to legacy code
 
 `.github/scripts/build/linux_launcher.sh` and its test are deleted, and so is
-the CI step that ran them. A user of the old file has nothing to remove:
-it never left anything behind but its unpacked copy, which it deleted itself.
+the CI step that ran them. Every stable release up to 0.18.2 ran the app with
+`exec`, so its cleanup never ran, and each launch left an unpacked copy of
+about 70 MB under `$TMPDIR` (`/tmp` by default) as `qunleashed-self-<pid>`.
+Nothing removes those now. A `/tmp` cleared at boot loses them at the next
+restart; elsewhere they can be deleted by hand.

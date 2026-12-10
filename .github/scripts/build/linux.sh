@@ -146,7 +146,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # Release compiles with `-g` now (linux/CMakeLists.txt), so the bundle Flutter
 # just wrote carries DWARF. The Sentry upload step needs that and reads
 # `$BUILD_DIR` itself, after this script has finished - so the bundle is left
-# exactly as the build left it, and the archive is built from a stripped copy.
+# exactly as the build left it, and the packages are built from a stripped copy.
 #
 # The positive check comes first and is the important one. #310 was not a
 # bundle that shipped too much; it was a toolchain that produced nothing and a
@@ -292,13 +292,13 @@ fi
 # silently restoring #310.
 if ! has_debug_info "$BUILD_DIR/$APP_NAME"; then
   echo "::error::$BUILD_DIR/$APP_NAME lost its .debug_info while packaging. The" >&2
-  echo "::error::Sentry upload step reads that bundle, not the archive." >&2
+  echo "::error::Sentry upload step reads that bundle, not the packages." >&2
   exit 1
 fi
 
 # Flutter's Linux build leaves the build number out of version.json, which is
 # where the app reads it from - the stamp script says why. Into the staged copy,
-# right before it is archived, so the bundle the Sentry step reads stays as the
+# right before it is packaged, so the bundle the Sentry step reads stays as the
 # build left it. Always in CI, where a missing number is refused rather than
 # shipped again (#539); a local build has none unless it was given one.
 if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then

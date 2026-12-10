@@ -43,6 +43,9 @@ build that would need anything newer —
 [`check_linux_abi.sh`](.github/scripts/check_linux_abi.sh) is where the floor is
 enforced, and `check_linux_abi.sh --print-floor` prints it.
 
+The Windows figure is Flutter's own requirement for running a Flutter desktop
+app; the other three are this project's build configuration.
+
 ### Installing on Linux
 
 Each release has three Linux downloads per architecture, `x64` or `arm64`:
@@ -55,13 +58,11 @@ Each release has three Linux downloads per architecture, `x64` or `arm64`:
 | Anything else | `chmod +x qunleashed_<version>_linux_x64.AppImage`, then run it |
 
 The .deb and the .rpm add qUnleashed to the app menu with its icon, pull in
-what it needs, and let you open a Flipper Zero over USB without joining the
-`dialout` group. The AppImage installs nothing: it needs no root, and for USB
-your user has to be in `dialout`. To update, install the newer download the
-same way.
-
-The Windows figure is Flutter's own requirement for running a Flutter desktop
-app; the other three are this project's build configuration.
+what it needs, and let you open a Flipper Zero over USB without joining a
+group. The AppImage installs nothing: it needs no root, and for USB your user
+has to be in the group that owns serial ports - `dialout` on most
+distributions, `uucp` on Arch. To update, install the newer download the same
+way.
 
 ## Features
 

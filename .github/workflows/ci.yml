@@ -76,9 +76,10 @@ jobs:
         run: .github/scripts/check_linux_abi.sh --check-runner
 
       # The packages are what a Linux user installs, and only the release job
-      # builds them, so a version that will not sort, a dependency dropped or a
-      # tool pin that no longer resolves would otherwise be found by main's
-      # next dev build. The test downloads the same pinned tools.
+      # builds them, so a version that will not sort, a run-time dependency
+      # dropped or a tool pin that no longer resolves would otherwise be found
+      # by main's next dev build. The test downloads every pinned tool, both
+      # architectures' included.
       - name: Install the Linux packaging tools
         run: |
           sudo apt-get update

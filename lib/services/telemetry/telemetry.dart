@@ -508,12 +508,12 @@ class Telemetry {
   /// may not be writable.
   ///
   /// Linux is the one where the default loses data rather than merely being
-  /// untidy. The launcher is self-extracting and deletes its unpacked copy in
-  /// `/tmp` when the process ends, so a database beside the
-  /// executable goes with it - taking any crash that had not been sent yet,
-  /// which on a platform with no offline cache is exactly the crash that
-  /// mattered. 0013's Consequences asked where this lived; here is the answer
-  /// and the fix.
+  /// untidy. The app is installed into a root-owned `/opt/qunleashed`, or
+  /// runs from an AppImage's read-only mount (0019), so a database beside the
+  /// executable cannot be written at all - losing any crash that had not been
+  /// sent yet, which on a platform with no offline cache is exactly the crash
+  /// that mattered. 0013's Consequences asked where this lived; here is the
+  /// answer and the fix.
   ///
   /// Carries its own catch, because `_initCore` must never throw and
   /// `getApplicationSupportDirectory` crosses a platform channel - on a
