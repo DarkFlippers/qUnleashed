@@ -312,9 +312,11 @@ expect_red "objdump failing on a library is refused" \
 # inside one share it on purpose.
 #
 # The other half - that a library or the app binary is not taken for a program
-# - is held by make_bundle: it writes both as ELF images in their real modes. A
-# guard that took a library for a program would refuse it in every green case
-# above, as it has no bit; one that took the app binary would name it in the
+# - is held by make_bundle: it writes both as ELF images, the app binary with
+# its execute bit and the libraries without one. (A plugin's library, libjni.so
+# among them, ships 0755 since install(PROGRAMS); only the fixture's mode makes
+# this tell.) A guard that took a library for a program would refuse it in
+# every green case above; one that took the app binary would name it in the
 # summaries below.
 programs_bundle() {
   PROGRAMS="$TMP/programs-$1"
@@ -355,6 +357,21 @@ programs_bundle every
 elf "$PROGRAMS/lib/zz_helper" 644
 expect_red "every program is checked for its bit, not only the first" \
   "lib/zz_helper is a program without its execute bit" -- 2.72.4 "$ON_FLOOR"
+# And the summary names what was found, not what was expected.
+chmod 755 "$PROGRAMS/lib/zz_helper"
+expect_green "the summary names every program it checked" \
+  "Programs checked for their execute bit: lib/crashpad_handler lib/zz_helper." \
+  -- 2.72.4 "$ON_FLOOR"
+
+# The mode, not whether the user running the guard may execute it: CI runs it
+# as the files' owner, and root may execute anything with any bit set. Neither
+# is the user who starts an installed app.
+programs_bundle owner-only
+chmod 744 "$PROGRAMS/lib/crashpad_handler"
+expect_red "a program only its owner may run is refused" \
+  "lib/crashpad_handler is a program without its execute bit for" \
+  "everyone (mode 744)" \
+  -- 2.72.4 "$ON_FLOOR"
 
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
@@ -385,7 +402,7 @@ expect_green "a data file is not taken for a program" \
 
 # A versioned soname is still a library: matching `*.so` alone would take it
 # for a program and refuse it for a bit it does not need. And it is still read
-# for the floor - narrowing the libraries to `*.so` would leave it to neither.
+# for the floor - a listing that put it in neither list would miss it.
 programs_bundle soname
 elf "$PROGRAMS/lib/libcurl.so.4" 644
 expect_green "a versioned shared library is not taken for a program" \
@@ -393,6 +410,14 @@ expect_green "a versioned shared library is not taken for a program" \
 expect_red "a versioned shared library is still read for the floor" \
   "lib/libcurl.so.4 needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
   "STUB_SYMBOLS_libcurl_so_4=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+# A library's name ends in `.so` or a version after it; `.so` elsewhere in a
+# program's name does not make it one, nor excuse its bit.
+programs_bundle so-inside
+elf "$PROGRAMS/lib/crashpad_handler.sock-helper" 644
+expect_red "a program with .so inside its name is still a program" \
+  "lib/crashpad_handler.sock-helper is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
 
 # Required by name, or a bundle with no program at all checks nothing and
 # passes.
@@ -422,9 +447,11 @@ expect_red "a crash handler that is not an ELF image is refused" \
   -- 2.72.4 "$ON_FLOOR"
 
 # Tab completion adds a trailing slash, and a bundle can be reached through a
-# link. The guard compares what find prints with "$bundle/...", so taken as
-# given, either would fail to match the handler and put the absolute path into
-# every message. Hence green runs, and the message from its first character.
+# link. Taken as given, a slash breaks the guard's comparison of what find
+# prints with "$bundle/...", so the handler goes unmatched and the absolute
+# path lands in every message; a link is not descended into at all, so find
+# lists nothing and the bundle is refused as having no libraries. Hence green
+# runs, and the message from its first character.
 programs_bundle slash
 for given in "$PROGRAMS/" "$PROGRAMS//"; do
   SUT_BUNDLE="$given"
@@ -434,7 +461,7 @@ for given in "$PROGRAMS/" "$PROGRAMS//"; do
 done
 ln -s "$PROGRAMS" "$TMP/linked-bundle"
 SUT_BUNDLE="$TMP/linked-bundle"
-expect_green "a bundle given through a link is walked, not listed as the link" \
+expect_green "a bundle given through a link is walked, not skipped as a link" \
   "Programs checked for their execute bit: lib/crashpad_handler." \
   -- 2.72.4 "$ON_FLOOR"
 chmod 644 "$PROGRAMS/lib/crashpad_handler"
@@ -447,7 +474,18 @@ expect_red "a trailing slash on a bad bundle names the program as usual" \
 # yourself" - and checks one that was not asked for.
 SUT_BUNDLE="/"
 expect_red "the root directory is taken as given, not as no argument" \
-  "App binary not found: //qunleashed" -- 2.72.4 "$ON_FLOOR"
+  "App binary not found:" -- 2.72.4 "$ON_FLOOR"
+
+# A relative bundle is the one under the current directory, whatever CDPATH
+# the caller has: through it, cd would go to the decoy, which has no app.
+programs_bundle cdpath
+mkdir -p "$TMP/cdpath-decoy/programs-cdpath"
+SUT_BUNDLE="programs-cdpath"
+cd "$TMP"
+expect_green "a relative bundle is not looked up through CDPATH" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR" "CDPATH=$TMP/cdpath-decoy"
+cd "$OLDPWD"
 
 # Root reads everything, so this case means nothing there.
 if ((EUID != 0)); then

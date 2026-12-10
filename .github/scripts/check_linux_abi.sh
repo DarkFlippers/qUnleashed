@@ -353,8 +353,8 @@ check_artifact() {
   # nothing, and the app's only trace is a `failed to spawn` line on stderr
   # (#625).
   #
-  # A program is an ELF image whose name is not a library's, anywhere in the
-  # bundle but the app binary: sentry looks for the handler beside the app, in
+  # A program is an ELF image whose name is not a library's - `.so`, or `.so`
+  # and a version, at its end - anywhere in the bundle but the app binary: sentry looks for the handler beside the app, in
   # bin/ and in lib/, so lib/ alone would miss two of its three places. The ELF
   # test keeps data files out - icudtl.dat, or the native_assets.json the
   # install copies into lib/ after a local `flutter test` - which would
@@ -366,14 +366,17 @@ check_artifact() {
   local line magic
   while IFS= read -r line; do
     [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
-    if [[ "${line##*/}" == *.so* ]]; then
+    if [[ "${line##*/}" =~ \.so(\.[0-9]+)*$ ]]; then
       libraries+=("$line")
       continue
     fi
     # An unreadable file would read as "not ELF" and drop out of the check,
-    # which is the quiet failure this whole block exists to stop.
+    # which is the quiet failure this whole block exists to stop. Emptied
+    # first, so that a file which cannot be opened after all is judged by
+    # nothing rather than by the bytes of the one before it.
     [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
       "that needs its execute bit is unknown. Refusing to pass."
+    magic=""
     IFS= read -r -n 4 -d '' magic <"$line" || true
     if [[ "$magic" == $'\x7fELF' ]]; then
       programs+=("$line")
@@ -385,7 +388,7 @@ check_artifact() {
   # libraries, so none at all means the layout changed and this guard is
   # reading the wrong directory - not that the bundle is clean.
   ((${#libraries[@]} > 0)) || die \
-    "Found no shared libraries under $bundle, only the binary." \
+    "Found no shared libraries under $bundle." \
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
@@ -396,11 +399,19 @@ check_artifact() {
       "to catch a native crash; see EXPECTED_PROGRAMS in this script."
   done
 
+  # The mode, not `-x`: that asks whether whoever runs this guard may execute
+  # the file, and root may whenever anyone may. What ships is the mode, and
+  # the user who starts the app is not always the file's owner - a package
+  # installs it as root's - so all three bits are required.
+  local mode
   for program in "${programs[@]}"; do
-    [[ -x "$program" ]] || fault \
-      "${program#"$bundle"/} is a program without its execute bit, so the app" \
-      "cannot start it. Install it with install(PROGRAMS), as the" \
-      "bundled-libraries loop in linux/CMakeLists.txt does."
+    mode="$(stat -c %a -- "$program")" ||
+      die "Could not read the mode of $program."
+    (((8#$mode & 8#111) == 8#111)) || fault \
+      "${program#"$bundle"/} is a program without its execute bit for" \
+      "everyone (mode $mode), so the app may not start it. Install it with" \
+      "install(PROGRAMS), as the bundled-libraries loop in" \
+      "linux/CMakeLists.txt does."
   done
   if ((${#programs[@]} > 0)); then
     echo "Programs checked for their execute bit: ${programs[*]#"$bundle"/}."
@@ -564,9 +575,10 @@ case "${1:-}" in
     [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
     # Its physical path, because every path this script prints or compares is
     # built as "$bundle/...": a trailing slash from tab completion, or two,
-    # would break the comparison with what find prints, and find would list a
-    # symlinked bundle as the link alone.
-    bundle="$(cd -P -- "$bundle" && pwd -P)" ||
+    # would break the comparison with what find prints, and find does not
+    # descend into a bundle given as a link, so it would list nothing. Without
+    # CDPATH, which could resolve a relative path to another directory.
+    bundle="$(CDPATH='' cd -P -- "$bundle" && pwd -P)" ||
       die "Could not resolve the bundle directory."
     [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
     check_environment
