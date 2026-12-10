@@ -142,8 +142,25 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
+# A plugin can bundle a program as well as libraries: sentry_flutter bundles
+# crashpad_handler, which the app starts to catch native crashes. install(FILES)
+# writes mode 0644, and a program installed that way cannot be started - every
+# Linux release up to 0.18.2 shipped it so, and no native crash was ever
+# reported. So an executable target goes through install(PROGRAMS). Libraries
+# stay 0644, which is what Debian policy asks of a shared library.
+# check_linux_abi.sh refuses a bundle where a program lost the bit.
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
-  install(FILES "${bundled_library}"
+  set(bundled_install_kind FILES)
+  if(bundled_library MATCHES "^\\$<TARGET_FILE:([^>]+)>$")
+    set(bundled_target "${CMAKE_MATCH_1}")
+    if(TARGET "${bundled_target}")
+      get_target_property(bundled_type "${bundled_target}" TYPE)
+      if(bundled_type STREQUAL "EXECUTABLE")
+        set(bundled_install_kind PROGRAMS)
+      endif()
+    endif()
+  endif()
+  install(${bundled_install_kind} "${bundled_library}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)

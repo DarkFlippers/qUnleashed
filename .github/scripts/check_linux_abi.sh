@@ -31,7 +31,8 @@
 # With no mode, the bundle's versioned symbol references are checked too, after
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
-# GLib check, and neither substitutes for the other.
+# GLib check, and neither substitutes for the other. The same pass refuses a
+# program under lib/ that lacks its execute bit, which starts on no system.
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -345,7 +346,30 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  local -a images=("$bundle/$APP_NAME" "${libraries[@]}")
+  # Programs the app starts rather than loads: anything under lib/ that is not
+  # a shared library. sentry_flutter puts crashpad_handler there, and the app
+  # spawns it to catch native crashes. Installed without its execute bit, the
+  # spawn fails with EACCES on every start and nothing in the build or the app
+  # says so - every release up to 0.18.2 shipped that way. They are also read
+  # for the floor below like any library, since a program that cannot start on
+  # the floor is the same failure one process later.
+  local programs_listed
+  if ! programs_listed="$(find "$bundle" -path "$bundle/lib/*" -type f ! -name '*.so*' | sort)"; then
+    die "Could not list the programs under $bundle/lib."
+  fi
+  local -a programs=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && programs+=("$line")
+  done <<<"$programs_listed"
+  local program
+  for program in "${programs[@]+"${programs[@]}"}"; do
+    [[ -x "$program" ]] || fault \
+      "${program#"$bundle"/} is a program without its execute bit, so the app" \
+      "cannot start it. Install it with install(PROGRAMS) - see the" \
+      "bundled-libraries loop in linux/CMakeLists.txt."
+  done
+
+  local -a images=("$bundle/$APP_NAME" "${libraries[@]}" "${programs[@]+"${programs[@]}"}")
   # Which image asked for each reference, first one wins. A refusal that names
   # only the bundle leaves the next person reading 14 images to find out
   # whether it came from something built in this job or from a prebuilt
@@ -508,7 +532,7 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start on the floor this project supports." \
-  "See the header of this script and #280."
+  "The Linux build would not start, or not all of it would, on the floor this" \
+  "project supports. See the header of this script and #280."
 
 echo "Linux ABI floor holds."

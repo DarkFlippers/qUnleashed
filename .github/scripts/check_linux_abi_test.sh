@@ -290,6 +290,43 @@ expect_red "objdump failing on the app binary is refused" \
 expect_red "objdump failing on a library is refused" \
   "could not read" -- 2.72.4 "$ON_FLOOR" "STUB_FAIL_libflutter_linux_gtk_so=1"
 
+# --- programs the app starts ------------------------------------------------
+
+# sentry_flutter's crashpad_handler, in the place the real bundle has it. Every
+# release up to 0.18.2 shipped it 0644, so the app could not start it and no
+# native crash was ever reported. The fixtures above are all 0644 shared
+# libraries and stay green, which is the other half: a library is not a
+# program, and needs no execute bit.
+PROGRAMS="$TMP/programs"
+make_bundle "$PROGRAMS"
+: >"$PROGRAMS/lib/crashpad_handler"
+chmod 644 "$PROGRAMS/lib/crashpad_handler"
+SUT_BUNDLE="$PROGRAMS"
+expect_red "a program without its execute bit is refused, and names it" \
+  "lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+chmod 755 "$PROGRAMS/lib/crashpad_handler"
+expect_green "a program with its execute bit is accepted" -- 2.72.4 "$ON_FLOOR"
+
+# Read for the floor like a library, so it is named when it is the only image
+# asking for too much.
+expect_red "a too-new symbol in a program only is refused, and names it" \
+  "lib/crashpad_handler needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_SYMBOLS_crashpad_handler=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+expect_red "objdump failing on a program is refused" \
+  "could not read" -- 2.72.4 "$ON_FLOOR" "STUB_FAIL_crashpad_handler=1"
+
+# A versioned soname is still a library. Matching `*.so` alone would take it
+# for a program and refuse it for a missing bit it should not have.
+: >"$PROGRAMS/lib/libcurl.so.4"
+chmod 644 "$PROGRAMS/lib/libcurl.so.4"
+expect_green "a versioned shared library is not taken for a program" \
+  -- 2.72.4 "$ON_FLOOR"
+
+SUT_BUNDLE="$BUNDLE"
+
 # --- what is and is not a requirement ---------------------------------------
 
 # A *defined* versioned symbol is the bundle's own export, not something it
