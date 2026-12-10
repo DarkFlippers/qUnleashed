@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/changelog_renderer.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
-import 'package:qunleashed/pages/devices/controllers/firmware.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
@@ -316,23 +315,6 @@ void main() {
   });
 
   group('FirmwareController', () {
-    /// Builds a controller and lets the prefetch its constructor starts land.
-    ///
-    /// That prefetch is not awaited, so anything asserted before it settles is
-    /// asserting against the state the controller was born in rather than
-    /// against the outcome of the fetch.
-    Future<void> withController(
-      Future<void> Function(FirmwareController fw) body,
-    ) async {
-      final fw = FirmwareController();
-      await pumpEventQueue();
-      try {
-        await body(fw);
-      } finally {
-        fw.dispose();
-      }
-    }
-
     // The latch itself. "Checking…" was derived from a missing directory, and
     // a fetch that fails never gets one — so the card's version line and its
     // channel dropdown said so for the rest of the session, on every firmware,

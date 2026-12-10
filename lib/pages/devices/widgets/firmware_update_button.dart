@@ -262,8 +262,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// toast said too, standing in for the server's reason under RETRY - where
   /// a press fetches the list rather than trying the repair again. After a
   /// press the reason is back, and says what the press was about. A repair
-  /// that worked leaves no RETRY to press: the Flipper's version arrives, and
-  /// the card keys this button on it.
+  /// that worked leaves no message to clear: the Flipper's version arrives,
+  /// the card keys this button on it, and the new State starts with none.
   ///
   /// The guard is for two presses inside one frame: the button is disabled
   /// from the frame after the first.
@@ -611,10 +611,11 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// No version on the selected channel, past a fetch in flight.
   ///
-  /// [label] - NO FIRMWARE or NO UPDATE - is a claim about what the server
-  /// answered. When the fetch failed there was no answer, and saying it anyway
-  /// tells someone with no network that their firmware is current - which is
-  /// the one thing nobody here knows (#118). Otherwise the list in hand is one
+  /// [label] - NO FIRMWARE or NO UPDATE - is a claim about the server's list.
+  /// When the fetch failed there is no list in hand to base it on - an answer
+  /// this app could not read included - and saying it anyway tells someone
+  /// with no network that there is nothing to install, which is the one thing
+  /// nobody here knows (#118). Otherwise the list in hand is one
   /// the server gave, now or earlier and served from the disk cache, so it
   /// says there is no build; it used to say the server could not be reached
   /// all the same (#627).
@@ -680,9 +681,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         color: _inactiveColor,
         // A refresh that failed leaves the previous directory standing, so
         // the comparison behind "up to date" was made against whatever was
-        // last fetched - which may be arbitrarily old. The latestVersion ==
-        // null branch above goes to _unfetched for the same reason; here there
-        // is a version to show, so only the explanation changes.
+        // last fetched - which may be arbitrarily old. [_noVersion] goes to
+        // _unfetched for the same reason; here there is a version to show, so
+        // only the explanation changes.
         description:
             description ??
             switch (widget.fetchState) {

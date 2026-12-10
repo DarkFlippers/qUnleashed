@@ -24,8 +24,8 @@ import 'kept_lines.dart';
 /// previous test's state.
 ///
 /// Extracted when a second firmware test file wanted the same setup.
-/// `firmware_selection_test.dart` still carries its own partial copy and has
-/// not been moved over - it seeds directories rather than stubbing the feed,
+/// `firmware_selection_test.dart` takes its controller helpers from here but
+/// keeps its own `setUp` - it seeds directories rather than stubbing the feed,
 /// and reconciling the two is its own change.
 
 /// The firmwares the app ships with.
@@ -524,10 +524,12 @@ class DeviceScopeProbe extends StatelessWidget {
   }
 }
 
-/// Runs [body] once a fresh controller has read its stored choices.
+/// Runs [body] once a fresh controller has read its stored choices and the
+/// prefetch its constructor starts has landed.
 ///
-/// The read is asynchronous, so anything asserted before it lands is asserting
-/// against the fallback rather than against what was remembered.
+/// Neither is awaited by the constructor, so anything asserted before they
+/// settle is asserting against the state the controller was born in - the
+/// fallback rather than what was remembered, a fetch rather than its outcome.
 Future<void> withController(
   Future<void> Function(FirmwareController fw) body,
 ) async {

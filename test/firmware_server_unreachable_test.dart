@@ -43,7 +43,7 @@ Map<String, dynamic> _developmentOnly() => feed([
 StubFilePicker _picker({List<PlatformFile> files = const []}) =>
     FilePickerPlatform.instance = StubFilePicker(files: files);
 
-/// What [_picker] hands back when a case picks an archive.
+/// The files a [_picker] stub answers with when a case picks an archive.
 List<PlatformFile> _archive() => [
   StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz'),
 ];
@@ -247,7 +247,7 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('a remembered channel gets the _retry, not custom', (
+    testWidgets('a remembered channel gets the retry, not custom', (
       tester,
     ) async {
       await alreadyChose(shortName: 'ofw', channel: 'development');
@@ -295,7 +295,7 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('an answer the app cannot read offers no _retry, and does not '
+    testWidgets('an answer the app cannot read offers no retry, and does not '
         'blame the connection', (tester) async {
       feedEvery((_) async => feedOfTheWrongShape());
       await pumpCard(tester);
@@ -397,7 +397,7 @@ void main() {
       await tester.pump(_pastRetryShown);
       expect(_progress(tester).text, _retry);
       expect(_progress(tester).onPressed, isNotNull);
-      // The press reached the repository's _retry, not ensure: with no
+      // The press reached the repository's retry, not ensure: with no
       // directory in hand both fetch, and only one says it was asked.
       expect(keptAbout('ofw directory fetch failed on retry 1:'), hasLength(1));
 
@@ -543,7 +543,7 @@ void main() {
     // archive stays the button's outcome while the fetch moves through
     // loading and back, and an outcome with no version must not resolve to
     // an enabled INSTALL in any of those states.
-    testWidgets('a picked archive that failed leaves the _retry, and the retry '
+    testWidgets('a picked archive that failed leaves the retry, and the retry '
         'does not turn into an install', (tester) async {
       client.arriveQuietly();
       _picker(files: _archive());
@@ -578,7 +578,7 @@ void main() {
       _progress(tester).onPressed!();
       await tester.pump(_pastRetryShown);
       expect(retries, 1);
-      expect(installs, 1, reason: 'a _retry, not a second install');
+      expect(installs, 1, reason: 'a retry, not a second install');
 
       // The retry's own effect on the fetch, as the card would pass it down.
       await tester.pumpWidget(
