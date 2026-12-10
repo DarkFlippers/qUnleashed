@@ -398,12 +398,17 @@ expect_red "a crash handler that is not an ELF image is refused" \
   -- 2.72.4 "$ON_FLOOR"
 
 # Tab completion adds the slash. Built into a find pattern, it once made this
-# check find nothing and pass.
+# check find nothing and pass; kept, it would still fail to match the handler
+# by name and put the absolute path into every message. Hence a green run, and
+# the message from its first character.
 programs_bundle slash
-chmod 644 "$PROGRAMS/lib/crashpad_handler"
 SUT_BUNDLE="$PROGRAMS/"
-expect_red "a trailing slash on the bundle changes nothing" \
-  "lib/crashpad_handler is a program without its execute bit" \
+expect_green "a trailing slash on a good bundle is accepted" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR"
+chmod 644 "$PROGRAMS/lib/crashpad_handler"
+expect_red "a trailing slash on a bad bundle names the program as usual" \
+  "::error::lib/crashpad_handler is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
 # Root reads everything, so this case means nothing there.
