@@ -39,9 +39,13 @@ die() {
   exit 1
 }
 
-for tool in curl sha256sum tar; do
-  command -v "$tool" >/dev/null 2>&1 || die "$tool is required."
-done
+require() {
+  local tool
+  for tool in "$@"; do
+    command -v "$tool" >/dev/null 2>&1 || die "$tool is required."
+  done
+}
+require curl sha256sum tar
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -95,17 +99,21 @@ case "$(uname -m)" in
   *) die "No nfpm is pinned for a $(uname -m) build host." ;;
 esac
 
-# 0.19.0, or 0.19.0-dev.110330 split at its first dash: nfpm writes the second
-# half as a prerelease, 0.19.0~dev.110330, which sorts before 0.19.0.
-[[ "$asset_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] ||
+# 0.19.0, or 0.19.0-dev.110330 split at its first dash.
+[[ "$asset_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-([0-9A-Za-z.]+))?$ ]] ||
   die "$asset_version is not a version this script can package (want 0.19.0 or 0.19.0-dev.N)."
-version="${asset_version%%-*}"
-prerelease=""
-[[ "$asset_version" == *-* ]] && prerelease="${asset_version#*-}"
+version="${BASH_REMATCH[1]}"
+prerelease="${BASH_REMATCH[3]}"
 
-for tool in mksquashfs unsquashfs dpkg-deb rpm2cpio cpio stat od; do
-  command -v "$tool" >/dev/null 2>&1 || die "$tool is required."
-done
+# The floor check_linux_abi.sh enforces, so what apt and dnf are told cannot
+# drift from it.
+floor="$("$ROOT_DIR/.github/scripts/check_linux_abi.sh" --print-floor)" ||
+  die "check_linux_abi.sh could not print the floor."
+glibc="$(awk '$1 == "GLIBC" { print $2 }' <<<"$floor")"
+glib="$(awk '$1 == "glib-2.0" { print $2 }' <<<"$floor")"
+[[ -n "$glibc" && -n "$glib" ]] || die "check_linux_abi.sh --print-floor names no GLIBC or glib-2.0."
+
+require mksquashfs unsquashfs dpkg-deb rpm2cpio cpio stat od
 
 mkdir -p "$dist"
 dist="$(cd -- "$dist" && pwd)"
@@ -123,7 +131,7 @@ runtime="$work/runtime-$machine"
 declare -A placeholder=(
   [QU_PKG_ARCH]="$deb_arch" [QU_PKG_VERSION]="$version"
   [QU_PKG_PRERELEASE]="$prerelease" [QU_PKG_BUNDLE]="$bundle"
-  [QU_PKG_SOURCE]="$ROOT_DIR"
+  [QU_PKG_SOURCE]="$ROOT_DIR" [QU_PKG_GLIBC]="$glibc" [QU_PKG_GLIB]="$glib"
 )
 config="$(<"$ROOT_DIR/linux/packaging/nfpm.yaml")"
 for var in "${!placeholder[@]}"; do
@@ -181,18 +189,19 @@ unsquashfs -q -no-progress -d "$work/appimage" -o "$offset" "$base.AppImage" \
 # whatever the check after it reads - #625 was a mode. Then that check, the
 # release's own guard unless the test swaps it.
 listing() {
-  (cd "$1" && find . -mindepth 1 \( -type f -printf '%y %m %s %P\n' \) \
+  (cd "$1" && find . -mindepth 1 -type f -printf '%y %m %s %P\n' \
     -o -printf '%y %m - %P %l\n') | LC_ALL=C sort
 }
 built="$(listing "$bundle")" || die "Could not list the bundle at $bundle."
 check="${QU_PACKAGE_CHECK:-$ROOT_DIR/.github/scripts/check_linux_abi.sh}"
 for packaged in "$work/deb/opt/$APP_NAME" "$work/rpm/opt/$APP_NAME" \
   "$work/appimage/usr/lib/$APP_NAME"; do
-  echo "Checking the bundle packaged at ${packaged#"$work"/}:"
-  got="$(listing "$packaged")" || die "Could not list ${packaged#"$work"/}."
+  name="${packaged#"$work"/}"
+  echo "Checking the bundle packaged at $name:"
+  got="$(listing "$packaged")" || die "Could not list $name."
   if [[ "$got" != "$built" ]]; then
     mapfile -t difference < <(diff <(printf '%s\n' "$built") <(printf '%s\n' "$got"))
-    die "The bundle packaged at ${packaged#"$work"/} is not the bundle that was built:" \
+    die "The bundle packaged at $name is not the bundle that was built:" \
       "${difference[@]:0:20}"
   fi
   "$check" "$packaged" || die "The bundle inside a package failed its check; see above."

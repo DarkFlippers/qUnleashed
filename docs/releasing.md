@@ -466,10 +466,8 @@ other:
 **Raising the floor drops distributions**, so it is a release-note-worthy
 decision and belongs in a commit of its own — one that edits the supported-systems
 table in `README.md` in the same breath, because that table is the promise a
-user reads and nothing checks it against the guard. The same holds for the
-packages' dependencies in `linux/packaging/nfpm.yaml`: `libc6 (>= 2.35)`,
-GLib's `>= 2.72` and the .rpm's `GLIBC_2.35` state the same floor to apt and
-dnf.
+user reads and nothing checks it against the guard. The packages' dependencies
+take the floor from `--print-floor` themselves.
 
 Two separate things will force the question, on different dates: GitHub
 retiring the `ubuntu-22.04` or `ubuntu-22.04-arm` runner label, and 22.04

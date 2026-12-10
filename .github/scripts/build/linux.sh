@@ -23,8 +23,11 @@ fi
 case "$(uname -m)" in
   x86_64 | amd64) TARGET_ARCH="x64" ;;
   aarch64 | arm64) TARGET_ARCH="arm64" ;;
-  armv7l | armv7*) TARGET_ARCH="armv7" ;;
-  *) TARGET_ARCH="$(uname -m)" ;;
+  # Refused before the build rather than by the packaging after it.
+  *)
+    echo "No Linux release for $(uname -m): it is built for x64 and arm64." >&2
+    exit 1
+    ;;
 esac
 
 BUILD_DIR="$ROOT_DIR/build/linux/$TARGET_ARCH/release/bundle"
@@ -125,8 +128,6 @@ list_files() {
   fi
   mapfile -t "$2" <<<"$listed"
 }
-
-mkdir -p "$DIST_DIR"
 
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building Linux release..."
@@ -308,7 +309,6 @@ else
   echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
-# The .deb, the .rpm and the AppImage, each from the stripped, stamped copy -
-# never from $BUILD_DIR, which keeps its debug information for Sentry.
+# The .deb, the .rpm and the AppImage, from the stripped, stamped copy.
 "$ROOT_DIR/.github/scripts/build/linux_package.sh" \
   "$STAGE_DIR" "$VERSION_NAME" "$TARGET_ARCH" "$DIST_DIR"

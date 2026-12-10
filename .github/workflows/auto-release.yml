@@ -394,6 +394,8 @@ jobs:
             dist/qunleashed_*_linux_${{ matrix.arch }}.AppImage
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
+          # All three are compressed already, as the .aab above is.
+          compression-level: 0
 
   build-windows:
     name: Build Windows release
@@ -935,12 +937,9 @@ jobs:
           files: |
             dist/qunleashed_*_android_*.apk
             dist/qunleashed_*_ios_*.ipa
-            dist/qunleashed_*_linux_x64.deb
-            dist/qunleashed_*_linux_x64.rpm
-            dist/qunleashed_*_linux_x64.AppImage
-            dist/qunleashed_*_linux_arm64.deb
-            dist/qunleashed_*_linux_arm64.rpm
-            dist/qunleashed_*_linux_arm64.AppImage
+            dist/qunleashed_*_linux_*.deb
+            dist/qunleashed_*_linux_*.rpm
+            dist/qunleashed_*_linux_*.AppImage
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_windows_x64.exe
             dist/RELEASE_NOTES.md

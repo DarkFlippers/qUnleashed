@@ -34,7 +34,7 @@ holds() {
   if grep -qxF -- "$2" <<<"$1"; then pass "$3"; else fail "$3" "$1"; fi
 }
 
-for tool in dpkg-deb dpkg rpm rpm2cpio cpio mksquashfs unsquashfs curl od; do
+for tool in dpkg-deb dpkg rpm rpm2cpio cpio mksquashfs unsquashfs curl od awk; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "::error::$tool is required: apt-get install squashfs-tools rpm rpm2cpio cpio" >&2
     exit 1
@@ -61,11 +61,13 @@ printf 'handler' >"$BUNDLE/lib/crashpad_handler" && chmod 0755 "$BUNDLE/lib/cras
 printf 'library' >"$BUNDLE/lib/libapp.so" && chmod 0644 "$BUNDLE/lib/libapp.so"
 printf '{}' >"$BUNDLE/data/flutter_assets/version.json"
 
-# Packages $BUNDLE as version $1 for $2 into $TMP/dist-$1-$2; output in $out.
+# Packages $BUNDLE as version $1 for $2 into $TMP/dist-$1-$2, each bundle
+# checked by the stub; output in $out.
 package() {
-  export CHECK_LOG="$TMP/checked-$1-$2" QU_PACKAGE_CHECK="$STUB"
+  CHECK_LOG="$TMP/checked-$1-$2"
   : >"$CHECK_LOG"
-  out="$("$SCRIPT" "$BUNDLE" "$1" "$2" "$TMP/dist-$1-$2" 2>&1)"
+  out="$(CHECK_LOG="$CHECK_LOG" QU_PACKAGE_CHECK="$STUB" \
+    "$SCRIPT" "$BUNDLE" "$1" "$2" "$TMP/dist-$1-$2" 2>&1)"
 }
 
 echo "linux_package.sh"
@@ -84,13 +86,18 @@ else
   # EGL, GLES, libusb and libudev are loaded at run time, not linked, so
   # nothing else declares them: without the first two a minimal install
   # aborts before its first frame, and without libusb firmware repair is gone.
+  # And the floor, as check_linux_abi.sh enforces it.
+  floor="$("$HERE/check_linux_abi.sh" --print-floor)"
+  glibc="$(awk '$1 == "GLIBC" { print $2 }' <<<"$floor")"
+  glib="$(awk '$1 == "glib-2.0" { print $2 }' <<<"$floor")"
   depends="$(dpkg-deb -f "$base.deb" Depends | tr ',' '\n' | sed 's/^ //')"
   requires="$(rpm -qpR "$base.rpm" 2>/dev/null)"
-  for want in libegl1 libgles2 libusb-1.0-0 libudev1 "libc6 (>= 2.35)"; do
+  for want in libegl1 libgles2 libusb-1.0-0 libudev1 "libc6 (>= $glibc)" \
+    "libglib2.0-0t64 (>= $glib) | libglib2.0-0 (>= $glib)"; do
     holds "$depends" "$want" ".deb depends on $want"
   done
   for want in 'libEGL.so.1()(64bit)' 'libGLESv2.so.2()(64bit)' 'libusb-1.0.so.0()(64bit)' \
-    'libudev.so.1()(64bit)' 'libc.so.6(GLIBC_2.35)(64bit)'; do
+    'libudev.so.1()(64bit)' "libc.so.6(GLIBC_$glibc)(64bit)"; do
     holds "$requires" "$want" ".rpm requires $want"
   done
 
@@ -159,26 +166,6 @@ else
     "$(od -An -tx1 -j18 -N2 "$base.AppImage" | xargs)"
 fi
 
-export FAIL_CHECK=1
-if package 0.19.0 x64; then
-  fail "a packaged bundle that fails its check fails the script" "$out"
-else
-  [[ "$out" == *"failed its check"* ]] &&
-    pass "a packaged bundle that fails its check fails the script" ||
-    fail "a packaged bundle that fails its check says so" "$out"
-fi
-unset FAIL_CHECK
-
-# The release passes no QU_PACKAGE_CHECK, so check_linux_abi.sh runs, and the
-# fixture's text files are not a bundle it lets through.
-if out="$(env -u QU_PACKAGE_CHECK "$SCRIPT" "$BUNDLE" 0.19.0 x64 "$TMP/dist-default" 2>&1)"; then
-  fail "without QU_PACKAGE_CHECK the release's own guard runs" "$out"
-else
-  [[ "$out" == *"Checking the bundle packaged at deb/opt/qunleashed:"*"failed its check"* ]] &&
-    pass "without QU_PACKAGE_CHECK the release's own guard runs" ||
-    fail "without QU_PACKAGE_CHECK the release's own guard runs" "$out"
-fi
-
 if out="$("$SCRIPT" --check-pins 2>&1)"; then
   pass "every pinned download, arm64 included, matches its digest"
 else
@@ -192,6 +179,13 @@ refused() {
   elif [[ "$out" != *"$says"* ]]; then fail "$label: does not say \"$says\"" "$out"
   else pass "$label"; fi
 }
+CHECK_LOG="$TMP/checked-fail" FAIL_CHECK=1 QU_PACKAGE_CHECK="$STUB" \
+  refused "a packaged bundle that fails its check fails the script" "failed its check" \
+  "$BUNDLE" 0.19.0 x64 "$TMP/dist-fail"
+# The release passes no QU_PACKAGE_CHECK, so check_linux_abi.sh runs, and the
+# fixture's text files are not a bundle it lets through.
+refused "without QU_PACKAGE_CHECK the release's own guard runs" \
+  "Checking the bundle packaged at deb/opt/qunleashed:" "$BUNDLE" 0.19.0 x64 "$TMP/dist-default"
 refused "a version without three parts is refused" "not a version" "$BUNDLE" 0.19 x64 "$TMP/x"
 refused "a version with an empty prerelease is refused" "not a version" "$BUNDLE" 0.19.0- x64 "$TMP/x"
 refused "an architecture the release does not build is refused" "No packages for armv7" \
@@ -199,8 +193,10 @@ refused "an architecture the release does not build is refused" "No packages for
 refused "a directory without the app is refused" "not a built bundle" "$TMP" 0.19.0 x64 "$TMP/x"
 
 # A download that does not hash to its pin is refused: a copy of the script
-# with the pin spoiled, at the same depth so its ROOT_DIR resolves.
+# with the pin spoiled, at the same depth so its ROOT_DIR resolves, beside the
+# guard it reads the floor from.
 mkdir -p "$TMP/spoiled/.github/scripts/build"
+cp "$HERE/check_linux_abi.sh" "$TMP/spoiled/.github/scripts/"
 sed -E 's/^(  \[(x86_64|aarch64)\]=")[0-9a-f]{64}"$/\1'"$(printf '0%.0s' {1..64})"'"/' \
   "$SCRIPT" >"$TMP/spoiled/.github/scripts/build/linux_package.sh"
 chmod 0755 "$TMP/spoiled/.github/scripts/build/linux_package.sh"

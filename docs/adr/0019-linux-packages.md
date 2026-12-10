@@ -65,7 +65,8 @@ DFU mode; and libudev, which watches for a Flipper being plugged in.
 - **.deb**: package names, with an alternative for each library Ubuntu 24.04
   and Debian 13 renamed in the 64-bit `time_t` transition
   (`libgtk-3-0t64 | libgtk-3-0`). The C library and GLib carry the floor
-  `check_linux_abi.sh` enforces: `libc6 (>= 2.35)`, `libglib2.0-0 (>= 2.72)`.
+  `check_linux_abi.sh` enforces, filled in from its `--print-floor`:
+  `libc6 (>= 2.35)`, `libglib2.0-0 (>= 2.72)`.
 - **.rpm**: library capabilities, `libgtk-3.so.0()(64bit)`, which rpm
   generates for every shared library on Fedora and openSUSE alike, where the
   package names differ (`gtk3` and `libgtk-3-0`, `libglvnd-egl` and

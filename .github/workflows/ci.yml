@@ -75,11 +75,8 @@ jobs:
       - name: Check the Linux build image is pinned
         run: .github/scripts/check_linux_abi.sh --check-runner
 
-      # The packages are what a Linux user installs, and only the release job
-      # builds them, so a version that will not sort, a run-time dependency
-      # dropped or a tool pin that no longer resolves would otherwise be found
-      # by main's next dev build. The test downloads every pinned tool, both
-      # architectures' included.
+      # Only the release job builds the Linux packages; the test's header says
+      # what this catches before main's next dev build would.
       - name: Install the Linux packaging tools
         run: |
           sudo apt-get update
