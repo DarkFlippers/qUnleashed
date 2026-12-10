@@ -5,7 +5,7 @@
 # pointer-sized statics, beside the `g_once_init_enter` that was already there;
 # GObject's type machinery picks the new one when it is compiled against 2.80
 # or newer headers, behind GLib's own version-macro gate. `G_DEFINE_TYPE` goes
-# through that machinery, and `linux/runner/my_application.cc:15` uses it - as
+# through that machinery, and `linux/runner/my_application.cc` uses it - as
 # does every GTK plugin compiled from `linux/flutter/generated_plugins.cmake`.
 # So a binary built against 2.80 needs a symbol GLib 2.72 has never had, and
 # the loader refuses the executable before any of our code runs. GLib is

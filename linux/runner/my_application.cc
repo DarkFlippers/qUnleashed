@@ -22,11 +22,12 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// Whether to draw GTK's header bar, or leave the title bar to a desktop that
-// draws its own. On X11 every window manager but GNOME Shell does. On Wayland
-// a compositor says whether it prefers to, and with a plain title GTK lets it:
-// KDE's KWin then draws Breeze rather than GTK's look (#502). A compositor that
-// does not - GNOME's among them - keeps the header bar.
+// Whether to draw GTK's header bar. On X11 only GNOME Shell gets one, as its
+// native look; any other window manager gets a plain title. On Wayland the
+// compositor says, through KDE's server-decoration protocol, whether it
+// prefers to draw title bars itself, and with a plain title GTK lets it: KWin
+// then draws its own rather than GTK's look (#502). A compositor that does
+// not - GNOME's among them - keeps the header bar.
 static gboolean use_header_bar(GtkWindow* window) {
 #ifdef GDK_WINDOWING_X11
   GdkScreen* screen = gtk_window_get_screen(window);
