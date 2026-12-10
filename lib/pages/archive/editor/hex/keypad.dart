@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../components/hex_pad_key.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import '../style.dart';
@@ -30,15 +31,13 @@ class HexKeypad extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  for (var value = 0; value < 8; value++) _digit(colors, value),
-                  _action(
-                    colors,
+                  for (var value = 0; value < 8; value++) _digit(value),
+                  HexPadKey.action(
                     icon: Icons.keyboard_arrow_left_rounded,
                     tooltip: l10n.hexMoveLeft,
                     onPressed: () => document.moveNibble(-1),
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.keyboard_arrow_up_rounded,
                     tooltip: l10n.hexMoveUp,
                     onPressed: () => document.moveBy(-16),
@@ -48,16 +47,13 @@ class HexKeypad extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  for (var value = 8; value < 16; value++)
-                    _digit(colors, value),
-                  _action(
-                    colors,
+                  for (var value = 8; value < 16; value++) _digit(value),
+                  HexPadKey.action(
                     icon: Icons.keyboard_arrow_right_rounded,
                     tooltip: l10n.hexMoveRight,
                     onPressed: () => document.moveNibble(1),
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.keyboard_arrow_down_rounded,
                     tooltip: l10n.hexMoveDown,
                     onPressed: () => document.moveBy(16),
@@ -67,20 +63,17 @@ class HexKeypad extends StatelessWidget {
               const SizedBox(height: 4),
               Row(
                 children: [
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.backspace_outlined,
                     tooltip: l10n.hexBackspace,
                     onPressed: document.backspace,
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.delete_outline_rounded,
                     tooltip: l10n.hexDeleteByte,
                     onPressed: document.deleteForward,
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: insert
                         ? Icons.text_rotation_none_rounded
                         : Icons.edit_rounded,
@@ -92,20 +85,17 @@ class HexKeypad extends StatelessWidget {
                         ? HexEditMode.overwrite
                         : HexEditMode.insert,
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.undo_rounded,
                     tooltip: l10n.hexUndo,
                     onPressed: document.canUndo ? document.undo : null,
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.redo_rounded,
                     tooltip: l10n.hexRedo,
                     onPressed: document.canRedo ? document.redo : null,
                   ),
-                  _action(
-                    colors,
+                  HexPadKey.action(
                     icon: Icons.keyboard_hide_rounded,
                     tooltip: l10n.commonClose,
                     onPressed: onClose,
@@ -119,73 +109,12 @@ class HexKeypad extends StatelessWidget {
     );
   }
 
-  Widget _digit(QAppColors colors, int value) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: InkWell(
-          onTap: () {
-            document.pane = HexPane.hex;
-            document.inputNibble(value);
-          },
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              color: colors.background,
-            ),
-            child: Text(
-              value.toRadixString(16).toUpperCase(),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 15,
-                fontFamily: kEditorFontFamily,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _action(
-    QAppColors colors, {
-    required IconData icon,
-    required String tooltip,
-    required VoidCallback? onPressed,
-    bool selected = false,
-  }) {
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Tooltip(
-          message: tooltip,
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: BorderRadius.circular(6),
-            child: Container(
-              height: 38,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
-                color: selected ? colors.accent : colors.background,
-              ),
-              child: Icon(
-                icon,
-                size: 18,
-                color: onPressed == null
-                    ? colors.textMuted
-                    : selected
-                    ? colors.onAccent
-                    : colors.textSecondary,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _digit(int value) => HexPadKey.digit(
+    value,
+    fontFamily: kEditorFontFamily,
+    onPressed: () {
+      document.pane = HexPane.hex;
+      document.inputNibble(value);
+    },
+  );
 }

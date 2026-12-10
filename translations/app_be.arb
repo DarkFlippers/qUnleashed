@@ -6365,6 +6365,14 @@
   "@mapLocating": {
     "description": "Shown while this device is being located."
   },
+  "mapGoToMyLocation": "Перайсці да майго месцазнаходжання",
+  "@mapGoToMyLocation": {
+    "description": "Tooltip of the button in the map's location picker that moves the map to where this device is, so the file's location can be set there."
+  },
+  "mapLocationUnavailable": "Не ўдалося вызначыць вашае месцазнаходжанне",
+  "@mapLocationUnavailable": {
+    "description": "Shown in the map's location picker when this device's location could not be found: no position came in time, or the system reported an error."
+  },
   "mapEnableLocationDistance": "Уключыце геалакацыю, каб бачыць адлегласць",
   "@mapEnableLocationDistance": {
     "description": "Hint shown when the distance cannot be computed."
@@ -8340,6 +8348,44 @@
         "type": "int"
       }
     }
+  },
+  "keyDictsClipboardNoKey": "У буферы абмену няма ключа з {total} лічбаў",
+  "@keyDictsClipboardNoKey": {
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl+V) found no text on the clipboard, or no text that is exactly one key of this dictionary.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsClipboardUnreadable": "Не ўдалося прачытаць буфер абмену",
+  "@keyDictsClipboardUnreadable": {
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl/Cmd+V) was not allowed to read the clipboard (on iOS, the user refused the system's paste prompt) or reading it failed."
+  },
+  "keyDictsLineInFile": "У файле: {line}",
+  "@keyDictsLineInFile": {
+    "description": "Shown above the key on Android and iOS while editing a line of the file that does not read as one key, so it can be typed again from what the file says. The placeholder is that line as it is written in the file, without the whitespace at its ends.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "keyDictsPaste": "Уставіць",
+  "@keyDictsPaste": {
+    "description": "Tooltip of the key on the on-screen hex pad that puts a key from the clipboard in."
+  },
+  "keyDictsClearDigitBefore": "Сцерці лічбу перад курсорам",
+  "@keyDictsClearDigitBefore": {
+    "description": "Tooltip of the backspace key on the on-screen hex pad. It empties the hex digit before the cursor and moves the cursor back onto it; the other digits stay where they are."
+  },
+  "keyDictsPreviousDigit": "Папярэдняя лічба",
+  "@keyDictsPreviousDigit": {
+    "description": "Tooltip of the left arrow on the on-screen hex pad, which moves the cursor one hex digit back."
+  },
+  "keyDictsNextDigit": "Наступная лічба",
+  "@keyDictsNextDigit": {
+    "description": "Tooltip of the right arrow on the on-screen hex pad, which moves the cursor one hex digit on."
   },
   "keyDictsAlreadyInUser": "Ужо ёсць у карыстальніцкім словніку",
   "@keyDictsAlreadyInUser": {

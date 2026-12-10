@@ -543,7 +543,15 @@ const Map<String, int> kBudget = {
   // once per batch that had files left, naming the file it stopped after and
   // how many were not tried. No per-file line says so, because those files
   // are never attempted (#615).
-  'pages/archive': 25,
+  // The twenty-sixth and twenty-seventh are the map's location request: the
+  // request failing outright, and its current position failing for a reason
+  // other than the time limit. The location picker answers both with a fixed
+  // "could not get your location", so the platform's words are kept here or
+  // nowhere. At most once per request; a request starts when the map opens,
+  // on a tap of the follow-me button, the picker's button or the panel's
+  // location link, and on a resume after one that ended denied, with the
+  // service off or in error; a call while one runs joins it (#620).
+  'pages/archive': 27,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
   //
@@ -624,7 +632,12 @@ const Map<String, int> kBudget = {
   //
   // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
   //    so nothing was pasted. Once per paste the user asked for (#594).
-  'pages/tools': 27,
+  //
+  // 28. `_KeyInputSheetState._paste`, the same for a key: the hex pad's Paste,
+  //    or Ctrl/Cmd+V, could not read the clipboard - the platform threw - so
+  //    no key went in. The sheet says it could not read it; the line says
+  //    why. Once per paste asked for: a held Ctrl+V reads once.
+  'pages/tools': 28,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 5,

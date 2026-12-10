@@ -54,4 +54,8 @@ class MapPickTarget {
   final String? remotePath;
   final double? initialLatitude;
   final double? initialLongitude;
+
+  /// Whether the file already has a place to open the picker on.
+  bool get hasCoordinates =>
+      initialLatitude != null && initialLongitude != null;
 }

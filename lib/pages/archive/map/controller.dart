@@ -46,6 +46,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   String? _locationError;
   bool _permanentlyDenied = false;
   Position? _userPosition;
+  bool _userPositionFresh = false;
+  Future<void>? _inFlight;
   Position? _previousUserPosition;
   double? _userBearingDegrees;
   GpsFix? _devicePosition;
@@ -61,6 +63,11 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   String? get locationError => _locationError;
   bool get permanentlyDenied => _permanentlyDenied;
   Position? get userPosition => _userPosition;
+
+  /// Whether [userPosition] came from a request for the current position or
+  /// from the position stream, rather than from the platform's last known
+  /// position, which can be hours old.
+  bool get hasFreshFix => _userPositionFresh;
   double? get userBearingDegrees => _userBearingDegrees;
   GpsFix? get devicePosition => _devicePosition;
   bool get isFlipperConnected => _client.isConnected;
@@ -309,8 +316,17 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     return out.join('\n');
   }
 
-  Future<void> requestLocation() async {
-    if (_disposed || _locationStatus == MapLocationStatus.requesting) return;
+  /// A call while a request is running joins it rather than starting a
+  /// second one. The status cannot tell: it turns granted before the wait of
+  /// up to 12 s for the current position.
+  Future<void> requestLocation() {
+    if (_disposed) return Future.value();
+    return _inFlight ??= _requestLocation().whenComplete(
+      () => _inFlight = null,
+    );
+  }
+
+  Future<void> _requestLocation() async {
     _locationStatus = MapLocationStatus.requesting;
     _locationError = null;
     _notify();
@@ -340,10 +356,14 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       _permanentlyDenied = false;
 
       // A cached fix lets the map centre and distances appear immediately,
-      // before the first GNSS lock lands.
-      final cached = await Geolocator.getLastKnownPosition();
-      if (_disposed) return;
-      if (cached != null) _setUserPosition(cached);
+      // before the first GNSS lock lands. Only while there is no position at
+      // all: a later request would otherwise swap a fix already in hand for
+      // an older one.
+      if (_userPosition == null) {
+        final cached = await Geolocator.getLastKnownPosition();
+        if (_disposed) return;
+        if (cached != null) _setUserPosition(cached, fresh: false);
+      }
 
       final serviceOn = await Geolocator.isLocationServiceEnabled();
       if (_disposed) return;
@@ -365,10 +385,14 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
           ),
         );
         if (_disposed) return;
-        _setUserPosition(pos);
+        _setUserPosition(pos, fresh: true);
         _notify();
-      } catch (_) {
+      } on TimeoutException {
         // No fresh fix yet; the stream below keeps trying.
+      } catch (e) {
+        // Also leaves no fresh fix, which the location picker reports as
+        // "could not get your location" - the cause is kept here.
+        LogService.caught('[Map] current position failed: $e');
       }
 
       if (_disposed) return;
@@ -376,9 +400,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       // is a suspension point this code did not have. dispose() landing inside
       // it cancels whatever _posSub holds - the old subscription - and the
       // assignment below would then leave a new one running with nobody to
-      // cancel it. A second requestLocation() is the same story: the guard at
-      // the top releases once the status turns granted, so both runs would
-      // read the same old subscription and only one would be cancelled.
+      // cancel it. A second requestLocation() joins the first, so two runs
+      // cannot do this to each other.
       //
       // Awaited rather than dropped because cancel() returns when the platform
       // channel has finished tearing down, and opening a new position stream
@@ -397,7 +420,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
           ).listen(
             (position) {
               if (_disposed) return;
-              _setUserPosition(position);
+              _setUserPosition(position, fresh: true);
               _notify();
             },
             // kCLErrorLocationUnknown and friends are transient: Core Location
@@ -411,6 +434,9 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       _locationStatus = MapLocationStatus.notSupported;
       _notify();
     } catch (e) {
+      // The location picker answers this with a fixed "could not get your
+      // location", so the platform's own words are kept here or nowhere.
+      LogService.caught('[Map] location request failed: $e');
       _locationStatus = MapLocationStatus.error;
       _locationError = '$e';
       _notify();
@@ -452,7 +478,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     return _bearing(p.latitude, p.longitude, pin.latitude, pin.longitude);
   }
 
-  void _setUserPosition(Position position) {
+  void _setUserPosition(Position position, {required bool fresh}) {
+    _userPositionFresh = fresh;
     _previousUserPosition = _userPosition;
     _userPosition = position;
     _userBearingDegrees = _resolveUserBearing(position, _previousUserPosition);
