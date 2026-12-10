@@ -1,0 +1,66 @@
+name: Bug report
+description: Something in qUnleashed does not work the way it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Archive
+        2. Long-press a .sub file
+        3. ...
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Every platform you saw it on.
+      multiple: true
+      options:
+        - Android
+        - iOS
+        - Linux
+        - macOS
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The line at the bottom of the Tools screen. Tap it to copy it, build number and commit included.
+      placeholder: "qUnleashed for Android v0.19.0-dev (108080 · abc1234)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone or computer, and its OS version
+      placeholder: "Pixel 8, Android 16"
+  - type: input
+    id: firmware
+    attributes:
+      label: Flipper firmware
+      description: Leave empty if no Flipper was connected.
+      placeholder: "unlshd-091"
+  - type: dropdown
+    id: link
+    attributes:
+      label: Connection
+      options:
+        - Bluetooth
+        - USB
+        - No Flipper connected
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: If the Flipper was involved, Tools → Device logs shows its own log. Paste the part around the failure.
+      render: text

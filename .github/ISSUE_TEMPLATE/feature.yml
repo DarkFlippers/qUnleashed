@@ -1,0 +1,28 @@
+name: Feature request
+description: Something qUnleashed should do and does not yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: The task you are trying to get done, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Optional. A sketch, a screenshot of another app, or a sentence.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      description: Leave empty if it is not about one platform.
+      multiple: true
+      options:
+        - Android
+        - iOS
+        - Linux
+        - macOS
+        - Windows
