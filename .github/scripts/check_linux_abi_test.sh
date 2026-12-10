@@ -395,8 +395,9 @@ expect_red "a link out of the bundle is refused, however good its target" \
 programs_bundle link-in
 mkdir -p "$PROGRAMS/bin"
 ln -s ../lib/crashpad_handler "$PROGRAMS/bin/crashpad_handler"
-expect_red "a link inside the bundle is refused too" \
-  "::error::bin/crashpad_handler is a link" -- 2.72.4 "$ON_FLOOR"
+expect_red "a link inside the bundle is refused too, and hides no other fault" \
+  "::error::bin/crashpad_handler is a link" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
