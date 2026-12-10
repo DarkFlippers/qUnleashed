@@ -14,6 +14,7 @@ import '../../../theme/theme.dart';
 import '../../../components/notification.dart';
 import 'controller.dart';
 import 'data/settings.dart';
+import 'pick_follow.dart';
 import 'tile_http_client.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
@@ -76,6 +77,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   _MapMode _mode = _MapMode.browse;
   MapPickTarget? _pickTarget;
   late final bool _openedInPickMode;
+  PickFollow _pickFollow = PickFollow(following: false);
 
   @override
   void initState() {
@@ -88,6 +90,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     if (_openedInPickMode) {
       _mode = _MapMode.pick;
       _pickTarget = widget.pickLocationFor;
+      _pickFollow = PickFollow.forTarget(_pickTarget);
     }
     _controller.initialize();
   }
@@ -119,21 +122,15 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   void _maybeAutoCenter() {
     if (!_mapReady) return;
     if (_mode == _MapMode.pick) {
-      if (_initialCentered) return;
-      final target = _pickTarget;
-      if (target?.initialLatitude != null && target?.initialLongitude != null) {
-        _initialCentered = true;
-        _mapController.move(
-          LatLng(target!.initialLatitude!, target.initialLongitude!),
-          17,
-        );
-        return;
-      }
+      // A pin's saved coordinates are where the map opened, or where
+      // `_enterEditModeFor` moved it, so there is nothing to do for them
+      // here; [PickFollow] decides the rest.
       final p = _controller.userPosition;
-      if (p != null) {
-        _initialCentered = true;
-        _mapController.move(LatLng(p.latitude, p.longitude), 17);
-      }
+      final camera = _pickFollow.cameraFor(
+        p == null ? null : LatLng(p.latitude, p.longitude),
+        accuracyMeters: p?.accuracy,
+      );
+      if (camera != null) _mapController.move(camera.center, camera.zoom);
       return;
     }
 
@@ -263,11 +260,62 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
         initialLatitude: pin.latitude,
         initialLongitude: pin.longitude,
       );
+      _pickFollow = PickFollow.forTarget(_pickTarget);
       _selectedPin = null;
     });
     if (_mapReady) {
       _mapController.move(LatLng(pin.latitude, pin.longitude), 17);
     }
+  }
+
+  /// The picker's go-to-my-location button. Following again moves the map to
+  /// the position now when there is one, and to the next fix when it lands.
+  /// Unless location is granted with a fresh fix, it also asks again through
+  /// [MapToolController.ensureLocation] - joining a request already running -
+  /// and says what came of it. The platform's last known position, which can
+  /// be hours old, does not count as fresh.
+  void _goToMyLocation() {
+    setState(_pickFollow.start);
+    _maybeAutoCenter();
+    final status = _controller.locationStatus;
+    if (status == MapLocationStatus.notSupported) return;
+    if (status == MapLocationStatus.granted && _controller.hasFreshFix) return;
+    context.showNotification(
+      context.l10n.mapLocating,
+      type: QNotificationType.info,
+    );
+    unawaited(guarded('[Map] locate from the picker', _askForLocation));
+  }
+
+  Future<void> _askForLocation() async {
+    try {
+      await _controller.ensureLocation();
+    } finally {
+      // After a throw too. The one throw is opening the system settings, and
+      // the line for the status still names the setting that is off.
+      _showLocationOutcome();
+    }
+  }
+
+  /// What came of asking, when it was not a fresh fix. Shown even when
+  /// [MapToolController.ensureLocation] has just opened the system settings,
+  /// because opening them can fail without a word, and the line names the
+  /// setting that is off. Nothing once the picker has been left.
+  void _showLocationOutcome() {
+    if (!mounted || _mode != _MapMode.pick) return;
+    final l10n = context.l10n;
+    final message = switch (_controller.locationStatus) {
+      MapLocationStatus.granted =>
+        _controller.hasFreshFix ? null : l10n.mapLocationUnavailable,
+      MapLocationStatus.denied => l10n.mapLocationDenied,
+      MapLocationStatus.serviceDisabled => l10n.mapLocationDisabled,
+      MapLocationStatus.error => l10n.mapLocationUnavailable,
+      MapLocationStatus.idle ||
+      MapLocationStatus.requesting ||
+      MapLocationStatus.notSupported => null,
+    };
+    if (message == null) return;
+    context.showNotification(message, type: QNotificationType.warning);
   }
 
   void _exitPickMode() {
@@ -284,7 +332,12 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   Future<void> _savePickedLocation() async {
     final target = _pickTarget;
     if (target == null || _saving) return;
-    setState(() => _saving = true);
+    // Keeps the map on the spot being saved while the write runs, and there
+    // if it fails.
+    setState(() {
+      _saving = true;
+      _pickFollow.stop();
+    });
     final center = _mapController.camera.center;
     final ok = await _controller.writeCoordinates(
       localPath: target.localPath,
@@ -579,6 +632,16 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
           onTap: _saving ? null : _exitPickMode,
         ),
         const Spacer(),
+        if (_controller.locationStatus != MapLocationStatus.notSupported) ...[
+          _MapControl(
+            colors: colors,
+            icon: Icons.my_location,
+            tooltip: context.l10n.mapGoToMyLocation,
+            active: _pickFollow.following,
+            onTap: _saving ? null : _goToMyLocation,
+          ),
+          const SizedBox(width: 8),
+        ],
         _MapControl(
           colors: colors,
           icon: Icons.check,
@@ -625,6 +688,12 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
               _maybeAutoCenter();
             },
             onPositionChanged: (_, hasGesture) {
+              // flutter_map reports the picker's own `move` here too, with
+              // hasGesture false; [PickFollow] ends following only on a
+              // gesture.
+              if (picking && _pickFollow.cameraMoved(byGesture: hasGesture)) {
+                setState(() {});
+              }
               if (!hasGesture) return;
               _userMovedMap = true;
               if (!_settings.autoCenter && !_settings.trackDevice) return;
@@ -795,12 +864,12 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
 
   LatLng _initialCenter() {
     if (_mode == _MapMode.pick) {
+      // The controller has no position yet when the map is first built;
+      // [PickFollow] moves it once one lands.
       final target = _pickTarget;
-      if (target?.initialLatitude != null && target?.initialLongitude != null) {
-        return LatLng(target!.initialLatitude!, target.initialLongitude!);
+      if (target != null && target.hasCoordinates) {
+        return LatLng(target.initialLatitude!, target.initialLongitude!);
       }
-      final p = _controller.userPosition;
-      if (p != null) return LatLng(p.latitude, p.longitude);
       return const LatLng(20, 0);
     }
     final selected = _selectedPin;
@@ -815,7 +884,11 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   }
 
   double _initialZoom() {
-    if (_mode == _MapMode.pick) return 17;
+    if (_mode == _MapMode.pick) {
+      // With nowhere to be yet, as far out as the map goes rather than street
+      // level at an arbitrary point.
+      return (_pickTarget?.hasCoordinates ?? false) ? 17 : 2;
+    }
     if (_selectedPin != null) return 17;
     if (_controller.userPosition != null) return 16;
     if (_controller.pins.isNotEmpty) return 14;
