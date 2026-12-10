@@ -63,9 +63,11 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   bool get permanentlyDenied => _permanentlyDenied;
   Position? get userPosition => _userPosition;
 
-  /// Whether [userPosition] came from this run's request or its stream, and
-  /// not only from the platform's last known position, which can be hours
-  /// old. The location picker asks again while this is false.
+  /// Whether [userPosition] came from a request for the current position or
+  /// from the position stream, and not only from the platform's last known
+  /// position, which can be hours old. Each request clears it when it reads
+  /// that last known position. The picker's go-to-my-location button asks
+  /// again while this is false.
   bool get hasFreshFix => _userPosition != null && _userPositionFresh;
   double? get userBearingDegrees => _userBearingDegrees;
   GpsFix? get devicePosition => _devicePosition;
@@ -373,8 +375,12 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
         if (_disposed) return;
         _setUserPosition(pos, fresh: true);
         _notify();
-      } catch (_) {
+      } on TimeoutException {
         // No fresh fix yet; the stream below keeps trying.
+      } catch (e) {
+        // Also leaves no fresh fix, which the location picker reports as
+        // "could not get your location" - the cause is kept here.
+        LogService.caught('[Map] current position failed: $e');
       }
 
       if (_disposed) return;

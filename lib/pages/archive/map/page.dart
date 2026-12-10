@@ -274,13 +274,13 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   /// The picker's go-to-my-location button. Following again moves the map to
   /// the position now when there is one, and to the next fix when it lands.
   ///
-  /// Unless a fresh fix is already in hand or a request is already running,
-  /// it also asks again through [MapToolController.ensureLocation]: that
-  /// raises the permission prompt, opens the system page for a permanent
+  /// Unless location is granted with a fresh fix, or a request is already
+  /// running, it also asks again through [MapToolController.ensureLocation]:
+  /// that raises the permission prompt, opens the system page for a permanent
   /// denial or a switched-off service, and retries a request that ended
-  /// without a fix - which is also how a service switched off after the first
-  /// request is found. Only the platform's last known position, which can be
-  /// hours old, does not count as a fix in hand.
+  /// without a fix - which is also how a service switched off after such a
+  /// request is found. The platform's last known position, which can be hours
+  /// old, does not count as a fresh fix.
   void _goToMyLocation() {
     setState(_pickFollow.start);
     _maybeAutoCenter();
@@ -297,7 +297,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
         '[Map] locate from the picker',
         _askForLocation,
         // The one throw is opening the system settings, and the line for the
-        // status still says what to change there.
+        // status still names the setting that is off.
         onFailure: (_) => _showLocationOutcome(),
       ),
     );
@@ -315,8 +315,8 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
 
   /// What came of asking, when it was not a fresh fix. Shown even when
   /// [MapToolController.ensureLocation] has just opened the system settings,
-  /// because opening them can fail without a word, and the line says what to
-  /// change there when it does not. Nothing once the picker has been left.
+  /// because opening them can fail without a word, and the line names the
+  /// setting that is off. Nothing once the picker has been left.
   void _showLocationOutcome() {
     if (!mounted || _mode != _MapMode.pick) return;
     final l10n = context.l10n;

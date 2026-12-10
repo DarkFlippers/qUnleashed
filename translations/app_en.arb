@@ -7663,7 +7663,7 @@
 
   "mapLocationUnavailable": "Could not get your location",
   "@mapLocationUnavailable": {
-    "description": "Shown in the map's location picker when the system reports an error instead of this device's location."
+    "description": "Shown in the map's location picker when this device's location could not be found: no position came in time, or the system reported an error."
   },
 
   "mapEnableLocationDistance": "Enable location to see distance",

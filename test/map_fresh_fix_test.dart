@@ -3,18 +3,23 @@
 // The platform's last known position lands first and can be hours old. Had it
 // counted, a request that ended without a fix - a GNSS lock that does not come
 // indoors - would leave the button jumping to that position without asking
-// again, and Save would write it. `hasFreshFix` is what the button reads, so
-// each place a position comes from is pinned below.
+// again. `hasFreshFix` is what the button reads, so each place a position
+// comes from is pinned below.
 //
-// Driven through the geolocator channel, as `gps_readiness_test.dart` is: no
-// plugin is registered under `flutter test`, so the method channel
-// implementation stands and the controller's own calls reach these mocks.
+// Driven through the geolocator channel, as `gps_readiness_test.dart` is. The
+// Dart plugin registrant does run under `flutter test`, but only for the host
+// OS: on Linux (CI) and on Windows, neither of which has a Dart geolocator
+// class, `MethodChannelGeolocator` stays and these mocks are reached. On a
+// macOS host `GeolocatorApple` replaces it and they are not.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/map/controller.dart';
+import 'package:qunleashed/services/logging.dart';
+
+import 'kept_lines.dart';
 
 /// `requestLocation` never touches the Flipper.
 class _NoFlipper implements FlipperClient {
@@ -62,6 +67,8 @@ void main() {
     );
   }
 
+  setUp(recordKeptLines);
+
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
     messenger.setMockStreamHandler(updates, null);
@@ -100,12 +107,16 @@ void main() {
     },
   );
 
-  // The indoor case: permission granted, the service on, and no fix. The
-  // status reads granted, which is why the button cannot go by it alone.
-  test('a request that ends without a fix leaves no fresh fix', () async {
+  // Permission granted, the service on, and no fix: the status reads granted,
+  // which is why the button cannot go by it alone. The picker then says it
+  // could not get the location, so a failure other than the time limit is
+  // kept - the 12 s limit itself is a Dart `TimeoutException`, which this
+  // channel cannot produce, and is left quiet.
+  test('a request whose current position fails leaves no fresh fix, and '
+      'keeps why', () async {
     mockGeolocator(
       onCurrent: () async =>
-          throw PlatformException(code: 'TIMEOUT', message: 'no fix'),
+          throw PlatformException(code: 'ERROR', message: 'no receiver'),
     );
     final map = controller();
 
@@ -114,6 +125,9 @@ void main() {
     expect(map.locationStatus, MapLocationStatus.granted);
     expect(map.userPosition?.latitude, 50);
     expect(map.hasFreshFix, isFalse);
+    expect(keptLevels, [KeptLevel.caught]);
+    expect(keptLines.single, contains('[Map] current position failed'));
+    expect(keptLines.single, contains('no receiver'));
   });
 
   test('a fix the stream delivers later is fresh', () async {
