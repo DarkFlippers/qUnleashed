@@ -106,7 +106,7 @@ esac
 version="${BASH_REMATCH[1]}"
 prerelease="${BASH_REMATCH[3]}"
 
-# The floor check_linux_abi.sh enforces, so what apt and dnf are told cannot
+# The floor check_linux_abi.sh enforces, so what apt, dnf and pacman are told cannot
 # drift from it.
 floor="$("$ROOT_DIR/.github/scripts/check_linux_abi.sh" --print-floor)" ||
   die "check_linux_abi.sh could not print the floor."
@@ -150,15 +150,16 @@ done
 # Arch package's version - only the file name it would pick keeps it - so a
 # dev build would install as the release it leads to. Arch's copy of the
 # config carries it in the version, with no separator: pacman sorts
-# 0.19.0dev.110330 after 0.18.2 and before 0.19.0. The copy also keeps only
-# the description's first line, which pacman shows as all of it; nfpm would
-# run the paragraph on after it.
+# 0.19.0dev.110330 after 0.18.2 and before 0.19.0, and with `~`, `.` or `_`
+# after 0.19.0. The copy also keeps only the description's first line, which
+# pacman shows as all of it; nfpm would run the paragraph on after it.
 awk -v version="$version$prerelease" '
   /^version:/ { print "version: " version; next }
   /^prerelease:/ { next }
-  /^description:/ { print; getline; print; summary = 1; next }
-  summary && /^  / { next }
-  { summary = 0; print }
+  /^description:/ { print; description = 1; next }
+  description == 1 && /^  / { print; description = 2; next }
+  description == 2 && /^  / { next }
+  { description = 0; print }
 ' "$work/nfpm.yaml" >"$work/nfpm-archlinux.yaml"
 "$nfpm" package --config "$work/nfpm-archlinux.yaml" \
   --packager archlinux --target "$base.pkg.tar.zst" >/dev/null ||

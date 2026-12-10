@@ -60,6 +60,9 @@ chmod 0755 "$BUNDLE/qunleashed"
 printf 'handler' >"$BUNDLE/lib/crashpad_handler" && chmod 0755 "$BUNDLE/lib/crashpad_handler"
 printf 'library' >"$BUNDLE/lib/libapp.so" && chmod 0644 "$BUNDLE/lib/libapp.so"
 printf '{}' >"$BUNDLE/data/flutter_assets/version.json"
+# A mode a 022 umask would narrow, so an extraction that applies the umask -
+# tar without -p, for a user other than root, as CI's is - fails the listing.
+chmod 0775 "$BUNDLE/data"
 
 # Field $2 of the Arch package $1's .PKGINFO, a line per value.
 pkginfo() { tar --zstd -xOf "$1" .PKGINFO | awk -F' = ' -v key="$2" '$1 == key { print $2 }'; }
@@ -178,6 +181,8 @@ else
   expect "the Arch package carries the dev version in the version" "0.19.0dev.110330-1" "$arch_version"
   expect "pacman sorts a dev build before the release it leads to" -1 \
     "$(vercmp "$arch_version" 0.19.0-1)"
+  expect "pacman sorts a dev build after the release before it" 1 \
+    "$(vercmp "$arch_version" 0.18.2-1)"
 fi
 
 # arm64 is packaged on its own runner and nowhere else before a release: the

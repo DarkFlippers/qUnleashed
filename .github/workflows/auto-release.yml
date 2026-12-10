@@ -395,7 +395,7 @@ jobs:
             dist/qunleashed_*_linux_${{ matrix.arch }}.AppImage
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
-          # All three are compressed already, so level 0, as for the .aab.
+          # All four are compressed already, so level 0, as for the .aab.
           compression-level: 0
 
   build-windows:

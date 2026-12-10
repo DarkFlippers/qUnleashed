@@ -102,7 +102,8 @@ reloads the rules and replays both the USB and the tty devices, so a Flipper
 already plugged in is covered without a replug, and does nothing where there
 is no udev, such as in a container. The Arch package has no script: Arch's
 systemd does the same for every package that installs a rule, from a pacman
-hook (`35-systemd-udev-reload.hook`), replaying every device.
+hook (`35-systemd-udev-reload.hook`), replaying every device unless the
+system opts out.
 
 ### 5. The Arch package carries a dev build's suffix in its version
 
@@ -111,7 +112,8 @@ out of an Arch package's version, keeping it only in the file name it would
 pick. A dev build would then install as `0.19.0-1`, the release it leads to.
 So the Arch package is built from a copy of the config whose version is
 `0.19.0dev.110330`, with no separator, which pacman sorts after 0.18.2 and
-before 0.19.0, as `vercmp` confirms in the test. The copy also keeps only the
+before 0.19.0, as `vercmp` confirms in the test. With dpkg's `~`, or a `.` or
+a `_`, pacman sorts it after 0.19.0. The copy also keeps only the
 description's first line: pacman shows the description as one line, and nfpm
 would run the paragraph on after it.
 
@@ -125,8 +127,8 @@ mailbox yet.
 
 - **Flatpak.** It needs a runtime and a manifest per GTK and Flutter version,
   its sandbox needs holes for Bluetooth and USB serial, and Flathub has its
-  own review. It is worth reconsidering when Flathub is the goal, not as a
-  fourth download.
+  own review. It is worth reconsidering when Flathub is the goal, not as one
+  more download.
 - **Snap.** Its sandbox has the same holes and needs Canonical's store.
 - **An AUR package, `qunleashed-bin`.** It would let an AUR helper install
   and update the app, but it needs an AUR account, an SSH key for CI to push
@@ -152,15 +154,20 @@ mailbox yet.
   `rpm2cpio`, `cpio` and `zstd`, installed in `auto-release.yml`, and two
   downloads per architecture, pinned in `linux_package.sh`. The pull-request
   test, `linux_package_test.sh`, fetches all four pins, so one that stops
-  resolving fails there first, and installs `pacman-package-manager` for
-  `vercmp`.
+  resolving fails there first. Its CI step also installs `zstd`, and
+  `pacman-package-manager` for `vercmp`.
 - **The packages are not signed.** apt installs a local .deb without a
   signature, and so does `pacman -U`; dnf warns and goes on. zypper asks, or
-  needs `--allow-unsigned-rpm`. That changes with a repository (#632).
+  needs `--allow-unsigned-rpm`. That changes with a repository; #632 is the
+  apt and rpm one.
 - **An AppImage gets no udev rule**, so USB from one needs the serial-port
   group as before, and firmware repair in DFU mode needs root: the group
   owns the serial port, not the USB device libusb opens. AppImageLauncher
   and the like add a menu entry and an icon, never a udev rule.
+- **Arch does not start Bluetooth for a package.** `bluez` arrives with
+  `bluetooth.service` stopped, as every Arch service does, so Bluetooth LE
+  works once it is enabled, which most Arch desktops already have. The
+  README says so.
 - **The app does not update itself on Linux.** A newer version installs over
   the old one, the same way the first was installed.
 

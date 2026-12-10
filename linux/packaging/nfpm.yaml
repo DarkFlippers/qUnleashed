@@ -1,7 +1,7 @@
 # The .deb, the .rpm and the Arch package, all from this file:
 # build/linux_package.sh fills in the QU_PKG_ placeholders, the floor among
-# them from check_linux_abi.sh --print-floor, and runs `nfpm package` with
-# `-p deb`, `-p rpm` and `-p archlinux` on it.
+# them from check_linux_abi.sh --print-floor, and runs `nfpm package -p deb`
+# and `-p rpm` on it, and `-p archlinux` on a copy it adjusts for pacman.
 # docs/adr/0019-linux-packages.md says why the dependencies are what they are.
 name: qunleashed
 arch: ${QU_PKG_ARCH}
