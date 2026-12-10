@@ -1,12 +1,7 @@
 // Drag and drop is set up once, under `guarded`, before any of its widgets
-// are built - and left out where it cannot be. #637.
-//
-// On some Windows 11 machines the native drop context is refused with
-// "invalid thread", and super_drag_and_drop sets its contexts up from a
-// `void async` nothing awaits: three kinds of uncaught error, each reported as
-// fatal (QUNLEASHED-37, -38 and -3C), and drag and drop that does nothing.
-// Here the set-up is a fake; `drag_and_drop_set_up_test.dart` drives the real
-// one.
+// are built - and left out where it cannot be. Why: `drag_and_drop_gate.dart`
+// and #637. The set-up here is a fake; `drag_and_drop_set_up_test.dart`
+// drives the real one.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -43,18 +38,19 @@ void main() {
   late int setUps;
   late List<String> reported;
 
-  /// The gate unanswered, with a set-up that fails when [fails].
-  void platform({required bool fails}) {
+  /// The gate unanswered, with [answer] as its set-up.
+  void platform(Future<void> Function() answer) {
     setUps = 0;
     debugResetDragAndDrop(
-      platform: () async {
+      platform: () {
         setUps++;
-        if (fails) {
-          throw PlatformException(code: 'error', message: 'invalid thread');
-        }
+        return answer();
       },
     );
   }
+
+  Future<void> refused() async =>
+      throw PlatformException(code: 'error', message: 'invalid thread');
 
   setUp(() {
     reported = [];
@@ -77,20 +73,20 @@ void main() {
     child: Text('a.nfc'),
   );
 
+  /// A drop region with a drag source beside it.
+  Widget both() => Column(
+    children: [
+      Expanded(child: region()),
+      source(),
+    ],
+  );
+
   testWidgets('where it cannot be set up, nothing is wrapped and it is '
       'reported once, labelled', (tester) async {
-    platform(fails: true);
+    platform(refused);
 
     await quietlyAsync(() async {
-      await show(
-        tester,
-        Column(
-          children: [
-            Expanded(child: region()),
-            source(),
-          ],
-        ),
-      );
+      await show(tester, both());
       await tester.pump();
     });
 
@@ -105,18 +101,10 @@ void main() {
   testWidgets('it is asked once a run, however many widgets need it', (
     tester,
   ) async {
-    platform(fails: true);
+    platform(refused);
 
     await quietlyAsync(() async {
-      await show(
-        tester,
-        Column(
-          children: [
-            Expanded(child: region()),
-            source(),
-          ],
-        ),
-      );
+      await show(tester, both());
       await tester.pump();
       // A second page, built after the answer is in.
       await show(tester, region(child: const Text('second')));
@@ -128,17 +116,9 @@ void main() {
   });
 
   testWidgets('where it can, both are wrapped', (tester) async {
-    platform(fails: false);
+    platform(() async {});
 
-    await show(
-      tester,
-      Column(
-        children: [
-          Expanded(child: region()),
-          source(),
-        ],
-      ),
-    );
+    await show(tester, both());
     expect(
       find.byType(DropRegion),
       findsNothing,
@@ -154,7 +134,7 @@ void main() {
   testWidgets('what is inside keeps its state when it is wrapped', (
     tester,
   ) async {
-    platform(fails: false);
+    platform(() async {});
 
     await show(tester, region());
     // On the bare tree, before the frame that wraps it.
@@ -170,13 +150,7 @@ void main() {
     tester,
   ) async {
     final answer = Completer<void>();
-    setUps = 0;
-    debugResetDragAndDrop(
-      platform: () {
-        setUps++;
-        return answer.future;
-      },
-    );
+    platform(() => answer.future);
 
     await show(tester, region());
     // Closed while the set-up is still out.

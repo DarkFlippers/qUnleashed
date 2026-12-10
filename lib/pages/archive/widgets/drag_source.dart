@@ -262,7 +262,7 @@ class FileDragSource extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DragAndDropGate(
-      enabled: (child) => DragItemWidget(
+      wrap: (child) => DragItemWidget(
         allowedOperations: () => [DropOperation.copy],
         canAddItemToExistingSession: true,
         dragBuilder: (context, _) => _dragImage(context, _files()),

@@ -167,7 +167,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
   @override
   Widget build(BuildContext context) {
     return DragAndDropGate(
-      enabled: (child) => DropRegion(
+      wrap: (child) => DropRegion(
         formats: Formats.standardFormats,
         hitTestBehavior: HitTestBehavior.opaque,
         onDropOver: _onDropOver,

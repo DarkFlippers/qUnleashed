@@ -5,7 +5,7 @@ import 'package:super_native_extensions/raw_drag_drop.dart' as raw;
 
 import '../../../services/guarded.dart';
 
-/// Builds [child] inside [enabled] when files can be dragged into and out of
+/// Builds [child] inside [wrap] when files can be dragged into and out of
 /// the app on this machine, and [child] alone until that is known and when
 /// they cannot.
 ///
@@ -28,14 +28,10 @@ import '../../../services/guarded.dart';
 /// attaches to the window after the context is made, and logs a failure there
 /// rather than returning it.
 class DragAndDropGate extends StatefulWidget {
-  const DragAndDropGate({
-    super.key,
-    required this.enabled,
-    required this.child,
-  });
+  const DragAndDropGate({super.key, required this.wrap, required this.child});
 
   /// The drag-and-drop widgets, around the child it is handed.
-  final Widget Function(Widget child) enabled;
+  final Widget Function(Widget child) wrap;
   final Widget child;
 
   @override
@@ -54,23 +50,21 @@ class _DragAndDropGateState extends State<DragAndDropGate> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool?>(
+  Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: _works,
-    builder: (context, works, _) {
-      final child = KeyedSubtree(key: _child, child: widget.child);
-      return works == true ? widget.enabled(child) : child;
-    },
+    builder: (context, works, child) => works ? widget.wrap(child!) : child!,
+    child: KeyedSubtree(key: _child, child: widget.child),
   );
 }
 
-/// True once both contexts are set up, false when they could not be, and null
-/// until the set-up answers.
+/// True once both contexts are set up: false until then, and for good when
+/// they could not be.
 ///
 /// Shared by every gate, because the library holds one of each context. And
 /// asked once, because it keeps the one it made even when setting it up
 /// failed: a second ask does not reach the platform, it returns that context
 /// as if it worked.
-final _works = ValueNotifier<bool?>(null);
+final _works = ValueNotifier(false);
 var _asked = false;
 Future<void> Function() _platform = _contexts;
 
@@ -81,7 +75,7 @@ void _setUp() {
     guarded('[FileManager] set up drag and drop', () async {
       await _platform();
       _works.value = true;
-    }, onFailure: (_) => _works.value = false),
+    }),
   );
 }
 
@@ -93,13 +87,16 @@ Future<void> _contexts() async {
   await raw.DragContext.instance();
 }
 
-/// Forgets what was found. Given [works], that is the answer and nothing is
-/// asked; otherwise the next gate asks [platform] in place of the native
+/// Forgets what was found. Given [works] true, that is the answer and nothing
+/// is asked; otherwise the next gate asks [platform] in place of the native
 /// set-up. Only the gate's own ask is replaced: the drop regions and drag
 /// sources it builds still ask the library for the real contexts.
 @visibleForTesting
-void debugResetDragAndDrop({bool? works, Future<void> Function()? platform}) {
+void debugResetDragAndDrop({
+  bool works = false,
+  Future<void> Function()? platform,
+}) {
   _works.value = works;
-  _asked = works != null;
+  _asked = works;
   _platform = platform ?? _contexts;
 }
