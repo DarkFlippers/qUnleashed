@@ -112,6 +112,10 @@
   "@aboutShopRu": {
     "description": "Button on the About screen linking to the Russian hardware shop."
   },
+  "aboutAppWebsite": "Web-stranica aplikacije",
+  "@aboutAppWebsite": {
+    "description": "Button linking to the website of this app, as opposed to the Unleashed firmware website."
+  },
   "aboutAppGithub": "GitHub aplikacije",
   "@aboutAppGithub": {
     "description": "Button linking to the source repository of this app, as opposed to the firmware repository."
@@ -2132,7 +2136,7 @@
   },
   "fwuLabelCantCheck": "NEMA PROVJERE",
   "@fwuLabelCantCheck": {
-    "description": "Update button label when the update server could not be reached, so whether an update exists is unknown."
+    "description": "Update button label when the list of firmware versions could not be fetched or read, so whether an update exists is unknown, and trying again is not offered. Shown in capitals."
   },
   "fwuLabelNoUpdate": "NEMA AŽURIRANJA",
   "@fwuLabelNoUpdate": {
@@ -2188,11 +2192,19 @@
   },
   "fwuDescCantCheck": "Poslužitelj ažuriranja nije odgovorio.",
   "@fwuDescCantCheck": {
-    "description": "Explanation under CAN''T CHECK: the directory fetch failed, so no version could be compared."
+    "description": "Explanation under NO UPDATE when the latest check with the update server failed, so the comparison was made against the list of versions fetched earlier."
   },
-  "fwuDescNoServer": "Nije moguće spojiti se na poslužitelj ažuriranja",
-  "@fwuDescNoServer": {
-    "description": "Explanation when the firmware directory could not be fetched."
+  "fwuDescNoBuild": "Poslužitelj ažuriranja nema build za ovaj kanal.",
+  "@fwuDescNoBuild": {
+    "description": "Explanation under NO UPDATE, or NO FIRMWARE for a Flipper in recovery mode, when the update server answered but its list of firmware versions has nothing for the selected update channel."
+  },
+  "fwuDescServerUnreachable": "Nije moguće povezati se s poslužiteljem ažuriranja. Provjerite vezu ili VPN.",
+  "@fwuDescServerUnreachable": {
+    "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server: no connection, a network that blocks the server, or a server that did not answer or failed. A link under it offers installing from a .tgz file instead."
+  },
+  "fwuDescServerUnreadable": "Popis verzija s poslužitelja ažuriranja nije moguće pročitati. Ažuriranje aplikacije qUnleashed moglo bi to riješiti.",
+  "@fwuDescServerUnreadable": {
+    "description": "Explanation when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format or moved. Shown under CAN''T CHECK, with a link offering to install from a .tgz file instead, or under NO UPDATE when the version shown comes from a list fetched earlier. Retrying does not help, so none is offered."
   },
   "fwuDescDfuMode": "Uređaj je u DFU načinu rada. Ponovno instalirajte odabrani firmver preko USB-a.",
   "@fwuDescDfuMode": {
@@ -2209,6 +2221,10 @@
   "fwuReinstall": "Ponovno instaliraj ovu verziju",
   "@fwuReinstall": {
     "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuInstallFromFile": "Instaliraj iz .tgz datoteke",
+  "@fwuInstallFromFile": {
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "Ponovno instalirati {version}?",
   "@fwuReinstallTitle": {
