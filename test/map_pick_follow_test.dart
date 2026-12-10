@@ -111,6 +111,17 @@ void main() {
       expect(follow.following, isTrue);
     });
 
+    // The map has been dragged away from that position since, so asking for
+    // it again has to answer again rather than take it as already applied.
+    test('answers again for the position the map was dragged away from', () {
+      final follow = PickFollow(following: true)
+        ..cameraFor(_fresh, accuracyMeters: 20)
+        ..cameraMoved(byGesture: true)
+        ..start();
+
+      expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
+    });
+
     test('moves a pin with saved coordinates too', () {
       final follow = PickFollow.forTarget(_target(latitude: 1, longitude: 2))
         ..start();
