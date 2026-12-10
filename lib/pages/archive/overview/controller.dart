@@ -1501,11 +1501,14 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       }
       done++;
       notifyListeners();
-      // Every remaining file would now fail at once against a dead transport
-      // - flipperlib's wait answers false at once for a session that has
-      // ended. In the field, before the sync stopped here, that was 2267
+      // A session that has ended leaves every remaining file to fail at once
+      // against a dead transport - flipperlib's wait answers false at once
+      // for it. In the field, before the sync stopped here, that was 2267
       // outbound entries from one sync, a burst that overflows the SDK's
-      // envelope cache and evicts the error events it was holding.
+      // envelope cache and evicts the error events it was holding. A link
+      // that dropped twice under one read may still be coming back, and the
+      // sync stops for it too, as it did when it waited itself: two drops
+      // inside one file is a link not worth asking for the rest of the card.
       if (attempt.outcome == _Download.linkDropped) {
         stoppedEarly = true;
         break;
@@ -1601,9 +1604,9 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         // Flipper and the next sync pulled it straight back. #373.
         //
         // Waited out before it counts as a failure, the way a sync's read
-        // waits inside flipperlib: auto-reconnect is on with a 600ms settle, and a settle
-        // landing inside a delete of forty files is not a reason to abandon
-        // the other thirty-nine.
+        // waits inside flipperlib: auto-reconnect is on with a 600ms settle,
+        // and a settle landing inside a delete of forty files is not a reason
+        // to abandon the other thirty-nine.
         if (!linkGone && !_client.isConnected && !await _linkIsBack()) {
           linkGone = true;
         }
@@ -1720,11 +1723,11 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// Waits out a reconnect settle, answering whether the link came back.
   ///
   /// Ten seconds and not the reconnect's whole deadline, which a sync's read
-  /// waits out inside flipperlib. The sync shows the file it is on while that
-  /// read waits; nothing on the delete path shows anything and the action
-  /// stays tappable, so a long wait is an archive that looks frozen. Ten covers the
-  /// 600ms settle and a reconnect that has to scan first; past that the
-  /// delete reports what it managed and the user can ask again.
+  /// waits up to inside flipperlib. The sync shows the file it is on while
+  /// that read waits; nothing on the delete path shows anything and the
+  /// action stays tappable, so a long wait is an archive that looks frozen.
+  /// Ten covers the 600ms settle and a reconnect that has to scan first; past
+  /// that the delete reports what it managed and the user can ask again.
   ///
   /// The catch is for a promise this does not own: `waitForRpcSession` answers
   /// a timeout rather than throwing it, but it subscribes to a connection

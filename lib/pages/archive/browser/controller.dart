@@ -557,10 +557,12 @@ class FileManagerController extends ChangeNotifier {
       });
       if (!ok) {
         // Cancelled while it failed is cancelled, even on the last file,
-        // which has no file after it to notice. flipperlib asks whether it
-        // is cancelled between frames and around its reconnect wait, so a
-        // read that fails for another reason - or a local save that does -
-        // comes back as a failure.
+        // which has no file after it to notice. flipperlib's read asks at
+        // each frame it receives and around its one reconnect wait, so a
+        // read that fails without reaching that wait - a refusal, a timeout,
+        // a second drop - comes back as a failure, as does a local save or a
+        // move's delete. A write needs none of this: flipperlib takes any
+        // failed attempt of a cancelled write for a cancel.
         _throwIfCancelled(t, job.remote);
         outcome.fail(job);
       }
@@ -600,9 +602,12 @@ class FileManagerController extends ChangeNotifier {
   /// Gone, not merely down. A binding is not alive for the whole of an
   /// automatic reconnect either, and a batch that stopped there would count
   /// every file after a BLE drop as failed while the Flipper came back a
-  /// second later. On its way back lasts at most the reconnect's deadline -
+  /// second later. On its way back is bounded by the reconnect's deadline -
   /// [FlipperClient.reconnectSettle] + `reconnectTimeout` from the fault,
-  /// about ninety seconds - and one that misses it ends the session.
+  /// about ninety seconds. Past it the reconnect can no longer succeed: one
+  /// still queued ends the session there, and one under way fails at the
+  /// deadline, or as soon as a step the deadline cannot abort (a USB open)
+  /// returns.
   ///
   /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
   /// to the Flipper it started on, and the active one may be another.
@@ -959,11 +964,16 @@ class FileManagerController extends ChangeNotifier {
       );
       return true;
     } catch (e) {
-      _error = _lastFailure = '$e';
-      LogService.caught('[FileManager] delete $remotePath failed: $e');
-      _notify();
-      return false;
+      return _deleteFailed(remotePath, e);
     }
+  }
+
+  /// Records why a delete of [remotePath] failed, and answers false.
+  bool _deleteFailed(String remotePath, Object e) {
+    _error = _lastFailure = '$e';
+    LogService.caught('[FileManager] delete $remotePath failed: $e');
+    _notify();
+    return false;
   }
 
   Future<bool> mkdir(String name) async {
@@ -1190,11 +1200,10 @@ class FileManagerController extends ChangeNotifier {
         failure = e;
       }
     }
-    _throwIfCancelled(t, from);
-    _error = _lastFailure = '$failure';
-    LogService.caught('[FileManager] delete $from failed: $failure');
-    _notify();
-    return false;
+    // Recorded even when [t] was cancelled during the wait, which the batch
+    // then throws: a move that stopped there leaves its source behind, and
+    // this is the line that says which.
+    return _deleteFailed(from, failure);
   }
 
   /// Waits for the Flipper [t] is bound to - a wait inside a task follows the

@@ -196,8 +196,9 @@ class InstallEngine extends ChangeNotifier {
   /// its next checkpoint: an upload cancelled between frames closes the
   /// firmware write stream and drops the partial file - one cancelled before
   /// its first frame, while it waits out a reconnect, or as an attempt fails
-  /// sends and deletes nothing - and the download and the server build stop
-  /// being waited on.
+  /// sends nothing more and deletes nothing, so a partial file may be left at
+  /// the install path - and the download and the server build stop being
+  /// waited on.
   void cancel(String alias) {
     if (alias.isEmpty || !_actions.containsKey(alias)) return;
     final index = _taskQueue.indexWhere((task) => task.alias == alias);

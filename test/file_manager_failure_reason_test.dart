@@ -48,10 +48,13 @@ class _RefusingFlipper implements FlipperClient {
   /// Loses the link: everything but a listing fails, and the Flipper is on
   /// its way back - or, unless [reconnecting], gone.
   void drop({bool reconnecting = true}) {
-    refuses = StateError('Bad state: No active transport');
+    refuses = _dropped = StateError('Bad state: No active transport');
     alive = false;
     connecting = reconnecting;
   }
+
+  /// What the last [drop] fails requests with.
+  Object? _dropped;
 
   /// The Flipper is back, refusing nothing.
   void restore() {
@@ -60,9 +63,10 @@ class _RefusingFlipper implements FlipperClient {
     refuses = null;
   }
 
-  /// Whether the failure [drop] leaves is one flipperlib takes for a link
-  /// drop, and waits out. Off, its chunked read and write rethrow it at
-  /// once, which leaves the batch's own half to test.
+  /// Whether the failure [drop] leaves - that one, and no other refusal - is
+  /// one flipperlib takes for a link drop, and waits out. Off, its chunked
+  /// read and write rethrow it at once, which leaves the batch's own half to
+  /// test.
   bool dropIsLinkDrop = false;
 
   @override
@@ -102,8 +106,9 @@ class _RefusingFlipper implements FlipperClient {
     return waitAnswer();
   }
 
-  /// Read by flipperlib's chunked read and write after a link drop, for how
-  /// long to wait for the session. Its own default.
+  /// Read after a link drop, for how long to wait for the session: by
+  /// flipperlib's chunked read and write, and by a move's delete.
+  /// flipperlib's own default.
   @override
   Duration reconnectTimeout = const Duration(seconds: 90);
 
@@ -119,8 +124,7 @@ class _RefusingFlipper implements FlipperClient {
   Transport? get transport => null;
 
   @override
-  bool isLinkDropError(Object e) =>
-      dropIsLinkDrop && refuses != null && identical(e, refuses);
+  bool isLinkDropError(Object e) => dropIsLinkDrop && identical(e, _dropped);
 
   @override
   Future<T> runTask<T>(
@@ -304,10 +308,11 @@ void main() {
   // after the thirty seconds the write waited for a reconnect: hours for a
   // folder. A failure with the Flipper gone now ends the batch. #615.
   //
-  // Nothing in the batch waits for a reconnect or tries a file again: a read
-  // or a write the link drops under does both inside flipperlib, up to the
-  // reconnect's own deadline. #618. This fake's drop is not a link drop to
-  // flipperlib - its `isLinkDropError` says no - so what is left here is the
+  // The batch does not wait for a reconnect or try a file again: a read or
+  // a write the link drops under does both inside flipperlib, up to the
+  // reconnect's own deadline. #618. A move's delete, which flipperlib does
+  // not restart, is the one exception. Unless a case sets `dropIsLinkDrop`,
+  // this fake's drop is not a link drop to flipperlib, so what is left is the
   // batch's own half: whether to go on.
   group('a batch', () {
     late List<String> paths;
@@ -424,7 +429,7 @@ void main() {
 
     // A Cancel is what a frozen progress bar draws, and flipperlib's wait
     // for the reconnect is where it freezes. The batch hands it the cancel,
-    // and the wait ends on it at once rather than at the reconnect's
+    // and the wait ends on it within one poll rather than at the reconnect's
     // deadline.
     test("takes a cancel during its Flipper's reconnect at once", () async {
       client
@@ -525,6 +530,57 @@ void main() {
       expect(failures, 0);
       expect(client.deletes, hasLength(2));
       expect(ctrl.lastFailure, isNull);
+    });
+
+    // The same freeze on a move's delete, whose wait is the batch's own.
+    test("a move's delete takes a cancel during its wait at once", () async {
+      client
+        ..tree = {
+          '/ext/src': [tag('x.sub', size: 0)],
+        }
+        ..dropIsLinkDrop = true
+        ..onDelete = client.drop
+        ..waitAnswer = () {
+          ctrl.cancelTransfer();
+          return Completer<bool>().future;
+        };
+
+      await expectLater(
+        ctrl
+            .copyInto([
+              (path: '/ext/src/x.sub', isDir: false, size: 0),
+            ], move: true)
+            .timeout(const Duration(seconds: 2)),
+        throwsA(isA<FlipperCancelledException>()),
+      );
+      expect(client.deletes, hasLength(1), reason: 'not asked again');
+      expect(
+        ctrl.lastFailure,
+        contains('No active transport'),
+        reason: 'the source left behind is on record',
+      );
+    });
+
+    // Only a drop is worth the wait. A delete the Flipper refused is refused
+    // again, and a move waiting out a reconnect for it would freeze for
+    // nothing.
+    test("a move's delete the Flipper refused is not asked again", () async {
+      client
+        ..tree = {
+          '/ext/src': [tag('x.sub', size: 0)],
+        }
+        ..onDelete = () {
+          client.refuses = StateError('ERROR_STORAGE_DENIED');
+        };
+
+      final failures = await ctrl.copyInto([
+        (path: '/ext/src/x.sub', isDir: false, size: 0),
+      ], move: true);
+
+      expect(failures, 1);
+      expect(client.deletes, hasLength(1));
+      expect(client.waits, isEmpty);
+      expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
     });
 
     // A file the user chose to skip at the conflict question is not a failure

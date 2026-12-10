@@ -150,7 +150,7 @@ void main() {
 
   /// Four tags with the link dropping once on `b`, then a full sync.
   ///
-  /// The arrange and act of two cases below, which were byte-identical and
+  /// The arrange and act of three cases below, which were byte-identical and
   /// had to be edited in lockstep - the shape where one gets changed and the
   /// other silently stops testing what its name says. The cases stay separate
   /// because they make different claims; only the setup is shared.
@@ -192,12 +192,7 @@ void main() {
         // The other half. A session that does not come back ends the sync -
         // every remaining file would fail instantly against a dead transport,
         // which is the 2267-entry burst this branch exists to stop.
-        fourTags();
-        client.dropOnce.add('$_nfcRoot/b.nfc');
-        client.sessionComesBack = false;
-
-        await ctrl.initialize();
-        await ctrl.syncCategory(ArchiveCategory.nfc);
+        await syncWithDropOnB(comesBack: false);
 
         expect(
           client.waits,
