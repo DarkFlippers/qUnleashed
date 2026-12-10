@@ -33,8 +33,8 @@
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
 # bundle without the programs EXPECTED_PROGRAMS names, or with a program that
-# lacks its execute bit: that one cannot start on any system, floor or not
-# (#625).
+# not everyone may execute: the user who starts the app may not be able to
+# start it, floor or not (#625).
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -341,9 +341,10 @@ check_artifact() {
   # so the list would be silently short and the guard green over a subset of
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
   #
-  # One listing feeds both kinds of image below.
+  # One listing feeds both kinds of image below. Links too: sentry finds its
+  # handler by path, and a path that is a link is still the one it starts.
   local listed
-  if ! listed="$(find "$bundle" -type f | sort)"; then
+  if ! listed="$(find "$bundle" \( -type f -o -type l \) | sort)"; then
     die "Could not list the files under $bundle."
   fi
 
@@ -354,30 +355,30 @@ check_artifact() {
   # (#625).
   #
   # A program is an ELF image whose name is not a library's - `.so`, or `.so`
-  # and a version, at its end - anywhere in the bundle but the app binary: sentry looks for the handler beside the app, in
-  # bin/ and in lib/, so lib/ alone would miss two of its three places. The ELF
-  # test keeps data files out - icudtl.dat, or the native_assets.json the
-  # install copies into lib/ after a local `flutter test` - which would
-  # otherwise be refused for a bit they do not need. Programs are read for the
-  # floor below like libraries, since a program that cannot start on the floor
-  # is the same failure one process later.
+  # and a version, at its end - anywhere in the bundle but the app binary:
+  # sentry looks for the handler beside the app, in bin/ and in lib/, so lib/
+  # alone would miss two of its three places. The ELF test keeps data files
+  # out - icudtl.dat, or the native_assets.json the install copies into lib/
+  # after a local `flutter test` - which would otherwise be refused for a bit
+  # they do not need. Programs are read for the floor below like libraries,
+  # since a program that cannot start on the floor is the same failure one
+  # process later.
   local -a libraries=() programs=()
   local -A is_program=()
   local line magic
   while IFS= read -r line; do
     [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
-    if [[ "${line##*/}" =~ \.so(\.[0-9]+)*$ ]]; then
+    if [[ "${line##*/}" =~ \.so(\.[[:digit:]]+)*$ ]]; then
       libraries+=("$line")
       continue
     fi
-    # An unreadable file would read as "not ELF" and drop out of the check,
-    # which is the quiet failure this whole block exists to stop. Emptied
-    # first, so that a file which cannot be opened after all is judged by
-    # nothing rather than by the bytes of the one before it.
-    [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
-      "that needs its execute bit is unknown. Refusing to pass."
-    magic=""
-    IFS= read -r -n 4 -d '' magic <"$line" || true
+    # A file that cannot be opened would read as "not ELF" and drop out of the
+    # check, which is the quiet failure this whole block exists to stop - so
+    # the open itself decides, not a test of the mode beforehand. A short
+    # file, or a link to a directory, opens and reads as not ELF.
+    { IFS= read -r -n 4 -d '' magic || true; } <"$line" ||
+      die "Cannot read $line, so whether it is a program that needs its" \
+        "execute bit is unknown. Refusing to pass."
     if [[ "$magic" == $'\x7fELF' ]]; then
       programs+=("$line")
       is_program[$line]=1
@@ -402,10 +403,11 @@ check_artifact() {
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
   # the file, and root may whenever anyone may. What ships is the mode, and
   # the user who starts the app is not always the file's owner - a package
-  # installs it as root's - so all three bits are required.
+  # installs it as root's - so all three bits are required. Of the file a
+  # link points at, since that is what is executed.
   local mode
   for program in "${programs[@]}"; do
-    mode="$(stat -c %a -- "$program")" ||
+    mode="$(stat -L -c %a -- "$program")" ||
       die "Could not read the mode of $program."
     (((8#$mode & 8#111) == 8#111)) || fault \
       "${program#"$bundle"/} is a program without its execute bit for" \
@@ -577,7 +579,8 @@ case "${1:-}" in
     # built as "$bundle/...": a trailing slash from tab completion, or two,
     # would break the comparison with what find prints, and find does not
     # descend into a bundle given as a link, so it would list nothing. Without
-    # CDPATH, which could resolve a relative path to another directory.
+    # CDPATH: a relative path found through it would be another directory, and
+    # cd prints any path it finds that way, which would land in $bundle too.
     bundle="$(CDPATH='' cd -P -- "$bundle" && pwd -P)" ||
       die "Could not resolve the bundle directory."
     [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"

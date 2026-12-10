@@ -313,9 +313,9 @@ expect_red "objdump failing on a library is refused" \
 #
 # The other half - that a library or the app binary is not taken for a program
 # - is held by make_bundle: it writes both as ELF images, the app binary with
-# its execute bit and the libraries without one. (A plugin's library, libjni.so
-# among them, ships 0755 since install(PROGRAMS); only the fixture's mode makes
-# this tell.) A guard that took a library for a program would refuse it in
+# its execute bit and the libraries without one. (A plugin's library ships
+# 0755 since install(PROGRAMS); only the fixture's mode makes this tell.) A
+# guard that took a library for a program would refuse it in
 # every green case above; one that took the app binary would name it in the
 # summaries below.
 programs_bundle() {
@@ -373,6 +373,25 @@ expect_red "a program only its owner may run is refused" \
   "everyone (mode 744)" \
   -- 2.72.4 "$ON_FLOOR"
 
+# Each bit on its own: a mode short of exactly one is what tells "all three"
+# from any two - 750, a copy under umask 027, is the realistic one.
+for mode in 655 745 750; do
+  programs_bundle "missing-one-$mode"
+  chmod "$mode" "$PROGRAMS/lib/crashpad_handler"
+  expect_red "a program missing one execute bit ($mode) is refused" \
+    "everyone (mode $mode)" -- 2.72.4 "$ON_FLOOR"
+done
+
+# sentry starts the handler by path, and a path that is a link starts the file
+# it points at - so that file's mode is the one that counts.
+programs_bundle linked-program
+elf "$TMP/outside-handler" 644
+mkdir -p "$PROGRAMS/bin"
+ln -s "$TMP/outside-handler" "$PROGRAMS/bin/crashpad_handler"
+expect_red "a program reached through a link is checked by what it points at" \
+  "bin/crashpad_handler is a program without its execute bit for" \
+  "everyone (mode 644)" -- 2.72.4 "$ON_FLOOR"
+
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
 programs_bundle bin
@@ -405,6 +424,7 @@ expect_green "a data file is not taken for a program" \
 # for the floor - a listing that put it in neither list would miss it.
 programs_bundle soname
 elf "$PROGRAMS/lib/libcurl.so.4" 644
+elf "$PROGRAMS/lib/libfoo.so.1.2.3" 644
 expect_green "a versioned shared library is not taken for a program" \
   -- 2.72.4 "$ON_FLOOR"
 expect_red "a versioned shared library is still read for the floor" \
@@ -477,7 +497,8 @@ expect_red "the root directory is taken as given, not as no argument" \
   "App binary not found:" -- 2.72.4 "$ON_FLOOR"
 
 # A relative bundle is the one under the current directory, whatever CDPATH
-# the caller has: through it, cd would go to the decoy, which has no app.
+# the caller has: through it, cd would go to the decoy and print its path,
+# which the guard would then take for the bundle's.
 programs_bundle cdpath
 mkdir -p "$TMP/cdpath-decoy/programs-cdpath"
 SUT_BUNDLE="programs-cdpath"
