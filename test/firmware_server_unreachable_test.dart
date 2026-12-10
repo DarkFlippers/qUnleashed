@@ -166,8 +166,9 @@ void main() {
       expect(repo.stateFor(official), FirmwareFetchState.failed);
     });
 
-    // Every other path says a repeated failure once: those are the app asking
-    // on its own. A press is a person waiting, and "retry does nothing" needs
+    // Every other path says a repeated failure once: the app asking on its
+    // own, and a pull to refresh, which asks for every firmware at once. A
+    // press is a person waiting on one card, and "retry does nothing" needs
     // a line per press to find.
     test('a retry that fails the same way is said every time', () async {
       feedFails();
@@ -722,7 +723,7 @@ void main() {
       await tester.pump();
 
       // Connected, with nothing said on the stream: the wait runs to its
-      // deadline, and the post-frame check finds the Flipper back.
+      // deadline and, asking again, finds the Flipper back.
       client.arriveQuietly();
       await tester.pump(const Duration(seconds: 31));
       await tester.pump();
@@ -730,6 +731,53 @@ void main() {
       expect(progress(tester).text, retry);
       expect(find.text(l10n.fwuRecovered), findsWidgets);
       expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
+
+      await closeDevice(tester, device);
+    });
+
+    // A repair that did not bring the Flipper back says to power-cycle it and
+    // try again - under a RETRY that fetches the list, not the repair. One
+    // press puts the reason RETRY is there for back in its place.
+    testWidgets('a repair that did not come back gives way to the reason on '
+        'a retry', (tester) async {
+      _picker(
+        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
+      );
+      device.setDfuPresent(true);
+      var retries = 0;
+      await tester.pumpWidget(
+        button(
+          onRetry: () async => retries++,
+          install:
+              ({required source, required client, required onState}) async {
+                onState(const UpdateWaitingForReconnect());
+                return const UpdateWaitingForReconnect();
+              },
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.fwuInstallFromFile));
+      await tester.pump();
+      await tester.pump();
+
+      // The Flipper never comes back, so the wait runs out.
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+      // The six-second toast says the same words; let it go first.
+      await tester.pump(const Duration(seconds: 7));
+
+      expect(progress(tester).text, retry);
+      expect(find.text(l10n.fwuRecoveryNoReconnect), findsOneWidget);
+      expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
+
+      await tester.tap(find.byType(ProgressButton));
+      await tester.pump(_pastRetryShown);
+
+      expect(retries, 1);
+      expect(progress(tester).text, retry);
+      expect(find.text(l10n.fwuRecoveryNoReconnect), findsNothing);
+      expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
 
       await closeDevice(tester, device);
     });

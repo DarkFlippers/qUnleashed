@@ -21,8 +21,10 @@ class FirmwareRepository extends ChangeNotifier {
   /// catch cannot see: nothing throws, so nothing is recorded, [_loading] is
   /// never released, and the card reads Checking… until the app restarts.
   ///
-  /// A deadline here rather than in `AppHttp`, which has no response or idle
-  /// timeout of its own and needs one that large downloads can survive - #130.
+  /// A whole-operation deadline here rather than in `AppHttp`, which needs to
+  /// let large downloads run long - #130. Its own deadlines, on the headers
+  /// and on each idle gap, start later than this one, after the cache read
+  /// and the connect, so this runs out first on a server that says nothing.
   static const Duration _deadline = Duration(seconds: 30);
 
   final Set<String> _loading = {};
@@ -34,7 +36,8 @@ class FirmwareRepository extends ChangeNotifier {
   final Map<String, ({String reason, bool network})> _failed = {};
 
   /// Presses of retry per firmware, numbering the log line a failed one gets.
-  /// A press that started nothing still counts, so the numbers can skip.
+  /// A press that succeeded or started nothing still counts, so the numbers
+  /// in the log can skip.
   final Map<String, int> _retries = {};
 
   FirmwareDirectory? directoryFor(FirmwareEntry entry) =>

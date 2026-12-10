@@ -22,8 +22,10 @@ enum FirmwareFetchState {
   /// hand.
   ///
   /// Mostly a first run's state, or one after the cache was cleared: with a
-  /// copy on disk, a network that will not answer gets that copy, of any age,
-  /// and the attempt reads as [ready].
+  /// copy on disk, a network that refuses or drops the connection gets that
+  /// copy, of any age, and the attempt reads as [ready]. A server that takes
+  /// the connection and then says nothing is the exception - the
+  /// repository's deadline runs out before the one that would serve the copy.
   failed,
 
   /// The last attempt got an answer this app could not use - a feed whose
@@ -649,6 +651,10 @@ abstract class FirmwareParser {
   /// the fetch returns, never earlier than the disk copy it may have read.
   /// The reverse does not hold - memory read from a disk copy nine minutes
   /// old outlives it by nine.
+  ///
+  /// Except after a body the reader rejected: `getJsonCached` stored it
+  /// before the reader ran, so the disk was stamped and the memory was not,
+  /// and for its ten minutes the next call is answered from disk.
   @visibleForTesting
   Future<dynamic> Function(Uri uri) fetchJson = (uri) =>
       AppHttp.getJsonCached(uri, ttl: _ttl);

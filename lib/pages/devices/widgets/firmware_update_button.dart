@@ -50,7 +50,7 @@ class FirmwareUpdateButton extends StatefulWidget {
   /// is already in flight and its answer is the one coming.
   ///
   /// With one, such a failure with no version to offer turns the button into
-  /// RETRY. Without one - the changelog page, which is handed a snapshot of
+  /// RETRY - on any channel but custom, which keeps its INSTALL. Without one - the changelog page, which is handed a snapshot of
   /// the card's state and would not see the retry land - and for an answer
   /// the app could not read, the button is a disabled CAN'T CHECK. Either way
   /// the link under it installs from a file.
@@ -264,12 +264,22 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// fetch is doing, and a version that comes back changes the card's key
   /// for this button, which replaces this State.
   ///
+  /// The inline message goes. A repair from the file link in DFU leaves one -
+  /// "power-cycle it and try again" when the Flipper did not come back - and
+  /// it stands in for the server's reason under RETRY, where a press fetches
+  /// the list rather than trying the repair again. After a press the reason
+  /// is back, and says what the press was about. The toast already said the
+  /// rest.
+  ///
   /// The guard is for two presses inside one frame: the button is disabled
   /// from the frame after the first.
   Future<void> _retry() async {
     final retry = widget.onRetry;
     if (retry == null || _retrying) return;
-    setState(() => _retrying = true);
+    setState(() {
+      _retrying = true;
+      _inlineMessage = null;
+    });
     try {
       await Future.wait([retry(), Future<void>.delayed(_retryShownFor)]);
     } finally {
@@ -583,7 +593,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// or install from a file.
   ///
   /// A network failure offers RETRY. An answer this app could not read does
-  /// not - asking again brings the same answer back - and says so rather than
+  /// not - asking again brings the same answer back, as a rule - and says so
+  /// rather than
   /// sending the user after their connection. See
   /// [FirmwareFetchState.unreadable].
   ///
@@ -668,10 +679,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       return _ResolvedButtonState(
         label: l10n.fwuLabelNoUpdate,
         color: _inactiveColor,
-        // Not a failure - that went to _unfetched above - so the server
-        // answered, now or on an earlier run whose copy the disk cache served
-        // when the network did not. It used to say it could not be reached
-        // here all the same. #627.
+        // Not a failure - that went to _unfetched above - so the list in hand
+        // is one the server gave, now or earlier and served from the disk
+        // cache. It used to say it could not be reached here all the same.
+        // #627.
         description: description ?? l10n.fwuDescNoBuild,
         enabled: false,
       );
