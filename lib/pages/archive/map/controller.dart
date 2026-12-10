@@ -80,8 +80,10 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     await _settings.load();
     _scanSubfolders = _settings.scanSubfolders;
     _settings.addListener(_onSettingsChanged);
-    await loadFiles();
-    await requestLocation();
+    // Neither waits for the other. The location picker needs the fix and not
+    // the pins, and reading every file of a large archive first held the fix
+    // back - and with it the picker's centring - for as long as that took.
+    await Future.wait([loadFiles(), requestLocation()]);
   }
 
   /// Retries the location handshake when the app comes back to the foreground:

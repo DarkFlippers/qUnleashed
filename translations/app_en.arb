@@ -7656,6 +7656,16 @@
     "description": "Shown while this device is being located."
   },
 
+  "mapGoToMyLocation": "Go to my location",
+  "@mapGoToMyLocation": {
+    "description": "Tooltip of the button in the map's location picker that moves the map to where this device is, so the file's location can be set there."
+  },
+
+  "mapLocationUnavailable": "Could not get your location",
+  "@mapLocationUnavailable": {
+    "description": "Shown in the map's location picker when the system reports an error instead of this device's location."
+  },
+
   "mapEnableLocationDistance": "Enable location to see distance",
   "@mapEnableLocationDistance": {
     "description": "Hint shown when the distance cannot be computed."
