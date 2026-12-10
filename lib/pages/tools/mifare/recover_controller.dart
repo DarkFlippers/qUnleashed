@@ -1042,10 +1042,10 @@ class RecoverController extends ChangeNotifier {
           },
           // Stop means stop: without this the write runs to completion against
           // a device the user has walked away from, or long after they asked it
-          // to end. On a live link the firmware's stream is closed cleanly and
-          // the half-written file deleted; a cancel before the first frame, or
-          // while the upload waits out a reconnect, sends and deletes
-          // nothing.
+          // to end. A cancel seen between frames closes the firmware's stream
+          // cleanly and deletes the half-written file; one before the first
+          // frame, while the upload waits out a reconnect, or as an attempt
+          // fails sends and deletes nothing.
           isCancelled: () => _stopping,
         );
         _wroteCandidates = true;
@@ -1063,8 +1063,10 @@ class RecoverController extends ChangeNotifier {
         // every card behind this one would be cancelled the same way.
         if (!_disposed) {
           // No candidateCount: that row reads "N candidate keys -> <file>",
-          // and there is no whole file to name - deleted on the way out,
-          // never started, or a partial one a link drop left behind.
+          // and this run's candidates did not land - deleted on the way out;
+          // never started, which leaves an earlier run's file for this card
+          // as it was; or cut short by a link drop, which may leave a partial
+          // file in its place.
           _addStaticEntry(cuid: dict.cuid, note: l10n.mfCandidatesStopped);
           notifyListeners();
         }
@@ -1073,7 +1075,8 @@ class RecoverController extends ChangeNotifier {
         LogService.error('[Recover] static dict write failed: $e\n$st');
         _hadFailure = true;
         // No candidateCount: that row reads "N candidate keys -> <file>", and
-        // there is no file on the device to point at.
+        // there is no file of this run's candidates on the device to point
+        // at.
         _addStaticEntry(
           cuid: dict.cuid,
           note: l10n.mfWriteFailed(body.entries),

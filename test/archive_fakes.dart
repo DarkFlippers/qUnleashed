@@ -114,9 +114,9 @@ mixin FlipperRpcFake implements FlipperClient {
   /// has one: a fake with a dead link that forgot to override this would
   /// otherwise be told the link came back, and pass for that reason.
   ///
-  /// Three waiters reach this through the mixin - the sync loop's retry, the
-  /// delete loop's link check, and flipperlib's own upload restart
-  /// (`client/api/storage.dart`). The third is dormant here only because
+  /// Two waiters reach this through the mixin - the delete loop's link
+  /// check, and flipperlib's own restart of a chunked read or write
+  /// (`client/api/storage.dart`). The second is dormant here only because
   /// [isLinkDropError] above answers false, which is worth knowing before
   /// relying on the count.
   @override

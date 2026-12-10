@@ -549,15 +549,18 @@ class FileManagerController extends ChangeNotifier {
       _track(t, row, isDir: pendingDirs?[job.item], size: progress.itemTotal);
       // A read or a write the link dropped under has already waited for its
       // Flipper inside flipperlib, up to the reconnect's own deadline, and
-      // been tried again once it was back. Nothing here waits or retries.
+      // been tried again - once - when it was back; a move's delete does the
+      // same in [_deleteMoved]. Nothing here waits or retries.
       final ok = await job.run(target, (p) {
         progress.file = p;
         publish();
       });
       if (!ok) {
-        // Cancelled while it failed - flipperlib names a cancel only where
-        // it sees one - is cancelled, even on the last file, which has no
-        // file after it to notice.
+        // Cancelled while it failed is cancelled, even on the last file,
+        // which has no file after it to notice. flipperlib asks whether it
+        // is cancelled between frames and around its reconnect wait, so a
+        // read that fails for another reason - or a local save that does -
+        // comes back as a failure.
         _throwIfCancelled(t, job.remote);
         outcome.fail(job);
       }
@@ -597,8 +600,9 @@ class FileManagerController extends ChangeNotifier {
   /// Gone, not merely down. A binding is not alive for the whole of an
   /// automatic reconnect either, and a batch that stopped there would count
   /// every file after a BLE drop as failed while the Flipper came back a
-  /// second later. On its way back is never for long: flipperlib gives a
-  /// reconnect a deadline, and one that misses it ends the session.
+  /// second later. On its way back lasts at most the reconnect's deadline -
+  /// [FlipperClient.reconnectSettle] + `reconnectTimeout` from the fault,
+  /// about ninety seconds - and one that misses it ends the session.
   ///
   /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
   /// to the Flipper it started on, and the active one may be another.
@@ -1150,9 +1154,58 @@ class FileManagerController extends ChangeNotifier {
       if (!await _write(t, target, bytes, (p) => onProgress(0.5 + p / 2))) {
         return false;
       }
-      return !move || await delete(from);
+      return !move || await _deleteMoved(t, from);
     },
   );
+
+  /// Deletes the source of a file [t] has just moved, asking once more after
+  /// a link drop.
+  ///
+  /// The read and the write before it wait out a reconnect inside flipperlib
+  /// and go on, but `storageDelete` has no restart of its own. A drop during
+  /// it failed the move with the copy already at its destination and the
+  /// source still in place, and the next try met a conflict. So it waits for
+  /// its Flipper as they do - up to the reconnect's own deadline, or until
+  /// [t] is cancelled - and asks once more. The first request may have
+  /// landed before its answer was lost, so a source already gone is deleted.
+  Future<bool> _deleteMoved(_Transfer t, String from) async {
+    Future<void> send() => _client.storageDelete(
+      DeleteRequest(path: from, recursive: false),
+      timeout: const Duration(seconds: 60),
+    );
+    Object failure;
+    try {
+      await send();
+      return true;
+    } catch (e) {
+      failure = e;
+    }
+    if (_client.isLinkDropError(failure) && await _flipperBack(t)) {
+      try {
+        await send();
+        return true;
+      } on FlipperRpcStorageNotExistException {
+        return true;
+      } catch (e) {
+        failure = e;
+      }
+    }
+    _throwIfCancelled(t, from);
+    _error = _lastFailure = '$failure';
+    LogService.caught('[FileManager] delete $from failed: $failure');
+    _notify();
+    return false;
+  }
+
+  /// Waits for the Flipper [t] is bound to - a wait inside a task follows the
+  /// task's own session - for as long as its reconnect may take, or until [t]
+  /// is cancelled. True when it is back.
+  Future<bool> _flipperBack(_Transfer t) => Future.any([
+    _client.waitForRpcSession(
+      FlipperClient.reconnectSettle + _client.reconnectTimeout,
+    ),
+    t.stopped.future.then((_) => false),
+  ]);
 
   Future<bool> rename(String oldPath, String newPath) async {
     try {

@@ -523,8 +523,9 @@ class LogService {
   /// exception to the exception: it logs its own failures at error - except a
   /// link drop, which it records at info and restarts once the link is back,
   /// so a send whose link did not come back is still the app's to keep.
-  /// `storageReadChunked` records a drop the same way and logs nothing else,
-  /// so every read failure is the app's.
+  /// `storageReadChunked` records a drop at info the same way, and logs no
+  /// failure at error - not a refusal, not a second drop - so every read
+  /// failure is the app's.
   ///
   /// Or when the app's own state ends up disagreeing with the device's as a
   /// result. flipperlib records the write that failed; it cannot know that the

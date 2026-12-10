@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
@@ -52,6 +53,18 @@ class _RefusingFlipper implements FlipperClient {
     connecting = reconnecting;
   }
 
+  /// The Flipper is back, refusing nothing.
+  void restore() {
+    alive = true;
+    connecting = false;
+    refuses = null;
+  }
+
+  /// Whether the failure [drop] leaves is one flipperlib takes for a link
+  /// drop, and waits out. Off, its chunked read and write rethrow it at
+  /// once, which leaves the batch's own half to test.
+  bool dropIsLinkDrop = false;
+
   @override
   FlipperSessionBinding bindCurrentSession() => alive || connecting
       ? FlipperSessionBinding.to(
@@ -66,22 +79,33 @@ class _RefusingFlipper implements FlipperClient {
   /// Paths a delete was asked for, refused or not.
   final deletes = <String>[];
 
+  /// Runs as a delete reaches the Flipper, before it is answered.
+  void Function()? onDelete;
+
   /// Reads asked for, refused or not.
   var reads = 0;
 
   /// Runs as a read reaches the Flipper, refused or not.
   void Function()? onRead;
 
-  /// The timeout of every wait for the session, in order - none of which
-  /// should come from the file manager itself, which leaves waiting for a
-  /// reconnect to flipperlib's read and write.
+  /// The timeout of every wait for the session, in order: flipperlib's, from
+  /// inside a chunked read or write, and a move's delete.
   final waits = <Duration>[];
 
+  /// What a wait for the session answers: that the Flipper did not come back,
+  /// unless a case says otherwise.
+  Future<bool> Function() waitAnswer = () async => false;
+
   @override
-  Future<bool> waitForRpcSession(Duration timeout) async {
+  Future<bool> waitForRpcSession(Duration timeout) {
     waits.add(timeout);
-    return false;
+    return waitAnswer();
   }
+
+  /// Read by flipperlib's chunked read and write after a link drop, for how
+  /// long to wait for the session. Its own default.
+  @override
+  Duration reconnectTimeout = const Duration(seconds: 90);
 
   @override
   bool get isRpcReady => true;
@@ -95,7 +119,8 @@ class _RefusingFlipper implements FlipperClient {
   Transport? get transport => null;
 
   @override
-  bool isLinkDropError(Object e) => false;
+  bool isLinkDropError(Object e) =>
+      dropIsLinkDrop && refuses != null && identical(e, refuses);
 
   @override
   Future<T> runTask<T>(
@@ -125,6 +150,7 @@ class _RefusingFlipper implements FlipperClient {
     }
     if (request.hasStorageDeleteRequest()) {
       deletes.add(request.storageDeleteRequest.path);
+      onDelete?.call();
     }
     if (request.hasStorageReadRequest()) {
       reads++;
@@ -337,26 +363,31 @@ void main() {
 
         final result = await ctrl.uploadLocal(paths);
 
-        expect(writes, 3, reason: 'each file once, and none of them again');
+        expect(
+          ctrl.lastFailure,
+          contains('No active transport'),
+          reason: 'the last file failed, and the batch did not stop',
+        );
+        expect(writes, 3, reason: 'b.sub and c.sub were tried, none twice');
         expect(result.failed, 3);
-        expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
         expect(client.waits, isEmpty, reason: 'the batch waits for nothing');
       },
     );
 
-    // A read that failed while the user was cancelling it comes back as a
-    // failure - flipperlib names a cancel only where it sees one - and the
-    // batch still ends cancelled. On its last file, which has no file after
-    // it to notice the cancel.
+    // A file that failed while the user was cancelling it comes back as a
+    // failure where flipperlib could not see the cancel - here a local save,
+    // after a read that came through - and the batch still ends cancelled.
+    // On its last file, which has no file after it to notice the cancel.
     test(
       'ends cancelled when its last file failed as it was cancelled',
       () async {
         final local = useTempRoot();
-        client
-          ..drop()
-          ..onRead = () {
-            if (client.reads == 2) ctrl.cancelTransfer();
-          };
+        // A folder where b.sub would be saved, so the save fails.
+        io.Directory('${local.path}${io.Platform.pathSeparator}b.sub')
+            .createSync();
+        client.onRead = () {
+          if (client.reads == 2) ctrl.cancelTransfer();
+        };
 
         await expectLater(
           ctrl
@@ -370,6 +401,131 @@ void main() {
         expect(client.reads, 2);
       },
     );
+
+    // The batch's share of a drop flipperlib repairs: nothing. The write
+    // waits for its Flipper and goes again inside flipperlib, and the batch
+    // sees one file that went through.
+    test('goes through a link drop flipperlib repairs', () async {
+      client
+        ..drop()
+        ..dropIsLinkDrop = true
+        ..waitAnswer = () async {
+          client.restore();
+          return true;
+        };
+
+      final result = await ctrl.uploadLocal(paths);
+
+      expect(writes, 4, reason: 'a.sub twice, inside flipperlib, then b and c');
+      expect(result.failed, 0);
+      expect(ctrl.lastFailure, isNull);
+      expect(client.waits, hasLength(1), reason: "flipperlib's wait, once");
+    });
+
+    // A Cancel is what a frozen progress bar draws, and flipperlib's wait
+    // for the reconnect is where it freezes. The batch hands it the cancel,
+    // and the wait ends on it at once rather than at the reconnect's
+    // deadline.
+    test("takes a cancel during its Flipper's reconnect at once", () async {
+      client
+        ..drop()
+        ..dropIsLinkDrop = true
+        ..waitAnswer = () {
+          ctrl.cancelTransfer();
+          return Completer<bool>().future;
+        };
+
+      await expectLater(
+        ctrl.uploadLocal(paths).timeout(const Duration(seconds: 2)),
+        throwsA(isA<FlipperWriteCancelledException>()),
+      );
+      expect(writes, 1, reason: 'no restart after the cancel');
+      expect(client.waits, hasLength(1));
+    });
+
+    test(
+      "takes a cancel during its Flipper's reconnect at once, downloading",
+      () async {
+        final local = useTempRoot();
+        client
+          ..drop()
+          ..dropIsLinkDrop = true
+          ..waitAnswer = () {
+            ctrl.cancelTransfer();
+            return Completer<bool>().future;
+          };
+
+        await expectLater(
+          ctrl
+              .downloadEntriesTo([
+                for (final name in ['a.sub', 'b.sub'])
+                  RemoteEntry(name: name, size: 0, isDir: false),
+              ], destDir: local.path)
+              .timeout(const Duration(seconds: 2)),
+          throwsA(isA<FlipperReadCancelledException>()),
+        );
+        expect(client.reads, 1, reason: 'no restart after the cancel');
+        expect(client.waits, hasLength(1));
+      },
+    );
+
+    // A move's delete has no restart in flipperlib. A drop under it left the
+    // copy at its destination and the source in place, counted as failed;
+    // it waits for its Flipper and asks once more instead.
+    test("a move's delete goes again once its Flipper is back", () async {
+      client
+        ..tree = {
+          '/ext/src': [tag('x.sub', size: 0)],
+        }
+        ..dropIsLinkDrop = true
+        ..onDelete = () {
+          if (client.deletes.length == 1) client.drop();
+        }
+        ..waitAnswer = () async {
+          client.restore();
+          return true;
+        };
+
+      final failures = await ctrl.copyInto([
+        (path: '/ext/src/x.sub', isDir: false, size: 0),
+      ], move: true);
+
+      expect(failures, 0);
+      expect(client.deletes, ['/ext/src/x.sub', '/ext/src/x.sub']);
+      expect(client.waits, hasLength(1));
+      expect(ctrl.lastFailure, isNull);
+    });
+
+    // The first delete can land before its answer is lost. Asked again, the
+    // source is already gone - which is the move done, not a failure.
+    test("a move's delete that landed before the drop is done", () async {
+      client
+        ..tree = {
+          '/ext/src': [tag('x.sub', size: 0)],
+        }
+        ..dropIsLinkDrop = true
+        ..onDelete = () {
+          if (client.deletes.length == 1) {
+            client.drop();
+          } else {
+            client.refuses = FlipperRpcStorageNotExistException(
+              Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
+            );
+          }
+        }
+        ..waitAnswer = () async {
+          client.restore();
+          return true;
+        };
+
+      final failures = await ctrl.copyInto([
+        (path: '/ext/src/x.sub', isDir: false, size: 0),
+      ], move: true);
+
+      expect(failures, 0);
+      expect(client.deletes, hasLength(2));
+      expect(ctrl.lastFailure, isNull);
+    });
 
     // A file the user chose to skip at the conflict question is not a failure
     // because the batch stopped before it.

@@ -193,10 +193,11 @@ class InstallEngine extends ChangeNotifier {
 
   /// A task that has not started yet simply leaves the queue. The running one
   /// cannot be torn out from under the device, so it is flagged and unwinds at
-  /// its next checkpoint: an upload on a live link closes the firmware write
-  /// stream and drops the partial file - one cancelled before it sent anything,
-  /// or while it waits out a reconnect, sends and deletes nothing - and the
-  /// download and the server build stop being waited on.
+  /// its next checkpoint: an upload cancelled between frames closes the
+  /// firmware write stream and drops the partial file - one cancelled before
+  /// its first frame, while it waits out a reconnect, or as an attempt fails
+  /// sends and deletes nothing - and the download and the server build stop
+  /// being waited on.
   void cancel(String alias) {
     if (alias.isEmpty || !_actions.containsKey(alias)) return;
     final index = _taskQueue.indexWhere((task) => task.alias == alias);

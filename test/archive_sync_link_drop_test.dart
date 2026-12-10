@@ -32,9 +32,10 @@ import 'kept_lines.dart';
 /// The retry itself is flipperlib's now: `storageReadChunked` waits for the
 /// session and goes on, as the write does (dart-flipperlib#42), and the sync's
 /// own wait and second request went. What stays the sync's is what follows: a
-/// read that came through is one more file, and a drop that outlasted the
-/// read's wait ends the sync. [_SyncFlipper.waits] counts both the read's wait
-/// and any of the sync's, so a wait of the sync's own coming back shows.
+/// read that came through is one more file, and a drop that reaches the sync
+/// - one that outlasted the read's wait, or came again under its restart -
+/// ends it. [_SyncFlipper.waits] counts both the read's wait and any of the
+/// sync's, so a wait of the sync's own on that path shows.
 const _nfcRoot = '/ext/nfc';
 
 class _SyncFlipper with FlipperRpcFake, ArchiveRpcFake {
@@ -149,7 +150,7 @@ void main() {
 
   /// Four tags with the link dropping once on `b`, then a full sync.
   ///
-  /// The arrange and act of three cases below, which were byte-identical and
+  /// The arrange and act of two cases below, which were byte-identical and
   /// had to be edited in lockstep - the shape where one gets changed and the
   /// other silently stops testing what its name says. The cases stay separate
   /// because they make different claims; only the setup is shared.
@@ -170,7 +171,7 @@ void main() {
       // already repaired.
       await syncWithDropOnB();
 
-      expect(client.waits, 1, reason: 'the read waited, and nothing else');
+      expect(client.waits, 1, reason: 'the read waited');
       expect(
         client.reads,
         containsAllInOrder([

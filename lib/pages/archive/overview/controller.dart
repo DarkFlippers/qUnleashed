@@ -1482,9 +1482,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
       publish(0);
       // A read the link drops under waits for the automatic reconnect inside
-      // flipperlib, up to the reconnect's own deadline, and goes on from
-      // where it was once the link is back. What comes out as a link drop is
-      // one that outlasted that: a session that did not come back.
+      // flipperlib, up to the reconnect's own deadline, and goes on from the
+      // window it lost - once. What still comes out as a link drop is a
+      // session that did not come back, or a link that dropped again under
+      // the restart; either way the sync stops.
       final attempt = await _downloadAndApply(keyId, key, onProgress: publish);
       if (attempt.outcome != _Download.saved) {
         failed++;
@@ -1500,11 +1501,11 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       }
       done++;
       notifyListeners();
-      // Every remaining file would now fail against a dead transport, each
-      // after waiting out a reconnect that is not coming - and in the field,
-      // before flipperlib waited at all, 2267 outbound entries from one sync,
-      // a burst that overflows the SDK's envelope cache and evicts the error
-      // events it was holding.
+      // Every remaining file would now fail at once against a dead transport
+      // - flipperlib's wait answers false at once for a session that has
+      // ended. In the field, before the sync stopped here, that was 2267
+      // outbound entries from one sync, a burst that overflows the SDK's
+      // envelope cache and evicts the error events it was holding.
       if (attempt.outcome == _Download.linkDropped) {
         stoppedEarly = true;
         break;
@@ -1599,8 +1600,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         // and reported the whole thing as done. The file was still on the
         // Flipper and the next sync pulled it straight back. #373.
         //
-        // Waited out before it counts as a failure, the way the sync loop
-        // waits: auto-reconnect is on with a 600ms settle, and a settle
+        // Waited out before it counts as a failure, the way a sync's read
+        // waits inside flipperlib: auto-reconnect is on with a 600ms settle, and a settle
         // landing inside a delete of forty files is not a reason to abandon
         // the other thirty-nine.
         if (!linkGone && !_client.isConnected && !await _linkIsBack()) {
@@ -1718,17 +1719,18 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Waits out a reconnect settle, answering whether the link came back.
   ///
-  /// Ten seconds and not the sync loop's thirty. A sync publishes
-  /// [_syncProgress] around its waits, so the screen says what is happening;
-  /// nothing on the delete path publishes anything and the action stays
-  /// tappable, so a long wait is an archive that looks frozen. Ten covers the
+  /// Ten seconds and not the reconnect's whole deadline, which a sync's read
+  /// waits out inside flipperlib. The sync shows the file it is on while that
+  /// read waits; nothing on the delete path shows anything and the action
+  /// stays tappable, so a long wait is an archive that looks frozen. Ten covers the
   /// 600ms settle and a reconnect that has to scan first; past that the
   /// delete reports what it managed and the user can ask again.
   ///
   /// The catch is for a promise this does not own: `waitForRpcSession` answers
   /// a timeout rather than throwing it, but it subscribes to a connection
-  /// stream to do that, and an error there does not end that stream. A throw escaping here would abandon the queue with nothing set
-  /// and nothing logged - and the sheet's `onTap` is a `VoidCallback`, so the
+  /// stream to do that, and an error there does not end that stream. A throw
+  /// escaping here would abandon the queue with nothing set and nothing
+  /// logged - and the sheet's `onTap` is a `VoidCallback`, so the
   /// rejection would reach the log as an unlabelled `[uncaught]` instead.
   Future<bool> _linkIsBack() async {
     try {
@@ -2086,7 +2088,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// match: it already owns the `StateError` spellings a dying link
   /// produces plus `FlipperTransportError`, and `storageReadChunked` acts on
   /// the same answer before it waits for the link and goes on - so a drop
-  /// that reaches here is one that outlasted the reconnect.
+  /// that reaches here outlasted the reconnect, or came again under the
+  /// read's one restart.
   ///
   /// `error` is the exception itself and not [_lastReadError]'s rendered line.
   /// A caller that wants to group failures by cause needs something stable:
@@ -2160,7 +2163,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 /// The distinction [_Download.linkDropped] carries is not severity, it is
 /// whose problem it is: a per-file fault means ask for the next file, a dead
 /// link means stop asking. `storageReadChunked` has already waited out the
-/// reconnect, so a drop it reports is a link that did not come back.
+/// reconnect, so a drop it reports is a link that did not come back, or one
+/// that dropped again under its restart.
 enum _Download {
   /// Read, written locally, and the key is `synced`.
   saved,

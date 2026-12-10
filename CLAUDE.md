@@ -112,7 +112,7 @@ there and why it was the first thing scheduled.
   and `void` being a top type means that argument is rarely what the signature
   says — which is how it rejected silently for months (QUNLEASHED-A).
 - **Auto-reconnect is on** (`autoReconnect = true`, `reconnectSettle` 600 ms),
-  and a file upload restarts after the session is restored
+  and a chunked upload or download restarts after the session is restored
   (`client/api/storage.dart`). Code that assumes a transfer runs once is wrong.
 - **The request queue is ordered and its flags are load-bearing** — `priority`,
   `seq`, `interleavable`, `holdsTxUntilAnswer`. Do not reorder or drop them to
