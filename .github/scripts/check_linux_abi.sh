@@ -341,8 +341,11 @@ check_artifact() {
   # so the list would be silently short and the guard green over a subset of
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
   #
-  # One listing feeds both kinds of image below. Links too: sentry finds its
-  # handler by path, and a path that is a link is still the one it starts.
+  # One listing feeds both kinds of image below. Links are listed only to be
+  # refused: build/linux.sh copies and tars the bundle keeping a link a link,
+  # so one that leaves it ships dangling, and the bundle needs none - checking
+  # what a link points at on this machine would check something that does not
+  # ship.
   local listed
   if ! listed="$(find "$bundle" \( -type f -o -type l \) | sort)"; then
     die "Could not list the files under $bundle."
@@ -368,14 +371,21 @@ check_artifact() {
   local line magic
   while IFS= read -r line; do
     [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
+    if [[ -L "$line" ]]; then
+      fault "${line#"$bundle"/} is a link, which the bundle ships as a link:" \
+        "a target outside the bundle would be missing on the user's machine." \
+        "Install the file itself."
+      continue
+    fi
     if [[ "${line##*/}" =~ \.so(\.[[:digit:]]+)*$ ]]; then
       libraries+=("$line")
       continue
     fi
     # A file that cannot be opened would read as "not ELF" and drop out of the
     # check, which is the quiet failure this whole block exists to stop - so
-    # the open itself decides, not a test of the mode beforehand. A short
-    # file, or a link to a directory, opens and reads as not ELF.
+    # the open itself decides, not a test of the mode beforehand. A short or
+    # empty file reads as not ELF.
+    magic=""
     { IFS= read -r -n 4 -d '' magic || true; } <"$line" ||
       die "Cannot read $line, so whether it is a program that needs its" \
         "execute bit is unknown. Refusing to pass."
@@ -403,11 +413,10 @@ check_artifact() {
   # The mode, not `-x`: that asks whether whoever runs this guard may execute
   # the file, and root may whenever anyone may. What ships is the mode, and
   # the user who starts the app is not always the file's owner - a package
-  # installs it as root's - so all three bits are required. Of the file a
-  # link points at, since that is what is executed.
+  # installs it as root's - so all three bits are required.
   local mode
   for program in "${programs[@]}"; do
-    mode="$(stat -L -c %a -- "$program")" ||
+    mode="$(stat -c %a -- "$program")" ||
       die "Could not read the mode of $program."
     (((8#$mode & 8#111) == 8#111)) || fault \
       "${program#"$bundle"/} is a program without its execute bit for" \
@@ -577,8 +586,8 @@ case "${1:-}" in
     [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
     # Its physical path, because every path this script prints or compares is
     # built as "$bundle/...": a trailing slash from tab completion, or two,
-    # would break the comparison with what find prints, and find does not
-    # descend into a bundle given as a link, so it would list nothing. Without
+    # would break the comparison with what find prints, and find lists a
+    # bundle given as a link as the link itself, not what is in it. Without
     # CDPATH: a relative path found through it would be another directory, and
     # cd prints any path it finds that way, which would land in $bundle too.
     bundle="$(CDPATH='' cd -P -- "$bundle" && pwd -P)" ||

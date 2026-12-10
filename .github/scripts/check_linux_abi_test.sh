@@ -382,15 +382,21 @@ for mode in 655 745 750; do
     "everyone (mode $mode)" -- 2.72.4 "$ON_FLOOR"
 done
 
-# sentry starts the handler by path, and a path that is a link starts the file
-# it points at - so that file's mode is the one that counts.
-programs_bundle linked-program
-elf "$TMP/outside-handler" 644
+# A link ships as a link. One out of the bundle is missing on the user's
+# machine however good its target is here, so a good target is the test; one
+# inside it is refused as well, as the bundle needs none.
+programs_bundle link-out
+elf "$TMP/outside-handler" 755
 mkdir -p "$PROGRAMS/bin"
 ln -s "$TMP/outside-handler" "$PROGRAMS/bin/crashpad_handler"
-expect_red "a program reached through a link is checked by what it points at" \
-  "bin/crashpad_handler is a program without its execute bit for" \
-  "everyone (mode 644)" -- 2.72.4 "$ON_FLOOR"
+expect_red "a link out of the bundle is refused, however good its target" \
+  "::error::bin/crashpad_handler is a link" -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle link-in
+mkdir -p "$PROGRAMS/bin"
+ln -s ../lib/crashpad_handler "$PROGRAMS/bin/crashpad_handler"
+expect_red "a link inside the bundle is refused too" \
+  "::error::bin/crashpad_handler is a link" -- 2.72.4 "$ON_FLOOR"
 
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
@@ -438,6 +444,11 @@ elf "$PROGRAMS/lib/crashpad_handler.sock-helper" 644
 expect_red "a program with .so inside its name is still a program" \
   "lib/crashpad_handler.sock-helper is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
+programs_bundle so-suffix
+elf "$PROGRAMS/lib/helper_also" 644
+expect_red "a program whose name merely ends in so is still a program" \
+  "lib/helper_also is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
 
 # Required by name, or a bundle with no program at all checks nothing and
 # passes.
@@ -469,9 +480,9 @@ expect_red "a crash handler that is not an ELF image is refused" \
 # Tab completion adds a trailing slash, and a bundle can be reached through a
 # link. Taken as given, a slash breaks the guard's comparison of what find
 # prints with "$bundle/...", so the handler goes unmatched and the absolute
-# path lands in every message; a link is not descended into at all, so find
-# lists nothing and the bundle is refused as having no libraries. Hence green
-# runs, and the message from its first character.
+# path lands in every message; a link is listed as itself rather than walked,
+# so the bundle is refused as a link with no libraries. Hence green runs, and
+# the message from its first character.
 programs_bundle slash
 for given in "$PROGRAMS/" "$PROGRAMS//"; do
   SUT_BUNDLE="$given"
@@ -494,7 +505,7 @@ expect_red "a trailing slash on a bad bundle names the program as usual" \
 # yourself" - and checks one that was not asked for.
 SUT_BUNDLE="/"
 expect_red "the root directory is taken as given, not as no argument" \
-  "App binary not found:" -- 2.72.4 "$ON_FLOOR"
+  "App binary not found: //qunleashed" -- 2.72.4 "$ON_FLOOR"
 
 # A relative bundle is the one under the current directory, whatever CDPATH
 # the caller has: through it, cd would go to the decoy and print its path,
