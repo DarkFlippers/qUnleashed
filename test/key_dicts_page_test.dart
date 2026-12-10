@@ -24,6 +24,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'key_dict_fakes.dart';
+import 'view_size.dart';
 
 /// A client the page only hears the link from: it is given its device
 /// directly.
@@ -500,9 +501,7 @@ void main() {
 
     testWidgets('a 32-digit key is four rows of cells wide enough to tap on a '
         'small phone', (tester) async {
-      tester.view.physicalSize = const Size(360 * 3, 760 * 3);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
+      sizeView(tester, const Size(360, 760));
       await _pump(
         tester,
         FakeKeyDictDevice({

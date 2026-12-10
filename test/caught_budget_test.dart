@@ -624,7 +624,11 @@ const Map<String, int> kBudget = {
   //
   // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
   //    so nothing was pasted. Once per paste the user asked for (#594).
-  'pages/tools': 27,
+  //
+  // 28. `_KeyInputSheetState._paste`, the same for a key: the hex pad's Paste
+  //    could not read the clipboard, so no key went in. The sheet says the
+  //    clipboard holds none; the line says why. Once per Paste pressed.
+  'pages/tools': 28,
   'pages/flibler': 0,
   'pages/apps': 1,
   'components': 5,
