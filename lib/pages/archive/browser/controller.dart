@@ -595,7 +595,8 @@ class FileManagerController extends ChangeNotifier {
     }
 
     // Only a write is traced file by file, so only a batch of writes needs
-    // gathering under one transaction.
+    // gathering under one transaction. `t.upload` is every transfer that
+    // writes to the Flipper - an upload, a copy or a move.
     if (jobs.length > 1 && t.upload) {
       await _traceBatch(jobs, outcome, runAll);
     } else {
@@ -609,7 +610,7 @@ class FileManagerController extends ChangeNotifier {
   /// own. One transaction a file was about eight envelopes a second for a
   /// folder of small files, and on Android, iOS and macOS the native SDK keeps
   /// at most `maxCacheItems` (30) on disk, deleting the oldest when more arrive
-  /// than it can send - an error report queued behind them included. #636.
+  /// than it can send - an error report among them included. #636.
   ///
   /// `traced` binds this transaction to the scope when nothing else is bound,
   /// and `_write`'s own `traced` finds it there and starts a child; a single
@@ -617,14 +618,20 @@ class FileManagerController extends ChangeNotifier {
   /// that reads the bound span attaches to it as well - another `traced`
   /// operation, the HTTP spans `Telemetry._recordExchange` builds - between
   /// files as well as during a write. When another transaction was bound
-  /// first, the batch and the files all attach to that one instead, and once
-  /// it finishes each remaining file is a transaction of its own again.
+  /// first, the batch and each file are children of that one instead - the
+  /// files beside the batch, not under it, since a child span is never bound.
+  /// Each file then goes under whatever is bound when it starts, and is a
+  /// transaction of its own only when nothing is: a screen's transaction waits
+  /// for its children, so it stays bound until the user navigates, but a
+  /// `traced` operation that ends mid-batch leaves the rest of the files to
+  /// one transaction each, as before.
   ///
   /// **The totals are noted here** because the SDK creates only the first
   /// `maxSpans` (1,000) spans of a transaction, of any kind, and a no-op for
   /// the rest - so a large folder cannot be counted from its spans, and the
-  /// `restarts` of a file past that limit go nowhere. On a cancel, the files
-  /// not reached are in neither `failed` nor `skipped`.
+  /// `restarts` of a file past that limit go nowhere. On a cancel, the file it
+  /// landed on and every file after it are in neither `failed` nor
+  /// `skipped`.
   Future<void> _traceBatch(
     List<_Job> jobs,
     _Outcome outcome,
@@ -795,8 +802,9 @@ class FileManagerController extends ChangeNotifier {
       return true;
     } on FlipperCancelledException {
       // The user's own decision rather than a fault, so `cancelled`, which
-      // `traced` keeps through the rethrow. The field stays as well: queries
-      // written before the status existed filter on it.
+      // `traced` keeps through the rethrow. The field stays too: earlier
+      // releases sent a cancelled write as `internal_error` with only this
+      // field to tell it apart, and one query on it covers both.
       trace.cancelled();
       trace.note('cancelled', true);
       rethrow;

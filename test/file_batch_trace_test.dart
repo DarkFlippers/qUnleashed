@@ -182,7 +182,7 @@ void main() {
     expect(batch.childOperations, hasLength(2));
   });
 
-  test('a download is left as it was: nothing traced', () async {
+  test('a download is not traced', () async {
     await ctrl.downloadEntriesTo([
       for (final name in ['a.nfc', 'b.nfc'])
         RemoteEntry(name: name, size: 0, isDir: false),
