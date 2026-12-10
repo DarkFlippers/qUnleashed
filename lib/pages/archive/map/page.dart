@@ -303,8 +303,7 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     await _controller.ensureLocation();
     if (!mounted || _controller.userPosition != null) return;
     final (message, type) = switch (_controller.locationStatus) {
-      MapLocationStatus.requesting ||
-      MapLocationStatus.granted => (
+      MapLocationStatus.requesting || MapLocationStatus.granted => (
         context.l10n.mapLocating,
         QNotificationType.info,
       ),
