@@ -57,9 +57,17 @@ class FirmwareRepository extends ChangeNotifier {
   /// read as checking, not as the failure it is retrying. Past that, a failure
   /// is worth saying even when an older directory is still on screen, and only
   /// a directory that arrived without a failure after it is [ready].
+  ///
+  /// A failure says which kind it was, by the same classification that picks
+  /// its log level: the user's network can be retried, an answer this app
+  /// cannot read cannot. See [FirmwareFetchState.unreadable].
   FirmwareFetchState stateFor(FirmwareEntry entry) {
     if (isLoading(entry)) return FirmwareFetchState.loading;
-    if (failedFor(entry)) return FirmwareFetchState.failed;
+    if (_failed[entry.shortName] case final failure?) {
+      return failure.network
+          ? FirmwareFetchState.failed
+          : FirmwareFetchState.unreadable;
+    }
     return directoryFor(entry) == null
         ? FirmwareFetchState.loading
         : FirmwareFetchState.ready;
@@ -102,14 +110,21 @@ class FirmwareRepository extends ChangeNotifier {
   Future<void> refresh() =>
       Future.wait(QAppConfig.firmware.firmwares.map(_fetch));
 
-  /// Fetches [entry]'s directory again, whether or not the last one is fresh.
+  /// Fetches [entry]'s directory again, for a user who asked.
   ///
-  /// Not [ensure], which a directory still inside its TTL satisfies: a forced
-  /// [refresh] that failed leaves exactly that behind, and a retry that did
-  /// nothing would read as the server failing again.
-  Future<void> retry(FirmwareEntry entry) => _fetch(entry);
+  /// Not [ensure], which a directory still fresh in memory satisfies without
+  /// asking anything - and a forced [refresh] that failed can leave one. The
+  /// fetch itself still goes through [AppHttp.getJsonCached], whose disk copy
+  /// answers inside its own ten minutes; after a network failure there is no
+  /// fresh copy there to answer, which is the case a retry is offered for.
+  ///
+  /// A failure is said again even when it is the same one, unlike every other
+  /// path here: those are the app asking on its own, and this is a person
+  /// waiting on the answer, whose "retry does nothing" report should find a
+  /// line for each press.
+  Future<void> retry(FirmwareEntry entry) => _fetch(entry, asked: true);
 
-  Future<void> _fetch(FirmwareEntry entry) async {
+  Future<void> _fetch(FirmwareEntry entry, {bool asked = false}) async {
     final key = entry.shortName;
     if (_loading.contains(key)) return;
     _loading.add(key);
@@ -124,7 +139,7 @@ class FirmwareRepository extends ChangeNotifier {
     } catch (e, st) {
       // Not ours to absorb - carrying on past either is undefined.
       if (e is OutOfMemoryError || e is StackOverflowError) rethrow;
-      _recordFailure(key, e, st);
+      _recordFailure(key, e, st, asked: asked);
     } finally {
       _loading.remove(key);
       notifyListeners();
@@ -152,18 +167,27 @@ class FirmwareRepository extends ChangeNotifier {
   /// the app's own doing - a feed this can no longer read at all (#133), or a
   /// bug - and it lands on every user at once, so it must not be filed
   /// alongside airplane mode.
-  void _recordFailure(String key, Object e, StackTrace st) {
+  ///
+  /// [asked] is a press of retry, which is said every time: see [retry].
+  void _recordFailure(
+    String key,
+    Object e,
+    StackTrace st, {
+    required bool asked,
+  }) {
     final network = _isNetwork(e);
     final reason = '$e';
     final previous = _failed[key];
     _failed[key] = (reason: reason, network: network);
-    if (previous != null &&
+    if (!asked &&
+        previous != null &&
         previous.reason == reason &&
         previous.network == network) {
       return;
     }
     final message =
-        '[Firmware] $key directory fetch failed: ${LogService.describe(e, st)}';
+        '[Firmware] $key directory fetch failed${asked ? ' on retry' : ''}: '
+        '${LogService.describe(e, st)}';
     if (network) {
       LogService.warn(message);
     } else {

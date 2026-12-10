@@ -44,7 +44,7 @@ class FirmwareController extends ChangeNotifier {
   ///
   /// Release until something settles it - a stored choice, a tap, or the
   /// fallback once a directory is in hand - because release is what that
-  /// fallback picks. It used to be custom, the one channel that needs no
+  /// fallback prefers. It used to be custom, the one channel that needs no
   /// directory, and a launch that never got one stayed there: a card offering
   /// nothing but a file picker, with no word that the update server had not
   /// answered. #627.
@@ -82,9 +82,10 @@ class FirmwareController extends ChangeNotifier {
   void ensureDirectory(FirmwareEntry entry) => _repo.ensure(entry);
 
   /// Asks for [entry]'s directory again, after a fetch that failed.
-  void retryDirectory(FirmwareEntry entry) => unawaited(
-    guarded('[Firmware] retry directory', () => _repo.retry(entry)),
-  );
+  ///
+  /// Completes when the answer is in, and never rejects: the repository
+  /// records a failure rather than throwing it.
+  Future<void> retryDirectory(FirmwareEntry entry) => _repo.retry(entry);
 
   void setChannel(FirmwareEntry entry, String channelId) {
     final selection = _selectionFor(entry.shortName);
@@ -122,8 +123,9 @@ class FirmwareController extends ChangeNotifier {
   /// Applies the stored choices, then lets the fallback fill in the rest.
   ///
   /// [UpdateSettingsStore.load] handles its own failures, so a read that did
-  /// not work leaves every selection unset and the fallback fills them in -
-  /// which is where a first run starts from anyway.
+  /// not work leaves every selection unset and the fallback fills them in once
+  /// a directory is in hand - which is where a first run starts from anyway.
+  /// Until then an unset selection reads as release: see [selectedChannelId].
   Future<void> _restore() async {
     await _settings.load();
     if (_disposed) return;
@@ -171,9 +173,10 @@ class FirmwareController extends ChangeNotifier {
     // picked, which is exactly what stops the clause below from correcting
     // it. With nothing remembered, settling on custom is what left an offline
     // launch with a file picker and no reason for it (#627) - the selection
-    // stays empty instead, and [selectedChannelId] reads it as release. The
-    // directory cache is in-memory only, so this is every cold start, not an
-    // edge case.
+    // stays empty instead, and [selectedChannelId] reads it as release.
+    // [FirmwareRepository.directoryFor] reads the parser's in-memory copy,
+    // which is empty until a run's first fetch resolves - even one the disk
+    // cache answers - so this is every cold start, not an edge case.
     if (directory == null) return;
     final channels = _channelsForDirectory(directory);
     final selected = selection.channelId;

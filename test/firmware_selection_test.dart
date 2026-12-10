@@ -82,12 +82,30 @@ void main() {
       giveChannels(['release', 'development']);
 
       await withController((fw) async {
+        // Release is also what an empty selection reads as (#627), so this
+        // names the default and cannot show the fallback ran: the next case
+        // does.
+        for (final entry in QAppConfig.firmware.firmwares) {
+          expect(
+            fw.selectedChannelId(entry),
+            'release',
+            reason: entry.shortName,
+          );
+        }
+      });
+    });
+
+    test('with nothing stored and no release channel it settles on the '
+        'first one the feed has', () async {
+      giveChannels(['development', 'release-candidate']);
+
+      await withController((fw) async {
         // Every firmware, not just the first: the fallback loops them all, and
         // asserting only on the first would let it be narrowed unnoticed.
         for (final entry in QAppConfig.firmware.firmwares) {
           expect(
             fw.selectedChannelId(entry),
-            'release',
+            'development',
             reason: entry.shortName,
           );
         }
@@ -112,9 +130,10 @@ void main() {
       });
     });
 
-    // The custom channel is the one the fallback treats as "nobody has chosen
-    // yet", so a remembered choice of it has to be marked as a real choice or
-    // it is silently replaced on every launch.
+    // The fallback moves off an unpicked custom channel once the feed has real
+    // ones - a directory that had none leaves exactly that behind - so a
+    // remembered choice of it has to be marked as a real choice or it is
+    // silently replaced on every launch.
     test('a remembered custom channel is not overridden', () async {
       giveChannels(['release', 'development']);
       await alreadyChose(channel: kCustomFirmwareChannelId);
@@ -133,9 +152,10 @@ void main() {
       });
     });
 
-    // The real cold start. The directory cache is in-memory only, so on first
-    // launch the channel list holds nothing but the custom entry until a
-    // network round trip finishes - and validating a remembered channel
+    // The real cold start. The controller sees no directory until a run's
+    // first fetch resolves - even one the disk cache answers - so on every
+    // launch the channel list holds nothing but the custom entry until then,
+    // and validating a remembered channel
     // against that list replaces it with custom, which counts as a choice and
     // so is never corrected when the real channels arrive. Every other test
     // here seeds the directory first, which is warmer than any real launch.
@@ -164,9 +184,10 @@ void main() {
       });
     });
 
-    // Both the restore and the fallback loop every firmware, and every other
-    // assertion here is on the first one - so narrowing either loop to `.first`
-    // would go unnoticed.
+    // The restore loops every firmware, and every other assertion here on a
+    // stored choice is on the first one - so narrowing it to `.first` would go
+    // unnoticed. The fallback's loop is pinned by the case with no release
+    // channel.
     test('every firmware is restored, not just the first', () async {
       final other = QAppConfig.firmware.firmwares.firstWhere(
         (f) => f.shortName != 'unlshd',
