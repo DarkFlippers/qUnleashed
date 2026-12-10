@@ -12,7 +12,7 @@ Ciphertext-only hardnested attack (Proxmark3-derived, via ChameleonUltraGUI),
 built as a Dart FFI library. Bitflip tables are embedded and decompressed by the
 bundled minlzlib.
                        DESC
-  s.homepage         = 'https://github.com/mishamyte/qUnleashed'
+  s.homepage         = 'https://q.unleashedflip.com/'
   s.license          = { :type => 'GPLv3' }
   s.author           = { 'qUnleashed' => 'noreply@localhost' }
 

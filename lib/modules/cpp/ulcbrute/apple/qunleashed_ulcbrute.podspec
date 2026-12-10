@@ -12,7 +12,7 @@ Recovers the 2TDEA key of a counterfeit MIFARE Ultralight-C from nonces the
 Flipper collected while erasing it: four 2^28 searches over a weak nonce
 generator (Proxmark3-derived, noproto & doegox). Bundles a trimmed DES.
                        DESC
-  s.homepage         = 'https://github.com/mishamyte/qUnleashed'
+  s.homepage         = 'https://q.unleashedflip.com/'
   s.license          = { :type => 'GPLv3' }
   s.author           = { 'qUnleashed' => 'noreply@localhost' }
 
