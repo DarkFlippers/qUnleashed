@@ -32,7 +32,8 @@
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
-# program under lib/ that lacks its execute bit, which starts on no system.
+# program in the bundle that lacks its execute bit: that one cannot start on
+# any system, floor or not (#625).
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -134,6 +135,9 @@ ROOT_DIR="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # Not configurable. build/linux.sh and linux/CMakeLists.txt both hardcode the
 # same name, so an override could only ever name a bundle that does not exist.
 APP_NAME=qunleashed
+
+# Programs the bundle must carry, relative to it - see check_artifact.
+EXPECTED_PROGRAMS=(lib/crashpad_handler)
 
 failures=0
 
@@ -346,28 +350,66 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  # Programs the app starts rather than loads: anything under lib/ that is not
-  # a shared library. sentry_flutter puts crashpad_handler there, and the app
-  # spawns it to catch native crashes. Installed without its execute bit, the
-  # spawn fails with EACCES on every start and nothing in the build or the app
-  # says so - every release up to 0.18.2 shipped that way. They are also read
-  # for the floor below like any library, since a program that cannot start on
-  # the floor is the same failure one process later.
-  local programs_listed
-  if ! programs_listed="$(find "$bundle" -path "$bundle/lib/*" -type f ! -name '*.so*' | sort)"; then
-    die "Could not list the programs under $bundle/lib."
+  # Programs the app starts rather than loads. sentry_flutter's crashpad_handler
+  # is one: the app spawns it to write a native crash's minidump. Without its
+  # execute bit the spawn fails with EACCES on every start; the build says
+  # nothing, and the app's only trace is a `failed to spawn` line on stderr.
+  # Every Linux build from 0.16.0, the first with sentry_flutter, shipped it so
+  # (#625).
+  #
+  # A program is an ELF image whose name is not a library's, anywhere in the
+  # bundle but the app binary: sentry looks for the handler beside the app, in
+  # bin/ and in lib/, so lib/ alone would miss two of its three places. The ELF
+  # test keeps data files out - icudtl.dat, or the native_assets.json a
+  # `flutter test` leaves in lib/ - which would otherwise be refused for a bit
+  # they should not have. Programs are read for the floor below like libraries,
+  # since a program that cannot start on the floor is the same failure one
+  # process later.
+  local files_listed
+  if ! files_listed="$(find "$bundle" -type f ! -name '*.so*' | sort)"; then
+    die "Could not list the files under $bundle."
   fi
   local -a programs=()
+  local magic
   while IFS= read -r line; do
-    [[ -n "$line" ]] && programs+=("$line")
-  done <<<"$programs_listed"
-  local program
+    [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
+    # An unreadable file would read as "not ELF" and drop out of the check,
+    # which is the quiet failure this whole block exists to stop.
+    [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
+      "that needs its execute bit is unknown. Refusing to pass."
+    magic=""
+    IFS= read -r -n 4 -d '' magic <"$line" || true
+    [[ "$magic" == $'\x7fELF' ]] && programs+=("$line")
+  done <<<"$files_listed"
+
+  # Required by name, so that the check cannot go quiet: with no program found
+  # it would pass having checked nothing. sentry_flutter 9.30.1 forces the
+  # crashpad backend on Linux, which is what builds the handler; 10.x forces
+  # breakpad, which runs in-process and bundles none. Moving to it is the one
+  # good reason for this to fire - then empty the list, and update ADR 0013's
+  # backend table in the same change.
+  local expected program found
+  for expected in "${EXPECTED_PROGRAMS[@]}"; do
+    found=""
+    for program in "${programs[@]+"${programs[@]}"}"; do
+      [[ "$program" == "$bundle/$expected" ]] && found=1
+    done
+    [[ -n "$found" ]] || fault \
+      "$expected is not in the bundle as an ELF program. The app starts it" \
+      "to catch a native crash; see EXPECTED_PROGRAMS in this script."
+  done
+
   for program in "${programs[@]+"${programs[@]}"}"; do
     [[ -x "$program" ]] || fault \
       "${program#"$bundle"/} is a program without its execute bit, so the app" \
       "cannot start it. Install it with install(PROGRAMS) - see the" \
       "bundled-libraries loop in linux/CMakeLists.txt."
   done
+  if ((${#programs[@]} > 0)); then
+    echo "Programs checked for their execute bit: $(
+      printf '%s\n' "${programs[@]#"$bundle"/}" | paste -sd' ' -
+    )."
+  fi
 
   local -a images=("$bundle/$APP_NAME" "${libraries[@]}" "${programs[@]+"${programs[@]}"}")
   # Which image asked for each reference, first one wins. A refusal that names
@@ -511,7 +553,10 @@ case "${1:-}" in
     # it. Zero matches and two matches are both errors - "the bundle" has to
     # mean one thing. This is the path every release takes, because
     # auto-release.yml calls this with no argument.
+    # Without its trailing slash: tab completion adds one, and every path this
+    # script prints or compares is built as "$bundle/...".
     bundle="${1:-}"
+    bundle="${bundle%/}"
     if [[ -z "$bundle" ]]; then
       candidates=()
       for candidate in "$ROOT_DIR"/build/linux/*/release/bundle; do
@@ -532,7 +577,8 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start, or not all of it would, on the floor this" \
-  "project supports. See the header of this script and #280."
+  "The Linux build would not start on the floor this project supports, or" \
+  "ships a program that cannot start at all - the faults above say which." \
+  "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

@@ -95,13 +95,23 @@ fi
 EOF
 chmod +x "$STUBS/pkg-config" "$STUBS/objdump"
 
+# elf <path> <mode> - a file the guard takes for an ELF image: it reads only
+# the four magic bytes, and the objdump stub answers for the rest.
+elf() {
+  mkdir -p "$(dirname "$1")"
+  printf '\177ELF' >"$1"
+  chmod "$2" "$1"
+}
+
 # A bundle in the shape `flutter build linux` leaves behind: the binary at the
-# root, libraries under lib/.
+# root, libraries under lib/, and sentry's crash handler beside them - which
+# the guard requires by name, so every bundle here carries a working one.
 make_bundle() {
   mkdir -p "$1/lib"
   : >"$1/qunleashed"
   : >"$1/lib/libflutter_linux_gtk.so"
   : >"$1/lib/libjni.so"
+  elf "$1/lib/crashpad_handler" 755
 }
 
 BUNDLE="$TMP/bundle"
@@ -293,21 +303,33 @@ expect_red "objdump failing on a library is refused" \
 # --- programs the app starts ------------------------------------------------
 
 # sentry_flutter's crashpad_handler, in the place the real bundle has it. Every
-# release up to 0.18.2 shipped it 0644, so the app could not start it and the
-# handler never ran. The fixtures above are all 0644 shared
-# libraries and stay green, which is the other half: a library is not a
-# program, and needs no execute bit.
-PROGRAMS="$TMP/programs"
-make_bundle "$PROGRAMS"
-: >"$PROGRAMS/lib/crashpad_handler"
+# Linux build from 0.16.0 to 0.18.2 shipped it 0644, so the app could not start
+# it and the handler never ran (#625). Each case gets a fresh bundle, so that
+# what one leaves behind cannot be what makes the next pass.
+#
+# The other half is held by every case above staying green: none of those
+# fixtures has an execute bit - not the libraries, which need none, nor the app
+# binary, whose bit build/linux.sh checks.
+programs_bundle() {
+  PROGRAMS="$TMP/programs-$1"
+  make_bundle "$PROGRAMS"
+  SUT_BUNDLE="$PROGRAMS"
+}
+
+programs_bundle no-bit
 chmod 644 "$PROGRAMS/lib/crashpad_handler"
-SUT_BUNDLE="$PROGRAMS"
 expect_red "a program without its execute bit is refused, and names it" \
   "lib/crashpad_handler is a program without its execute bit" \
   -- 2.72.4 "$ON_FLOOR"
 
-chmod 755 "$PROGRAMS/lib/crashpad_handler"
-expect_green "a program with its execute bit is accepted" -- 2.72.4 "$ON_FLOOR"
+# Not merely "not refused", which a guard that never saw the program would
+# also manage: the summary can only name the handler if it was read.
+programs_bundle read
+expect_green "a program with its execute bit is accepted, and is read" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "CURL_OPENSSL via lib/crashpad_handler" \
+  -- 2.72.4 "$(undef GLIBC_2.35 memcpy)" \
+  "STUB_SYMBOLS_crashpad_handler=$(undef CURL_OPENSSL_4 curl_easy_init)"
 
 # Read for the floor like a library, so it is named when it is the only image
 # asking for too much.
@@ -315,15 +337,86 @@ expect_red "a too-new symbol in a program only is refused, and names it" \
   "lib/crashpad_handler needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
   "STUB_SYMBOLS_crashpad_handler=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
-expect_red "objdump failing on a program is refused" \
-  "could not read" -- 2.72.4 "$ON_FLOOR" "STUB_FAIL_crashpad_handler=1"
+expect_red "objdump failing on a program is refused, and names it" \
+  "could not read $PROGRAMS/lib/crashpad_handler" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_FAIL_crashpad_handler=1"
 
-# A versioned soname is still a library. Matching `*.so` alone would take it
-# for a program and refuse it for a missing bit it should not have.
-: >"$PROGRAMS/lib/libcurl.so.4"
-chmod 644 "$PROGRAMS/lib/libcurl.so.4"
+# The handler sorts first; the one without its bit comes after it.
+programs_bundle every
+elf "$PROGRAMS/lib/zz_helper" 644
+expect_red "every program is checked for its bit, not only the first" \
+  "lib/zz_helper is a program without its execute bit" -- 2.72.4 "$ON_FLOOR"
+
+# sentry looks for its handler beside the app and in bin/ as well as in lib/,
+# so a program in either is the same program.
+programs_bundle bin
+elf "$PROGRAMS/bin/crashpad_handler" 644
+expect_red "a program outside lib/ is checked too" \
+  "bin/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# What `flutter build linux` really puts beside the programs: ICU data, assets,
+# and the native_assets.json a `flutter test` leaves in lib/. None is ELF, so
+# none is a program, and none has a bit.
+programs_bundle data
+mkdir -p "$PROGRAMS/data/flutter_assets"
+printf 'icu' >"$PROGRAMS/data/icudtl.dat"
+printf '{}' >"$PROGRAMS/data/flutter_assets/AssetManifest.json"
+printf '{}' >"$PROGRAMS/lib/native_assets.json"
+chmod 644 "$PROGRAMS/data/icudtl.dat" \
+  "$PROGRAMS/data/flutter_assets/AssetManifest.json" \
+  "$PROGRAMS/lib/native_assets.json"
+expect_green "a data file is not taken for a program" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR"
+
+# A versioned soname is still a library, ELF or not: matching `*.so` alone
+# would take it for a program and refuse it for a bit it should not have. And
+# it is still read for the floor - narrowing the libraries' own find to `*.so`
+# would leave it to neither.
+programs_bundle soname
+elf "$PROGRAMS/lib/libcurl.so.4" 644
 expect_green "a versioned shared library is not taken for a program" \
   -- 2.72.4 "$ON_FLOOR"
+expect_red "a versioned shared library is still read for the floor" \
+  "lib/libcurl.so.4 needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_SYMBOLS_libcurl_so_4=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+# Required by name, or a bundle with no program at all checks nothing and
+# passes.
+programs_bundle missing
+rm "$PROGRAMS/lib/crashpad_handler"
+expect_red "a bundle without the crash handler is refused" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle not-elf
+printf 'not a program' >"$PROGRAMS/lib/crashpad_handler"
+chmod 755 "$PROGRAMS/lib/crashpad_handler"
+expect_red "a crash handler that is not an ELF image is refused" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# Tab completion adds the slash. Built into a find pattern, it once made this
+# check find nothing and pass.
+programs_bundle slash
+chmod 644 "$PROGRAMS/lib/crashpad_handler"
+SUT_BUNDLE="$PROGRAMS/"
+expect_red "a trailing slash on the bundle changes nothing" \
+  "lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# Root reads everything, so this case means nothing there.
+if ((EUID != 0)); then
+  programs_bundle unreadable
+  printf 'secret' >"$PROGRAMS/lib/locked"
+  chmod 000 "$PROGRAMS/lib/locked"
+  expect_red "a file that cannot be read is refused, not skipped" \
+    "Cannot read $PROGRAMS/lib/locked" -- 2.72.4 "$ON_FLOOR"
+  chmod 644 "$PROGRAMS/lib/locked"
+else
+  printf '  skip  %s\n' "a file that cannot be read is refused (running as root)"
+fi
 
 SUT_BUNDLE="$BUNDLE"
 
