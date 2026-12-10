@@ -35,10 +35,10 @@ class FirmwareRepository extends ChangeNotifier {
   /// [_recordFailure] says a failure again once it is no longer the same one.
   final Map<String, ({String reason, bool network})> _failed = {};
 
-  /// Presses of retry per firmware, numbering the log line a failed one gets.
-  /// A press that succeeded or started nothing still counts, so the numbers
-  /// in the log can skip.
-  final Map<String, int> _retries = {};
+  /// Presses of retry, on any firmware, numbering the log line a failed one
+  /// gets. A press that succeeded or started nothing still counts, so the
+  /// numbers in the log can skip.
+  int _retries = 0;
 
   FirmwareDirectory? directoryFor(FirmwareEntry entry) =>
       parserForEntry(entry).cached;
@@ -112,7 +112,7 @@ class FirmwareRepository extends ChangeNotifier {
   void reset() {
     _loading.clear();
     _failed.clear();
-    _retries.clear();
+    _retries = 0;
   }
 
   Future<void> refresh() =>
@@ -135,11 +135,7 @@ class FirmwareRepository extends ChangeNotifier {
   ///
   /// A press while a fetch is already in flight starts nothing and says
   /// nothing: that fetch's own answer is the one coming.
-  Future<void> retry(FirmwareEntry entry) {
-    final key = entry.shortName;
-    final press = _retries[key] = (_retries[key] ?? 0) + 1;
-    return _fetch(entry, press: press);
-  }
+  Future<void> retry(FirmwareEntry entry) => _fetch(entry, press: ++_retries);
 
   /// [press] is set for a retry: see [retry].
   Future<void> _fetch(FirmwareEntry entry, {int? press}) async {
@@ -229,11 +225,9 @@ class FirmwareRepository extends ChangeNotifier {
   /// at once, and no retry brings it back. A block page from the user's own
   /// network rarely poses as one: over HTTPS it fails the handshake, unless a
   /// proxy the OS trusts is inspecting the traffic - and those answer 403, or
-  /// 200 with a page of HTML, both counted here as the network.
-  ///
-  /// An error status reaches here only for a user with no copy on disk:
-  /// `getJsonCached` answers one with the stale copy when it has one. A 200
-  /// whose body is not JSON reaches here either way.
+  /// 200 with a page of HTML, both counted here as the network. Which of
+  /// these reach here at all with a copy on disk: see
+  /// [FirmwareFetchState.failed].
   static bool _isNetwork(Object e) =>
       e is IOException ||
       e is TimeoutException ||

@@ -414,11 +414,7 @@ void main() {
     testWidgets('that arrived before the card did moves to its channel', (
       tester,
     ) async {
-      await UpdateSettingsStore.instance.remember(
-        'ofw',
-        channelId: 'development',
-      );
-      UpdateSettingsStore.instance.reset();
+      await alreadyChose(shortName: 'ofw', channel: 'development');
       feedEvery((_) async => <String, dynamic>{'channels': <dynamic>[]});
       PushService.instance.taps.value = const PushIntent(
         type: PushIntent.typeFirmware,

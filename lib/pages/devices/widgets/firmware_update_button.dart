@@ -202,12 +202,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
               child: TextButton(
-                onPressed: _starting
-                    ? null
-                    : switch (link) {
-                        _Link.reinstall => _confirmReinstall,
-                        _Link.installFromFile => _installFromFile,
-                      },
+                onPressed: _starting ? null : link.onTap,
                 style: TextButton.styleFrom(
                   foregroundColor: _activeColor,
                   visualDensity: VisualDensity.compact,
@@ -216,10 +211,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-                child: Text(switch (link) {
-                  _Link.reinstall => l10n.fwuReinstall,
-                  _Link.installFromFile => l10n.fwuInstallFromFile,
-                }),
+                child: Text(link.label),
               ),
             ),
         ],
@@ -285,8 +277,6 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     try {
       await Future.wait([retry(), Future<void>.delayed(_retryShownFor)]);
     } finally {
-      // A retry that brought a version back has usually replaced this State:
-      // the card keys the button on the version.
       if (mounted) setState(() => _retrying = false);
     }
   }
@@ -596,15 +586,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   ///
   /// A network failure offers RETRY. An answer this app could not read does
   /// not - asking again brings the same answer back, as a rule - and says so
-  /// rather than
-  /// sending the user after their connection. See
+  /// rather than sending the user after their connection. See
   /// [FirmwareFetchState.unreadable].
   ///
   /// Not the custom channel's state, which an offline launch used to land in:
-  /// that one says nothing about the server. The link installs from a file
-  /// and leaves the selected channel alone, so the next launch, with the
-  /// server back, is still on it. #627.
-  _ResolvedButtonState _unfetched(String? description) {
+  /// that one says nothing about the server. #627.
+  _ResolvedButtonState _unfetched() {
     if (_retrying) return _checking();
     final unreadable = widget.fetchState == FirmwareFetchState.unreadable;
     final canRetry = widget.onRetry != null && !unreadable;
@@ -612,13 +599,32 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       label: canRetry ? l10n.commonRetry : l10n.fwuLabelCantCheck,
       color: canRetry ? _activeColor : _inactiveColor,
       description:
-          description ??
+          _inlineMessage ??
           (unreadable
               ? l10n.fwuDescServerUnreadable
               : l10n.fwuDescServerUnreachable),
       enabled: canRetry,
       retries: canRetry,
-      link: _Link.installFromFile,
+      link: (label: l10n.fwuInstallFromFile, onTap: _installFromFile),
+    );
+  }
+
+  /// No version on the selected channel, past a fetch in flight.
+  ///
+  /// [label] - NO FIRMWARE or NO UPDATE - is a claim about what the server
+  /// answered. When the fetch failed there was no answer, and saying it anyway
+  /// tells someone with no network that their firmware is current - which is
+  /// the one thing nobody here knows (#118). Otherwise the list in hand is one
+  /// the server gave, now or earlier and served from the disk cache, so it
+  /// says there is no build; it used to say the server could not be reached
+  /// all the same (#627).
+  _ResolvedButtonState _noVersion(String label) {
+    if (widget.fetchState.hasFailed) return _unfetched();
+    return _ResolvedButtonState(
+      label: label,
+      color: _inactiveColor,
+      description: _inlineMessage ?? l10n.fwuDescNoBuild,
+      enabled: false,
     );
   }
 
@@ -647,18 +653,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
     if (_dfuOnly) {
       if (widget.latestVersion == null) {
-        // Three different facts, and only the last is NO FIRMWARE: a fetch
-        // still in flight - this branch comes before the CHECKING one below -
-        // a fetch that failed, and a directory that carries nothing on this
-        // channel.
+        // This branch comes before the CHECKING one below, so a fetch still in
+        // flight has to be caught here, or it reads as NO FIRMWARE.
         if (widget.fetchState.isLoading) return _checking();
-        if (widget.fetchState.hasFailed) return _unfetched(description);
-        return _ResolvedButtonState(
-          label: l10n.fwuLabelNoFirmware,
-          color: _inactiveColor,
-          description: description ?? l10n.fwuDescNoBuild,
-          enabled: false,
-        );
+        return _noVersion(l10n.fwuLabelNoFirmware);
       }
       return _ResolvedButtonState(
         label: l10n.fwuLabelRepair,
@@ -673,21 +671,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
 
     if (widget.latestVersion == null) {
-      // "NO UPDATE" is a claim about what the server answered. When the fetch
-      // failed there was no answer, and saying it anyway tells someone with no
-      // network that their firmware is current - which is the one thing nobody
-      // here knows. #118.
-      if (widget.fetchState.hasFailed) return _unfetched(description);
-      return _ResolvedButtonState(
-        label: l10n.fwuLabelNoUpdate,
-        color: _inactiveColor,
-        // Not a failure - that went to _unfetched above - so the list in hand
-        // is one the server gave, now or earlier and served from the disk
-        // cache. It used to say it could not be reached here all the same.
-        // #627.
-        description: description ?? l10n.fwuDescNoBuild,
-        enabled: false,
-      );
+      return _noVersion(l10n.fwuLabelNoUpdate);
     }
 
     return switch (_installAction()) {
@@ -698,8 +682,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         // the comparison behind "up to date" was made against whatever was
         // last fetched - which may be arbitrarily old. The latestVersion ==
         // null branch above goes to _unfetched for the same reason; here there
-        // is a version to show, so only the explanation changes - and it tells
-        // the two failures apart as _unfetched does.
+        // is a version to show, so only the explanation changes.
         description:
             description ??
             switch (widget.fetchState) {
@@ -712,7 +695,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         // Not after a failed refresh either: the install looks the channel up
         // again when it runs, so what it fetches need not be the installed
         // build.
-        link: widget.fetchState.hasFailed ? null : _Link.reinstall,
+        link: widget.fetchState.hasFailed
+            ? null
+            : (label: l10n.fwuReinstall, onTap: _confirmReinstall),
       ),
       InstallAction.update => _ResolvedButtonState(
         label: l10n.fwuLabelUpdate,
@@ -884,19 +869,12 @@ class _ResolvedButtonState {
   /// A press fetches the firmware directory again rather than installing.
   final bool retries;
 
-  /// The link under the description, if there is one.
+  /// The link under the description, if there is one: reinstalling what is
+  /// on the Flipper (#614), or installing from a file (#627).
   final _Link? link;
 }
 
-/// The links the button can carry under its description.
-enum _Link {
-  /// Installs the build already on the Flipper again. #614.
-  reinstall,
-
-  /// Installs a picked archive while the list of versions cannot be fetched
-  /// or read. #627.
-  installFromFile,
-}
+typedef _Link = ({String label, VoidCallback onTap});
 
 class _ProgressVisual {
   const _ProgressVisual({required this.value, required this.color});

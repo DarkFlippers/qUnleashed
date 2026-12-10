@@ -6,28 +6,14 @@ import 'package:qunleashed/pages/devices/firmware/repository.dart';
 import 'package:qunleashed/pages/devices/firmware/update_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'firmware_fixture.dart' show alreadyChose, withController;
+
 FirmwareDirectoryChannel channel(String id) => FirmwareDirectoryChannel(
   id: id,
   title: id,
   description: '',
   versions: const [FirmwareVersion(version: '1.0.0', changelog: '', files: [])],
 );
-
-/// Runs [body] once the controller has read its stored choices.
-///
-/// The read is asynchronous, so anything asserted before it lands is asserting
-/// against the fallback rather than against what was remembered.
-Future<void> withController(
-  Future<void> Function(FirmwareController fw) body,
-) async {
-  final fw = FirmwareController();
-  await pumpEventQueue();
-  try {
-    await body(fw);
-  } finally {
-    fw.dispose();
-  }
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -64,17 +50,6 @@ void main() {
         FirmwareDirectory(channels: [for (final id in ids) channel(id)]),
       );
     }
-  }
-
-  /// Leaves a choice on disk as a previous run would have, then drops what the
-  /// store read so the next controller has to go and fetch it.
-  Future<void> alreadyChose({
-    String shortName = 'unlshd',
-    String? channel,
-    UnleashedVariant? variant,
-  }) async {
-    await settings.remember(shortName, channelId: channel, variant: variant);
-    settings.reset();
   }
 
   group('remembering the update settings', () {

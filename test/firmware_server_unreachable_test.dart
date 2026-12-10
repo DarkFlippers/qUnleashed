@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
-import 'package:qunleashed/pages/devices/controllers/firmware.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
@@ -40,17 +39,30 @@ Map<String, dynamic> _developmentOnly() => feed([
   channelJson('development', [versionJson('2.0.0')], title: 'Development'),
 ]);
 
-/// Puts a picker in place for this test and the original back after it.
-///
-/// `FilePickerPlatform.instance` is process-wide, and a later case that
-/// forgot its own stub would otherwise be handed this one's file.
-StubFilePicker _picker({List<PlatformFile> files = const []}) {
-  final original = FilePickerPlatform.instance;
-  addTearDown(() => FilePickerPlatform.instance = original);
-  final picker = StubFilePicker(files: files);
-  FilePickerPlatform.instance = picker;
-  return picker;
-}
+/// Puts a picker in place that answers with [files], none by default.
+StubFilePicker _picker({List<PlatformFile> files = const []}) =>
+    FilePickerPlatform.instance = StubFilePicker(files: files);
+
+/// What [_picker] hands back when a case picks an archive.
+List<PlatformFile> _archive() => [
+  StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz'),
+];
+
+/// The button's install seam, as [FirmwareUpdateButton.install] takes it.
+typedef _Install = Future<UpdateState> Function({
+  required FirmwareSource source,
+  required FlipperClient client,
+  required void Function(UpdateState) onState,
+});
+
+/// A retry that does nothing, for a button that should offer one.
+Future<void> _noRetry() async {}
+
+ProgressButton _progress(WidgetTester tester) =>
+    tester.widget<ProgressButton>(find.byType(ProgressButton));
+
+final _retry = l10n.commonRetry.toUpperCase();
+final _checking = l10n.fwuLabelChecking.toUpperCase();
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -60,18 +72,6 @@ void main() {
   setUp(resetFirmwareState);
 
   group('FirmwareController', () {
-    Future<void> withController(
-      Future<void> Function(FirmwareController fw) body,
-    ) async {
-      final fw = FirmwareController();
-      await pumpEventQueue();
-      try {
-        await body(fw);
-      } finally {
-        fw.dispose();
-      }
-    }
-
     test(
       'a launch that cannot reach the server does not settle on custom',
       () async {
@@ -217,26 +217,12 @@ void main() {
       await tester.pump();
     }
 
-    ProgressButton button(WidgetTester tester) =>
-        tester.widget<ProgressButton>(find.byType(ProgressButton));
-
-    final retry = l10n.commonRetry.toUpperCase();
-    final checking = l10n.fwuLabelChecking.toUpperCase();
-
-    Future<void> chose(String shortName, String channel) async {
-      await UpdateSettingsStore.instance.remember(
-        shortName,
-        channelId: channel,
-      );
-      UpdateSettingsStore.instance.reset();
-    }
-
     testWidgets('says the server was not reached, and offers a retry and a '
         'file', (tester) async {
       feedFails();
       await pumpCard(tester);
 
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
       expect(
@@ -261,14 +247,14 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('a remembered channel gets the retry, not custom', (
+    testWidgets('a remembered channel gets the _retry, not custom', (
       tester,
     ) async {
-      await chose('ofw', 'development');
+      await alreadyChose(shortName: 'ofw', channel: 'development');
       feedFails();
       await pumpCard(tester);
 
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.firmwareUnavailable), findsOneWidget);
       expect(find.text(l10n.firmwareChannelCustom), findsNothing);
 
@@ -297,11 +283,11 @@ void main() {
     testWidgets('a remembered custom channel keeps its file install', (
       tester,
     ) async {
-      await chose('ofw', kCustomFirmwareChannelId);
+      await alreadyChose(shortName: 'ofw', channel: kCustomFirmwareChannelId);
       feedFails();
       await pumpCard(tester);
 
-      expect(button(tester).text, l10n.fwuLabelInstall.toUpperCase());
+      expect(_progress(tester).text, l10n.fwuLabelInstall.toUpperCase());
       expect(find.text(l10n.fwuDescPickInstall), findsOneWidget);
       expect(find.text(l10n.firmwareChannelCustom), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
@@ -309,13 +295,13 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('an answer the app cannot read offers no retry, and does not '
+    testWidgets('an answer the app cannot read offers no _retry, and does not '
         'blame the connection', (tester) async {
       feedEvery((_) async => feedOfTheWrongShape());
       await pumpCard(tester);
 
-      expect(button(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
-      expect(button(tester).onPressed, isNull);
+      expect(_progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
+      expect(_progress(tester).onPressed, isNull);
       expect(find.text(l10n.fwuDescServerUnreadable), findsOneWidget);
       expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
@@ -333,7 +319,7 @@ void main() {
       feedFails();
       await pumpCard(tester);
 
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.firmwareBuildVariant), findsOneWidget);
 
       await closeDevice(tester, device);
@@ -342,7 +328,7 @@ void main() {
     testWidgets('retry fetches the list again', (tester) async {
       feedFails();
       await pumpCard(tester);
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
 
       feedWorks();
       final before = fetchCalls;
@@ -351,7 +337,7 @@ void main() {
       await tester.pump(_pastRetryShown);
 
       expect(fetchCalls, before + 1);
-      expect(button(tester).text, isNot(retry));
+      expect(_progress(tester).text, isNot(_retry));
       // findsWidgets: the carousel builds a hidden copy of every slide to
       // measure its height, so the version line is on screen twice.
       expect(find.text('1.0.0'), findsWidgets, reason: 'the version is back');
@@ -373,14 +359,14 @@ void main() {
       feedEvery((_) => first.future);
       await pumpCard(tester);
 
-      expect(button(tester).text, checking);
+      expect(_progress(tester).text, _checking);
       expect(find.text(l10n.firmwareLoading), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
 
       first.completeError(const SocketException('down'));
       await tester.pump();
       await tester.pump();
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.firmwareUnavailable), findsOneWidget);
 
       final second = Completer<Map<String, dynamic>>();
@@ -388,8 +374,12 @@ void main() {
       await tester.tap(find.byType(ProgressButton));
       await tester.pump();
 
-      expect(button(tester).text, checking);
-      expect(button(tester).onPressed, isNull, reason: 'one retry at a time');
+      expect(_progress(tester).text, _checking);
+      expect(
+        _progress(tester).onPressed,
+        isNull,
+        reason: 'one retry at a time',
+      );
       expect(find.text(l10n.firmwareLoading), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
 
@@ -399,15 +389,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(repo.stateFor(official), FirmwareFetchState.failed);
       expect(
-        button(tester).text,
-        checking,
+        _progress(tester).text,
+        _checking,
         reason: 'held for the minimum, however fast it failed',
       );
 
       await tester.pump(_pastRetryShown);
-      expect(button(tester).text, retry);
-      expect(button(tester).onPressed, isNotNull);
-      // The press reached the repository's retry, not ensure: with no
+      expect(_progress(tester).text, _retry);
+      expect(_progress(tester).onPressed, isNotNull);
+      // The press reached the repository's _retry, not ensure: with no
       // directory in hand both fetch, and only one says it was asked.
       expect(keptAbout('ofw directory fetch failed on retry 1:'), hasLength(1));
 
@@ -428,7 +418,7 @@ void main() {
       expect(picker.calls, 1, reason: 'the control: the link was pressed');
       expect(UpdateSettingsStore.instance.channelFor('ofw'), isNull);
       expect(find.text(l10n.firmwareChannelCustom), findsNothing);
-      expect(button(tester).text, retry);
+      expect(_progress(tester).text, _retry);
 
       await closeDevice(tester, device);
     });
@@ -446,14 +436,9 @@ void main() {
     });
 
     Widget button({
-      Future<void> Function()? onRetry,
+      Future<void> Function()? onRetry = _noRetry,
       FirmwareFetchState fetchState = FirmwareFetchState.failed,
-      Future<UpdateState> Function({
-        required FirmwareSource source,
-        required FlipperClient client,
-        required void Function(UpdateState) onState,
-      })?
-      install,
+      _Install? install,
     }) => wrapWithDevice(
       FirmwareUpdateButton(
         entry: unleashed,
@@ -469,11 +454,6 @@ void main() {
       ),
       device,
     );
-
-    ProgressButton progress(WidgetTester tester) =>
-        tester.widget<ProgressButton>(find.byType(ProgressButton));
-
-    final retry = l10n.commonRetry.toUpperCase();
 
     testWidgets('a press retries rather than installing', (tester) async {
       client.arriveQuietly();
@@ -508,7 +488,7 @@ void main() {
       await tester.pumpWidget(button(onRetry: () async => retries++));
       await tester.pump();
 
-      final press = progress(tester).onPressed!;
+      final press = _progress(tester).onPressed!;
       press();
       press();
       await tester.pump(_pastRetryShown);
@@ -522,11 +502,11 @@ void main() {
     // built without a retry. It gets CAN'T CHECK, and the file link.
     testWidgets('without a retry it says it cannot check', (tester) async {
       client.arriveQuietly();
-      await tester.pumpWidget(button());
+      await tester.pumpWidget(button(onRetry: null));
       await tester.pump();
 
-      expect(progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
-      expect(progress(tester).onPressed, isNull);
+      expect(_progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
+      expect(_progress(tester).onPressed, isNull);
       expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
 
@@ -535,13 +515,10 @@ void main() {
 
     testWidgets('the link installs a picked archive', (tester) async {
       client.arriveQuietly();
-      final picker = _picker(
-        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
-      );
+      final picker = _picker(files: _archive());
       FirmwareSource? installed;
       await tester.pumpWidget(
         button(
-          onRetry: () async {},
           install:
               ({required source, required client, required onState}) async {
                 installed = source;
@@ -566,12 +543,10 @@ void main() {
     // archive stays the button's outcome while the fetch moves through
     // loading and back, and an outcome with no version must not resolve to
     // an enabled INSTALL in any of those states.
-    testWidgets('a picked archive that failed leaves the retry, and the retry '
+    testWidgets('a picked archive that failed leaves the _retry, and the retry '
         'does not turn into an install', (tester) async {
       client.arriveQuietly();
-      _picker(
-        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
-      );
+      _picker(files: _archive());
       var retries = 0;
       var installs = 0;
       Future<UpdateState> failing({
@@ -596,14 +571,14 @@ void main() {
 
       expect(installs, 1, reason: 'the control: the archive was installed');
       expect(find.text(l10n.fwuFailed('bad archive')), findsOneWidget);
-      expect(progress(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
 
       // Pressed through its callback: the failure toast is drawn over it.
-      progress(tester).onPressed!();
+      _progress(tester).onPressed!();
       await tester.pump(_pastRetryShown);
       expect(retries, 1);
-      expect(installs, 1, reason: 'a retry, not a second install');
+      expect(installs, 1, reason: 'a _retry, not a second install');
 
       // The retry's own effect on the fetch, as the card would pass it down.
       await tester.pumpWidget(
@@ -613,8 +588,8 @@ void main() {
           fetchState: FirmwareFetchState.loading,
         ),
       );
-      expect(progress(tester).text, l10n.fwuLabelChecking.toUpperCase());
-      expect(progress(tester).onPressed, isNull);
+      expect(_progress(tester).text, _checking);
+      expect(_progress(tester).onPressed, isNull);
 
       await tester.pumpWidget(
         button(
@@ -623,11 +598,10 @@ void main() {
           fetchState: FirmwareFetchState.ready,
         ),
       );
-      expect(progress(tester).text, l10n.fwuLabelNoUpdate.toUpperCase());
-      expect(progress(tester).onPressed, isNull);
+      expect(_progress(tester).text, l10n.fwuLabelNoUpdate.toUpperCase());
+      expect(_progress(tester).onPressed, isNull);
 
-      // The six-second failure toast.
-      await tester.pump(const Duration(seconds: 7));
+      await drainToast(tester);
       await closeDevice(tester, device);
     });
 
@@ -635,10 +609,10 @@ void main() {
     // what the server offered.
     testWidgets('a Flipper in DFU gets the retry too', (tester) async {
       device.setDfuPresent(true);
-      await tester.pumpWidget(button(onRetry: () async {}));
+      await tester.pumpWidget(button());
       await tester.pump();
 
-      expect(progress(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.fwuLabelNoFirmware.toUpperCase()), findsNothing);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
 
@@ -651,12 +625,10 @@ void main() {
       tester,
     ) async {
       device.setDfuPresent(true);
-      await tester.pumpWidget(
-        button(onRetry: () async {}, fetchState: FirmwareFetchState.loading),
-      );
+      await tester.pumpWidget(button(fetchState: FirmwareFetchState.loading));
       await tester.pump();
 
-      expect(progress(tester).text, l10n.fwuLabelChecking.toUpperCase());
+      expect(_progress(tester).text, _checking);
       expect(find.text(l10n.fwuDescNoBuild), findsNothing);
 
       await closeDevice(tester, device);
@@ -668,12 +640,10 @@ void main() {
       tester,
     ) async {
       device.setDfuPresent(true);
-      await tester.pumpWidget(
-        button(onRetry: () async {}, fetchState: FirmwareFetchState.ready),
-      );
+      await tester.pumpWidget(button(fetchState: FirmwareFetchState.ready));
       await tester.pump();
 
-      expect(progress(tester).text, l10n.fwuLabelNoFirmware.toUpperCase());
+      expect(_progress(tester).text, l10n.fwuLabelNoFirmware.toUpperCase());
       expect(find.text(l10n.fwuDescNoBuild), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
 
@@ -684,11 +654,11 @@ void main() {
         'not NO FIRMWARE', (tester) async {
       device.setDfuPresent(true);
       await tester.pumpWidget(
-        button(onRetry: () async {}, fetchState: FirmwareFetchState.unreadable),
+        button(fetchState: FirmwareFetchState.unreadable),
       );
       await tester.pump();
 
-      expect(progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
+      expect(_progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
       expect(find.text(l10n.fwuDescServerUnreadable), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
 
@@ -700,9 +670,7 @@ void main() {
     // press puts the reason RETRY is there for back in its place.
     testWidgets('a repair that did not come back gives way to the reason on '
         'a retry', (tester) async {
-      _picker(
-        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
-      );
+      _picker(files: _archive());
       device.setDfuPresent(true);
       var retries = 0;
       await tester.pumpWidget(
@@ -721,13 +689,12 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // The Flipper never comes back, so the wait runs out.
-      await tester.pump(const Duration(seconds: 31));
-      await tester.pump();
-      // The six-second toast says the same words; let it go first.
-      await tester.pump(const Duration(seconds: 7));
+      // The Flipper never comes back, so the wait runs out. The toast says
+      // the same words; let it go first.
+      await elapsePastReconnectDeadline(tester);
+      await drainToast(tester);
 
-      expect(progress(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.fwuRecoveryNoReconnect), findsOneWidget);
       expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
 
@@ -735,7 +702,7 @@ void main() {
       await tester.pump(_pastRetryShown);
 
       expect(retries, 1);
-      expect(progress(tester).text, retry);
+      expect(_progress(tester).text, _retry);
       expect(find.text(l10n.fwuRecoveryNoReconnect), findsNothing);
       expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
 

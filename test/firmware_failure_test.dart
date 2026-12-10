@@ -36,20 +36,6 @@ import 'firmware_fixture.dart';
 /// log_level_budget_test.dart, which counts `LogService.info` inside a catch —
 /// a catch with no log lowers that number.
 
-/// Advances past the 30-second reconnect deadline and settles the frame.
-///
-/// The deadline really is what drives the cases that use this: cutting the
-/// elapse to 28s fails them. The trailing pump builds the frame that shows
-/// whatever the resumed wait set.
-Future<void> elapsePastReconnectDeadline(WidgetTester tester) async {
-  await tester.pump(const Duration(seconds: 31));
-  await tester.pump();
-}
-
-/// Lets the six-second failure toast expire, so no timer outlives the test.
-Future<void> drainToast(WidgetTester tester) =>
-    tester.pump(const Duration(seconds: 7));
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

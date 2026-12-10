@@ -173,9 +173,8 @@ class FirmwareController extends ChangeNotifier {
     // channel cannot be checked against it, and replacing one is a decision
     // the directory's arrival can never undo: the replacement counts as
     // picked, which is exactly what stops the clause below from correcting
-    // it. With nothing remembered, settling on custom is what left an offline
-    // launch with a file picker and no reason for it (#627) - the selection
-    // stays empty instead, and [selectedChannelId] reads it as release.
+    // it. With nothing remembered the selection stays empty: see
+    // [selectedChannelId].
     // [FirmwareRepository.directoryFor] reads the parser's in-memory copy,
     // which is empty until a run's first fetch succeeds - even one the disk
     // cache answers - so this is every cold start, not an edge case.
@@ -198,7 +197,7 @@ class FirmwareController extends ChangeNotifier {
     }
 
     final fallback = channels.firstWhere(
-      (channel) => channel.id == 'release',
+      (channel) => channel.id == FirmwareChannel.release.id,
       orElse: () => channels.firstWhere(
         (c) => c.id != kCustomFirmwareChannelId,
         orElse: () => channels.first,
