@@ -33,7 +33,8 @@ class FirmwareRepository extends ChangeNotifier {
   /// [_recordFailure] says a failure again once it is no longer the same one.
   final Map<String, ({String reason, bool network})> _failed = {};
 
-  /// Presses of retry per firmware, for the log line each one gets.
+  /// Presses of retry per firmware, numbering the log line a failed one gets.
+  /// A press that started nothing still counts, so the numbers can skip.
   final Map<String, int> _retries = {};
 
   FirmwareDirectory? directoryFor(FirmwareEntry entry) =>
@@ -116,18 +117,16 @@ class FirmwareRepository extends ChangeNotifier {
 
   /// Fetches [entry]'s directory again, for a user who asked.
   ///
-  /// Not [ensure], which a directory still fresh in memory satisfies without
-  /// asking anything. The copy in memory and the one on disk age separately -
-  /// one read from a disk copy nine minutes old outlives it by nine - so a
-  /// refresh can fail with the first still standing. The fetch itself goes
-  /// through [AppHttp.getJsonCached], whose disk copy answers inside its own
-  /// ten minutes; after a network failure there is no fresh copy there to
-  /// answer, which is the case a retry is offered for.
+  /// Not [ensure], which asks nothing while the copy in memory is fresh - and
+  /// a fetch can fail with one standing: one that ran past [_deadline], or met
+  /// a body that is not a directory. A retry that did nothing would read as
+  /// the server failing again.
   ///
-  /// A failure is said again even when it is the same one, unlike every other
-  /// path here: those are the app asking on its own, and this is a person
-  /// waiting on the answer, whose "retry does nothing" report should find a
-  /// line for each press. Each line carries the press's number, because
+  /// A failure is said again even when it is the same one, which no other
+  /// path here does - a pull to refresh included, which asks for every
+  /// firmware at once and is suppressed like the app's own asking. This is a
+  /// person waiting on one card, whose "retry does nothing" report should
+  /// find a line for each press. Each line carries the press's number, because
   /// `LogService` drops a body identical to the one before it, and two
   /// presses failing the same way are otherwise identical down to the stack.
   ///
@@ -222,10 +221,15 @@ class FirmwareRepository extends ChangeNotifier {
   /// that it is filed as the app's own problem. Leave it out.
   ///
   /// An error status counts, except one saying the document is not there. A
-  /// 403 or a 451 is how a network that blocks the server says so, and a 5xx
-  /// passes; a 404 or 410 is the feed having moved, for every user at once,
-  /// and no retry brings it back. Both feeds are HTTPS, so a block page
-  /// standing in for the server fails the handshake before any status.
+  /// 403 or a 451 is the server or its CDN refusing this network or region,
+  /// and a 5xx passes; a 404 or 410 is the feed having moved, for every user
+  /// at once, and no retry brings it back. A block page from the user's own
+  /// network rarely poses as one: over HTTPS it fails the handshake, unless a
+  /// proxy the OS trusts is inspecting the traffic - and those answer 403, or
+  /// 200 with a page of HTML, both counted here as the network.
+  ///
+  /// Only for a user with no copy on disk: `getJsonCached` answers any error
+  /// status with the stale copy when it has one.
   static bool _isNetwork(Object e) =>
       e is IOException ||
       e is TimeoutException ||

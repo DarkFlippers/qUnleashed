@@ -2683,7 +2683,7 @@
 
   "fwuDescServerUnreachable": "Couldn''t reach the update server. Check your connection or VPN.",
   "@fwuDescServerUnreachable": {
-    "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server because of the network. A link under it offers installing from a .tgz file instead."
+    "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server: no connection, a network that blocks the server, or a server that did not answer or failed. A link under it offers installing from a .tgz file instead."
   },
 
   "fwuDescServerUnreadable": "The update server''s list of versions couldn''t be read. Updating qUnleashed may fix this.",

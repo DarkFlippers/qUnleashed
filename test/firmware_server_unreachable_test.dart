@@ -408,7 +408,7 @@ void main() {
       expect(button(tester).onPressed, isNotNull);
       // The press reached the repository's retry, not ensure: with no
       // directory in hand both fetch, and only one says it was asked.
-      expect(keptAbout('ofw directory fetch failed on retry 1'), hasLength(1));
+      expect(keptAbout('ofw directory fetch failed on retry 1:'), hasLength(1));
 
       await closeDevice(tester, device);
     });
@@ -675,6 +675,61 @@ void main() {
       expect(progress(tester).text, l10n.fwuLabelNoFirmware.toUpperCase());
       expect(find.text(l10n.fwuDescNoBuild), findsOneWidget);
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
+
+      await closeDevice(tester, device);
+    });
+
+    testWidgets('a Flipper in DFU with a feed it cannot read gets the file, '
+        'not NO FIRMWARE', (tester) async {
+      device.setDfuPresent(true);
+      await tester.pumpWidget(
+        button(onRetry: () async {}, fetchState: FirmwareFetchState.unreadable),
+      );
+      await tester.pump();
+
+      expect(progress(tester).text, l10n.fwuLabelCantCheck.toUpperCase());
+      expect(find.text(l10n.fwuDescServerUnreadable), findsOneWidget);
+      expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
+
+      await closeDevice(tester, device);
+    });
+
+    // The file link is the only way to repair a Flipper stuck in DFU with the
+    // server out of reach. The repair says it worked in the description slot
+    // and nowhere else - no toast - so the state that comes back after it,
+    // RETRY again, has to carry it rather than the server's message.
+    testWidgets('a repair from a file says it worked under the retry', (
+      tester,
+    ) async {
+      _picker(
+        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
+      );
+      device.setDfuPresent(true);
+      await tester.pumpWidget(
+        button(
+          onRetry: () async {},
+          install:
+              ({required source, required client, required onState}) async {
+                onState(const UpdateWaitingForReconnect());
+                return const UpdateWaitingForReconnect();
+              },
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.fwuInstallFromFile));
+      await tester.pump();
+      await tester.pump();
+
+      // Connected, with nothing said on the stream: the wait runs to its
+      // deadline, and the post-frame check finds the Flipper back.
+      client.arriveQuietly();
+      await tester.pump(const Duration(seconds: 31));
+      await tester.pump();
+
+      expect(progress(tester).text, retry);
+      expect(find.text(l10n.fwuRecovered), findsWidgets);
+      expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
 
       await closeDevice(tester, device);
     });

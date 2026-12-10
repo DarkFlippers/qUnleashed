@@ -244,7 +244,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   // under the button read it too.
   bool _starting = false;
 
-  /// How long a retry shows CHECKING at the least.
+  /// How long a retry that fails shows CHECKING before RETRY comes back. One
+  /// that brings an answer shows it as soon as it lands.
   ///
   /// Offline, a lookup fails within milliseconds - often inside the frame the
   /// press drew. Without this, RETRY would go back to RETRY with nothing on
@@ -569,7 +570,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     return _baseState();
   }
 
-  /// The directory is being fetched, so there is nothing to compare yet.
+  /// Nothing to compare yet: the directory is being fetched, a retry is still
+  /// inside [_retryShownFor], or the Flipper has not said its version.
   _ResolvedButtonState _checking() => _ResolvedButtonState(
     label: l10n.fwuLabelChecking,
     color: _inactiveColor,
@@ -666,8 +668,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       return _ResolvedButtonState(
         label: l10n.fwuLabelNoUpdate,
         color: _inactiveColor,
-        // The server answered: a failure went to _unfetched above. It used to
-        // say it could not be reached here all the same. #627.
+        // Not a failure - that went to _unfetched above - so the server
+        // answered, now or on an earlier run whose copy the disk cache served
+        // when the network did not. It used to say it could not be reached
+        // here all the same. #627.
         description: description ?? l10n.fwuDescNoBuild,
         enabled: false,
       );

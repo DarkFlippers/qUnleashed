@@ -168,10 +168,12 @@ class _FirmwareCardState extends State<FirmwareCard> {
     _followPage(index);
     _jumpTo(index);
     final entry = firmwares[index];
+    // Set whenever the push names one, even when it is what the card already
+    // reads: on a cold start the stored choice has not been read yet, an
+    // unset selection reads as release, and only setChannel marks the push's
+    // channel picked so the stored one does not replace it. #627.
     final channel = intent.channel;
-    if (channel != null && _fw.selectedChannelId(entry) != channel) {
-      _fw.setChannel(entry, channel);
-    }
+    if (channel != null) _fw.setChannel(entry, channel);
     final superseded = _pendingChangelog;
     if (superseded != null && superseded.shortName != entry.shortName) {
       // The other two ways a tap ends without a changelog both say so; this
