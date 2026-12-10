@@ -19,9 +19,10 @@ typedef PickCamera = ({LatLng center, double zoom});
 class PickFollow {
   PickFollow({required this._following});
 
-  /// Follows for a file with no saved coordinates. A pin that already has
-  /// some opens on them and stays there until the button is tapped: following
-  /// it would put the user's position into the file on Save.
+  /// Follows unless the file has both coordinates. A pin that has them opens
+  /// on them and stays there until the button is tapped: following the user
+  /// would move the map off them, and Save would write the user's position
+  /// instead.
   PickFollow.forTarget(MapPickTarget? target)
     : _following = !(target?.hasCoordinates ?? false);
 
@@ -50,8 +51,8 @@ class PickFollow {
 
   /// The camera for the user's position [fix], or null to leave the map
   /// alone: when not following, with no fix yet, or when the answer would be
-  /// the one already applied. That last case keeps the many notifications
-  /// that have nothing to do with the position from moving the map again.
+  /// the one already applied. That last case spares a redundant move on the
+  /// many notifications that have nothing to do with the position.
   PickCamera? cameraFor(LatLng? fix, {double? accuracyMeters}) {
     if (!_following || fix == null) return null;
     final camera = (center: fix, zoom: zoomForAccuracy(accuracyMeters));
@@ -66,8 +67,8 @@ class PickFollow {
   /// At 50° latitude a 400-pixel-wide map covers about 300 m at zoom 17, and
   /// each step out doubles that, so every band but the last keeps the
   /// uncertainty's diameter under half the width there. A platform that
-  /// reports no accuracy (Android's 0, iOS's negative) gets 16, the zoom for a
-  /// fix within 100 m.
+  /// reports no accuracy (Android's 0, iOS's negative) gets 16, as a 100 m fix
+  /// does.
   static double zoomForAccuracy(double? meters) {
     if (meters == null || !meters.isFinite || meters <= 0) return 16;
     if (meters <= 30) return 17;

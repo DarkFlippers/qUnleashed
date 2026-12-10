@@ -272,36 +272,33 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   }
 
   /// The picker's go-to-my-location button. Following again moves the map to
-  /// the fix now when there is one, and when it lands when there is not.
+  /// the position now when there is one, and to the next fix when it lands.
   ///
-  /// Unless a current fix is already in hand or a request is already running,
-  /// it also asks for location again through
-  /// [MapToolController.ensureLocation]: that raises the permission prompt,
-  /// opens the system page for a permanent denial or a switched-off service,
-  /// and retries a request that ended without a fix - which is also how a
-  /// service switched off after the first request is found.
+  /// Unless a fresh fix is already in hand or a request is already running,
+  /// it also asks again through [MapToolController.ensureLocation]: that
+  /// raises the permission prompt, opens the system page for a permanent
+  /// denial or a switched-off service, and retries a request that ended
+  /// without a fix - which is also how a service switched off after the first
+  /// request is found. Only the platform's last known position, which can be
+  /// hours old, does not count as a fix in hand.
   void _goToMyLocation() {
     setState(_pickFollow.start);
     _maybeAutoCenter();
     final status = _controller.locationStatus;
-    final hasFix = _controller.userPosition != null;
     if (status == MapLocationStatus.notSupported) return;
-    if (status == MapLocationStatus.granted && hasFix) return;
-    if (_locating || status == MapLocationStatus.requesting) {
-      if (!hasFix) _showLocationNotice();
-      return;
-    }
+    if (status == MapLocationStatus.granted && _controller.hasFreshFix) return;
+    context.showNotification(
+      context.l10n.mapLocating,
+      type: QNotificationType.info,
+    );
+    if (_locating || status == MapLocationStatus.requesting) return;
     unawaited(
       guarded(
         '[Map] locate from the picker',
         _askForLocation,
-        onFailure: (_) {
-          if (!mounted) return;
-          context.showNotification(
-            context.l10n.mapLocationUnavailable,
-            type: QNotificationType.warning,
-          );
-        },
+        // The one throw is opening the system settings, and the line for the
+        // status still says what to change there.
+        onFailure: (_) => _showLocationOutcome(),
       ),
     );
   }
@@ -313,39 +310,28 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
     } finally {
       _locating = false;
     }
-    if (!mounted) return;
-    final settled =
-        _controller.locationStatus == MapLocationStatus.granted &&
-        _controller.userPosition != null;
-    if (!settled) _showLocationNotice();
+    _showLocationOutcome();
   }
 
-  /// Why the picker has not gone to the user yet. Shown even when
+  /// What came of asking, when it was not a fresh fix. Shown even when
   /// [MapToolController.ensureLocation] has just opened the system settings,
   /// because opening them can fail without a word, and the line says what to
-  /// change there when it does not.
-  void _showLocationNotice() {
+  /// change there when it does not. Nothing once the picker has been left.
+  void _showLocationOutcome() {
+    if (!mounted || _mode != _MapMode.pick) return;
     final l10n = context.l10n;
-    final (message, type) = switch (_controller.locationStatus) {
+    final message = switch (_controller.locationStatus) {
+      MapLocationStatus.granted =>
+        _controller.hasFreshFix ? null : l10n.mapLocationUnavailable,
+      MapLocationStatus.denied => l10n.mapLocationDenied,
+      MapLocationStatus.serviceDisabled => l10n.mapLocationDisabled,
+      MapLocationStatus.error => l10n.mapLocationUnavailable,
       MapLocationStatus.idle ||
       MapLocationStatus.requesting ||
-      MapLocationStatus.granted => (l10n.mapLocating, QNotificationType.info),
-      MapLocationStatus.denied => (
-        l10n.mapLocationDenied,
-        QNotificationType.warning,
-      ),
-      MapLocationStatus.serviceDisabled => (
-        l10n.mapLocationDisabled,
-        QNotificationType.warning,
-      ),
-      MapLocationStatus.error => (
-        l10n.mapLocationUnavailable,
-        QNotificationType.warning,
-      ),
-      MapLocationStatus.notSupported => (null, null),
+      MapLocationStatus.notSupported => null,
     };
-    if (message == null || type == null) return;
-    context.showNotification(message, type: type);
+    if (message == null) return;
+    context.showNotification(message, type: QNotificationType.warning);
   }
 
   void _exitPickMode() {
@@ -718,8 +704,9 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
               _maybeAutoCenter();
             },
             onPositionChanged: (_, hasGesture) {
-              // First, because the picker's own moves arrive here too and
-              // only [PickFollow] tells them from a move by hand.
+              // flutter_map reports the picker's own `move` here too, with
+              // hasGesture false; [PickFollow] ends following only on a
+              // gesture.
               if (picking && _pickFollow.cameraMoved(byGesture: hasGesture)) {
                 setState(() {});
               }

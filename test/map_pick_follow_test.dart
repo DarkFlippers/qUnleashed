@@ -40,8 +40,9 @@ void main() {
       expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
     });
 
-    // Half a coordinate is no place to open on: the map falls back to the
-    // user's position, so following it is what keeps that position current.
+    // One coordinate without the other is no place to open on: the map falls
+    // back to the user's position, so following it is what keeps that
+    // position current.
     test('a file with only one coordinate follows the user', () {
       expect(PickFollow.forTarget(_target(latitude: 1)).following, isTrue);
       expect(PickFollow.forTarget(_target(longitude: 2)).following, isTrue);
@@ -93,7 +94,7 @@ void main() {
 
     // The picker's own move to a fix arrives as a camera move too. Taking it
     // for a drag would end following on the cached position, and the fresh
-    // fix would never be applied.
+    // fix would not be applied until the button is tapped.
     test('the picker made itself keeps following', () {
       final follow = PickFollow(following: true)
         ..cameraFor(_cached, accuracyMeters: 20);
@@ -103,14 +104,14 @@ void main() {
     });
   });
 
-  test('Save stops following', () {
+  test('stop(), which Save calls, ends following', () {
     final follow = PickFollow(following: true)..stop();
 
     expect(follow.following, isFalse);
     expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
   });
 
-  group('the go-to-my-location button', () {
+  group('start(), which the go-to-my-location button calls,', () {
     test('follows again after a drag', () {
       final follow = PickFollow(following: true)
         ..cameraFor(_cached, accuracyMeters: 20)
@@ -160,16 +161,13 @@ void main() {
 
     // Android reports 0 for a fix with no accuracy and iOS a negative number.
     // Neither is a fix to the centimetre, so neither earns street level.
-    test(
-      'is the one for a fix within 100 m when the platform reports none',
-      () {
-        expect([null, 0.0, -1.0, double.nan].map(PickFollow.zoomForAccuracy), [
-          16,
-          16,
-          16,
-          16,
-        ]);
-      },
-    );
+    test('is the one for a 100 m fix when the platform reports none', () {
+      expect([null, 0.0, -1.0, double.nan].map(PickFollow.zoomForAccuracy), [
+        16,
+        16,
+        16,
+        16,
+      ]);
+    });
   });
 }

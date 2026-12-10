@@ -46,6 +46,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   String? _locationError;
   bool _permanentlyDenied = false;
   Position? _userPosition;
+  bool _userPositionFresh = false;
   Position? _previousUserPosition;
   double? _userBearingDegrees;
   GpsFix? _devicePosition;
@@ -61,6 +62,11 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   String? get locationError => _locationError;
   bool get permanentlyDenied => _permanentlyDenied;
   Position? get userPosition => _userPosition;
+
+  /// Whether [userPosition] came from this run's request or its stream, and
+  /// not only from the platform's last known position, which can be hours
+  /// old. The location picker asks again while this is false.
+  bool get hasFreshFix => _userPosition != null && _userPositionFresh;
   double? get userBearingDegrees => _userBearingDegrees;
   GpsFix? get devicePosition => _devicePosition;
   bool get isFlipperConnected => _client.isConnected;
@@ -343,7 +349,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       // before the first GNSS lock lands.
       final cached = await Geolocator.getLastKnownPosition();
       if (_disposed) return;
-      if (cached != null) _setUserPosition(cached);
+      if (cached != null) _setUserPosition(cached, fresh: false);
 
       final serviceOn = await Geolocator.isLocationServiceEnabled();
       if (_disposed) return;
@@ -365,7 +371,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
           ),
         );
         if (_disposed) return;
-        _setUserPosition(pos);
+        _setUserPosition(pos, fresh: true);
         _notify();
       } catch (_) {
         // No fresh fix yet; the stream below keeps trying.
@@ -397,7 +403,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
           ).listen(
             (position) {
               if (_disposed) return;
-              _setUserPosition(position);
+              _setUserPosition(position, fresh: true);
               _notify();
             },
             // kCLErrorLocationUnknown and friends are transient: Core Location
@@ -455,7 +461,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     return _bearing(p.latitude, p.longitude, pin.latitude, pin.longitude);
   }
 
-  void _setUserPosition(Position position) {
+  void _setUserPosition(Position position, {required bool fresh}) {
+    _userPositionFresh = fresh;
     _previousUserPosition = _userPosition;
     _userPosition = position;
     _userBearingDegrees = _resolveUserBearing(position, _previousUserPosition);
