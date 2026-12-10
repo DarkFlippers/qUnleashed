@@ -802,6 +802,16 @@ void main() {
       }
       await tester.tap(find.text('At the bottom'));
       await tester.pump();
+      expect(primaryFocus?.debugLabel, 'key cells');
+
+      // And the sheet's margin beside the cells, where nothing is drawn.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(primaryFocus?.debugLabel, isNot('key cells'));
+      final cells = tester.getRect(find.byType(KeyCellsView));
+      await tester.tapAt(cells.centerLeft - const Offset(10, 0));
+      await tester.pump();
+      expect(primaryFocus?.debugLabel, 'key cells');
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));

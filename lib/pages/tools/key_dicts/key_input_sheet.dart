@@ -344,20 +344,21 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       );
     }
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        16,
-        20,
-        16 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: SafeArea(
-        // A touch anywhere on the sheet puts the keyboard back on the cells. A
-        // tap takes no focus of its own, so after Tab the keyboard would stay
-        // on a button - Cancel, in Edit - and the next Enter press it rather
-        // than add the key.
-        child: Listener(
-          onPointerDown: pad ? (_) => _cellsFocus.requestFocus() : null,
+    // A touch anywhere on the sheet, its margins too, puts the keyboard back
+    // on the cells. A tap takes no focus of its own, so after Tab the keyboard
+    // would stay on a button - Cancel, in Edit - and the next Enter press it
+    // rather than add the key.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: pad ? (_) => _cellsFocus.requestFocus() : null,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
           // A phone held sideways can be shorter than the sheet: a 32-digit
           // key always is, and on a 360 dp tall screen an 8- or 12-digit one
           // can be too.
