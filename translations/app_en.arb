@@ -2676,9 +2676,9 @@
     "description": "Explanation under NO UPDATE when the latest check with the update server failed, so the comparison was made against the list of versions fetched earlier."
   },
 
-  "fwuDescNoServer": "Can''t connect to update server",
-  "@fwuDescNoServer": {
-    "description": "Explanation when the firmware directory could not be fetched."
+  "fwuDescNoBuild": "The update server has no build on this channel.",
+  "@fwuDescNoBuild": {
+    "description": "Explanation under NO UPDATE, or NO FIRMWARE for a Flipper in recovery mode, when the update server answered but its list of firmware versions has nothing for the selected update channel."
   },
 
   "fwuDescServerUnreachable": "Couldn''t reach the update server. Check your connection or VPN.",
@@ -2688,7 +2688,7 @@
 
   "fwuDescServerUnreadable": "The update server''s list of versions couldn''t be read. Updating qUnleashed may fix this.",
   "@fwuDescServerUnreadable": {
-    "description": "Explanation under CAN''T CHECK when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format. Retrying does not help, so none is offered. A link under it offers installing from a .tgz file instead."
+    "description": "Explanation when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format or moved. Shown under CAN''T CHECK, with a link offering to install from a .tgz file instead, or under NO UPDATE when the version shown comes from a list fetched earlier. Retrying does not help, so none is offered."
   },
 
   "fwuDescDfuMode": "Device is in DFU mode. Reinstall the selected firmware over USB.",
@@ -2711,7 +2711,7 @@
   },
   "fwuInstallFromFile": "Install from a .tgz file",
   "@fwuInstallFromFile": {
-    "description": "Small link under the firmware button while the update server cannot be reached. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "Reinstall {version}?",
   "@fwuReinstallTitle": {

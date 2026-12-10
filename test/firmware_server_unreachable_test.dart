@@ -16,6 +16,7 @@ import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
@@ -148,10 +149,27 @@ void main() {
       },
     );
 
+    // The server answered both: one says the network will not let the app
+    // through, the other that the feed is not where the app looks for it -
+    // for every user, and no retry brings it back.
+    test('a feed that is gone is unreadable, a blocked one is not', () async {
+      feedFails(AppHttpException(404, 'https://example.invalid'));
+      await repo.ensure(official);
+      expect(repo.stateFor(official), FirmwareFetchState.unreadable);
+
+      feedFails(AppHttpException(410, 'https://example.invalid'));
+      await repo.retry(official);
+      expect(repo.stateFor(official), FirmwareFetchState.unreadable);
+
+      feedFails(AppHttpException(403, 'https://example.invalid'));
+      await repo.retry(official);
+      expect(repo.stateFor(official), FirmwareFetchState.failed);
+    });
+
     // Every other path says a repeated failure once: those are the app asking
     // on its own. A press is a person waiting, and "retry does nothing" needs
-    // a line to find.
-    test('a retry that fails the same way is said again', () async {
+    // a line per press to find.
+    test('a retry that fails the same way is said every time', () async {
       feedFails();
       await repo.ensure(official);
       expect(keptAbout('ofw directory fetch failed:'), hasLength(1));
@@ -163,8 +181,13 @@ void main() {
         reason: 'the control: the app asking again says nothing',
       );
 
-      await repo.retry(official);
-      expect(keptAbout('ofw directory fetch failed on retry'), hasLength(1));
+      // From one line, and the loop is the point: the test's own line is in
+      // the stack each line carries, so two presses written on two lines
+      // differ by it and would get past LogService's fold on that alone.
+      for (var i = 0; i < 2; i++) {
+        await repo.retry(official);
+      }
+      expect(keptAbout('ofw directory fetch failed on retry'), hasLength(2));
     });
   });
 
@@ -175,9 +198,10 @@ void main() {
     setUp(() {
       (device, client) = mountedDevice();
       client.arriveQuietly();
-      // Official rather than Unleashed: Unleashed resolves its version through
-      // a packaged variant among the version's files, and the fixture's feed
-      // carries none, so a fetch that works would still show no version.
+      // Official rather than Unleashed: Unleashed reads its version out of
+      // the file name of the version's f7 update archive, and the fixture's
+      // versions carry no files, so a fetch that works would still show no
+      // version.
       QAppThemeController.instance.setActiveFirmware(official);
     });
 
@@ -247,6 +271,23 @@ void main() {
       expect(find.text(l10n.firmwareUnavailable), findsOneWidget);
       expect(find.text(l10n.firmwareChannelCustom), findsNothing);
 
+      // An empty selection would look the same until now, so the list that
+      // comes back has to be able to tell them apart.
+      feedEvery(
+        (_) async => feed([
+          channelJson('release', [versionJson('1.0.0')], title: 'Release'),
+          channelJson('development', [
+            versionJson('2.0.0'),
+          ], title: 'Development'),
+        ]),
+      );
+      await tester.tap(find.byType(ProgressButton));
+      await tester.pump();
+      await tester.pump(_pastRetryShown);
+
+      expect(find.text('2.0.0'), findsWidgets, reason: 'development, kept');
+      expect(find.text('1.0.0'), findsNothing);
+
       await closeDevice(tester, device);
     });
 
@@ -314,6 +355,9 @@ void main() {
       // measure its height, so the version line is on screen twice.
       expect(find.text('1.0.0'), findsWidgets, reason: 'the version is back');
       expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
+      // The only check of the dropdown with a list in hand: matchChannel
+      // answering null here would read Unavailable on every working card.
+      expect(find.text(l10n.firmwareUnavailable), findsNothing);
 
       await closeDevice(tester, device);
     });
@@ -362,6 +406,9 @@ void main() {
       await tester.pump(_pastRetryShown);
       expect(button(tester).text, retry);
       expect(button(tester).onPressed, isNotNull);
+      // The press reached the repository's retry, not ensure: with no
+      // directory in hand both fetch, and only one says it was asked.
+      expect(keptAbout('ofw directory fetch failed on retry 1'), hasLength(1));
 
       await closeDevice(tester, device);
     });
@@ -514,10 +561,10 @@ void main() {
     });
 
     // The install the button would otherwise offer after a failure fetches
-    // the selected channel's build - the thing that is not there. That held
-    // while the fetch read failed, and broke the moment a retry moved it on:
-    // the failure was still the button's outcome, and an outcome with no
-    // version resolved to an enabled INSTALL.
+    // the selected channel's build - the thing that is not there. The failed
+    // archive stays the button's outcome while the fetch moves through
+    // loading and back, and an outcome with no version must not resolve to
+    // an enabled INSTALL in any of those states.
     testWidgets('a picked archive that failed leaves the retry, and the retry '
         'does not turn into an install', (tester) async {
       client.arriveQuietly();
@@ -597,8 +644,8 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    // The DFU branch comes before the CHECKING one, and while a fetch ran it
-    // fell through to NO FIRMWARE and "Can't connect to update server".
+    // The DFU branch comes before the CHECKING one, so a fetch in flight has
+    // to be caught inside it, or it reads as NO FIRMWARE.
     testWidgets('a Flipper in DFU reads CHECKING while the list is fetched', (
       tester,
     ) async {
@@ -609,7 +656,25 @@ void main() {
       await tester.pump();
 
       expect(progress(tester).text, l10n.fwuLabelChecking.toUpperCase());
-      expect(find.text(l10n.fwuDescNoServer), findsNothing);
+      expect(find.text(l10n.fwuDescNoBuild), findsNothing);
+
+      await closeDevice(tester, device);
+    });
+
+    // The one state that is NO FIRMWARE: the server answered, with nothing on
+    // this channel. It said the server could not be reached.
+    testWidgets('a Flipper in DFU on a channel with no build says so', (
+      tester,
+    ) async {
+      device.setDfuPresent(true);
+      await tester.pumpWidget(
+        button(onRetry: () async {}, fetchState: FirmwareFetchState.ready),
+      );
+      await tester.pump();
+
+      expect(progress(tester).text, l10n.fwuLabelNoFirmware.toUpperCase());
+      expect(find.text(l10n.fwuDescNoBuild), findsOneWidget);
+      expect(find.text(l10n.fwuInstallFromFile), findsNothing);
 
       await closeDevice(tester, device);
     });

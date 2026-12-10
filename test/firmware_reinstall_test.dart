@@ -143,6 +143,22 @@ void main() {
       await closeDevice(tester, device);
     });
 
+    // A refresh that met a feed it cannot read is not the server failing to
+    // answer, and saying so would send the user after their connection.
+    testWidgets('is not offered over a feed that could not be read, which '
+        'says so', (tester) async {
+      await tester.pumpWidget(
+        button(install: neverCalled, fetchState: FirmwareFetchState.unreadable),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
+      expect(link, findsNothing);
+      expect(find.text(l10n.fwuDescServerUnreadable), findsOneWidget);
+      expect(find.text(l10n.fwuDescCantCheck), findsNothing);
+      await closeDevice(tester, device);
+    });
+
     testWidgets('asks first, and installs the selected build once told to', (
       tester,
     ) async {

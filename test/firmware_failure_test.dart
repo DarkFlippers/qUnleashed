@@ -692,7 +692,7 @@ void main() {
       expect(find.text(l10n.fwuLabelCantCheck.toUpperCase()), findsOneWidget);
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsNothing);
       expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
-      expect(find.text(l10n.fwuDescNoServer), findsNothing);
+      expect(find.text(l10n.fwuDescNoBuild), findsNothing);
     });
 
     testWidgets('a server that answered with nothing newer still says so', (
@@ -704,7 +704,7 @@ void main() {
 
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
       expect(
-        find.text(l10n.fwuDescNoServer),
+        find.text(l10n.fwuDescNoBuild),
         findsOneWidget,
         reason: 'the server answered; it just had nothing on this channel',
       );

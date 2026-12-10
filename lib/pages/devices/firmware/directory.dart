@@ -16,15 +16,18 @@ enum FirmwareFetchState {
   /// A fetch is in flight, or nothing has settled yet.
   loading,
 
-  /// The last attempt failed on the user's side of the wire: no network, a
-  /// server that did not answer or answered with an error status, a captive
-  /// portal. Trying again can work. An older directory may still be in hand.
+  /// The last attempt failed on the way: no network, a server that did not
+  /// answer, a network that blocks it or a captive portal standing in for it,
+  /// a server error. Trying again can work. An older directory may still be in
+  /// hand.
   failed,
 
   /// The last attempt got an answer this app could not use - a feed whose
-  /// shape changed (#133), or a bug of the app's own. Trying again within the
-  /// disk cache's ten minutes reads the same answer back, and telling the user
-  /// to check their connection would send them after the wrong fault. #627.
+  /// shape changed (#133) or that is no longer where the app looks for it, or
+  /// a bug of the app's own. Trying again does not help: a body that could
+  /// not be read stays in the disk cache for its ten minutes, and a feed that
+  /// moved stays moved. Telling the user to check their connection would
+  /// send them after the wrong fault. #627.
   unreadable,
 
   /// A directory is in hand and the last attempt for it succeeded.

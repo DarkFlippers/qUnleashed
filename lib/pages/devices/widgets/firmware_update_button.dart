@@ -46,7 +46,8 @@ class FirmwareUpdateButton extends StatefulWidget {
   final FlipperClient client;
 
   /// Fetches the firmware directory again, after [fetchState] says the network
-  /// failed, and completes once the answer is in.
+  /// failed, and completes once that attempt is over - at once, when a fetch
+  /// is already in flight and its answer is the one coming.
   ///
   /// With one, such a failure with no version to offer turns the button into
   /// RETRY. Without one - the changelog page, which is handed a snapshot of
@@ -246,8 +247,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// How long a retry shows CHECKING at the least.
   ///
   /// Offline, a lookup fails within milliseconds - often inside the frame the
-  /// press drew - and RETRY went back to RETRY with nothing on screen in
-  /// between: a press that looked as though it had done nothing. #627.
+  /// press drew. Without this, RETRY would go back to RETRY with nothing on
+  /// screen in between: a press that looked as though it had done nothing.
+  /// #627.
   static const _retryShownFor = Duration(milliseconds: 600);
 
   /// True while a retry this button started is in flight, or still inside
@@ -314,7 +316,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   );
 
   /// Installs an archive the user picks, on a channel that is not custom -
-  /// offered while the update server cannot be reached.
+  /// offered while the list of versions cannot be fetched or read.
   ///
   /// The custom channel's path, without moving the selection to it: choosing
   /// a channel is remembered across launches, and the next one, with the
@@ -579,9 +581,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// or install from a file.
   ///
   /// A network failure offers RETRY. An answer this app could not read does
-  /// not - asking again inside the disk cache's ten minutes reads the same
-  /// answer back - and says so rather than sending the user after their
-  /// connection. See [FirmwareFetchState.unreadable].
+  /// not - asking again brings the same answer back - and says so rather than
+  /// sending the user after their connection. See
+  /// [FirmwareFetchState.unreadable].
   ///
   /// Not the custom channel's state, which an offline launch used to land in:
   /// that one says nothing about the server. The link installs from a file
@@ -639,7 +641,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         return _ResolvedButtonState(
           label: l10n.fwuLabelNoFirmware,
           color: _inactiveColor,
-          description: description ?? l10n.fwuDescNoServer,
+          description: description ?? l10n.fwuDescNoBuild,
           enabled: false,
         );
       }
@@ -664,7 +666,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       return _ResolvedButtonState(
         label: l10n.fwuLabelNoUpdate,
         color: _inactiveColor,
-        description: description ?? l10n.fwuDescNoServer,
+        // The server answered: a failure went to _unfetched above. It used to
+        // say it could not be reached here all the same. #627.
+        description: description ?? l10n.fwuDescNoBuild,
         enabled: false,
       );
     }
@@ -677,12 +681,16 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         // the comparison behind "up to date" was made against whatever was
         // last fetched - which may be arbitrarily old. The latestVersion ==
         // null branch above goes to _unfetched for the same reason; here there
-        // is a version to show, so only the explanation changes.
+        // is a version to show, so only the explanation changes - and it tells
+        // the two failures apart as _unfetched does.
         description:
             description ??
-            (widget.fetchState.hasFailed
-                ? l10n.fwuDescCantCheck
-                : l10n.fwuDescUpToDate),
+            switch (widget.fetchState) {
+              FirmwareFetchState.unreadable => l10n.fwuDescServerUnreadable,
+              FirmwareFetchState.failed => l10n.fwuDescCantCheck,
+              FirmwareFetchState.ready ||
+              FirmwareFetchState.loading => l10n.fwuDescUpToDate,
+            },
         enabled: false,
         // Not after a failed refresh either: the install looks the channel up
         // again when it runs, so what it fetches need not be the installed
@@ -772,7 +780,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// with no version on a channel that is not custom - a file install from
   /// the link is the only way to fail there: the button would start the
   /// selected channel's build, which is not there to start, so the base state
-  /// stays, whatever the fetch is doing - RETRY, CHECKING, CAN'T CHECK. The
+  /// stays, whatever the fetch is doing - RETRY, CHECKING, CAN'T CHECK, or
+  /// NO UPDATE once a retry brings a list with nothing on this channel. The
   /// toast has already said what went wrong with the archive.
   _ResolvedButtonState _afterError() {
     final base = _baseState();
@@ -867,7 +876,8 @@ enum _Link {
   /// Installs the build already on the Flipper again. #614.
   reinstall,
 
-  /// Installs a picked archive while the update server is out of reach. #627.
+  /// Installs a picked archive while the list of versions cannot be fetched
+  /// or read. #627.
   installFromFile,
 }
 

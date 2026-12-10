@@ -83,8 +83,10 @@ class FirmwareController extends ChangeNotifier {
 
   /// Asks for [entry]'s directory again, after a fetch that failed.
   ///
-  /// Completes when the answer is in, and never rejects: the repository
-  /// records a failure rather than throwing it.
+  /// Completes once that attempt is over - at once, when a fetch is already in
+  /// flight. A failure is recorded rather than thrown; only the two errors
+  /// the repository refuses to absorb, out of memory and stack overflow,
+  /// reject.
   Future<void> retryDirectory(FirmwareEntry entry) => _repo.retry(entry);
 
   void setChannel(FirmwareEntry entry, String channelId) {
@@ -175,7 +177,7 @@ class FirmwareController extends ChangeNotifier {
     // launch with a file picker and no reason for it (#627) - the selection
     // stays empty instead, and [selectedChannelId] reads it as release.
     // [FirmwareRepository.directoryFor] reads the parser's in-memory copy,
-    // which is empty until a run's first fetch resolves - even one the disk
+    // which is empty until a run's first fetch succeeds - even one the disk
     // cache answers - so this is every cold start, not an edge case.
     if (directory == null) return;
     final channels = _channelsForDirectory(directory);

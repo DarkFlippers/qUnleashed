@@ -153,7 +153,7 @@ void main() {
     });
 
     // The real cold start. The controller sees no directory until a run's
-    // first fetch resolves - even one the disk cache answers - so on every
+    // first fetch succeeds - even one the disk cache answers - so on every
     // launch the channel list holds nothing but the custom entry until then,
     // and validating a remembered channel
     // against that list replaces it with custom, which counts as a choice and
