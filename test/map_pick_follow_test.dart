@@ -64,16 +64,6 @@ void main() {
       expect(follow.cameraFor(_fresh, accuracyMeters: 20)?.center, _fresh);
     });
 
-    // The controller and the map settings announce changes that have nothing
-    // to do with the position - the pins loading, a status, a tile source -
-    // and each one asks again.
-    test('does not move again for the camera it already moved to', () {
-      final follow = PickFollow(following: true);
-
-      expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNotNull);
-      expect(follow.cameraFor(_fresh, accuracyMeters: 20), isNull);
-    });
-
     test('zooms in when the same position gets more accurate', () {
       final follow = PickFollow(following: true);
 

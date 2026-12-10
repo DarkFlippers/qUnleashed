@@ -165,4 +165,60 @@ void main() {
     expect(map.userPosition?.latitude, 50.002);
     expect(map.hasFreshFix, isTrue);
   });
+
+  // The status turns granted before the wait for the current position, so a
+  // second call - the map opening while the button is tapped, or two taps -
+  // would otherwise start a second request beside the first.
+  test('a request made while one is running joins it', () async {
+    var asked = 0;
+    final current = Completer<Object?>();
+    mockGeolocator(
+      onCurrent: () {
+        asked++;
+        return current.future;
+      },
+    );
+    final map = controller();
+
+    final first = map.requestLocation();
+    await pumpEventQueue();
+    expect(map.locationStatus, MapLocationStatus.granted);
+    final second = map.requestLocation();
+
+    current.complete(_position(50.001, 30.002));
+    await Future.wait([first, second]);
+
+    expect(asked, 1);
+  });
+
+  // Each request reads the last known position before it asks for a current
+  // one. Read again after a fix is in hand, it would move a following picker
+  // back to an older place while the new request waits.
+  test(
+    'a later request keeps the fix it has over the last known one',
+    () async {
+      var asked = 0;
+      final waiting = Completer<void>();
+      final current = Completer<Object?>();
+      mockGeolocator(
+        onCurrent: () async {
+          asked++;
+          if (asked == 1) return _position(50.001, 30.002);
+          waiting.complete();
+          return current.future;
+        },
+      );
+      final map = controller();
+      await map.requestLocation();
+
+      final again = map.requestLocation();
+      await waiting.future;
+
+      expect(map.userPosition?.latitude, 50.001);
+      expect(map.hasFreshFix, isTrue);
+
+      current.complete(_position(50.003, 30.006));
+      await again;
+    },
+  );
 }

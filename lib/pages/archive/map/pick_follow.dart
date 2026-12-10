@@ -27,19 +27,15 @@ class PickFollow {
     : _following = !(target?.hasCoordinates ?? false);
 
   bool _following;
-  PickCamera? _applied;
 
   bool get following => _following;
 
   /// Saving began: leave the map where it is.
   void stop() => _following = false;
 
-  /// Follow again, and move even to a position already moved to once: the map
-  /// may have been dragged away from it since.
-  void start() {
-    _following = true;
-    _applied = null;
-  }
+  /// Follow again, which moves the map back to the position it was dragged
+  /// away from.
+  void start() => _following = true;
 
   /// The camera moved. Only a move by hand stops following, because the
   /// picker's own moves arrive here too. True when this move stopped it.
@@ -50,15 +46,12 @@ class PickFollow {
   }
 
   /// The camera for the user's position [fix], or null to leave the map
-  /// alone: when not following, with no fix yet, or when the answer would be
-  /// the one already applied. That last case spares a redundant move on the
-  /// many notifications that have nothing to do with the position.
+  /// alone: when not following, or with no fix yet. Asking again with the
+  /// same fix gives the same camera, and flutter_map skips a move to the
+  /// camera it already has.
   PickCamera? cameraFor(LatLng? fix, {double? accuracyMeters}) {
     if (!_following || fix == null) return null;
-    final camera = (center: fix, zoom: zoomForAccuracy(accuracyMeters));
-    if (camera == _applied) return null;
-    _applied = camera;
-    return camera;
+    return (center: fix, zoom: zoomForAccuracy(accuracyMeters));
   }
 
   /// The zoom at which a fix's uncertainty fits well inside a phone-wide map,

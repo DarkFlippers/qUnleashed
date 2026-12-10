@@ -79,9 +79,6 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   late final bool _openedInPickMode;
   PickFollow _pickFollow = PickFollow(following: false);
 
-  /// A location request the picker's button started is still running.
-  bool _locating = false;
-
   @override
   void initState() {
     super.initState();
@@ -273,14 +270,10 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
 
   /// The picker's go-to-my-location button. Following again moves the map to
   /// the position now when there is one, and to the next fix when it lands.
-  ///
-  /// Unless location is granted with a fresh fix, or a request is already
-  /// running, it also asks again through [MapToolController.ensureLocation]:
-  /// that raises the permission prompt, opens the system page for a permanent
-  /// denial or a switched-off service, and retries a request that ended
-  /// without a fix - which is also how a service switched off after such a
-  /// request is found. The platform's last known position, which can be hours
-  /// old, does not count as a fresh fix.
+  /// Unless location is granted with a fresh fix, it also asks again through
+  /// [MapToolController.ensureLocation] - joining a request already running -
+  /// and says what came of it. The platform's last known position, which can
+  /// be hours old, does not count as fresh.
   void _goToMyLocation() {
     setState(_pickFollow.start);
     _maybeAutoCenter();
@@ -291,26 +284,17 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
       context.l10n.mapLocating,
       type: QNotificationType.info,
     );
-    if (_locating || status == MapLocationStatus.requesting) return;
-    unawaited(
-      guarded(
-        '[Map] locate from the picker',
-        _askForLocation,
-        // The one throw is opening the system settings, and the line for the
-        // status still names the setting that is off.
-        onFailure: (_) => _showLocationOutcome(),
-      ),
-    );
+    unawaited(guarded('[Map] locate from the picker', _askForLocation));
   }
 
   Future<void> _askForLocation() async {
-    _locating = true;
     try {
       await _controller.ensureLocation();
     } finally {
-      _locating = false;
+      // After a throw too. The one throw is opening the system settings, and
+      // the line for the status still names the setting that is off.
+      _showLocationOutcome();
     }
-    _showLocationOutcome();
   }
 
   /// What came of asking, when it was not a fresh fix. Shown even when
@@ -880,12 +864,12 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
 
   LatLng _initialCenter() {
     if (_mode == _MapMode.pick) {
+      // The controller has no position yet when the map is first built;
+      // [PickFollow] moves it once one lands.
       final target = _pickTarget;
       if (target != null && target.hasCoordinates) {
         return LatLng(target.initialLatitude!, target.initialLongitude!);
       }
-      final p = _controller.userPosition;
-      if (p != null) return LatLng(p.latitude, p.longitude);
       return const LatLng(20, 0);
     }
     final selected = _selectedPin;
@@ -901,12 +885,9 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
 
   double _initialZoom() {
     if (_mode == _MapMode.pick) {
-      if (_pickTarget?.hasCoordinates ?? false) return 17;
-      final p = _controller.userPosition;
-      if (p != null) return PickFollow.zoomForAccuracy(p.accuracy);
-      // Nowhere to be yet: as far out as the map goes, rather than street
+      // With nowhere to be yet, as far out as the map goes rather than street
       // level at an arbitrary point.
-      return 2;
+      return (_pickTarget?.hasCoordinates ?? false) ? 17 : 2;
     }
     if (_selectedPin != null) return 17;
     if (_controller.userPosition != null) return 16;

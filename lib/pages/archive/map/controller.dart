@@ -47,6 +47,7 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   bool _permanentlyDenied = false;
   Position? _userPosition;
   bool _userPositionFresh = false;
+  Future<void>? _inFlight;
   Position? _previousUserPosition;
   double? _userBearingDegrees;
   GpsFix? _devicePosition;
@@ -64,11 +65,9 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
   Position? get userPosition => _userPosition;
 
   /// Whether [userPosition] came from a request for the current position or
-  /// from the position stream, and not only from the platform's last known
-  /// position, which can be hours old. Each request clears it when it reads
-  /// that last known position. The picker's go-to-my-location button asks
-  /// again while this is false.
-  bool get hasFreshFix => _userPosition != null && _userPositionFresh;
+  /// from the position stream, rather than from the platform's last known
+  /// position, which can be hours old.
+  bool get hasFreshFix => _userPositionFresh;
   double? get userBearingDegrees => _userBearingDegrees;
   GpsFix? get devicePosition => _devicePosition;
   bool get isFlipperConnected => _client.isConnected;
@@ -317,8 +316,17 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     return out.join('\n');
   }
 
-  Future<void> requestLocation() async {
-    if (_disposed || _locationStatus == MapLocationStatus.requesting) return;
+  /// A call while a request is running joins it rather than starting a
+  /// second one. The status cannot tell: it turns granted before the wait of
+  /// up to 12 s for the current position.
+  Future<void> requestLocation() {
+    if (_disposed) return Future.value();
+    return _inFlight ??= _requestLocation().whenComplete(
+      () => _inFlight = null,
+    );
+  }
+
+  Future<void> _requestLocation() async {
     _locationStatus = MapLocationStatus.requesting;
     _locationError = null;
     _notify();
@@ -348,10 +356,14 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       _permanentlyDenied = false;
 
       // A cached fix lets the map centre and distances appear immediately,
-      // before the first GNSS lock lands.
-      final cached = await Geolocator.getLastKnownPosition();
-      if (_disposed) return;
-      if (cached != null) _setUserPosition(cached, fresh: false);
+      // before the first GNSS lock lands. Only while there is no position at
+      // all: a later request would otherwise swap a fix the stream already
+      // delivered for an older one.
+      if (_userPosition == null) {
+        final cached = await Geolocator.getLastKnownPosition();
+        if (_disposed) return;
+        if (cached != null) _setUserPosition(cached, fresh: false);
+      }
 
       final serviceOn = await Geolocator.isLocationServiceEnabled();
       if (_disposed) return;
@@ -388,9 +400,8 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       // is a suspension point this code did not have. dispose() landing inside
       // it cancels whatever _posSub holds - the old subscription - and the
       // assignment below would then leave a new one running with nobody to
-      // cancel it. A second requestLocation() is the same story: the guard at
-      // the top releases once the status turns granted, so both runs would
-      // read the same old subscription and only one would be cancelled.
+      // cancel it. Two runs could once do the same to each other; a second
+      // requestLocation() now joins the first instead.
       //
       // Awaited rather than dropped because cancel() returns when the platform
       // channel has finished tearing down, and opening a new position stream
