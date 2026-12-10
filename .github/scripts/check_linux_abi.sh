@@ -374,8 +374,8 @@ check_artifact() {
     # Before the app binary is set aside: it is a link like any other file.
     if [[ -L "$line" ]]; then
       fault "${line#"$bundle"/} is a link, which the bundle ships as a link:" \
-        "a target outside the bundle would be missing on the user's machine." \
-        "Install the file itself."
+        "a target outside the bundle would be missing on the user's machine," \
+        "and the bundle needs none. Install the file itself."
       continue
     fi
     [[ "$line" != "$bundle/$APP_NAME" ]] || continue
@@ -388,9 +388,10 @@ check_artifact() {
     # read. `read` fails the same way at the end of a file and on an error, so
     # with it an unreadable file would read as "not ELF" and drop out of the
     # check - the quiet failure this whole block exists to stop. The here
-    # string's newline is past the four bytes compared.
+    # string's newline is past the four bytes compared; not -s, which would
+    # also silence why a file could not be read.
     answer=0
-    cmp -s -n 4 -- "$line" - <<<$'\x7fELF' || answer=$?
+    cmp -n 4 -- "$line" - <<<$'\x7fELF' >/dev/null || answer=$?
     case "$answer" in
       0)
         programs+=("$line")
