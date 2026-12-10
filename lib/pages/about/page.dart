@@ -219,7 +219,8 @@ const _navBtns = <_Btn>[
 ];
 
 List<_Btn> _extraButtons(L10n s) => <_Btn>[
-  _Btn(s.aboutAppGithub, 'https://github.com/apfxtech/qUnleashed'),
+  _Btn(s.aboutAppWebsite, 'https://q.unleashedflip.com/'),
+  _Btn(s.aboutAppGithub, 'https://github.com/DarkFlippers/qUnleashed'),
   _Btn(
     s.aboutDonateFirmware,
     'https://github.com/DarkFlippers/unleashed-firmware/blob/dev/ReadMe.md#%EF%B8%8F-please-support-development-of-the-project',
