@@ -110,8 +110,7 @@ void main() {
   // Permission granted, the service on, and no fix: the status reads granted,
   // which is why the button cannot go by it alone. The picker then says it
   // could not get the location, so a failure other than the time limit is
-  // kept - the 12 s limit itself is a Dart `TimeoutException`, which this
-  // channel cannot produce, and is left quiet.
+  // kept; the time limit itself is the next case.
   test('a request whose current position fails leaves no fresh fix, and '
       'keeps why', () async {
     mockGeolocator(
@@ -130,10 +129,32 @@ void main() {
     expect(keptLines.single, contains('no receiver'));
   });
 
+  // The time limit is the indoor case, the common one, and every request
+  // without a lock ends in it: a line per request would fill the kept buffer
+  // with nothing anybody could act on. It is a Dart `TimeoutException`,
+  // raised on this side by the 12 s `timeLimit`, so a request that is never
+  // answered reaches it on a fake clock.
+  testWidgets('a current position that runs out of time is left quiet', (
+    tester,
+  ) async {
+    mockGeolocator(onCurrent: () => Completer<Object?>().future);
+    final map = controller();
+    var ended = false;
+    unawaited(map.requestLocation().then((_) => ended = true));
+
+    await tester.pump(const Duration(seconds: 11));
+    expect(ended, isFalse, reason: 'still inside the time limit');
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(ended, isTrue);
+    expect(map.hasFreshFix, isFalse);
+    expect(keptLines, isEmpty);
+  });
+
   test('a fix the stream delivers later is fresh', () async {
     mockGeolocator(
       onCurrent: () async =>
-          throw PlatformException(code: 'TIMEOUT', message: 'no fix'),
+          throw PlatformException(code: 'ERROR', message: 'no receiver'),
       onListen: (sink) => sink.success(_position(50.002, 30.004)),
     );
     final map = controller();

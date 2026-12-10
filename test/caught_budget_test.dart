@@ -543,7 +543,13 @@ const Map<String, int> kBudget = {
   // once per batch that had files left, naming the file it stopped after and
   // how many were not tried. No per-file line says so, because those files
   // are never attempted (#615).
-  'pages/archive': 25,
+  // The twenty-sixth and twenty-seventh are the map's location request: the
+  // request failing outright, and its current position failing for a reason
+  // other than the time limit. The location picker answers both with a fixed
+  // "could not get your location", so the platform's words are kept here or
+  // nowhere. At most once per request, and the picker starts one per tap at
+  // most (#620).
+  'pages/archive': 27,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
   //
