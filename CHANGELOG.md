@@ -52,3 +52,5 @@
 - About: **A button to the app's website, q.unleashedflip.com** (by @mishamyte | PR #629)
 - Firmware: **Say when the update server cannot be reached, with a retry, instead of offering only a file** (by @mishamyte | PR #630 | Closes #627)
 - Linux: **On a Wayland desktop that draws its own title bars, such as KDE, the window has that title bar rather than GTK's** (by @mishamyte | PR #633 | Closes #502)
+- Files: **Set drag and drop up once, and leave it out where it cannot be** (by @mishamyte | PR #639 | Closes #637)
+- Telemetry: **A folder upload is one Sentry transaction, not one per file** (by @mishamyte | PR #638 | Closes #636)
