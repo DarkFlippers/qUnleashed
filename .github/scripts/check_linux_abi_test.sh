@@ -37,8 +37,12 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/check_linux_abi.sh"
 REPO_ROOT="$(cd "$HERE/../.." && pwd)"
+# Physical, because the guard resolves the bundle it is given and prints that
+# path: under a TMPDIR reached through a link, needles built from this would
+# not match.
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+TMP="$(cd -P -- "$TMP" && pwd -P)"
 failures=0
 
 pass() { printf '  ok    %s\n' "$1"; }
