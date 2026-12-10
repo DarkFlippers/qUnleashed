@@ -115,12 +115,10 @@ mixin FlipperRpcFake implements FlipperClient {
   /// has one: a fake with a dead link that forgot to override this would
   /// otherwise be told the link came back, and pass for that reason.
   ///
-  /// Four waiters can reach this through the mixin - the delete loop's link
-  /// check; its retry after a drop; flipperlib's own restart of a chunked
-  /// read or write (`client/api/storage.dart`); and the file manager's move
-  /// delete. The last three are dormant here only because [isLinkDropError]
-  /// above answers false, which is worth knowing before relying on the
-  /// count.
+  /// What waits only after a link drop - flipperlib's own restart of a
+  /// chunked read or write (`client/api/storage.dart`), for one - stays
+  /// dormant here because [isLinkDropError] above answers false, which is
+  /// worth knowing before relying on the count.
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => isConnected;
 

@@ -557,12 +557,10 @@ class FileManagerController extends ChangeNotifier {
       });
       if (!ok) {
         // Cancelled while it failed is cancelled, even on the last file,
-        // which has no file after it to notice. flipperlib's read asks at
-        // each frame it receives and around its one reconnect wait, so a
-        // read that fails without reaching that wait - a refusal, a timeout,
-        // a second drop - comes back as a failure, as does a local save or a
-        // move's delete. A write needs none of this: flipperlib takes any
-        // failed attempt of a cancelled write for a cancel.
+        // which has no file after it to notice. Which failures of a
+        // cancelled read or write flipperlib already reports as a cancel is
+        // in `storageReadChunked` and `storageWriteChunked`; a local save or
+        // a move's delete is the batch's own.
         _throwIfCancelled(t, job.remote);
         outcome.fail(job);
       }
@@ -602,12 +600,9 @@ class FileManagerController extends ChangeNotifier {
   /// Gone, not merely down. A binding is not alive for the whole of an
   /// automatic reconnect either, and a batch that stopped there would count
   /// every file after a BLE drop as failed while the Flipper came back a
-  /// second later. On its way back is bounded by the reconnect's deadline -
-  /// [FlipperClient.reconnectSettle] + `reconnectTimeout` from the fault,
-  /// about ninety seconds. Past it the reconnect can no longer succeed: one
-  /// still queued ends the session there, and one under way fails at the
-  /// deadline, or as soon as a step the deadline cannot abort returns - a
-  /// BLE discovery, or a USB open, bounded only by `usbOpenTimeout`.
+  /// second later. On its way back is bounded by the reconnect's deadline,
+  /// about ninety seconds from the fault; `FlipperClient.reconnectTimeout`
+  /// says what can outlast it.
   ///
   /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
   /// to the Flipper it started on, and the active one may be another.
@@ -958,15 +953,18 @@ class FileManagerController extends ChangeNotifier {
 
   Future<bool> delete(String remotePath, {bool recursive = false}) async {
     try {
-      await _client.storageDelete(
-        DeleteRequest(path: remotePath, recursive: recursive),
-        timeout: const Duration(seconds: 60),
-      );
+      await _sendDelete(remotePath, recursive: recursive);
       return true;
     } catch (e) {
       return _deleteFailed(remotePath, e);
     }
   }
+
+  Future<void> _sendDelete(String remotePath, {bool recursive = false}) =>
+      _client.storageDelete(
+        DeleteRequest(path: remotePath, recursive: recursive),
+        timeout: const Duration(seconds: 60),
+      );
 
   /// Records why a delete of [remotePath] failed, and answers false.
   bool _deleteFailed(String remotePath, Object e) {
@@ -1179,40 +1177,32 @@ class FileManagerController extends ChangeNotifier {
   /// [t] is cancelled - and asks once more. The first request may have
   /// landed before its answer was lost, so a source already gone is deleted.
   Future<bool> _deleteMoved(_Transfer t, String from) async {
-    Future<void> send() => _client.storageDelete(
-      DeleteRequest(path: from, recursive: false),
-      timeout: const Duration(seconds: 60),
-    );
-    Object failure;
     try {
-      await send();
+      await _sendDelete(from);
       return true;
     } catch (e) {
-      failure = e;
-    }
-    if (_client.isLinkDropError(failure) && await _flipperBack(t)) {
-      try {
-        await send();
-        return true;
-      } on FlipperRpcStorageNotExistException {
-        return true;
-      } catch (e) {
-        failure = e;
+      if (!_client.isLinkDropError(e) || !await _flipperBack(t)) {
+        // Recorded even when [t] was cancelled during the wait, which the
+        // batch then throws: a move that stopped there leaves its source
+        // behind, and this is the line that says which.
+        return _deleteFailed(from, e);
       }
     }
-    // Recorded even when [t] was cancelled during the wait, which the batch
-    // then throws: a move that stopped there leaves its source behind, and
-    // this is the line that says which.
-    return _deleteFailed(from, failure);
+    try {
+      await _sendDelete(from);
+    } on FlipperRpcStorageNotExistException {
+      // Gone already: the first request landed before its answer was lost.
+    } catch (e) {
+      return _deleteFailed(from, e);
+    }
+    return true;
   }
 
   /// Waits for the Flipper [t] is bound to - a wait inside a task follows the
   /// task's own session - for as long as its reconnect may take, or until [t]
   /// is cancelled. True when it is back.
   Future<bool> _flipperBack(_Transfer t) => Future.any([
-    _client.waitForRpcSession(
-      FlipperClient.reconnectSettle + _client.reconnectTimeout,
-    ),
+    _client.waitForRpcSession(_client.reconnectWindow),
     t.stopped.future.then((_) => false),
   ]);
 

@@ -151,9 +151,10 @@ void main() {
   /// Four tags with the link dropping once on `b`, then a full sync.
   ///
   /// The arrange and act of three cases below, identical but for whether the
-  /// session comes back, which had to be edited in lockstep - the shape where one gets changed and the
-  /// other silently stops testing what its name says. The cases stay separate
-  /// because they make different claims; only the setup is shared.
+  /// session comes back, which had to be edited in lockstep - the shape where
+  /// one gets changed and the other silently stops testing what its name
+  /// says. The cases stay separate because they make different claims; only
+  /// the setup is shared.
   Future<void> syncWithDropOnB({bool comesBack = true}) async {
     fourTags();
     client.dropOnce.add('$_nfcRoot/b.nfc');

@@ -48,13 +48,13 @@ class _RefusingFlipper implements FlipperClient {
   /// Loses the link: everything but a listing fails, and the Flipper is on
   /// its way back - or, unless [reconnecting], gone.
   void drop({bool reconnecting = true}) {
-    refuses = _dropped = StateError('Bad state: No active transport');
+    refuses = _dropped;
     alive = false;
     connecting = reconnecting;
   }
 
-  /// What the last [drop] fails requests with.
-  Object? _dropped;
+  /// What [drop] fails requests with.
+  final Object _dropped = StateError('Bad state: No active transport');
 
   /// The Flipper is back, refusing nothing.
   void restore() {
@@ -99,6 +99,18 @@ class _RefusingFlipper implements FlipperClient {
   /// What a wait for the session answers: that the Flipper did not come back,
   /// unless a case says otherwise.
   Future<bool> Function() waitAnswer = () async => false;
+
+  /// A wait for the session finds the Flipper back.
+  void comesBackOnWait() => waitAnswer = () async {
+    restore();
+    return true;
+  };
+
+  /// A wait for the session runs [cancel], and never answers.
+  void cancelsOnWait(void Function() cancel) => waitAnswer = () {
+    cancel();
+    return Completer<bool>().future;
+  };
 
   @override
   Future<bool> waitForRpcSession(Duration timeout) {
@@ -414,10 +426,7 @@ void main() {
       client
         ..drop()
         ..dropIsLinkDrop = true
-        ..waitAnswer = () async {
-          client.restore();
-          return true;
-        };
+        ..comesBackOnWait();
 
       final result = await ctrl.uploadLocal(paths);
 
@@ -435,10 +444,7 @@ void main() {
       client
         ..drop()
         ..dropIsLinkDrop = true
-        ..waitAnswer = () {
-          ctrl.cancelTransfer();
-          return Completer<bool>().future;
-        };
+        ..cancelsOnWait(ctrl.cancelTransfer);
 
       await expectLater(
         ctrl.uploadLocal(paths).timeout(const Duration(seconds: 2)),
@@ -455,10 +461,7 @@ void main() {
         client
           ..drop()
           ..dropIsLinkDrop = true
-          ..waitAnswer = () {
-            ctrl.cancelTransfer();
-            return Completer<bool>().future;
-          };
+          ..cancelsOnWait(ctrl.cancelTransfer);
 
         await expectLater(
           ctrl
@@ -476,114 +479,87 @@ void main() {
 
     // A move's delete has no restart in flipperlib. A drop under it left the
     // copy at its destination and the source in place, counted as failed;
-    // it waits for its Flipper and asks once more instead.
-    test("a move's delete goes again once its Flipper is back", () async {
-      client
-        ..tree = {
-          '/ext/src': [tag('x.sub', size: 0)],
-        }
-        ..dropIsLinkDrop = true
-        ..onDelete = () {
-          if (client.deletes.length == 1) client.drop();
-        }
-        ..waitAnswer = () async {
-          client.restore();
-          return true;
-        };
-
-      final failures = await ctrl.copyInto([
-        (path: '/ext/src/x.sub', isDir: false, size: 0),
-      ], move: true);
-
-      expect(failures, 0);
-      expect(client.deletes, ['/ext/src/x.sub', '/ext/src/x.sub']);
-      expect(client.waits, hasLength(1));
-      expect(ctrl.lastFailure, isNull);
-    });
-
-    // The first delete can land before its answer is lost. Asked again, the
-    // source is already gone - which is the move done, not a failure.
-    test("a move's delete that landed before the drop is done", () async {
-      client
-        ..tree = {
-          '/ext/src': [tag('x.sub', size: 0)],
-        }
-        ..dropIsLinkDrop = true
-        ..onDelete = () {
-          if (client.deletes.length == 1) {
-            client.drop();
-          } else {
-            client.refuses = FlipperRpcStorageNotExistException(
-              Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
-            );
+    // it waits for its Flipper and asks once more instead. Its drops are
+    // link drops to flipperlib in every case here.
+    group("a move's delete", () {
+      setUp(() {
+        client
+          ..tree = {
+            '/ext/src': [tag('x.sub', size: 0)],
           }
-        }
-        ..waitAnswer = () async {
-          client.restore();
-          return true;
-        };
+          ..dropIsLinkDrop = true;
+      });
 
-      final failures = await ctrl.copyInto([
+      Future<int> move() => ctrl.copyInto([
         (path: '/ext/src/x.sub', isDir: false, size: 0),
       ], move: true);
 
-      expect(failures, 0);
-      expect(client.deletes, hasLength(2));
-      expect(ctrl.lastFailure, isNull);
-    });
+      test('goes again once its Flipper is back', () async {
+        client
+          ..onDelete = () {
+            if (client.deletes.length == 1) client.drop();
+          }
+          ..comesBackOnWait();
 
-    // The same freeze on a move's delete, whose wait is the batch's own.
-    test("a move's delete takes a cancel during its wait at once", () async {
-      client
-        ..tree = {
-          '/ext/src': [tag('x.sub', size: 0)],
-        }
-        ..dropIsLinkDrop = true
-        ..onDelete = client.drop
-        ..waitAnswer = () {
-          ctrl.cancelTransfer();
-          return Completer<bool>().future;
-        };
+        expect(await move(), 0);
+        expect(client.deletes, ['/ext/src/x.sub', '/ext/src/x.sub']);
+        expect(client.waits, hasLength(1));
+        expect(ctrl.lastFailure, isNull);
+      });
 
-      await expectLater(
-        ctrl
-            .copyInto([
-              (path: '/ext/src/x.sub', isDir: false, size: 0),
-            ], move: true)
-            .timeout(const Duration(seconds: 2)),
-        throwsA(isA<FlipperCancelledException>()),
-      );
-      expect(client.deletes, hasLength(1), reason: 'not asked again');
-      expect(
-        ctrl.lastFailure,
-        contains('No active transport'),
-        reason: 'the source left behind is on record',
-      );
-    });
+      // The first delete can land before its answer is lost. Asked again,
+      // the source is already gone - which is the move done, not a failure.
+      test('that landed before the drop is done', () async {
+        client
+          ..onDelete = () {
+            if (client.deletes.length == 1) {
+              client.drop();
+            } else {
+              client.refuses = FlipperRpcStorageNotExistException(
+                Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
+              );
+            }
+          }
+          ..comesBackOnWait();
 
-    // Only a drop is worth asking again. A Flipper that refused a delete
-    // never left - a wait for it answers at once - and would only refuse the
-    // second request too. Its drops count as link drops here, so the refusal
-    // is told apart by what it is, not by a fake that knows no drops.
-    test("a move's delete the Flipper refused is not asked again", () async {
-      client
-        ..tree = {
-          '/ext/src': [tag('x.sub', size: 0)],
-        }
-        ..dropIsLinkDrop = true
-        ..onDelete = () {
-          client.refuses = StateError('ERROR_STORAGE_DENIED');
-        }
-        ..waitAnswer = () async => true;
+        expect(await move(), 0);
+        expect(client.deletes, hasLength(2));
+        expect(ctrl.lastFailure, isNull);
+      });
 
-      final failures = await ctrl.copyInto([
-        (path: '/ext/src/x.sub', isDir: false, size: 0),
-      ], move: true);
+      // The same freeze as a transfer's, on a wait that is the batch's own.
+      test('takes a cancel during its wait at once', () async {
+        client
+          ..onDelete = client.drop
+          ..cancelsOnWait(ctrl.cancelTransfer);
 
-      expect(failures, 1);
-      expect(client.deletes, hasLength(1));
-      expect(client.waits, isEmpty);
-      expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
+        await expectLater(
+          move().timeout(const Duration(seconds: 2)),
+          throwsA(isA<FlipperCancelledException>()),
+        );
+        expect(client.deletes, hasLength(1), reason: 'not asked again');
+        expect(
+          ctrl.lastFailure,
+          contains('No active transport'),
+          reason: 'the source left behind is on record',
+        );
+      });
+
+      // Only a drop is worth asking again. A Flipper that refused a delete
+      // never left - a wait for it answers at once - and would only refuse
+      // the second request too; the refusal is told apart by what it is.
+      test('the Flipper refused is not asked again', () async {
+        client
+          ..onDelete = () {
+            client.refuses = StateError('ERROR_STORAGE_DENIED');
+          }
+          ..waitAnswer = () async => true;
+
+        expect(await move(), 1);
+        expect(client.deletes, hasLength(1));
+        expect(client.waits, isEmpty);
+        expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
+      });
     });
 
     // A file the user chose to skip at the conflict question is not a failure
