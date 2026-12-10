@@ -123,23 +123,28 @@ class KeyPad extends StatelessWidget {
       height: _height,
       onPressed: () => onDigit(value),
     );
+    Widget action(IconData icon, String tooltip, VoidCallback onPressed) =>
+        HexPadKey.action(
+          icon: icon,
+          tooltip: tooltip,
+          height: _height,
+          onPressed: onPressed,
+        );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
             for (var value = 0; value < 8; value++) digit(value),
-            HexPadKey.action(
-              icon: Icons.keyboard_arrow_left_rounded,
-              tooltip: l10n.keyDictsPreviousDigit,
-              height: _height,
-              onPressed: () => onMove(-1),
+            action(
+              Icons.keyboard_arrow_left_rounded,
+              l10n.keyDictsPreviousDigit,
+              () => onMove(-1),
             ),
-            HexPadKey.action(
-              icon: Icons.backspace_outlined,
-              tooltip: l10n.keyDictsClearDigitBefore,
-              height: _height,
-              onPressed: onBackspace,
+            action(
+              Icons.backspace_outlined,
+              l10n.keyDictsClearDigitBefore,
+              onBackspace,
             ),
           ],
         ),
@@ -147,18 +152,12 @@ class KeyPad extends StatelessWidget {
         Row(
           children: [
             for (var value = 8; value < 16; value++) digit(value),
-            HexPadKey.action(
-              icon: Icons.keyboard_arrow_right_rounded,
-              tooltip: l10n.keyDictsNextDigit,
-              height: _height,
-              onPressed: () => onMove(1),
+            action(
+              Icons.keyboard_arrow_right_rounded,
+              l10n.keyDictsNextDigit,
+              () => onMove(1),
             ),
-            HexPadKey.action(
-              icon: Icons.content_paste_rounded,
-              tooltip: l10n.keyDictsPaste,
-              height: _height,
-              onPressed: onPaste,
-            ),
+            action(Icons.content_paste_rounded, l10n.keyDictsPaste, onPaste),
           ],
         ),
       ],

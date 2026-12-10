@@ -88,6 +88,17 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   late final _field = TextEditingController(text: widget.initial);
   late final _cells = KeyCells.from(widget.initial, widget.kind.keyChars);
 
+  /// The line being edited, while it does not read as one key even without
+  /// spaces, colons and dashes: it cannot go into the cells whole, so it
+  /// stays in view while the key it should have been is typed. A misread line
+  /// that does read as one - an indented key, `A0:A1:...` - opens with that
+  /// key in them.
+  late final _line =
+      widget.editing &&
+          parseKeyInput(widget.initial, widget.kind.keyChars).key == null
+      ? widget.initial
+      : null;
+
   /// The bottom by default, where a list is added to; the top, tried first,
   /// is one tap away.
   bool _top = false;
@@ -123,6 +134,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     });
     _cellsFocus.requestFocus();
   }
+
+  /// Moves the cursor [by] cells, clamped to the ends.
+  void _move(int by) => _edit(() => _cells.moveTo(_cells.cursor + by));
 
   /// Fills the cells from the clipboard, from the pad's Paste or Ctrl/Cmd+V.
   /// Takes the keyboard back to the cells as [_edit] does.
@@ -204,17 +218,16 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     if (key == LogicalKeyboardKey.backspace) {
       _edit(_cells.backspace);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
-      _edit(() => _cells.moveTo(_cells.cursor - 1));
+      _move(-1);
     } else if (key == LogicalKeyboardKey.arrowRight) {
-      _edit(() => _cells.moveTo(_cells.cursor + 1));
+      _move(1);
     } else if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown) {
-      // A row up or down, clamped to the ends. Left to the framework, Down
-      // would move the keyboard off the cells - in Edit onto Cancel, which
-      // the next Enter would press.
-      final by = KeyCellsView.perRow(_cells.length);
-      final up = key == LogicalKeyboardKey.arrowUp;
-      _edit(() => _cells.moveTo(_cells.cursor + (up ? -by : by)));
+      // A row up or down. Left to the framework, Down would move the
+      // keyboard off the cells - in Edit onto Cancel, which the next Enter
+      // would press.
+      final row = KeyCellsView.perRow(_cells.length);
+      _move(key == LogicalKeyboardKey.arrowUp ? -row : row);
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       _submit(pad: true);
@@ -226,6 +239,91 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       _edit(() => _cells.type(value));
     }
     return KeyEventResult.handled;
+  }
+
+  /// The key as cells, with what is wrong with it - or the note about it -
+  /// and how many digits it has under them.
+  Widget _padInput({
+    required String? error,
+    required String? helper,
+    required int digits,
+  }) {
+    final colors = context.appColors;
+    final l10n = context.l10n;
+    final line = _line;
+    return Focus(
+      focusNode: _cellsFocus,
+      autofocus: true,
+      onKeyEvent: (_, event) => _onKey(event),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (line != null) ...[
+            Text(
+              l10n.keyDictsLineInFile(line),
+              style: TextStyle(color: colors.textSecondary, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+          ],
+          KeyCellsView(
+            cells: _cells,
+            onTap: (cell) => _edit(() => _cells.moveTo(cell)),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  error ?? helper ?? '',
+                  style: TextStyle(
+                    color: error != null ? colors.danger : colors.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                l10n.keyDictsDigits(digits, widget.kind.keyChars),
+                style: TextStyle(color: colors.textSecondary, fontSize: 12),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The key as a text field, for a desktop's keyboard.
+  Widget _fieldInput({
+    required String? error,
+    required String? helper,
+    required int digits,
+  }) {
+    final colors = context.appColors;
+    final l10n = context.l10n;
+    return TextField(
+      controller: _field,
+      autofocus: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      textCapitalization: TextCapitalization.characters,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _submit(pad: false),
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontFamily: 'monospace',
+        fontFamilyFallback: const ['Courier New', 'monospace'],
+        fontSize: 16,
+      ),
+      decoration: InputDecoration(
+        labelText: l10n.keyDictsHexField,
+        errorText: error,
+        helperText: helper,
+        helperMaxLines: 2,
+        counterText: l10n.keyDictsDigits(digits, widget.kind.keyChars),
+      ),
+    );
   }
 
   @override
@@ -266,88 +364,14 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
         ? l10n.keyDictsWillBeAlsoSystem
         : null;
 
-    final Widget input;
-    if (pad) {
-      // A line that does not read as one key, even without spaces, colons
-      // and dashes, cannot go into the cells whole, so it stays in view while
-      // the key it should have been is typed. A misread line that does read
-      // as one - an indented key, `A0:A1:...` - opens with that key in them.
-      final line =
-          widget.editing && parseKeyInput(widget.initial, total).key == null
-          ? widget.initial
-          : null;
-      input = Focus(
-        focusNode: _cellsFocus,
-        autofocus: true,
-        onKeyEvent: (_, event) => _onKey(event),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (line != null) ...[
-              Text(
-                l10n.keyDictsLineInFile(line),
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-            ],
-            KeyCellsView(
-              cells: _cells,
-              onTap: (cell) => _edit(() => _cells.moveTo(cell)),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    error ?? helper ?? '',
-                    style: TextStyle(
-                      color: error != null
-                          ? colors.danger
-                          : colors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  l10n.keyDictsDigits(digits, total),
-                  style: TextStyle(color: colors.textSecondary, fontSize: 12),
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-    } else {
-      input = TextField(
-        controller: _field,
-        autofocus: true,
-        autocorrect: false,
-        enableSuggestions: false,
-        textCapitalization: TextCapitalization.characters,
-        onChanged: (_) => setState(() {}),
-        onSubmitted: (_) => _submit(pad: false),
-        style: TextStyle(
-          color: colors.textPrimary,
-          fontFamily: 'monospace',
-          fontFamilyFallback: const ['Courier New', 'monospace'],
-          fontSize: 16,
-        ),
-        decoration: InputDecoration(
-          labelText: l10n.keyDictsHexField,
-          errorText: error,
-          helperText: helper,
-          helperMaxLines: 2,
-          counterText: l10n.keyDictsDigits(digits, total),
-        ),
-      );
-    }
+    final input = pad
+        ? _padInput(error: error, helper: helper, digits: digits)
+        : _fieldInput(error: error, helper: helper, digits: digits);
 
     // A touch anywhere on the sheet, its margins too, puts the keyboard back
     // on the cells. A tap takes no focus of its own, so after Tab the keyboard
     // would stay on a button - Cancel, in Edit - and the next Enter press it
-    // rather than add the key.
+    // rather than add or save the key.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: pad ? (_) => _cellsFocus.requestFocus() : null,
@@ -426,8 +450,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
                   const SizedBox(height: 8),
                   KeyPad(
                     onDigit: (value) => _edit(() => _cells.type(value)),
-                    onMove: (by) =>
-                        _edit(() => _cells.moveTo(_cells.cursor + by)),
+                    onMove: _move,
                     onBackspace: () => _edit(_cells.backspace),
                     onPaste: _pasteFromClipboard,
                   ),

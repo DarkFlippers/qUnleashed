@@ -28,11 +28,8 @@ class KeyCells {
     final cells = KeyCells(length);
     final parsed = parseKeyInput(text, length);
     if (parsed.problem == null || parsed.problem == KeyInputProblem.tooShort) {
-      final digits = parsed.digits;
-      for (var i = 0; i < digits.length; i++) {
-        cells._digits[i] = digits[i];
-      }
-      cells._cursor = digits.length;
+      cells._digits.setAll(0, parsed.digits.split(''));
+      cells._cursor = parsed.digits.length;
     }
     return cells;
   }
@@ -81,9 +78,7 @@ class KeyCells {
     if (parseKeyInput(key, length).key != key) {
       throw ArgumentError.value(key, 'key', 'not a $length-digit key');
     }
-    for (var i = 0; i < length; i++) {
-      _digits[i] = key[i];
-    }
+    _digits.setAll(0, key.split(''));
     _cursor = length;
   }
 }

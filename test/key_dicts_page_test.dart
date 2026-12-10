@@ -266,6 +266,23 @@ Future<void> _focusPadKey(WidgetTester tester, Finder key) async {
   expect(primaryFocus, node);
 }
 
+/// Opens the Add sheet from the page's Add.
+Future<void> _openAdd(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Add'));
+  await tester.pumpAndSettle();
+}
+
+/// Presses the sheet's [label] - Add or Save - and waits out the write.
+Future<void> _confirm(
+  WidgetTester tester,
+  String label, {
+  Duration wait = const Duration(seconds: 1),
+}) async {
+  await tester.tap(find.widgetWithText(FilledButton, label));
+  await tester.pump();
+  await tester.pump(wait);
+}
+
 /// Opens the key sheet's Edit on row [row] of the user list.
 Future<void> _openEdit(WidgetTester tester, int row) async {
   await tester.tap(find.byIcon(Icons.more_vert).at(row));
@@ -356,10 +373,8 @@ void main() {
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
 
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       await _typeOnPad(tester, _b);
-      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       // Not pumpAndSettle: the "Saving…" spinner never settles, and settling
       // would run the save's own timer out.
@@ -380,14 +395,11 @@ void main() {
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
+    await _openAdd(tester);
     await _typeOnPad(tester, _b);
     await tester.tap(find.text('At the top'));
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _confirm(tester, 'Add');
 
     expect(device.text(_mfc.user), '$_b\n$_a\n');
   });
@@ -398,15 +410,11 @@ void main() {
     await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
     await _open(tester, 'MIFARE Classic');
 
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
+    await _openAdd(tester);
     await _typeOnPad(tester, _a);
-    await tester.pump();
 
     expect(find.text('Already in the user dictionary'), findsOneWidget);
-    final add = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Add'),
-    );
+    final add = _button(tester, 'Add');
     expect(add.onPressed, isNull);
 
     // Settled: a sheet Enter closed would still be on screen a frame later,
@@ -447,8 +455,7 @@ void main() {
         });
         await _pump(tester, device);
         await _open(tester, 'MIFARE Classic');
-        await tester.tap(find.byTooltip('Add'));
-        await tester.pumpAndSettle();
+        await _openAdd(tester);
 
         expect(
           find.descendant(
@@ -480,9 +487,7 @@ void main() {
           findsOneWidget,
         );
         expect(_button(tester, 'Add').onPressed, isNotNull);
-        await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 1));
+        await _confirm(tester, 'Add');
 
         expect(device.text(_mfc.user), '$_a\n$_b\n');
         semantics.dispose();
@@ -496,14 +501,11 @@ void main() {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
 
       await _pasteOnPad(tester, ' b0:b1:b2 b3-b4b5\n');
       expect(find.text('12 of 12 digits'), findsOneWidget);
-      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await _confirm(tester, 'Add');
 
       expect(device.text(_mfc.user), '$_a\n$_b\n');
     });
@@ -512,8 +514,7 @@ void main() {
         'typed', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       await _typeOnPad(tester, 'B0');
 
       // Filtered to its hex this is a key, EAFFFFFFFFFF - the "e" of "Key"
@@ -542,8 +543,7 @@ void main() {
         'holds no key', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       await _typeOnPad(tester, 'B0');
       // A clipboard the platform will not give is no bug of the app's: a
       // refusal is no error at all, and a throw is logged where _paste
@@ -567,8 +567,7 @@ void main() {
     ) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       final answer = Completer<Object?>();
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(
@@ -606,9 +605,7 @@ void main() {
       expect(_button(tester, 'Save').onPressed, isNull, reason: 'a gap');
 
       await _typeOnPad(tester, 'E');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
+      await _confirm(tester, 'Save', wait: const Duration(seconds: 2));
 
       expect(device.text(_mfc.user), 'A0AEA2A3A4A5\n$_b\n');
     });
@@ -633,9 +630,7 @@ void main() {
       await _typeOnPad(tester, 'B');
       await tester.tap(find.byTooltip('Next digit'));
       await _typeOnPad(tester, 'C');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
+      await _confirm(tester, 'Save', wait: const Duration(seconds: 2));
 
       expect(device.text(_mfc.user), 'B0C1A2A3A4AF\n$_b\n');
     });
@@ -650,9 +645,7 @@ void main() {
       expect(find.text('In the file: B0B1B2B3B4B'), findsOneWidget);
       expect(find.text('11 of 12 digits'), findsOneWidget);
       await _typeOnPad(tester, '5');
-      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 2));
+      await _confirm(tester, 'Save', wait: const Duration(seconds: 2));
 
       expect(device.text(_mfc.user), '$_a\n$_b\n');
     });
@@ -662,8 +655,7 @@ void main() {
       final device = FakeKeyDictDevice({_t5577.system: '51243648\n'});
       await _pump(tester, device);
       await _open(tester, 'T5577 passwords');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
 
       for (final key in [
         LogicalKeyboardKey.keyA,
@@ -706,8 +698,7 @@ void main() {
         'adds', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       final reads = _clipboard(tester, _b);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -731,8 +722,7 @@ void main() {
     ) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       _clipboard(tester, _b);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
@@ -746,53 +736,12 @@ void main() {
       expect(find.text('12 of 12 digits'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('after Tab, a tap on a cell gives the keyboard back to the '
-        'cells', (tester) async {
-      await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
-      await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
-
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-      await tester.pump();
-      expect(
-        find.text('1 of 12 digits'),
-        findsOneWidget,
-        reason: 'on a button',
-      );
-
-      await tester.tap(_cell(1));
-      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
-      await tester.pump();
-      expect(find.text('2 of 12 digits'), findsOneWidget);
-    });
-
-    testWidgets('after Tab, Paste gives the keyboard back to the cells, so '
-        'Enter saves rather than cancels', (tester) async {
-      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
-      await _pump(tester, device);
-      await _open(tester, 'MIFARE Classic');
-      await _openEdit(tester, 0);
-
-      // In Edit, Tab from the cells lands on Cancel.
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await _pasteOnPad(tester, 'C0C1C2C3C4C5');
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(seconds: 2));
-
-      expect(device.text(_mfc.user), 'C0C1C2C3C4C5\n$_b\n');
-    });
-
     testWidgets('after Tab, a touch anywhere on the sheet gives the keyboard '
         'back to the cells, so Enter adds', (tester) async {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       await _typeOnPad(tester, _b);
 
       // Past both choices, onto Cancel; then a tap on the choice already
@@ -824,8 +773,7 @@ void main() {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       _clipboard(tester, _b);
 
       await _focusPadKey(tester, _padKey('C'));
@@ -881,8 +829,7 @@ void main() {
       final device = FakeKeyDictDevice({_ulcSystem: '$_ulcBuiltIn\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Ultralight C');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
 
       final first = tester.getRect(_cell(0));
       expect(first.width, greaterThan(30), reason: 'wide enough to tap');
@@ -903,9 +850,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
       await tester.pump();
-      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
+      await _confirm(tester, 'Add');
 
       expect(
         device.text(KeyDictKind.mfUltralightC.paths.user),
@@ -919,12 +864,12 @@ void main() {
       final device = FakeKeyDictDevice({_ulcSystem: '$_ulcBuiltIn\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Ultralight C');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
 
-      for (final digit in '0123456789ABCDEF0123456789ABCDEF'.split('')) {
-        await _tapInView(tester, _padKey(digit));
-      }
+      // The pad is the bottom of the sheet: one scroll brings both its rows
+      // into view.
+      await _tapInView(tester, _padKey('0'));
+      await _typeOnPad(tester, '123456789ABCDEF0123456789ABCDEF');
       await _tapInView(tester, find.widgetWithText(FilledButton, 'Add'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
@@ -942,8 +887,7 @@ void main() {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
-      await tester.tap(find.byTooltip('Add'));
-      await tester.pumpAndSettle();
+      await _openAdd(tester);
       expect(find.byType(KeyPad), findsNothing);
       final field = find.byType(TextField).last;
 
@@ -1351,13 +1295,9 @@ void main() {
     await _pump(tester, device);
     await _open(tester, 'T5577 passwords');
 
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
+    await _openAdd(tester);
     await _typeOnPad(tester, 'AABBCCDD');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
+    await _confirm(tester, 'Add');
 
     expect(device.text(_t5577.user), 'AABBCCDD\n');
   });
@@ -1443,10 +1383,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     await _retypeOnPad(tester, 'D0D1D2D3D4D5');
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
+    await _confirm(tester, 'Save', wait: const Duration(seconds: 2));
 
     expect(device.text(_mfc.user), '$_c\n$_b\n$_a\n');
     expect(find.text('D0D1 D2D3 D4D5'), findsNothing);
@@ -1457,22 +1394,15 @@ void main() {
     await _pump(tester, device);
     await _open(tester, 'MIFARE Classic');
 
-    await tester.tap(find.byIcon(Icons.more_vert).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit'));
-    await tester.pumpAndSettle();
-    final save = find.widgetWithText(FilledButton, 'Save');
+    await _openEdit(tester, 0);
     expect(
-      tester.widget<FilledButton>(save).onPressed,
+      _button(tester, 'Save').onPressed,
       isNotNull,
       reason: 'its own key is not a duplicate',
     );
 
     await _retypeOnPad(tester, 'D0D1D2D3D4D5');
-    await tester.pump();
-    await tester.tap(save);
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 2));
+    await _confirm(tester, 'Save', wait: const Duration(seconds: 2));
 
     expect(device.text(_mfc.user), 'D0D1D2D3D4D5\n$_b\n');
   });
@@ -1760,11 +1690,9 @@ void main() {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
     await _pump(tester, device, client: client);
     await _open(tester, 'MIFARE Classic');
-    await tester.tap(find.byTooltip('Add'));
-    await tester.pumpAndSettle();
+    await _openAdd(tester);
     expect(find.text('Add a key'), findsOneWidget);
     await _typeOnPad(tester, _b);
-    await tester.pump();
 
     await _setLink(tester, device, client, connected: false);
     await tester.pump(const Duration(milliseconds: 500));
