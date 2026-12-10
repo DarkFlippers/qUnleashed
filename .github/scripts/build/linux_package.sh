@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Packages a built Linux bundle as a .deb, an .rpm and an AppImage, then opens
-# each one again and checks the bundle inside it.
+# Packages a built Linux bundle as a .deb, an .rpm, an Arch package and an
+# AppImage, then opens each one again and checks the bundle inside it.
 #
 #   linux_package.sh BUNDLE_DIR ASSET_VERSION ARCH DIST_DIR
 #   linux_package.sh --check-pins
 #
 # BUNDLE_DIR is the stripped, stamped copy build/linux.sh stages, ASSET_VERSION
 # is 0.19.0 or 0.19.0-dev.110330, ARCH is x64 or arm64. Writes
-# qunleashed_<ASSET_VERSION>_linux_<ARCH>.{deb,rpm,AppImage} into DIST_DIR.
+# qunleashed_<ASSET_VERSION>_linux_<ARCH>.{deb,rpm,pkg.tar.zst,AppImage} into
+# DIST_DIR.
 # --check-pins downloads every pinned tool, for both architectures, and checks
 # each against its digest. docs/adr/0019-linux-packages.md is the decision;
 # linux_package_test.sh is the test, and QU_PACKAGE_CHECK lets it swap the
@@ -113,7 +114,7 @@ glibc="$(awk '$1 == "GLIBC" { print $2 }' <<<"$floor")"
 glib="$(awk '$1 == "glib-2.0" { print $2 }' <<<"$floor")"
 [[ -n "$glibc" && -n "$glib" ]] || die "check_linux_abi.sh --print-floor names no GLIBC or glib-2.0."
 
-require mksquashfs unsquashfs dpkg-deb rpm2cpio cpio stat od
+require mksquashfs unsquashfs dpkg-deb rpm2cpio cpio zstd stat od
 
 mkdir -p "$dist"
 dist="$(cd -- "$dist" && pwd)"
@@ -124,7 +125,7 @@ nfpm="$work/nfpm-$host/nfpm"
 fetch_runtime "$machine"
 runtime="$work/runtime-$machine"
 
-# --- .deb and .rpm ---------------------------------------------------------
+# --- .deb, .rpm and Arch package ------------------------------------------
 # Written into a copy of the config here: nfpm expands variables in its
 # metadata, and in a path only where an entry asks it to, and never in the
 # scripts the config names.
@@ -144,6 +145,24 @@ for packager in deb rpm; do
     --packager "$packager" --target "$base.$packager" >/dev/null ||
     die "nfpm could not build the .$packager."
 done
+
+# pacman has no field for a prerelease, and nfpm 2.49.0 leaves it out of an
+# Arch package's version - only the file name it would pick keeps it - so a
+# dev build would install as the release it leads to. Arch's copy of the
+# config carries it in the version, with no separator: pacman sorts
+# 0.19.0dev.110330 after 0.18.2 and before 0.19.0. The copy also keeps only
+# the description's first line, which pacman shows as all of it; nfpm would
+# run the paragraph on after it.
+awk -v version="$version$prerelease" '
+  /^version:/ { print "version: " version; next }
+  /^prerelease:/ { next }
+  /^description:/ { print; getline; print; summary = 1; next }
+  summary && /^  / { next }
+  { summary = 0; print }
+' "$work/nfpm.yaml" >"$work/nfpm-archlinux.yaml"
+"$nfpm" package --config "$work/nfpm-archlinux.yaml" \
+  --packager archlinux --target "$base.pkg.tar.zst" >/dev/null ||
+  die "nfpm could not build the Arch package."
 
 # --- AppImage --------------------------------------------------------------
 # The bundle in a folder of its own, so that what the AppImage format puts at
@@ -168,10 +187,13 @@ chmod 0755 "$base.AppImage"
 # reads it on a user's machine - the image starts where the runtime's ELF
 # ends, after its section headers - and read rather than run, so either
 # architecture's is checked on any host, as the test does for arm64 on x64.
-mkdir -p "$work/deb" "$work/rpm"
+mkdir -p "$work/deb" "$work/rpm" "$work/archlinux"
 dpkg-deb -x "$base.deb" "$work/deb" || die "dpkg-deb could not open the .deb it built."
 (cd "$work/rpm" && rpm2cpio "$base.rpm" | cpio -idm --quiet) ||
   die "rpm2cpio could not open the .rpm it built."
+# -p keeps the modes, as pacman does, whatever this user's umask.
+tar --zstd -xpmf "$base.pkg.tar.zst" -C "$work/archlinux" ||
+  die "tar could not open the Arch package it built."
 elf() { od -An -tu"$2" -j"$1" -N"$2" "$base.AppImage" | tr -d ' '; }
 [[ "$(od -An -tx1 -N4 "$base.AppImage" | tr -d ' ')" == 7f454c46 &&
   "$(elf 18 2)" == "$elf_machine" ]] ||
@@ -195,7 +217,7 @@ listing() {
 built="$(listing "$bundle")" || die "Could not list the bundle at $bundle."
 check="${QU_PACKAGE_CHECK:-$ROOT_DIR/.github/scripts/check_linux_abi.sh}"
 for packaged in "$work/deb/opt/$APP_NAME" "$work/rpm/opt/$APP_NAME" \
-  "$work/appimage/usr/lib/$APP_NAME"; do
+  "$work/archlinux/opt/$APP_NAME" "$work/appimage/usr/lib/$APP_NAME"; do
   name="${packaged#"$work"/}"
   echo "Checking the bundle packaged at $name:"
   got="$(listing "$packaged")" || die "Could not list $name."
@@ -208,4 +230,4 @@ for packaged in "$work/deb/opt/$APP_NAME" "$work/rpm/opt/$APP_NAME" \
 done
 
 echo "Built:"
-printf '  %s\n' "$base.deb" "$base.rpm" "$base.AppImage"
+printf '  %s\n' "$base.deb" "$base.rpm" "$base.pkg.tar.zst" "$base.AppImage"

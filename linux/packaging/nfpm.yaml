@@ -1,13 +1,15 @@
-# The .deb and the .rpm, both from this file: build/linux_package.sh fills in
-# the QU_PKG_ placeholders, the floor among them from check_linux_abi.sh
-# --print-floor, and runs `nfpm package -p deb` and `-p rpm` on it.
+# The .deb, the .rpm and the Arch package, all from this file:
+# build/linux_package.sh fills in the QU_PKG_ placeholders, the floor among
+# them from check_linux_abi.sh --print-floor, and runs `nfpm package` with
+# `-p deb`, `-p rpm` and `-p archlinux` on it.
 # docs/adr/0019-linux-packages.md says why the dependencies are what they are.
 name: qunleashed
 arch: ${QU_PKG_ARCH}
 platform: linux
 version: ${QU_PKG_VERSION}
 # Empty on a release. On a dev build it makes 0.19.0~dev.110330, which sorts
-# before the 0.19.0 release in both dpkg and rpm.
+# before the 0.19.0 release in both dpkg and rpm. The Arch package carries it
+# in the version instead; linux_package.sh says why.
 prerelease: ${QU_PKG_PRERELEASE}
 release: "1"
 section: utils
@@ -40,6 +42,9 @@ overrides:
       - libudev1
       - bluez
       - xdg-desktop-portal
+    scripts:
+      postinstall: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
+      postremove: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
   rpm:
     # Library capabilities, the same on Fedora and openSUSE, whose package
     # names differ.
@@ -60,6 +65,33 @@ overrides:
       - libudev.so.1()(64bit)
       - bluez
       - xdg-desktop-portal
+    scripts:
+      postinstall: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
+      postremove: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
+  archlinux:
+    # Arch's package names, the same on Arch Linux ARM. libgcc and libstdc++
+    # rather than gcc-libs, which now brings every runtime GCC ships.
+    depends:
+      - glibc>=${QU_PKG_GLIBC}
+      - libgcc
+      - libstdc++
+      - glib2>=${QU_PKG_GLIB}
+      - gtk3
+      - curl
+      - zlib
+      - libepoxy
+      - fontconfig
+      - libglvnd
+      - libusb
+      - systemd-libs
+      - bluez
+      - xdg-desktop-portal
+    # Arch's systemd reloads the rules and replays every device itself, in a
+    # pacman hook (35-systemd-udev-reload.hook), so the Arch package has no
+    # scripts.
+
+archlinux:
+  packager: DarkFlippers <noreply@q.unleashedflip.com>
 
 # The bundle as a tree, so the .rpm owns its directories and an uninstall
 # leaves none behind. Everything else at 0644 whatever the checkout says.
@@ -91,7 +123,5 @@ contents:
     packager: rpm
     type: license
     file_info: {mode: 0644}
-
-scripts:
-  postinstall: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
-  postremove: ${QU_PKG_SOURCE}/linux/packaging/udev-reload.sh
+  # Arch ships the GPL itself, in its licenses package, so the Arch package
+  # names it and carries no copy.
