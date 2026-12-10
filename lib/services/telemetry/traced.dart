@@ -135,7 +135,8 @@ class _SpanScope implements TraceScope {
 /// ## It does not change what the caller sees
 ///
 /// The result and any exception pass straight through, and the operation is
-/// marked failed on the way. Nothing here catches: a `traced` that swallowed
+/// marked failed on the way - or cancelled, when the body said so before it
+/// threw. Nothing here catches: a `traced` that swallowed
 /// would be a reporting feature that broke the thing it reports on.
 ///
 /// Cheap with no DSN rather than free: `startTransaction` on an unconfigured
@@ -171,8 +172,11 @@ Future<T> traced<T>(
   } catch (e) {
     // `internalError` and the throwable, so the transaction is searchable
     // alongside the issue `guarded` or the uncaught handler will have raised
-    // for the same failure.
-    span.status = const SpanStatus.internalError();
+    // for the same failure - unless the body gave its verdict first. A cancel
+    // that has to reach the caller as a throw is still the user changing their
+    // mind, and `cancelled` must not be turned back into `internal_error` on
+    // the way out. #636.
+    span.status = scope.verdict ?? const SpanStatus.internalError();
     span.throwable = e;
     rethrow;
   } finally {

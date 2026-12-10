@@ -524,6 +524,7 @@ class FileManagerController extends ChangeNotifier {
       if (throttle.shouldEmit(t.progress)) _notify();
     }
 
+    if (jobs.length <= 1) t.label = null;
     Future<void> runAll() async {
       for (var i = 0; i < jobs.length; i++) {
         final job = jobs[i];
@@ -593,7 +594,6 @@ class FileManagerController extends ChangeNotifier {
       }
     }
 
-    if (jobs.length <= 1) t.label = null;
     // Only a write is traced file by file, so only a batch of writes needs
     // gathering under one transaction.
     if (jobs.length > 1 && t.upload) {
@@ -606,28 +606,19 @@ class FileManagerController extends ChangeNotifier {
 
   /// Times a batch of writes as one `file.batch` transaction, so each file's
   /// `file.transfer` arrives as a child span rather than a transaction of its
-  /// own. #636.
-  ///
-  /// One transaction a file was about eight envelopes a second for a folder of
-  /// small files. On Android, iOS and macOS the native SDK keeps at most
-  /// `maxCacheItems` (30) envelopes on disk and deletes the oldest when more
-  /// arrive than it can send, whatever they hold, so an error report queued
-  /// during the burst goes with them. A 4,950-file upload from one Mac on
-  /// 2026-12-10 lined up with 1,012 span and 600 "error" discards for
-  /// `cache_overflow`; which kind of item the 600 were is not known.
+  /// own. One transaction a file was about eight envelopes a second for a
+  /// folder of small files, and on Android, iOS and macOS the native SDK keeps
+  /// at most `maxCacheItems` (30) on disk, deleting the oldest when more arrive
+  /// than it can send - an error report queued behind them included. #636.
   ///
   /// `traced` binds this transaction to the scope when nothing else is bound,
-  /// and `_write`'s own `traced` then finds it and starts a child: `_write` is
-  /// unchanged, and a single file is still a transaction of its own. While
-  /// the batch is bound, anything else that reads the bound span attaches to
-  /// it as well - another `traced` operation, the HTTP spans
-  /// `Telemetry._recordExchange` builds - between files as well as during a
-  /// write. When something else was bound first, the batch is a child of that
-  /// one and the files attach to it, which gathers them just the same until
-  /// it finishes; after that each file is a transaction of its own again.
-  ///
-  /// Writes only, because reads are not traced: a download never sent a
-  /// transaction a file, and is left as it was.
+  /// and `_write`'s own `traced` finds it there and starts a child; a single
+  /// file is still a transaction of its own. While it is bound, anything else
+  /// that reads the bound span attaches to it as well - another `traced`
+  /// operation, the HTTP spans `Telemetry._recordExchange` builds - between
+  /// files as well as during a write. When another transaction was bound
+  /// first, the batch and the files all attach to that one instead, and once
+  /// it finishes each remaining file is a transaction of its own again.
   ///
   /// **The totals are noted here** because the SDK creates only the first
   /// `maxSpans` (1,000) spans of a transaction, of any kind, and a no-op for
@@ -638,33 +629,22 @@ class FileManagerController extends ChangeNotifier {
     List<_Job> jobs,
     _Outcome outcome,
     Future<void> Function() runAll,
-  ) async {
-    (Object, StackTrace)? cancel;
-    await traced('file.batch', (trace) async {
-      trace.note('files', jobs.length);
-      trace.note('bytes', jobs.fold<int>(0, (sum, job) => sum + job.size));
-      try {
-        await runAll();
-      } on FlipperCancelledException catch (e, st) {
-        // Held and thrown again below, outside `traced`, which reports any
-        // throw through it as `internal_error`: a cancel is the user changing
-        // their mind, and `cancelled` is the status for that.
-        trace.cancelled();
-        cancel = (e, st);
-        return;
-      } finally {
-        trace.note('failed', outcome.failed.length);
-        trace.note('skipped', outcome.skipped.length);
-      }
-      if (outcome.failed.isNotEmpty) {
-        trace.failed(outcome.flipperGone ? 'flipper gone' : 'files failed');
-      }
-    });
-    // The same object, which `cancelAcknowledged` looks up.
-    if (cancel case (final error, final stack)) {
-      Error.throwWithStackTrace(error, stack);
+  ) => traced('file.batch', (trace) async {
+    trace.note('files', jobs.length);
+    trace.note('bytes', jobs.fold<int>(0, (sum, job) => sum + job.size));
+    try {
+      await runAll();
+    } on FlipperCancelledException {
+      trace.cancelled();
+      rethrow;
+    } finally {
+      trace.note('failed', outcome.failed.length);
+      trace.note('skipped', outcome.skipped.length);
     }
-  }
+    if (outcome.failed.isNotEmpty) {
+      trace.failed(outcome.flipperGone ? 'flipper gone' : 'files failed');
+    }
+  });
 
   /// The Flipper this transfer is bound to is gone: not connected, and not
   /// on its way back.
@@ -815,9 +795,9 @@ class FileManagerController extends ChangeNotifier {
       return true;
     } on FlipperCancelledException {
       // Noted and rethrown. A cancel is the user's own decision rather than a
-      // fault, but `traced` has only two verdicts and a throw is one of them -
-      // so the span says `internal_error` and this field is what tells a
-      // reader it was asked for.
+      // fault; the span still says `internal_error`, and this field is what
+      // tells a reader it was asked for - and what queries filter on, which is
+      // why it is not `trace.cancelled()` as `_traceBatch` uses.
       trace.note('cancelled', true);
       rethrow;
     } catch (e) {

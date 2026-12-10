@@ -66,6 +66,11 @@ mixin FlipperRpcFake implements FlipperClient {
   /// retry and the throw lands in the caller's own catch.
   Object? writeFailure;
 
+  /// Called as each write starts, before [writeGate] or [writeFailure] -
+  /// for a case that has to act at a particular write, such as cancelling
+  /// the batch at its second file.
+  void Function()? onWrite;
+
   /// How many writes have been started, and how many have returned or thrown.
   ///
   /// Worth asserting in any case that gates one: a gate nothing reaches, or a
@@ -144,6 +149,7 @@ mixin FlipperRpcFake implements FlipperClient {
     bool interleavable = false,
   }) async {
     _started++;
+    onWrite?.call();
     try {
       await writeGate?.future;
       final failure = writeFailure;

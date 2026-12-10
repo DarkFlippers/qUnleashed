@@ -1,5 +1,5 @@
 // A batch of files written to the Flipper is one Sentry transaction, with each
-// file a span under it. Why is `_traceBatch` in the controller, and #636.
+// file a span under it. Why: `_traceBatch` in the controller, and #636.
 //
 // Driven through the real controller and a real hub, because the claim is
 // about what arrives: how many transactions, named what, and what is under
@@ -7,53 +7,28 @@
 // one a check on the number of items picked would get wrong.
 import 'dart:io' as io;
 
-import 'package:flipperlib/flipperlib.dart' hide File;
+import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'archive_fakes.dart';
+import 'documents_root_fakes.dart';
 import 'sentry_capture.dart';
 
-/// A Flipper whose folders all hold [listing], that takes every write or
-/// fails each one with [writeFailure]; [connected] false says it went away
-/// for good.
+/// A Flipper holding [tree], that takes every write or fails each one with
+/// [writeFailure]; [connected] false says it went away for good.
 class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool connected = true;
-  ListResponse listing = ListResponse();
-
-  /// Called as each write starts.
-  void Function()? onWrite;
-  int writes = 0;
+  Map<String, List<File>> tree = {};
 
   @override
   bool get isConnected => connected;
 
   @override
   List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [Main(storageListResponse: listing)]
+      ? [listingOf(tree, request.storageListRequest.path)]
       : const [];
-
-  @override
-  Future<List<Main>> callRpcFramesMulti(
-    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
-    Duration timeout = const Duration(seconds: 8),
-    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
-    void Function(Main frame)? onFrame,
-    bool retainFrames = true,
-    bool interleavable = false,
-  }) {
-    writes++;
-    onWrite?.call();
-    return super.callRpcFramesMulti(
-      send,
-      timeout: timeout,
-      priority: priority,
-      onFrame: onFrame,
-      retainFrames: retainFrames,
-      interleavable: interleavable,
-    );
-  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -70,8 +45,7 @@ void main() {
     addTearDown(client.close);
     ctrl = FileManagerController(client: client, initialPath: '/ext');
     sent = await captureTransactions();
-    local = io.Directory.systemTemp.createTempSync('batch_trace');
-    addTearDown(() => local.deleteSync(recursive: true));
+    local = useTempRoot();
   });
 
   /// A folder of three files of 100, 200 and 300 bytes.
@@ -149,10 +123,11 @@ void main() {
   });
 
   test('a cancelled batch says cancelled, and what failed before it', () async {
+    var writes = 0;
     client
       ..writeFailure = StateError('ERROR_STORAGE_FULL')
       ..onWrite = () {
-        if (client.writes == 2) ctrl.cancelTransfer();
+        if (++writes == 2) ctrl.cancelTransfer();
       };
 
     await expectLater(
@@ -181,7 +156,9 @@ void main() {
   });
 
   test('a skipped file is counted, and is no failure', () async {
-    client.listing = ListResponse()..file.add(tag('b.nfc', size: 5));
+    client.tree = {
+      '/ext': [tag('b.nfc', size: 5)],
+    };
     final files = [
       for (final name in ['a.nfc', 'b.nfc', 'c.nfc'])
         (io.File('${local.path}/$name')..writeAsBytesSync([1])).path,
