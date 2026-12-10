@@ -6365,6 +6365,14 @@
   "@mapLocating": {
     "description": "Shown while this device is being located."
   },
+  "mapGoToMyLocation": "Aller à ma position",
+  "@mapGoToMyLocation": {
+    "description": "Tooltip of the button in the map's location picker that moves the map to where this device is, so the file's location can be set there."
+  },
+  "mapLocationUnavailable": "Impossible d’obtenir votre position",
+  "@mapLocationUnavailable": {
+    "description": "Shown in the map's location picker when this device's location could not be found: no position came in time, or the system reported an error."
+  },
   "mapEnableLocationDistance": "Activez la localisation pour voir la distance",
   "@mapEnableLocationDistance": {
     "description": "Hint shown when the distance cannot be computed."
@@ -8340,6 +8348,44 @@
         "type": "int"
       }
     }
+  },
+  "keyDictsClipboardNoKey": "Aucune clé de {total} chiffres dans le presse-papiers",
+  "@keyDictsClipboardNoKey": {
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl+V) found no text on the clipboard, or no text that is exactly one key of this dictionary.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsClipboardUnreadable": "Impossible de lire le presse-papiers",
+  "@keyDictsClipboardUnreadable": {
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl/Cmd+V) was not allowed to read the clipboard (on iOS, the user refused the system's paste prompt) or reading it failed."
+  },
+  "keyDictsLineInFile": "Dans le fichier : {line}",
+  "@keyDictsLineInFile": {
+    "description": "Shown above the key on Android and iOS while editing a line of the file that does not read as one key, so it can be typed again from what the file says. The placeholder is that line as it is written in the file, without the whitespace at its ends.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "keyDictsPaste": "Coller",
+  "@keyDictsPaste": {
+    "description": "Tooltip of the key on the on-screen hex pad that puts a key from the clipboard in."
+  },
+  "keyDictsClearDigitBefore": "Effacer le chiffre avant le curseur",
+  "@keyDictsClearDigitBefore": {
+    "description": "Tooltip of the backspace key on the on-screen hex pad. It empties the hex digit before the cursor and moves the cursor back onto it; the other digits stay where they are."
+  },
+  "keyDictsPreviousDigit": "Chiffre précédent",
+  "@keyDictsPreviousDigit": {
+    "description": "Tooltip of the left arrow on the on-screen hex pad, which moves the cursor one hex digit back."
+  },
+  "keyDictsNextDigit": "Chiffre suivant",
+  "@keyDictsNextDigit": {
+    "description": "Tooltip of the right arrow on the on-screen hex pad, which moves the cursor one hex digit on."
   },
   "keyDictsAlreadyInUser": "Déjà dans le dictionnaire utilisateur",
   "@keyDictsAlreadyInUser": {
