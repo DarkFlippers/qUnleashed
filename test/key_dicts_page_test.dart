@@ -394,9 +394,31 @@ void main() {
     );
     expect(add.onPressed, isNull);
 
+    // Settled: a sheet Enter closed would still be on screen a frame later,
+    // on its way out.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Add a key'), findsOneWidget, reason: 'nor by Enter');
+  });
+
+  testWidgets('an edit cannot make a key into one the list already has, by '
+      'Save or by Enter', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+    await _pump(tester, device);
+    await _open(tester, 'MIFARE Classic');
+    await _openEdit(tester, 0);
+
+    await _retypeOnPad(tester, _b);
+    expect(find.text('Already in the user dictionary'), findsOneWidget);
+    expect(_button(tester, 'Save').onPressed, isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Already in the user dictionary'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
   });
 
   group('on a phone', () {
@@ -746,7 +768,7 @@ void main() {
       await tester.pump();
       expect(find.text('Already in the user dictionary'), findsOneWidget);
       await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(find.text('Add a key'), findsOneWidget, reason: 'nor by Enter');
 
       await tester.enterText(field, 'b0:b1:b2 b3-b4b5');
