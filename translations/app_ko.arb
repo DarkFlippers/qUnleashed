@@ -112,6 +112,10 @@
   "@aboutShopRu": {
     "description": "Button on the About screen linking to the Russian hardware shop."
   },
+  "aboutAppWebsite": "앱 웹사이트",
+  "@aboutAppWebsite": {
+    "description": "Button linking to the website of this app, as opposed to the Unleashed firmware website."
+  },
   "aboutAppGithub": "앱 GitHub",
   "@aboutAppGithub": {
     "description": "Button linking to the source repository of this app, as opposed to the firmware repository."
@@ -2132,7 +2136,7 @@
   },
   "fwuLabelCantCheck": "확인 불가",
   "@fwuLabelCantCheck": {
-    "description": "Update button label when the update server could not be reached, so whether an update exists is unknown."
+    "description": "Update button label when the list of firmware versions could not be fetched or read, so whether an update exists is unknown, and trying again is not offered. Shown in capitals."
   },
   "fwuLabelNoUpdate": "업데이트 없음",
   "@fwuLabelNoUpdate": {
@@ -2188,11 +2192,19 @@
   },
   "fwuDescCantCheck": "업데이트 서버가 응답하지 않았습니다.",
   "@fwuDescCantCheck": {
-    "description": "Explanation under CAN''T CHECK: the directory fetch failed, so no version could be compared."
+    "description": "Explanation under NO UPDATE when the latest check with the update server failed, so the comparison was made against the list of versions fetched earlier."
   },
-  "fwuDescNoServer": "업데이트 서버에 연결할 수 없습니다",
-  "@fwuDescNoServer": {
-    "description": "Explanation when the firmware directory could not be fetched."
+  "fwuDescNoBuild": "업데이트 서버에 이 채널의 빌드가 없습니다.",
+  "@fwuDescNoBuild": {
+    "description": "Explanation under NO UPDATE, or NO FIRMWARE for a Flipper in recovery mode, when the update server answered but its list of firmware versions has nothing for the selected update channel."
+  },
+  "fwuDescServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 네트워크 연결 또는 VPN을 확인하세요.",
+  "@fwuDescServerUnreachable": {
+    "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server: no connection, a network that blocks the server, or a server that did not answer or failed. A link under it offers installing from a .tgz file instead."
+  },
+  "fwuDescServerUnreadable": "업데이트 서버의 버전 목록을 읽을 수 없습니다. qUnleashed를 업데이트하면 해결될 수 있습니다.",
+  "@fwuDescServerUnreadable": {
+    "description": "Explanation when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format or moved. Shown under CAN''T CHECK, with a link offering to install from a .tgz file instead, or under NO UPDATE when the version shown comes from a list fetched earlier. Retrying does not help, so none is offered."
   },
   "fwuDescDfuMode": "기기가 DFU 모드입니다. 선택한 펌웨어를 USB로 다시 설치하세요.",
   "@fwuDescDfuMode": {
@@ -2209,6 +2221,10 @@
   "fwuReinstall": "이 버전 다시 설치",
   "@fwuReinstall": {
     "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuInstallFromFile": ".tgz 파일에서 설치",
+  "@fwuInstallFromFile": {
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "{version}을(를) 다시 설치할까요?",
   "@fwuReinstallTitle": {
