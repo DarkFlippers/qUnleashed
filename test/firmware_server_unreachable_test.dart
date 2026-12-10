@@ -45,19 +45,22 @@ void main() {
       }
     }
 
-    test('a launch that cannot reach the server does not settle on custom', () async {
-      feedFails();
+    test(
+      'a launch that cannot reach the server does not settle on custom',
+      () async {
+        feedFails();
 
-      await withController((fw) async {
-        expect(fw.fetchStateFor(unleashed), FirmwareFetchState.failed);
-        // The precondition the bug needed: custom is the only channel on
-        // offer, so a fallback that picks among them can only pick it.
-        expect(fw.channelsFor(unleashed).map((c) => c.id), [
-          kCustomFirmwareChannelId,
-        ]);
-        expect(fw.selectedChannelId(unleashed), FirmwareChannel.release.id);
-      });
-    });
+        await withController((fw) async {
+          expect(fw.fetchStateFor(unleashed), FirmwareFetchState.failed);
+          // The precondition the bug needed: custom is the only channel on
+          // offer, so a fallback that picks among them can only pick it.
+          expect(fw.channelsFor(unleashed).map((c) => c.id), [
+            kCustomFirmwareChannelId,
+          ]);
+          expect(fw.selectedChannelId(unleashed), FirmwareChannel.release.id);
+        });
+      },
+    );
 
     // The half that made it stick: a remembered custom channel is a choice,
     // and one written here would outlive the outage.

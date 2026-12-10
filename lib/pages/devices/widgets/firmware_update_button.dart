@@ -179,12 +179,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             ),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              4,
-              4,
-              4,
-              state.link == null ? 12 : 0,
-            ),
+            padding: EdgeInsets.fromLTRB(4, 4, 4, state.link == null ? 12 : 0),
             child: Text(
               state.description,
               textAlign: TextAlign.center,

@@ -82,8 +82,9 @@ class FirmwareController extends ChangeNotifier {
   void ensureDirectory(FirmwareEntry entry) => _repo.ensure(entry);
 
   /// Asks for [entry]'s directory again, after a fetch that failed.
-  void retryDirectory(FirmwareEntry entry) =>
-      unawaited(guarded('[Firmware] retry directory', () => _repo.retry(entry)));
+  void retryDirectory(FirmwareEntry entry) => unawaited(
+    guarded('[Firmware] retry directory', () => _repo.retry(entry)),
+  );
 
   void setChannel(FirmwareEntry entry, String channelId) {
     final selection = _selectionFor(entry.shortName);
