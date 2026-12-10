@@ -23,12 +23,14 @@ fi
 case "$(uname -m)" in
   x86_64 | amd64) TARGET_ARCH="x64" ;;
   aarch64 | arm64) TARGET_ARCH="arm64" ;;
-  armv7l | armv7*) TARGET_ARCH="armv7" ;;
-  *) TARGET_ARCH="$(uname -m)" ;;
+  # Refused before the build rather than by the packaging after it.
+  *)
+    echo "No Linux release for $(uname -m): it is built for x64 and arm64." >&2
+    exit 1
+    ;;
 esac
 
 BUILD_DIR="$ROOT_DIR/build/linux/$TARGET_ARCH/release/bundle"
-OUT_FILE="$DIST_DIR/${APP_NAME}_${VERSION_NAME}_linux_${TARGET_ARCH}"
 
 FLUTTER_BIN="${FLUTTER_BIN:-}"
 if [[ -z "$FLUTTER_BIN" ]]; then
@@ -41,11 +43,6 @@ fi
 
 if [[ -z "$FLUTTER_BIN" || ! -x "$FLUTTER_BIN" ]]; then
   echo "Flutter executable not found. Set FLUTTER_BIN=/path/to/flutter." >&2
-  exit 1
-fi
-
-if ! command -v tar >/dev/null 2>&1; then
-  echo "tar is required." >&2
   exit 1
 fi
 
@@ -132,8 +129,6 @@ list_files() {
   mapfile -t "$2" <<<"$listed"
 }
 
-mkdir -p "$DIST_DIR"
-
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building Linux release..."
 read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
@@ -145,7 +140,6 @@ if [[ ! -x "$BUILD_DIR/$APP_NAME" ]]; then
 fi
 
 TMP_DIR="$(mktemp -d)"
-ARCHIVE="$TMP_DIR/payload.tar.gz"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # === What ships, and what Sentry gets ===
@@ -153,7 +147,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # Release compiles with `-g` now (linux/CMakeLists.txt), so the bundle Flutter
 # just wrote carries DWARF. The Sentry upload step needs that and reads
 # `$BUILD_DIR` itself, after this script has finished - so the bundle is left
-# exactly as the build left it, and the archive is built from a stripped copy.
+# exactly as the build left it, and the packages are built from a stripped copy.
 #
 # The positive check comes first and is the important one. #310 was not a
 # bundle that shipped too much; it was a toolchain that produced nothing and a
@@ -299,13 +293,13 @@ fi
 # silently restoring #310.
 if ! has_debug_info "$BUILD_DIR/$APP_NAME"; then
   echo "::error::$BUILD_DIR/$APP_NAME lost its .debug_info while packaging. The" >&2
-  echo "::error::Sentry upload step reads that bundle, not the archive." >&2
+  echo "::error::Sentry upload step reads that bundle, not the packages." >&2
   exit 1
 fi
 
 # Flutter's Linux build leaves the build number out of version.json, which is
 # where the app reads it from - the stamp script says why. Into the staged copy,
-# right before it is archived, so the bundle the Sentry step reads stays as the
+# right before it is packaged, so the bundle the Sentry step reads stays as the
 # build left it. Always in CI, where a missing number is refused rather than
 # shipped again (#539); a local build has none unless it was given one.
 if [[ -n "${QUNLEASHED_VERSION_CODE:-}" || "${GITHUB_ACTIONS:-}" == true ]]; then
@@ -315,11 +309,6 @@ else
   echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
-tar -C "$STAGE_DIR" -czf "$ARCHIVE" .
-
-# The launcher is a file of its own so that linux_launcher_test.sh can run it.
-cat "$ROOT_DIR/.github/scripts/build/linux_launcher.sh" "$ARCHIVE" > "$OUT_FILE"
-chmod +x "$OUT_FILE"
-
-echo "Built single-file executable:"
-echo "$OUT_FILE"
+# The .deb, the .rpm and the AppImage, from the stripped, stamped copy.
+"$ROOT_DIR/.github/scripts/build/linux_package.sh" \
+  "$STAGE_DIR" "$VERSION_NAME" "$TARGET_ARCH" "$DIST_DIR"

@@ -254,9 +254,8 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
           # An `.aab` is already a deflated zip, so the action's default
-          # level 6 spends CPU on 93 MB to achieve about nothing. Stated only
-          # on this step: the APK upload above has the same property, but
-          # changing it is churn on a step this branch is not about.
+          # level 6 spends CPU on 93 MB to achieve about nothing. The APK
+          # upload above has the same property and keeps the default.
           compression-level: 0
 
   # Pinned, and the pin is the fix for #280. A Flutter Linux app links against
@@ -356,7 +355,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev zlib1g-dev
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libayatana-appindicator3-dev libcurl4-openssl-dev zlib1g-dev squashfs-tools rpm2cpio cpio
 
       # Before the build, not after it: this half of the floor is a property of
       # the image and is knowable the moment pkg-config can see GLib, so a
@@ -366,7 +365,9 @@ jobs:
       - name: Check the Linux build image
         run: .github/scripts/check_linux_abi.sh --check-environment
 
-      - name: Build Linux single-file executable
+      # The .deb, the .rpm and the AppImage. build/linux_package.sh opens each
+      # one again and runs check_linux_abi.sh over the bundle inside it.
+      - name: Build the Linux packages
         run: .github/scripts/build/linux.sh
 
       # The runner pin above is the fix; this is what notices when the pin
@@ -382,13 +383,18 @@ jobs:
         with:
           auth-token: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
-      - name: Upload Linux release asset
+      - name: Upload Linux release assets
         uses: actions/upload-artifact@v4
         with:
           name: release-assets-linux-${{ matrix.arch }}
-          path: dist/qunleashed_*_linux_${{ matrix.arch }}
+          path: |
+            dist/qunleashed_*_linux_${{ matrix.arch }}.deb
+            dist/qunleashed_*_linux_${{ matrix.arch }}.rpm
+            dist/qunleashed_*_linux_${{ matrix.arch }}.AppImage
           if-no-files-found: error
           retention-days: ${{ env.ASSET_RETENTION }}
+          # All three are compressed already, so level 0, as for the .aab.
+          compression-level: 0
 
   build-windows:
     name: Build Windows release
@@ -930,8 +936,9 @@ jobs:
           files: |
             dist/qunleashed_*_android_*.apk
             dist/qunleashed_*_ios_*.ipa
-            dist/qunleashed_*_linux_x64
-            dist/qunleashed_*_linux_arm64
+            dist/qunleashed_*_linux_*.deb
+            dist/qunleashed_*_linux_*.rpm
+            dist/qunleashed_*_linux_*.AppImage
             dist/qunleashed_*_macos_*.dmg
             dist/qunleashed_*_windows_x64.exe
             dist/RELEASE_NOTES.md

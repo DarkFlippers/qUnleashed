@@ -1,0 +1,5 @@
+#!/bin/sh
+# The AppImage's entry point. The runtime mounts the image and sets APPDIR;
+# the fallback is for an image extracted with --appimage-extract.
+here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+exec "$here/usr/lib/qunleashed/qunleashed" "$@"

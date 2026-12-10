@@ -29,6 +29,7 @@ likely to be proposed again.
 | [0016](0016-the-translation-branch-has-one-owner.md) | Translation branch | one owner: Crowdin normalises `@@locale` in the export, the snippet is in the repository, and the sync checks rather than repairs |
 | [0017](0017-two-android-artifact-kinds.md) | Android artifacts | APKs and an App Bundle, so two R8 runs and both mappings uploaded; per-ABI APKs kept, for now |
 | [0018](0018-windows-installer-and-app-updates.md) | Windows installer and updates | per-user Inno Setup, the MSVC runtime beside the exe, an update check that reads `SHA256SUMS` rather than the API; winget for stable only, and its first step is manual |
+| [0019](0019-linux-packages.md) | Linux packages | a .deb, an .rpm and an AppImage per architecture from one script, each checked again after packaging; dependencies declared, EGL and GLES included; a udev rule for USB |
 
 ## Reading order
 

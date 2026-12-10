@@ -502,16 +502,14 @@ class Telemetry {
   /// Where sentry-native keeps its crash database, or null to leave its
   /// default.
   ///
-  /// Desktop only, and the default is **beside the executable** - so a
-  /// `flutter run` writes `.sentry-native/` into the repository, and a shipped
-  /// Windows build writes it wherever the user happened to launch from, which
+  /// Desktop only, and the default is `.sentry-native/` in the **working
+  /// directory** - so a `flutter run` writes it into the repository, and a
+  /// shipped build writes it wherever it happened to be started from, which
   /// may not be writable.
   ///
-  /// Linux is the one where the default loses data rather than merely being
-  /// untidy. The launcher is self-extracting and deletes its unpacked copy in
-  /// `/tmp` when the process ends, so a database beside the
-  /// executable goes with it - taking any crash that had not been sent yet,
-  /// which on a platform with no offline cache is exactly the crash that
+  /// That is worse than untidy: sentry-native's init fails outright when it
+  /// cannot create the folder, and native crash reporting is then off for the
+  /// whole run - on Linux, with no offline cache, exactly the crash that
   /// mattered. 0013's Consequences asked where this lived; here is the answer
   /// and the fix.
   ///
@@ -526,8 +524,8 @@ class Telemetry {
       return '${support.path}/sentry-native';
     } catch (e, st) {
       LogService.caught(
-        '[Telemetry] no crash database path, using the default beside the '
-        'executable: ${LogService.describe(e, st)}',
+        '[Telemetry] no crash database path, using the default in the working '
+        'directory: ${LogService.describe(e, st)}',
       );
       return null;
     }
