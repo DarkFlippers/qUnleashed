@@ -1,9 +1,5 @@
-// A batch of files is one Sentry transaction, with each file a span under it.
-//
-// One transaction a file was eight envelopes a second for a folder of small
-// files, and the native SDKs keep thirty on disk, deleting the oldest when
-// more arrive than they can send - queued error reports included. On
-// 2026-12-10 a 4,950-file upload took 600 of them with it. #636.
+// A batch of files written to the Flipper is one Sentry transaction, with each
+// file a span under it. Why is `_traceBatch` in the controller, and #636.
 //
 // Driven through the real controller and a real hub, because the claim is
 // about what arrives: how many transactions, named what, and what is under
@@ -19,18 +15,45 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'archive_fakes.dart';
 import 'sentry_capture.dart';
 
-/// An empty Flipper that takes every write, or fails each one with
-/// [writeFailure]; [connected] false says it went away for good.
+/// A Flipper whose folders all hold [listing], that takes every write or
+/// fails each one with [writeFailure]; [connected] false says it went away
+/// for good.
 class _Flipper with FlipperRpcFake, ArchiveRpcFake {
   bool connected = true;
+  ListResponse listing = ListResponse();
+
+  /// Called as each write starts.
+  void Function()? onWrite;
+  int writes = 0;
 
   @override
   bool get isConnected => connected;
 
   @override
   List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [Main(storageListResponse: ListResponse())]
+      ? [Main(storageListResponse: listing)]
       : const [];
+
+  @override
+  Future<List<Main>> callRpcFramesMulti(
+    Future<void> Function(Future<void> Function(Main frame) sendFrame) send, {
+    Duration timeout = const Duration(seconds: 8),
+    FlipperRequestPriority priority = FlipperRequestPriority.unattended,
+    void Function(Main frame)? onFrame,
+    bool retainFrames = true,
+    bool interleavable = false,
+  }) {
+    writes++;
+    onWrite?.call();
+    return super.callRpcFramesMulti(
+      send,
+      timeout: timeout,
+      priority: priority,
+      onFrame: onFrame,
+      retainFrames: retainFrames,
+      interleavable: interleavable,
+    );
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -66,13 +89,12 @@ void main() {
 
     expect(sent.map((t) => t.name), [
       'file.batch',
-    ], reason: 'one envelope for the whole folder, not one per file');
+    ], reason: 'one transaction for the whole folder, not one per file');
     final batch = sent.single;
     expect(batch.childOperations, List.filled(3, 'file.transfer'));
     expect(batch.status, 'ok');
     expect(batch.data['files'], 3);
     expect(batch.data['bytes'], 600);
-    expect(batch.data['upload'], isTrue);
     expect(batch.data['failed'], 0);
     expect(batch.data['skipped'], 0);
   });
@@ -123,6 +145,74 @@ void main() {
       batch.data['failed'],
       3,
       reason: 'the files never tried count as failed, as the result does',
+    );
+  });
+
+  test('a cancelled batch says cancelled, and what failed before it', () async {
+    client
+      ..writeFailure = StateError('ERROR_STORAGE_FULL')
+      ..onWrite = () {
+        if (client.writes == 2) ctrl.cancelTransfer();
+      };
+
+    await expectLater(
+      ctrl.uploadLocal([folder()]),
+      throwsA(isA<FlipperWriteCancelledException>()),
+      reason: 'the cancel still reaches the caller',
+    );
+    await Sentry.close();
+
+    final batch = sent.single;
+    expect(
+      batch.status,
+      'cancelled',
+      reason: 'the user changing their mind, not a broken invariant',
+    );
+    expect(batch.data['failure'], 'cancelled');
+    expect(
+      batch.data['failed'],
+      1,
+      reason: 'counted after the throw, so the cancel does not lose it',
+    );
+    expect(batch.childOperations, [
+      'file.transfer',
+      'file.transfer',
+    ], reason: 'the third file never started');
+  });
+
+  test('a skipped file is counted, and is no failure', () async {
+    client.listing = ListResponse()..file.add(tag('b.nfc', size: 5));
+    final files = [
+      for (final name in ['a.nfc', 'b.nfc', 'c.nfc'])
+        (io.File('${local.path}/$name')..writeAsBytesSync([1])).path,
+    ];
+
+    final result = await ctrl.uploadLocal(
+      files,
+      // No answer skips every conflict.
+      resolve: (_, _, _) async => null,
+    );
+    await Sentry.close();
+
+    expect(result.files, 2);
+    final batch = sent.single;
+    expect(batch.status, 'ok');
+    expect(batch.data['skipped'], 1);
+    expect(batch.data['failed'], 0);
+    expect(batch.childOperations, hasLength(2));
+  });
+
+  test('a download is left as it was: nothing traced', () async {
+    await ctrl.downloadEntriesTo([
+      for (final name in ['a.nfc', 'b.nfc'])
+        RemoteEntry(name: name, size: 0, isDir: false),
+    ], destDir: local.path);
+    await Sentry.close();
+
+    expect(
+      sent,
+      isEmpty,
+      reason: 'reads are not traced, so there was no flood to gather',
     );
   });
 }

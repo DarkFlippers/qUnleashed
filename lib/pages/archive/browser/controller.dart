@@ -593,58 +593,78 @@ class FileManagerController extends ChangeNotifier {
       }
     }
 
-    if (jobs.length <= 1) {
-      t.label = null;
-      await runAll();
+    if (jobs.length <= 1) t.label = null;
+    // Only a write is traced file by file, so only a batch of writes needs
+    // gathering under one transaction.
+    if (jobs.length > 1 && t.upload) {
+      await _traceBatch(jobs, outcome, runAll);
     } else {
-      await _traceBatch(t, jobs, outcome, runAll);
+      await runAll();
     }
     return outcome;
   }
 
-  /// Times a batch as one `file.batch` transaction, so each file's
+  /// Times a batch of writes as one `file.batch` transaction, so each file's
   /// `file.transfer` arrives as a child span rather than a transaction of its
-  /// own.
+  /// own. #636.
   ///
-  /// One transaction a file was eight envelopes a second for a folder of small
-  /// files. The native SDKs keep thirty on disk and delete the oldest when
-  /// more arrive than they can send, whatever is in them: on 2026-12-10 a
-  /// 4,950-file upload from one Mac took 600 queued reports with it. #636.
+  /// One transaction a file was about eight envelopes a second for a folder of
+  /// small files. On Android, iOS and macOS the native SDK keeps at most
+  /// `maxCacheItems` (30) envelopes on disk and deletes the oldest when more
+  /// arrive than it can send, whatever they hold, so an error report queued
+  /// during the burst goes with them. A 4,950-file upload from one Mac on
+  /// 2026-12-10 lined up with 1,012 span and 600 "error" discards for
+  /// `cache_overflow`; which kind of item the 600 were is not known.
   ///
-  /// Nothing else changes for that. `traced` makes a span the child of
-  /// whatever is bound to the scope, and this binds the batch; `_write` is
-  /// as it was, and a single file is still its own transaction. The binding
-  /// is process-wide, so anything else traced while a batch runs - a
-  /// reconnect, an HTTP request - lands under it, as it already did under the
-  /// file being written at the time.
+  /// `traced` binds this transaction to the scope when nothing else is bound,
+  /// and `_write`'s own `traced` then finds it and starts a child: `_write` is
+  /// unchanged, and a single file is still a transaction of its own. While
+  /// the batch is bound, anything else that reads the bound span attaches to
+  /// it as well - another `traced` operation, the HTTP spans
+  /// `Telemetry._recordExchange` builds - between files as well as during a
+  /// write. When something else was bound first, the batch is a child of that
+  /// one and the files attach to it, which gathers them just the same until
+  /// it finishes; after that each file is a transaction of its own again.
   ///
-  /// **The totals are noted here** because the SDK keeps a transaction's first
-  /// 1,000 children and drops the rest, so the spans cannot be counted for a
-  /// large folder. A download has no children at all: reads are not traced.
+  /// Writes only, because reads are not traced: a download never sent a
+  /// transaction a file, and is left as it was.
+  ///
+  /// **The totals are noted here** because the SDK creates only the first
+  /// `maxSpans` (1,000) spans of a transaction, of any kind, and a no-op for
+  /// the rest - so a large folder cannot be counted from its spans, and the
+  /// `restarts` of a file past that limit go nowhere. On a cancel, the files
+  /// not reached are in neither `failed` nor `skipped`.
   Future<void> _traceBatch(
-    _Transfer t,
     List<_Job> jobs,
     _Outcome outcome,
     Future<void> Function() runAll,
-  ) => traced('file.batch', (trace) async {
-    trace.note('files', jobs.length);
-    trace.note('bytes', jobs.fold<int>(0, (sum, job) => sum + job.size));
-    trace.note('upload', t.upload);
-    try {
-      await runAll();
-    } on FlipperCancelledException {
-      // As in `_write`: a throw is `internal_error` whatever the body says,
-      // so this field is what tells a reader the user asked for it.
-      trace.note('cancelled', true);
-      rethrow;
-    } finally {
-      trace.note('failed', outcome.failed.length);
-      trace.note('skipped', outcome.skipped.length);
+  ) async {
+    (Object, StackTrace)? cancel;
+    await traced('file.batch', (trace) async {
+      trace.note('files', jobs.length);
+      trace.note('bytes', jobs.fold<int>(0, (sum, job) => sum + job.size));
+      try {
+        await runAll();
+      } on FlipperCancelledException catch (e, st) {
+        // Held and thrown again below, outside `traced`, which reports any
+        // throw through it as `internal_error`: a cancel is the user changing
+        // their mind, and `cancelled` is the status for that.
+        trace.cancelled();
+        cancel = (e, st);
+        return;
+      } finally {
+        trace.note('failed', outcome.failed.length);
+        trace.note('skipped', outcome.skipped.length);
+      }
+      if (outcome.failed.isNotEmpty) {
+        trace.failed(outcome.flipperGone ? 'flipper gone' : 'files failed');
+      }
+    });
+    // The same object, which `cancelAcknowledged` looks up.
+    if (cancel case (final error, final stack)) {
+      Error.throwWithStackTrace(error, stack);
     }
-    if (outcome.failed.isNotEmpty) {
-      trace.failed(outcome.flipperGone ? 'flipper gone' : 'files failed');
-    }
-  });
+  }
 
   /// The Flipper this transfer is bound to is gone: not connected, and not
   /// on its way back.
@@ -743,7 +763,8 @@ class FileManagerController extends ChangeNotifier {
   /// architecture comes through this one method - a single upload, the write
   /// half of a copy, and each file of a move. One wrap covers all three, where
   /// the earlier placement on `writeBytes` covered only the first. In a batch
-  /// of more than one file it is a child span of [_traceBatch]'s transaction.
+  /// of more than one file it is normally a child span of [_traceBatch]'s
+  /// transaction; that method says when it is not.
   ///
   /// **A restart shows as progress going backwards.** `autoReconnect` is on,
   /// and when the link drops `client/api/storage.dart` waits for the session
