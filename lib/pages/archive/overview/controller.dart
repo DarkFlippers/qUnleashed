@@ -1726,8 +1726,9 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// waits up to inside flipperlib. The sync shows the file it is on while
   /// that read waits; nothing on the delete path shows anything and the
   /// action stays tappable, so a long wait is an archive that looks frozen.
-  /// Ten covers the 600ms settle and a reconnect that has to scan first; past
-  /// that the delete reports what it managed and the user can ask again.
+  /// Ten covers the 600ms settle and a redial that connects promptly; a slow
+  /// dial (universal_ble allows 60 s) outlasts it, and the delete reports
+  /// what it managed and the user can ask again.
   ///
   /// The catch is for a promise this does not own: `waitForRpcSession` answers
   /// a timeout rather than throwing it, but it subscribes to a connection

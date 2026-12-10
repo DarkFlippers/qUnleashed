@@ -100,7 +100,8 @@ mixin FlipperRpcFake implements FlipperClient {
   Transport? get transport => null;
 
   /// False unless a fake says otherwise - `archive_sync_link_drop_test.dart`
-  /// is the one that does, and a declaration on the class wins over this.
+  /// and `archive_offline_actions_test.dart` do, and a declaration on the
+  /// class wins over this.
   @override
   bool isLinkDropError(Object e) => false;
 
@@ -114,11 +115,12 @@ mixin FlipperRpcFake implements FlipperClient {
   /// has one: a fake with a dead link that forgot to override this would
   /// otherwise be told the link came back, and pass for that reason.
   ///
-  /// Three waiters can reach this through the mixin - the delete loop's link
-  /// check, flipperlib's own restart of a chunked read or write
-  /// (`client/api/storage.dart`), and the file manager's move delete. The
-  /// last two are dormant here only because [isLinkDropError] above answers
-  /// false, which is worth knowing before relying on the count.
+  /// Four waiters can reach this through the mixin - the delete loop's link
+  /// check; its retry after a drop; flipperlib's own restart of a chunked
+  /// read or write (`client/api/storage.dart`); and the file manager's move
+  /// delete. The last three are dormant here only because [isLinkDropError]
+  /// above answers false, which is worth knowing before relying on the
+  /// count.
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => isConnected;
 

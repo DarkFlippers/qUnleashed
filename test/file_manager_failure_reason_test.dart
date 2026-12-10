@@ -561,17 +561,20 @@ void main() {
       );
     });
 
-    // Only a drop is worth the wait. A delete the Flipper refused is refused
-    // again, and a move waiting out a reconnect for it would freeze for
-    // nothing.
+    // Only a drop is worth asking again. A Flipper that refused a delete
+    // never left - a wait for it answers at once - and would only refuse the
+    // second request too. Its drops count as link drops here, so the refusal
+    // is told apart by what it is, not by a fake that knows no drops.
     test("a move's delete the Flipper refused is not asked again", () async {
       client
         ..tree = {
           '/ext/src': [tag('x.sub', size: 0)],
         }
+        ..dropIsLinkDrop = true
         ..onDelete = () {
           client.refuses = StateError('ERROR_STORAGE_DENIED');
-        };
+        }
+        ..waitAnswer = () async => true;
 
       final failures = await ctrl.copyInto([
         (path: '/ext/src/x.sub', isDir: false, size: 0),

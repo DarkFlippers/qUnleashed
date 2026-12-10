@@ -606,8 +606,8 @@ class FileManagerController extends ChangeNotifier {
   /// [FlipperClient.reconnectSettle] + `reconnectTimeout` from the fault,
   /// about ninety seconds. Past it the reconnect can no longer succeed: one
   /// still queued ends the session there, and one under way fails at the
-  /// deadline, or as soon as a step the deadline cannot abort (a USB open)
-  /// returns.
+  /// deadline, or as soon as a step the deadline cannot abort returns - a
+  /// BLE discovery, or a USB open, bounded only by `usbOpenTimeout`.
   ///
   /// Asked of the binding, not `isConnected`: a transfer runs as a task bound
   /// to the Flipper it started on, and the active one may be another.
