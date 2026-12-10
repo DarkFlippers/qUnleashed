@@ -2673,12 +2673,17 @@
 
   "fwuDescCantCheck": "The update server didn''t answer.",
   "@fwuDescCantCheck": {
-    "description": "Explanation under CAN''T CHECK: the directory fetch failed, so no version could be compared."
+    "description": "Explanation under NO UPDATE when the latest check with the update server failed, so the comparison was made against the list of versions fetched earlier."
   },
 
   "fwuDescNoServer": "Can''t connect to update server",
   "@fwuDescNoServer": {
     "description": "Explanation when the firmware directory could not be fetched."
+  },
+
+  "fwuDescServerUnreachable": "Couldn''t reach the update server. Check your connection or VPN.",
+  "@fwuDescServerUnreachable": {
+    "description": "Explanation under the Retry button when the list of firmware versions could not be fetched from the update server. A link under it offers installing from a .tgz file instead."
   },
 
   "fwuDescDfuMode": "Device is in DFU mode. Reinstall the selected firmware over USB.",
@@ -2698,6 +2703,10 @@
   "fwuReinstall": "Reinstall this version",
   "@fwuReinstall": {
     "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuInstallFromFile": "Install from a .tgz file",
+  "@fwuInstallFromFile": {
+    "description": "Small link under the firmware button while the update server cannot be reached. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "Reinstall {version}?",
   "@fwuReinstallTitle": {

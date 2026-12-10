@@ -40,10 +40,18 @@ class FirmwareController extends ChangeNotifier {
   /// asserts in debug and profile builds.
   bool _disposed = false;
 
+  /// The channel the card speaks about for [entry].
+  ///
+  /// Release until something settles it - a stored choice, a tap, or the
+  /// fallback once a directory is in hand - because release is what that
+  /// fallback picks. It used to be custom, the one channel that needs no
+  /// directory, and a launch that never got one stayed there: a card offering
+  /// nothing but a file picker, with no word that the update server had not
+  /// answered. #627.
   String selectedChannelId(FirmwareEntry entry) {
     final selected = _selections[entry.shortName]?.channelId;
     if (selected != null && selected.isNotEmpty) return selected;
-    return kCustomFirmwareChannelId;
+    return FirmwareChannel.release.id;
   }
 
   UnleashedVariant selectedVariant(FirmwareEntry entry) =>
@@ -72,6 +80,10 @@ class FirmwareController extends ChangeNotifier {
   }
 
   void ensureDirectory(FirmwareEntry entry) => _repo.ensure(entry);
+
+  /// Asks for [entry]'s directory again, after a fetch that failed.
+  void retryDirectory(FirmwareEntry entry) =>
+      unawaited(guarded('[Firmware] retry directory', () => _repo.retry(entry)));
 
   void setChannel(FirmwareEntry entry, String channelId) {
     final selection = _selectionFor(entry.shortName);
@@ -152,15 +164,19 @@ class FirmwareController extends ChangeNotifier {
     final selection = _selectionFor(entry.shortName);
     final directory = _repo.directoryFor(entry);
     // Nothing has been fetched yet, so the only channel on offer is the custom
-    // one. A remembered channel cannot be checked against that, and replacing
-    // it here is a decision the directory's arrival can never undo: the
-    // replacement counts as picked, which is exactly what stops the clause
-    // below from correcting it. The directory cache is in-memory only, so this
-    // is every cold start, not an edge case.
-    if (directory == null && selection.channelId != null) return;
+    // one, and that is not a choice anything here can make. A remembered
+    // channel cannot be checked against it, and replacing one is a decision
+    // the directory's arrival can never undo: the replacement counts as
+    // picked, which is exactly what stops the clause below from correcting
+    // it. With nothing remembered, settling on custom is what left an offline
+    // launch with a file picker and no reason for it (#627) - the selection
+    // stays empty instead, and [selectedChannelId] reads it as release. The
+    // directory cache is in-memory only, so this is every cold start, not an
+    // edge case.
+    if (directory == null) return;
     final channels = _channelsForDirectory(directory);
     final selected = selection.channelId;
-    final match = _matchChannel(channels, selected);
+    final match = matchChannel(channels, selected);
     final hasReal = channels.any((c) => c.id != kCustomFirmwareChannelId);
     final needsFallback =
         match == null ||
@@ -187,7 +203,10 @@ class FirmwareController extends ChangeNotifier {
 
   /// Finds [id] among [channels] the way the directory itself does - by the
   /// channel's aliases, not by an exact string match.
-  static FirmwareDirectoryChannel? _matchChannel(
+  ///
+  /// Hands back an element of [channels] itself, so a dropdown built over the
+  /// same list finds it among its items.
+  static FirmwareDirectoryChannel? matchChannel(
     List<FirmwareDirectoryChannel> channels,
     String? id,
   ) {

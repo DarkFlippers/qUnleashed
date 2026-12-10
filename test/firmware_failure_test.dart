@@ -691,7 +691,7 @@ void main() {
 
       expect(find.text(l10n.fwuLabelCantCheck.toUpperCase()), findsOneWidget);
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsNothing);
-      expect(find.text(l10n.fwuDescCantCheck), findsOneWidget);
+      expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
       expect(find.text(l10n.fwuDescNoServer), findsNothing);
     });
 

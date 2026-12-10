@@ -102,6 +102,13 @@ class FirmwareRepository extends ChangeNotifier {
   Future<void> refresh() =>
       Future.wait(QAppConfig.firmware.firmwares.map(_fetch));
 
+  /// Fetches [entry]'s directory again, whether or not the last one is fresh.
+  ///
+  /// Not [ensure], which a directory still inside its TTL satisfies: a forced
+  /// [refresh] that failed leaves exactly that behind, and a retry that did
+  /// nothing would read as the server failing again.
+  Future<void> retry(FirmwareEntry entry) => _fetch(entry);
+
   Future<void> _fetch(FirmwareEntry entry) async {
     final key = entry.shortName;
     if (_loading.contains(key)) return;
