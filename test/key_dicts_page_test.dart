@@ -687,7 +687,8 @@ void main() {
       expect(device.text(_t5577.user), 'AB93CDEF\n');
     });
 
-    testWidgets('Ctrl+V pastes, once however long it is held', (tester) async {
+    testWidgets('Ctrl+V pastes once however long it is held, and numpad Enter '
+        'adds', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await tester.tap(find.byTooltip('Add'));
