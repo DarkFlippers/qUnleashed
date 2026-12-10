@@ -48,22 +48,28 @@ app; the other three are this project's build configuration.
 
 ### Installing on Linux
 
-Each release has three Linux downloads per architecture, `x64` or `arm64`:
+Each release has four Linux downloads per architecture, `x64` or `arm64`:
 
 | | |
 |---|---|
 | Ubuntu, Debian, Mint | `sudo apt install ./qunleashed_<version>_linux_x64.deb` |
 | Fedora | `sudo dnf install ./qunleashed_<version>_linux_x64.rpm` |
 | openSUSE | `sudo zypper install --allow-unsigned-rpm ./qunleashed_<version>_linux_x64.rpm` |
+| Arch | `sudo pacman -U ./qunleashed_<version>_linux_x64.pkg.tar.zst` |
 | Anything else | `chmod +x qunleashed_<version>_linux_x64.AppImage`, then run it |
 
-The .deb and the .rpm add qUnleashed to the app menu with its icon, pull in
-what it needs, and let you open a Flipper Zero over USB without joining a
-group. The AppImage installs nothing: it needs no root, and for USB your user
-has to be in the group that owns serial ports - `dialout` on most
-distributions, `uucp` on Arch. That group does not cover a Flipper in DFU
-mode, so firmware repair from an AppImage needs root. To update, install the
-newer download the same way. On an ARM computer, take the `arm64` files.
+The .deb, the .rpm and the Arch package add qUnleashed to the app menu with
+its icon, pull in what it needs, and let you open a Flipper Zero over USB
+without joining a group. On Arch, Bluetooth also needs its service running:
+`sudo systemctl enable --now bluetooth`.
+
+The AppImage installs nothing: it needs no root, and for USB your user has to
+be in the group that owns serial ports - `dialout` on most distributions,
+`uucp` on Arch. That group does not cover a Flipper in DFU mode, so firmware
+repair from an AppImage needs root.
+
+To update, install the newer download the same way. On an ARM computer, take
+the `arm64` files.
 
 ## Features
 
