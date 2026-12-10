@@ -32,9 +32,9 @@
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
 # GLib check, and neither substitutes for the other. The same pass refuses a
-# bundle without the programs EXPECTED_PROGRAMS names, or with a program that
-# not everyone may execute: the user who starts the app may not be able to
-# start it, floor or not (#625).
+# bundle without the programs EXPECTED_PROGRAMS names, with a program that not
+# everyone may execute - the user who starts the app may not be able to start
+# it, floor or not (#625) - or with a link, which can ship dangling.
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -333,7 +333,7 @@ check_environment() {
 
 check_artifact() {
   local bundle="$1"
-  require_tools "$OBJDUMP"
+  require_tools "$OBJDUMP" cmp
 
   # `if ! var="$(...)"` and not a process substitution: `find` prints what it
   # saw before erroring on an unreadable directory, and a process
@@ -368,31 +368,40 @@ check_artifact() {
   # process later.
   local -a libraries=() programs=()
   local -A is_program=()
-  local line magic
+  local line answer
   while IFS= read -r line; do
-    [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
+    [[ -n "$line" ]] || continue
+    # Before the app binary is set aside: it is a link like any other file.
     if [[ -L "$line" ]]; then
       fault "${line#"$bundle"/} is a link, which the bundle ships as a link:" \
         "a target outside the bundle would be missing on the user's machine." \
         "Install the file itself."
       continue
     fi
+    [[ "$line" != "$bundle/$APP_NAME" ]] || continue
     if [[ "${line##*/}" =~ \.so(\.[[:digit:]]+)*$ ]]; then
       libraries+=("$line")
       continue
     fi
-    # A file that cannot be opened would read as "not ELF" and drop out of the
-    # check, which is the quiet failure this whole block exists to stop - so
-    # the open itself decides, not a test of the mode beforehand. A short or
-    # empty file reads as not ELF.
-    magic=""
-    { IFS= read -r -n 4 -d '' magic || true; } <"$line" ||
-      die "Cannot read $line, so whether it is a program that needs its" \
-        "execute bit is unknown. Refusing to pass."
-    if [[ "$magic" == $'\x7fELF' ]]; then
-      programs+=("$line")
-      is_program[$line]=1
-    fi
+    # cmp gives three answers where `read` gives two: 0 is ELF; 1 is anything
+    # else, a short or empty file included; 2 is a file it could not open or
+    # read. `read` fails the same way at the end of a file and on an error, so
+    # with it an unreadable file would read as "not ELF" and drop out of the
+    # check - the quiet failure this whole block exists to stop. The here
+    # string's newline is past the four bytes compared.
+    answer=0
+    cmp -s -n 4 -- "$line" - <<<$'\x7fELF' || answer=$?
+    case "$answer" in
+      0)
+        programs+=("$line")
+        is_program[$line]=1
+        ;;
+      1) ;;
+      *)
+        die "Cannot read $line, so whether it is a program that needs its" \
+          "execute bit is unknown. Refusing to pass."
+        ;;
+    esac
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -599,9 +608,9 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start on the floor this project supports, or a" \
-  "program the app starts is missing from it or cannot start - the faults" \
-  "above say which." \
+  "The Linux build would not start on the floor this project supports, a" \
+  "program the app starts is missing from it or cannot start, or it holds a" \
+  "link - the faults above say which." \
   "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

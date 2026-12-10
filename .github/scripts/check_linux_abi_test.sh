@@ -399,6 +399,36 @@ expect_red "a link inside the bundle is refused too, and hides no other fault" \
   "::error::bin/crashpad_handler is a link" "needs GLIBC_2.38" \
   -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
+# Every kind of link, so that none is first taken for something else: the app
+# binary, set aside from the programs; one named like a library, which would
+# go to objdump; one to a directory, which would be walked; and one to
+# nothing, which would fail to open and stop the run.
+programs_bundle app-link
+elf "$TMP/outside-app" 755
+rm "$PROGRAMS/qunleashed"
+ln -s "$TMP/outside-app" "$PROGRAMS/qunleashed"
+expect_red "the app binary as a link is refused too" \
+  "::error::qunleashed is a link" -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle lib-link
+elf "$TMP/outside-lib.so" 644
+ln -s "$TMP/outside-lib.so" "$PROGRAMS/lib/libplugin.so"
+expect_red "a link named like a library is refused, not read as one" \
+  "::error::lib/libplugin.so is a link" -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle dir-link
+elf "$TMP/outside-dir/helper" 755
+ln -s "$TMP/outside-dir" "$PROGRAMS/lib/extra"
+expect_red "a link to a directory is refused, not walked" \
+  "::error::lib/extra is a link" -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle link-dangling
+mkdir -p "$PROGRAMS/bin"
+ln -s "$TMP/nowhere" "$PROGRAMS/bin/crashpad_handler"
+expect_red "a dangling link is refused, and hides no other fault" \
+  "::error::bin/crashpad_handler is a link" "needs GLIBC_2.38" \
+  -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
 # sentry looks for its handler beside the app and in bin/ as well as in lib/,
 # so a program in either is the same program.
 programs_bundle bin
@@ -480,8 +510,8 @@ expect_red "a crash handler that is not an ELF image is refused" \
 
 # Tab completion adds a trailing slash, and a bundle can be reached through a
 # link. Taken as given, a slash breaks the guard's comparison of what find
-# prints with "$bundle/...", so the handler goes unmatched and the absolute
-# path lands in every message; a link is listed as itself rather than walked,
+# prints with "$bundle/...", so the handler goes unmatched and the summary
+# carries absolute paths; a link is listed as itself rather than walked,
 # so the bundle is refused as a link with no libraries. Hence green runs, and
 # the message from its first character.
 programs_bundle slash
