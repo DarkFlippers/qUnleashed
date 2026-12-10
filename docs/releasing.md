@@ -466,8 +466,11 @@ other:
 **Raising the floor drops distributions**, so it is a release-note-worthy
 decision and belongs in a commit of its own — one that edits the supported-systems
 table in `README.md` in the same breath, because that table is the promise a
-user reads and nothing checks it against the guard. The packages' dependencies
-take the floor from `--print-floor` themselves.
+user reads, and `check_linux_abi_test.sh` holds it to `--print-floor`. The
+packages take the glibc and GLib floor from `--print-floor` themselves. The
+.rpm states glibc as a symbol version, `libc.so.6(GLIBC_2.35)(64bit)`, which
+exists only for a glibc release that defines a version node of that name -
+check that the new number does before raising it.
 
 Two separate things will force the question, on different dates: GitHub
 retiring the `ubuntu-22.04` or `ubuntu-22.04-arm` runner label, and 22.04

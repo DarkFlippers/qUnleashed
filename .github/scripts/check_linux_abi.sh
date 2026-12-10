@@ -547,7 +547,8 @@ check_artifact() {
 
 case "${1:-}" in
   --print-floor)
-    # So README.md, docs/releasing.md and release notes can quote this script
+    # So README.md, docs/releasing.md, release notes and the Linux packages'
+    # dependencies (build/linux_package.sh) can quote this script
     # rather than keeping a second copy of the numbers.
     {
       echo "glib-2.0 $MAX_GLIB"
@@ -573,8 +574,8 @@ case "${1:-}" in
     # in that path, build/linux.sh derives it from `uname -m`, and #45 is
     # already about a hardcoded x64 drifting away from a build that computes
     # it. Zero matches and two matches are both errors - "the bundle" has to
-    # mean one thing. This is the path every release takes, because
-    # auto-release.yml calls this with no argument.
+    # mean one thing. auto-release.yml calls this with no argument on the
+    # build; build/linux_package.sh then names each packaged bundle.
     bundle="${1:-}"
     if [[ -z "$bundle" ]]; then
       candidates=()

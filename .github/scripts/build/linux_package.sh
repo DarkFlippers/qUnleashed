@@ -166,8 +166,8 @@ chmod 0755 "$base.AppImage"
 # --- What shipped ----------------------------------------------------------
 # Each package opened again. The AppImage's head is read the way its runtime
 # reads it on a user's machine - the image starts where the runtime's ELF
-# ends, after its section headers - and read rather than run, so the arm64 one
-# is checked on its own runner the same way.
+# ends, after its section headers - and read rather than run, so either
+# architecture's is checked on any host, as the test does for arm64 on x64.
 mkdir -p "$work/deb" "$work/rpm"
 dpkg-deb -x "$base.deb" "$work/deb" || die "dpkg-deb could not open the .deb it built."
 (cd "$work/rpm" && rpm2cpio "$base.rpm" | cpio -idm --quiet) ||

@@ -66,7 +66,7 @@ DFU mode; and libudev, which watches for a Flipper being plugged in.
   and Debian 13 renamed in the 64-bit `time_t` transition
   (`libgtk-3-0t64 | libgtk-3-0`). The C library and GLib carry the floor
   `check_linux_abi.sh` enforces, filled in from its `--print-floor`:
-  `libc6 (>= 2.35)`, `libglib2.0-0 (>= 2.72)`.
+  `libc6 (>= 2.35)`, and GLib `>= 2.72` on both of its names.
 - **.rpm**: library capabilities, `libgtk-3.so.0()(64bit)`, which rpm
   generates for every shared library on Fedora and openSUSE alike, where the
   package names differ (`gtk3` and `libgtk-3-0`, `libglvnd-egl` and
@@ -92,9 +92,10 @@ at the computer can open them without joining a group:
   writes to through libusb. It reports nothing that tells a Flipper from
   another STM32 board in DFU mode, so the rule covers any of them.
 
-A post-install script reloads the rules and replays both the USB and the tty
-devices, so a Flipper already plugged in is covered without a replug, and
-does nothing where there is no udev, such as in a container.
+A script run after install and after removal reloads the rules and replays
+both the USB and the tty devices, so a Flipper already plugged in is covered
+without a replug, and does nothing where there is no udev, such as in a
+container.
 
 ### 5. The maintainer address is a placeholder
 
@@ -134,8 +135,9 @@ mailbox yet.
   signature, and dnf warns and goes on. zypper asks, or needs
   `--allow-unsigned-rpm`. That changes with a repository.
 - **An AppImage gets no udev rule**, so USB from one needs the serial-port
-  group as before. AppImageLauncher and the like add a menu entry and an
-  icon, never a udev rule.
+  group as before, and firmware repair in DFU mode needs root: the group
+  owns the serial port, not the USB device libusb opens. AppImageLauncher
+  and the like add a menu entry and an icon, never a udev rule.
 - **The app does not update itself on Linux.** A newer version installs over
   the old one, the same way the first was installed.
 

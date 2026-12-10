@@ -1,7 +1,8 @@
 # Lets the person signed in at the computer open a Flipper Zero over USB
 # without joining the serial-port group. `uaccess` adds an ACL for the active
 # local session, and has to be set before 73-seat-late.rules applies it, hence
-# 70. Each rule matches the USB device and, through ATTRS, its serial port.
+# 70. Each rule matches the USB device and, through ATTRS, every device under
+# it, such as the serial port.
 
 # The Flipper's USB serial port. 0483:5740 is ST's generic virtual COM port,
 # so the manufacturer string the firmware reports narrows it to a Flipper.

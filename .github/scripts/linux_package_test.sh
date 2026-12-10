@@ -6,7 +6,7 @@
 #
 # Real tools, a fixture bundle: nfpm and the AppImage runtime are downloaded
 # and checked against their pinned digests as the release does, and
-# --check-pins fetches the arm64 ones too, which only the arm64 release runner
+# --check-pins fetches the arm64 nfpm too, which only the arm64 release runner
 # otherwise downloads. The check each packaged bundle gets is a stub that
 # records what it was handed; check_linux_abi_test.sh covers the real one.
 set -Eeuo pipefail
@@ -182,11 +182,21 @@ refused() {
 CHECK_LOG="$TMP/checked-fail" FAIL_CHECK=1 QU_PACKAGE_CHECK="$STUB" \
   refused "a packaged bundle that fails its check fails the script" "failed its check" \
   "$BUNDLE" 0.19.0 x64 "$TMP/dist-fail"
-# The release passes no QU_PACKAGE_CHECK, so check_linux_abi.sh runs, and the
-# fixture's text files are not a bundle it lets through.
-refused "without QU_PACKAGE_CHECK the release's own guard runs" \
-  "Checking the bundle packaged at deb/opt/qunleashed:" "$BUNDLE" 0.19.0 x64 "$TMP/dist-default"
+# The stub failed it, at the first package, rather than whatever runs without it.
+expect "the failing check is the one it was given" "deb/opt/qunleashed 755" \
+  "$(sed -E 's#^.*/(deb|rpm|appimage)/#\1/#' "$TMP/checked-fail")"
+# The release passes no QU_PACKAGE_CHECK, so check_linux_abi.sh runs and fails
+# on the fixture, saying why in an ::error:: of its own - which neither a
+# check that just fails nor a missing one would print.
+if out="$("$SCRIPT" "$BUNDLE" 0.19.0 x64 "$TMP/dist-default" 2>&1)"; then
+  fail "without QU_PACKAGE_CHECK the release's own guard runs: exited zero" "$out"
+elif [[ "$out" != *"packaged at deb/opt/qunleashed:"*"::error::"*"::error::The bundle inside a package failed its check"* ]]; then
+  fail "without QU_PACKAGE_CHECK the release's own guard runs" "$out"
+else
+  pass "without QU_PACKAGE_CHECK the release's own guard runs"
+fi
 refused "a version without three parts is refused" "not a version" "$BUNDLE" 0.19 x64 "$TMP/x"
+refused "a version with anything before it is refused" "not a version" "$BUNDLE" v0.19.0 x64 "$TMP/x"
 refused "a version with an empty prerelease is refused" "not a version" "$BUNDLE" 0.19.0- x64 "$TMP/x"
 refused "an architecture the release does not build is refused" "No packages for armv7" \
   "$BUNDLE" 0.19.0 armv7 "$TMP/x"
