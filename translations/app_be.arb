@@ -2206,6 +2206,32 @@
   "@fwuDescUpToDate": {
     "description": "Explanation when there is nothing to install."
   },
+  "fwuReinstall": "Пераўстанавіць гэту версію",
+  "@fwuReinstall": {
+    "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuReinstallTitle": "Пераўстанавіць {version}?",
+  "@fwuReinstallTitle": {
+    "description": "Title of the confirmation shown before installing the build that is already on the Flipper again.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "unlshd-097"
+      }
+    }
+  },
+  "fwuReinstallMessage": "Прашыўка будзе спампавана і ўстаноўлена зноў — гэтак жа, як пры абнаўленні. Вашы налады і дададзеныя вамі файлы захаваюцца. Калі гэтая зборка яшчэ засталася на SD-карце Flipper пасля папярэдняй устаноўкі, нічога адсылаць не давядзецца.",
+  "@fwuReinstallMessage": {
+    "description": "Body of the confirmation shown before installing the build that is already on the Flipper again."
+  },
+  "fwuReinstallConfirm": "Пераўстанавіць",
+  "@fwuReinstallConfirm": {
+    "description": "Button that confirms installing the same firmware build again."
+  },
+  "fwuAlreadyOnFlipper": "Ужо ёсць на вашым Flipper, адсылаць няма чаго",
+  "@fwuAlreadyOnFlipper": {
+    "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."
+  },
   "fwuDescNewer": "У выбраным канале даступная больш новая версія",
   "@fwuDescNewer": {
     "description": "Explanation when an update is available."
@@ -5299,6 +5325,10 @@
       }
     }
   },
+  "fmTransferDeviceGone": "Flipper адлучыўся",
+  "@fmTransferDeviceGone": {
+    "description": "Reason shown after the colon in a transfer failure toast (e.g. 'Upload failed for 12 file(s): the Flipper disconnected') when a transfer failed because the Flipper disconnected; in a batch, the files still queued were not tried. Starts lowercase because it continues the sentence."
+  },
   "fmUploaded": "Адаслана {count} файл(аў)",
   "@fmUploaded": {
     "description": "Toast shown after files were uploaded to the Flipper.",
@@ -6089,7 +6119,7 @@
   },
   "emuAppMissing": "Праграмы, якая адкрывае гэты файл, няма на SD-карце Flipper. Яна ўваходзіць у рэсурсы прашыўкі: яе верне абнаўленне прашыўкі або ўстаноўка з файла .tgz",
   "@emuAppMissing": {
-    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs. This app does not offer to reinstall the build already on the Flipper, so the second way is a firmware package (.tgz) installed from a file."
+    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs - a reinstall of the build already on the Flipper counts as one. The second way is a firmware package (.tgz) installed from a file."
   },
   "emuAppOpenFailed": "Не ўдалося адкрыць праграму на прыладзе",
   "@emuAppOpenFailed": {

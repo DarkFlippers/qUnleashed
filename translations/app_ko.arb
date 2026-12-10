@@ -2206,6 +2206,32 @@
   "@fwuDescUpToDate": {
     "description": "Explanation when there is nothing to install."
   },
+  "fwuReinstall": "이 버전 다시 설치",
+  "@fwuReinstall": {
+    "description": "Small link under the disabled firmware button when the selected build is the one already installed. Opens a confirmation, then installs the same build again."
+  },
+  "fwuReinstallTitle": "{version}을(를) 다시 설치할까요?",
+  "@fwuReinstallTitle": {
+    "description": "Title of the confirmation shown before installing the build that is already on the Flipper again.",
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "unlshd-097"
+      }
+    }
+  },
+  "fwuReinstallMessage": "업데이트와 같은 방식으로 펌웨어를 다시 다운로드하여 설치합니다. 설정과 추가한 파일은 그대로 유지됩니다. 이전 설치에서 이 빌드가 아직 Flipper의 SD 카드에 남아 있으면 업로드할 파일이 없습니다.",
+  "@fwuReinstallMessage": {
+    "description": "Body of the confirmation shown before installing the build that is already on the Flipper again."
+  },
+  "fwuReinstallConfirm": "다시 설치",
+  "@fwuReinstallConfirm": {
+    "description": "Button that confirms installing the same firmware build again."
+  },
+  "fwuAlreadyOnFlipper": "이미 Flipper에 있어 업로드할 파일이 없습니다",
+  "@fwuAlreadyOnFlipper": {
+    "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."
+  },
   "fwuDescNewer": "선택한 채널에 더 새로운 버전이 있습니다",
   "@fwuDescNewer": {
     "description": "Explanation when an update is available."
@@ -5299,6 +5325,10 @@
       }
     }
   },
+  "fmTransferDeviceGone": "Flipper 연결 끊김",
+  "@fmTransferDeviceGone": {
+    "description": "Reason shown after the colon in a transfer failure toast (e.g. 'Upload failed for 12 file(s): the Flipper disconnected') when a transfer failed because the Flipper disconnected; in a batch, the files still queued were not tried. Starts lowercase because it continues the sentence."
+  },
   "fmUploaded": "파일 {count}개를 업로드했습니다",
   "@fmUploaded": {
     "description": "Toast shown after files were uploaded to the Flipper.",
@@ -6089,7 +6119,7 @@
   },
   "emuAppMissing": "이 파일을 여는 앱이 Flipper의 SD 카드에 없습니다. 이 앱은 펌웨어 리소스에 포함되어 있으므로 펌웨어를 업데이트하거나 .tgz 파일에서 설치하면 다시 설치됩니다",
   "@emuAppMissing": {
-    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs. This app does not offer to reinstall the build already on the Flipper, so the second way is a firmware package (.tgz) installed from a file."
+    "description": "Error when a file is handed to a Flipper app that is not on the SD card, such as the T5577 app that opens a T5577 dump. That app is part of the firmware's SD card resources, which a firmware update installs - a reinstall of the build already on the Flipper counts as one. The second way is a firmware package (.tgz) installed from a file."
   },
   "emuAppOpenFailed": "기기에서 앱을 열 수 없었습니다",
   "@emuAppOpenFailed": {
