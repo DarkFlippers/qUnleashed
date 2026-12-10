@@ -1042,8 +1042,10 @@ class RecoverController extends ChangeNotifier {
           },
           // Stop means stop: without this the write runs to completion against
           // a device the user has walked away from, or long after they asked it
-          // to end. The firmware's stream is closed cleanly, and the
-          // half-written file deleted where the link outlived the cancel.
+          // to end. On a live link the firmware's stream is closed cleanly and
+          // the half-written file deleted; a cancel before the first frame, or
+          // while the upload waits out a reconnect, sends and deletes
+          // nothing.
           isCancelled: () => _stopping,
         );
         _wroteCandidates = true;
@@ -1061,7 +1063,8 @@ class RecoverController extends ChangeNotifier {
         // every card behind this one would be cancelled the same way.
         if (!_disposed) {
           // No candidateCount: that row reads "N candidate keys -> <file>",
-          // and the file was deleted on the way out.
+          // and there is no whole file to name - deleted on the way out,
+          // never started, or a partial one a link drop left behind.
           _addStaticEntry(cuid: dict.cuid, note: l10n.mfCandidatesStopped);
           notifyListeners();
         }

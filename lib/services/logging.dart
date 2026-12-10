@@ -521,8 +521,10 @@ class LogService {
   /// `storageDelete` and their neighbours as an exception with nothing logged
   /// at all, so those are the app's to keep. `storageWriteChunked` is the
   /// exception to the exception: it logs its own failures at error - except a
-  /// link drop, which it records at info and retries, so a send torn down
-  /// mid-write is still the app's to keep.
+  /// link drop, which it records at info and restarts once the link is back,
+  /// so a send whose link did not come back is still the app's to keep.
+  /// `storageReadChunked` records a drop the same way and logs nothing else,
+  /// so every read failure is the app's.
   ///
   /// Or when the app's own state ends up disagreeing with the device's as a
   /// result. flipperlib records the write that failed; it cannot know that the

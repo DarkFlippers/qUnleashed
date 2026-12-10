@@ -28,6 +28,13 @@ import 'kept_lines.dart';
 /// restarts the upload. Using the same predicate to *abandon* a sync meant a
 /// 600ms reconnect settle, which is ordinary on BLE, ended a whole-card sync
 /// at whatever file it happened to reach.
+///
+/// The retry itself is flipperlib's now: `storageReadChunked` waits for the
+/// session and goes on, as the write does (dart-flipperlib#42), and the sync's
+/// own wait and second request went. What stays the sync's is what follows: a
+/// read that came through is one more file, and a drop that outlasted the
+/// read's wait ends the sync. [_SyncFlipper.waits] counts both the read's wait
+/// and any of the sync's, so a wait of the sync's own coming back shows.
 const _nfcRoot = '/ext/nfc';
 
 class _SyncFlipper with FlipperRpcFake, ArchiveRpcFake {
@@ -52,7 +59,8 @@ class _SyncFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// Every path a read was attempted for, in order, retries included.
   final List<String> reads = [];
 
-  /// How many times the loop waited for a session.
+  /// How many times anything waited for a session: the read's own wait after
+  /// a drop, and any the sync made.
   int waits = 0;
 
   @override
@@ -154,14 +162,15 @@ void main() {
   }
 
   group('a link drop mid-sync', () {
-    test('waits for the session and asks for the same file again', () async {
+    test('goes on once the read the link dropped under came through', () async {
       // The predicate this branch stops on is flipperlib's own definition of
-      // "a reconnect can fix this", and auto-reconnect is on. So the settle
-      // is waited out and the file is retried, rather than the remaining
-      // queue being abandoned for a fault the transport is already repairing.
+      // "a reconnect can fix this", and auto-reconnect is on. The read waits
+      // out the settle and asks for the file again, and the sync carries on
+      // with the queue rather than abandoning it for a fault the transport
+      // already repaired.
       await syncWithDropOnB();
 
-      expect(client.waits, 1, reason: 'it waited once, for the one drop');
+      expect(client.waits, 1, reason: 'the read waited, and nothing else');
       expect(
         client.reads,
         containsAllInOrder([
@@ -189,7 +198,11 @@ void main() {
         await ctrl.initialize();
         await ctrl.syncCategory(ArchiveCategory.nfc);
 
-        expect(client.waits, 1);
+        expect(
+          client.waits,
+          1,
+          reason: 'the read waited, and the sync did not wait again',
+        );
         expect(client.reads, [
           '$_nfcRoot/a.nfc',
           '$_nfcRoot/b.nfc',

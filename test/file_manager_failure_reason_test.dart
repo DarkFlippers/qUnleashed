@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' hide File;
@@ -53,13 +52,6 @@ class _RefusingFlipper implements FlipperClient {
     connecting = reconnecting;
   }
 
-  /// The Flipper is back, refusing nothing.
-  void restore() {
-    alive = true;
-    connecting = false;
-    refuses = null;
-  }
-
   @override
   FlipperSessionBinding bindCurrentSession() => alive || connecting
       ? FlipperSessionBinding.to(
@@ -80,41 +72,15 @@ class _RefusingFlipper implements FlipperClient {
   /// Runs as a read reaches the Flipper, refused or not.
   void Function()? onRead;
 
-  /// Whether a wait for the session sees the Flipper come back: alive,
-  /// refusing nothing - or only [refusesOnReturn], once.
-  bool comesBack = false;
-  Object? refusesOnReturn;
-
-  /// How long a wait takes to end. Unset, one that sees the Flipper come
-  /// back ends at once and one that does not runs its whole timeout out; set
-  /// on the second, it is a wait a disconnect on the active session ends -
-  /// another Flipper's, or a superseded connect's.
-  Duration? waitTakes;
-
-  /// Raised instead of taking the next write, once.
-  Object? _refusesOnce;
-
-  /// How long a write takes to be refused, as a real one does that waited
-  /// for a reconnect inside flipperlib first.
-  Duration refuseTakes = Duration.zero;
-
-  /// Runs as a wait for the session begins.
-  void Function()? onWait;
-
-  /// The timeout of every wait for the session, in order.
+  /// The timeout of every wait for the session, in order - none of which
+  /// should come from the file manager itself, which leaves waiting for a
+  /// reconnect to flipperlib's read and write.
   final waits = <Duration>[];
 
   @override
   Future<bool> waitForRpcSession(Duration timeout) async {
     waits.add(timeout);
-    onWait?.call();
-    await Future<void>.delayed(
-      waitTakes ?? (comesBack ? Duration.zero : timeout),
-    );
-    if (!comesBack) return false;
-    restore();
-    _refusesOnce = refusesOnReturn;
-    return true;
+    return false;
   }
 
   @override
@@ -147,15 +113,7 @@ class _RefusingFlipper implements FlipperClient {
     bool interleavable = false,
   }) async {
     onWrite?.call();
-    if (refuses != null) {
-      await Future<void>.delayed(refuseTakes);
-      throw refuses!;
-    }
-    final once = _refusesOnce;
-    if (once != null) {
-      _refusesOnce = null;
-      throw once;
-    }
+    if (refuses != null) throw refuses!;
     await send((_) async {});
     return const [];
   }
@@ -317,22 +275,17 @@ void main() {
   });
 
   // Every file after a lost Flipper failed the same way, and each one only
-  // after the thirty seconds the write waits for a reconnect: hours for a
+  // after the thirty seconds the write waited for a reconnect: hours for a
   // folder. A failure with the Flipper gone now ends the batch. #615.
+  //
+  // Nothing in the batch waits for a reconnect or tries a file again: a read
+  // or a write the link drops under does both inside flipperlib, up to the
+  // reconnect's own deadline. #618. This fake's drop is not a link drop to
+  // flipperlib - its `isLinkDropError` says no - so what is left here is the
+  // batch's own half: whether to go on.
   group('a batch', () {
     late List<String> paths;
     var writes = 0;
-
-    /// A controller that takes its Flipper for gone after [allowance] spent
-    /// waiting for one reconnect.
-    FileManagerController allowing(Duration allowance) {
-      final short = FileManagerController(
-        client: client,
-        reconnectAllowance: allowance,
-      );
-      addTearDown(short.dispose);
-      return short;
-    }
 
     setUp(() {
       final local = useTempRoot();
@@ -354,7 +307,6 @@ void main() {
       expect(writes, 1, reason: 'the files after it were not tried');
       expect(result.failed, 3, reason: 'and are counted as not sent');
       expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
-      expect(client.waits, isEmpty, reason: 'nothing is coming back');
     });
 
     // The other half: a refusal from a Flipper that is still there - a full
@@ -367,21 +319,16 @@ void main() {
       expect(writes, 3);
       expect(result.failed, 3);
       expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
-      expect(client.waits, isEmpty, reason: 'it never went anywhere');
     });
 
     // An automatic reconnect reads as not alive too, and the Flipper is back
-    // a second later: a batch that stopped on `isAlive` alone would count
-    // every file after a BLE drop as failed. The file it was on goes again.
-    // A real write waits for the session inside flipperlib first; this fake's
-    // does not, since its drop is not a link drop, so it stands in for a read
-    // here - the download case below is the read itself.
+    // soon after: a batch that stopped on `isAlive` alone would count every
+    // file after a BLE drop as failed. The next file's own read or write
+    // waits for the reconnect.
     test(
-      'sends a file again once its Flipper is back from a reconnect',
+      'goes on past a file that failed while its Flipper reconnected',
       () async {
-        client
-          ..drop()
-          ..comesBack = true;
+        client.drop();
         // What the case stands on: a binding that is reconnecting, which is
         // neither alive nor gone.
         final binding = client.bindCurrentSession();
@@ -390,228 +337,39 @@ void main() {
 
         final result = await ctrl.uploadLocal(paths);
 
-        expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
-        expect(result.failed, 0);
-        expect(client.waits, [const Duration(seconds: 90)]);
-        expect(
-          ctrl.lastFailure,
-          isNull,
-          reason: 'the reason the first try left was taken back with it',
-        );
-        expect(ctrl.error, isNull);
+        expect(writes, 3, reason: 'each file once, and none of them again');
+        expect(result.failed, 3);
+        expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
+        expect(client.waits, isEmpty, reason: 'the batch waits for nothing');
       },
     );
 
-    // A wait can end before the Flipper is back and before the allowance is
-    // spent - a disconnect on the active session ends it, another Flipper's
-    // or a superseded connect's - and the Flipper is still reconnecting then.
-    // That is not a lost one.
-    test('goes on past a wait that ended with its Flipper still '
-        'reconnecting', () async {
-      client
-        ..drop()
-        ..waitTakes = Duration.zero;
-
-      final result = await ctrl.uploadLocal(paths);
-
-      expect(writes, 3);
-      expect(result.failed, 3);
-      expect(client.waits, hasLength(3), reason: 'one per file, all short');
-      expect(ctrl.lastFailure, isNot(l10n.fmTransferDeviceGone));
-    });
-
-    // The allowance counts waiting for the Flipper, not the time a write took
-    // to fail: a real one waits up to thirty seconds for the reconnect inside
-    // flipperlib first, and that would spend the allowance before any wait.
-    test('does not count the time a write took to fail as waiting', () async {
-      final short = allowing(const Duration(milliseconds: 300));
-      client
-        ..drop()
-        ..waitTakes = const Duration(milliseconds: 20)
-        ..refuseTakes = const Duration(milliseconds: 150);
-
-      final result = await short.uploadLocal(paths);
-
-      expect(result.failed, 3);
-      expect(
-        client.waits,
-        hasLength(3),
-        reason: 'the two failed writes before it would have spent the rest',
-      );
-      expect(client.waits.last, greaterThan(const Duration(milliseconds: 200)));
-      expect(short.lastFailure, isNot(l10n.fmTransferDeviceGone));
-    });
-
+    // A read that failed while the user was cancelling it comes back as a
+    // failure - flipperlib names a cancel only where it sees one - and the
+    // batch still ends cancelled. On its last file, which has no file after
+    // it to notice the cancel.
     test(
-      'reads a file again once its Flipper is back from a reconnect',
+      'ends cancelled when its last file failed as it was cancelled',
       () async {
         final local = useTempRoot();
         client
           ..drop()
-          ..comesBack = true;
+          ..onRead = () {
+            if (client.reads == 2) ctrl.cancelTransfer();
+          };
 
-        final failed = await ctrl.downloadEntriesTo([
-          for (final name in ['a.sub', 'b.sub', 'c.sub'])
-            RemoteEntry(name: name, size: 0, isDir: false),
-        ], destDir: local.path);
-
-        expect(client.reads, 4, reason: 'a.sub twice, then b.sub and c.sub');
-        expect(failed, 0);
-        expect(client.waits, hasLength(1));
-        expect(ctrl.lastFailure, isNull);
+        await expectLater(
+          ctrl
+              .downloadEntriesTo([
+                for (final name in ['a.sub', 'b.sub'])
+                  RemoteEntry(name: name, size: 0, isDir: false),
+              ], destDir: local.path)
+              .timeout(const Duration(seconds: 1)),
+          throwsA(isA<FlipperReadCancelledException>()),
+        );
+        expect(client.reads, 2);
       },
     );
-
-    // The retry's own failure is the one to show: taking the first try's
-    // reason back must not take this one with it - not even when it reads the
-    // same, as it does when the link drops again under the retry.
-    test('says why a file failed again once its Flipper was back', () async {
-      client
-        ..drop()
-        ..comesBack = true
-        ..refusesOnReturn = StateError('Bad state: No active transport');
-
-      final result = await ctrl.uploadLocal(paths);
-
-      expect(writes, 4, reason: 'a.sub twice, then b.sub and c.sub');
-      expect(result.failed, 1, reason: 'a.sub, counted once');
-      expect(ctrl.lastFailure, contains('No active transport'));
-    });
-
-    // The allowance is for one reconnect. A batch whose link drops twice,
-    // each time coming back, has the whole of it for the second as well.
-    test('starts the allowance afresh once its Flipper is back', () async {
-      const allowance = Duration(milliseconds: 100);
-      final short = allowing(allowance);
-      client
-        ..drop()
-        ..comesBack = true
-        ..waitTakes = const Duration(milliseconds: 80)
-        ..onWrite = () {
-          // c.sub, after a.sub twice and b.sub: the link drops again.
-          if (++writes == 4) client.drop();
-        };
-
-      final result = await short.uploadLocal(paths);
-
-      expect(writes, 5);
-      expect(result.failed, 0);
-      expect(client.waits, hasLength(2));
-      expect(client.waits.first, allowance);
-      expect(
-        client.waits.last,
-        greaterThan(allowance - const Duration(milliseconds: 10)),
-        reason: 'not the 20 ms the first reconnect left',
-      );
-    });
-
-    // The wait follows the active session, so a bound Flipper that is not the
-    // active one comes back unseen. It is asked once the wait ends, the file
-    // goes again, and the next reconnect has an allowance of its own.
-    test('finds its Flipper back when the wait could not see it', () async {
-      final short = allowing(const Duration(milliseconds: 100));
-      client
-        ..drop()
-        ..onWait = () {
-          Timer(const Duration(milliseconds: 20), client.restore);
-        }
-        ..onWrite = () {
-          // b.sub, after a.sub twice: the link drops again, and this time the
-          // wait sees it come back.
-          if (++writes == 3) {
-            client
-              ..drop()
-              ..onWait = null
-              ..comesBack = true;
-          }
-        };
-
-      final result = await short.uploadLocal(paths);
-
-      expect(writes, 5, reason: 'a.sub and b.sub twice each, then c.sub');
-      expect(result.failed, 0);
-      expect(client.waits, hasLength(2));
-      expect(short.lastFailure, isNot(l10n.fmTransferDeviceGone));
-    });
-
-    // Something else can fail while the batch waits - a folder made, a
-    // listing - and its reason is newer than the first try's. Taking the
-    // first try's back must leave it.
-    test('keeps a reason something else left during the wait', () async {
-      Future<bool>? making;
-      client
-        ..drop()
-        ..comesBack = true
-        ..waitTakes = const Duration(milliseconds: 20)
-        ..onWait = () {
-          client.refuses = StateError('ERROR_STORAGE_DENIED');
-          making = ctrl.mkdir('x');
-        };
-
-      final result = await ctrl.uploadLocal(paths);
-      await making;
-
-      expect(result.failed, 0);
-      expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
-      expect(ctrl.error, contains('ERROR_STORAGE_DENIED'));
-    });
-
-    // A cancel is what a frozen progress bar draws, and the wait is where it
-    // freezes. It lands at once, and the batch ends cancelled rather than
-    // waiting the allowance out or ending as a failure. On the last file,
-    // because no file after it is left to notice the cancel.
-    test('takes a cancel during the wait at once', () async {
-      client
-        ..waitTakes = const Duration(seconds: 5)
-        ..onWait = ctrl.cancelTransfer
-        ..onWrite = () {
-          if (++writes == 3) client.drop();
-        };
-
-      await expectLater(
-        ctrl.uploadLocal(paths).timeout(const Duration(seconds: 1)),
-        throwsA(isA<FlipperWriteCancelledException>()),
-      );
-      expect(writes, 3, reason: 'nothing is tried again after it');
-    });
-
-    // A read the link drop failed while the user was cancelling it comes back
-    // as a failure, not as a cancel - flipperlib sees a cancel only on a frame.
-    // Nothing is waited for then, and nothing is left listening for a
-    // reconnect the batch no longer wants.
-    test('waits for nothing once cancelled', () async {
-      final local = useTempRoot();
-      client
-        ..drop()
-        ..onRead = ctrl.cancelTransfer;
-
-      await expectLater(
-        ctrl
-            .downloadEntriesTo([
-              for (final name in ['a.sub', 'b.sub'])
-                RemoteEntry(name: name, size: 0, isDir: false),
-            ], destDir: local.path)
-            .timeout(const Duration(seconds: 1)),
-        throwsA(isA<FlipperReadCancelledException>()),
-      );
-      expect(client.reads, 1, reason: 'b.sub was not tried');
-      expect(client.waits, isEmpty);
-    });
-
-    // A reconnect can stay in progress without end, and a wait per file would
-    // cost the whole allowance for every file left.
-    test('stops once its Flipper has been reconnecting for the whole '
-        'allowance', () async {
-      final impatient = allowing(const Duration(milliseconds: 20));
-      client.drop();
-
-      final result = await impatient.uploadLocal(paths);
-
-      expect(writes, 1);
-      expect(result.failed, 3);
-      expect(client.waits, hasLength(1), reason: 'one wait, for the batch');
-      expect(impatient.lastFailure, l10n.fmTransferDeviceGone);
-    });
 
     // A file the user chose to skip at the conflict question is not a failure
     // because the batch stopped before it.

@@ -104,6 +104,12 @@ mixin FlipperRpcFake implements FlipperClient {
   @override
   bool isLinkDropError(Object e) => false;
 
+  /// Read by the chunked read and write after a link drop, for how long to
+  /// wait for the session to come back - so any fake whose [isLinkDropError]
+  /// says yes has to answer it. flipperlib's own default.
+  @override
+  Duration reconnectTimeout = const Duration(seconds: 90);
+
   /// Whatever [isConnected] says, which is the honest answer for a fake that
   /// has one: a fake with a dead link that forgot to override this would
   /// otherwise be told the link came back, and pass for that reason.

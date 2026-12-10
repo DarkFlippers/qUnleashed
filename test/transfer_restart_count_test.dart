@@ -60,6 +60,10 @@ class _DroppingFlipper implements FlipperClient {
   @override
   bool isLinkDropError(Object e) => e is _LinkDropped;
 
+  /// Read by the write after a drop, for how long to wait for the session.
+  @override
+  Duration reconnectTimeout = const Duration(seconds: 90);
+
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => true;
 

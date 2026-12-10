@@ -1481,24 +1481,11 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       }
 
       publish(0);
-      var attempt = await _downloadAndApply(keyId, key, onProgress: publish);
-      // `storageReadChunked` has no restart of its own, unlike
-      // `storageWriteChunked`, so *this* read is lost. The **loop** is not,
-      // and that distinction is the whole of this branch: `isLinkDropError`
-      // is by its own definition the class an automatic reconnect makes whole
-      // again, auto-reconnect is on with a 600ms settle, and a settle landing
-      // mid-sync is ordinary on BLE. Breaking here abandoned the remaining
-      // two thousand files for a fault the transport was already repairing -
-      // CLAUDE.md's "a transfer restarts after the session is restored"
-      // pointed backwards.
-      //
-      // So wait the way the write path waits, and ask for the same file
-      // again; short-circuit, so a healthy read never reaches the wait. Only
-      // a session that does not come back ends the sync.
-      if (attempt.outcome == _Download.linkDropped &&
-          await _client.waitForRpcSession(const Duration(seconds: 30))) {
-        attempt = await _downloadAndApply(keyId, key, onProgress: publish);
-      }
+      // A read the link drops under waits for the automatic reconnect inside
+      // flipperlib, up to the reconnect's own deadline, and goes on from
+      // where it was once the link is back. What comes out as a link drop is
+      // one that outlasted that: a session that did not come back.
+      final attempt = await _downloadAndApply(keyId, key, onProgress: publish);
       if (attempt.outcome != _Download.saved) {
         failed++;
         // The shape of the failures, which is the diagnostic value the
@@ -1513,10 +1500,11 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       }
       done++;
       notifyListeners();
-      // Every remaining file would now fail instantly against a dead
-      // transport - 2267 outbound entries from one sync in the field, a burst
-      // that overflows the SDK's envelope cache and evicts the error events
-      // it was holding.
+      // Every remaining file would now fail against a dead transport, each
+      // after waiting out a reconnect that is not coming - and in the field,
+      // before flipperlib waited at all, 2267 outbound entries from one sync,
+      // a burst that overflows the SDK's envelope cache and evicts the error
+      // events it was holding.
       if (attempt.outcome == _Download.linkDropped) {
         stoppedEarly = true;
         break;
@@ -1704,14 +1692,14 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Deletes [key] on the device, asking once more after a link drop.
   ///
-  /// `storageDelete` has no restart of its own, unlike `storageWriteChunked`,
-  /// so a drop mid-request loses this delete - though not the queue behind
-  /// it. Without the retry the key the drop landed on was counted as a
+  /// `storageDelete` has no restart of its own, unlike the chunked read and
+  /// write, so a drop mid-request loses this delete - though not the queue
+  /// behind it. Without the retry the key the drop landed on was counted as a
   /// permanent failure while every key after it got the settle wait, which is
   /// backwards: a settle lands inside one key's request far more often than
-  /// in the gap between two. `_downloadPending` gives a dropped read the same
-  /// shape, against flipperlib's own definition of the fault a reconnect
-  /// makes whole again.
+  /// in the gap between two. The retry is the shape flipperlib gives a
+  /// dropped read or write, against its own definition of the fault a
+  /// reconnect makes whole again.
   ///
   /// Once, not a loop: a second drop in the same breath is a link that is not
   /// settling, and the keys behind this one find that out at their own check.
@@ -1738,9 +1726,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// delete reports what it managed and the user can ask again.
   ///
   /// The catch is for a promise this does not own: `waitForRpcSession` answers
-  /// a timeout rather than throwing it, but it subscribes to
-  /// `connectionStream` to do that, and an error there does not end that
-  /// stream. A throw escaping here would abandon the queue with nothing set
+  /// a timeout rather than throwing it, but it subscribes to a connection
+  /// stream to do that, and an error there does not end that stream. A throw escaping here would abandon the queue with nothing set
   /// and nothing logged - and the sheet's `onTap` is a `VoidCallback`, so the
   /// rejection would reach the log as an unlabelled `[uncaught]` instead.
   Future<bool> _linkIsBack() async {
@@ -2097,10 +2084,9 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// [FlipperClient.isLinkDropError] is the classifier rather than a substring
   /// match: it already owns the `StateError` spellings a dying link
-  /// produces plus `FlipperTransportError`, and `storageWriteChunked` waits on
-  /// the same answer before restarting an upload - which is the behaviour
-  /// [_downloadPending] now mirrors, since `storageReadChunked` has no restart
-  /// of its own.
+  /// produces plus `FlipperTransportError`, and `storageReadChunked` acts on
+  /// the same answer before it waits for the link and goes on - so a drop
+  /// that reaches here is one that outlasted the reconnect.
   ///
   /// `error` is the exception itself and not [_lastReadError]'s rendered line.
   /// A caller that wants to group failures by cause needs something stable:
@@ -2173,8 +2159,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 ///
 /// The distinction [_Download.linkDropped] carries is not severity, it is
 /// whose problem it is: a per-file fault means ask for the next file, a dead
-/// link means stop asking. `storageReadChunked` has no restart of its own, so
-/// the sync loop is where that is decided.
+/// link means stop asking. `storageReadChunked` has already waited out the
+/// reconnect, so a drop it reports is a link that did not come back.
 enum _Download {
   /// Read, written locally, and the key is `synced`.
   saved,
