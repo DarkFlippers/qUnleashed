@@ -198,9 +198,11 @@ Return types are not uniform: some hand back `FlipperRpcBatch<XResponse>`
 `storageTimestamp`), the mutations return `List<Main>`, `storageReadChunked`
 returns `List<int>` and `storageDu` returns `int`.
 
-What happens when the link drops mid-transfer is described in a comment at
-`storage.dart:351`: once the automatic reconnect restores the session, the
-upload restarts.
+What happens when the link drops mid-transfer is described in the docs of
+`storageReadChunked` and `storageWriteChunked` in `storage.dart`, and the wait
+they share at `_restoredForRestart`: once the automatic reconnect restores the
+session, an upload restarts and a download goes on from the window it
+lost - once each, within the reconnect's own deadline.
 
 ## 8. Error handling
 

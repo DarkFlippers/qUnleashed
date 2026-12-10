@@ -19,8 +19,8 @@ import 'kept_lines.dart';
 ///
 /// The delete was the expensive one. `_deleteKeys` gated the remote half on
 /// `isConnected` and nothing else, so a link that was down - which for a bulk
-/// delete over BLE is ordinary, and is the condition the sync loop's own
-/// settle handling exists for - skipped the device half, deleted the local
+/// delete over BLE is ordinary, and is the condition flipperlib's read and
+/// write wait out a reconnect for - skipped the device half, deleted the local
 /// copy anyway, and reported the whole thing as done. The file was still on
 /// the Flipper and the next sync pulled it back, which is the shape a user
 /// reports as "delete does not stick". Nothing was recorded at any level, so
@@ -217,8 +217,9 @@ void main() {
   group('a delete with the link down', () {
     test('waits out the settle and then deletes on both sides', () async {
       // Auto-reconnect is on with a 600ms settle, so a link that is down at
-      // this instant is not a failed delete yet. The sync loop waits for the
-      // same reason, and a delete of forty files meets a settle just as often.
+      // this instant is not a failed delete yet. A sync's read waits inside
+      // flipperlib for the same reason, and a delete of forty files meets a
+      // settle just as often.
       client.connected = false;
 
       await ctrl.deleteKeys([key('a')]);

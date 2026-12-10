@@ -100,19 +100,25 @@ mixin FlipperRpcFake implements FlipperClient {
   Transport? get transport => null;
 
   /// False unless a fake says otherwise - `archive_sync_link_drop_test.dart`
-  /// is the one that does, and a declaration on the class wins over this.
+  /// and `archive_offline_actions_test.dart` do, and a declaration on the
+  /// class wins over this.
   @override
   bool isLinkDropError(Object e) => false;
+
+  /// Read by the chunked read and write after a link drop, for how long to
+  /// wait for the session to come back - so any fake whose [isLinkDropError]
+  /// says yes has to answer it. flipperlib's own default.
+  @override
+  Duration reconnectTimeout = const Duration(seconds: 90);
 
   /// Whatever [isConnected] says, which is the honest answer for a fake that
   /// has one: a fake with a dead link that forgot to override this would
   /// otherwise be told the link came back, and pass for that reason.
   ///
-  /// Three waiters reach this through the mixin - the sync loop's retry, the
-  /// delete loop's link check, and flipperlib's own upload restart
-  /// (`client/api/storage.dart`). The third is dormant here only because
-  /// [isLinkDropError] above answers false, which is worth knowing before
-  /// relying on the count.
+  /// What waits only after a link drop - flipperlib's own restart of a
+  /// chunked read or write (`client/api/storage.dart`), for one - stays
+  /// dormant here because [isLinkDropError] above answers false; a fake that
+  /// says yes wakes it.
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => isConnected;
 

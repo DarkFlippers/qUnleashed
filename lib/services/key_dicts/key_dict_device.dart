@@ -235,8 +235,9 @@ final class FlipperKeyDictDevice implements KeyDictDevice {
   /// it, so the dictionary is whole until the rename and new after it.
   ///
   /// The MD5 is checked after the upload, not before it: the upload restarts
-  /// by itself after a dropped link, which can take half a minute, and a key
-  /// the Flipper added in that time would otherwise be written over.
+  /// by itself after a dropped link, which can take up to the reconnect's
+  /// deadline - about a minute and a half - and a key the Flipper added in
+  /// that time would otherwise be written over.
   ///
   /// A dictionary an app on the Flipper has open - an attack working through
   /// it - is not refused: the firmware's open waits for it to close
