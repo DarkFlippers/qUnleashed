@@ -48,4 +48,4 @@
 - Fixed: **Cancelling an upload before it sent anything, or while the Flipper reconnects, no longer empties or deletes the file it was replacing** (by @mishamyte | PR #624)
 - Linux: **Install the crash handler with permission to run, so it can catch a native crash** (by @mishamyte | PR #626 | Fixes #625)
 - About: **A button to the app's website, q.unleashedflip.com** (by @mishamyte | PR #629)
-- Firmware: **Say when the update server cannot be reached, with a retry, instead of offering only a file** (by @mishamyte | PR #628 | Closes #627)
+- Firmware: **Say when the update server cannot be reached, with a retry, instead of offering only a file** (by @mishamyte | PR #630 | Closes #627)
