@@ -9758,6 +9758,40 @@
       }
     }
   },
+  "keyDictsClipboardNoKey": "No {total}-digit key on the clipboard",
+  "@keyDictsClipboardNoKey": {
+    "description": "Error under the key on a phone, after Paste found nothing on the clipboard that is exactly one key of this dictionary.",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsLineInFile": "In the file: {line}",
+  "@keyDictsLineInFile": {
+    "description": "Shown above the key on a phone while editing a line that is not a key yet, so it can be typed again from what the file says. The placeholder is that line, exactly as it is written in the file.",
+    "placeholders": {
+      "line": {
+        "type": "String"
+      }
+    }
+  },
+  "keyDictsPaste": "Paste",
+  "@keyDictsPaste": {
+    "description": "Tooltip of the key on the on-screen hex pad that puts a key from the clipboard in."
+  },
+  "keyDictsClearDigitBefore": "Clear the digit before",
+  "@keyDictsClearDigitBefore": {
+    "description": "Tooltip of the backspace key on the on-screen hex pad. It empties one hex digit and moves nothing else."
+  },
+  "keyDictsPreviousDigit": "Previous digit",
+  "@keyDictsPreviousDigit": {
+    "description": "Tooltip of the left arrow on the on-screen hex pad, which moves the cursor one hex digit back."
+  },
+  "keyDictsNextDigit": "Next digit",
+  "@keyDictsNextDigit": {
+    "description": "Tooltip of the right arrow on the on-screen hex pad, which moves the cursor one hex digit on."
+  },
   "keyDictsAlreadyInUser": "Already in the user dictionary",
   "@keyDictsAlreadyInUser": {
     "description": "Error under the key field when the user dictionary already has that key."

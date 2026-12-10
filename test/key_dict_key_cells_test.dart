@@ -1,0 +1,110 @@
+// The key sheet's cells on a phone: one hex digit per cell, typed over in
+// place. What is pinned here is what makes a key typed on the pad the key
+// meant - nothing shifts, and nothing counts as a digit until it was typed.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/tools/key_dicts/key_cells.dart';
+
+String _shown(KeyCells cells) =>
+    [for (var i = 0; i < cells.length; i++) cells.digitAt(i) ?? '_'].join();
+
+KeyCells _typed(String digits, int length) {
+  final cells = KeyCells(length);
+  for (final digit in digits.split('')) {
+    cells.type(int.parse(digit, radix: 16));
+  }
+  return cells;
+}
+
+void main() {
+  test('digits go in one after another, upper-case', () {
+    final cells = _typed('a0a1', 12);
+    expect(_shown(cells), 'A0A1________');
+    expect(cells.cursor, 4);
+    expect(cells.filled, 4);
+  });
+
+  test('the cells are a key only once every one holds a digit', () {
+    final cells = _typed('A0A1A2A3A4A', 12);
+    expect(cells.key, isNull, reason: 'eleven digits are not a key');
+
+    cells.type(5);
+    expect(cells.key, 'A0A1A2A3A4A5');
+    expect(cells.cursor, 12, reason: 'past the last cell');
+  });
+
+  test('typing past the last cell changes nothing', () {
+    final cells = _typed('A0A1A2A3A4A5', 12)..type(0xF);
+    expect(cells.key, 'A0A1A2A3A4A5');
+  });
+
+  test('a digit typed on a filled cell replaces it, and the rest stay', () {
+    final cells = _typed('A0A1A2A3A4A5', 12)
+      ..moveTo(3)
+      ..type(0xF);
+    expect(cells.key, 'A0AFA2A3A4A5');
+    expect(cells.cursor, 4);
+  });
+
+  test('backspace empties the cell before the cursor and shifts nothing', () {
+    final cells = _typed('A0A1A2A3A4A5', 12)
+      ..moveTo(4)
+      ..backspace();
+    expect(_shown(cells), 'A0A_A2A3A4A5');
+    expect(cells.cursor, 3, reason: 'on the emptied cell, to type it again');
+    expect(cells.key, isNull);
+
+    cells.type(1);
+    expect(cells.key, 'A0A1A2A3A4A5');
+  });
+
+  test('backspace on the first cell does nothing', () {
+    final cells = _typed('A', 12)..moveTo(0);
+    cells.backspace();
+    expect(_shown(cells), 'A___________');
+    expect(cells.cursor, 0);
+  });
+
+  test('the cursor stays between the first cell and past the last', () {
+    final cells = KeyCells(8)..moveTo(-1);
+    expect(cells.cursor, 0);
+    cells.moveTo(9);
+    expect(cells.cursor, 8);
+  });
+
+  test('a digit typed after a gap leaves the gap, which is not a key', () {
+    final cells = KeyCells(8)
+      ..moveTo(7)
+      ..type(1);
+    expect(_shown(cells), '_______1');
+    expect(cells.key, isNull);
+  });
+
+  test('fill puts a whole key in, the cursor past the last cell', () {
+    final cells = _typed('12', 8)..fill('AABBCCDD');
+    expect(cells.key, 'AABBCCDD');
+    expect(cells.cursor, 8);
+    expect(() => cells.fill('AABB'), throwsArgumentError);
+  });
+
+  group('from', () {
+    test('a key fills every cell', () {
+      final cells = KeyCells.from('a0:a1:a2 a3-a4a5', 12);
+      expect(cells.key, 'A0A1A2A3A4A5');
+      expect(cells.cursor, 12);
+    });
+
+    test('a short run of hex fills the start, the cursor after it', () {
+      final cells = KeyCells.from('A0A1A2A3A4A', 12);
+      expect(_shown(cells), 'A0A1A2A3A4A_');
+      expect(cells.cursor, 11);
+    });
+
+    test('anything else leaves every cell empty', () {
+      for (final text in ['A0A1A2A3A4A5F', 'A0A1A2A3A4AG', '', '# note']) {
+        final cells = KeyCells.from(text, 12);
+        expect(cells.filled, 0, reason: text);
+        expect(cells.cursor, 0, reason: text);
+      }
+    });
+  });
+}

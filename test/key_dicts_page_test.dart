@@ -11,10 +11,13 @@ import 'package:flipperlib/flipperlib.dart'
         FlipperSessionBinding;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
+import 'package:qunleashed/components/hex_pad_key.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
+import 'package:qunleashed/pages/tools/key_dicts/key_pad.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
@@ -171,6 +174,54 @@ Future<void> _moveToTop(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// The key sheet's hex pad key for [digit], one of 0-9 and A-F.
+Finder _padKey(String digit) {
+  final value = int.parse(digit, radix: 16);
+  return find.byWidgetPredicate(
+    (widget) => widget is HexPadKey && widget.value == value,
+  );
+}
+
+/// Types [digits] on the key sheet's hex pad, a press for each.
+Future<void> _typeOnPad(WidgetTester tester, String digits) async {
+  for (final digit in digits.split('')) {
+    await tester.tap(_padKey(digit));
+  }
+  await tester.pump();
+}
+
+/// The key sheet's cell for digit [index].
+Finder _cell(int index) => find
+    .descendant(
+      of: find.byType(KeyCellsView),
+      matching: find.byType(GestureDetector),
+    )
+    .at(index);
+
+/// Types [key] over the key the edit sheet opened with, from its first cell.
+Future<void> _retypeOnPad(WidgetTester tester, String key) async {
+  await tester.tap(_cell(0));
+  await _typeOnPad(tester, key);
+}
+
+/// Presses the hex pad's Paste with [text] on the clipboard, or nothing for
+/// null.
+Future<void> _pasteOnPad(WidgetTester tester, String? text) async {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method != 'Clipboard.getData') return null;
+    return text == null ? null : {'text': text};
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  await tester.tap(find.byTooltip('Paste'));
+  await tester.pump();
+}
+
+FilledButton _button(WidgetTester tester, String label) =>
+    tester.widget<FilledButton>(find.widgetWithText(FilledButton, label));
+
 void main() {
   // The clean-up's choice is read when its dialog opens.
   setUp(() => SharedPreferences.setMockInitialValues(const {}));
@@ -239,7 +290,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, 'b0:b1:b2 b3b4b5');
+      await _typeOnPad(tester, _b);
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       // Not pumpAndSettle: the "Saving…" spinner never settles, and settling
@@ -263,7 +314,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, _b);
+    await _typeOnPad(tester, _b);
     await tester.tap(find.text('At the top'));
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
@@ -281,7 +332,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, _a.toLowerCase());
+    await _typeOnPad(tester, _a);
     await tester.pump();
 
     expect(find.text('Already in the user dictionary'), findsOneWidget);
@@ -290,6 +341,211 @@ void main() {
     );
     expect(add.onPressed, isNull);
   });
+
+  group('on a phone', () {
+    testWidgets('a key is typed on the hex pad, and Add waits for its last '
+        'digit', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(TextField),
+        ),
+        findsNothing,
+        reason: 'no field, so no keyboard',
+      );
+      await _typeOnPad(tester, _b.substring(0, 11));
+      expect(find.text('11 of 12 digits'), findsOneWidget);
+      expect(_button(tester, 'Add').onPressed, isNull);
+
+      await _typeOnPad(tester, '5');
+      expect(_button(tester, 'Add').onPressed, isNotNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+    });
+
+    testWidgets('a pasted key goes in whole, written any usual way', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      await _pasteOnPad(tester, ' b0:b1:b2 b3-b4b5\n');
+      expect(find.text('12 of 12 digits'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+    });
+
+    testWidgets('a paste that is not one key says so, and keeps what was '
+        'typed', (tester) async {
+      await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      await _typeOnPad(tester, 'B0');
+
+      // Filtered to its hex, this would be a key: EAFFFFFFFFFF, from the "e"
+      // in "Key". Read whole it is not one.
+      await _pasteOnPad(tester, 'Key A: FFFFFFFFFFFF');
+      expect(find.text('No 12-digit key on the clipboard'), findsOneWidget);
+      expect(find.text('2 of 12 digits'), findsOneWidget);
+
+      await _pasteOnPad(tester, null);
+      expect(find.text('No 12-digit key on the clipboard'), findsOneWidget);
+
+      await _typeOnPad(tester, 'B');
+      expect(find.text('No 12-digit key on the clipboard'), findsNothing);
+      expect(find.text('3 of 12 digits'), findsOneWidget);
+    });
+
+    testWidgets('a digit fixed in the middle of a key leaves the others where '
+        'they were', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byIcon(Icons.more_vert).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_cell(3));
+      await _typeOnPad(tester, 'F');
+      await tester.tap(find.byTooltip('Clear the digit before'));
+      await tester.pump();
+      expect(find.text('11 of 12 digits'), findsOneWidget);
+      expect(_button(tester, 'Save').onPressed, isNull, reason: 'a gap');
+
+      await _typeOnPad(tester, 'E');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), 'A0AEA2A3A4A5\n$_b\n');
+    });
+
+    testWidgets('a line that is not a key is shown while it is edited, its '
+        'digits already in', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\nB0B1B2B3B4B\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byIcon(Icons.more_vert).at(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('In the file: B0B1B2B3B4B'), findsOneWidget);
+      expect(find.text('11 of 12 digits'), findsOneWidget);
+      await _typeOnPad(tester, '5');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+    });
+
+    testWidgets('a hardware keyboard types into the cells, and Enter adds', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_t5577.system: '51243648\n'});
+      await _pump(tester, device);
+      await _open(tester, 'T5577 passwords');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      for (final key in [
+        LogicalKeyboardKey.keyA,
+        LogicalKeyboardKey.keyB,
+        LogicalKeyboardKey.keyX,
+        LogicalKeyboardKey.digit1,
+        LogicalKeyboardKey.digit2,
+        LogicalKeyboardKey.backspace,
+        LogicalKeyboardKey.digit3,
+      ]) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(find.text('4 of 8 digits'), findsOneWidget, reason: 'AB13');
+
+      for (final key in [
+        LogicalKeyboardKey.keyC,
+        LogicalKeyboardKey.keyD,
+        LogicalKeyboardKey.keyE,
+        LogicalKeyboardKey.keyF,
+        LogicalKeyboardKey.enter,
+      ]) {
+        await tester.sendKeyEvent(key);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_t5577.user), 'AB13CDEF\n');
+    });
+
+    testWidgets('a 32-digit key is four rows of cells wide enough to tap on a '
+        'small phone', (tester) async {
+      tester.view.physicalSize = const Size(360 * 3, 760 * 3);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      await _pump(
+        tester,
+        FakeKeyDictDevice({
+          KeyDictKind.mfUltralightC.paths.system:
+              '49454D4B41455242214E4143554F5946\n',
+        }),
+      );
+      await _open(tester, 'MIFARE Ultralight C');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+      final first = tester.getRect(_cell(0));
+      final ninth = tester.getRect(_cell(8));
+      expect(first.width, greaterThan(30));
+      expect(ninth.top, greaterThan(first.bottom), reason: 'a row of eight');
+    });
+  });
+
+  testWidgets(
+    'on a desktop the key is a text field, read past separators and case',
+    (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      expect(find.byType(KeyPad), findsNothing);
+
+      await tester.enterText(find.byType(TextField).last, _a.toLowerCase());
+      await tester.pump();
+      expect(find.text('Already in the user dictionary'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'b0:b1:b2 b3-b4b5');
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+    },
+    variant: TargetPlatformVariant.desktop(),
+  );
 
   testWidgets('a swipe deletes, and Undo puts it back', (tester) async {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
@@ -673,7 +929,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'aabbccdd');
+    await _typeOnPad(tester, 'AABBCCDD');
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pump();
@@ -762,7 +1018,7 @@ void main() {
     device.writeBehind(_mfc.user, '$_c\n$_b\n$_a\n');
     await tester.pump(const Duration(seconds: 1));
 
-    await tester.enterText(find.byType(TextField).last, 'D0D1D2D3D4D5');
+    await _retypeOnPad(tester, 'D0D1D2D3D4D5');
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pump();
@@ -788,7 +1044,7 @@ void main() {
       reason: 'its own key is not a duplicate',
     );
 
-    await tester.enterText(find.byType(TextField).last, 'D0D1D2D3D4D5');
+    await _retypeOnPad(tester, 'D0D1D2D3D4D5');
     await tester.pump();
     await tester.tap(save);
     await tester.pump();
@@ -1083,7 +1339,7 @@ void main() {
     await tester.tap(find.byTooltip('Add'));
     await tester.pumpAndSettle();
     expect(find.text('Add a key'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, _b);
+    await _typeOnPad(tester, _b);
     await tester.pump();
 
     await _setLink(tester, device, client, connected: false);
