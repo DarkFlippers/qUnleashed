@@ -293,8 +293,8 @@ expect_red "objdump failing on a library is refused" \
 # --- programs the app starts ------------------------------------------------
 
 # sentry_flutter's crashpad_handler, in the place the real bundle has it. Every
-# release up to 0.18.2 shipped it 0644, so the app could not start it and no
-# native crash was ever reported. The fixtures above are all 0644 shared
+# release up to 0.18.2 shipped it 0644, so the app could not start it and the
+# handler never ran. The fixtures above are all 0644 shared
 # libraries and stay green, which is the other half: a library is not a
 # program, and needs no execute bit.
 PROGRAMS="$TMP/programs"

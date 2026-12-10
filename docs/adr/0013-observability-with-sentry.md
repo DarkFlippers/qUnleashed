@@ -1037,8 +1037,13 @@ most of them are expected.
   `nativeDatabasePath` now points at the application support directory, with
   the SDK's default as the fallback when `path_provider` will not answer: a
   report in an awkward place beats no report.
-- Still to verify before the first release that carries it:
-  `crashpad_handler` keeping its exec bit on Linux. The
+- `crashpad_handler` did **not** keep its exec bit on Linux, and nobody
+  checked until 0.18.2 was started in a container: `linux/CMakeLists.txt`
+  installed it with the libraries through `install(FILES)`, so it shipped
+  0644 and every start logged `failed to spawn ... Permission denied (13)`:
+  the handler that writes a native crash's minidump never ran. It now goes
+  through `install(PROGRAMS)`, and `check_linux_abi.sh` refuses a bundle
+  where a program under `lib/` lacks the bit. The
   `SentryWidgetsFlutterBinding` half of this item is moot - nothing installs
   it, because `_initCore` installs Flutter's own and swapping it would mean
   `main.dart` importing the SDK, which §2 forbids. `enableFramesTracking` is

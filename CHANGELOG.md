@@ -46,3 +46,4 @@
 - Map: **The location picker goes to where you are, and moves on from the phone's last known position when a fresh one comes in** (by @mishamyte | PR #622 | Closes #620)
 - Connection: **A reconnect gives up after 90 seconds, and a download it interrupted goes on from where it stopped** (by @mishamyte | PR #624 | Closes #618)
 - Fixed: **Cancelling an upload before it sent anything, or while the Flipper reconnects, no longer empties or deletes the file it was replacing** (by @mishamyte | PR #624)
+- Linux: **Ship the crash handler executable, so native crashes are reported** (by @mishamyte | PR #625)
