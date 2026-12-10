@@ -19,6 +19,7 @@ import '../../../services/storage/paths.dart';
 import '../../../theme/theme.dart';
 import '../browser/controller.dart';
 import '../browser/widgets/file_row.dart';
+import 'drag_and_drop_gate.dart';
 
 /// Produces the bytes of a dragged file once a receiver asks for them.
 /// [progress] is the receiver's, when it shows one.
@@ -260,13 +261,16 @@ class FileDragSource extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DragItemWidget(
-      allowedOperations: () => [DropOperation.copy],
-      canAddItemToExistingSession: true,
-      dragBuilder: (context, _) => _dragImage(context, _files()),
-      liftBuilder: (context, _) => _dragImage(context, _files()),
-      dragItemProvider: _item,
-      child: DraggableWidget(onDragConfiguration: _configure, child: child),
+    return DragAndDropGate(
+      wrap: (child) => DragItemWidget(
+        allowedOperations: () => [DropOperation.copy],
+        canAddItemToExistingSession: true,
+        dragBuilder: (context, _) => _dragImage(context, _files()),
+        liftBuilder: (context, _) => _dragImage(context, _files()),
+        dragItemProvider: _item,
+        child: DraggableWidget(onDragConfiguration: _configure, child: child),
+      ),
+      child: child,
     );
   }
 }

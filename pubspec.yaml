@@ -37,6 +37,8 @@ dependencies:
     path: lib/modules/extensions/super_drag_and_drop
   super_clipboard:
     path: lib/modules/extensions/super_clipboard
+  super_native_extensions:
+    path: lib/modules/extensions/super_native_extensions
   universal_ble: ^3.2.0
   usb_serial: ^0.5.2
   permission_handler: ^11.3.1

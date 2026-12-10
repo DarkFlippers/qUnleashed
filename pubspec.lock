@@ -1253,7 +1253,7 @@ packages:
     source: path
     version: "0.9.1"
   super_native_extensions:
-    dependency: "direct overridden"
+    dependency: "direct main"
     description:
       path: "lib/modules/extensions/super_native_extensions"
       relative: true
