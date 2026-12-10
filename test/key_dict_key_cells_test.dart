@@ -1,7 +1,7 @@
 // The key sheet's cells on Android and iOS: one hex digit per cell, typed
 // over in place. What is pinned here is what makes a key typed on the pad the
-// key meant - nothing shifts, and nothing counts as a digit until it was
-// typed or pasted.
+// key meant - nothing shifts, and nothing counts as a digit unless it was
+// typed, pasted, or already in the line being edited.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_cells.dart';
 

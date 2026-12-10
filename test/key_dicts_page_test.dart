@@ -19,6 +19,7 @@ import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_pad.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
+import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -517,6 +518,10 @@ void main() {
         findsOneWidget,
         reason: 'an empty clipboard holds no key either',
       );
+
+      await _pasteOnPad(tester, _b);
+      expect(find.text('No 12-digit key on the clipboard'), findsNothing);
+      expect(find.text('12 of 12 digits'), findsOneWidget);
     });
 
     testWidgets('a paste the clipboard would not give says so, not that it '
@@ -526,6 +531,11 @@ void main() {
       await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
       await _typeOnPad(tester, 'B0');
+      // A platform that will not give the clipboard is no bug of the app's:
+      // it is logged where it is caught, not reported as a failure.
+      final failures = <String>[];
+      guardedFailureSink = (what, verb, error, stack) => failures.add(what);
+      addTearDown(() => guardedFailureSink = null);
 
       await _pasteOnPad(tester, _b, refused: true);
       expect(find.text('Could not read the clipboard'), findsOneWidget);
@@ -534,7 +544,7 @@ void main() {
       await _pasteOnPad(tester, _b, fails: true);
       expect(find.text('Could not read the clipboard'), findsOneWidget);
       expect(find.text('3 of 12 digits'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      expect(failures, isEmpty);
     });
 
     testWidgets('digits typed while a paste waits for the clipboard stay', (
@@ -694,6 +704,76 @@ void main() {
 
       expect(reads.value, 1);
       expect(find.text('12 of 12 digits'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
+      await tester.pumpAndSettle();
+      expect(find.text('Add a key'), findsNothing, reason: 'numpad Enter adds');
+    });
+
+    testWidgets('on iOS Cmd+V pastes, and Cmd+A is not a digit', (
+      tester,
+    ) async {
+      await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      _clipboard(tester, _b);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.pump();
+      expect(find.text('0 of 12 digits'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      expect(find.text('12 of 12 digits'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('after Tab, a tap gives the keyboard back to the cells', (
+      tester,
+    ) async {
+      await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pump();
+      expect(
+        find.text('1 of 12 digits'),
+        findsOneWidget,
+        reason: 'on a button',
+      );
+
+      await tester.tap(_cell(1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pump();
+      expect(find.text('2 of 12 digits'), findsOneWidget);
+    });
+
+    testWidgets('Up and Down move a row, and keep the keyboard on the cells', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _openEdit(tester, 0);
+
+      // One row: Up is the first cell, Down past the last.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), 'C0A1A2A3A4AD\n$_b\n');
     });
 
     testWidgets('a 32-digit key is rows of eight cells, each one the digit it '
@@ -711,15 +791,25 @@ void main() {
       expect(tester.getRect(_cell(8)).top, greaterThan(first.bottom));
 
       await _typeOnPad(tester, '00112233445566778899AABBCCDDEEFF');
+      expect(
+        find.descendant(of: _cell(20), matching: find.text('A')),
+        findsOneWidget,
+      );
       await tester.tap(_cell(20));
       await _typeOnPad(tester, '7');
+      // From cell 21, a row up is cell 13 and then a row down cell 22.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
+      await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, 'Add'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
 
       expect(
         device.text(KeyDictKind.mfUltralightC.paths.user),
-        '001122334455667788997ABBCCDDEEFF\n',
+        '001122334455657788997A0BCCDDEEFF\n',
       );
     });
 

@@ -14,16 +14,16 @@ class KeyCellsView extends StatelessWidget {
   final KeyCells cells;
   final ValueChanged<int> onTap;
 
-  /// A key of up to 12 digits on one line. A longer one - the 32-digit keys
-  /// of MIFARE Plus, Ultralight C and Ultralight AES - in rows of 8: at 16 to
-  /// a row a cell is about 15 dp wide on a 360 dp phone, too narrow to hit
-  /// the digit meant.
-  int get _perRow => cells.length <= 12 ? cells.length : 8;
+  /// How many of [length] cells go in a row: a key of up to 12 digits on one
+  /// line, a longer one - the 32-digit keys of MIFARE Plus, Ultralight C and
+  /// Ultralight AES - in rows of 8. At 16 to a row a cell is about 15 dp wide
+  /// on a 360 dp phone, too narrow to hit the digit meant.
+  static int perRow(int length) => length <= 12 ? length : 8;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final perRow = _perRow;
+    final perRow = KeyCellsView.perRow(cells.length);
 
     Widget cell(int index) {
       final digit = cells.digitAt(index);

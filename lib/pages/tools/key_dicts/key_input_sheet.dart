@@ -96,8 +96,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   /// edited or a paste finds one.
   _PasteMiss? _pasteMiss;
 
-  /// Counts edits to the cells, so a paste can tell that the key changed
-  /// while it waited for the clipboard.
+  /// Counts what was done to the cells - digits, backspaces, cursor moves -
+  /// so a paste can tell they were touched while it waited for the clipboard.
   int _edits = 0;
 
   /// The cells' own focus, which a hardware keyboard types into.
@@ -112,7 +112,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
 
   /// Runs [change] on the cells, and drops what a paste said: it was about
   /// the clipboard, and the key has moved on since. Takes the keyboard back
-  /// to the cells too, in case Tab took it to the pad.
+  /// to the cells too: Tab moves it to the buttons, and a tap on a pad key or
+  /// a cell takes no focus of its own.
   void _edit(void Function() change) {
     _edits++;
     setState(() {
@@ -122,7 +123,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     _cellsFocus.requestFocus();
   }
 
-  /// Fills the cells from the clipboard, from the pad's Paste or Ctrl+V.
+  /// Fills the cells from the clipboard, from the pad's Paste or Ctrl/Cmd+V.
   void _pasteFromClipboard() => unawaited(
     guarded(
       '[KeyDict] paste a key',
@@ -140,8 +141,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     try {
       text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       // A paste the user refused on iOS comes back as no text, the same as
-      // an empty clipboard. hasStrings asks without a prompt, so it is what
-      // tells the two apart.
+      // an empty clipboard; so does a read Android's engine could not finish.
+      // hasStrings reads only what kind of thing the clipboard holds - no
+      // prompt on iOS, no notice on Android - so it is what tells them apart.
       if (text == null) unreadable = await Clipboard.hasStrings();
     } on PlatformException catch (e, st) {
       LogService.caught(
@@ -150,7 +152,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       );
       unreadable = true;
     }
-    // Digits typed while the clipboard was read are newer than it: they stay.
+    // Anything done to the cells while the clipboard was read is newer than
+    // it: the paste gives way.
     if (!mounted || edits != _edits) return;
     final key = text == null
         ? null
@@ -199,6 +202,14 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       _edit(() => _cells.moveTo(_cells.cursor - 1));
     } else if (key == LogicalKeyboardKey.arrowRight) {
       _edit(() => _cells.moveTo(_cells.cursor + 1));
+    } else if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown) {
+      // A row up or down, clamped to the ends. Left to the framework, these
+      // would move the keyboard off the cells - in Edit onto Cancel, which
+      // the next Enter would press.
+      final by = KeyCellsView.perRow(_cells.length);
+      final up = key == LogicalKeyboardKey.arrowUp;
+      _edit(() => _cells.moveTo(_cells.cursor + (up ? -by : by)));
     } else if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
       _submit(pad: true);
@@ -337,7 +348,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       ),
       child: SafeArea(
         // A phone held sideways can be shorter than the sheet: always with a
-        // 32-digit key, and with any key on a 360 dp tall screen.
+        // 32-digit key, and on a 360 dp tall screen when adding any key - the
+        // top/bottom choice is what tips it.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

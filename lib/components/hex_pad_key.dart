@@ -7,7 +7,8 @@ import '../theme/theme.dart';
 ///
 /// The hex editor's keypad and the key dictionaries' key sheet are both built
 /// from it, so the two pads share a key's shape, colours and press feedback.
-/// Each pad sets its own [height].
+/// Heights differ: the key sheet's keys are 44, the hex editor's the default
+/// 38.
 class HexPadKey extends StatelessWidget {
   /// A hex digit, [value] 0 to 15, printed upper-case.
   const HexPadKey.digit(

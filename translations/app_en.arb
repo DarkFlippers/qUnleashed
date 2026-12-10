@@ -9769,11 +9769,11 @@
   },
   "keyDictsClipboardUnreadable": "Could not read the clipboard",
   "@keyDictsClipboardUnreadable": {
-    "description": "Error under the key on Android and iOS, after Paste (or Ctrl+V) was not allowed to read the clipboard - the user refused the system's paste prompt - or reading it failed."
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl/Cmd+V) was not allowed to read the clipboard (on iOS, the user refused the system's paste prompt) or reading it failed."
   },
   "keyDictsLineInFile": "In the file: {line}",
   "@keyDictsLineInFile": {
-    "description": "Shown above the key on Android and iOS while editing a line of the file that does not read as one key, so it can be typed again from what the file says. The placeholder is that line as it is written in the file, without spaces at its ends.",
+    "description": "Shown above the key on Android and iOS while editing a line of the file that does not read as one key, so it can be typed again from what the file says. The placeholder is that line as it is written in the file, without the whitespace at its ends.",
     "placeholders": {
       "line": {
         "type": "String"

@@ -73,9 +73,10 @@ class KeyCells {
   /// outside that is clamped to it, so an arrow at either end stays there.
   void moveTo(int cell) => _cursor = cell.clamp(0, length);
 
-  /// Puts [key] in every cell, the cursor past the last. [key] must be a key
-  /// of this length as [parseKeyInput] returns it - upper-case hex, nothing
-  /// between the digits - or the cells could hold what typing cannot put in.
+  /// Puts [key] in every cell, the cursor past the last. Throws an
+  /// [ArgumentError], changing nothing, for anything but a key of this length
+  /// as [parseKeyInput] returns it - upper-case hex, nothing between the
+  /// digits - which is all typing could put in.
   void fill(String key) {
     if (parseKeyInput(key, length).key != key) {
       throw ArgumentError.value(key, 'key', 'not a $length-digit key');
