@@ -349,7 +349,10 @@ void main() {
       expect(find.text(l10n.fwuInstallFromFile), findsNothing);
 
       second.completeError(const SocketException('down'));
-      await tester.pump();
+      // Long enough for the failure to land, well short of the minimum: the
+      // fetch itself no longer reads as loading here.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(repo.stateFor(official), FirmwareFetchState.failed);
       expect(
         button(tester).text,
         checking,
@@ -445,6 +448,24 @@ void main() {
 
       expect(retries, 1);
       expect(installs, 0);
+
+      await closeDevice(tester, device);
+    });
+
+    // The button is disabled from the frame after a press, so only two
+    // presses inside one frame can reach the handler twice.
+    testWidgets('two presses in one frame retry once', (tester) async {
+      client.arriveQuietly();
+      var retries = 0;
+      await tester.pumpWidget(button(onRetry: () async => retries++));
+      await tester.pump();
+
+      final press = progress(tester).onPressed!;
+      press();
+      press();
+      await tester.pump(_pastRetryShown);
+
+      expect(retries, 1);
 
       await closeDevice(tester, device);
     });

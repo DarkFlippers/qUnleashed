@@ -256,20 +256,17 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// Fetches the directory again, showing CHECKING until the answer is in.
   ///
-  /// Drops whatever the last install ended as. A file install that failed
-  /// leaves its [UpdateError] in [_outcome], and once the retry moves the
-  /// fetch state off failed, that outcome would resolve to an enabled
-  /// INSTALL of the selected channel's build - the one thing that could not
-  /// be fetched. The inline message goes for the same reason: it described
-  /// the attempt before this one.
+  /// What the last file install ended as stays: [_afterError] already
+  /// resolves a failure with no version to the base state, whatever the
+  /// fetch is doing, and a version that comes back changes the card's key
+  /// for this button, which replaces this State.
+  ///
+  /// The guard is for two presses inside one frame: the button is disabled
+  /// from the frame after the first.
   Future<void> _retry() async {
     final retry = widget.onRetry;
     if (retry == null || _retrying) return;
-    setState(() {
-      _retrying = true;
-      _outcome = null;
-      _inlineMessage = null;
-    });
+    setState(() => _retrying = true);
     try {
       await Future.wait([retry(), Future<void>.delayed(_retryShownFor)]);
     } finally {
