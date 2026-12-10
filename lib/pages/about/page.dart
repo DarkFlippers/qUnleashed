@@ -4,6 +4,7 @@ import 'package:qunleashed/components/pixel_font.dart';
 
 import '../../components/navigation.dart';
 import '../../components/open_url.dart';
+import '../../services/app_update/release_feed.dart';
 import '../../services/localization/l10n.dart';
 import 'widgets/pixel_button.dart';
 import 'license_page.dart';
@@ -219,7 +220,8 @@ const _navBtns = <_Btn>[
 ];
 
 List<_Btn> _extraButtons(L10n s) => <_Btn>[
-  _Btn(s.aboutAppGithub, 'https://github.com/apfxtech/qUnleashed'),
+  _Btn(s.aboutAppWebsite, 'https://q.unleashedflip.com/'),
+  _Btn(s.aboutAppGithub, ReleaseFeed.repoUrl),
   _Btn(
     s.aboutDonateFirmware,
     'https://github.com/DarkFlippers/unleashed-firmware/blob/dev/ReadMe.md#%EF%B8%8F-please-support-development-of-the-project',

@@ -242,8 +242,11 @@ typedef ReleaseRead = ({
 class ReleaseFeed {
   ReleaseFeed({FetchText? fetchText}) : _fetchText = fetchText ?? _fetch;
 
-  static const String releasesUrl =
-      'https://github.com/DarkFlippers/qUnleashed/releases';
+  /// The repository the releases are published from. The About page links
+  /// it too, so the two cannot name different repositories.
+  static const String repoUrl = 'https://github.com/DarkFlippers/qUnleashed';
+
+  static const String releasesUrl = '$repoUrl/releases';
 
   /// The asset that carries a release's notes: its page's body, which
   /// `auto-release.yml` writes into `dist/` before `checksums.sh` hashes

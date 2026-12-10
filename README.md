@@ -7,6 +7,8 @@
   <br>
   BLE/USB connection, firmware updates and DFU repair, remote control, archive,
   file manager and a toolbox — one codebase, five platforms.
+  <br>
+  <a href="https://q.unleashedflip.com/">q.unleashedflip.com</a>
 </p>
 
 <p align="center">

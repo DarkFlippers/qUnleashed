@@ -141,6 +141,11 @@
     "description": "Button on the About screen linking to the Russian hardware shop."
   },
 
+  "aboutAppWebsite": "App Website",
+  "@aboutAppWebsite": {
+    "description": "Button linking to the website of this app, as opposed to the Unleashed firmware website."
+  },
+
   "aboutAppGithub": "App GitHub",
   "@aboutAppGithub": {
     "description": "Button linking to the source repository of this app, as opposed to the firmware repository."

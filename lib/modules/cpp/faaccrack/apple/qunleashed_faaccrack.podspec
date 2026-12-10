@@ -13,7 +13,7 @@ and two or more consecutive hops, so the remote can be rebuilt as a
 transmittable .sub rather than replayed. The search engine ships obfuscated; see
 lib/modules/cpp/faaccrack/BUILD_NOTES.md.
                        DESC
-  s.homepage         = 'https://github.com/mishamyte/qUnleashed'
+  s.homepage         = 'https://q.unleashedflip.com/'
   s.license          = { :type => 'Proprietary' }
   s.author           = { 'qUnleashed' => 'noreply@localhost' }
 
