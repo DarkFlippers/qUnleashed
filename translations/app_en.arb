@@ -9760,16 +9760,20 @@
   },
   "keyDictsClipboardNoKey": "No {total}-digit key on the clipboard",
   "@keyDictsClipboardNoKey": {
-    "description": "Error under the key on a phone, after Paste found nothing on the clipboard that is exactly one key of this dictionary.",
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl+V) found no text on the clipboard, or no text that is exactly one key of this dictionary.",
     "placeholders": {
       "total": {
         "type": "int"
       }
     }
   },
+  "keyDictsClipboardUnreadable": "Could not read the clipboard",
+  "@keyDictsClipboardUnreadable": {
+    "description": "Error under the key on Android and iOS, after Paste (or Ctrl+V) was not allowed to read the clipboard - the user refused the system's paste prompt - or reading it failed."
+  },
   "keyDictsLineInFile": "In the file: {line}",
   "@keyDictsLineInFile": {
-    "description": "Shown above the key on a phone while editing a line that is not a key yet, so it can be typed again from what the file says. The placeholder is that line, exactly as it is written in the file.",
+    "description": "Shown above the key on Android and iOS while editing a line of the file that does not read as one key, so it can be typed again from what the file says. The placeholder is that line as it is written in the file, without spaces at its ends.",
     "placeholders": {
       "line": {
         "type": "String"
@@ -9782,7 +9786,7 @@
   },
   "keyDictsClearDigitBefore": "Clear the digit before",
   "@keyDictsClearDigitBefore": {
-    "description": "Tooltip of the backspace key on the on-screen hex pad. It empties one hex digit and moves nothing else."
+    "description": "Tooltip of the backspace key on the on-screen hex pad. It empties the hex digit before the cursor and moves the cursor back onto it; the other digits stay where they are."
   },
   "keyDictsPreviousDigit": "Previous digit",
   "@keyDictsPreviousDigit": {

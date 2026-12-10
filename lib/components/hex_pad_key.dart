@@ -6,16 +6,18 @@ import '../theme/theme.dart';
 /// the row's width.
 ///
 /// The hex editor's keypad and the key dictionaries' key sheet are both built
-/// from it, so the two pads look and press the same.
+/// from it, so the two pads share a key's shape, colours and press feedback.
+/// Each pad sets its own [height].
 class HexPadKey extends StatelessWidget {
   /// A hex digit, [value] 0 to 15, printed upper-case.
   const HexPadKey.digit(
     int this.value, {
     super.key,
-    required this.onPressed,
+    required VoidCallback this.onPressed,
     this.fontFamily = 'monospace',
     this.height = 38,
-  }) : icon = null,
+  }) : assert(value >= 0 && value <= 15),
+       icon = null,
        tooltip = null,
        selected = false;
 
@@ -43,7 +45,7 @@ class HexPadKey extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final digit = value;
-    Widget key = InkWell(
+    Widget button = InkWell(
       onTap: onPressed,
       borderRadius: BorderRadius.circular(6),
       child: Container(
@@ -75,11 +77,11 @@ class HexPadKey extends StatelessWidget {
       ),
     );
     final message = tooltip;
-    if (message != null) key = Tooltip(message: message, child: key);
+    if (message != null) button = Tooltip(message: message, child: button);
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: key,
+        child: button,
       ),
     );
   }

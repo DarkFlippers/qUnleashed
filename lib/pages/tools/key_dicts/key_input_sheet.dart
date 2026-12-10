@@ -25,9 +25,10 @@ typedef KeyInput = ({String key, bool top});
 /// [editing] drops the choice of where the key goes: an edit stays where the
 /// line it replaces was.
 ///
-/// On a phone the key is typed on a hex pad into one cell per digit, so it
-/// cannot hold anything but hex or run past its length; see [KeyCells]. On a
-/// desktop, which has a keyboard, it is a text field read by [parseKeyInput].
+/// On Android and iOS, phones and tablets alike, the key is typed on a hex pad
+/// into one cell per digit, so it cannot hold anything but hex or run past its
+/// length; see [KeyCells]. On a desktop, which has a keyboard, it is a text
+/// field read by [parseKeyInput].
 Future<KeyInput?> showKeyInputSheet(
   BuildContext context, {
   required KeyDictKind kind,
@@ -52,6 +53,16 @@ Future<KeyInput?> showKeyInputSheet(
       editing: editing,
     ),
   );
+}
+
+/// Why a paste put no key in.
+enum _PasteMiss {
+  /// The clipboard holds no text, or text that is not exactly one key.
+  noKey,
+
+  /// The clipboard could not be read: the user refused the paste, or the
+  /// platform failed.
+  unreadable,
 }
 
 class _KeyInputSheet extends StatefulWidget {
@@ -81,39 +92,76 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   /// is one tap away.
   bool _top = false;
 
-  /// Set by a Paste that found no key on the clipboard, until the next press.
-  bool _pasteFailed = false;
+  /// What the last paste found instead of a key, until the cells are next
+  /// edited or a paste finds one.
+  _PasteMiss? _pasteMiss;
+
+  /// Counts edits to the cells, so a paste can tell that the key changed
+  /// while it waited for the clipboard.
+  int _edits = 0;
+
+  /// The cells' own focus, which a hardware keyboard types into.
+  final _cellsFocus = FocusNode(debugLabel: 'key cells');
 
   @override
   void dispose() {
     _field.dispose();
+    _cellsFocus.dispose();
     super.dispose();
   }
 
-  /// Runs [change] on the cells, and drops what a failed Paste said: it was
-  /// about the clipboard, and the key has moved on since.
-  void _edit(void Function() change) => setState(() {
-    _pasteFailed = false;
-    change();
-  });
+  /// Runs [change] on the cells, and drops what a paste said: it was about
+  /// the clipboard, and the key has moved on since. Takes the keyboard back
+  /// to the cells too, in case Tab took it to the pad.
+  void _edit(void Function() change) {
+    _edits++;
+    setState(() {
+      _pasteMiss = null;
+      change();
+    });
+    _cellsFocus.requestFocus();
+  }
+
+  /// Fills the cells from the clipboard, from the pad's Paste or Ctrl+V.
+  void _pasteFromClipboard() => unawaited(
+    guarded(
+      '[KeyDict] paste a key',
+      _paste,
+      onFailure: (_) {
+        if (mounted) setState(() => _pasteMiss = _PasteMiss.unreadable);
+      },
+    ),
+  );
 
   Future<void> _paste() async {
+    final edits = _edits;
     String? text;
+    var unreadable = false;
     try {
       text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    } catch (e, st) {
+      // A paste the user refused on iOS comes back as no text, the same as
+      // an empty clipboard. hasStrings asks without a prompt, so it is what
+      // tells the two apart.
+      if (text == null) unreadable = await Clipboard.hasStrings();
+    } on PlatformException catch (e, st) {
       LogService.caught(
         '[KeyDict] reading the clipboard failed: '
         '${LogService.describe(e, st)}',
       );
+      unreadable = true;
     }
-    if (!mounted) return;
+    // Digits typed while the clipboard was read are newer than it: they stay.
+    if (!mounted || edits != _edits) return;
     final key = text == null
         ? null
         : parseKeyInput(text, widget.kind.keyChars).key;
     setState(() {
-      _pasteFailed = key == null;
       if (key != null) _cells.fill(key);
+      _pasteMiss = key != null
+          ? null
+          : unreadable
+          ? _PasteMiss.unreadable
+          : _PasteMiss.noKey;
     });
   }
 
@@ -140,7 +188,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     if (keyboard.isControlPressed || keyboard.isMetaPressed) {
       // Every other shortcut is left alone: Ctrl+A is not a digit.
       if (key != LogicalKeyboardKey.keyV) return KeyEventResult.ignored;
-      unawaited(guarded('[KeyDict] paste a key', _paste));
+      // Once per press. Each read can raise the system's paste prompt or
+      // notice, and a held key repeats.
+      if (event is! KeyRepeatEvent) _pasteFromClipboard();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.backspace) {
@@ -178,7 +228,11 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     if (pad) {
       key = _cells.key;
       digits = _cells.filled;
-      inputError = _pasteFailed ? l10n.keyDictsClipboardNoKey(total) : null;
+      inputError = switch (_pasteMiss) {
+        _PasteMiss.noKey => l10n.keyDictsClipboardNoKey(total),
+        _PasteMiss.unreadable => l10n.keyDictsClipboardUnreadable,
+        null => null,
+      };
     } else {
       final parsed = parseKeyInput(_field.text, total);
       key = parsed.key;
@@ -198,13 +252,16 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
 
     final Widget input;
     if (pad) {
-      // A line the Flipper misreads or skips cannot be put in the cells as it
-      // is, so it stays in view while the key it should have been is typed.
+      // A line that does not read as one key, even without spaces, colons
+      // and dashes, cannot go into the cells whole, so it stays in view while
+      // the key it should have been is typed. A misread line that does read
+      // as one - an indented key, `A0:A1:...` - opens with that key in them.
       final line =
           widget.editing && parseKeyInput(widget.initial, total).key == null
           ? widget.initial
           : null;
       input = Focus(
+        focusNode: _cellsFocus,
         autofocus: true,
         onKeyEvent: (_, event) => _onKey(event),
         child: Column(
@@ -279,8 +336,8 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
         16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SafeArea(
-        // Scrolls only when it must: a 32-digit key and the pad together are
-        // taller than a phone held sideways.
+        // A phone held sideways can be shorter than the sheet: always with a
+        // 32-digit key, and with any key on a 360 dp tall screen.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -341,7 +398,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
                   onMove: (by) =>
                       _edit(() => _cells.moveTo(_cells.cursor + by)),
                   onBackspace: () => _edit(_cells.backspace),
-                  onPaste: () => guarded('[KeyDict] paste a key', _paste),
+                  onPaste: _pasteFromClipboard,
                 ),
               ],
             ],

@@ -6,17 +6,18 @@ import '../../../theme/theme.dart';
 import 'key_cells.dart';
 
 /// [cells] as a grid of one cell per hex digit, in groups of four as the
-/// page prints a key, with the cursor's cell outlined. A tap on a cell puts
-/// the cursor there.
+/// page prints a key, with the cursor's cell outlined - none once the cursor
+/// is past the last. A tap on a cell puts the cursor there.
 class KeyCellsView extends StatelessWidget {
   const KeyCellsView({super.key, required this.cells, required this.onTap});
 
   final KeyCells cells;
   final ValueChanged<int> onTap;
 
-  /// A key of up to 12 digits on one line. A longer one - the 32-digit AES
-  /// keys - in rows of 8: at 16 to a row a cell is about 15 dp wide on a
-  /// 360 dp phone, too narrow to hit the digit meant.
+  /// A key of up to 12 digits on one line. A longer one - the 32-digit keys
+  /// of MIFARE Plus, Ultralight C and Ultralight AES - in rows of 8: at 16 to
+  /// a row a cell is about 15 dp wide on a 360 dp phone, too narrow to hit
+  /// the digit meant.
   int get _perRow => cells.length <= 12 ? cells.length : 8;
 
   @override
@@ -61,8 +62,9 @@ class KeyCellsView extends StatelessWidget {
       );
     }
 
-    // One node for the whole key: a reader goes through it with the pad's
-    // arrows, not by finding cells one at a time.
+    // One node for the whole key, read as its digits with a dot for each
+    // empty cell. It does not say where the cursor is, and the cells are not
+    // targets of their own.
     return Semantics(
       excludeSemantics: true,
       label: context.l10n.keyDictsHexField,
@@ -75,7 +77,11 @@ class KeyCellsView extends StatelessWidget {
               padding: EdgeInsets.only(top: start == 0 ? 0 : 6),
               child: Row(
                 children: [
-                  for (var i = start; i < start + perRow; i++) ...[
+                  for (
+                    var i = start;
+                    i < start + perRow && i < cells.length;
+                    i++
+                  ) ...[
                     if (i > start && i % 4 == 0) const SizedBox(width: 8),
                     cell(i),
                   ],
@@ -89,8 +95,8 @@ class KeyCellsView extends StatelessWidget {
 }
 
 /// The hex pad under the cells: the sixteen digits, the cursor's two
-/// arrows, backspace and paste - in the hex editor's layout, two rows of
-/// eight digits with the actions at the ends.
+/// arrows, backspace and paste - laid out like the hex editor's first two
+/// rows, eight digits and then two actions in each.
 class KeyPad extends StatelessWidget {
   const KeyPad({
     super.key,

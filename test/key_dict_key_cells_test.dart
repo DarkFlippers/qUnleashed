@@ -1,6 +1,7 @@
-// The key sheet's cells on a phone: one hex digit per cell, typed over in
-// place. What is pinned here is what makes a key typed on the pad the key
-// meant - nothing shifts, and nothing counts as a digit until it was typed.
+// The key sheet's cells on Android and iOS: one hex digit per cell, typed
+// over in place. What is pinned here is what makes a key typed on the pad the
+// key meant - nothing shifts, and nothing counts as a digit until it was
+// typed or pasted.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_cells.dart';
 
@@ -57,6 +58,12 @@ void main() {
     expect(cells.key, 'A0A1A2A3A4A5');
   });
 
+  test('backspace past the last cell empties the last one', () {
+    final cells = _typed('A0A1A2A3A4A5', 12)..backspace();
+    expect(_shown(cells), 'A0A1A2A3A4A_');
+    expect(cells.cursor, 11);
+  });
+
   test('backspace on the first cell does nothing', () {
     final cells = _typed('A', 12)..moveTo(0);
     cells.backspace();
@@ -83,7 +90,10 @@ void main() {
     final cells = _typed('12', 8)..fill('AABBCCDD');
     expect(cells.key, 'AABBCCDD');
     expect(cells.cursor, 8);
-    expect(() => cells.fill('AABB'), throwsArgumentError);
+    for (final notOne in ['AABB', 'aabbccdd', 'GGGGGGGG', 'AA:BB:CC']) {
+      expect(() => cells.fill(notOne), throwsArgumentError, reason: notOne);
+    }
+    expect(cells.key, 'AABBCCDD', reason: 'a refused fill changes nothing');
   });
 
   group('from', () {
