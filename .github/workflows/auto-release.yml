@@ -1127,9 +1127,10 @@ jobs:
           gone four minors and four patches, so a minor is a coin flip, not a
           safe guess.
 
-          This carries no checks: GitHub starts no workflow for an event the
-          repository's own token caused. The release run checked the changelog
-          against the committed files before opening this.
+          Its checks wait for a maintainer to approve them: GitHub holds the
+          runs of an event the repository's own token caused. The release run
+          checked the changelog against the committed files before opening
+          this.
 
           Opened by the release run for $RELEASED.
           EOF
@@ -1167,12 +1168,18 @@ jobs:
           # No --milestone: $NEXT is a proposal, so the cycle's milestone has
           # no settled name yet - `ensure-cycle-milestone` creates it from
           # pubspec once the digit has been merged.
+          #
+          # Labelled here, not by the Labeler: a pull request GITHUB_TOKEN
+          # opens gets its workflow runs only once a maintainer approves them
+          # (crowdin-rx.yml has the history), and #316 and #537 merged
+          # unlabelled.
           gh pr create \
             --base main \
             --head "$branch" \
             --title "Open the $NEXT cycle - confirm the digit" \
             --body-file "$RUNNER_TEMP/pr-body.md" \
             --assignee mishamyte \
+            --label area/ci-build \
             --draft
 
   # One open milestone per cycle, named after its version, plus `Backlog`. The
