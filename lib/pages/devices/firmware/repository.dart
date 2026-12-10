@@ -99,7 +99,7 @@ class FirmwareRepository extends ChangeNotifier {
 
   /// Drops what this object would otherwise carry from one test to the next.
   ///
-  /// Both containers, not only the failures: a test that asserts against a
+  /// Every container, not only the failures: a test that asserts against a
   /// fetch still in flight holds a key in [_loading] until it lets that fetch
   /// finish, and an assertion that fails before then strands the key for the
   /// rest of the process - where it reads as a fetch in flight and makes
@@ -231,8 +231,9 @@ class FirmwareRepository extends ChangeNotifier {
   /// proxy the OS trusts is inspecting the traffic - and those answer 403, or
   /// 200 with a page of HTML, both counted here as the network.
   ///
-  /// Only for a user with no copy on disk: `getJsonCached` answers any error
-  /// status with the stale copy when it has one.
+  /// An error status reaches here only for a user with no copy on disk:
+  /// `getJsonCached` answers one with the stale copy when it has one. A 200
+  /// whose body is not JSON reaches here either way.
   static bool _isNetwork(Object e) =>
       e is IOException ||
       e is TimeoutException ||

@@ -22,18 +22,22 @@ enum FirmwareFetchState {
   /// hand.
   ///
   /// Mostly a first run's state, or one after the cache was cleared: with a
-  /// copy on disk, a network that refuses or drops the connection gets that
-  /// copy, of any age, and the attempt reads as [ready]. A server that takes
-  /// the connection and then says nothing is the exception - the
-  /// repository's deadline runs out before the one that would serve the copy.
+  /// copy on disk, a network that refuses or drops the connection, or answers
+  /// with an error status, gets that copy, of any age, and the attempt reads
+  /// as [ready]. Two exceptions reach here with a copy on disk: a server that
+  /// takes the connection and then says nothing - the repository's deadline
+  /// runs out before the one that would serve the copy - and a 200 whose body
+  /// is not JSON, such as a captive portal's page, which is never answered
+  /// with the copy.
   failed,
 
   /// The last attempt got an answer this app could not use - a feed whose
   /// shape changed (#133) or that is no longer where the app looks for it, or
   /// a bug of the app's own. Trying again is not offered: a body the reader
-  /// rejected stays in the disk cache for its ten minutes, and a feed that
-  /// moved stays moved. Telling the user to check their connection would
-  /// send them after the wrong fault. #627.
+  /// rejected is on disk, the answer for its ten minutes and the copy served
+  /// when the network fails after them, and a feed that moved stays moved.
+  /// Telling the user to check their connection would send them after the
+  /// wrong fault. #627.
   ///
   /// An empty answer from a server mid-deploy lands here too and is gone by
   /// the next fetch - a pull to refresh, a swipe back to the card.

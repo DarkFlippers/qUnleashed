@@ -50,10 +50,11 @@ class FirmwareUpdateButton extends StatefulWidget {
   /// is already in flight and its answer is the one coming.
   ///
   /// With one, such a failure with no version to offer turns the button into
-  /// RETRY - on any channel but custom, which keeps its INSTALL. Without one - the changelog page, which is handed a snapshot of
-  /// the card's state and would not see the retry land - and for an answer
-  /// the app could not read, the button is a disabled CAN'T CHECK. Either way
-  /// the link under it installs from a file.
+  /// RETRY - on any channel but custom, which keeps its INSTALL. Without one -
+  /// the changelog page, which is handed a snapshot of the card's state and
+  /// would not see the retry land - and for an answer the app could not read,
+  /// the button is a disabled CAN'T CHECK. Either way the link under it
+  /// installs from a file.
   final Future<void> Function()? onRetry;
 
   /// Stands in for [FirmwareInstaller.install].
@@ -244,8 +245,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   // under the button read it too.
   bool _starting = false;
 
-  /// How long a retry that fails shows CHECKING before RETRY comes back. One
-  /// that brings an answer shows it as soon as it lands.
+  /// The least time a retry that fails shows CHECKING before RETRY comes
+  /// back. One that brings an answer shows it as soon as it lands.
   ///
   /// Offline, a lookup fails within milliseconds - often inside the frame the
   /// press drew. Without this, RETRY would go back to RETRY with nothing on
@@ -264,12 +265,13 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// fetch is doing, and a version that comes back changes the card's key
   /// for this button, which replaces this State.
   ///
-  /// The inline message goes. A repair from the file link in DFU leaves one -
-  /// "power-cycle it and try again" when the Flipper did not come back - and
-  /// it stands in for the server's reason under RETRY, where a press fetches
-  /// the list rather than trying the repair again. After a press the reason
-  /// is back, and says what the press was about. The toast already said the
-  /// rest.
+  /// The inline message goes. A repair from the file link in DFU that did not
+  /// bring the Flipper back leaves "power-cycle it and try again", which a
+  /// toast said too, standing in for the server's reason under RETRY - where
+  /// a press fetches the list rather than trying the repair again. After a
+  /// press the reason is back, and says what the press was about. A repair
+  /// that worked leaves no RETRY to press: the Flipper's version arrives, and
+  /// the card keys this button on it.
   ///
   /// The guard is for two presses inside one frame: the button is disabled
   /// from the frame after the first.

@@ -695,46 +695,6 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    // The file link is the only way to repair a Flipper stuck in DFU with the
-    // server out of reach. The repair says it worked in the description slot
-    // and nowhere else - no toast - so the state that comes back after it,
-    // RETRY again, has to carry it rather than the server's message.
-    testWidgets('a repair from a file says it worked under the retry', (
-      tester,
-    ) async {
-      _picker(
-        files: [StubPickedFile(path: '/tmp/fw.tgz', name: 'fw.tgz')],
-      );
-      device.setDfuPresent(true);
-      await tester.pumpWidget(
-        button(
-          onRetry: () async {},
-          install:
-              ({required source, required client, required onState}) async {
-                onState(const UpdateWaitingForReconnect());
-                return const UpdateWaitingForReconnect();
-              },
-        ),
-      );
-      await tester.pump();
-
-      await tester.tap(find.text(l10n.fwuInstallFromFile));
-      await tester.pump();
-      await tester.pump();
-
-      // Connected, with nothing said on the stream: the wait runs to its
-      // deadline and, asking again, finds the Flipper back.
-      client.arriveQuietly();
-      await tester.pump(const Duration(seconds: 31));
-      await tester.pump();
-
-      expect(progress(tester).text, retry);
-      expect(find.text(l10n.fwuRecovered), findsWidgets);
-      expect(find.text(l10n.fwuDescServerUnreachable), findsNothing);
-
-      await closeDevice(tester, device);
-    });
-
     // A repair that did not bring the Flipper back says to power-cycle it and
     // try again - under a RETRY that fetches the list, not the repair. One
     // press puts the reason RETRY is there for back in its place.
