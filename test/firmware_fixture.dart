@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/config.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
+import 'package:qunleashed/pages/devices/controllers/firmware.dart';
 import 'package:qunleashed/pages/devices/device_scope.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
@@ -23,8 +24,8 @@ import 'kept_lines.dart';
 /// previous test's state.
 ///
 /// Extracted when a second firmware test file wanted the same setup.
-/// `firmware_selection_test.dart` still carries its own partial copy and has
-/// not been moved over - it seeds directories rather than stubbing the feed,
+/// `firmware_selection_test.dart` takes its controller helpers from here but
+/// keeps its own `setUp` - it seeds directories rather than stubbing the feed,
 /// and reconciling the two is its own change.
 
 /// The firmwares the app ships with.
@@ -522,3 +523,50 @@ class DeviceScopeProbe extends StatelessWidget {
     return const SizedBox.shrink();
   }
 }
+
+/// Runs [body] once a fresh controller has read its stored choices and the
+/// prefetch its constructor starts has landed.
+///
+/// Neither is awaited by the constructor, so anything asserted before they
+/// settle is asserting against the state the controller was born in - the
+/// fallback rather than what was remembered, a fetch rather than its outcome.
+Future<void> withController(
+  Future<void> Function(FirmwareController fw) body,
+) async {
+  final fw = FirmwareController();
+  await pumpEventQueue();
+  try {
+    await body(fw);
+  } finally {
+    fw.dispose();
+  }
+}
+
+/// Leaves a choice on disk as a previous run would have, then drops what the
+/// store read so the next controller has to go and fetch it.
+///
+/// The reset is the step that matters: without it the controller reads the
+/// store's memory rather than disk, and a test passes on that instead.
+Future<void> alreadyChose({
+  String shortName = 'unlshd',
+  String? channel,
+  UnleashedVariant? variant,
+}) async {
+  final settings = UpdateSettingsStore.instance;
+  await settings.remember(shortName, channelId: channel, variant: variant);
+  settings.reset();
+}
+
+/// Advances past the 30-second reconnect deadline and settles the frame.
+///
+/// The deadline really is what drives the cases that use this: cutting the
+/// elapse to 28s fails them. The trailing pump builds the frame that shows
+/// whatever the resumed wait set.
+Future<void> elapsePastReconnectDeadline(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 31));
+  await tester.pump();
+}
+
+/// Lets the six-second failure toast expire, so no timer outlives the test.
+Future<void> drainToast(WidgetTester tester) =>
+    tester.pump(const Duration(seconds: 7));

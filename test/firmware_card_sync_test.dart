@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/config.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
+import 'package:qunleashed/pages/devices/firmware/update_settings.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_changelog_page.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
@@ -400,6 +401,32 @@ void main() {
 
       expect(shown(tester), official.shortName);
       expect(carouselPage(tester), 1.0);
+
+      await closeDevice(tester, device);
+    });
+
+    // The push names the channel its build is on, and the tap moves there.
+    // On the path above the stored choice has not been read yet - that lands
+    // after the frame this runs in - so the selection is unset, which reads
+    // as release; comparing against that skipped the move for a release
+    // push, and the stored channel then replaced it. #627 made unset read as
+    // release; it read as custom, which no push names, before.
+    testWidgets('that arrived before the card did moves to its channel', (
+      tester,
+    ) async {
+      await alreadyChose(shortName: 'ofw', channel: 'development');
+      feedEvery((_) async => <String, dynamic>{'channels': <dynamic>[]});
+      PushService.instance.taps.value = const PushIntent(
+        type: PushIntent.typeFirmware,
+        entry: 'ofw',
+        channel: 'release',
+      );
+
+      await pumpCard(tester);
+      await tester.pumpAndSettle();
+
+      await UpdateSettingsStore.instance.load();
+      expect(UpdateSettingsStore.instance.channelFor('ofw'), 'release');
 
       await closeDevice(tester, device);
     });

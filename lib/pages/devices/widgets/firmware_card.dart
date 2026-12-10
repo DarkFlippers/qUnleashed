@@ -168,10 +168,12 @@ class _FirmwareCardState extends State<FirmwareCard> {
     _followPage(index);
     _jumpTo(index);
     final entry = firmwares[index];
+    // Set whenever the push names one, even when it is what the card already
+    // reads: on a cold start the stored choice has not been read yet, an
+    // unset selection reads as release, and only setChannel marks the push's
+    // channel picked so the stored one does not replace it. #627.
     final channel = intent.channel;
-    if (channel != null && _fw.selectedChannelId(entry) != channel) {
-      _fw.setChannel(entry, channel);
-    }
+    if (channel != null) _fw.setChannel(entry, channel);
     final superseded = _pendingChangelog;
     if (superseded != null && superseded.shortName != entry.shortName) {
       // The other two ways a tap ends without a changelog both say so; this
@@ -345,6 +347,7 @@ class _FirmwareCardState extends State<FirmwareCard> {
             selectedChannelId: _fw.selectedChannelId(entry),
             selectedVariant: _fw.selectedVariant(entry),
             client: client,
+            onRetry: () => _fw.retryDirectory(entry),
           ),
         ],
       ),
@@ -588,12 +591,14 @@ class _FirmwareControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = context.appColors.accent;
-    final selectedChannel = channels.isEmpty
-        ? null
-        : channels.firstWhere(
-            (channel) => channel.id == channelId,
-            orElse: () => channels.first,
-          );
+    // None when the selected channel is not on offer, which the placeholder
+    // then says. It used to be the first channel instead, and with no
+    // directory that is custom - so a card whose button said CAN'T CHECK had a
+    // dropdown above it claiming a channel nobody had chosen. #627.
+    final selectedChannel = FirmwareController.matchChannel(
+      channels,
+      channelId,
+    );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 2),

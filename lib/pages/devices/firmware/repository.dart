@@ -21,8 +21,10 @@ class FirmwareRepository extends ChangeNotifier {
   /// catch cannot see: nothing throws, so nothing is recorded, [_loading] is
   /// never released, and the card reads Checking… until the app restarts.
   ///
-  /// A deadline here rather than in `AppHttp`, which has no response or idle
-  /// timeout of its own and needs one that large downloads can survive - #130.
+  /// A whole-operation deadline here rather than in `AppHttp`, which needs to
+  /// let large downloads run long - #130. Its own deadlines, on the headers
+  /// and on each idle gap, start later than this one, after the cache read
+  /// and the connect, so this runs out first on a server that says nothing.
   static const Duration _deadline = Duration(seconds: 30);
 
   final Set<String> _loading = {};
@@ -32,6 +34,11 @@ class FirmwareRepository extends ChangeNotifier {
   /// The reason and its classification, not just the fact, because
   /// [_recordFailure] says a failure again once it is no longer the same one.
   final Map<String, ({String reason, bool network})> _failed = {};
+
+  /// Presses of retry, on any firmware, numbering the log line a failed one
+  /// gets. A press that succeeded or started nothing still counts, so the
+  /// numbers in the log can skip.
+  int _retries = 0;
 
   FirmwareDirectory? directoryFor(FirmwareEntry entry) =>
       parserForEntry(entry).cached;
@@ -57,9 +64,17 @@ class FirmwareRepository extends ChangeNotifier {
   /// read as checking, not as the failure it is retrying. Past that, a failure
   /// is worth saying even when an older directory is still on screen, and only
   /// a directory that arrived without a failure after it is [ready].
+  ///
+  /// A failure says which kind it was, by the same classification that picks
+  /// its log level: the user's network can be retried, an answer this app
+  /// cannot read cannot. See [FirmwareFetchState.unreadable].
   FirmwareFetchState stateFor(FirmwareEntry entry) {
     if (isLoading(entry)) return FirmwareFetchState.loading;
-    if (failedFor(entry)) return FirmwareFetchState.failed;
+    if (_failed[entry.shortName] case final failure?) {
+      return failure.network
+          ? FirmwareFetchState.failed
+          : FirmwareFetchState.unreadable;
+    }
     return directoryFor(entry) == null
         ? FirmwareFetchState.loading
         : FirmwareFetchState.ready;
@@ -84,7 +99,7 @@ class FirmwareRepository extends ChangeNotifier {
 
   /// Drops what this object would otherwise carry from one test to the next.
   ///
-  /// Both containers, not only the failures: a test that asserts against a
+  /// Every container, not only the failures: a test that asserts against a
   /// fetch still in flight holds a key in [_loading] until it lets that fetch
   /// finish, and an assertion that fails before then strands the key for the
   /// rest of the process - where it reads as a fetch in flight and makes
@@ -97,12 +112,33 @@ class FirmwareRepository extends ChangeNotifier {
   void reset() {
     _loading.clear();
     _failed.clear();
+    _retries = 0;
   }
 
   Future<void> refresh() =>
       Future.wait(QAppConfig.firmware.firmwares.map(_fetch));
 
-  Future<void> _fetch(FirmwareEntry entry) async {
+  /// Fetches [entry]'s directory again, for a user who asked.
+  ///
+  /// Not [ensure], which asks nothing while the copy in memory is fresh - and
+  /// a fetch can fail with one standing: one that ran past [_deadline], or met
+  /// a body that is not a directory. A retry that did nothing would read as
+  /// the server failing again.
+  ///
+  /// A failure is said again even when it is the same one, which no other
+  /// path here does - a pull to refresh included, which asks for every
+  /// firmware at once and is suppressed like the app's own asking. This is a
+  /// person waiting on one card, whose "retry does nothing" report should
+  /// find a line for each press. Each line carries the press's number, because
+  /// `LogService` drops a body identical to the one before it, and two
+  /// presses failing the same way are otherwise identical down to the stack.
+  ///
+  /// A press while a fetch is already in flight starts nothing and says
+  /// nothing: that fetch's own answer is the one coming.
+  Future<void> retry(FirmwareEntry entry) => _fetch(entry, press: ++_retries);
+
+  /// [press] is set for a retry: see [retry].
+  Future<void> _fetch(FirmwareEntry entry, {int? press}) async {
     final key = entry.shortName;
     if (_loading.contains(key)) return;
     _loading.add(key);
@@ -117,7 +153,7 @@ class FirmwareRepository extends ChangeNotifier {
     } catch (e, st) {
       // Not ours to absorb - carrying on past either is undefined.
       if (e is OutOfMemoryError || e is StackOverflowError) rethrow;
-      _recordFailure(key, e, st);
+      _recordFailure(key, e, st, press: press);
     } finally {
       _loading.remove(key);
       notifyListeners();
@@ -145,18 +181,23 @@ class FirmwareRepository extends ChangeNotifier {
   /// the app's own doing - a feed this can no longer read at all (#133), or a
   /// bug - and it lands on every user at once, so it must not be filed
   /// alongside airplane mode.
-  void _recordFailure(String key, Object e, StackTrace st) {
+  ///
+  /// [press] numbers a press of retry, which is said every time: see [retry].
+  void _recordFailure(String key, Object e, StackTrace st, {int? press}) {
     final network = _isNetwork(e);
     final reason = '$e';
     final previous = _failed[key];
     _failed[key] = (reason: reason, network: network);
-    if (previous != null &&
+    if (press == null &&
+        previous != null &&
         previous.reason == reason &&
         previous.network == network) {
       return;
     }
     final message =
-        '[Firmware] $key directory fetch failed: ${LogService.describe(e, st)}';
+        '[Firmware] $key directory fetch failed'
+        '${press == null ? '' : ' on retry $press'}: '
+        '${LogService.describe(e, st)}';
     if (network) {
       LogService.warn(message);
     } else {
@@ -177,9 +218,21 @@ class FirmwareRepository extends ChangeNotifier {
   /// reader can use, which arrives as a `FirmwareDirectoryUnreadable` - a type
   /// kept deliberately outside this list, and outside `FormatException`, so
   /// that it is filed as the app's own problem. Leave it out.
+  ///
+  /// An error status counts, except one saying the document is not there. A
+  /// 403 or a 451 is the server or its CDN refusing this network or region,
+  /// and a 5xx passes; a 404 or 410 is the feed having moved, for every user
+  /// at once, and no retry brings it back. A block page from the user's own
+  /// network rarely poses as one: over HTTPS it fails the handshake, unless a
+  /// proxy the OS trusts is inspecting the traffic - and those answer 403, or
+  /// 200 with a page of HTML, both counted here as the network. Which of
+  /// these reach here at all with a copy on disk: see
+  /// [FirmwareFetchState.failed].
   static bool _isNetwork(Object e) =>
       e is IOException ||
       e is TimeoutException ||
-      e is AppHttpException ||
+      (e is AppHttpException && !_gone.contains(e.statusCode)) ||
       e is FormatException;
+
+  static const _gone = {404, 410};
 }

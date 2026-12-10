@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/changelog_renderer.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
-import 'package:qunleashed/pages/devices/controllers/firmware.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
@@ -35,20 +34,6 @@ import 'firmware_fixture.dart';
 /// failed. None of them was visible to the ratchet in
 /// log_level_budget_test.dart, which counts `LogService.info` inside a catch —
 /// a catch with no log lowers that number.
-
-/// Advances past the 30-second reconnect deadline and settles the frame.
-///
-/// The deadline really is what drives the cases that use this: cutting the
-/// elapse to 28s fails them. The trailing pump builds the frame that shows
-/// whatever the resumed wait set.
-Future<void> elapsePastReconnectDeadline(WidgetTester tester) async {
-  await tester.pump(const Duration(seconds: 31));
-  await tester.pump();
-}
-
-/// Lets the six-second failure toast expire, so no timer outlives the test.
-Future<void> drainToast(WidgetTester tester) =>
-    tester.pump(const Duration(seconds: 7));
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -330,23 +315,6 @@ void main() {
   });
 
   group('FirmwareController', () {
-    /// Builds a controller and lets the prefetch its constructor starts land.
-    ///
-    /// That prefetch is not awaited, so anything asserted before it settles is
-    /// asserting against the state the controller was born in rather than
-    /// against the outcome of the fetch.
-    Future<void> withController(
-      Future<void> Function(FirmwareController fw) body,
-    ) async {
-      final fw = FirmwareController();
-      await pumpEventQueue();
-      try {
-        await body(fw);
-      } finally {
-        fw.dispose();
-      }
-    }
-
     // The latch itself. "Checking…" was derived from a missing directory, and
     // a fetch that fails never gets one — so the card's version line and its
     // channel dropdown said so for the rest of the session, on every firmware,
@@ -691,8 +659,8 @@ void main() {
 
       expect(find.text(l10n.fwuLabelCantCheck.toUpperCase()), findsOneWidget);
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsNothing);
-      expect(find.text(l10n.fwuDescCantCheck), findsOneWidget);
-      expect(find.text(l10n.fwuDescNoServer), findsNothing);
+      expect(find.text(l10n.fwuDescServerUnreachable), findsOneWidget);
+      expect(find.text(l10n.fwuDescNoBuild), findsNothing);
     });
 
     testWidgets('a server that answered with nothing newer still says so', (
@@ -704,7 +672,7 @@ void main() {
 
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
       expect(
-        find.text(l10n.fwuDescNoServer),
+        find.text(l10n.fwuDescNoBuild),
         findsOneWidget,
         reason: 'the server answered; it just had nothing on this channel',
       );

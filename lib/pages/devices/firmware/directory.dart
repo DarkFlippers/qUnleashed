@@ -16,14 +16,42 @@ enum FirmwareFetchState {
   /// A fetch is in flight, or nothing has settled yet.
   loading,
 
-  /// The last attempt failed. An older directory may still be in hand.
+  /// The last attempt failed on the way: no network, a server that did not
+  /// answer, a network that blocks it or a captive portal standing in for it,
+  /// a server error. Trying again can work. An older directory may still be in
+  /// hand.
+  ///
+  /// Mostly a first run's state, or one after the cache was cleared: with a
+  /// copy on disk, a network that refuses or drops the connection, or answers
+  /// with an error status, gets that copy, of any age, and the attempt reads
+  /// as [ready]. Two exceptions reach here with a copy on disk: a server that
+  /// takes the connection and then says nothing - the repository's deadline
+  /// runs out before the one that would serve the copy - and a 200 whose body
+  /// is not JSON, such as a captive portal's page, which is never answered
+  /// with the copy.
   failed,
+
+  /// The last attempt got an answer this app could not use - a feed whose
+  /// shape changed (#133) or that is no longer where the app looks for it, or
+  /// a bug of the app's own. Trying again is not offered: a body the reader
+  /// rejected is on disk, the answer for its ten minutes and the copy served
+  /// when the network fails after them, and a feed that moved stays moved.
+  /// Telling the user to check their connection would send them after the
+  /// wrong fault. #627.
+  ///
+  /// An empty answer from a server mid-deploy lands here too and is gone by
+  /// the next fetch - a pull to refresh, a swipe back to the card.
+  unreadable,
 
   /// A directory is in hand and the last attempt for it succeeded.
   ready;
 
   bool get isLoading => this == FirmwareFetchState.loading;
-  bool get hasFailed => this == FirmwareFetchState.failed;
+
+  /// Either kind of failure.
+  bool get hasFailed =>
+      this == FirmwareFetchState.failed ||
+      this == FirmwareFetchState.unreadable;
 }
 
 enum FirmwareChannel {
@@ -622,9 +650,15 @@ abstract class FirmwareParser {
   /// is served stale when the network will not answer, so the screen shows
   /// the last directory instead of nothing. #131.
   ///
-  /// The two caches do not disagree: both are stamped by the same fetch,
-  /// microseconds apart, and share [_ttl] - so the memory being stale means
-  /// the disk is too, and the call that follows is a real revalidation.
+  /// The memory being stale means the disk is too, so the call that follows
+  /// is a real revalidation: both share [_ttl], and the memory is stamped when
+  /// the fetch returns, never earlier than the disk copy it may have read.
+  /// The reverse does not hold - memory read from a disk copy nine minutes
+  /// old outlives it by nine.
+  ///
+  /// Except after a body the reader rejected: `getJsonCached` stored it
+  /// before the reader ran, so the disk was stamped and the memory was not,
+  /// and for its ten minutes the next call is answered from disk.
   @visibleForTesting
   Future<dynamic> Function(Uri uri) fetchJson = (uri) =>
       AppHttp.getJsonCached(uri, ttl: _ttl);

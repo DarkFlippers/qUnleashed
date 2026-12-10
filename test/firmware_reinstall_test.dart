@@ -136,6 +136,26 @@ void main() {
 
       expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
       expect(link, findsNothing);
+      // There is a version to show, so this is not #627's state: it says the
+      // check failed, and offers no file in place of the update it shows.
+      expect(find.text(l10n.fwuDescCantCheck), findsOneWidget);
+      expect(find.text(l10n.fwuInstallFromFile), findsNothing);
+      await closeDevice(tester, device);
+    });
+
+    // A refresh that met a feed it cannot read is not the server failing to
+    // answer, and saying so would send the user after their connection.
+    testWidgets('is not offered over a feed that could not be read, which '
+        'says so', (tester) async {
+      await tester.pumpWidget(
+        button(install: neverCalled, fetchState: FirmwareFetchState.unreadable),
+      );
+      await tester.pump();
+
+      expect(find.text(l10n.fwuLabelNoUpdate.toUpperCase()), findsOneWidget);
+      expect(link, findsNothing);
+      expect(find.text(l10n.fwuDescServerUnreadable), findsOneWidget);
+      expect(find.text(l10n.fwuDescCantCheck), findsNothing);
       await closeDevice(tester, device);
     });
 
