@@ -794,10 +794,10 @@ class FileManagerController extends ChangeNotifier {
       );
       return true;
     } on FlipperCancelledException {
-      // Noted and rethrown. A cancel is the user's own decision rather than a
-      // fault; the span still says `internal_error`, and this field is what
-      // tells a reader it was asked for - and what queries filter on, which is
-      // why it is not `trace.cancelled()` as `_traceBatch` uses.
+      // The user's own decision rather than a fault, so `cancelled`, which
+      // `traced` keeps through the rethrow. The field stays as well: queries
+      // written before the status existed filter on it.
+      trace.cancelled();
       trace.note('cancelled', true);
       rethrow;
     } catch (e) {

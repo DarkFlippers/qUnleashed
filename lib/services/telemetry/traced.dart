@@ -96,8 +96,9 @@ class _SpanScope implements TraceScope {
     note('failure', 'cancelled');
   }
 
-  /// What the body said about itself, read by [traced] after it returns so a
-  /// verdict is not undone by the `ok` it would otherwise set.
+  /// What the body said about itself, read by [traced] whether the body
+  /// returns or throws, so a verdict is not undone by the `ok` or the
+  /// `internal_error` it would otherwise set.
   ///
   /// One field rather than a bool, because there are now two ways for a body
   /// to return normally and have failed, and they must not be reported with

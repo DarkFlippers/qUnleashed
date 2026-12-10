@@ -149,10 +149,13 @@ void main() {
       1,
       reason: 'counted after the throw, so the cancel does not lose it',
     );
-    expect(batch.childOperations, [
-      'file.transfer',
-      'file.transfer',
-    ], reason: 'the third file never started');
+    expect(
+      batch.childSpans.map((s) => s['status']),
+      ['internal_error', 'cancelled'],
+      reason:
+          'the first file failed, the second was cancelled while it '
+          'failed, and the third never started',
+    );
   });
 
   test('a skipped file is counted, and is no failure', () async {
