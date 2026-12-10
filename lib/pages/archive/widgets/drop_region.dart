@@ -10,6 +10,7 @@ import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/paths.dart';
 import '../../../theme/theme.dart';
+import 'drag_and_drop_gate.dart';
 import 'drag_source.dart';
 
 /// Accepts files dragged in from other applications and hands them over as
@@ -165,13 +166,16 @@ class _FileDropRegionState extends State<FileDropRegion> {
 
   @override
   Widget build(BuildContext context) {
-    return DropRegion(
-      formats: Formats.standardFormats,
-      hitTestBehavior: HitTestBehavior.opaque,
-      onDropOver: _onDropOver,
-      onDropLeave: (_) => _setOver(false),
-      onDropEnded: (_) => _setOver(false),
-      onPerformDrop: _performDrop,
+    return DragAndDropGate(
+      enabled: (child) => DropRegion(
+        formats: Formats.standardFormats,
+        hitTestBehavior: HitTestBehavior.opaque,
+        onDropOver: _onDropOver,
+        onDropLeave: (_) => _setOver(false),
+        onDropEnded: (_) => _setOver(false),
+        onPerformDrop: _performDrop,
+        child: child,
+      ),
       child: Stack(children: [widget.child, _frame(context)]),
     );
   }

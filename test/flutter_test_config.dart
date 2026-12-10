@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/icon.dart';
 import 'package:qunleashed/components/notification.dart';
+import 'package:qunleashed/pages/archive/widgets/drag_and_drop_gate.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/storage/documents_root.dart';
@@ -77,5 +78,12 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   // doc says why, and most of the files that install one do it in `setUpAll`.
   // #514.
   setUp(debugForgetDocumentsRoot);
+  // `drag_and_drop_gate.dart` is the seventh: whether the native drag-and-drop
+  // contexts could be set up, asked once a process. A test has no such
+  // contexts - the real set-up waits on a channel nothing answers, for good -
+  // so every case starts with the answer given as yes, which is the shape
+  // every drop region and drag source had before the gate. A case about the
+  // gate itself resets it again. #637.
+  setUp(() => debugResetDragAndDrop(works: true));
   await testMain();
 }
