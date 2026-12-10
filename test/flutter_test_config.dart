@@ -80,10 +80,11 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   setUp(debugForgetDocumentsRoot);
   // `drag_and_drop_gate.dart` is the seventh: whether the native drag-and-drop
   // contexts could be set up, asked once a process. A test has no such
-  // contexts - the real set-up waits on a channel nothing answers, for good -
-  // so every case starts with the answer given as yes, which is the shape
-  // every drop region and drag source had before the gate. A case about the
-  // gate itself resets it again. #637.
+  // contexts - the real set-up waits on irondash's `getEngineHandle`, a
+  // channel no test answers, for good - so, left to ask, every gate would stay
+  // unwrapped for the whole case. Every case starts with the answer given as
+  // yes instead, which is the shape every drop region and drag source had
+  // before the gate. A case about the gate itself resets it again. #637.
   setUp(() => debugResetDragAndDrop(works: true));
   await testMain();
 }

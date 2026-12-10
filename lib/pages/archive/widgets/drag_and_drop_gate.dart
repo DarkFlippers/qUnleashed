@@ -9,18 +9,24 @@ import '../../../services/guarded.dart';
 /// the app on this machine, and [child] alone until that is known and when
 /// they cannot.
 ///
-/// super_drag_and_drop does not ask. Its widgets set the native contexts up
-/// from a `void async` that nothing awaits, so where that fails the errors
-/// reach the zone, which reports them as fatal, and drag and drop does nothing
-/// for the rest of the run. On some Windows 11 machines irondash refuses the
-/// drop context with "invalid thread" (QUNLEASHED-38), the half-built context
-/// the library kept then refuses the format registration (QUNLEASHED-37), and
-/// the drag context fails the same check (QUNLEASHED-3C). Why the thread
-/// differs there is not known. #637.
+/// super_drag_and_drop never learns whether its native contexts were set up.
+/// Its widgets ask for them from `DropFormatRegistry._updateIfNeeded` and
+/// `_initializeIfNeeded`, both `void async` with nothing awaiting them, so
+/// where that fails each error goes to the zone uncaught, Sentry records it
+/// as fatal, and drag and drop does nothing for the rest of the run. On some
+/// Windows 11 machines irondash refuses the drop context with "invalid thread"
+/// (QUNLEASHED-38); the library keeps the Dart half of it anyway, so its
+/// format registration is refused natively with "context not found"
+/// (QUNLEASHED-37); and the drag context fails the same thread check
+/// (QUNLEASHED-3C). irondash compares against the thread that loaded its DLL,
+/// and why that differs there is not known. #637.
 ///
 /// So the contexts are set up here first, once a run, under [guarded]: one
-/// labelled issue instead of three fatal ones, and no drop region or drag
-/// source on a machine where they would not work.
+/// labelled error a run instead of three kinds of fatal one, and no drop
+/// region or drag source where setting up a context failed. Not every way
+/// drag and drop can fail is seen: on Android and Windows the native side
+/// attaches to the window after the context is made, and logs a failure there
+/// rather than returning it.
 class DragAndDropGate extends StatefulWidget {
   const DragAndDropGate({
     super.key,
@@ -57,11 +63,13 @@ class _DragAndDropGateState extends State<DragAndDropGate> {
   );
 }
 
-/// True once the contexts are set up, false when they could not be, and null
-/// until the first gate has asked.
+/// True once both contexts are set up, false when they could not be, and null
+/// until the set-up answers.
 ///
-/// Process-wide because the contexts are. The library keeps each one, a
-/// failed one included, so asking it again would not ask the platform again.
+/// Shared by every gate, because the library holds one of each context. And
+/// asked once, because it keeps the one it made even when setting it up
+/// failed: a second ask does not reach the platform, it returns that context
+/// as if it worked.
 final _works = ValueNotifier<bool?>(null);
 var _asked = false;
 Future<void> Function() _platform = _contexts;
@@ -77,15 +85,18 @@ void _setUp() {
   );
 }
 
-/// Both, because each kind of widget needs both: a drop region sets up the
-/// drag context as well, and a drag source the drop context.
+/// Both, because each kind of widget asks for both - a drop region for the
+/// drag context as well, a drag source for the drop context - and any ask the
+/// gate has not made first is one nothing catches.
 Future<void> _contexts() async {
   await raw.DropContext.instance();
   await raw.DragContext.instance();
 }
 
-/// Forgets what was found. [works] says it in advance; [platform] replaces the
-/// native contexts for the next gate to set up.
+/// Forgets what was found. Given [works], that is the answer and nothing is
+/// asked; otherwise the next gate asks [platform] in place of the native
+/// set-up. Only the gate's own ask is replaced: the drop regions and drag
+/// sources it builds still ask the library for the real contexts.
 @visibleForTesting
 void debugResetDragAndDrop({bool? works, Future<void> Function()? platform}) {
   _works.value = works;

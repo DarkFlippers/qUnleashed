@@ -2,10 +2,13 @@
 // are built - and left out where it cannot be. #637.
 //
 // On some Windows 11 machines the native drop context is refused with
-// "invalid thread", and super_drag_and_drop set it up from a `void async`
-// nothing awaited: three uncaught errors a run, reported as fatal
-// (QUNLEASHED-37, -38 and -3C), and a drop region that did nothing. Here the
-// set-up is a fake, because a test has no native contexts.
+// "invalid thread", and super_drag_and_drop sets its contexts up from a
+// `void async` nothing awaits: three kinds of uncaught error, each reported as
+// fatal (QUNLEASHED-37, -38 and -3C), and drag and drop that does nothing.
+// Here the set-up is a fake; `drag_and_drop_set_up_test.dart` drives the real
+// one.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,7 +142,7 @@ void main() {
     expect(
       find.byType(DropRegion),
       findsNothing,
-      reason: 'not before the set-up has answered',
+      reason: 'not in the frame built before the set-up answered',
     );
     await tester.pump();
 
@@ -161,5 +164,33 @@ void main() {
 
     expect(find.byType(DropRegion), findsOneWidget);
     expect(find.text('taps 1'), findsOneWidget);
+  });
+
+  testWidgets('a page closed before the answer leaves it for the next one', (
+    tester,
+  ) async {
+    final answer = Completer<void>();
+    setUps = 0;
+    debugResetDragAndDrop(
+      platform: () {
+        setUps++;
+        return answer.future;
+      },
+    );
+
+    await show(tester, region());
+    // Closed while the set-up is still out.
+    await show(tester, const SizedBox());
+    answer.complete();
+    await tester.pump();
+    expect(reported, isEmpty, reason: 'a closed page is not a failed set-up');
+
+    await show(tester, region(child: const Text('second')));
+    expect(
+      find.byType(DropRegion),
+      findsOneWidget,
+      reason: 'wrapped in its first frame: the answer is already in',
+    );
+    expect(setUps, 1);
   });
 }
