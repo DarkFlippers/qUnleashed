@@ -28,7 +28,6 @@ case "$(uname -m)" in
 esac
 
 BUILD_DIR="$ROOT_DIR/build/linux/$TARGET_ARCH/release/bundle"
-OUT_FILE="$DIST_DIR/${APP_NAME}_${VERSION_NAME}_linux_${TARGET_ARCH}"
 
 FLUTTER_BIN="${FLUTTER_BIN:-}"
 if [[ -z "$FLUTTER_BIN" ]]; then
@@ -41,11 +40,6 @@ fi
 
 if [[ -z "$FLUTTER_BIN" || ! -x "$FLUTTER_BIN" ]]; then
   echo "Flutter executable not found. Set FLUTTER_BIN=/path/to/flutter." >&2
-  exit 1
-fi
-
-if ! command -v tar >/dev/null 2>&1; then
-  echo "tar is required." >&2
   exit 1
 fi
 
@@ -145,7 +139,6 @@ if [[ ! -x "$BUILD_DIR/$APP_NAME" ]]; then
 fi
 
 TMP_DIR="$(mktemp -d)"
-ARCHIVE="$TMP_DIR/payload.tar.gz"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 # === What ships, and what Sentry gets ===
@@ -315,11 +308,7 @@ else
   echo "No QUNLEASHED_VERSION_CODE: a local build, which reports no build number."
 fi
 
-tar -C "$STAGE_DIR" -czf "$ARCHIVE" .
-
-# The launcher is a file of its own so that linux_launcher_test.sh can run it.
-cat "$ROOT_DIR/.github/scripts/build/linux_launcher.sh" "$ARCHIVE" > "$OUT_FILE"
-chmod +x "$OUT_FILE"
-
-echo "Built single-file executable:"
-echo "$OUT_FILE"
+# The .deb, the .rpm and the AppImage, each from the stripped, stamped copy -
+# never from $BUILD_DIR, which keeps its debug information for Sentry.
+"$ROOT_DIR/.github/scripts/build/linux_package.sh" \
+  "$STAGE_DIR" "$VERSION_NAME" "$TARGET_ARCH" "$DIST_DIR"

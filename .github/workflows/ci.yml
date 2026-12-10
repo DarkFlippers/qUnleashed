@@ -75,11 +75,17 @@ jobs:
       - name: Check the Linux build image is pinned
         run: .github/scripts/check_linux_abi.sh --check-runner
 
-      # The launcher is the first thing a Linux user runs, and nothing else
-      # runs it before they do. Until #542 it left a whole unpacked app in /tmp
-      # on every launch, and every launch still worked, so nothing reported it.
-      - name: Test the Linux launcher
-        run: .github/scripts/linux_launcher_test.sh
+      # The packages are what a Linux user installs, and only the release job
+      # builds them, so a version that will not sort, a dependency dropped or a
+      # tool pin that no longer resolves would otherwise be found by main's
+      # next dev build. The test downloads the same pinned tools.
+      - name: Install the Linux packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools rpm rpm2cpio cpio
+
+      - name: Test the Linux packaging
+        run: .github/scripts/linux_package_test.sh
 
       # The guard itself only ever runs on a tagged release, on macOS. This runs
       # its logic here so it is not first trusted at the moment it matters.

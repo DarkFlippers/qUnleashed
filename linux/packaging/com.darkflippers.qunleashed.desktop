@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=qUnleashed
+GenericName=Flipper Zero companion
+Comment=Connect to a Flipper Zero over Bluetooth or USB
+Exec=qunleashed
+Icon=com.darkflippers.qunleashed
+Terminal=false
+Categories=Utility;
+Keywords=Flipper;Flipper Zero;Unleashed;Bluetooth;USB;NFC;RFID;Sub-GHz;Infrared;
+StartupWMClass=com.darkflippers.qunleashed

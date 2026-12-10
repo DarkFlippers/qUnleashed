@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.darkflippers.qunleashed</id>
+  <name>qUnleashed</name>
+  <summary>Companion app for Flipper Zero on Unleashed firmware</summary>
+  <developer id="com.darkflippers">
+    <name>DarkFlippers</name>
+  </developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>
+      qUnleashed connects to a Flipper Zero over Bluetooth LE or a USB cable,
+      installs and repairs its firmware, and browses, edits and syncs its
+      files.
+    </p>
+  </description>
+  <launchable type="desktop-id">com.darkflippers.qunleashed.desktop</launchable>
+  <url type="homepage">https://q.unleashedflip.com/</url>
+  <url type="bugtracker">https://github.com/DarkFlippers/qUnleashed/issues</url>
+  <url type="vcs-browser">https://github.com/DarkFlippers/qUnleashed</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <provides>
+    <binary>qunleashed</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

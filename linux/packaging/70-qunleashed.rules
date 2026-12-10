@@ -1,0 +1,6 @@
+# Lets the person signed in at the computer open a Flipper Zero's USB serial
+# port without joining `dialout`. `uaccess` grants the active local session and
+# only it, and has to be set before 73-seat-late.rules applies it, hence 70.
+# 0483:5740 is ST's generic virtual COM port, so the manufacturer string the
+# firmware reports narrows the rule to a Flipper.
+SUBSYSTEMS=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", ATTRS{manufacturer}=="Flipper Devices Inc.", TAG+="uaccess"

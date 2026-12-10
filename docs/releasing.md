@@ -632,7 +632,8 @@ Honest list, so nobody waits for something that is not coming.
 | `docs/changelog-rules.md` | What goes in the changelog and in what shape - the rules `check_changelog.sh` enforces, and the judgement it cannot. |
 | `.github/scripts/open_next_cycle.sh` | The pubspec bump and changelog reset the release-day pull request carries. Its tests are beside it. |
 | `.github/scripts/check_linux_abi.sh` | The Linux runtime floor, checked after every Linux build. `--print-floor` states it. Its tests are beside it. |
-| `.github/scripts/build/linux_launcher.sh` | The front of the Linux asset, which unpacks the app under `$TMPDIR` (`/tmp` by default), runs it and removes the copy. `linux_launcher_test.sh` is its test. |
+| `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again and runs `check_linux_abi.sh` over the bundle inside. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
+| `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port, the nfpm config and the AppImage's `AppRun`. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
