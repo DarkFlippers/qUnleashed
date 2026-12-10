@@ -64,6 +64,13 @@ printf '{}' >"$BUNDLE/data/flutter_assets/version.json"
 # tar without -p, for a user other than root, as CI's is - fails the listing.
 chmod 0775 "$BUNDLE/data"
 
+# The names in a `tar -tv` listing, which `dpkg-deb -c` also prints, on stdin.
+names() { awk '{ $1 = $2 = $3 = $4 = $5 = ""; print }' | sed 's/^ *//'; }
+
+# Which packaged bundles the stub was handed, from its log $1, as
+# deb/opt/qunleashed 755|rpm/...
+checked() { sed -E 's#^.*/(deb|rpm|archlinux|appimage)/#\1/#' "$1" | paste -sd'|'; }
+
 # Field $2 of the Arch package $1's .PKGINFO, a line per value.
 pkginfo() { tar --zstd -xOf "$1" .PKGINFO | awk -F' = ' -v key="$2" '$1 == key { print $2 }'; }
 
@@ -120,9 +127,9 @@ else
   expect "the Arch package names its packager" "DarkFlippers <noreply@q.unleashedflip.com>" \
     "$(pkginfo "$base.pkg.tar.zst" packager)"
 
-  deb_files="$(dpkg-deb -c "$base.deb" | awk '{ $1 = $2 = $3 = $4 = $5 = ""; print }' | sed 's/^ *//')"
+  deb_files="$(dpkg-deb -c "$base.deb" | names)"
   rpm_files="$(rpm -qp --qf '[%{FILENAMES} -> %{FILELINKTOS}\n]' "$base.rpm" 2>/dev/null)"
-  arch_files="$(tar --zstd -tvf "$base.pkg.tar.zst" | awk '{ $1 = $2 = $3 = $4 = $5 = ""; print }' | sed 's/^ *//')"
+  arch_files="$(tar --zstd -tvf "$base.pkg.tar.zst" | names)"
   for file in /opt/qunleashed/lib/crashpad_handler \
     /usr/share/applications/com.darkflippers.qunleashed.desktop \
     /usr/share/metainfo/com.darkflippers.qunleashed.metainfo.xml \
@@ -156,7 +163,7 @@ else
   # intact in each.
   expect "the bundle in each package is checked, its handler still 755" \
     "deb/opt/qunleashed 755|rpm/opt/qunleashed 755|archlinux/opt/qunleashed 755|appimage/usr/lib/qunleashed 755" \
-    "$(sed -E 's#^.*/(deb|rpm|archlinux|appimage)/#\1/#' "$CHECK_LOG" | paste -sd'|')"
+    "$(checked "$CHECK_LOG")"
 
   # Started the way a user starts it: through its own runtime, which finds the
   # image, then AppRun, which finds the app. Extracted, so no FUSE is needed.
@@ -218,7 +225,7 @@ CHECK_LOG="$TMP/checked-fail" FAIL_CHECK=1 QU_PACKAGE_CHECK="$STUB" \
   "$BUNDLE" 0.19.0 x64 "$TMP/dist-fail"
 # The stub failed it, at the first package, rather than whatever runs without it.
 expect "the failing check is the one it was given" "deb/opt/qunleashed 755" \
-  "$(sed -E 's#^.*/(deb|rpm|archlinux|appimage)/#\1/#' "$TMP/checked-fail")"
+  "$(checked "$TMP/checked-fail")"
 # The release passes no QU_PACKAGE_CHECK, so check_linux_abi.sh runs and fails
 # on the fixture, saying why in an ::error:: of its own - which neither a
 # check that just fails nor a missing one would print.
@@ -232,6 +239,8 @@ fi
 refused "a version without three parts is refused" "not a version" "$BUNDLE" 0.19 x64 "$TMP/x"
 refused "a version with anything before it is refused" "not a version" "$BUNDLE" v0.19.0 x64 "$TMP/x"
 refused "a version with an empty prerelease is refused" "not a version" "$BUNDLE" 0.19.0- x64 "$TMP/x"
+refused "a prerelease that pacman would sort after the release is refused" "not a version" \
+  "$BUNDLE" 0.19.0-1 x64 "$TMP/x"
 refused "an architecture the release does not build is refused" "No packages for armv7" \
   "$BUNDLE" 0.19.0 armv7 "$TMP/x"
 refused "a directory without the app is refused" "not a built bundle" "$TMP" 0.19.0 x64 "$TMP/x"

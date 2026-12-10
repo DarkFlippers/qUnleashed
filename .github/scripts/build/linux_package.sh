@@ -100,14 +100,15 @@ case "$(uname -m)" in
   *) die "No nfpm is pinned for a $(uname -m) build host." ;;
 esac
 
-# 0.19.0, or 0.19.0-dev.110330 split at its first dash.
-[[ "$asset_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-([0-9A-Za-z.]+))?$ ]] ||
+# 0.19.0, or 0.19.0-dev.110330 split at its first dash. A prerelease starts
+# with a letter, which is what makes pacman sort it before the release.
+[[ "$asset_version" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-([A-Za-z][0-9A-Za-z.]*))?$ ]] ||
   die "$asset_version is not a version this script can package (want 0.19.0 or 0.19.0-dev.N)."
 version="${BASH_REMATCH[1]}"
 prerelease="${BASH_REMATCH[3]}"
 
-# The floor check_linux_abi.sh enforces, so what apt, dnf and pacman are told cannot
-# drift from it.
+# The floor check_linux_abi.sh enforces, so what apt, dnf and pacman are told
+# cannot drift from it.
 floor="$("$ROOT_DIR/.github/scripts/check_linux_abi.sh" --print-floor)" ||
   die "check_linux_abi.sh could not print the floor."
 glibc="$(awk '$1 == "GLIBC" { print $2 }' <<<"$floor")"
@@ -134,33 +135,36 @@ declare -A placeholder=(
   [QU_PKG_PRERELEASE]="$prerelease" [QU_PKG_BUNDLE]="$bundle"
   [QU_PKG_SOURCE]="$ROOT_DIR" [QU_PKG_GLIBC]="$glibc" [QU_PKG_GLIB]="$glib"
 )
-config="$(<"$ROOT_DIR/linux/packaging/nfpm.yaml")"
-for var in "${!placeholder[@]}"; do
-  config="${config//"\${$var}"/"${placeholder[$var]}"}"
-done
-[[ "$config" != *'${'* ]] || die "linux/packaging/nfpm.yaml names a variable this script does not set."
-printf '%s\n' "$config" >"$work/nfpm.yaml"
+# The config with every placeholder filled in, on stdout.
+filled_config() {
+  local config var
+  config="$(<"$ROOT_DIR/linux/packaging/nfpm.yaml")"
+  for var in "${!placeholder[@]}"; do
+    config="${config//"\${$var}"/"${placeholder[$var]}"}"
+  done
+  [[ "$config" != *'${'* ]] || die "linux/packaging/nfpm.yaml names a variable this script does not set."
+  printf '%s\n' "$config"
+}
+filled_config >"$work/nfpm.yaml"
 for packager in deb rpm; do
   "$nfpm" package --config "$work/nfpm.yaml" \
     --packager "$packager" --target "$base.$packager" >/dev/null ||
     die "nfpm could not build the .$packager."
 done
 
-# pacman has no field for a prerelease, and nfpm 2.49.0 leaves it out of an
-# Arch package's version - only the file name it would pick keeps it - so a
-# dev build would install as the release it leads to. Arch's copy of the
-# config carries it in the version, with no separator: pacman sorts
-# 0.19.0dev.110330 after 0.18.2 and before 0.19.0, and with `~`, `.` or `_`
-# after 0.19.0. The copy also keeps only the description's first line, which
-# pacman shows as all of it; nfpm would run the paragraph on after it.
-awk -v version="$version$prerelease" '
-  /^version:/ { print "version: " version; next }
-  /^prerelease:/ { next }
+# nfpm 2.49.0 leaves the prerelease out of an Arch package's version, so a dev
+# build would install as the release it leads to. Arch's copy carries it in
+# the version, with no separator: pacman sorts 0.19.0dev.110330 before 0.19.0,
+# and with `~`, `.` or `_` after it. It also keeps only the description's
+# first line, which pacman shows as all of it. ADR 0019 has the rest.
+placeholder[QU_PKG_VERSION]="$version$prerelease"
+placeholder[QU_PKG_PRERELEASE]=""
+filled_config | awk '
   /^description:/ { print; description = 1; next }
   description == 1 && /^  / { print; description = 2; next }
   description == 2 && /^  / { next }
   { description = 0; print }
-' "$work/nfpm.yaml" >"$work/nfpm-archlinux.yaml"
+' >"$work/nfpm-archlinux.yaml"
 "$nfpm" package --config "$work/nfpm-archlinux.yaml" \
   --packager archlinux --target "$base.pkg.tar.zst" >/dev/null ||
   die "nfpm could not build the Arch package."
