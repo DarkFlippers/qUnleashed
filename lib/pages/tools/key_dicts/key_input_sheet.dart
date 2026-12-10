@@ -386,8 +386,12 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
                     ),
                   ],
                   selected: {_top},
-                  onSelectionChanged: (value) =>
-                      setState(() => _top = value.first),
+                  onSelectionChanged: (value) {
+                    setState(() => _top = value.first);
+                    // A tap takes no focus: after Tab the keyboard would stay
+                    // on a button, and Enter press it rather than add.
+                    if (pad) _cellsFocus.requestFocus();
+                  },
                 ),
               ],
               const SizedBox(height: 16),

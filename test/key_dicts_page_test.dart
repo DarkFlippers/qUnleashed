@@ -772,6 +772,28 @@ void main() {
       expect(device.text(_mfc.user), 'C0C1C2C3C4C5\n$_b\n');
     });
 
+    testWidgets('after Tab, choosing the top gives the keyboard back to the '
+        'cells, so Enter adds there', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      await _typeOnPad(tester, _b);
+
+      // Past both choices, onto Cancel.
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      }
+      await tester.tap(find.text('At the top'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(device.text(_mfc.user), '$_b\n$_a\n');
+    });
+
     testWidgets('Up and Down move a row, and keep the keyboard on the cells', (
       tester,
     ) async {
