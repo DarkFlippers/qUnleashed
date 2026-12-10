@@ -1190,12 +1190,13 @@ class FileManagerController extends ChangeNotifier {
     }
     try {
       await _sendDelete(from);
+      return true;
     } on FlipperRpcStorageNotExistException {
       // Gone already: the first request landed before its answer was lost.
+      return true;
     } catch (e) {
       return _deleteFailed(from, e);
     }
-    return true;
   }
 
   /// Waits for the Flipper [t] is bound to - a wait inside a task follows the

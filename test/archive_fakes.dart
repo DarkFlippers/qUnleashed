@@ -117,8 +117,8 @@ mixin FlipperRpcFake implements FlipperClient {
   ///
   /// What waits only after a link drop - flipperlib's own restart of a
   /// chunked read or write (`client/api/storage.dart`), for one - stays
-  /// dormant here because [isLinkDropError] above answers false, which is
-  /// worth knowing before relying on the count.
+  /// dormant here because [isLinkDropError] above answers false; a fake that
+  /// says yes wakes it.
   @override
   Future<bool> waitForRpcSession(Duration timeout) async => isConnected;
 
