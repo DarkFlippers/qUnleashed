@@ -547,8 +547,9 @@ const Map<String, int> kBudget = {
   // request failing outright, and its current position failing for a reason
   // other than the time limit. The location picker answers both with a fixed
   // "could not get your location", so the platform's words are kept here or
-  // nowhere. At most once per request, and the picker starts one per tap at
-  // most (#620).
+  // nowhere. At most once per request; a request starts when the map opens,
+  // on a tap of either location button, and on a resume after one that failed
+  // (#620).
   'pages/archive': 27,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
