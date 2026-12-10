@@ -39,6 +39,11 @@ Color? _iconColor(WidgetTester tester, String tooltip) => tester
     )
     .color;
 
+/// The pad key whose tooltip is [tooltip].
+HexPadKey _key(WidgetTester tester, String tooltip) => tester.widget<HexPadKey>(
+  find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(HexPadKey)),
+);
+
 QAppColors _colors(WidgetTester tester) =>
     tester.element(find.byType(HexKeypad)).appColors;
 
@@ -66,12 +71,13 @@ void main() {
     final document = HexDocument([0x00]);
     await _pump(tester, document);
     expect(_iconColor(tester, 'Undo'), _colors(tester).textMuted);
+    expect(_key(tester, 'Undo').onPressed, isNull);
 
-    await tester.tap(find.byTooltip('Undo'));
     await tester.tap(_digit(15));
     await tester.pump();
-    expect(document.bytes, [0xF0], reason: 'a greyed Undo does nothing');
+    expect(document.bytes, [0xF0]);
     expect(_iconColor(tester, 'Undo'), _colors(tester).textSecondary);
+    expect(_key(tester, 'Undo').onPressed, isNotNull);
 
     await tester.tap(find.byTooltip('Undo'));
     await tester.pump();

@@ -96,8 +96,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   /// edited or a paste finds one.
   _PasteMiss? _pasteMiss;
 
-  /// Counts what was done to the cells - digits, backspaces, cursor moves -
-  /// so a paste can tell they were touched while it waited for the clipboard.
+  /// Counts what was done to the cells - digits, backspaces, cursor moves,
+  /// though not a paste's own fill - so a paste can tell they were touched
+  /// while it waited for the clipboard.
   int _edits = 0;
 
   /// The cells' own focus, which a hardware keyboard types into.
@@ -124,15 +125,20 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
   }
 
   /// Fills the cells from the clipboard, from the pad's Paste or Ctrl/Cmd+V.
-  void _pasteFromClipboard() => unawaited(
-    guarded(
-      '[KeyDict] paste a key',
-      _paste,
-      onFailure: (_) {
-        if (mounted) setState(() => _pasteMiss = _PasteMiss.unreadable);
-      },
-    ),
-  );
+  /// Takes the keyboard back to the cells as [_edit] does: after Tab, Paste
+  /// is pressed with it on Cancel, where the next Enter would drop the key.
+  void _pasteFromClipboard() {
+    _cellsFocus.requestFocus();
+    unawaited(
+      guarded(
+        '[KeyDict] paste a key',
+        _paste,
+        onFailure: (_) {
+          if (mounted) setState(() => _pasteMiss = _PasteMiss.unreadable);
+        },
+      ),
+    );
+  }
 
   Future<void> _paste() async {
     final edits = _edits;
@@ -204,7 +210,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       _edit(() => _cells.moveTo(_cells.cursor + 1));
     } else if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown) {
-      // A row up or down, clamped to the ends. Left to the framework, these
+      // A row up or down, clamped to the ends. Left to the framework, Down
       // would move the keyboard off the cells - in Edit onto Cancel, which
       // the next Enter would press.
       final by = KeyCellsView.perRow(_cells.length);
@@ -347,9 +353,9 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
         16 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: SafeArea(
-        // A phone held sideways can be shorter than the sheet: always with a
-        // 32-digit key, and on a 360 dp tall screen when adding any key - the
-        // top/bottom choice is what tips it.
+        // A phone held sideways can be shorter than the sheet: a 32-digit key
+        // always is, and on a 360 dp tall screen an 8- or 12-digit one can be
+        // too.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

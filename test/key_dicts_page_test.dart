@@ -531,8 +531,9 @@ void main() {
       await tester.tap(find.byTooltip('Add'));
       await tester.pumpAndSettle();
       await _typeOnPad(tester, 'B0');
-      // A platform that will not give the clipboard is no bug of the app's:
-      // it is logged where it is caught, not reported as a failure.
+      // A clipboard the platform will not give is no bug of the app's: a
+      // refusal is no error at all, and a throw is logged where _paste
+      // catches it, not handed to guarded as a failure.
       final failures = <String>[];
       guardedFailureSink = (what, verb, error, stack) => failures.add(what);
       addTearDown(() => guardedFailureSink = null);
@@ -731,9 +732,8 @@ void main() {
       expect(find.text('12 of 12 digits'), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    testWidgets('after Tab, a tap gives the keyboard back to the cells', (
-      tester,
-    ) async {
+    testWidgets('after Tab, a tap on a cell gives the keyboard back to the '
+        'cells', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await tester.tap(find.byTooltip('Add'));
@@ -753,6 +753,23 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
       await tester.pump();
       expect(find.text('2 of 12 digits'), findsOneWidget);
+    });
+
+    testWidgets('after Tab, Paste gives the keyboard back to the cells, so '
+        'Enter saves rather than cancels', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _openEdit(tester, 0);
+
+      // In Edit, Tab from the cells lands on Cancel.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await _pasteOnPad(tester, 'C0C1C2C3C4C5');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), 'C0C1C2C3C4C5\n$_b\n');
     });
 
     testWidgets('Up and Down move a row, and keep the keyboard on the cells', (
@@ -798,7 +815,8 @@ void main() {
       );
       await tester.tap(_cell(20));
       await _typeOnPad(tester, '7');
-      // From cell 21, a row up is cell 13 and then a row down cell 22.
+      // From cell 21 a row up is cell 13; the 5 typed there moves on to 14,
+      // and a row down from it is cell 22.
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.sendKeyEvent(LogicalKeyboardKey.digit5);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
