@@ -515,6 +515,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('digits typed while a paste waits for the clipboard stay', (
+      tester,
+    ) async {
+      await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.byTooltip('Add'));
+      await tester.pumpAndSettle();
+      final answer = Completer<Object?>();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async =>
+            call.method == 'Clipboard.getData' ? answer.future : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.tap(find.byTooltip('Paste'));
+      await tester.pump();
+      await _typeOnPad(tester, 'C');
+      answer.complete({'text': _b});
+      await tester.pump();
+
+      expect(find.text('1 of 12 digits'), findsOneWidget);
+      expect(find.text('No 12-digit key on the clipboard'), findsNothing);
+    });
+
     testWidgets('a digit fixed in the middle of a key leaves the others where '
         'they were', (tester) async {
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
