@@ -31,7 +31,10 @@
 # With no mode, the bundle's versioned symbol references are checked too, after
 # the build - glibc, libstdc++ and the C++ ABI do version their symbols, so for
 # those the artifact states its own requirement. Different evidence from the
-# GLib check, and neither substitutes for the other.
+# GLib check, and neither substitutes for the other. The same pass refuses a
+# bundle without the programs EXPECTED_PROGRAMS names, or with a program that
+# lacks its execute bit: that one cannot start on any system, floor or not
+# (#625).
 #
 # Every refusal here fails the build. The modes that run in auto-release.yml
 # never run on a pull request, so a `::warning::` would be an annotation on an
@@ -133,6 +136,16 @@ ROOT_DIR="${QU_REPO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 # Not configurable. build/linux.sh and linux/CMakeLists.txt both hardcode the
 # same name, so an override could only ever name a bundle that does not exist.
 APP_NAME=qunleashed
+
+# Programs the bundle must carry, relative to it, so that the program check
+# cannot go quiet: with none found it would pass having checked nothing.
+# sentry_flutter 9.30.1 forces the crashpad backend on Linux, which is what
+# builds the handler, unless SENTRY_NATIVE_BACKEND names another; 10.x forces
+# breakpad, which runs in-process and bundles none. Moving to breakpad, by
+# upgrading or through that variable, is the one good reason for this to fire -
+# then empty the list, and change the Linux row of ADR 0013's platform table,
+# whose Native crashes column says crashpad, in the same change.
+EXPECTED_PROGRAMS=(lib/crashpad_handler)
 
 failures=0
 
@@ -327,14 +340,45 @@ check_artifact() {
   # substitution's exit status is invisible to both `set -e` and `pipefail` -
   # so the list would be silently short and the guard green over a subset of
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
+  #
+  # One listing feeds both kinds of image below.
   local listed
-  if ! listed="$(find "$bundle" -name '*.so*' -type f | sort)"; then
-    die "Could not list the shared libraries under $bundle."
+  if ! listed="$(find "$bundle" -type f | sort)"; then
+    die "Could not list the files under $bundle."
   fi
-  local -a libraries=()
-  local line
+
+  # Programs the app starts rather than loads. sentry_flutter's crashpad_handler
+  # is one: the app spawns it to write a native crash's minidump. Without its
+  # execute bit the spawn fails with EACCES on every start; the build says
+  # nothing, and the app's only trace is a `failed to spawn` line on stderr
+  # (#625).
+  #
+  # A program is an ELF image whose name is not a library's, anywhere in the
+  # bundle but the app binary: sentry looks for the handler beside the app, in
+  # bin/ and in lib/, so lib/ alone would miss two of its three places. The ELF
+  # test keeps data files out - icudtl.dat, or the native_assets.json the
+  # install copies into lib/ after a local `flutter test` - which would
+  # otherwise be refused for a bit they do not need. Programs are read for the
+  # floor below like libraries, since a program that cannot start on the floor
+  # is the same failure one process later.
+  local -a libraries=() programs=()
+  local -A is_program=()
+  local line magic
   while IFS= read -r line; do
-    [[ -n "$line" ]] && libraries+=("$line")
+    [[ -n "$line" && "$line" != "$bundle/$APP_NAME" ]] || continue
+    if [[ "${line##*/}" == *.so* ]]; then
+      libraries+=("$line")
+      continue
+    fi
+    # An unreadable file would read as "not ELF" and drop out of the check,
+    # which is the quiet failure this whole block exists to stop.
+    [[ -r "$line" ]] || die "Cannot read $line, so whether it is a program" \
+      "that needs its execute bit is unknown. Refusing to pass."
+    IFS= read -r -n 4 -d '' magic <"$line" || true
+    if [[ "$magic" == $'\x7fELF' ]]; then
+      programs+=("$line")
+      is_program[$line]=1
+    fi
   done <<<"$listed"
 
   # The bundle always ships libflutter_linux_gtk.so beside the plugin
@@ -345,7 +389,24 @@ check_artifact() {
     "The bundle layout changed; this guard would check almost nothing." \
     "Fix its find before trusting a green build."
 
-  local -a images=("$bundle/$APP_NAME" "${libraries[@]}")
+  local expected program
+  for expected in "${EXPECTED_PROGRAMS[@]}"; do
+    [[ -n "${is_program[$bundle/$expected]:-}" ]] || fault \
+      "$expected is not in the bundle as an ELF program. The app starts it" \
+      "to catch a native crash; see EXPECTED_PROGRAMS in this script."
+  done
+
+  for program in "${programs[@]}"; do
+    [[ -x "$program" ]] || fault \
+      "${program#"$bundle"/} is a program without its execute bit, so the app" \
+      "cannot start it. Install it with install(PROGRAMS), as the" \
+      "bundled-libraries loop in linux/CMakeLists.txt does."
+  done
+  if ((${#programs[@]} > 0)); then
+    echo "Programs checked for their execute bit: ${programs[*]#"$bundle"/}."
+  fi
+
+  local -a images=("$bundle/$APP_NAME" "${libraries[@]}" "${programs[@]}")
   # Which image asked for each reference, first one wins. A refusal that names
   # only the bundle leaves the next person reading 14 images to find out
   # whether it came from something built in this job or from a prebuilt
@@ -501,6 +562,12 @@ case "${1:-}" in
       bundle="${candidates[0]}"
     fi
     [[ -d "$bundle" ]] || die "Bundle directory not found: $bundle"
+    # Its physical path, because every path this script prints or compares is
+    # built as "$bundle/...": a trailing slash from tab completion, or two,
+    # would break the comparison with what find prints, and find would list a
+    # symlinked bundle as the link alone.
+    bundle="$(cd -P -- "$bundle" && pwd -P)" ||
+      die "Could not resolve the bundle directory."
     [[ -f "$bundle/$APP_NAME" ]] || die "App binary not found: $bundle/$APP_NAME"
     check_environment
     check_artifact "$bundle"
@@ -508,7 +575,9 @@ case "${1:-}" in
 esac
 
 ((failures == 0)) || die \
-  "The Linux build would not start on the floor this project supports." \
-  "See the header of this script and #280."
+  "The Linux build would not start on the floor this project supports, or a" \
+  "program the app starts is missing from it or cannot start - the faults" \
+  "above say which." \
+  "See the header of this script, #280 and #625."
 
 echo "Linux ABI floor holds."

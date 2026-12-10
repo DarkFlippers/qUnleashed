@@ -907,7 +907,8 @@ most of them are expected.
 ## Consequences
 
 - A native crash is visible for the first time, symbolicated, on every
-  platform.
+  platform. **Not on Linux until #625**: the crash handler shipped without
+  its execute bit and never started - see the `crashpad_handler` bullet below.
 - `classifyConnectError` gets a feed of the strings it misses.
 - A new ratchet: `package:sentry*` imports outside `lib/services/telemetry/`.
 - Every distributed build uploads debug files through `sentry_dart_plugin`:
@@ -1037,10 +1038,17 @@ most of them are expected.
   `nativeDatabasePath` now points at the application support directory, with
   the SDK's default as the fallback when `path_provider` will not answer: a
   report in an awkward place beats no report.
-- Still to verify before the first release that carries it:
-  `crashpad_handler` keeping its exec bit on Linux. The
-  `SentryWidgetsFlutterBinding` half of this item is moot - nothing installs
-  it, because `_initCore` installs Flutter's own and swapping it would mean
+- **`crashpad_handler` did not keep its exec bit on Linux**, and nobody
+  checked until 0.18.2 was started in a container. `linux/CMakeLists.txt`
+  installed it with the libraries through `install(FILES)`, so every Linux
+  build from 0.16.0 shipped it 0644, and every start logged
+  `failed to spawn ... Permission denied (13)`: the handler that writes a
+  native crash's minidump never ran. Everything a plugin bundles now goes
+  through `install(PROGRAMS)`, and `check_linux_abi.sh` refuses a bundle
+  without the handler, or with a program that lacks the bit. #625.
+- `SentryWidgetsFlutterBinding`, which this list once paired with the handler
+  as still to verify before the first release, is moot - nothing installs it,
+  because `_initCore` installs Flutter's own and swapping it would mean
   `main.dart` importing the SDK, which §2 forbids. `enableFramesTracking` is
   false for that reason, which is recorded at the option.
 

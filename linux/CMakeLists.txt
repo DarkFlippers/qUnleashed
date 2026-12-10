@@ -142,8 +142,14 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
+# PROGRAMS, not FILES: sentry_flutter puts its crashpad_handler in this list,
+# and install(FILES) writes 0644, so the app could not start it (#625). Every
+# entry is a path, not a target, so programs cannot be told from libraries
+# without parsing names; everything gets 0755 instead, which a library does
+# not need and is not hurt by. check_linux_abi.sh refuses a bundle whose
+# programs lack the bit.
 foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
-  install(FILES "${bundled_library}"
+  install(PROGRAMS "${bundled_library}"
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)

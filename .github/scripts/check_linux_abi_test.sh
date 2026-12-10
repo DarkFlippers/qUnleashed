@@ -37,8 +37,12 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/check_linux_abi.sh"
 REPO_ROOT="$(cd "$HERE/../.." && pwd)"
+# Physical, because the guard resolves the bundle it is given and prints that
+# path: under a TMPDIR reached through a link, needles built from this would
+# not match.
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+TMP="$(cd -P -- "$TMP" && pwd -P)"
 failures=0
 
 pass() { printf '  ok    %s\n' "$1"; }
@@ -95,13 +99,22 @@ fi
 EOF
 chmod +x "$STUBS/pkg-config" "$STUBS/objdump"
 
+# elf <path> <mode> - a file the guard takes for an ELF image: it reads only
+# the four magic bytes, and the objdump stub answers for the rest.
+elf() {
+  mkdir -p "$(dirname "$1")"
+  printf '\177ELF' >"$1"
+  chmod "$2" "$1"
+}
+
 # A bundle in the shape `flutter build linux` leaves behind: the binary at the
-# root, libraries under lib/.
+# root, libraries under lib/, and sentry's crash handler beside them - which
+# the guard requires by name, so every bundle here carries a working one.
 make_bundle() {
-  mkdir -p "$1/lib"
-  : >"$1/qunleashed"
-  : >"$1/lib/libflutter_linux_gtk.so"
-  : >"$1/lib/libjni.so"
+  elf "$1/qunleashed" 755
+  elf "$1/lib/libflutter_linux_gtk.so" 644
+  elf "$1/lib/libjni.so" 644
+  elf "$1/lib/crashpad_handler" 755
 }
 
 BUNDLE="$TMP/bundle"
@@ -269,12 +282,13 @@ expect_red "a too-new symbol in the app binary only is refused, and names it" \
   "STUB_SYMBOLS_qunleashed=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
 
 # And on a green run, where no fault names anything, the summary is the only
-# thing that can say where a family came from. Each family here lives in one
-# image only, so the needles hold whichever image the guard happens to pick
-# when several ask for the same family.
+# thing that can say where a family came from. Each family a needle names lives
+# in one image only, so the needles hold whatever order the guard reads the
+# images in.
 expect_green "the summary names an image for each family" \
   "CXXABI via qunleashed" "CURL_OPENSSL via lib/libflutter_linux_gtk.so" \
-  -- 2.72.4 "$(
+  -- 2.72.4 "$(undef GLIBC_2.2.5 printf)" \
+  "STUB_SYMBOLS_libflutter_linux_gtk_so=$(
     undef GLIBC_2.2.5 printf
     undef CURL_OPENSSL_4 curl_easy_init
   )" "STUB_SYMBOLS_qunleashed=$(
@@ -289,6 +303,171 @@ expect_red "objdump failing on the app binary is refused" \
 
 expect_red "objdump failing on a library is refused" \
   "could not read" -- 2.72.4 "$ON_FLOOR" "STUB_FAIL_libflutter_linux_gtk_so=1"
+
+# --- programs the app starts ------------------------------------------------
+
+# sentry_flutter's crashpad_handler, in the place the real bundle has it, which
+# shipped without its execute bit (#625). Each scenario gets a fresh bundle, so
+# that what one leaves behind cannot be what makes the next pass; the cases
+# inside one share it on purpose.
+#
+# The other half - that a library or the app binary is not taken for a program
+# - is held by make_bundle: it writes both as ELF images in their real modes. A
+# guard that took a library for a program would refuse it in every green case
+# above, as it has no bit; one that took the app binary would name it in the
+# summaries below.
+programs_bundle() {
+  PROGRAMS="$TMP/programs-$1"
+  make_bundle "$PROGRAMS"
+  SUT_BUNDLE="$PROGRAMS"
+}
+
+programs_bundle no-bit
+chmod 644 "$PROGRAMS/lib/crashpad_handler"
+expect_red "a program without its execute bit is refused, and names it" \
+  "lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+expect_red "a program without its bit does not hide a too-new symbol" \
+  "lib/crashpad_handler is a program without its execute bit" \
+  "needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+# Not merely "not refused", which a guard that never saw the program would
+# also manage: the summary can only name the handler if it was read.
+programs_bundle read
+expect_green "a program with its execute bit is accepted, and is read" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  "CURL_OPENSSL via lib/crashpad_handler" \
+  -- 2.72.4 "$(undef GLIBC_2.35 memcpy)" \
+  "STUB_SYMBOLS_crashpad_handler=$(undef CURL_OPENSSL_4 curl_easy_init)"
+
+# Read for the floor like a library, so it is named when it is the only image
+# asking for too much.
+expect_red "a too-new symbol in a program only is refused, and names it" \
+  "lib/crashpad_handler needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_SYMBOLS_crashpad_handler=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+expect_red "objdump failing on a program is refused, and names it" \
+  "could not read $PROGRAMS/lib/crashpad_handler" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_FAIL_crashpad_handler=1"
+
+# The handler sorts first; the one without its bit comes after it.
+programs_bundle every
+elf "$PROGRAMS/lib/zz_helper" 644
+expect_red "every program is checked for its bit, not only the first" \
+  "lib/zz_helper is a program without its execute bit" -- 2.72.4 "$ON_FLOOR"
+
+# sentry looks for its handler beside the app and in bin/ as well as in lib/,
+# so a program in either is the same program.
+programs_bundle bin
+elf "$PROGRAMS/bin/crashpad_handler" 644
+expect_red "a program in bin/ is checked too" \
+  "bin/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# The error prefix is what tells this one from lib/'s message.
+programs_bundle beside
+elf "$PROGRAMS/crashpad_handler" 644
+expect_red "a program beside the app is checked too" \
+  "::error::crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# What else a bundle carries beside the programs: ICU data, assets, and the
+# native_assets.json the install copies into lib/ after a local `flutter test`.
+# None is ELF, so none is a program, and none has a bit.
+programs_bundle data
+mkdir -p "$PROGRAMS/data/flutter_assets"
+printf 'icu' >"$PROGRAMS/data/icudtl.dat"
+printf 'manifest' >"$PROGRAMS/data/flutter_assets/AssetManifest.bin"
+printf '{}' >"$PROGRAMS/lib/native_assets.json"
+expect_green "a data file is not taken for a program" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR"
+
+# A versioned soname is still a library: matching `*.so` alone would take it
+# for a program and refuse it for a bit it does not need. And it is still read
+# for the floor - narrowing the libraries to `*.so` would leave it to neither.
+programs_bundle soname
+elf "$PROGRAMS/lib/libcurl.so.4" 644
+expect_green "a versioned shared library is not taken for a program" \
+  -- 2.72.4 "$ON_FLOOR"
+expect_red "a versioned shared library is still read for the floor" \
+  "lib/libcurl.so.4 needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR" \
+  "STUB_SYMBOLS_libcurl_so_4=$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+# Required by name, or a bundle with no program at all checks nothing and
+# passes.
+programs_bundle missing
+rm "$PROGRAMS/lib/crashpad_handler"
+expect_red "a bundle without the crash handler is refused" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  -- 2.72.4 "$ON_FLOOR"
+expect_red "a missing crash handler does not hide a too-new symbol" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  "needs GLIBC_2.38" -- 2.72.4 "$ON_FLOOR$(undef GLIBC_2.38 strlcpy)"
+
+# By path, not by name, and not by any program at all: a handler somewhere
+# else means the layout moved, and EXPECTED_PROGRAMS has to move with it.
+programs_bundle moved
+mkdir -p "$PROGRAMS/bin"
+mv "$PROGRAMS/lib/crashpad_handler" "$PROGRAMS/bin/crashpad_handler"
+expect_red "another program does not stand in for the crash handler" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  -- 2.72.4 "$ON_FLOOR"
+
+programs_bundle not-elf
+printf 'not a program' >"$PROGRAMS/lib/crashpad_handler"
+chmod 755 "$PROGRAMS/lib/crashpad_handler"
+expect_red "a crash handler that is not an ELF image is refused" \
+  "lib/crashpad_handler is not in the bundle as an ELF program" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# Tab completion adds a trailing slash, and a bundle can be reached through a
+# link. The guard compares what find prints with "$bundle/...", so taken as
+# given, either would fail to match the handler and put the absolute path into
+# every message. Hence green runs, and the message from its first character.
+programs_bundle slash
+for given in "$PROGRAMS/" "$PROGRAMS//"; do
+  SUT_BUNDLE="$given"
+  expect_green "a good bundle given as ${given#"$TMP"/} is accepted" \
+    "Programs checked for their execute bit: lib/crashpad_handler." \
+    -- 2.72.4 "$ON_FLOOR"
+done
+ln -s "$PROGRAMS" "$TMP/linked-bundle"
+SUT_BUNDLE="$TMP/linked-bundle"
+expect_green "a bundle given through a link is walked, not listed as the link" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR"
+chmod 644 "$PROGRAMS/lib/crashpad_handler"
+SUT_BUNDLE="$PROGRAMS/"
+expect_red "a trailing slash on a bad bundle names the program as usual" \
+  "::error::lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR"
+
+# Stripped of its slash, / is the empty argument, which means "find the bundle
+# yourself" - and checks one that was not asked for.
+SUT_BUNDLE="/"
+expect_red "the root directory is taken as given, not as no argument" \
+  "App binary not found: //qunleashed" -- 2.72.4 "$ON_FLOOR"
+
+# Root reads everything, so this case means nothing there.
+if ((EUID != 0)); then
+  programs_bundle unreadable
+  printf 'secret' >"$PROGRAMS/lib/locked"
+  chmod 000 "$PROGRAMS/lib/locked"
+  expect_red "a file that cannot be read is refused, not skipped" \
+    "Cannot read $PROGRAMS/lib/locked" -- 2.72.4 "$ON_FLOOR"
+
+  programs_bundle unlistable
+  elf "$PROGRAMS/lib/private/helper" 644
+  chmod 000 "$PROGRAMS/lib/private"
+  expect_red "a directory that cannot be listed is refused, not skipped" \
+    "Could not list the files under" -- 2.72.4 "$ON_FLOOR"
+  chmod 755 "$PROGRAMS/lib/private"
+else
+  printf '  skip  %s\n' "unreadable files and directories are refused (running as root)"
+fi
+
+SUT_BUNDLE="$BUNDLE"
 
 # --- what is and is not a requirement ---------------------------------------
 
@@ -388,12 +567,17 @@ else
   fail "no bundle at all is refused" "$out"
 fi
 
+# The only path auto-release.yml takes, so the program check has to be seen
+# running on it, not merely the run staying green.
 make_bundle "$ROOT/build/linux/x64/release/bundle"
-if out="$(root_run)"; then
-  pass "the bundle is found from the repository root"
-else
-  fail "the bundle is found from the repository root" "$out"
-fi
+expect_green "the bundle is found from the repository root" \
+  "Programs checked for their execute bit: lib/crashpad_handler." \
+  -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
+
+chmod 644 "$ROOT/build/linux/x64/release/bundle/lib/crashpad_handler"
+expect_red "the release path refuses a program without its bit" \
+  "::error::lib/crashpad_handler is a program without its execute bit" \
+  -- 2.72.4 "$ON_FLOOR" "QU_REPO_ROOT=$ROOT"
 
 make_bundle "$ROOT/build/linux/arm64/release/bundle"
 if out="$(root_run)"; then
