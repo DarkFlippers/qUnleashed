@@ -50,3 +50,4 @@
 - Linux: **Install the crash handler with permission to run, so it can catch a native crash** (by @mishamyte | PR #626 | Fixes #625)
 - About: **A button to the app's website, q.unleashedflip.com** (by @mishamyte | PR #629)
 - Firmware: **Say when the update server cannot be reached, with a retry, instead of offering only a file** (by @mishamyte | PR #630 | Closes #627)
+- Linux: **On a Wayland desktop that draws its own title bars, such as KDE, the window has that title bar rather than GTK's** (by @mishamyte | PR #633 | Closes #502)
