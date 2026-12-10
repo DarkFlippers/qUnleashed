@@ -525,74 +525,133 @@ class FileManagerController extends ChangeNotifier {
     }
 
     if (jobs.length <= 1) t.label = null;
-    for (var i = 0; i < jobs.length; i++) {
-      final job = jobs[i];
-      _throwIfCancelled(t, job.remote);
-      progress.start(job);
-      final replacing = job.existingSize != null && !renamed.containsKey(job);
-      if (skipped.contains(job) ||
-          (replacing && skipIdentical && await _sameContent(job))) {
-        outcome.skip(job);
+    Future<void> runAll() async {
+      for (var i = 0; i < jobs.length; i++) {
+        final job = jobs[i];
+        _throwIfCancelled(t, job.remote);
+        progress.start(job);
+        final replacing = job.existingSize != null && !renamed.containsKey(job);
+        if (skipped.contains(job) ||
+            (replacing && skipIdentical && await _sameContent(job))) {
+          outcome.skip(job);
+          progress.finish();
+          publish();
+          continue;
+        }
+        final target = renamed[job] ?? job.remote;
+        final row =
+            renamed.containsKey(job) && _relative(t.dir, job.remote) == job.item
+            ? basename(target)
+            : job.item;
+        if (jobs.length > 1) {
+          t.label = label(basename(target), i + 1, jobs.length);
+        }
+        t.busyProgress = progress.item;
+        _track(t, row, isDir: pendingDirs?[job.item], size: progress.itemTotal);
+        // A read or a write the link dropped under has already waited for its
+        // Flipper inside flipperlib, up to the reconnect's own deadline, and
+        // been tried again - once - when it was back; a move's delete does the
+        // same in [_deleteMoved]. Nothing here waits or retries.
+        final ok = await job.run(target, (p) {
+          progress.file = p;
+          publish();
+        });
+        if (!ok) {
+          // Cancelled while it failed is cancelled, even on the last file,
+          // which has no file after it to notice. Which failures of a
+          // cancelled read or write flipperlib already reports as a cancel is
+          // in `storageReadChunked` and `storageWriteChunked`; a local save or
+          // a move's delete is the batch's own.
+          _throwIfCancelled(t, job.remote);
+          outcome.fail(job);
+        }
         progress.finish();
         publish();
-        continue;
-      }
-      final target = renamed[job] ?? job.remote;
-      final row =
-          renamed.containsKey(job) && _relative(t.dir, job.remote) == job.item
-          ? basename(target)
-          : job.item;
-      if (jobs.length > 1) {
-        t.label = label(basename(target), i + 1, jobs.length);
-      }
-      t.busyProgress = progress.item;
-      _track(t, row, isDir: pendingDirs?[job.item], size: progress.itemTotal);
-      // A read or a write the link dropped under has already waited for its
-      // Flipper inside flipperlib, up to the reconnect's own deadline, and
-      // been tried again - once - when it was back; a move's delete does the
-      // same in [_deleteMoved]. Nothing here waits or retries.
-      final ok = await job.run(target, (p) {
-        progress.file = p;
-        publish();
-      });
-      if (!ok) {
-        // Cancelled while it failed is cancelled, even on the last file,
-        // which has no file after it to notice. Which failures of a
-        // cancelled read or write flipperlib already reports as a cancel is
-        // in `storageReadChunked` and `storageWriteChunked`; a local save or
-        // a move's delete is the batch's own.
-        _throwIfCancelled(t, job.remote);
-        outcome.fail(job);
-      }
-      progress.finish();
-      publish();
-      // A failure with the Flipper gone ends the batch: every file after it
-      // would fail the same way. Before #615 each upload also waited thirty
-      // seconds first for a reconnect that was not coming - hours for a
-      // folder, under a progress bar that kept moving.
-      if (!ok && _boundFlipperGone()) {
-        final rest = jobs.skip(i + 1).toList();
-        for (final left in rest) {
-          if (skipped.contains(left)) {
-            outcome.skip(left);
-          } else {
-            outcome.fail(left);
+        // A failure with the Flipper gone ends the batch: every file after it
+        // would fail the same way. Before #615 each upload also waited thirty
+        // seconds first for a reconnect that was not coming - hours for a
+        // folder, under a progress bar that kept moving.
+        if (!ok && _boundFlipperGone()) {
+          final rest = jobs.skip(i + 1).toList();
+          for (final left in rest) {
+            if (skipped.contains(left)) {
+              outcome.skip(left);
+            } else {
+              outcome.fail(left);
+            }
           }
+          outcome.flipperGone = true;
+          if (rest.isNotEmpty) {
+            LogService.caught(
+              '[FileManager] batch stopped after ${job.remote}: the Flipper '
+              'is gone, ${rest.length} not tried',
+            );
+          }
+          _error = _lastFailure = l10n.fmTransferDeviceGone;
+          _notify();
+          return;
         }
-        outcome.flipperGone = true;
-        if (rest.isNotEmpty) {
-          LogService.caught(
-            '[FileManager] batch stopped after ${job.remote}: the Flipper is '
-            'gone, ${rest.length} not tried',
-          );
-        }
-        _error = _lastFailure = l10n.fmTransferDeviceGone;
-        _notify();
-        break;
       }
+    }
+
+    // Only a write is traced file by file, so only a batch of writes needs
+    // gathering under one transaction. `t.upload` is every transfer that
+    // writes to the Flipper - an upload, a copy or a move.
+    if (jobs.length > 1 && t.upload) {
+      await _traceBatch(jobs, outcome, runAll);
+    } else {
+      await runAll();
     }
     return outcome;
   }
+
+  /// Times a batch of writes as one `file.batch` transaction, so each file's
+  /// `file.transfer` arrives as a child span rather than a transaction of its
+  /// own. One transaction a file was about eight envelopes a second for a
+  /// folder of small files, and on Android, iOS and macOS the native SDK keeps
+  /// at most `maxCacheItems` (30) on disk, deleting the oldest when more arrive
+  /// than it can send - an error report among them included. #636.
+  ///
+  /// `traced` binds this transaction to the scope when nothing else is bound,
+  /// and `_write`'s own `traced` finds it there and starts a child; a single
+  /// file is still a transaction of its own. While it is bound, anything else
+  /// that reads the bound span attaches to it as well - another `traced`
+  /// operation, the HTTP spans `Telemetry._recordExchange` builds - between
+  /// files as well as during a write. When another transaction was bound
+  /// first, the batch and each file are children of that one instead - the
+  /// files beside the batch, not under it, since a child span is never bound.
+  /// Each file then goes under whatever is bound when it starts, and is a
+  /// transaction of its own only when nothing is: a screen's transaction waits
+  /// for its children, so it stays bound until the user navigates, but a
+  /// `traced` operation that ends mid-batch leaves the rest of the files to
+  /// one transaction each, as before.
+  ///
+  /// **The totals are noted here** because the SDK creates only the first
+  /// `maxSpans` (1,000) spans of a transaction, of any kind, and a no-op for
+  /// the rest - so a large folder cannot be counted from its spans, and the
+  /// `restarts` of a file past that limit go nowhere. On a cancel, the file it
+  /// landed on and every file after it are in neither `failed` nor
+  /// `skipped`.
+  Future<void> _traceBatch(
+    List<_Job> jobs,
+    _Outcome outcome,
+    Future<void> Function() runAll,
+  ) => traced('file.batch', (trace) async {
+    trace.note('files', jobs.length);
+    trace.note('bytes', jobs.fold<int>(0, (sum, job) => sum + job.size));
+    try {
+      await runAll();
+    } on FlipperCancelledException {
+      trace.cancelled();
+      rethrow;
+    } finally {
+      trace.note('failed', outcome.failed.length);
+      trace.note('skipped', outcome.skipped.length);
+    }
+    if (outcome.failed.isNotEmpty) {
+      trace.failed(outcome.flipperGone ? 'flipper gone' : 'files failed');
+    }
+  });
 
   /// The Flipper this transfer is bound to is gone: not connected, and not
   /// on its way back.
@@ -690,7 +749,9 @@ class FileManagerController extends ChangeNotifier {
   /// Here rather than on `writeBytes`, because every write in the batching
   /// architecture comes through this one method - a single upload, the write
   /// half of a copy, and each file of a move. One wrap covers all three, where
-  /// the earlier placement on `writeBytes` covered only the first.
+  /// the earlier placement on `writeBytes` covered only the first. In a batch
+  /// of more than one file it is normally a child span of [_traceBatch]'s
+  /// transaction; that method says when it is not.
   ///
   /// **A restart shows as progress going backwards.** `autoReconnect` is on,
   /// and when the link drops `client/api/storage.dart` waits for the session
@@ -740,10 +801,11 @@ class FileManagerController extends ChangeNotifier {
       );
       return true;
     } on FlipperCancelledException {
-      // Noted and rethrown. A cancel is the user's own decision rather than a
-      // fault, but `traced` has only two verdicts and a throw is one of them -
-      // so the span says `internal_error` and this field is what tells a
-      // reader it was asked for.
+      // The user's own decision rather than a fault, so `cancelled`, which
+      // `traced` keeps through the rethrow. The field stays too: earlier
+      // releases sent a cancelled write as `internal_error` with only this
+      // field to tell it apart, and one query on it covers both.
+      trace.cancelled();
       trace.note('cancelled', true);
       rethrow;
     } catch (e) {

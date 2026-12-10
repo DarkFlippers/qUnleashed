@@ -96,8 +96,9 @@ class _SpanScope implements TraceScope {
     note('failure', 'cancelled');
   }
 
-  /// What the body said about itself, read by [traced] after it returns so a
-  /// verdict is not undone by the `ok` it would otherwise set.
+  /// What the body said about itself, read by [traced] whether the body
+  /// returns or throws, so a verdict is not undone by the `ok` or the
+  /// `internal_error` it would otherwise set.
   ///
   /// One field rather than a bool, because there are now two ways for a body
   /// to return normally and have failed, and they must not be reported with
@@ -135,8 +136,9 @@ class _SpanScope implements TraceScope {
 /// ## It does not change what the caller sees
 ///
 /// The result and any exception pass straight through, and the operation is
-/// marked failed on the way. Nothing here catches: a `traced` that swallowed
-/// would be a reporting feature that broke the thing it reports on.
+/// marked failed on the way - or cancelled, when the body said so before it
+/// threw. Nothing here catches: a `traced` that swallowed would be a
+/// reporting feature that broke the thing it reports on.
 ///
 /// Cheap with no DSN rather than free: `startTransaction` on an unconfigured
 /// hub returns a no-op span, so every `setData` goes nowhere, but the scope
@@ -171,8 +173,12 @@ Future<T> traced<T>(
   } catch (e) {
     // `internalError` and the throwable, so the transaction is searchable
     // alongside the issue `guarded` or the uncaught handler will have raised
-    // for the same failure.
-    span.status = const SpanStatus.internalError();
+    // for the same failure. The status yields to a verdict the body gave
+    // first; the throwable is attached either way. A cancel that has to reach
+    // the caller as a throw is still the user changing their mind, and
+    // `cancelled` must not be overwritten with `internal_error` on the way
+    // out. #636.
+    span.status = scope.verdict ?? const SpanStatus.internalError();
     span.throwable = e;
     rethrow;
   } finally {

@@ -67,6 +67,24 @@ void main() {
     expect(sent.single.data['failure'], 'empty archive');
   });
 
+  test('cancelled() survives a throw that carries the cancel out', () async {
+    // A cancel that has to reach the caller as an exception - a folder upload
+    // the user stopped - is still not a broken invariant. #636.
+    final sent = await captureTransactions();
+    final cancel = StateError('cancelled');
+
+    await expectLater(
+      traced<void>('file.batch', (trace) async {
+        trace.cancelled();
+        throw cancel;
+      }),
+      throwsA(same(cancel)),
+    );
+    await Sentry.close();
+
+    expect(sent.single.status, 'cancelled');
+  });
+
   test('note attaches a fact', () async {
     final sent = await captureTransactions();
 
