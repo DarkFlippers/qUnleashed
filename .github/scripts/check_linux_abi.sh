@@ -346,8 +346,8 @@ check_artifact() {
   # the bundle. Command substitution under `pipefail` sees the whole pipeline.
   #
   # One listing feeds both kinds of image below. Links are listed only to be
-  # refused, never followed: what one points at on this machine does not ship
-  # - the fault below says why.
+  # refused, never followed: a link ships as a link, and the fault below says
+  # why that is a fault.
   local listed
   if ! listed="$(find "$bundle" \( -type f -o -type l \) | sort)"; then
     die "Could not list the files under $bundle."
@@ -373,7 +373,8 @@ check_artifact() {
   local line answer
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
-    # Before the app binary is set aside: it is a link like any other file.
+    # Before the app binary is set aside, as it can be a link like any other
+    # file.
     if [[ -L "$line" ]]; then
       fault "${line#"$bundle"/} is a link, which the bundle ships as a link:" \
         "a target outside the bundle would be missing on the user's machine," \
@@ -601,7 +602,7 @@ esac
 
 ((failures == 0)) || die \
   "The Linux build would not start on the floor this project supports, a" \
-  "program the app starts is missing from it or cannot start, or it holds a" \
+  "program the app starts is missing from it or may not start, or it holds a" \
   "link - the faults above say which." \
   "See the header of this script, #280 and #625."
 

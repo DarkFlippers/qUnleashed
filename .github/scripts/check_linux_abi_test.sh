@@ -378,10 +378,15 @@ done
 # something else, and none hiding another fault: one out of the bundle,
 # however good its target is here; one inside it; the app binary, set aside
 # from the programs; one named like a library, which would go to objdump; one
-# to a directory, which would be walked; and one to nothing, which would fail
-# to open and stop the run.
+# to a directory, here its own, which a walk would loop through; and one to
+# nothing, which would fail to open and stop the run. Each carries a symbol
+# fault to show it hides none, so a link that fails the run on its own is the
+# first case.
 elf "$TMP/outside-elf" 755
-mkdir -p "$TMP/outside-dir"
+programs_bundle link-alone
+ln -s "$TMP/outside-elf" "$PROGRAMS/lib/extra-handler"
+expect_red "a link alone fails the run" \
+  "::error::lib/extra-handler is a link" -- 2.72.4 "$ON_FLOOR"
 # link_case <scenario> <link, relative to the bundle> <target> <case name>
 link_case() {
   programs_bundle "$1"
@@ -399,7 +404,7 @@ link_case app-link qunleashed "$TMP/outside-elf" \
   "the app binary as a link is refused too"
 link_case lib-link lib/libplugin.so "$TMP/outside-elf" \
   "a link named like a library is refused, not read as one"
-link_case dir-link lib/extra "$TMP/outside-dir" \
+link_case dir-link lib/extra . \
   "a link to a directory is refused, not walked"
 link_case link-dangling bin/crashpad_handler "$TMP/nowhere" \
   "a dangling link is refused"
@@ -495,7 +500,7 @@ for given in "$PROGRAMS/" "$PROGRAMS//"; do
 done
 ln -s "$PROGRAMS" "$TMP/linked-bundle"
 SUT_BUNDLE="$TMP/linked-bundle"
-expect_green "a bundle given through a link is walked, not skipped as a link" \
+expect_green "a bundle given through a link is walked, not refused as a link" \
   "Programs checked for their execute bit: lib/crashpad_handler." \
   -- 2.72.4 "$ON_FLOOR"
 chmod 644 "$PROGRAMS/lib/crashpad_handler"
@@ -527,8 +532,9 @@ if ((EUID != 0)); then
   programs_bundle unreadable
   printf 'secret' >"$PROGRAMS/lib/locked"
   chmod 000 "$PROGRAMS/lib/locked"
-  expect_red "a file that cannot be read is refused, not skipped" \
-    "Cannot read $PROGRAMS/lib/locked" -- 2.72.4 "$ON_FLOOR"
+  expect_red "a file that cannot be read is refused, not skipped, with why" \
+    "Cannot read $PROGRAMS/lib/locked" "Permission denied" \
+    -- 2.72.4 "$ON_FLOOR"
 
   programs_bundle unlistable
   elf "$PROGRAMS/lib/private/helper" 644
