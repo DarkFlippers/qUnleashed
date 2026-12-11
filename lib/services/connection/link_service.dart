@@ -898,10 +898,11 @@ class LinkService extends ChangeNotifier {
   /// It is not a by-hand connect: nothing is dialled that auto-connect would
   /// not dial, and a cable the user disconnected stays disconnected. Only the
   /// cable Android named, since its dialog also covers the DFU bootloader and
-  /// other USB devices. A dial still in flight is not doubled - the reconcile
-  /// this schedules waits behind it - but its claim is cleared too, so if it
-  /// then fails the cable is dialled once more. If that dial is the
-  /// remembered Bluetooth one, it is called off instead: see [_yieldToCable].
+  /// every other Flipper plugged in. A dial still in flight is not doubled -
+  /// the reconcile this schedules waits behind it - but its claim is cleared
+  /// too, so if it then fails the cable is dialled once more. If that dial is
+  /// the remembered Bluetooth one, it is called off instead: see
+  /// [_yieldToCable].
   void usbHandedOver(String deviceNode) {
     for (final device in _usbPresent) {
       if (_usbAddress(device) != deviceNode) continue;
