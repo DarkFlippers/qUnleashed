@@ -1,5 +1,6 @@
 // The reader-key wizard's Flipper: storage RPCs, and the emulation the archive
 // already drives.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart';
@@ -10,6 +11,7 @@ import '../../../components/path.dart';
 import '../../../services/emulate/service.dart';
 import '../../../services/logging.dart';
 import '../../../services/same_flipper.dart';
+import 'live_capture.dart';
 import 'reader_auth_log.dart';
 import 'reader_key_wizard.dart';
 
@@ -83,9 +85,27 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
     }
   });
 
+  StreamSubscription<Main>? _live;
+
+  @override
+  bool get isLive => _live != null;
+
   /// Inside the binding, so the emulation binds the same Flipper.
   @override
-  Future<EmulateError?> startEmulation(String path) => _onFlipper(() async {
+  Future<EmulateError?> startEmulation(
+    String path, {
+    void Function(String lines)? onLive,
+  }) => _onFlipper(() async {
+    await _endLive();
+    if (onLive != null) {
+      // From before the request: the first auths come as the dump loads.
+      _live = _client.notificationStream.listen((frame) {
+        if (!frame.hasAppDataExchangeRequest()) return;
+        onLive(
+          utf8.decode(frame.appDataExchangeRequest.data, allowMalformed: true),
+        );
+      });
+    }
     final result = await _emulate.start(
       ArchiveKey(
         name: basename(path),
@@ -93,25 +113,44 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
         state: ArchiveKeyState.synced,
         remotePath: path,
       ),
+      beforeLoad: onLive == null ? null : _askLive,
     );
     if (!result.isOk) {
+      await _endLive();
       LogService.warn('[ReaderKeyWizard] emulation refused: ${result.error}');
     }
     return result.error;
   });
 
-  @override
-  Future<bool> requestEmulationLog() => _onFlipper(() async {
+  /// The NFC app takes it only before the file loads.
+  Future<void> _askLive() async {
+    if (await _ask(emulationLiveRequest)) return;
+    LogService.info('[ReaderKeyWizard] live auths refused: ended by hand');
+    await _endLive();
+  }
+
+  /// Whether the NFC app took [request]: firmware without it refuses it.
+  Future<bool> _ask(String request) async {
     try {
       await _client.appDataExchange(
-        DataExchangeRequest(data: utf8.encode(emulationLogRequest)),
+        DataExchangeRequest(data: utf8.encode(request)),
         priority: _priority,
       );
       return true;
     } on FlipperRpcAppCmdErrorException {
       return false;
     }
-  });
+  }
+
+  Future<void> _endLive() async {
+    final live = _live;
+    _live = null;
+    await live?.cancel();
+  }
+
+  @override
+  Future<bool> requestEmulationLog() =>
+      _onFlipper(() => _ask(emulationLogRequest));
 
   /// False when the files cannot be trusted: [EmulateService] closed the run
   /// before the wizard stopped it, on a switch to another Flipper, or the
@@ -120,7 +159,12 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   @override
   Future<bool> stopEmulation() async {
     final ranToDone = _emulate.isRunning;
-    await _emulate.stop();
+    try {
+      // The app sends its last auths as it closes, before it answers.
+      await _emulate.stop();
+    } finally {
+      await _endLive();
+    }
     return ranToDone && _emulate.exitConfirmed;
   }
 }

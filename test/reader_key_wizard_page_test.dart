@@ -21,7 +21,7 @@ import 'fake_app_client.dart' show FakeAppClient;
 import 'reader_key_wizard_test.dart'
     show FakeDevice, authLine, readerRound, threeKeys;
 import 'recover_reader_keys_test.dart'
-    show FakeReaderCrack, FakeReaderKeys, keyHex, line;
+    show FakeReaderCrack, FakeReaderKeys, keyHex, line, liveFailed;
 
 const _cuid = 0x11111111;
 
@@ -670,6 +670,87 @@ void main() {
 
     expect(find.text(l10n.rkwStarting), findsOneWidget);
     expect(find.text(l10n.rkwWorking), findsNothing);
+  });
+
+  group('a capture the Flipper reports live', () {
+    String pass() => [
+      for (final id in [1, 2, 3]) liveFailed(id),
+    ].join('\n');
+
+    Future<_Harness> live(WidgetTester tester) => _started(
+      tester,
+      setUp: (d) => d
+        ..streams = true
+        ..onStop = _reader(threeKeys(), failed: 6),
+    );
+
+    testWidgets("shows the reader's tries and the keys found, then stops by "
+        'itself', (tester) async {
+      final h = await live(tester);
+      expect(
+        find.text(l10n.rkwLiveHint(ReaderKeyWizard.liveSettle.inSeconds)),
+        findsOneWidget,
+      );
+      expect(find.text(l10n.rkwLiveSearching), findsOneWidget);
+
+      h.device.pushLive(pass());
+      await _settle(tester);
+      expect(find.text(l10n.rkwSlotTitle('0', 'A')), findsOneWidget);
+      expect(find.text(l10n.rkwLiveTries(3)), findsOneWidget);
+      expect(find.text(l10n.rkwLiveListening), findsOneWidget);
+      expect(find.text(l10n.rkwLiveNoKeys), findsOneWidget);
+
+      h.device.pushLive(pass());
+      await _settle(tester);
+      for (final id in [1, 2, 3]) {
+        expect(find.text(keyHex(id)), findsOneWidget);
+      }
+      expect(
+        find.text(l10n.rkwLiveSettling(ReaderKeyWizard.liveSettle.inSeconds)),
+        findsOneWidget,
+      );
+
+      await tester.pump(ReaderKeyWizard.liveSettle);
+      await _settle(tester);
+      expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
+    });
+
+    testWidgets('left, stops once and starts nothing more', (tester) async {
+      final h = await live(tester);
+      h.device
+        ..pushLive(pass())
+        ..pushLive(pass());
+      await _settle(tester);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(ReaderKeyWizard.readerQuietAfter);
+      await _settle(tester);
+
+      expect(h.device.stops, 1);
+      expect(h.device.starts, 1);
+    });
+
+    testWidgets('says when the reader is quiet', (tester) async {
+      await live(tester);
+
+      await tester.pump(ReaderKeyWizard.readerQuietAfter);
+
+      expect(
+        find.text(
+          l10n.rkwLiveQuiet(ReaderKeyWizard.readerQuietAfter.inSeconds),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('on firmware before it, is the capture ended by hand', (
+      tester,
+    ) async {
+      await _started(tester);
+
+      expect(find.text(l10n.rkwHoldStillHint), findsOneWidget);
+      expect(find.text(l10n.rkwLiveSearching), findsNothing);
+    });
   });
 
   testWidgets('leaving the page stops the emulation', (tester) async {

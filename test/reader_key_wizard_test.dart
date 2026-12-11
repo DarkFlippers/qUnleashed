@@ -13,13 +13,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
+import 'package:qunleashed/pages/tools/mifare/mfkey32_models.dart';
+import 'package:qunleashed/pages/tools/mifare/mfkey32_recoverer.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_auth_log.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart';
 import 'package:qunleashed/services/emulate/service.dart' show EmulateError;
 import 'package:qunleashed/services/native.dart';
 
 import 'recover_reader_keys_test.dart'
-    show FakeReaderCrack, FakeReaderKeys, keyHex, line;
+    show FakeReaderCrack, FakeReaderKeys, keyHex, line, liveFailed;
 
 const _uid = [0x11, 0x11, 0x11, 0x11];
 const _cuid = 0x11111111;
@@ -53,6 +55,16 @@ class FakeDevice implements ReaderKeyDevice {
 
   /// Firmware that does not know the emulation log.
   bool refuseLog = false;
+
+  /// Firmware that sends a reader's auths as they happen, when asked.
+  bool streams = false;
+  void Function(String lines)? _onLive;
+
+  /// Whether the last start asked for the auths as they happen.
+  bool liveAsked = false;
+
+  /// The auths the firmware sends as it closes, before it answers the stop.
+  String? drainOnStop;
   Object? logThrows;
   int logRequests = 0;
   bool failWrites = false;
@@ -98,10 +110,24 @@ class FakeDevice implements ReaderKeyDevice {
   Future<void> delete(String path) async => files.remove(path);
 
   @override
-  Future<EmulateError?> startEmulation(String path) async {
+  bool get isLive => _onLive != null;
+
+  /// Sends [lines] as the firmware does while the emulation runs.
+  void pushLive(String lines) => _onLive?.call(lines);
+
+  @override
+  Future<EmulateError?> startEmulation(
+    String path, {
+    void Function(String lines)? onLive,
+  }) async {
     starts++;
+    liveAsked = onLive != null;
+    _onLive = null;
     await holdStart?.future;
-    if (refuse == null) emulating = path;
+    if (refuse == null) {
+      emulating = path;
+      if (streams) _onLive = onLive;
+    }
     return refuse;
   }
 
@@ -117,6 +143,8 @@ class FakeDevice implements ReaderKeyDevice {
   Future<bool> stopEmulation() async {
     stops++;
     emulating = null;
+    if (drainOnStop case final lines?) pushLive(lines);
+    _onLive = null;
     onStop?.call(files);
     if (stopThrows case final thrown?) throw thrown;
     return !stopUnanswered;
@@ -204,7 +232,244 @@ Future<void> _capture(ReaderKeyWizard wizard) async {
   await wizard.finishCapture();
 }
 
+/// Counts the cracks of tries sent live, by their nonces: [liveFailed] gives
+/// them an `nt` from 0x50000.
+class _LiveCracks extends FakeReaderCrack {
+  int live = 0;
+
+  @override
+  Future<PairResult> pairKey(
+    int uid,
+    ReaderAttempt attempt,
+    List<ReaderAttempt> partners,
+  ) {
+    if (attempt.nt >> 16 == 0x5) live++;
+    return super.pairKey(uid, attempt, partners);
+  }
+}
+
+/// What a capture has followed so far, when it follows one.
+LiveCaptureView? _live(ReaderKeyWizard wizard) => switch (wizard.state) {
+  WizardCapturing(:final live) => live,
+  _ => null,
+};
+
+/// A reader trying keys 1, 2 and 3 on sector 0 once each, as sent live.
+String _livePass() => [
+  for (final id in [1, 2, 3]) liveFailed(id),
+].join('\n');
+
 void main() {
+  group('a capture followed live', () {
+    Future<(FakeDevice, ReaderKeyWizard)> capturing({
+      bool streams = true,
+      FakeReaderCrack? recoverer,
+    }) async {
+      final device = FakeDevice()
+        ..streams = streams
+        ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+      final wizard = _wizard(device, recoverer: recoverer);
+      await wizard.startCapture();
+      return (device, wizard);
+    }
+
+    testWidgets('stops by itself once every key the reader tried is in and '
+        'nothing new comes', (tester) async {
+      final (device, wizard) = await capturing();
+      expect(device.liveAsked, isTrue);
+
+      device.pushLive(_livePass());
+      await tester.pump();
+      expect(_live(wizard)?.tries, {(0, MfcKeyType.a): 3});
+      expect(_live(wizard)?.complete, isFalse);
+
+      device.pushLive(_livePass());
+      await tester.pump();
+      expect(_live(wizard)?.keys.map((k) => k.key), [
+        keyHex(1),
+        keyHex(2),
+        keyHex(3),
+      ]);
+      expect(_live(wizard)?.complete, isTrue);
+
+      await tester.pump(
+        ReaderKeyWizard.liveSettle - const Duration(milliseconds: 1),
+      );
+      expect(device.stops, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(device.stops, 1);
+      expect(wizard.state, isA<WizardTesting>());
+    });
+
+    testWidgets('the reader going round again does not hold the stop off, '
+        'a key not seen before does', (tester) async {
+      final (device, wizard) = await capturing();
+      device
+        ..pushLive(_livePass())
+        ..pushLive(_livePass());
+      await tester.pump();
+
+      await tester.pump(const Duration(milliseconds: 1500));
+      device.pushLive(liveFailed(5));
+      await tester.pump();
+      expect(_live(wizard)?.complete, isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      expect(device.stops, 0, reason: 'a try no key opens');
+
+      device.pushLive(liveFailed(5));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1500));
+      device.pushLive(_livePass());
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(device.stops, 1, reason: 'going round is not news');
+    });
+
+    testWidgets('a sector key not seen before holds the stop off, even with '
+        'every key in', (tester) async {
+      final (device, wizard) = await capturing();
+      device
+        ..pushLive(_livePass())
+        ..pushLive(_livePass());
+      await tester.pump(const Duration(milliseconds: 1500));
+
+      device.pushLive('Sec 1 key A ok');
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(_live(wizard)?.complete, isTrue);
+      expect(device.stops, 0);
+
+      await tester.pump(ReaderKeyWizard.liveSettle);
+      await tester.pump();
+      expect(device.stops, 1);
+    });
+
+    testWidgets('the auths sent as the stop closes the app are left to the '
+        "round's log", (tester) async {
+      final recoverer = _LiveCracks();
+      final (device, wizard) = await capturing(recoverer: recoverer);
+      device.drainOnStop = _livePass();
+
+      await wizard.finishCapture();
+      await tester.pump();
+
+      expect(wizard.state, isA<WizardTesting>());
+      expect(recoverer.live, 0);
+    });
+
+    testWidgets('auths made as it starts count, and a reader done by then '
+        'is stopped once it is under way', (tester) async {
+      final device = FakeDevice()
+        ..streams = true
+        ..holdLog = Completer()
+        ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+      final wizard = _wizard(device);
+      final starting = wizard.startCapture();
+      await tester.pump();
+      device
+        ..pushLive(_livePass())
+        ..pushLive(_livePass());
+      await tester.pump(ReaderKeyWizard.readerQuietAfter);
+      expect(device.stops, 0);
+
+      device.holdLog!.complete();
+      await starting;
+      expect(_live(wizard)?.tries, {(0, MfcKeyType.a): 6});
+      expect(_live(wizard)?.quiet, isFalse);
+
+      await tester.pump(ReaderKeyWizard.liveSettle);
+      await tester.pump();
+      expect(device.stops, 1);
+    });
+
+    testWidgets("the keys found live open the round's log without a crack", (
+      tester,
+    ) async {
+      final recoverer = _LiveCracks();
+      final (device, wizard) = await capturing(recoverer: recoverer);
+      device
+        ..pushLive(_livePass())
+        ..pushLive(_livePass());
+      await tester.pump();
+      final cracked = recoverer.attacked;
+
+      await wizard.finishCapture();
+
+      expect(wizard.state, isA<WizardTesting>());
+      expect(recoverer.attacked, cracked);
+    });
+
+    testWidgets('a reader saying nothing for a while is said to be quiet, '
+        'until it does', (tester) async {
+      final (device, wizard) = await capturing();
+
+      await tester.pump(
+        ReaderKeyWizard.readerQuietAfter - const Duration(milliseconds: 1),
+      );
+      expect(_live(wizard)?.quiet, isFalse);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(_live(wizard)?.quiet, isTrue);
+
+      device.pushLive('Sec 0 key A ok');
+      await tester.pump();
+      expect(_live(wizard)?.quiet, isFalse);
+      expect(device.stops, 0);
+    });
+
+    testWidgets('on firmware before it, is ended by hand', (tester) async {
+      final (device, wizard) = await capturing(streams: false);
+
+      expect(wizard.state, isA<WizardCapturing>());
+      expect(_live(wizard), isNull);
+      device.pushLive(_livePass());
+      await tester.pump(const Duration(seconds: 30));
+      expect(device.stops, 0);
+    });
+
+    testWidgets('a crack failing leaves it to be ended by hand', (
+      tester,
+    ) async {
+      final (device, wizard) = await capturing(
+        recoverer: FakeReaderCrack(
+          onAttack: (_) => throw StateError('no engine'),
+        ),
+      );
+
+      device
+        ..pushLive(_livePass())
+        ..pushLive(_livePass());
+      await tester.pump();
+
+      expect(wizard.state, isA<WizardCapturing>());
+      expect(_live(wizard), isNull);
+      await tester.pump(const Duration(seconds: 30));
+      expect(device.stops, 0);
+    });
+
+    // testWidgets fails a test that leaves a timer pending.
+    testWidgets('refused the log, leaves nothing of it running', (
+      tester,
+    ) async {
+      final device = FakeDevice()
+        ..streams = true
+        ..refuseLog = true;
+      final wizard = _wizard(device);
+
+      await wizard.startCapture();
+
+      expect(_error(wizard), ReaderKeyWizardError.firmware);
+    });
+
+    testWidgets('a test round is not followed', (tester) async {
+      final (device, wizard) = await capturing();
+      await wizard.finishCapture();
+
+      expect(wizard.state, isA<WizardTesting>());
+      expect(device.liveAsked, isFalse);
+    });
+  });
+
   test('a capture emulates a blank card, and the first test follows with the '
       'key the reader tried last', () async {
     final device = FakeDevice()

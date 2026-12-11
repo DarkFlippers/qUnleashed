@@ -70,7 +70,13 @@ class EmulateService {
   bool get exitConfirmed => _exitConfirmed;
   bool _exitConfirmed = false;
 
-  Future<EmulateResult> start(ArchiveKey key) => _bound(() => _start(key));
+  /// Emulates [key]. [beforeLoad] runs once the app is open and before the
+  /// file loads, for requests the app takes only then; a throw from it fails
+  /// the start.
+  Future<EmulateResult> start(
+    ArchiveKey key, {
+    Future<void> Function()? beforeLoad,
+  }) => _bound(() => _start(key, beforeLoad));
 
   /// Opens [appName]'s RPC scene with no file loaded, for requests of the
   /// app's own over DataExchange. [stop] closes it.
@@ -97,7 +103,10 @@ class EmulateService {
     return binding.run(body);
   }
 
-  Future<EmulateResult> _start(ArchiveKey key) async {
+  Future<EmulateResult> _start(
+    ArchiveKey key,
+    Future<void> Function()? beforeLoad,
+  ) async {
     // A file handed to an app of its own is opened by [launchApp], never
     // emulated: that app has no RPC scene to load it into. The callers keep
     // such files away from here already; this is the rule, not the filter.
@@ -111,6 +120,16 @@ class EmulateService {
     if (opened != null) return EmulateResult.fail(opened);
 
     try {
+      await beforeLoad?.call();
+    } catch (e, st) {
+      LogService.warn(
+        '[Emulate] request before the file failed: '
+        '${LogService.describe(e, st)}',
+      );
+      return _closeFailed(EmulateError.appStartFailed);
+    }
+
+    try {
       await _client.appLoadFile(
         AppLoadFileRequest(path: key.remotePath),
         timeout: const Duration(seconds: 10),
@@ -119,15 +138,20 @@ class EmulateService {
       // As in [_openApp]: loadFileFailed renders one message for every way a
       // file can fail to load.
       LogService.warn('[Emulate] appLoadFile failed: $e');
-      _running = true;
-      await stop();
-      return EmulateResult.fail(EmulateError.loadFileFailed);
+      return _closeFailed(EmulateError.loadFileFailed);
     }
 
     _running = true;
     _activeKey = key;
     _sceneLoaded = true;
     return EmulateResult.ok();
+  }
+
+  /// Closes the app a start opened, failing the start with [error].
+  Future<EmulateResult> _closeFailed(EmulateError error) async {
+    _running = true;
+    await stop();
+    return EmulateResult.fail(error);
   }
 
   /// Starts [appName] in RPC mode and waits until it says so: null once it

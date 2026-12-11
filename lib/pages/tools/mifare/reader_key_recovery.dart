@@ -172,7 +172,11 @@ Future<ReaderRecovery> recoverReaderKeys(
       for (var at = 2 * i; at < 2 * i + 2; at++) {
         if (!loose(at)) continue;
         final partners = [
-          for (var p = at + 1; p < halves.length && p - at <= _pairReach; p++)
+          for (
+            var p = at + 1;
+            p < halves.length && p - at <= readerPairReach;
+            p++
+          )
             if (loose(p)) halves[p],
         ];
         if (partners.isEmpty) continue;
@@ -207,4 +211,4 @@ Future<ReaderRecovery> recoverReaderKeys(
 /// reach. Beyond it, a sector key with many unopened halves - a reader trying
 /// a list of keys once each, which nothing can recover - would have every
 /// pair tried, each a small chance of a false key.
-const _pairReach = 8;
+const readerPairReach = 8;

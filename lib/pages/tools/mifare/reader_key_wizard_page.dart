@@ -466,6 +466,72 @@ class _ReadSource extends StatelessWidget {
   }
 }
 
+/// What the reader has done so far in a capture the Flipper reports live.
+class _LiveView extends StatelessWidget {
+  const _LiveView(this.live);
+
+  final LiveCaptureView live;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final muted = TextStyle(color: colors.textSecondary);
+    final mono = TextStyle(fontFamily: 'monospace', color: colors.textPrimary);
+    String slotName(ReaderSlot slot) =>
+        l10n.rkwSlotTitle('${slot.$1}', slot.$2.letter);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Spinning(switch (live) {
+          LiveCaptureView(complete: true) => l10n.rkwLiveSettling(
+            ReaderKeyWizard.liveSettle.inSeconds,
+          ),
+          LiveCaptureView(:final tries) when tries.isEmpty =>
+            l10n.rkwLiveSearching,
+          _ => l10n.rkwLiveListening,
+        }),
+        if (live.quiet) ...[
+          const SizedBox(height: 8),
+          Text(
+            l10n.rkwLiveQuiet(ReaderKeyWizard.readerQuietAfter.inSeconds),
+            style: TextStyle(color: colors.danger),
+          ),
+        ],
+        if (live.tries.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          for (final MapEntry(key: sector, value: count) in live.tries.entries)
+            Row(
+              children: [
+                Expanded(child: Text(slotName(sector))),
+                Text(l10n.rkwLiveTries(count), style: muted),
+              ],
+            ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.rkwLiveKeysTitle,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (live.keys.isEmpty)
+            Text(l10n.rkwLiveNoKeys, style: muted)
+          else
+            for (final (:slot, :key) in live.keys)
+              Row(
+                children: [
+                  Expanded(child: Text(slotName(slot), style: muted)),
+                  Text(key, style: mono),
+                ],
+              ),
+        ],
+      ],
+    );
+  }
+}
+
 /// A spinner beside [text], for work the user waits on.
 class _Spinning extends StatelessWidget {
   const _Spinning(this.text);
@@ -547,10 +613,16 @@ class _Run extends StatelessWidget {
           _ => l10n.rkwStarting,
         }),
       ],
-      WizardCapturing() => [
+      WizardCapturing(:final live) => [
         Text(l10n.rkwHoldStill, style: heading),
         const SizedBox(height: 8),
-        Text(l10n.rkwHoldStillHint, style: hint),
+        Text(
+          live == null
+              ? l10n.rkwHoldStillHint
+              : l10n.rkwLiveHint(ReaderKeyWizard.liveSettle.inSeconds),
+          style: hint,
+        ),
+        if (live != null) ...[const SizedBox(height: 16), _LiveView(live)],
         const SizedBox(height: 24),
         FilledButton(
           onPressed: run('finish', wizard.finishCapture),

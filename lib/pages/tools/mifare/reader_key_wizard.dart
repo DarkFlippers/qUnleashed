@@ -27,6 +27,7 @@ import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
 import 'known_key_filter.dart';
+import 'live_capture.dart';
 import 'mfc_dump.dart';
 import 'mfkey32_models.dart';
 import 'mfkey32_recoverer.dart';
@@ -58,7 +59,17 @@ abstract interface class ReaderKeyDevice {
   Future<void> delete(String path);
 
   /// Emulates the card in [path]: null once it does, otherwise why not.
-  Future<EmulateError?> startEmulation(String path);
+  ///
+  /// With [onLive], the firmware is first asked to send the reader's auths as
+  /// they happen: each batch of lines goes to [onLive] until the emulation
+  /// stops, and [isLive] says whether it agreed.
+  Future<EmulateError?> startEmulation(
+    String path, {
+    void Function(String lines)? onLive,
+  });
+
+  /// Whether the emulation running sends the reader's auths as they happen.
+  bool get isLive;
 
   /// Asks the emulation for [pathEmulationLog] when it stops. False when the
   /// firmware does not know how.
@@ -112,9 +123,6 @@ enum ReaderKeyWizardError {
   bool get retryable =>
       this != firmware && this != shadowUnreadable && this != engineUnavailable;
 }
-
-/// A sector key, as a reader names it in an auth.
-typedef ReaderSlot = (int, MfcKeyType);
 
 /// What the run has learnt of one sector key the reader authenticated to.
 class ReaderKeySlot {
@@ -190,7 +198,35 @@ class WizardBusy extends ReaderKeyWizardState {
 
 /// Emulating a blank card: hold it to the reader until it gives up.
 class WizardCapturing extends ReaderKeyWizardState {
-  const WizardCapturing();
+  const WizardCapturing({this.live});
+
+  /// What the reader has done so far, on firmware that says as it happens;
+  /// null where the capture is ended by hand.
+  final LiveCaptureView? live;
+}
+
+/// A capture as it goes.
+class LiveCaptureView {
+  const LiveCaptureView({
+    required this.tries,
+    required this.keys,
+    required this.complete,
+    required this.quiet,
+  });
+
+  /// How many auths the reader made to each sector key, in the order it
+  /// first made one.
+  final Map<ReaderSlot, int> tries;
+
+  /// Each sector key's keys, in the order they first opened one of its tries.
+  final List<({ReaderSlot slot, String key})> keys;
+
+  /// Every key the reader tried is recovered: the capture stops once nothing
+  /// new comes for [ReaderKeyWizard.liveSettle].
+  final bool complete;
+
+  /// No auth yet, [ReaderKeyWizard.readerQuietAfter] into the capture.
+  final bool quiet;
 }
 
 /// Emulating [test]: hold it to the reader, then say whether it opened.
@@ -244,6 +280,14 @@ class ReaderKeyWizard extends ChangeNotifier {
        _recoverer = recoverer ?? NativeMfKey32Recoverer(),
        _filterOver = filterOver ?? nativeKnownKeyFilter;
 
+  /// How long a capture holding every key the reader tried waits for anything
+  /// new before it stops.
+  static const liveSettle = Duration(seconds: 2);
+
+  /// How long a capture waits for the reader's first auth before saying the
+  /// reader is quiet.
+  static const readerQuietAfter = Duration(seconds: 10);
+
   final ReaderKeyDevice _device;
   final MfKey32Recoverer _recoverer;
   final KnownKeyFilter Function(Iterable<String> keys) _filterOver;
@@ -252,6 +296,20 @@ class ReaderKeyWizard extends ChangeNotifier {
   MfcDump _dump;
   ReaderKeyWizardState _state = const WizardIdle();
   bool _disposed = false;
+
+  /// The capture under way, followed as it happens.
+  LiveCapture? _live;
+
+  /// Lines are taken one batch after another: a crack is awaited.
+  Future<void> _liveTaken = Future<void>.value();
+  Timer? _settle;
+
+  /// Runs for [readerQuietAfter] from the start of a capture followed live.
+  Timer? _quietTimer;
+
+  /// The keys the last capture found live: they open its log's tries
+  /// without an attack.
+  List<String> _liveKeys = const [];
 
   /// The Flipper may hold a shadow of this run that [_dump] lacks: set once
   /// it emulates, cleared once a round is read back or the shadow deleted.
@@ -406,13 +464,29 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _fail(ReaderKeyWizardError.storage, 'prepare', e, st);
     }
     if (_disposed) return;
+    final capture = _test == null;
+    _endLive();
+    if (capture) {
+      // Ahead of the start: the first auths can come as the dump loads.
+      _live = LiveCapture(
+        cuid: _dump.cuid,
+        recoverer: _recoverer,
+        filterOver: _filterOver,
+      );
+      _quietTimer = Timer(readerQuietAfter, _showCapture);
+    }
     final EmulateError? refused;
     try {
-      refused = await _device.startEmulation(dumpPath);
+      refused = await _device.startEmulation(
+        dumpPath,
+        onLive: capture ? _onLive : null,
+      );
     } catch (e, st) {
+      _endLive();
       return _fail(ReaderKeyWizardError.emulate, 'start', e, st);
     }
     if (refused != null) {
+      _endLive();
       return _emit(
         WizardFailed(
           refused == EmulateError.busy
@@ -439,18 +513,101 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _emit(const WizardFailed(ReaderKeyWizardError.firmware));
     }
     if (_disposed) return _stopUnread();
+    // A test round, or firmware without live auths: the user ends it.
+    if (!_device.isLive) _endLive();
     _emit(switch (_test) {
-      null => const WizardCapturing(),
+      null => _capturing(),
       final test => WizardTesting(test, readerMissed: _missed),
     });
   }
 
+  WizardCapturing _capturing() => WizardCapturing(
+    live: switch (_live) {
+      final live? => LiveCaptureView(
+        tries: live.tries,
+        keys: live.keys,
+        complete: live.complete,
+        quiet: _quietTimer?.isActive == false && live.tries.isEmpty,
+      ),
+      null => null,
+    },
+  );
+
+  void _showCapture() {
+    if (_state is WizardCapturing) _emit(_capturing());
+  }
+
+  void _onLive(String lines) {
+    final live = _live;
+    if (live == null) return;
+    final (:auths, :dropped) = parseLiveLines(lines);
+    if (dropped != null) {
+      // Missing from the live view only: the round's log keeps every auth.
+      LogService.info('[ReaderKeyWizard] Flipper dropped $dropped live auths');
+    }
+    if (auths.isEmpty) return;
+    _liveTaken = _liveTaken.then(
+      (_) => guarded('[ReaderKeyWizard] live', () => _take(live, auths)),
+    );
+  }
+
+  Future<void> _take(LiveCapture live, List<LiveAuth> auths) async {
+    var news = false;
+    try {
+      for (final auth in auths) {
+        if (await live.take(auth)) news = true;
+      }
+    } catch (e, st) {
+      // An engine missing is the round's crack's to report; else, a bug.
+      final line =
+          '[ReaderKeyWizard] live crack failed: ${LogService.describe(e, st)}';
+      e is NativeEngineUnavailable
+          ? LogService.warn(line)
+          : LogService.error(line);
+      if (_live == live) {
+        _endLive();
+        _showCapture();
+      }
+      return;
+    }
+    if (_live != live) return;
+    // Only news restarts the wait; the reader going round again does not.
+    if (news) {
+      _settle?.cancel();
+      _settle = live.complete ? _stopOnceSettled() : null;
+    }
+    _showCapture();
+  }
+
+  /// Stops the capture after [liveSettle], or once it is under way if it is
+  /// still starting then.
+  Timer _stopOnceSettled() => Timer(liveSettle, () {
+    if (_state is WizardCapturing) {
+      unawaited(guarded('[ReaderKeyWizard] stop', finishCapture));
+    } else {
+      _settle = _stopOnceSettled();
+    }
+  });
+
+  void _endLive() {
+    _settle?.cancel();
+    _settle = null;
+    _quietTimer?.cancel();
+    _quietTimer = null;
+    _live?.dispose();
+    _live = null;
+  }
+
   /// Stops an emulation no round will be read back from.
-  Future<void> _stopUnread() =>
-      guarded('[ReaderKeyWizard] stop unread', _device.stopEmulation);
+  Future<void> _stopUnread() {
+    _endLive();
+    return guarded('[ReaderKeyWizard] stop unread', _device.stopEmulation);
+  }
 
   /// Stops emulating and works out what the reader did.
   Future<void> _finish() async {
+    _liveKeys = _live?.keys.map((k) => k.key).toList() ?? const [];
+    _endLive();
     _emit(const WizardBusy(finishing: true));
     final bool vouched;
     try {
@@ -699,11 +856,15 @@ class ReaderKeyWizard extends ChangeNotifier {
   Future<void> _crack(List<MfKey32Nonce> nonces) async {
     final groups = groupReaderNonces(nonces);
     if (groups.isEmpty) return;
-    // A test's reader fails with the keys it was found to try: those open
-    // their nonces without an attack.
+    // A test's reader fails with the keys it was found to try, and a
+    // capture's with those found live: those open their nonces without an
+    // attack.
     KnownKeyFilter found;
     try {
-      found = _filterOver({for (final keys in _keys.values) ...keys});
+      found = _filterOver({
+        for (final keys in _keys.values) ...keys,
+        ..._liveKeys,
+      });
     } catch (e, st) {
       LogService.warn(
         '[ReaderKeyWizard] filter over keys found unavailable: '
@@ -771,6 +932,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _endLive();
     // Left emulating, the Flipper would answer the reader until someone
     // closed the NFC app by hand. A start still under way stops itself.
     if (_emulating) {

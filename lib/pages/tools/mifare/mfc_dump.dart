@@ -36,6 +36,9 @@ enum MfcType {
   static int trailerOf(int sector) => firstBlockOf(sector + 1) - 1;
 }
 
+/// A sector key, as a reader names it in an auth.
+typedef ReaderSlot = (int, MfcKeyType);
+
 enum MfcKeyType {
   a('A'),
   b('B');

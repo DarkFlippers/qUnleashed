@@ -171,6 +171,88 @@ void main() {
     );
   });
 
+  group('a live emulation', () {
+    test('is asked for after the app opens and before the dump loads, and '
+        'hands on its lines until the stop', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final lines = <String>[];
+
+      expect(
+        await device.startEmulation('/ext/nfc/x.nfc', onLive: lines.add),
+        isNull,
+      );
+      expect(device.isLive, isTrue);
+      expect(client.calls, [
+        'appStart(NFC, RPC)',
+        'appDataExchange(mfc_emulation_live)',
+        'appLoadFile(/ext/nfc/x.nfc)',
+      ]);
+
+      client.push('Sec 0 key A ok\n');
+      await pumpEventQueue();
+      expect(lines, ['Sec 0 key A ok\n'], reason: 'app state frames are not');
+
+      await device.stopEmulation();
+      client.push('Sec 1 key A ok\n');
+      await pumpEventQueue();
+      expect(lines, hasLength(1));
+      expect(device.isLive, isFalse);
+    });
+
+    test('hands on the auths that come as the dump loads', () async {
+      client.onExchange = (_) => client.push('Sec 0 key A ok\n');
+      final lines = <String>[];
+
+      await FlipperReaderKeyDevice(client)
+          .startEmulation('/ext/nfc/x.nfc', onLive: lines.add);
+      await pumpEventQueue();
+
+      expect(lines, ['Sec 0 key A ok\n']);
+    });
+
+    test(
+      'refused is firmware before it: the dump loads all the same',
+      () async {
+        client.exchangeThrows = rpcFailure(FlipperRpcAppCmdErrorException.new);
+        final device = FlipperReaderKeyDevice(client);
+
+        expect(
+          await device.startEmulation('/ext/nfc/x.nfc', onLive: (_) {}),
+          isNull,
+        );
+        expect(device.isLive, isFalse);
+        expect(client.calls.last, 'appLoadFile(/ext/nfc/x.nfc)');
+      },
+    );
+
+    test('is not asked for without a listener', () async {
+      final device = FlipperReaderKeyDevice(client);
+
+      await device.startEmulation('/ext/nfc/x.nfc');
+
+      expect(client.calls, [
+        'appStart(NFC, RPC)',
+        'appLoadFile(/ext/nfc/x.nfc)',
+      ]);
+      expect(device.isLive, isFalse);
+    });
+
+    test('refused to start, hands on nothing', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final lines = <String>[];
+      client.loadThrows = StateError('no file');
+
+      expect(
+        await device.startEmulation('/ext/nfc/x.nfc', onLive: lines.add),
+        EmulateError.loadFileFailed,
+      );
+      client.push('Sec 0 key A ok\n');
+      await pumpEventQueue();
+      expect(lines, isEmpty);
+      expect(device.isLive, isFalse);
+    });
+  });
+
   group('a stop', () {
     test('the Flipper answers vouches for the files', () async {
       final device = FlipperReaderKeyDevice(client);

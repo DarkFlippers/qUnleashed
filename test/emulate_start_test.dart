@@ -55,6 +55,33 @@ void main() {
     });
   });
 
+  group('a request before the file', () {
+    test('goes between the app opening and the file loading', () async {
+      final result = await service.start(
+        key(),
+        beforeLoad: () async => client.calls.add('before load'),
+      );
+
+      expect(result.isOk, isTrue);
+      expect(client.calls, [
+        'appStart(Sub-GHz, RPC)',
+        'before load',
+        'appLoadFile(/ext/subghz/garage.sub)',
+      ]);
+    });
+
+    test('that throws fails the start and closes the app', () async {
+      final result = await service.start(
+        key(),
+        beforeLoad: () async => throw StateError('link went'),
+      );
+
+      expect(result.error, EmulateError.appStartFailed);
+      expect(service.isRunning, isFalse);
+      expect(client.calls, ['appStart(Sub-GHz, RPC)', 'appExit']);
+    });
+  });
+
   group('an app opened with no file', () {
     test('is started in RPC mode, loads nothing, and closes on stop', () async {
       final result = await service.open('NFC');
