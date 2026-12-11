@@ -39,7 +39,8 @@ List<String> _usbDevices(String xml) =>
 /// plain decimal digits. A null fails the comparison on purpose: Android skips
 /// an id it cannot parse, and a skipped id matches every vendor or product -
 /// a class-only entry, `vendor-id=""` and `vendor-id=" 1155"` all widen the
-/// filter, which is what #641 was.
+/// filter, which is what #641 was. Hex, which Android also accepts, is refused
+/// too, to keep the file to one spelling.
 (int?, int?) _ids(String entry) {
   int? attribute(String name) {
     final digits = RegExp('$name="(\\d+)"').firstMatch(entry)?[1];
