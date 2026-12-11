@@ -12,6 +12,9 @@ import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 /// What the firmware writes for a card it read in part: block 2 never read,
 /// sector 0's key B never found. Shaped like `mf_classic_save`'s output,
 /// comments included.
+const _trailer = 'FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF';
+const _zeros = '00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00';
+
 String _firmwareFile({int version = 4, String atqa = '00 04'}) {
   final lines = [
     'Filetype: Flipper NFC device',
@@ -124,6 +127,25 @@ void main() {
       expect(_value(text, 'Block 255'), trailer);
     });
 
+    test('Mini: its name, SAK and ATQA, and 5 sectors', () {
+      final dump = MfcDump.blank(uid: const [1, 2, 3, 4], type: MfcType.mini);
+      final text = dump.render();
+
+      expect(_value(text, 'Mifare Classic type'), 'MINI');
+      expect(_value(text, 'SAK'), '09');
+      expect(_value(text, 'ATQA'), '00 08');
+      expect(dump.blocks, hasLength(20));
+    });
+
+    test('4K with a 7-byte UID: ATQA says both', () {
+      final text = MfcDump.blank(
+        uid: const [4, 1, 2, 3, 4, 5, 6],
+        type: MfcType.classic4k,
+      ).render();
+
+      expect(_value(text, 'ATQA'), '00 42');
+    });
+
     test('every key reads as the factory default', () {
       final dump = MfcDump.blank(uid: const [1, 2, 3, 4]);
       for (var sector = 0; sector < 16; sector++) {
@@ -188,6 +210,36 @@ void main() {
       expect(dump.render().split('\n'), containsAllInOrder(fields));
     });
 
+    test('a 2K reads as 32 sectors of 4 blocks', () {
+      final text = [
+        ..._firmwareFile()
+            .replaceFirst('Mifare Classic type: 1K', 'Mifare Classic type: 2K')
+            .split('\n')
+            .where((l) => l.isNotEmpty),
+        for (var i = 64; i < 128; i++)
+          'Block $i: ${i % 4 == 3 ? _trailer : _zeros}',
+      ].join('\n');
+      final dump = MfcDump.parse(text);
+
+      expect(dump.blocks, hasLength(128));
+      expect(dump.keyOf(31, MfcKeyType.a), 'FFFFFFFFFFFF');
+    });
+
+    test('of a key given twice, the first counts, as in the firmware', () {
+      final text = _firmwareFile().replaceFirst(
+        'Block 5:',
+        'Block 4: 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44 44\nBlock 5:',
+      );
+
+      expect(MfcDump.parse(text).blocks[4], List.filled(16, 0));
+    });
+
+    test('version 3 already wrote ATQA high byte first', () {
+      final dump = MfcDump.parse(_firmwareFile(version: 3, atqa: '00 04'));
+
+      expect(dump.atqa, [0x00, 0x04]);
+    });
+
     test('version 2 kept ATQA low byte first; it is written high first', () {
       final dump = MfcDump.parse(_firmwareFile(version: 2, atqa: '04 00'));
 
@@ -228,6 +280,39 @@ void main() {
       );
     });
 
+    test('changes one line of the file, on a 4K too', () {
+      final before = MfcDump.blank(
+        uid: const [4, 1, 2, 3, 4, 5, 6],
+        type: MfcType.classic4k,
+      );
+      final after = before.withKey(14, MfcKeyType.b, 'B0B1B2B3B4B5');
+      final a = before.render().split('\n');
+      final b = after.render().split('\n');
+
+      expect(b, hasLength(a.length));
+      final changed = [
+        for (var i = 0; i < a.length; i++)
+          if (a[i] != b[i]) b[i],
+      ];
+      expect(changed, [
+        'Block 59: FF FF FF FF FF FF FF 07 80 69 B0 B1 B2 B3 B4 B5',
+      ]);
+    });
+
+    test('into a trailer the firmware read none of, only the key', () {
+      final text = _firmwareFile().replaceFirst(
+        'Block 7: FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF',
+        'Block 7: ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ??',
+      );
+      final after = MfcDump.parse(text)
+          .withKey(1, MfcKeyType.a, 'A0A1A2A3A4A5');
+
+      expect(
+        _value(after.render(), 'Block 7'),
+        'A0 A1 A2 A3 A4 A5 ?? ?? ?? ?? ?? ?? ?? ?? ?? ??',
+      );
+    });
+
     test('a 4K sector past 31 keeps its trailer at the 16th block', () {
       final dump = MfcDump.blank(
         uid: const [1, 2, 3, 4],
@@ -250,11 +335,16 @@ void main() {
           () => dump.withKey(0, MfcKeyType.a, 'G0A1A2A3A4A5'),
           throwsArgumentError,
         );
+        // The sector check's own error: indexing past the blocks throws one
+        // too, which would pass a bare throwsRangeError without it.
+        final offTheCard = throwsA(
+          isA<RangeError>().having((e) => e.name, 'name', 'sector'),
+        );
         expect(
           () => dump.withKey(16, MfcKeyType.a, 'A0A1A2A3A4A5'),
-          throwsRangeError,
+          offTheCard,
         );
-        expect(() => dump.keyOf(-1, MfcKeyType.a), throwsRangeError);
+        expect(() => dump.keyOf(-1, MfcKeyType.a), offTheCard);
       },
     );
   });
@@ -271,6 +361,19 @@ void main() {
       'a short ATQA': _replacing(good, 'ATQA', '04'),
       'a missing block': _without(good, 'Block 63'),
       'a short block': _replacing(good, 'Block 5', '00 00'),
+      'a long block': _replacing(good, 'Block 5', '${'00 ' * 16}00'),
+      'an unknown UID byte': _replacing(good, 'UID', 'DE AD ?? EF'),
+      'a version the firmware no longer loads': _replacing(
+        good,
+        'Version',
+        '1',
+      ),
+      'no data format version': _without(good, 'Data format version'),
+      'data format 1, whose bytes load as unread': _replacing(
+        good,
+        'Data format version',
+        '1',
+      ),
       'a signed byte': _replacing(good, 'Block 5', '-1 ${'00 ' * 15}'.trim()),
       'a non-hex byte': _replacing(good, 'Block 5', 'G0 ${'00 ' * 15}'.trim()),
     };

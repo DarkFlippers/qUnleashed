@@ -43,7 +43,10 @@ class MfcDump {
     required this.sak,
     required this.type,
     required List<List<int?>> blocks,
-  }) : uid = List.unmodifiable(uid),
+  }) : assert(atqa.length == 2),
+       assert(blocks.length == type.blocks),
+       assert(blocks.every((b) => b.length == 16)),
+       uid = List.unmodifiable(uid),
        atqa = List.unmodifiable(atqa),
        blocks = List.unmodifiable(blocks.map(List<int?>.unmodifiable));
 
@@ -105,6 +108,10 @@ class MfcDump {
   ///
   /// A `??` byte stays unknown and is written back as `??`: the firmware
   /// writes one for a byte it never read, and loads the block as unread.
+  ///
+  /// Refuses a file older than the firmware loads as written - before
+  /// version 2, or before data format 2, whose bytes it loads as unread -
+  /// since writing it back as current would turn those into known ones.
   factory MfcDump.parse(String text) {
     final fields = <String, String>{};
     for (final raw in const LineSplitter().convert(text)) {
@@ -112,9 +119,11 @@ class MfcDump {
       if (line.isEmpty || line.startsWith('#')) continue;
       final colon = line.indexOf(':');
       if (colon <= 0) continue;
-      fields[line.substring(0, colon).trim()] = line
-          .substring(colon + 1)
-          .trim();
+      // The first wins, as in the firmware's loader, which scans forward.
+      fields.putIfAbsent(
+        line.substring(0, colon).trim(),
+        () => line.substring(colon + 1).trim(),
+      );
     }
 
     String field(String key) =>
@@ -133,7 +142,9 @@ class MfcDump {
       throw const FormatException('not a Flipper NFC file');
     }
     final version = int.tryParse(field('Version'));
-    if (version == null) throw const FormatException('no version');
+    if (version == null || version < _lsbAtqaVersion) {
+      throw const FormatException('a version the firmware does not load');
+    }
     if (field('Device type') != _deviceType) {
       throw const FormatException('not a MIFARE Classic dump');
     }
@@ -142,6 +153,10 @@ class MfcDump {
         .where((t) => t.fileName == typeName)
         .firstOrNull;
     if (type == null) throw FormatException('unknown type "$typeName"');
+    final dataFormat = int.tryParse(fields['Data format version'] ?? '');
+    if (dataFormat == null || dataFormat < _dataFormatVersion) {
+      throw const FormatException('a data format older than 2');
+    }
 
     final uidText = _parseBytes(field('UID'));
     if (uidText == null ||
