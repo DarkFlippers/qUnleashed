@@ -8,7 +8,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/name.dart';
-import 'package:qunleashed/components/flipper_screen.dart';
+import 'package:qunleashed/components/hex_slots.dart';
+import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/step_strip.dart';
 import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
@@ -104,10 +105,8 @@ class _Harness {
 }
 
 /// [text] on the card screen, not in the controls beside it.
-Finder _onScreen(String text) => find.descendant(
-  of: find.byType(FlipperScreenPanel),
-  matching: find.text(text),
-);
+Finder _onScreen(String text) =>
+    find.descendant(of: find.byType(InfoPanel), matching: find.text(text));
 
 /// How full the capture's bar is: null while there is no telling.
 double? _bar(WidgetTester tester) => tester
@@ -116,8 +115,26 @@ double? _bar(WidgetTester tester) => tester
 
 /// The sector keys ticked on the screen, their key found.
 final _ticks = find.descendant(
-  of: find.byType(FlipperScreenPanel),
+  of: find.byType(InfoPanel),
   matching: find.byIcon(Icons.check),
+);
+
+/// The open pip of a sector key's next try, drawn while the reader may still
+/// try it.
+final _nextTry = find.descendant(
+  of: find.byType(InfoPanel),
+  matching: find.byWidgetPredicate(
+    (w) =>
+        w is Container &&
+        w.constraints == const BoxConstraints.tightFor(width: 6, height: 16) &&
+        (w.decoration as BoxDecoration?)?.border != null,
+  ),
+);
+
+/// The UID the card screen shows, as far as it goes.
+Finder _uidOnScreen(String hex) => find.descendant(
+  of: find.byType(InfoPanel),
+  matching: find.bySemanticsLabel(hex),
 );
 
 /// What Start does now: null while it is off.
@@ -225,13 +242,14 @@ void main() {
     await tester.enterText(find.byType(TextField), '04 A1');
     await tester.pump();
     expect(find.text(l10n.rkwUidDigits(4, 8)), findsOneWidget);
+    expect(_uidOnScreen('04 A1'), findsOneWidget, reason: 'as it is typed');
     expect(_start(tester), isNull);
 
     await tester.enterText(find.byType(TextField), '04 A1 B2 C3');
     await tester.pump();
     expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
     expect(find.text(l10n.rkwStartReady), findsOneWidget);
-    expect(_onScreen('04 A1 B2 C3'), findsOneWidget);
+    expect(_uidOnScreen('04 A1 B2 C3'), findsOneWidget);
     expect(_start(tester), isNotNull);
   });
 
@@ -319,11 +337,11 @@ void main() {
     await tester.tap(find.text(l10n.rkwDumpChoose));
     await _settle(tester);
     expect(find.text('Office card'), findsOneWidget);
+    expect(_uidOnScreen('04 A1 B2 C3 D4 E5 F6'), findsOneWidget);
     for (final fact in [
-      '04 A1 B2 C3 D4 E5 F6',
       '00 42',
       '18',
-      l10n.rkwCardType('4K'),
+      l10n.rkwScreenBlankOf(l10n.rkwCardType('4K')),
       l10n.rkwScreenFromDump('Office card'),
     ]) {
       expect(_onScreen(fact), findsOneWidget, reason: fact);
@@ -393,15 +411,28 @@ void main() {
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
 
-    for (final (source, needs, screen) in [
-      (l10n.rkwSourceDump, l10n.rkwDumpNone, l10n.rkwScreenWaitDump),
-      (l10n.rkwSourceRead, l10n.rkwReadNone, l10n.rkwScreenWaitCard),
-      (l10n.rkwSourceTyped, l10n.rkwStartNeedUid(8), l10n.rkwScreenWaitUid(8)),
+    for (final (source, needs, screen, slots) in [
+      (l10n.rkwSourceDump, l10n.rkwDumpNone, l10n.rkwScreenWaitDump, false),
+      (l10n.rkwSourceRead, l10n.rkwReadNone, l10n.rkwScreenWaitCard, false),
+      (
+        l10n.rkwSourceTyped,
+        l10n.rkwStartNeedUid(8),
+        l10n.rkwScreenWaitUid(8),
+        true,
+      ),
     ]) {
       await tester.tap(find.text(source));
       await tester.pump();
       expect(find.text(needs), findsOneWidget, reason: source);
       expect(_onScreen(screen), findsOneWidget, reason: source);
+      expect(
+        find.descendant(
+          of: find.byType(InfoPanel),
+          matching: find.byType(HexSlots),
+        ),
+        slots ? findsOneWidget : findsNothing,
+        reason: '$source: slots to type into',
+      );
       expect(_start(tester), isNull, reason: source);
     }
   });
@@ -438,11 +469,11 @@ void main() {
         find.text(l10n.rkwReadDone(l10n.rkwCardType('4K'))),
         findsOneWidget,
       );
+      expect(_uidOnScreen('04 A1 B2 C3 D4 E5 F6'), findsOneWidget);
       for (final fact in [
-        '04 A1 B2 C3 D4 E5 F6',
         '00 44',
         '18',
-        l10n.rkwCardType('4K'),
+        l10n.rkwScreenBlankOf(l10n.rkwCardType('4K')),
         l10n.rkwScreenFromRead,
       ]) {
         expect(_onScreen(fact), findsOneWidget, reason: fact);
@@ -859,14 +890,16 @@ void main() {
       expect(find.text(l10n.rkwCheckWaitReader), findsOneWidget);
       expect(_bar(tester), isNull);
       expect(find.text(l10n.rkwScreenEmulating), findsOneWidget);
-      expect(_onScreen(l10n.rkwScreenNone), findsNWidgets(2));
+      expect(_onScreen(l10n.rkwScreenNone), findsOneWidget, reason: 'tries');
+      expect(_onScreen(l10n.rkwLiveNoKeys), findsOneWidget);
+      expect(_onScreen('11 11 11 11'), findsOneWidget);
+      expect(
+        _onScreen(l10n.rkwScreenBlankOf(l10n.rkwCardType('1K'))),
+        findsOneWidget,
+      );
 
       await tester.pump(const Duration(seconds: 3));
-      expect(
-        find.text('0:03'),
-        findsNWidgets(2),
-        reason: 'beside, and on screen',
-      );
+      expect(find.text('0:03'), findsOneWidget, reason: 'beside the bar');
 
       h.device.pushLive(pass());
       await _settle(tester);
@@ -875,9 +908,11 @@ void main() {
       expect(find.text(l10n.rkwCheckRecovered(0, 1)), findsOneWidget);
       expect(_onScreen(l10n.rkwSlotShort('0', 'A')), findsOneWidget);
       expect(_onScreen('3'), findsOneWidget, reason: 'its tries');
-      expect(_onScreen(l10n.rkwScreenNone), findsOneWidget, reason: 'no key');
+      expect(_onScreen(l10n.rkwLiveNoKeys), findsOneWidget, reason: 'no key');
+      expect(_onScreen(l10n.rkwScreenNone), findsNothing, reason: 'tries');
       expect(_bar(tester), isNull, reason: 'an empty bar would read as stuck');
       expect(_ticks, findsNothing);
+      expect(_nextTry, findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsOneWidget, reason: 'reader');
       expect(
         find.text(l10n.rkwCheckSettling(ReaderKeyWizard.liveSettle.inSeconds)),
@@ -890,8 +925,13 @@ void main() {
       h.device.pushLive(pass());
       await _settle(tester);
       for (final id in [1, 2, 3]) {
-        expect(_onScreen(keyHex(id)), findsOneWidget);
+        expect(
+          tester.getCenter(_onScreen('$id')).dy,
+          closeTo(tester.getCenter(_onScreen(keyHex(id))).dy, 2),
+          reason: 'key $id numbered in the order tried',
+        );
       }
+      expect(_nextTry, findsNothing, reason: 'its key found');
       expect(find.text(l10n.rkwStageAllFound), findsOneWidget);
       expect(find.text(l10n.rkwCheckRecovered(1, 1)), findsOneWidget);
       expect(_bar(tester), 1);
@@ -916,7 +956,7 @@ void main() {
       expect(find.text(l10n.rkwCheckReaderFound(3)), findsOneWidget);
       expect(find.text(l10n.rkwScreenStopped), findsOneWidget);
       expect(_onScreen(keyHex(3)), findsOneWidget, reason: 'still on screen');
-      expect(find.text('0:06'), findsNWidgets(2));
+      expect(find.text('0:06'), findsOneWidget);
 
       await tester.tap(find.text(l10n.rkwStartTesting));
       await _settle(tester);
@@ -948,17 +988,19 @@ void main() {
       h.device.pushLive(pass());
       await _settle(tester);
       await tester.pump(const Duration(seconds: 5));
+      expect(_nextTry, findsOneWidget);
 
       await tester.tap(find.text(l10n.rkwStopNow));
       await _settle(tester);
 
       expect(find.text(l10n.rkwCheckStopped), findsOneWidget);
+      expect(_nextTry, findsNothing, reason: 'no try to come');
       expect(h.device.stops, 1);
       await tester.tap(find.text(l10n.rkwCaptureAgain));
       await _settle(tester);
       expect(h.device.starts, 2);
       expect(find.text(l10n.rkwCheckWaitReader), findsOneWidget);
-      expect(find.text('0:00'), findsNWidgets(2), reason: 'a clock of its own');
+      expect(find.text('0:00'), findsOneWidget, reason: 'a clock of its own');
     });
 
     testWidgets('left, stops once and starts nothing more', (tester) async {

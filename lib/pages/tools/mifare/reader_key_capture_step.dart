@@ -237,18 +237,16 @@ class _Progress extends StatelessWidget {
   }
 }
 
-/// The capture on the Flipper's screen: the card, each sector key the reader
-/// tried and how often, and the keys found.
+/// The capture as the Flipper reports it: the card, each sector key the
+/// reader tried and how often, and the keys found in the order tried.
 class _CaptureScreen extends StatelessWidget {
   const _CaptureScreen({
-    required this.uid,
-    required this.elapsed,
+    required this.identity,
     required this.live,
     required this.running,
   });
 
-  final List<int> uid;
-  final Duration elapsed;
+  final MfcIdentity identity;
   final LiveCaptureView live;
 
   /// Still emulating.
@@ -257,53 +255,128 @@ class _CaptureScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    const section = TextStyle(fontSize: 18);
+    final colors = context.appColors;
+    final title = TextStyle(
+      color: colors.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    final none = TextStyle(color: colors.textMuted, fontSize: 14);
     final found = {for (final (:slot, key: _) in live.keys) slot};
-    return FlipperScreenPanel(
-      caption: l10n.rkwScreenLiveCaption,
-      status: FlipperScreenStatus(
+    return InfoPanel(
+      status: InfoPanelStatus(
         running ? l10n.rkwScreenEmulating : l10n.rkwScreenStopped,
         live: running,
       ),
       children: [
-        Row(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
           children: [
-            Expanded(
-              child: Text(
-                l10n.rkwScreenCard(fileHex(uid, separator: '')),
-                style: const TextStyle(fontSize: 30),
+            Text(
+              fileHex(identity.uid),
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
               ),
             ),
-            Text(_clock(elapsed)),
+            Text(
+              l10n.rkwScreenBlankOf(_typeName(context, identity.type)),
+              style: TextStyle(color: colors.textSecondary, fontSize: 13),
+            ),
           ],
         ),
-        const ScreenRule(),
-        Text(l10n.rkwScreenTries, style: section),
-        if (live.tries.isEmpty)
-          Text(l10n.rkwScreenNone)
-        else
-          for (final MapEntry(key: slot, value: count) in live.tries.entries)
-            _TriesRow(
-              label: _slotShort(context, slot),
-              count: count,
-              found: found.contains(slot),
-              running: running,
-            ),
-        const ScreenRule(),
-        Text(l10n.rkwLiveKeysTitle, style: section),
-        if (live.keys.isEmpty)
-          Text(l10n.rkwScreenNone)
-        else
-          ScreenFacts([
-            for (final (:slot, :key) in live.keys)
-              (_slotShort(context, slot), Text(key)),
-          ]),
+        InfoPanel.divider(context),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Text(l10n.rkwScreenTries, style: title),
+            if (live.tries.isEmpty)
+              Text(l10n.rkwScreenNone, style: none)
+            else
+              for (final MapEntry(key: slot, value: count)
+                  in live.tries.entries)
+                _TriesRow(
+                  label: _slotShort(context, slot),
+                  count: count,
+                  found: found.contains(slot),
+                  running: running,
+                ),
+          ],
+        ),
+        InfoPanel.divider(context),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            Text(l10n.rkwLiveKeysTitle, style: title),
+            if (live.keys.isEmpty)
+              Text(l10n.rkwLiveNoKeys, style: none)
+            else
+              _FoundKeys(live.keys),
+          ],
+        ),
       ],
     );
   }
 }
 
-/// One sector key's tries, a square each, ticked once its key is found.
+/// The keys found, numbered in the order the reader tried them: the order
+/// the tests take them in, last first.
+class _FoundKeys extends StatelessWidget {
+  const _FoundKeys(this.keys);
+
+  final List<({ReaderSlot slot, String key})> keys;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final muted = TextStyle(
+      color: colors.textMuted,
+      fontSize: 13,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final label = TextStyle(color: colors.textSecondary, fontSize: 13);
+    final key = TextStyle(
+      fontFamily: 'monospace',
+      fontSize: 15,
+      color: colors.textPrimary,
+    );
+    return Table(
+      columnWidths: const {
+        0: IntrinsicColumnWidth(),
+        1: IntrinsicColumnWidth(),
+      },
+      defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        for (final (i, (:slot, key: hex)) in keys.indexed)
+          TableRow(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 14, bottom: 8),
+                child: Text('${i + 1}', style: muted),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 20, bottom: 8),
+                child: Text(_slotShort(context, slot), style: label),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(hex, style: key),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// One sector key's tries, a pip each, green and checked once its key is
+/// found; while it is not and the capture runs, an empty pip for the next.
 class _TriesRow extends StatelessWidget {
   const _TriesRow({
     required this.label,
@@ -312,8 +385,8 @@ class _TriesRow extends StatelessWidget {
     required this.running,
   });
 
-  /// The squares drawn at most: the count says the rest.
-  static const _shown = 10;
+  /// The pips drawn at most: the count says the rest.
+  static const _shown = 12;
 
   final String label;
   final int count;
@@ -322,26 +395,50 @@ class _TriesRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = context.appColors.screenBorder;
-    Widget square({required bool filled}) => Container(
-      width: 12,
-      height: 12,
+    final colors = context.appColors;
+    final ink = found ? colors.success : colors.textSecondary;
+    Widget pip({required bool filled}) => Container(
+      width: 6,
+      height: 16,
       decoration: BoxDecoration(
         color: filled ? ink : null,
-        border: Border.all(color: ink, width: 2),
+        borderRadius: BorderRadius.circular(2),
+        border: filled ? null : Border.all(color: colors.textMuted, width: 1.5),
       ),
     );
     return Row(
-      spacing: 6,
       children: [
-        SizedBox(width: 80, child: Text(label)),
-        for (var i = 0; i < count && i < _shown; i++) square(filled: true),
-        if (found)
-          Icon(Icons.check, size: 18, color: ink)
-        else if (running)
-          square(filled: false),
-        const Spacer(),
-        Text('$count'),
+        SizedBox(
+          width: 64,
+          child: Text(
+            label,
+            style: TextStyle(color: colors.textSecondary, fontSize: 13),
+          ),
+        ),
+        Expanded(
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < count && i < _shown; i++) pip(filled: true),
+              if (running && !found) pip(filled: false),
+            ],
+          ),
+        ),
+        Text(
+          '$count',
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontSize: 14,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        SizedBox(
+          width: 28,
+          child: found
+              ? Icon(Icons.check, size: 18, color: colors.success)
+              : null,
+        ),
       ],
     );
   }

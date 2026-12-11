@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../components/check_line.dart';
 import '../../../components/dialogs/name.dart';
-import '../../../components/flipper_screen.dart';
+import '../../../components/hex_slots.dart';
+import '../../../components/info_panel.dart';
 import '../../../components/name_rule.dart';
 import '../../../components/notice.dart';
 import '../../../components/path.dart';
@@ -416,6 +417,8 @@ class _CardStep extends StatelessWidget {
       ),
       end: _CardScreen(
         identity: identity,
+        typed: controller.text.replaceAll(RegExp(r'[\s:]'), ''),
+        slots: source == _UidSource.typed ? length : null,
         waiting: switch (source) {
           _UidSource.typed => l10n.rkwScreenWaitUid(digits),
           _UidSource.dump => l10n.rkwScreenWaitDump,
@@ -700,45 +703,90 @@ class _ReadSource extends StatelessWidget {
 String _typeName(BuildContext context, MfcType type) =>
     context.l10n.rkwCardType(type == MfcType.mini ? 'Mini' : type.fileName);
 
-/// The blank card the Flipper is, as the reader meets it: [waiting] until
-/// there is a card, then its identity, and [from] where it came.
+/// Every key of [MfcDump.blankOf]'s card.
+const _blankKey = 'FFFFFFFFFFFF';
+
+/// The blank card the Flipper is, as the reader meets it: its UID filling
+/// [slots] as it is typed and [waiting] until there is a card, then its
+/// identity, and [from] where it came.
 class _CardScreen extends StatelessWidget {
   const _CardScreen({
     required this.identity,
+    this.typed = '',
+    this.slots,
     this.waiting = '',
     this.from,
     this.status,
   });
 
   final MfcIdentity? identity;
+
+  /// The UID's hex digits typed so far, while there is no card.
+  final String typed;
+
+  /// How many bytes the UID typed takes; null where it is not typed.
+  final int? slots;
   final String waiting;
   final String? from;
 
   /// What the Flipper is doing as this card.
-  final FlipperScreenStatus? status;
+  final InfoPanelStatus? status;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return FlipperScreenPanel(
+    final colors = context.appColors;
+    final identity = this.identity;
+    final mono = TextStyle(
+      fontFamily: 'monospace',
+      fontSize: 15,
+      color: colors.textPrimary,
+    );
+    return InfoPanel(
       caption: l10n.rkwScreenCardCaption,
       status: status,
       children: [
-        Text(l10n.rkwScreenBlank, style: const TextStyle(fontSize: 38)),
-        const ScreenRule(),
-        if (identity case final identity?)
-          ScreenFacts([
-            (l10n.rkwFactUid, Text(fileHex(identity.uid))),
-            (l10n.rkwFactAtqa, Text(fileHex(identity.atqa))),
-            (l10n.rkwFactSak, Text(fileHex([identity.sak]))),
-            (l10n.rkwFactType, Text(_typeName(context, identity.type))),
-            (l10n.rkwFactKeys, Text(l10n.rkwScreenBlankKeys)),
-          ])
-        else
-          Text(waiting, style: const TextStyle(fontSize: 24)),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (identity != null)
+              HexSlots(
+                digits: fileHex(identity.uid, separator: ''),
+                bytes: identity.uid.length,
+              )
+            else if (slots case final slots?)
+              HexSlots(digits: typed, bytes: slots),
+            Text(
+              identity == null
+                  ? waiting
+                  : l10n.rkwScreenBlankOf(_typeName(context, identity.type)),
+              style: TextStyle(
+                color: identity == null
+                    ? colors.textMuted
+                    : colors.textSecondary,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+        if (identity != null) ...[
+          InfoPanel.divider(context),
+          FactTable([
+            (l10n.rkwFactAtqa, Text(fileHex(identity.atqa), style: mono)),
+            (l10n.rkwFactSak, Text(fileHex([identity.sak]), style: mono)),
+            (
+              l10n.rkwFactKeys,
+              Text(
+                l10n.rkwScreenBlankKeys(_blankKey),
+                style: TextStyle(color: colors.textPrimary, fontSize: 15),
+              ),
+            ),
+          ]),
+        ],
         if (from case final from?) ...[
-          const ScreenRule(),
-          Text(from, style: const TextStyle(fontSize: 20)),
+          InfoPanel.divider(context),
+          Text(from, style: TextStyle(color: colors.textMuted, fontSize: 13)),
         ],
       ],
     );
@@ -889,17 +937,12 @@ class _Run extends StatelessWidget {
         children: children,
       ),
       end: switch (state) {
-        WizardCapturing(:final live?, :final elapsed) ||
-        WizardCaptured(:final live?, :final elapsed) => _CaptureScreen(
-          uid: identity.uid,
-          elapsed: elapsed,
-          live: live,
-          running: !captured,
-        ),
+        WizardCapturing(:final live?) || WizardCaptured(:final live?) =>
+          _CaptureScreen(identity: identity, live: live, running: !captured),
         _ => _CardScreen(
           identity: identity,
           status: state is WizardCapturing
-              ? FlipperScreenStatus(l10n.rkwScreenEmulating, live: true)
+              ? InfoPanelStatus(l10n.rkwScreenEmulating, live: true)
               : null,
         ),
       },

@@ -10139,11 +10139,11 @@
   "rkwScreenCardCaption": "What the reader will meet",
   "@rkwScreenCardCaption": {"description": "Caption of the screen showing the card the Flipper will emulate."},
 
-  "rkwScreenBlank": "Blank card",
-  "@rkwScreenBlank": {"description": "Title on the screen of the card the Flipper will emulate."},
 
-  "rkwScreenBlankKeys": "FFFFFFFFFFFF, every sector",
-  "@rkwScreenBlankKeys": {"description": "The keys of the blank card the Flipper emulates. Keep the hex as is."},
+  "rkwScreenBlankOf": "Blank {type}",
+  "@rkwScreenBlankOf": {"description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
+  "rkwScreenBlankKeys": "{key} in every sector",
+  "@rkwScreenBlankKeys": {"description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.", "placeholders": {"key": {"type": "String"}}},
 
   "rkwScreenWaitUid": "Waiting for {digits} hex digits",
   "@rkwScreenWaitUid": {"description": "On the card screen while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
@@ -10158,8 +10158,6 @@
   "rkwScreenFromRead": "Read from the card. Its keys and data are not read.",
   "@rkwScreenFromRead": {"description": "On the card screen: the card's identity was read off a card."},
 
-  "rkwFactUid": "UID",
-  "@rkwFactUid": {"description": "Row label on the card screen."},
 
   "rkwFactAtqa": "ATQA",
   "@rkwFactAtqa": {"description": "Row label on the card screen."},
@@ -10167,8 +10165,6 @@
   "rkwFactSak": "SAK",
   "@rkwFactSak": {"description": "Row label on the card screen."},
 
-  "rkwFactType": "Type",
-  "@rkwFactType": {"description": "Row label on the card screen."},
 
   "rkwFactKeys": "Keys",
   "@rkwFactKeys": {"description": "Row label on the card screen."},
@@ -10239,8 +10235,6 @@
   "rkwStartTesting": "Start testing",
   "@rkwStartTesting": {"description": "Button that starts testing the keys a capture found."},
 
-  "rkwScreenLiveCaption": "Live from the Flipper",
-  "@rkwScreenLiveCaption": {"description": "Caption of the screen showing the capture as it happens."},
 
   "rkwScreenEmulating": "Emulating",
   "@rkwScreenEmulating": {"description": "Beside the screen's caption while the Flipper emulates."},
@@ -10248,8 +10242,6 @@
   "rkwScreenStopped": "Stopped",
   "@rkwScreenStopped": {"description": "Beside the screen's caption once the emulation stopped."},
 
-  "rkwScreenCard": "Card {uid}",
-  "@rkwScreenCard": {"description": "Title on the capture screen. uid is the card's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
 
   "rkwScreenTries": "Reader tries",
   "@rkwScreenTries": {"description": "Heading of the reader's tries on the capture screen."},
