@@ -37,10 +37,11 @@ inputs:
 # The Android R8 mapping is the one thing the Dart plugin does not carry here
 # (`upload_proguard: false` in `pubspec.yaml`, which says why), and
 # `.github/scripts/upload_r8_mapping.sh` says why the send is here rather than
-# in the build. The step below runs on every platform and leaves immediately
-# where R8 left no mapping, which is the script's own first decision rather
-# than a condition on the step. #343. ADR 0013 Consequences holds the full
-# inventory and is the copy to update first.
+# in the build. The step below runs on every platform and leaves at once,
+# quietly, where the job built nothing Android - the script's own first
+# decision rather than a condition on the step. An Android job whose R8 left
+# no mapping does not leave quietly: it warns, per half. #343. ADR 0013
+# Consequences holds the full inventory and is the copy to update first.
 runs:
   using: composite
   steps:
@@ -79,12 +80,14 @@ runs:
           exit 0
         fi
 
-        # The exit status carries every failure of an upload that runs here:
-        # from 3.7.0, the floor in `pubspec.yaml`, the plugin exits non-zero
-        # when sentry-cli fails to start or fails. It exits 0 past a ProGuard
+        # The exit status carries every failure of an upload that runs here.
+        # A sentry-cli that ran and failed has always ended the plugin
+        # non-zero; one that could not be started did so only from 3.7.0, the
+        # floor in `pubspec.yaml` - before it, that was logged and the plugin
+        # exited 0, #310's shape one layer up. It still exits 0 past a ProGuard
         # or Dart symbol map upload it counts as failed - neither runs here -
-        # and names them in its result line, which the grep reads in case one
-        # is ever turned on.
+        # and counts them in its last line ("Release finalized with N failed
+        # upload(s)"), which the grep reads in case one is ever turned on.
         #
         # `exit 0` on failure is deliberate and matches the `continue-on-error`
         # on every caller: the release is built and must not be thrown away

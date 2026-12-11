@@ -122,7 +122,9 @@ dependencies:
   diffutil_dart: ^5.0.0
   file_picker: ^13.3.3
   ffi: ^2.1.3
-  flutter_map: ^8.3.2
+  # 8.4.0 is the floor: the map page turns off `backgroundGridOptions`, which
+  # 8.4.0 added.
+  flutter_map: ^8.4.0
   http: ^1.6.0
   latlong2: ^0.10.1
   geolocator: ^13.0.1
@@ -213,20 +215,21 @@ dev_dependencies:
   # a bare `on T {` catch clause, and only an AST can tell them apart.
   analyzer: ^14.4.0
   # Uploads debug information so a stack trace in Sentry names functions and
-  # lines rather than addresses: dSYMs, PDBs, Android and Linux native symbols,
-  # and the Dart symbol map. A dev dependency because it is a build-time tool
-  # and nothing in `lib/` imports it - the import ratchet counts it as the SDK
-  # either way, which is correct.
+  # lines rather than addresses: dSYMs, PDBs, and Android and Linux native
+  # symbols. A dev dependency because it is a build-time tool and nothing in
+  # `lib/` imports it - the import ratchet counts it as the SDK either way,
+  # which is correct.
   #
-  # 3.7.0 is the floor: from it a failure to start or run sentry-cli ends the
-  # plugin with a non-zero status, which is the signal `upload-debug-symbols`
-  # reads. Earlier versions exited 0 after one of them.
+  # 3.7.0 is the floor: before it a sentry-cli that could not be started was
+  # logged and the plugin exited 0, and `upload-debug-symbols` reads the exit
+  # status as the signal. A sentry-cli that ran and failed already propagated.
   #
   # The R8 mapping is not its job here. 3.7.0 added an upload of its own, on
   # by default, that looks for R8's own `<variant>/mapping.txt` - which
-  # `build/android.sh` renames (ADR 0017), so in CI it would find nothing.
-  # `.github/scripts/upload_r8_mapping.sh` is the uploader (#343), so
-  # `upload_proguard` is off below, and a local run sends no copy of its own.
+  # `.github/scripts/build/android.sh` renames (ADR 0017 §2), so in CI it would
+  # find nothing. `.github/scripts/upload_r8_mapping.sh` is the uploader
+  # (#343), so `upload_proguard` is off below, and a local run sends no copy
+  # of its own.
   sentry_dart_plugin: ^3.7.0
 
 dependency_overrides:

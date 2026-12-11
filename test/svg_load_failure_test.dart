@@ -18,13 +18,13 @@
 // **On the zone, and what this file does not currently prove.** An error
 // reaching the zone fails a `testWidgets` case, so if a bump ever brings back
 // the unlistened rejection 0.17.2 shipped, this file says so without needing
-// an expectation. It does not demonstrate that today: on the pinned 1.2.6 the
-// `.ignore()` is in place and `_handleError` swallows into `setState`, so
-// removing the builder makes the first case fail on its own expectation and
-// produces no zone error at all. An earlier version of this header claimed the
-// rejection was the failure mechanism, which was wrong on the pinned
-// version - in the one file whose header invokes CLAUDE.md's four-tests
-// warning.
+// an expectation. It does not demonstrate that today: on the `vector_graphics`
+// the lockfile resolves the `.ignore()` is in place and `_handleError`
+// swallows into `setState`, so removing the builder makes the first case fail
+// on its own expectation and produces no zone error at all. An earlier version
+// of this header claimed the rejection was the failure mechanism, which was
+// wrong on the version pinned then - in the one file whose header invokes
+// CLAUDE.md's four-tests warning.
 //
 // **The level assertions are the point of the file, not decoration.** Both
 // halves were checked against a build with `errorBuilder` removed rather than

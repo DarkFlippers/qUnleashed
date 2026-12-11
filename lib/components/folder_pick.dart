@@ -84,9 +84,9 @@ const MethodChannel _pluginChannel = MethodChannel(_pluginChannelName);
 ///
 /// The other targets need no workaround, for two different reasons. Linux and
 /// Windows are Dart implementations that let a failure out: `file_picker_linux`
-/// 2.0.4 goes through the XDG desktop portal over D-Bus and lets its error
-/// through - the `zenity` this used to name is gone from it - and Windows
-/// throws from its COM call.
+/// goes through the XDG desktop portal over D-Bus and lets its error through -
+/// the `zenity` this used to name is gone from it - and Windows throws from its
+/// COM call.
 ///
 /// macOS is the one that changed shape. It is served by `file_picker_darwin`,
 /// which answers `dir` on both Darwin platforms
@@ -135,7 +135,7 @@ bool get _pluginHidesFolderFailures {
 /// iOS used also to clear its pending result handle before replying, so the
 /// second request abandoned the future belonging to the picker the user was
 /// actually looking at; `IOSFilePickerHandler.swift` in `file_picker_darwin`
-/// 2.5.1 answers the *second* caller and leaves the first's result alone
+/// now answers the *second* caller and leaves the first's result alone
 /// unless its picker is stale. Both are swallowed into a null that reads as a
 /// cancel; surfacing them would report a double tap as a failed pick, which is
 /// a wrong sentence rather than a missing one.
@@ -213,8 +213,9 @@ Future<String?> pickFolder(
         );
       }
     }
-    // Deprecated for `pickDirectory()`, which on Android answers the tree URI
-    // the doc above says no caller can use. #523.
+    // Deprecated for `pickDirectory()`, which on Android always answers a
+    // `content://` tree URI, and every caller uses the answer as a path
+    // (`_pluginChannelName`'s doc). #523.
     // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,

@@ -683,9 +683,11 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
             backgroundColor: colors.isDark
                 ? const Color(0xFF1A1A1A)
                 : const Color(0xFFFFFFFF),
-            // flutter_map 8.4.0 draws a grid over the background by default
-            // wherever a tile has not loaded. Off, so the map looks as it did
-            // before that bump; whether the grid is wanted is a design call.
+            // flutter_map 8.4.0 draws a grid over the whole background, under
+            // the tiles, so it shows wherever no tile has painted - one still
+            // loading or one that failed. Off, so the background looks as it
+            // did before that bump; whether the grid is wanted is a design
+            // call.
             backgroundGridOptions: null,
             onMapReady: () {
               _mapReady = true;

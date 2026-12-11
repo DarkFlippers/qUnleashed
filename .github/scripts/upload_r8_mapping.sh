@@ -281,9 +281,10 @@ fi
 # installs.
 #
 # `exit 0` on any failure, and loudly, for the reason the whole file gives:
-# the release is built and must not be thrown away over Sentry. Unlike the
-# Dart plugin, sentry-cli's own exit code is the whole signal - the swallowing
-# #310 turned on was the plugin's, one layer up from here.
+# the release is built and must not be thrown away over Sentry. sentry-cli's
+# own exit code is the whole signal here. The swallowing #310 turned on was
+# the Dart plugin's, one layer up - fixed in its 3.7.0, which `pubspec.yaml`
+# holds as the floor.
 upload_half() { # upload_half <label> <mapping> <artifact> <uuid-entry>
   local label="$1" mapping="$2" artifact="$3" asset="$4"
   # Pass one already said why, in the inventory and in an annotation.

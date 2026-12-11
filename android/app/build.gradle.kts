@@ -334,8 +334,7 @@ dependencies {
 }
 
 // The R8 mapping - the one thing `sentry_dart_plugin` does not upload here
-// (`upload_proguard: false` in `pubspec.yaml`), for reasons
-// `.github/scripts/upload_r8_mapping.sh` records rather than this file.
+// (`upload_proguard: false` in `pubspec.yaml`, which says why).
 // Without it every Java and Kotlin frame reaching Sentry is a renamed
 // `w2.r.k`, and only the platform's own frames stay readable. #343.
 //
