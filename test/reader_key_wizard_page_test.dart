@@ -253,6 +253,45 @@ void main() {
     expect(find.text(l10n.rkwTestTitle(3)), findsOneWidget);
   });
 
+  testWidgets('the tests after one that opened, done, are back at it with '
+      'Save', (tester) async {
+    await _opened(tester);
+    await tester.tap(find.text(l10n.rkwKeepTesting));
+    await _settle(tester);
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+    }
+
+    expect(find.text(l10n.rkwOpenedTitle), findsOneWidget);
+    expect(find.text(l10n.rkwNoMoreTests), findsOneWidget);
+    expect(find.text(l10n.rkwSave), findsOneWidget);
+    expect(find.text(l10n.rkwKeepTesting), findsNothing);
+    expect(find.text(l10n.rkwCaptureAgain), findsOneWidget);
+  });
+
+  testWidgets("a test leaving a sector at the blank card's key marks it", (
+    tester,
+  ) async {
+    final h = await _started(
+      tester,
+      setUp: (d) => d.onStop = readerRound(
+        [..._threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
+        [authLine(0, 'A', failed: 6), authLine(14, 'A', failed: 2)],
+      ),
+    );
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+    h.device.onStop = readerRound(const [], [authLine(14, 'A', ok: 1)]);
+
+    await tester.tap(find.text(l10n.rkwNotOpened));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
+    expect(find.text('FFFFFFFFFFFF  · ${l10n.rkwTesting}'), findsOneWidget);
+    expect(find.text(keyHex(9)), findsOneWidget);
+  });
+
   testWidgets('a test the reader missed says so', (tester) async {
     final h = await _testing(tester);
     h.device.onStop = readerRound(const [], const []);

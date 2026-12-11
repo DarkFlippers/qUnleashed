@@ -1,7 +1,7 @@
-// Recovering the keys a reader used from its lines in `.mfkey32.log`.
+// Recovering the keys a reader used from its nonce lines.
 //
-// Recover runs this on every sector key in the log; the reader-key wizard runs
-// it on the lines one emulation round appended. One loop for both, so a fix to
+// Recover runs this on every sector key in `.mfkey32.log`; the reader-key
+// wizard runs it on the nonce lines of one emulation's `.mfc_emulation.log`. One loop for both, so a fix to
 // how halves are paired reaches both.
 import '../../../services/logging.dart';
 import 'known_key_filter.dart';

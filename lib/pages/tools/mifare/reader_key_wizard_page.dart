@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
 import '../../../components/dialogs/name.dart';
 import '../../../components/name_rule.dart';
 import '../../../components/path.dart';
+import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import 'reader_key_device.dart';
@@ -59,7 +62,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
           uid: uid,
         );
     setState(() => _wizard = wizard);
-    wizard.startCapture();
+    unawaited(guarded('[ReaderKeyWizard] capture', wizard.startCapture));
   }
 
   Future<void> _save(ReaderKeyWizard wizard) async {
@@ -118,8 +121,11 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
             )
           : ListenableBuilder(
               listenable: wizard,
-              builder: (context, _) =>
-                  _Run(wizard: wizard, onSave: () => _save(wizard)),
+              builder: (context, _) => _Run(
+                wizard: wizard,
+                onSave: () =>
+                    guarded('[ReaderKeyWizard] save', () => _save(wizard)),
+              ),
             ),
     );
   }
@@ -226,8 +232,10 @@ class _Run extends StatelessWidget {
       fontWeight: FontWeight.w700,
     );
     final hint = TextStyle(color: colors.textSecondary);
+    VoidCallback run(String what, Future<void> Function() task) =>
+        () => guarded('[ReaderKeyWizard] $what', task);
     final captureAgain = OutlinedButton(
-      onPressed: wizard.startCapture,
+      onPressed: run('capture', wizard.startCapture),
       child: Text(l10n.rkwCaptureAgain),
     );
     final state = wizard.state;
@@ -256,7 +264,7 @@ class _Run extends StatelessWidget {
         Text(l10n.rkwHoldStillHint, style: hint),
         const SizedBox(height: 24),
         FilledButton(
-          onPressed: wizard.finishCapture,
+          onPressed: run('finish', wizard.finishCapture),
           child: Text(l10n.rkwDone),
         ),
       ],
@@ -269,25 +277,32 @@ class _Run extends StatelessWidget {
           Text(l10n.rkwTestHint, style: hint),
         const SizedBox(height: 24),
         FilledButton(
-          onPressed: () => wizard.answer(opened: true),
+          onPressed: run('opened', () => wizard.answer(opened: true)),
           child: Text(l10n.rkwItOpened),
         ),
         const SizedBox(height: 8),
         OutlinedButton(
-          onPressed: () => wizard.answer(opened: false),
+          onPressed: run('not opened', () => wizard.answer(opened: false)),
           child: Text(l10n.rkwNotOpened),
         ),
         _Keys(slots: wizard.slots, test: test),
       ],
-      WizardOpened(:final test) => [
+      WizardOpened(:final test, :final more) => [
         Text(l10n.rkwOpenedTitle, style: heading),
+        if (!more) ...[
+          const SizedBox(height: 8),
+          Text(l10n.rkwNoMoreTests, style: hint),
+        ],
         const SizedBox(height: 24),
         FilledButton(onPressed: onSave, child: Text(l10n.rkwSave)),
         const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: wizard.keepTesting,
-          child: Text(l10n.rkwKeepTesting),
-        ),
+        if (more)
+          OutlinedButton(
+            onPressed: run('keep testing', wizard.keepTesting),
+            child: Text(l10n.rkwKeepTesting),
+          )
+        else
+          captureAgain,
         _Keys(slots: wizard.slots, test: test),
       ],
       WizardStuck(:final why) => [
@@ -295,9 +310,11 @@ class _Run extends StatelessWidget {
           ReaderKeyStuck.noReader => l10n.rkwNoReader,
           ReaderKeyStuck.noKeys => l10n.rkwNoCandidate,
           ReaderKeyStuck.allTested => l10n.rkwAllTested(wizard.testsRun),
+          ReaderKeyStuck.tooMany => l10n.rkwTooMany(wizard.testsRun),
         }),
         const SizedBox(height: 24),
-        captureAgain,
+        // Capturing again would not reset the count.
+        if (why != ReaderKeyStuck.tooMany) captureAgain,
         _Keys(slots: wizard.slots),
       ],
       WizardFailed(:final error) => [
@@ -306,23 +323,28 @@ class _Run extends StatelessWidget {
           ReaderKeyWizardError.emulate => l10n.rkwErrorEmulate,
           ReaderKeyWizardError.storage => l10n.rkwErrorStorage,
           ReaderKeyWizardError.firmware => l10n.rkwErrorFirmware,
-          ReaderKeyWizardError.noAuthSummary => l10n.rkwErrorNoSummary,
-          ReaderKeyWizardError.authSummaryCutShort => l10n.rkwErrorCutShort,
-          ReaderKeyWizardError.authSummaryUnreadable => l10n.rkwErrorUnreadable,
+          ReaderKeyWizardError.noEmulationLog => l10n.rkwErrorNoLog,
+          ReaderKeyWizardError.emulationLogCutShort => l10n.rkwErrorCutShort,
+          ReaderKeyWizardError.emulationLogUnreadable =>
+            l10n.rkwErrorUnreadable,
           ReaderKeyWizardError.stopUnconfirmed => l10n.rkwErrorStop,
           ReaderKeyWizardError.shadowUnreadable => l10n.rkwErrorShadow,
           ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
         }, style: TextStyle(color: colors.danger)),
         const SizedBox(height: 16),
         if (error.retryable)
-          FilledButton(onPressed: wizard.retry, child: Text(l10n.commonRetry)),
+          FilledButton(
+            onPressed: run('retry', wizard.retry),
+            child: Text(l10n.commonRetry),
+          ),
       ],
     };
     return ListView(padding: const EdgeInsets.all(16), children: children);
   }
 }
 
-/// The keys the reader tried per sector key, [test]'s marked.
+/// The keys to test per sector key, [test]'s marked, the blank card's too
+/// when [test] leaves the sector key at it.
 class _Keys extends StatelessWidget {
   const _Keys({required this.slots, this.test});
 
@@ -371,7 +393,12 @@ class _Keys extends StatelessWidget {
                       l10n.rkwSlotNoKeys,
                       style: TextStyle(color: colors.textMuted),
                     ),
-                  for (final key in slot.keys)
+                  for (final key in [
+                    ...slot.keys,
+                    if (test?.keys[slot.slot] case final blank?
+                        when !slot.keys.contains(blank))
+                      blank,
+                  ])
                     if (test?.keys[slot.slot] == key)
                       Text(
                         '$key  · ${l10n.rkwTesting}',

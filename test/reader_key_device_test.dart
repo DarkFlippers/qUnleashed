@@ -24,6 +24,9 @@ class _Client extends FakeAppClient {
 
   /// Answers a DataExchange as firmware that does not know it.
   bool refuseExchange = false;
+
+  /// Answers a DataExchange as a Flipper whose NFC app has closed.
+  bool exchangeAppGone = false;
   final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
@@ -73,6 +76,9 @@ class _Client extends FakeAppClient {
       if (refuseExchange) {
         throw rpcFailure(FlipperRpcAppCmdErrorException.new);
       }
+      if (exchangeAppGone) {
+        throw rpcFailure(FlipperRpcAppNotRunningException.new);
+      }
       return const [];
     }
     if (request.hasStorageDeleteRequest()) {
@@ -110,6 +116,18 @@ void main() {
       );
       expect(client.calls, ['appDataExchange(mfc_emulation_log)']);
     });
+
+    test(
+      'failing otherwise throws, not taken for firmware without it',
+      () async {
+        client.exchangeAppGone = true;
+
+        await expectLater(
+          FlipperReaderKeyDevice(client).requestEmulationLog(),
+          throwsA(isA<FlipperRpcAppNotRunningException>()),
+        );
+      },
+    );
 
     test('refused is firmware without it, not a throw', () async {
       client.refuseExchange = true;

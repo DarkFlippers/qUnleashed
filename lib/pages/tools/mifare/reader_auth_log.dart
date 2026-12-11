@@ -1,16 +1,17 @@
 // `.mfc_emulation.log`: what a reader did to an emulated MIFARE Classic card.
 //
-// The Unleashed firmware rewrites it when an emulation a companion app asked
-// it of ([emulationLogRequest]) stops: the nonces of the reader's failed plain
-// auths in `.mfkey32.log`'s format, then a line per sector key the reader
-// authenticated to, counting the auths that passed, failed, and failed nested,
-// then `End`. No file means the firmware could not save it; a file without
+// The Unleashed firmware rewrites it when an emulation stops, if a companion
+// app sent [emulationLogRequest] during it: the nonce pairs of the reader's
+// failed plain auths in `.mfkey32.log`'s format, then a line per sector key the
+// reader authenticated to, counting the auths that passed, failed, and failed
+// nested, then `End`. No file means the firmware could not save it; a file without
 // `End` was cut short. `mfkey32_logger_save_emulation` is the other side.
 import 'mfc_dump.dart';
 
 const pathEmulationLog = '/ext/nfc/.mfc_emulation.log';
 
-/// What the NFC app is sent over RPC DataExchange to save [pathEmulationLog].
+/// What the NFC app is sent over RPC DataExchange to save [pathEmulationLog],
+/// which also keeps the round's nonces out of the user's `.mfkey32.log`.
 /// Firmware that does not know it refuses it.
 const emulationLogRequest = 'mfc_emulation_log';
 
@@ -30,8 +31,8 @@ class ReaderAuth {
   /// Auths the dump's key answered: it is the key the reader used.
   final int ok;
 
-  /// Plain auths with a key the dump lacks. These are what the log holds
-  /// nonces for, two to a line.
+  /// Plain auths with a key the dump lacks. The log holds their nonces, two
+  /// to a line, as far as the firmware keeps them.
   final int failed;
 
   /// Auths made inside another sector's session with a key the dump lacks.
