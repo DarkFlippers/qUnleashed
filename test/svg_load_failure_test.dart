@@ -15,15 +15,14 @@
 // being changed into one that renders a fallback and records nothing, which
 // would pass the guard and lose the half that matters.
 //
-// **On the zone, and what this file does not currently prove.** An error
-// reaching the zone fails a `testWidgets` case, so if a bump ever brings back
-// the unlistened rejection 0.17.2 shipped, this file says so without needing
-// an expectation. It does not demonstrate that today: on the `vector_graphics`
-// the lockfile resolves the `.ignore()` is in place and `_handleError`
-// swallows into `setState`, so removing the builder makes the first case fail
-// on its own expectation and produces no zone error at all. An earlier version
-// of this header claimed the rejection was the failure mechanism, which was
-// wrong on the version pinned then - in the one file whose header invokes
+// **On the zone, which this file cannot see.** The harness answers a missing
+// asset synchronously, so the load throws before `vector_graphics` attaches
+// the `.ignore()` that keeps a rejection off the zone: the unlistened
+// rejection 0.17.2 shipped would pass here. `svg_async_load_failure_test.dart`
+// answers later, as a device does, and is the file that catches it. Removing
+// the builder here makes the first case fail on its own expectation, not on a
+// zone error. An earlier version of this header claimed the rejection was the
+// failure mechanism, which was wrong - in a file whose own header invokes
 // CLAUDE.md's four-tests warning.
 //
 // **The level assertions are the point of the file, not decoration.** Both

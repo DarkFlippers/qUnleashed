@@ -491,7 +491,7 @@ void main() {
       // The channel is the mobile workaround and nothing else. Linux and
       // Windows are Dart implementations - an XDG portal, a COM call - that
       // answer no channel at all, and macOS, which does answer `dir` on this
-      // channel since `file_picker_darwin` 2.5.1, is left out of the branch
+      // channel, is left out of the branch
       // deliberately - see `_pluginHidesFolderFailures`. Taking it on any
       // desktop would turn every pick there into a fall-back.
       expect(channelCalls, isEmpty);

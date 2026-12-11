@@ -12,8 +12,7 @@
 # (`upload_proguard: false` in `pubspec.yaml`, which says why). Up to 3.6.0
 # it could not, and not for want of looking: `build/app/outputs` is the first
 # directory it hands to sentry-cli, and the mapping is in it. The command is
-# what excludes it -
-# `debug-files upload` builds its type list as
+# what excludes it - `debug-files upload` builds its type list as
 # `DifType::all_names().filter(|name| name != "proguard")` - so a mapping moves
 # through `proguard upload`, under a UUID, or not at all. #343.
 #
@@ -283,8 +282,9 @@ fi
 # `exit 0` on any failure, and loudly, for the reason the whole file gives:
 # the release is built and must not be thrown away over Sentry. sentry-cli's
 # own exit code is the whole signal here. The swallowing #310 turned on was
-# the Dart plugin's, one layer up - fixed in its 3.7.0, which `pubspec.yaml`
-# holds as the floor.
+# the Dart plugin's, one layer up: it exited 0 past a sentry-cli that could
+# not be started, which its 3.7.0 stopped doing and `pubspec.yaml` holds as
+# the floor.
 upload_half() { # upload_half <label> <mapping> <artifact> <uuid-entry>
   local label="$1" mapping="$2" artifact="$3" asset="$4"
   # Pass one already said why, in the inventory and in an annotation.

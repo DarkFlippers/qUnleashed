@@ -9,7 +9,7 @@
 // substring no longer matches.
 //
 // That fix depends on a string literal in another package's private file, and
-// `pubspec.yaml` takes `flutter_map: ^8.4.0`. If a later 8.x widens the
+// `pubspec.yaml` takes any 8.x at or above its floor. If a later 8.x widens the
 // condition - `ended`, `early`, `abort` - or restructures the branch, the
 // rename stops working and **nothing else in this repository notices**:
 // `map_tile_client_test.dart` asserts the wrapper against

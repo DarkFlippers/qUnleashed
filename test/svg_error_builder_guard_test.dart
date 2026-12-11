@@ -12,7 +12,7 @@
 // that, deliberately - it was told three times in reworded form and the drift
 // showed up at once. The short version is that a missing `errorBuilder` makes
 // a failed load render nothing and record nothing, that it used to *also*
-// reach the zone as a fatal until `vector_graphics` 1.2.6 stopped it, and that
+// reach the zone as a fatal until `vector_graphics` 1.2.4 stopped it, and that
 // a dependency bump can therefore take the loud half away again without
 // anybody noticing the quiet half is still there. Before #506 all 28
 // loading `SvgPicture` constructions under `lib/` were in that state - 27
@@ -202,7 +202,7 @@ void main() {
           'A SvgPicture with no errorBuilder renders nothing and records '
           'nothing when the asset will not load: vector_graphics stores the '
           'error and its build reads it only when a builder exists, so the '
-          'icon silently vanishes (QUNLEASHED-2X, -2W). Use QSvg from '
+          'icon silently vanishes (QUNLEASHED-2X). Use QSvg from '
           'components/icon.dart, which supplies the builder and keeps the '
           'failure once per asset through _RasterIconCache - a line at the '
           'call site cannot have that bound, because a failed load is '

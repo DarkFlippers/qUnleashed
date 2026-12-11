@@ -80,14 +80,19 @@ runs:
           exit 0
         fi
 
-        # The exit status carries every failure of an upload that runs here.
-        # A sentry-cli that ran and failed has always ended the plugin
-        # non-zero; one that could not be started did so only from 3.7.0, the
-        # floor in `pubspec.yaml` - before it, that was logged and the plugin
-        # exited 0, #310's shape one layer up. It still exits 0 past a ProGuard
-        # or Dart symbol map upload it counts as failed - neither runs here -
-        # and counts them in its last line ("Release finalized with N failed
-        # upload(s)"), which the grep reads in case one is ever turned on.
+        # The exit status carries every upload here that fails. A sentry-cli
+        # that ran and failed has always ended the plugin non-zero; one that
+        # could not be started did so only from 3.7.0, the floor in
+        # `pubspec.yaml` - before it, that was logged and the plugin exited 0,
+        # #310's shape one layer up.
+        #
+        # Two outcomes still exit 0, so the log is read as well:
+        # - "Debug symbols skipped": sentry-cli found no debug files at all,
+        #   which is what a build that moved its output folder looks like -
+        #   #310 again, and the one that can happen here today.
+        # - "with N failed upload(s)" in the result line: a ProGuard or Dart
+        #   symbol map upload it counts as failed. Neither runs here; the grep
+        #   is there in case one is turned on.
         #
         # `exit 0` on failure is deliberate and matches the `continue-on-error`
         # on every caller: the release is built and must not be thrown away
@@ -98,7 +103,8 @@ runs:
         dart run sentry_dart_plugin 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
         set -e
-        if [ "$status" -ne 0 ] || grep -qE " with [0-9]+ failed upload" "$log"; then
+        if [ "$status" -ne 0 ] ||
+          grep -qE "Debug symbols skipped| with [0-9]+ failed upload" "$log"; then
           echo "::warning::sentry_dart_plugin failed. This build's native frames will NOT symbolicate until the symbols are re-uploaded."
           {
             echo "### Debug symbols were not uploaded"
