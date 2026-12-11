@@ -16,11 +16,10 @@ inputs:
 
 # `sentry_dart_plugin` finds native debug files by handing a fixed list of
 # build directories to `sentry-cli debug-files upload`
-# (`lib/src/utils/flutter_debug_files.dart`, read against the 3.4.0 the
-# lockfile pins). The `app*.{dSYM,symbols}` regexp beside it adds Flutter's
-# `--split-debug-info` output to the same upload; no build here passes that
-# flag, which is harmless, because without `--obfuscate` the AOT snapshot
-# keeps its names.
+# (`lib/src/utils/flutter_debug_files.dart`). The `app*.{dSYM,symbols}`
+# regexp beside it adds Flutter's `--split-debug-info` output to the same
+# upload; no build here passes that flag, which is harmless, because without
+# `--obfuscate` the AOT snapshot keeps its names.
 #
 # So the question per platform is never whether the plugin looks. It is what
 # the build wrote for it to find, and until #310 that was a PDB on no Windows
@@ -35,13 +34,14 @@ inputs:
 # the job summary or it is invisible on a green run. That is what the
 # failure branch below is for.
 #
-# The Android R8 mapping is the one thing the Dart plugin cannot carry, for a
-# reason that is not the obvious one - `.github/scripts/upload_r8_mapping.sh`
-# is where that is written down, along with why the send is here rather than in
-# the build. The step below runs on every platform and leaves immediately where
-# R8 left no mapping, which is the script's own first decision rather than a
-# condition on the step. #343. ADR 0013 Consequences holds the full inventory
-# and is the copy to update first.
+# The Android R8 mapping is the one thing the Dart plugin does not carry here
+# (`upload_proguard: false` in `pubspec.yaml`, which says why), and
+# `.github/scripts/upload_r8_mapping.sh` says why the send is here rather than
+# in the build. The step below runs on every platform and leaves at once,
+# quietly, where the job built nothing Android - the script's own first
+# decision rather than a condition on the step. An Android job whose R8 left
+# no mapping does not leave quietly: it warns, per half. #343. ADR 0013
+# Consequences holds the full inventory and is the copy to update first.
 runs:
   using: composite
   steps:
@@ -80,15 +80,19 @@ runs:
           exit 0
         fi
 
-        # The exit status is not sufficient on its own. `_executeAndLog` in
-        # `sentry_dart_plugin` 3.4.0 catches an exception from *starting*
-        # sentry-cli, logs one plain line and returns false - and its caller
-        # discards that bool, so the plugin finalizes the release and exits 0.
-        # A binary that failed to download or spawn therefore looks exactly
-        # like a successful upload, which is #310's shape one layer up from
-        # where this change fixed it. A non-zero exit *code* from sentry-cli
-        # does propagate, so both signals are read: the status, and the line
-        # the plugin prints when it swallows one.
+        # The exit status carries every upload here that fails. A sentry-cli
+        # that ran and failed has always ended the plugin non-zero; one that
+        # could not be started did so only from 3.7.0, the floor in
+        # `pubspec.yaml` - before it, that was logged and the plugin exited 0,
+        # #310's shape one layer up.
+        #
+        # Two outcomes still exit 0, so the log is read as well:
+        # - "Debug symbols skipped": sentry-cli found no debug files at all,
+        #   which is what a build that moved its output folder looks like -
+        #   #310 again, and the one that can happen here today.
+        # - "with N failed upload(s)" in the result line: a ProGuard or Dart
+        #   symbol map upload it counts as failed. Neither runs here; the grep
+        #   is there in case one is turned on.
         #
         # `exit 0` on failure is deliberate and matches the `continue-on-error`
         # on every caller: the release is built and must not be thrown away
@@ -99,7 +103,8 @@ runs:
         dart run sentry_dart_plugin 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
         set -e
-        if [ "$status" -ne 0 ] || grep -qE "^Failed to (upload|create|finalize)" "$log"; then
+        if [ "$status" -ne 0 ] ||
+          grep -qE "Debug symbols skipped| with [0-9]+ failed upload" "$log"; then
           echo "::warning::sentry_dart_plugin failed. This build's native frames will NOT symbolicate until the symbols are re-uploaded."
           {
             echo "### Debug symbols were not uploaded"
@@ -122,7 +127,7 @@ runs:
           echo "\`${RUNNER_OS}\` build of \`${SENTRY_RELEASE:-unknown}\`."
         } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 
-    # The R8 mapping, which the step above cannot carry. Separate because it
+    # The R8 mapping, which the step above does not carry. Separate because it
     # is a separate tool with a separate failure: the Dart plugin's own upload
     # succeeding says nothing about this one, and the reverse.
     #

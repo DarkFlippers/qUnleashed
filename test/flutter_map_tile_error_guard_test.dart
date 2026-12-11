@@ -9,7 +9,7 @@
 // substring no longer matches.
 //
 // That fix depends on a string literal in another package's private file, and
-// `pubspec.yaml` takes `flutter_map: ^8.3.2`. If a later 8.x widens the
+// `pubspec.yaml` takes any 8.x at or above its floor. If a later 8.x widens the
 // condition - `ended`, `early`, `abort` - or restructures the branch, the
 // rename stops working and **nothing else in this repository notices**:
 // `map_tile_client_test.dart` asserts the wrapper against
@@ -17,8 +17,8 @@
 // flutter_map's. So this reads flutter_map's source instead.
 //
 // A ceiling in `pubspec.yaml` was the alternative and is the weaker trade: it
-// would also stop 8.4's fixes until someone re-read this, where the guard lets
-// the bump through and speaks up only if the premise is gone.
+// would also stop a later release's fixes until someone re-read this, where
+// the guard lets the bump through and speaks up only if the premise is gone.
 //
 // Deliberately narrow. It does not check that the words still sit inside the
 // branch that swallows, or that `transparentImage` is still what comes back -

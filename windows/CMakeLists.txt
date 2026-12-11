@@ -40,7 +40,7 @@ endif()
 # all it ever got for our modules, so a minidump resolved them to the nearest
 # exported symbol. That is where `guard_dispatch_icall$thunk$...` came from.
 # Engine frames resolve to `file:line` because Flutter *ships*
-# `flutter_windows.dll.pdb`, which `sentry_dart_plugin` 3.4.0 names outright.
+# `flutter_windows.dll.pdb`, which `sentry_dart_plugin` names outright.
 #
 # `/DEBUG` on its own also turns `/OPT:REF` and `/OPT:ICF` off, which the
 # Release default relies on, so both are named back and the shipped binary
@@ -89,8 +89,8 @@ set(CMAKE_SHARED_LINKER_FLAGS_RELEASE
 #
 # The bundle directory is deliberate rather than convenient: it is the one path
 # `sentry_dart_plugin` already hands to `sentry-cli debug-files upload`
-# (`flutter_debug_files.dart`, as of the 3.4.0 the lockfile pins), so nothing
-# in `.github/` has to learn a new one. CMake appends the configuration to a
+# (`flutter_debug_files.dart` in `sentry_dart_plugin`), so nothing in
+# `.github/` has to learn a new one. CMake appends the configuration to a
 # plain path, so this resolves to `build/windows/x64/runner/Release`.
 #
 # Written out rather than reusing `BUILD_BUNDLE_DIR`, which is not defined

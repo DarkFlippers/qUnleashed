@@ -161,8 +161,8 @@ model/     common/     dfu/     proto/generated/
   Linux/macOS/Windows, `flipper_filter.dart`), `hotplug/` for three operating
   systems, and `isolate.dart`.
 
-Packages: `universal_ble ^2.1.1` (BLE), `usb_serial ^0.5.2` and
-`flutter_libserialport ^0.6.0` (USB).
+Packages: `universal_ble` (BLE), `usb_serial` and `flutter_libserialport`
+(USB); the constraints are in flipperlib's `pubspec.yaml`.
 
 **Connection and reconnect** (`client/client.dart`):
 

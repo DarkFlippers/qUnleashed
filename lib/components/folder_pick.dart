@@ -14,8 +14,8 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 ///
 /// Taken from the plugin, which since the 12.0.0 federated split declares it
 /// in three places with the default [StandardMethodCodec]: `FilePickerAndroid`
-/// (`android_file_picker` 2.1.5), `FilePickerDarwin` (`file_picker_darwin`
-/// 2.5.1), and `MethodChannelFilePicker` in the platform interface, which
+/// (`android_file_picker`), `FilePickerDarwin` (`file_picker_darwin`), and
+/// `MethodChannelFilePicker` in the platform interface, which
 /// overrides nothing and is a dead default.
 ///
 /// [pickFolder] sends `dir` with an empty argument map, and **the empty map is
@@ -31,12 +31,12 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 /// while this map stays empty.
 ///
 /// **Reaching past the plugin's Dart layer is the fix**, not a shortcut around
-/// it. `android_file_picker` 2.1.5's `getDirectoryPath` wraps its `dir` call in
-/// `on PlatformException`, prints for `unknown_path` alone and returns null for
-/// every one of them, so `already_active`, `invalid_format_type` and
-/// `unknown_activity` leave no trace at all. From Dart a refused folder pick
-/// and a cancelled one are therefore the same value, and nothing above it can
-/// tell them apart, which is #353. The call *we* make sees the refusal.
+/// it. `android_file_picker`'s `getDirectoryPath` wraps its `dir` call in
+/// `on PlatformException` and returns null for every code, printing it to the
+/// console at most - never to anything the app reads. From Dart a refused
+/// folder pick and a cancelled one are therefore the same value, and nothing
+/// above it can tell them apart, which is #353. The call *we* make sees the
+/// refusal.
 ///
 /// That is what settled #353's "try upstream first", and it survived five
 /// majors: a version bump would not fix this, and the 13.x bump did not.
@@ -84,9 +84,9 @@ const MethodChannel _pluginChannel = MethodChannel(_pluginChannelName);
 ///
 /// The other targets need no workaround, for two different reasons. Linux and
 /// Windows are Dart implementations that let a failure out: `file_picker_linux`
-/// 2.0.4 goes through the XDG desktop portal over D-Bus and lets its error
-/// through - the `zenity` this used to name is gone from it - and Windows
-/// throws from its COM call.
+/// goes through the XDG desktop portal over D-Bus and lets its error through -
+/// the `zenity` this used to name is gone from it - and Windows throws from its
+/// COM call.
 ///
 /// macOS is the one that changed shape. It is served by `file_picker_darwin`,
 /// which answers `dir` on both Darwin platforms
@@ -135,7 +135,7 @@ bool get _pluginHidesFolderFailures {
 /// iOS used also to clear its pending result handle before replying, so the
 /// second request abandoned the future belonging to the picker the user was
 /// actually looking at; `IOSFilePickerHandler.swift` in `file_picker_darwin`
-/// 2.5.1 answers the *second* caller and leaves the first's result alone
+/// now answers the *second* caller and leaves the first's result alone
 /// unless its picker is stale. Both are swallowed into a null that reads as a
 /// cancel; surfacing them would report a double tap as a failed pick, which is
 /// a wrong sentence rather than a missing one.
@@ -213,6 +213,10 @@ Future<String?> pickFolder(
         );
       }
     }
+    // Deprecated for `pickDirectory()`, which on Android always answers a
+    // `content://` tree URI, and every caller uses the answer as a path
+    // (`_pluginChannelName`'s doc). #523.
+    // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,
       initialDirectory: await pickerStart(place),
