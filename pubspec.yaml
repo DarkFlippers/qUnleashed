@@ -193,13 +193,16 @@ dependencies:
   xterm:
     path: third_party/xterm
   share_plus: ^13.3.1
-  firebase_core: ^4.11.0
-  # 16.7.1 rather than 16.4.1 because `push_service.dart` switches on
-  # `AuthorizationStatus.deniedPermanently`, which arrives with
-  # `firebase_messaging_platform_interface` 4.10.0. 16.4.1 *allows* that
-  # interface - its constraint is `^4.9.0` - but does not require it, so the
-  # old floor named a version this code does not compile against.
-  firebase_messaging: ^16.7.1
+  firebase_core: ^5.2.0
+  # 17.1.0 rather than 17.0.x: on Android, earlier versions kept only the last
+  # of a burst of foreground messages, and dropped any that arrived before
+  # `push_service.dart` starts listening to `onMessage`, which it does only
+  # after the permission prompt. 17.1.0 delivers each, holding early ones
+  # natively for up to a minute, and the app posts a notification for every
+  # `onMessage`. The app also switches on
+  # `AuthorizationStatus.deniedPermanently`, which needs
+  # `firebase_messaging_platform_interface` 4.10.0; 17.1.0 requires 4.11.1.
+  firebase_messaging: ^17.1.0
   shared_preferences: ^2.5.5
   # 11.x leaves the plugin's Dart and Android sources as 9.2.2 had them. Its
   # Android build applies no Kotlin plugin and relies on built-in Kotlin, which
