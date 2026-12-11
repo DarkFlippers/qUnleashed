@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../../../components/check_line.dart';
 import '../../../components/dialogs/name.dart';
 import '../../../components/flipper_screen.dart';
 import '../../../components/name_rule.dart';
+import '../../../components/notice.dart';
 import '../../../components/path.dart';
 import '../../../components/pulse_rings.dart';
 import '../../../components/step_strip.dart';
@@ -18,6 +20,8 @@ import 'card_reader.dart';
 import 'mfc_dump.dart';
 import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
+
+part 'reader_key_capture_step.dart';
 
 /// Picks a saved dump: its name and the file's text, or null.
 typedef DumpPicker = Future<({String name, String text})?> Function(
@@ -699,17 +703,26 @@ String _typeName(BuildContext context, MfcType type) =>
 /// The blank card the Flipper is, as the reader meets it: [waiting] until
 /// there is a card, then its identity, and [from] where it came.
 class _CardScreen extends StatelessWidget {
-  const _CardScreen({required this.identity, this.waiting = '', this.from});
+  const _CardScreen({
+    required this.identity,
+    this.waiting = '',
+    this.from,
+    this.status,
+  });
 
   final MfcIdentity? identity;
   final String waiting;
   final String? from;
+
+  /// What the Flipper is doing as this card.
+  final FlipperScreenStatus? status;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return FlipperScreenPanel(
       caption: l10n.rkwScreenCardCaption,
+      status: status,
       children: [
         Text(l10n.rkwScreenBlank, style: const TextStyle(fontSize: 38)),
         const ScreenRule(),
@@ -730,91 +743,6 @@ class _CardScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-/// What the reader has done so far in a capture the Flipper reports live.
-class _LiveView extends StatelessWidget {
-  const _LiveView(this.live);
-
-  final LiveCaptureView live;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.appColors;
-    final muted = TextStyle(color: colors.textSecondary);
-    final mono = TextStyle(fontFamily: 'monospace', color: colors.textPrimary);
-    String slotName(ReaderSlot slot) =>
-        l10n.rkwSlotTitle('${slot.$1}', slot.$2.letter);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Spinning(switch (live) {
-          LiveCaptureView(complete: true) => l10n.rkwLiveSettling(
-            ReaderKeyWizard.liveSettle.inSeconds,
-          ),
-          LiveCaptureView(:final tries) when tries.isEmpty =>
-            l10n.rkwLiveSearching,
-          _ => l10n.rkwLiveListening,
-        }),
-        if (live.quiet) ...[
-          const SizedBox(height: 8),
-          Text(
-            l10n.rkwLiveQuiet(ReaderKeyWizard.readerQuietAfter.inSeconds),
-            style: TextStyle(color: colors.danger),
-          ),
-        ],
-        if (live.tries.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          for (final MapEntry(key: sector, value: count) in live.tries.entries)
-            Row(
-              children: [
-                Expanded(child: Text(slotName(sector))),
-                Text(l10n.rkwLiveTries(count), style: muted),
-              ],
-            ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.rkwLiveKeysTitle,
-            style: TextStyle(
-              color: colors.textPrimary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          if (live.keys.isEmpty)
-            Text(l10n.rkwLiveNoKeys, style: muted)
-          else
-            for (final (:slot, :key) in live.keys)
-              Row(
-                children: [
-                  Expanded(child: Text(slotName(slot), style: muted)),
-                  Text(key, style: mono),
-                ],
-              ),
-        ],
-      ],
-    );
-  }
-}
-
-/// A spinner beside [text], for work the user waits on.
-class _Spinning extends StatelessWidget {
-  const _Spinning(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      const SizedBox.square(
-        dimension: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-      const SizedBox(width: 12),
-      Expanded(child: Text(text)),
-    ],
-  );
 }
 
 class _Run extends StatelessWidget {
@@ -854,25 +782,22 @@ class _Run extends StatelessWidget {
     final children = switch (state) {
       // Idle lasts until the first round's first frame: it starts at once.
       WizardIdle() || WizardBusy() => [
-        _Spinning(switch (state) {
+        CheckLine(switch (state) {
           WizardBusy(finishing: true) => l10n.rkwWorking,
           _ => l10n.rkwStarting,
-        }),
+        }, state: CheckState.busy),
       ],
-      WizardCapturing(:final live) => [
-        Text(l10n.rkwHoldStill, style: heading),
-        const SizedBox(height: 8),
-        Text(
-          live == null
-              ? l10n.rkwHoldStillHint
-              : l10n.rkwLiveHint(ReaderKeyWizard.liveSettle.inSeconds),
-          style: hint,
-        ),
-        if (live != null) ...[const SizedBox(height: 16), _LiveView(live)],
-        const SizedBox(height: 24),
-        FilledButton(
-          onPressed: run('finish', wizard.finishCapture),
-          child: Text(l10n.rkwDone),
+      WizardCapturing() => [
+        _CaptureStep(state: state, onStop: run('finish', wizard.finishCapture)),
+      ],
+      WizardCaptured() => [
+        _CapturedStep(
+          state: state,
+          keys: keys,
+          onTest: run('test', wizard.startTesting),
+          onCaptureAgain: wizard.canCapture
+              ? run('capture', wizard.startCapture)
+              : null,
         ),
       ],
       WizardTesting(:final test, :final readerMissed) => [
@@ -945,21 +870,39 @@ class _Run extends StatelessWidget {
           ),
       ],
     };
+    final captured = state is WizardCaptured;
     return TwoPane(
       header: StepStrip(
         labels: [
           l10n.rkwStepCardDone(fileHex(identity.uid, separator: '')),
-          step > 1 ? l10n.rkwStepCaptureDone(keys) : l10n.rkwStepCapture,
+          step > 1 || captured
+              ? l10n.rkwStepCaptureDone(keys)
+              : l10n.rkwStepCapture,
           l10n.rkwStepTest,
           l10n.rkwStepSave,
         ],
         current: step,
+        currentDone: captured,
       ),
       start: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: children,
       ),
-      end: _CardScreen(identity: identity),
+      end: switch (state) {
+        WizardCapturing(:final live?, :final elapsed) ||
+        WizardCaptured(:final live?, :final elapsed) => _CaptureScreen(
+          uid: identity.uid,
+          elapsed: elapsed,
+          live: live,
+          running: !captured,
+        ),
+        _ => _CardScreen(
+          identity: identity,
+          status: state is WizardCapturing
+              ? FlipperScreenStatus(l10n.rkwScreenEmulating, live: true)
+              : null,
+        ),
+      },
     );
   }
 }

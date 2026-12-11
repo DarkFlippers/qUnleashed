@@ -22,7 +22,7 @@ class StepStrip extends StatelessWidget {
   /// The index of the step under way.
   final int current;
 
-  /// The current step is finished too: the flow's last, done.
+  /// The current step is finished too, and the next waits to be begun.
   final bool currentDone;
 
   static const _badge = 26.0;

@@ -1,0 +1,348 @@
+part of 'reader_key_wizard_page.dart';
+
+/// m:ss.
+String _clock(Duration elapsed) =>
+    '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
+
+/// A sector key as the screen names it: "S14 A".
+String _slotShort(BuildContext context, ReaderSlot slot) =>
+    context.l10n.rkwSlotShort('${slot.$1}', slot.$2.letter);
+
+/// The sector keys with a key found, of those [live] saw tried.
+int _found(LiveCaptureView live) =>
+    {for (final (:slot, key: _) in live.keys) slot}.length;
+
+/// Step 2 under way: the Flipper is the blank card, and what the reader has
+/// done to it so far.
+class _CaptureStep extends StatelessWidget {
+  const _CaptureStep({required this.state, required this.onStop});
+
+  final WizardCapturing state;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final live = state.live;
+    final settle = ReaderKeyWizard.liveSettle.inSeconds;
+    final hint = TextStyle(color: colors.textSecondary, fontSize: 13);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 20,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _Heading(l10n.rkwHoldStill),
+            Text(
+              live == null ? l10n.rkwHoldStillHint : l10n.rkwLiveHint(settle),
+              style: TextStyle(color: colors.textSecondary, height: 1.4),
+            ),
+          ],
+        ),
+        _Progress(
+          stage: switch (live) {
+            null => l10n.rkwStageEmulating,
+            LiveCaptureView(:final tries) when tries.isEmpty =>
+              l10n.rkwLiveSearching,
+            LiveCaptureView(complete: true) => l10n.rkwStageAllFound,
+            _ => l10n.rkwLiveListening,
+          },
+          elapsed: state.elapsed,
+          // Unknown until a key is found: an empty bar would read as stuck.
+          value: switch (live) {
+            LiveCaptureView(complete: true) => 1,
+            final live? when _found(live) > 0 =>
+              _found(live) / live.tries.length,
+            _ => null,
+          },
+        ),
+        if (live != null)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              if (live.readerAfter case final after?)
+                CheckLine(
+                  l10n.rkwCheckReaderFound(after.inSeconds),
+                  state: CheckState.done,
+                )
+              else
+                CheckLine(l10n.rkwCheckWaitReader, state: CheckState.busy),
+              if (live.tries.isNotEmpty)
+                CheckLine(
+                  l10n.rkwCheckRecovered(_found(live), live.tries.length),
+                  state: live.complete ? CheckState.done : CheckState.busy,
+                ),
+              if (live.complete)
+                CheckLine(
+                  l10n.rkwCheckSettling(settle),
+                  state: CheckState.busy,
+                ),
+            ],
+          ),
+        if (live?.quiet ?? false)
+          NoticeCard(
+            tone: colors.info,
+            icon: Icons.wifi_tethering,
+            title: l10n.rkwQuietTitle,
+            body: l10n.rkwLiveQuiet(ReaderKeyWizard.readerQuietAfter.inSeconds),
+          ),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (live == null)
+              FilledButton(onPressed: onStop, child: Text(l10n.rkwDone))
+            else ...[
+              FilledButton(onPressed: onStop, child: Text(l10n.rkwStopNow)),
+              Text(l10n.rkwStopNowHint, style: hint),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Step 2 done: what the capture found, the tests waiting for the user.
+class _CapturedStep extends StatelessWidget {
+  const _CapturedStep({
+    required this.state,
+    required this.keys,
+    required this.onTest,
+    required this.onCaptureAgain,
+  });
+
+  final WizardCaptured state;
+
+  /// How many keys the run has found.
+  final int keys;
+  final VoidCallback onTest;
+
+  /// Null once the run may capture no more.
+  final VoidCallback? onCaptureAgain;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 20,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            _Heading(l10n.rkwCapturedTitle(keys)),
+            Text(
+              l10n.rkwCapturedHint,
+              style: TextStyle(color: colors.textSecondary, height: 1.4),
+            ),
+          ],
+        ),
+        _Progress(
+          stage: l10n.rkwStageFinished,
+          elapsed: state.elapsed,
+          value: 1,
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            if (state.live?.readerAfter case final after?)
+              CheckLine(
+                l10n.rkwCheckReaderFound(after.inSeconds),
+                state: CheckState.done,
+              ),
+            if (state.byItself)
+              CheckLine(
+                l10n.rkwCheckSettled(ReaderKeyWizard.liveSettle.inSeconds),
+                state: CheckState.done,
+              )
+            else
+              CheckLine(l10n.rkwCheckStopped, state: CheckState.stopped),
+          ],
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton(onPressed: onTest, child: Text(l10n.rkwStartTesting)),
+            if (onCaptureAgain case final again?)
+              OutlinedButton(
+                onPressed: again,
+                child: Text(l10n.rkwCaptureAgain),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// What a capture is at, how long it has run, and how far it has got: [value]
+/// null while there is no telling.
+class _Progress extends StatelessWidget {
+  const _Progress({
+    required this.stage,
+    required this.elapsed,
+    required this.value,
+  });
+
+  final String stage;
+  final Duration elapsed;
+  final double? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                stage,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              _clock(elapsed),
+              style: TextStyle(
+                color: colors.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        LinearProgressIndicator(
+          value: value,
+          minHeight: 8,
+          borderRadius: BorderRadius.circular(4),
+          color: value == 1 ? colors.success : colors.accent,
+          backgroundColor: colors.divider,
+        ),
+      ],
+    );
+  }
+}
+
+/// The capture on the Flipper's screen: the card, each sector key the reader
+/// tried and how often, and the keys found.
+class _CaptureScreen extends StatelessWidget {
+  const _CaptureScreen({
+    required this.uid,
+    required this.elapsed,
+    required this.live,
+    required this.running,
+  });
+
+  final List<int> uid;
+  final Duration elapsed;
+  final LiveCaptureView live;
+
+  /// Still emulating.
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    const section = TextStyle(fontSize: 18);
+    final found = {for (final (:slot, key: _) in live.keys) slot};
+    return FlipperScreenPanel(
+      caption: l10n.rkwScreenLiveCaption,
+      status: FlipperScreenStatus(
+        running ? l10n.rkwScreenEmulating : l10n.rkwScreenStopped,
+        live: running,
+      ),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.rkwScreenCard(fileHex(uid, separator: '')),
+                style: const TextStyle(fontSize: 30),
+              ),
+            ),
+            Text(_clock(elapsed)),
+          ],
+        ),
+        const ScreenRule(),
+        Text(l10n.rkwScreenTries, style: section),
+        if (live.tries.isEmpty)
+          Text(l10n.rkwScreenNone)
+        else
+          for (final MapEntry(key: slot, value: count) in live.tries.entries)
+            _TriesRow(
+              label: _slotShort(context, slot),
+              count: count,
+              found: found.contains(slot),
+              running: running,
+            ),
+        const ScreenRule(),
+        Text(l10n.rkwLiveKeysTitle, style: section),
+        if (live.keys.isEmpty)
+          Text(l10n.rkwScreenNone)
+        else
+          ScreenFacts([
+            for (final (:slot, :key) in live.keys)
+              (_slotShort(context, slot), Text(key)),
+          ]),
+      ],
+    );
+  }
+}
+
+/// One sector key's tries, a square each, ticked once its key is found.
+class _TriesRow extends StatelessWidget {
+  const _TriesRow({
+    required this.label,
+    required this.count,
+    required this.found,
+    required this.running,
+  });
+
+  /// The squares drawn at most: the count says the rest.
+  static const _shown = 10;
+
+  final String label;
+  final int count;
+  final bool found;
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.appColors.screenBorder;
+    Widget square({required bool filled}) => Container(
+      width: 12,
+      height: 12,
+      decoration: BoxDecoration(
+        color: filled ? ink : null,
+        border: Border.all(color: ink, width: 2),
+      ),
+    );
+    return Row(
+      spacing: 6,
+      children: [
+        SizedBox(width: 80, child: Text(label)),
+        for (var i = 0; i < count && i < _shown; i++) square(filled: true),
+        if (found)
+          Icon(Icons.check, size: 18, color: ink)
+        else if (running)
+          square(filled: false),
+        const Spacer(),
+        Text('$count'),
+      ],
+    );
+  }
+}

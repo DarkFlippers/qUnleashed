@@ -230,6 +230,7 @@ Future<void> _capture(ReaderKeyWizard wizard) async {
   await wizard.startCapture();
   expect(wizard.state, isA<WizardCapturing>());
   await wizard.finishCapture();
+  await wizard.startTesting();
 }
 
 /// Counts the cracks of tries sent live, by their nonces: [liveFailed] gives
@@ -299,7 +300,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump();
       expect(device.stops, 1);
-      expect(wizard.state, isA<WizardTesting>());
+      final captured = wizard.state as WizardCaptured;
+      expect(captured.byItself, isTrue);
+      expect(captured.elapsed, const Duration(seconds: 2));
+      expect(captured.live?.keys, hasLength(3));
+      expect(captured.live?.readerAfter, Duration.zero);
     });
 
     testWidgets('the reader going round again does not hold the stop off, '
@@ -354,7 +359,7 @@ void main() {
       await wizard.finishCapture();
       await tester.pump();
 
-      expect(wizard.state, isA<WizardTesting>());
+      expect(wizard.state, isA<WizardCaptured>());
       expect(recoverer.live, 0);
     });
 
@@ -396,7 +401,7 @@ void main() {
 
       await wizard.finishCapture();
 
-      expect(wizard.state, isA<WizardTesting>());
+      expect(wizard.state, isA<WizardCaptured>());
       expect(recoverer.attacked, cracked);
     });
 
@@ -414,7 +419,9 @@ void main() {
       device.pushLive('Sec 0 key A ok');
       await tester.pump();
       expect(_live(wizard)?.quiet, isFalse);
+      expect(_live(wizard)?.readerAfter, ReaderKeyWizard.readerQuietAfter);
       expect(device.stops, 0);
+      await wizard.finishCapture();
     });
 
     testWidgets('on firmware before it, is ended by hand', (tester) async {
@@ -425,6 +432,22 @@ void main() {
       device.pushLive(_livePass());
       await tester.pump(const Duration(seconds: 30));
       expect(device.stops, 0);
+      expect(
+        (wizard.state as WizardCapturing).elapsed,
+        const Duration(seconds: 30),
+      );
+
+      await wizard.finishCapture();
+      final captured = wizard.state as WizardCaptured;
+      expect(captured.byItself, isFalse);
+      expect(captured.live, isNull);
+      expect(captured.elapsed, const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 5));
+      expect(
+        (wizard.state as WizardCaptured).elapsed,
+        const Duration(seconds: 30),
+        reason: 'the clock stops with the capture',
+      );
     });
 
     testWidgets('a crack failing leaves it to be ended by hand', (
@@ -445,6 +468,7 @@ void main() {
       expect(_live(wizard), isNull);
       await tester.pump(const Duration(seconds: 30));
       expect(device.stops, 0);
+      await wizard.finishCapture();
     });
 
     // testWidgets fails a test that leaves a timer pending.
@@ -464,6 +488,7 @@ void main() {
     testWidgets('a test round is not followed', (tester) async {
       final (device, wizard) = await capturing();
       await wizard.finishCapture();
+      await wizard.startTesting();
 
       expect(wizard.state, isA<WizardTesting>());
       expect(device.liveAsked, isFalse);
@@ -481,6 +506,9 @@ void main() {
     expect(device.emulated(0), _ff);
     expect(device.emulated(0, MfcKeyType.b), _ff);
     await wizard.finishCapture();
+    expect(wizard.state, isA<WizardCaptured>());
+    expect(device.starts, 1, reason: 'the tests wait for the user');
+    await wizard.startTesting();
 
     expect(wizard.slots.single.slot, (0, MfcKeyType.a));
     expect(wizard.slots.single.keys, [keyHex(3), keyHex(2), keyHex(1)]);
@@ -892,6 +920,7 @@ void main() {
       await wizard.startCapture();
       expect(device.emulated(0), _ff);
       await wizard.finishCapture();
+      await wizard.startTesting();
 
       expect(wizard.slots.single.keys, [keyHex(1), keyHex(2)]);
       expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(2)});
@@ -1138,6 +1167,22 @@ void main() {
     },
   );
 
+  test('a capture again that meets no reader says so, keys or none', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+    final wizard = _wizard(device);
+    await wizard.startCapture();
+    await wizard.finishCapture();
+    expect(wizard.state, isA<WizardCaptured>());
+
+    device.onStop = _reader(const [], const []);
+    await wizard.startCapture();
+    await wizard.finishCapture();
+
+    expect(_stuck(wizard), ReaderKeyStuck.noReader);
+    expect(wizard.slots.single.keys, hasLength(3), reason: 'kept');
+  });
+
   group('a round the Flipper vouched for', () {
     test('is read again on retry, not emulated again', () async {
       final device = FakeDevice()
@@ -1148,6 +1193,7 @@ void main() {
       expect(_error(wizard), ReaderKeyWizardError.storage);
 
       await wizard.retry();
+      await wizard.startTesting();
 
       expect(wizard.slots.single.keys, [keyHex(1)]);
       expect((device.starts, device.stops), (2, 1));
@@ -1447,6 +1493,8 @@ void main() {
 
     await Future.wait([wizard.finishCapture(), wizard.finishCapture()]);
     expect(device.stops, 1);
+    await Future.wait([wizard.startTesting(), wizard.startTesting()]);
+    expect(device.starts, 2);
 
     device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
     await Future.wait([
@@ -1464,6 +1512,7 @@ void main() {
     await wizard.answer(opened: true);
     await wizard.keepTesting();
     await wizard.finishCapture();
+    await wizard.startTesting();
     await wizard.retry();
 
     expect(wizard.state, isA<WizardIdle>());

@@ -10076,7 +10076,7 @@
   "rkwHoldStillHint": "The Flipper is a blank card now, so the keys the reader tries fail and are recorded. A key is recovered once the reader has tried it twice. Tap Done once the reader gives up.",
   "@rkwHoldStillHint": {"description": "Explanation under the instruction to hold the Flipper still."},
 
-  "rkwLiveHint": "Keep it still, flat like a card. The capture stops by itself once the reader has gone through its keys twice and nothing new comes for {seconds} s. Done stops it now, keeping what was captured.",
+  "rkwLiveHint": "Keep it still, flat like a card. The capture stops by itself once the reader has gone through its keys twice and nothing new comes for {seconds} s.",
   "@rkwLiveHint": {"description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.", "placeholders": {"seconds": {"type": "int"}}},
 
   "rkwLiveSearching": "Looking for the reader",
@@ -10193,6 +10193,72 @@
 
   "rkwStepSave": "Save",
   "@rkwStepSave": {"description": "Fourth of the wizard's steps."},
+
+  "rkwStageEmulating": "The Flipper is the blank card",
+  "@rkwStageEmulating": {"description": "Capture status on firmware that does not report the reader's tries."},
+
+  "rkwStageAllFound": "Every key the reader tried is found",
+  "@rkwStageAllFound": {"description": "Capture status once every key the reader tried is recovered."},
+
+  "rkwStageFinished": "Capture finished",
+  "@rkwStageFinished": {"description": "Status once a capture has stopped."},
+
+  "rkwCheckWaitReader": "Waiting for the reader",
+  "@rkwCheckWaitReader": {"description": "Capture progress line before the reader's first try."},
+
+  "rkwCheckReaderFound": "{seconds, plural, one{Reader found after 1 s} other{Reader found after {seconds} s}}",
+  "@rkwCheckReaderFound": {"description": "Capture progress line: the reader made its first try this many seconds in.", "placeholders": {"seconds": {"type": "int"}}},
+
+  "rkwCheckRecovered": "{found} of {total} sector keys recovered",
+  "@rkwCheckRecovered": {"description": "Capture progress line: keys found for this many of the sector keys the reader tried.", "placeholders": {"found": {"type": "int"}, "total": {"type": "int"}}},
+
+  "rkwCheckSettling": "Waiting {seconds} s for anything new",
+  "@rkwCheckSettling": {"description": "Capture progress line while it waits to stop by itself.", "placeholders": {"seconds": {"type": "int"}}},
+
+  "rkwCheckSettled": "Nothing new for {seconds} s, capture finished",
+  "@rkwCheckSettled": {"description": "Progress line: the capture stopped by itself.", "placeholders": {"seconds": {"type": "int"}}},
+
+  "rkwCheckStopped": "Stopped, kept what was captured",
+  "@rkwCheckStopped": {"description": "Progress line: the user stopped the capture."},
+
+  "rkwQuietTitle": "No reader yet",
+  "@rkwQuietTitle": {"description": "Title of the notice shown when no reader has tried a key some seconds into a capture."},
+
+  "rkwStopNow": "Stop now",
+  "@rkwStopNow": {"description": "Button that stops a capture before it stops by itself."},
+
+  "rkwStopNowHint": "Stopping early keeps what was captured.",
+  "@rkwStopNowHint": {"description": "Beside the Stop now button."},
+
+  "rkwCapturedTitle": "{count, plural, one{Captured 1 key} other{Captured {count} keys}}",
+  "@rkwCapturedTitle": {"description": "Heading once a capture found keys.", "placeholders": {"count": {"type": "int"}}},
+
+  "rkwCapturedHint": "Next, the Flipper becomes the card with these keys, one combination at a time. Tap the reader with each and say whether it opened.",
+  "@rkwCapturedHint": {"description": "Under the heading once a capture found keys."},
+
+  "rkwStartTesting": "Start testing",
+  "@rkwStartTesting": {"description": "Button that starts testing the keys a capture found."},
+
+  "rkwScreenLiveCaption": "Live from the Flipper",
+  "@rkwScreenLiveCaption": {"description": "Caption of the screen showing the capture as it happens."},
+
+  "rkwScreenEmulating": "Emulating",
+  "@rkwScreenEmulating": {"description": "Beside the screen's caption while the Flipper emulates."},
+
+  "rkwScreenStopped": "Stopped",
+  "@rkwScreenStopped": {"description": "Beside the screen's caption once the emulation stopped."},
+
+  "rkwScreenCard": "Card {uid}",
+  "@rkwScreenCard": {"description": "Title on the capture screen. uid is the card's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
+
+  "rkwScreenTries": "Reader tries",
+  "@rkwScreenTries": {"description": "Heading of the reader's tries on the capture screen."},
+
+  "rkwScreenNone": "None yet",
+  "@rkwScreenNone": {"description": "On the capture screen, under a heading with nothing under it yet."},
+
+  "rkwSlotShort": "S{sector} {keyType}",
+  "@rkwSlotShort": {"description": "A sector key, short: S14 A. keyType is A or B.", "placeholders": {"sector": {"type": "String"}, "keyType": {"type": "String"}}},
 
   "rkwDone": "Done",
   "@rkwDone": {"description": "Button pressed once the reader has finished, which stops the emulation."},

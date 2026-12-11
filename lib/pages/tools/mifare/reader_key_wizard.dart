@@ -198,11 +198,33 @@ class WizardBusy extends ReaderKeyWizardState {
 
 /// Emulating a blank card: hold it to the reader until it gives up.
 class WizardCapturing extends ReaderKeyWizardState {
-  const WizardCapturing({this.live});
+  const WizardCapturing({this.live, this.elapsed = Duration.zero});
 
   /// What the reader has done so far, on firmware that says as it happens;
   /// null where the capture is ended by hand.
   final LiveCaptureView? live;
+
+  /// How long the Flipper has been the blank card, in whole seconds.
+  final Duration elapsed;
+}
+
+/// A capture read back with keys in it: the tests start when the user says.
+class WizardCaptured extends ReaderKeyWizardState {
+  const WizardCaptured({
+    required this.elapsed,
+    this.live,
+    required this.byItself,
+  });
+
+  /// How long the capture ran.
+  final Duration elapsed;
+
+  /// The capture as it ended, on firmware that said as it went.
+  final LiveCaptureView? live;
+
+  /// It stopped once nothing new came for [ReaderKeyWizard.liveSettle],
+  /// rather than at the user's word.
+  final bool byItself;
 }
 
 /// A capture as it goes.
@@ -212,6 +234,7 @@ class LiveCaptureView {
     required this.keys,
     required this.complete,
     required this.quiet,
+    this.readerAfter,
   });
 
   /// How many auths the reader made to each sector key, in the order it
@@ -227,6 +250,9 @@ class LiveCaptureView {
 
   /// No auth yet, [ReaderKeyWizard.readerQuietAfter] into the capture.
   final bool quiet;
+
+  /// How far into the capture the reader made its first auth; null before.
+  final Duration? readerAfter;
 }
 
 /// Emulating [test]: hold it to the reader, then say whether it opened.
@@ -310,6 +336,15 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// The keys the last capture found live: they open its log's tries
   /// without an attack.
   List<String> _liveKeys = const [];
+
+  /// Counts the capture's seconds while it emulates.
+  Timer? _clock;
+  Duration _elapsed = Duration.zero;
+  Duration? _readerAfter;
+
+  /// The last capture as it ended, and whether it ended itself.
+  LiveCaptureView? _lastLive;
+  bool _byItself = false;
 
   /// The Flipper may hold a shadow of this run that [_dump] lacks: set once
   /// it emulates, cleared once a round is read back or the shadow deleted.
@@ -418,9 +453,18 @@ class ReaderKeyWizard extends ChangeNotifier {
   }
 
   /// The reader is done with the blank card.
-  Future<void> finishCapture() async {
+  Future<void> finishCapture() => _finishCapture(byItself: false);
+
+  Future<void> _finishCapture({required bool byItself}) async {
     if (_state is! WizardCapturing) return;
+    _byItself = byItself;
     await _finish();
+  }
+
+  /// Tests the keys the capture found.
+  Future<void> startTesting() async {
+    if (_state is! WizardCaptured) return;
+    await _next();
   }
 
   /// Whether the reader opened to the test being emulated.
@@ -474,6 +518,8 @@ class ReaderKeyWizard extends ChangeNotifier {
     final capture = _test == null;
     _endLive();
     if (capture) {
+      _elapsed = Duration.zero;
+      _readerAfter = null;
       // Ahead of the start: the first auths can come as the dump loads.
       _live = LiveCapture(
         cuid: _dump.cuid,
@@ -522,23 +568,29 @@ class ReaderKeyWizard extends ChangeNotifier {
     if (_disposed) return _stopUnread();
     // A test round, or firmware without live auths: the user ends it.
     if (!_device.isLive) _endLive();
-    _emit(switch (_test) {
-      null => _capturing(),
-      final test => WizardTesting(test, readerMissed: _missed),
+    if (_test case final test?) {
+      return _emit(WizardTesting(test, readerMissed: _missed));
+    }
+    _clock = Timer.periodic(const Duration(seconds: 1), (_) {
+      _elapsed += const Duration(seconds: 1);
+      _showCapture();
     });
+    _emit(_capturing());
   }
 
-  WizardCapturing _capturing() => WizardCapturing(
-    live: switch (_live) {
-      final live? => LiveCaptureView(
-        tries: live.tries,
-        keys: live.keys,
-        complete: live.complete,
-        quiet: _quietTimer?.isActive == false && live.tries.isEmpty,
-      ),
-      null => null,
-    },
-  );
+  WizardCapturing _capturing() =>
+      WizardCapturing(live: _liveView(), elapsed: _elapsed);
+
+  LiveCaptureView? _liveView() => switch (_live) {
+    final live? => LiveCaptureView(
+      tries: live.tries,
+      keys: live.keys,
+      complete: live.complete,
+      quiet: _quietTimer?.isActive == false && live.tries.isEmpty,
+      readerAfter: _readerAfter,
+    ),
+    null => null,
+  };
 
   void _showCapture() {
     if (_state is WizardCapturing) _emit(_capturing());
@@ -578,6 +630,7 @@ class ReaderKeyWizard extends ChangeNotifier {
       return;
     }
     if (_live != live) return;
+    _readerAfter ??= _elapsed;
     // Only news restarts the wait; the reader going round again does not.
     if (news) {
       _settle?.cancel();
@@ -590,7 +643,9 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// still starting then.
   Timer _stopOnceSettled() => Timer(liveSettle, () {
     if (_state is WizardCapturing) {
-      unawaited(guarded('[ReaderKeyWizard] stop', finishCapture));
+      unawaited(
+        guarded('[ReaderKeyWizard] stop', () => _finishCapture(byItself: true)),
+      );
     } else {
       _settle = _stopOnceSettled();
     }
@@ -614,6 +669,9 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Stops emulating and works out what the reader did.
   Future<void> _finish() async {
     _liveKeys = _live?.keys.map((k) => k.key).toList() ?? const [];
+    _clock?.cancel();
+    // Null for a test round: only a capture is followed live.
+    _lastLive = _liveView();
     _endLive();
     _emit(const WizardBusy(finishing: true));
     final bool vouched;
@@ -656,6 +714,11 @@ class ReaderKeyWizard extends ChangeNotifier {
       final opened = WizardOpened(_test!, _dump);
       _lastOpened = opened;
       return _emit(opened);
+    }
+    if (_test == null && !_missed && slots.any((s) => s.keys.isNotEmpty)) {
+      return _emit(
+        WizardCaptured(elapsed: _elapsed, live: _lastLive, byItself: _byItself),
+      );
     }
     await _next();
   }
@@ -939,6 +1002,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _clock?.cancel();
     _endLive();
     // Left emulating, the Flipper would answer the reader until someone
     // closed the NFC app by hand. A start still under way stops itself.
