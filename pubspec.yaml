@@ -43,14 +43,12 @@ dependencies:
   # through a queried interface, where 3.3.0 dereferenced a null one and
   # killed the process during a scan (#445, QUNLEASHED-2B).
   universal_ble: ^3.4.0
-  usb_serial: ^0.5.2
   # 13.x carries permission_handler_android 14, which brings two things the
   # app has to follow: on Android, `status` never answers `permanentlyDenied`
   # (only `request()` can - see the push probe in
   # `services/permissions/probes.dart`), and it compiles against SDK 37, which
   # is why `android/app/build.gradle.kts` raises `compileSdk`.
   permission_handler: ^13.1.1
-  flutter_libserialport: ^0.6.0
   # 2.3.3 is the floor: it fixed the crash flood from a failed icon load
   # (#513, QUNLEASHED-2W). `QSvg`'s doc in `lib/components/icon.dart` holds
   # the history, and is meant to be its only copy.
@@ -263,6 +261,29 @@ dev_dependencies:
   sentry_dart_plugin: ^3.7.0
 
 dependency_overrides:
+  # flipperlib declares `flutter_libserialport: ^0.6.0` from pub.dev, and has
+  # to: it is published, and a published package cannot depend on git. This
+  # swaps in the DarkFlippers fork, at the commit that drops the plugin's
+  # Android platform. Upstream's Android build calls `jcenter()`, which Gradle 9
+  # removed, and Flutter builds every plugin that declares Android, so AGP 9
+  # fails on it - though flipperlib reaches USB on Android through `usb_serial`
+  # and never loads libserialport there. The desktop code is upstream's 0.6.0.
+  # Delete this once a pub.dev release builds on Gradle 9
+  # (jpnurmi/flutter_libserialport#153). #654.
+  flutter_libserialport:
+    git:
+      url: https://github.com/DarkFlippers/flutter_libserialport.git
+      ref: 887d7627638415bb438eec134ccdf2bc63cc57fa
+  # The same reason, and the same publishing rule: flipperlib declares
+  # `usb_serial: ^0.5.2`, and 0.5.2 calls `jcenter()` too. The fork is
+  # upstream's 0.5.2 with its two `jcenter()` calls replaced by
+  # `mavenCentral()`. 0.6.0 builds on Gradle 9
+  # but replaces the Android drivers, so it waits for a device check (#657);
+  # delete this when it lands (#658).
+  usb_serial:
+    git:
+      url: https://github.com/DarkFlippers/usb_serial.git
+      ref: 6b9aee8417556122bd5d1f6122850a3cf971bfbe
   super_clipboard:
     path: lib/modules/extensions/super_clipboard
   super_native_extensions:

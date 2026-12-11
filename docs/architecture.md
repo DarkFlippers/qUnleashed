@@ -161,8 +161,13 @@ model/     common/     dfu/     proto/generated/
   Linux/macOS/Windows, `flipper_filter.dart`), `hotplug/` for three operating
   systems, and `isolate.dart`.
 
-Packages: `universal_ble` (BLE), `usb_serial` and `flutter_libserialport`
-(USB); the constraints are in flipperlib's `pubspec.yaml`.
+Packages: `universal_ble` (BLE), `usb_serial` (USB on Android) and
+`flutter_libserialport` (USB on desktop); the constraints are in flipperlib's
+`pubspec.yaml`. The app builds both USB packages from DarkFlippers forks,
+through `dependency_overrides` in its own `pubspec.yaml`, which says why: the
+releases flipperlib's constraints allow (flutter_libserialport 0.6.0, usb_serial
+0.5.x) call `jcenter()`, which Gradle 9 removed, and flipperlib, being
+published, cannot depend on git.
 
 **Connection and reconnect** (`client/client.dart`):
 

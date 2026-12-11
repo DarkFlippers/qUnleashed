@@ -397,13 +397,14 @@ packages:
     source: hosted
     version: "2.0.8"
   flutter_libserialport:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
-      name: flutter_libserialport
-      sha256: f24b5fe6f1821d1c1b3bf2be737ca53f6b0ae78657032a790aa00abb810c8759
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.6.0"
+      path: "."
+      ref: "887d7627638415bb438eec134ccdf2bc63cc57fa"
+      resolved-ref: "887d7627638415bb438eec134ccdf2bc63cc57fa"
+      url: "https://github.com/DarkFlippers/flutter_libserialport.git"
+    source: git
+    version: "0.6.0+qunleashed.1"
   flutter_lints:
     dependency: "direct dev"
     description:
@@ -1372,13 +1373,14 @@ packages:
     source: hosted
     version: "3.1.7"
   usb_serial:
-    dependency: "direct main"
+    dependency: "direct overridden"
     description:
-      name: usb_serial
-      sha256: a605a600e34e7f28d4e80851ca3999ef747e42e406138887b8a88b8c382a8b07
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.5.2"
+      path: "."
+      ref: "6b9aee8417556122bd5d1f6122850a3cf971bfbe"
+      resolved-ref: "6b9aee8417556122bd5d1f6122850a3cf971bfbe"
+      url: "https://github.com/DarkFlippers/usb_serial.git"
+    source: git
+    version: "0.5.2+qunleashed.1"
   uuid:
     dependency: transitive
     description:
