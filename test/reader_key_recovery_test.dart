@@ -6,7 +6,6 @@
 // a failure handed back rather than turned into a row.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/key_nonce_parser.dart';
-import 'package:qunleashed/pages/tools/mifare/known_key_filter.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_recovery.dart';
 
 import 'recover_reader_keys_test.dart'
@@ -32,9 +31,7 @@ Future<_Run> _recover(
     KeyNonceParser.parse(lines.join('\n')),
     recoverer: crack,
     filterOver: FakeReaderKeys.new,
-    dictionaries: dictionary.isEmpty
-        ? const NoKnownKeys()
-        : FakeReaderKeys(dictionary),
+    dictionaries: FakeReaderKeys(dictionary),
     onKey: keys.add,
     onLines: (n) => counted += n,
     shouldStop: shouldStop,
@@ -69,6 +66,22 @@ void main() {
     expect(run.recovery.keys, [keyOf(1)]);
     expect(run.recovery.attacked, isFalse);
     expect(run.crack.attacked, 0);
+  });
+
+  test('a found-keys filter that throws costs attacks, not keys', () async {
+    final crack = FakeReaderCrack();
+    final recovery = await recoverReaderKeys(
+      KeyNonceParser.parse([line(1, 1), line(1, 1)].join('\n')),
+      recoverer: crack,
+      filterOver: (_) => throw StateError('no engine'),
+    );
+
+    expect(recovery.keys, [keyOf(1)]);
+    expect(
+      crack.attacked,
+      3,
+      reason: 'with no filter, each half with a partner after it cracks',
+    );
   });
 
   test('stopping before the first attack finds nothing, and says so', () async {

@@ -8,8 +8,8 @@
 //
 // `mf_classic_save` and `mf_classic_load` in the Unleashed firmware are the
 // other side. Its loader scans forward key by key, so the order [MfcDump.render]
-// writes is load-bearing; [MfcDump.parse] is order-independent, like the other
-// FlipperFormat readers in this app.
+// writes is load-bearing; [MfcDump.parse] is order-independent, and of a key
+// given twice takes the first, as the loader does.
 import 'dart:convert';
 
 /// The card sizes the firmware knows, by the name its files use.
@@ -128,12 +128,12 @@ class MfcDump {
 
     String field(String key) =>
         fields[key] ?? (throw FormatException('no "$key"'));
-    List<int> bytes(String key, int count) {
+    List<int> bytes(String key, Set<int> counts) {
       final value = _parseBytes(field(key));
       if (value == null ||
-          value.length != count ||
+          !counts.contains(value.length) ||
           value.any((b) => b == null)) {
-        throw FormatException('"$key" is not $count bytes');
+        throw FormatException('"$key" is not ${counts.join(' or ')} bytes');
       }
       return value.cast<int>();
     }
@@ -153,19 +153,14 @@ class MfcDump {
         .where((t) => t.fileName == typeName)
         .firstOrNull;
     if (type == null) throw FormatException('unknown type "$typeName"');
-    final dataFormat = int.tryParse(fields['Data format version'] ?? '');
+    final dataFormat = int.tryParse(field('Data format version'));
     if (dataFormat == null || dataFormat < _dataFormatVersion) {
       throw const FormatException('a data format older than 2');
     }
 
-    final uidText = _parseBytes(field('UID'));
-    if (uidText == null ||
-        uidText.any((b) => b == null) ||
-        (uidText.length != 4 && uidText.length != 7)) {
-      throw const FormatException('"UID" is not 4 or 7 bytes');
-    }
-    final atqa = bytes('ATQA', 2);
-    final sak = bytes('SAK', 1).single;
+    final uid = bytes('UID', const {4, 7});
+    final atqa = bytes('ATQA', const {2});
+    final sak = bytes('SAK', const {1}).single;
 
     final blocks = <List<int?>>[];
     for (var i = 0; i < type.blocks; i++) {
@@ -177,7 +172,7 @@ class MfcDump {
     }
 
     return MfcDump._(
-      uid: uidText.cast<int>(),
+      uid: uid,
       // Files up to version 2 kept ATQA low byte first, as the firmware still
       // does in memory; it writes high byte first since.
       atqa: version <= _lsbAtqaVersion ? atqa.reversed.toList() : atqa,

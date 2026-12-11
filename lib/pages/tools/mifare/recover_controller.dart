@@ -543,7 +543,12 @@ class RecoverController extends ChangeNotifier {
       counted: false,
     );
 
-    final recovery = await recoverReaderKeys(
+    final ReaderRecovery(
+      :keys,
+      :attacked,
+      :stopped,
+      :failure,
+    ) = await recoverReaderKeys(
       group,
       recoverer: _mfRecoverer,
       dictionaries: _known,
@@ -552,30 +557,26 @@ class RecoverController extends ChangeNotifier {
       onLines: _tick,
       shouldStop: () => _stopping,
     );
-    final attacked = recovery.attacked;
-    final stopped = recovery.stopped;
-    final found = recovery.keys;
-    final failure = switch (recovery.failure) {
-      (:final error, :final stack) => _attackFailed(
-        'mfkey32',
-        first.sectorName,
-        first.keyName,
-        error,
-        stack,
-      ),
-      null => null,
-    };
     // What the footnote says of these: a sector key the dictionary held and
     // that was not attacked again. One that took an attack as well does not
     // qualify, however many of its keys were already known. With nothing
     // attacked, every key found came from the dictionary.
-    if (!attacked && found.isNotEmpty) _skippedKnown++;
-    if (failure != null) {
+    if (!attacked && keys.isNotEmpty) _skippedKnown++;
+    if (failure case (:final error, :final stack)) {
       // A row of its own even beside keys found: the lines given up might
       // have held another, and the rows for the keys it did find read as a
       // sector key finished.
-      record(null, note: failure);
-    } else if (found.isEmpty) {
+      record(
+        null,
+        note: _attackFailed(
+          'mfkey32',
+          first.sectorName,
+          first.keyName,
+          error,
+          stack,
+        ),
+      );
+    } else if (keys.isEmpty) {
       // Cut short, it is not "not found": a line not reached might have held
       // the key. Still a row, though - this sector was being worked on, and
       // leaving it off the summary reads as though it never was. The

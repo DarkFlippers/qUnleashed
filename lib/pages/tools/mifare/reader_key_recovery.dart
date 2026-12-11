@@ -17,8 +17,9 @@ class ReaderRecovery {
     required this.failure,
   });
 
-  /// Each distinct key, in the order of the first half that gave it - which
-  /// is the order the reader made them.
+  /// Each distinct key, in the order found: the order the reader used them
+  /// when no dictionary answers, since a dictionary is asked of halves ahead
+  /// of the one being cracked.
   final List<BigInt> keys;
 
   /// Whether any half was cracked. False when every key came from the
@@ -34,6 +35,10 @@ class ReaderRecovery {
 
 /// Works through every line of one sector key, giving each distinct key among
 /// them to [onKey] once.
+///
+/// [filterOver] builds the filter of keys found so far, which is what spares a
+/// key on fifty lines fifty attacks; one that throws costs that saving, not
+/// the run. [logTag] names the caller in the log.
 ///
 /// Each half of a line is one authentication, and is checked on its own:
 /// against the keys this sector key has yielded so far, then against the
@@ -51,6 +56,7 @@ Future<ReaderRecovery> recoverReaderKeys(
   void Function(BigInt key)? onKey,
   void Function(int lines)? onLines,
   bool Function()? shouldStop,
+  String logTag = 'Recover',
 }) async {
   final first = group.first;
   final found = <BigInt>{};
@@ -59,7 +65,15 @@ Future<ReaderRecovery> recoverReaderKeys(
     if (!found.add(key)) return;
     onKey?.call(key);
     inHand.dispose();
-    inHand = filterOver(found.map((k) => formatMifareKey(k.toInt())));
+    try {
+      inHand = filterOver(found.map((k) => formatMifareKey(k.toInt())));
+    } catch (e, st) {
+      LogService.warn(
+        '[$logTag] filter over found reader keys unavailable: '
+        '${LogService.describe(e, st)}',
+      );
+      inHand = const NoKnownKeys();
+    }
   }
 
   bool opens(ReaderAttempt a) =>
@@ -92,7 +106,7 @@ Future<ReaderRecovery> recoverReaderKeys(
       // into one.
       final nt = half.nt.toRadixString(16).padLeft(8, '0');
       LogService.caught(
-        '[Recover] mfkey32 on ${first.sectorName}/${first.keyName}: more '
+        '[$logTag] mfkey32 on ${first.sectorName}/${first.keyName}: more '
         'than one key fits reader attempt nt=$nt and a partner, so none was '
         'reported',
       );
@@ -157,11 +171,7 @@ Future<ReaderRecovery> recoverReaderKeys(
       for (var at = 2 * i; at < 2 * i + 2; at++) {
         if (!loose(at)) continue;
         final partners = [
-          for (
-            var p = at + 1;
-            p < halves.length && p - at <= readerPairReach;
-            p++
-          )
+          for (var p = at + 1; p < halves.length && p - at <= _pairReach; p++)
             if (loose(p)) halves[p],
         ];
         if (partners.isEmpty) continue;
@@ -196,4 +206,4 @@ Future<ReaderRecovery> recoverReaderKeys(
 /// reach. Beyond it, a sector key with many unopened halves - a reader trying
 /// a list of keys once each, which nothing can recover - would have every
 /// pair tried, each a small chance of a false key.
-const readerPairReach = 8;
+const _pairReach = 8;

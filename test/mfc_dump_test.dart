@@ -9,13 +9,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 
-/// What the firmware writes for a card it read in part: block 2 never read,
-/// sector 0's key B never found. Shaped like `mf_classic_save`'s output,
-/// comments included.
 const _trailer = 'FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF';
 const _zeros = '00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00';
 
-String _firmwareFile({int version = 4, String atqa = '00 04'}) {
+/// What the firmware writes for a card it read in part: block 2 never read,
+/// sector 0's key B never found. Shaped like `mf_classic_save`'s output,
+/// comments included.
+String _firmwareFile({
+  int version = 4,
+  String atqa = '00 04',
+  String type = '1K',
+  int blocks = 64,
+}) {
   final lines = [
     'Filetype: Flipper NFC device',
     'Version: $version',
@@ -27,17 +32,15 @@ String _firmwareFile({int version = 4, String atqa = '00 04'}) {
     'ATQA: $atqa',
     'SAK: 08',
     '# Mifare Classic specific data',
-    'Mifare Classic type: 1K',
+    'Mifare Classic type: $type',
     'Data format version: 2',
     "# Mifare Classic blocks, '??' means unknown data",
     'Block 0: DE AD BE EF 22 08 04 00 62 63 64 65 66 67 68 69',
     'Block 1: 00 00 00 00 00 00 00 12 34 56 78 00 00 00 00 00',
     'Block 2: ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ?? ??',
     'Block 3: A0 A1 A2 A3 A4 A5 FF 07 80 69 ?? ?? ?? ?? ?? ??',
-    for (var i = 4; i < 64; i++)
-      i % 4 == 3
-          ? 'Block $i: FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF'
-          : 'Block $i: 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00',
+    for (var i = 4; i < blocks; i++)
+      'Block $i: ${i % 4 == 3 ? _trailer : _zeros}',
   ];
   return '${lines.join('\n')}\n';
 }
@@ -120,7 +123,7 @@ void main() {
       expect(_value(text, 'ATQA'), '00 02');
       expect(_value(text, 'Mifare Classic type'), '4K');
       expect(dump.blocks, hasLength(256));
-      const trailer = 'FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF';
+      const trailer = _trailer;
       expect(_value(text, 'Block 127'), trailer);
       expect(_value(text, 'Block 131'), isNot(trailer));
       expect(_value(text, 'Block 143'), trailer);
@@ -211,14 +214,7 @@ void main() {
     });
 
     test('a 2K reads as 32 sectors of 4 blocks', () {
-      final text = [
-        ..._firmwareFile()
-            .replaceFirst('Mifare Classic type: 1K', 'Mifare Classic type: 2K')
-            .split('\n')
-            .where((l) => l.isNotEmpty),
-        for (var i = 64; i < 128; i++)
-          'Block $i: ${i % 4 == 3 ? _trailer : _zeros}',
-      ].join('\n');
+      final text = _firmwareFile(type: '2K', blocks: 128);
       final dump = MfcDump.parse(text);
 
       expect(dump.blocks, hasLength(128));
