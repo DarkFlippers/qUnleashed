@@ -201,7 +201,15 @@ dependencies:
   # old floor named a version this code does not compile against.
   firebase_messaging: ^16.7.1
   shared_preferences: ^2.5.5
-  flutter_foreground_task: ^9.2.2
+  # 11.x leaves the plugin's Dart and Android sources as 9.2.2 had them. Its
+  # Android build applies no Kotlin plugin and relies on built-in Kotlin, which
+  # AGP 8 does not have, so Flutter's Gradle plugin applies `kotlin-android` to
+  # it instead - and on AGP 9 it keeps doing so for as long as
+  # `android.builtInKotlin=false` stays set. On iOS it registers as a scene
+  # delegate and schedules a background refresh under an identifier
+  # `Info.plist` does not permit, so iOS refuses it and the plugin only prints
+  # why. The app runs the service on Android only.
+  flutter_foreground_task: ^11.0.3
   # Pinned exactly, and 9.30.0 is the floor: it fixed a native worker leaked
   # per engine, reported by a BLE app with a headless engine - the home
   # widget's shape (sentry-dart#3960). 10.0 requires Swift Package Manager,
