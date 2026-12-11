@@ -34,7 +34,18 @@ enum MfcType {
   static int trailerOf(int sector) => firstBlockOf(sector + 1) - 1;
 }
 
-enum MfcKeyType { a, b }
+enum MfcKeyType {
+  a('A'),
+  b('B');
+
+  const MfcKeyType(this.letter);
+
+  /// As the firmware's logs and the app's pages name it.
+  final String letter;
+
+  static MfcKeyType? ofLetter(String letter) =>
+      values.where((t) => t.letter == letter).firstOrNull;
+}
 
 class MfcDump {
   MfcDump._({
@@ -190,6 +201,9 @@ class MfcDump {
   /// bits.
   int get cuid =>
       uid.sublist(uid.length - 4).fold(0, (value, byte) => value * 256 + byte);
+
+  /// The UID as one run of upper-case hex, as file names carry it.
+  String get uidHex => _hex(uid, separator: '');
 
   /// High byte first, as files from version 3 on hold it.
   final List<int> atqa;

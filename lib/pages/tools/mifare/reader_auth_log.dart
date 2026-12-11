@@ -36,12 +36,12 @@ class ReaderAuth {
   final int nestedFailed;
 }
 
-/// The sector keys [cuid]'s emulation saw, in sector order, and how many
-/// lines were not; null when [text] was cut short.
+/// The sector keys [cuid]'s emulation saw, in the file's order, and how many
+/// lines were skipped; null when [text] was cut short.
 ///
-/// Counts stop at 255. A line of another card or of a shape this does not
-/// know is skipped and counted: the firmware writes one card per file, so a
-/// skipped line is news.
+/// Counts stop at 255. A line of another card, of a shape this does not know
+/// or with a number past an int is skipped and counted: the firmware writes
+/// one card per file, so a skipped line is news.
 ({List<ReaderAuth> auths, int skipped})? parseReaderAuthLog(
   String text, {
   required int cuid,
@@ -57,17 +57,22 @@ class ReaderAuth {
   var skipped = 0;
   for (final line in lines.take(lines.length - 1)) {
     final match = _line.firstMatch(line);
-    if (match == null || int.parse(match[3]!, radix: 16) != cuid) {
+    final numbers = [
+      for (final group in [1, 4, 5, 6]) int.tryParse(match?[group] ?? ''),
+    ];
+    if (match == null ||
+        int.parse(match[3]!, radix: 16) != cuid ||
+        numbers.contains(null)) {
       skipped++;
       continue;
     }
     auths.add(
       ReaderAuth(
-        sector: int.parse(match[1]!),
-        keyType: match[2] == 'A' ? MfcKeyType.a : MfcKeyType.b,
-        ok: int.parse(match[4]!),
-        failed: int.parse(match[5]!),
-        nestedFailed: int.parse(match[6]!),
+        sector: numbers[0]!,
+        keyType: MfcKeyType.ofLetter(match[2]!)!,
+        ok: numbers[1]!,
+        failed: numbers[2]!,
+        nestedFailed: numbers[3]!,
       ),
     );
   }

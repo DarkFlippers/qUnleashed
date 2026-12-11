@@ -153,14 +153,14 @@ void main() {
       await service.start(key());
       clearKeptLines();
 
-      expect(service.exitConfirmed, isNull);
+      expect(service.exitConfirmed, isFalse);
       await service.stop();
 
       expect(lines('[Emulate]'), isEmpty);
       expect(service.exitConfirmed, isTrue);
 
       await service.start(key());
-      expect(service.exitConfirmed, isNull, reason: 'a new run, not stopped');
+      expect(service.exitConfirmed, isFalse, reason: 'a new run, not stopped');
     });
   });
 }

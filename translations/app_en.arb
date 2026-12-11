@@ -10053,9 +10053,6 @@
   "rkwReaderWrote": "The reader wrote its own key here",
   "@rkwReaderWrote": {"description": "Result: the reader changed this sector's key in the emulated card."},
 
-  "rkwTryKey": "Try {key}",
-  "@rkwTryKey": {"description": "Button that puts the recovered key into the card and emulates it again. key is 12 hex digits.", "placeholders": {"key": {"type": "String"}}},
-
   "rkwNoCandidate": "No key recovered yet. Run another round: each key needs two tries.",
   "@rkwNoCandidate": {"description": "Result for a sector whose key could not be recovered from this round's tries."},
 
@@ -10077,7 +10074,7 @@
   "rkwSaveExists": "A card with that name is already saved",
   "@rkwSaveExists": {"description": "Message when the chosen name is taken."},
 
-  "rkwErrorEmulate": "The Flipper did not start emulating. Close the app open on it and try again.",
+  "rkwErrorEmulate": "The Flipper did not start emulating. Check that it is connected and try again.",
   "@rkwErrorEmulate": {"description": "Error: the Flipper refused to emulate the card."},
 
   "rkwErrorStorage": "Could not read or write the Flipper''s SD card. Check that the Flipper is still connected.",
@@ -10089,15 +10086,27 @@
   "rkwErrorCutShort": "The Flipper''s report was cut short. Check that its SD card has free space.",
   "@rkwErrorCutShort": {"description": "Error: the auth report on the Flipper was incomplete."},
 
-  "rkwRetry": "Try again",
-  "@rkwRetry": {"description": "Button that retries after an error."},
-
-  "rkwErrorStop": "The Flipper did not confirm it stopped, so what it saved may be incomplete. Try again.",
+  "rkwErrorStop": "The emulation ended before Done, or the Flipper did not confirm it stopped, so this round''s files cannot be trusted. Try again.",
   "@rkwErrorStop": {"description": "Error: the Flipper did not answer when emulation was stopped."},
 
-  "rkwErrorShadow": "The card as the reader left it could not be read back. Go back and start again.",
+  "rkwErrorShadow": "The card as the reader left it could not be read. Save what was learnt, go back and start again.",
   "@rkwErrorShadow": {"description": "Error: the card file the reader changed on the Flipper could not be read."},
 
   "rkwErrorEngine": "This version of the app cannot recover keys.",
-  "@rkwErrorEngine": {"description": "Error: the key recovery engine is not part of this build."}
+  "@rkwErrorEngine": {"description": "Error: the key recovery engine is not part of this build."},
+
+  "rkwStarting": "Getting the Flipper ready",
+  "@rkwStarting": {"description": "Shown while the app uploads the card to the Flipper and starts emulating it."},
+
+  "rkwNextKey": "Next key to try: {key}",
+  "@rkwNextKey": {"description": "A key recovered for this sector, offered to try next. key is 12 hex digits.", "placeholders": {"key": {"type": "String"}}},
+
+  "rkwTryThisKey": "Try this key",
+  "@rkwTryThisKey": {"description": "Button that puts the next key into the card and emulates it again. A constant: recorded screens unmask buttons."},
+
+  "rkwErrorBusy": "Another app is open on the Flipper. Close it and try again.",
+  "@rkwErrorBusy": {"description": "Error: the Flipper refused to emulate because another app runs on it."},
+
+  "rkwErrorUnreadable": "The Flipper reported auths this app cannot match to the card. Update the app and try again.",
+  "@rkwErrorUnreadable": {"description": "Error: the Flipper's auth report has lines, none of them readable as this card's."}
 }

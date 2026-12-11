@@ -14,7 +14,8 @@ import 'reader_key_wizard.dart';
 class ReaderKeyWizardPage extends StatefulWidget {
   const ReaderKeyWizardPage({super.key, required this.client, this.wizardFor});
 
-  /// The Flipper the wizard emulates on. ADR 0002.
+  /// The wizard binds whichever Flipper this has in front of the user when
+  /// Start is tapped. ADR 0002.
   final FlipperClient client;
 
   /// Builds the wizard for a UID, the page owning and disposing it. A seam
@@ -29,6 +30,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   final _uid = TextEditingController();
   MfcType _type = MfcType.classic1k;
   bool _uidInvalid = false;
+  bool _notConnected = false;
   ReaderKeyWizard? _wizard;
 
   @override
@@ -40,9 +42,15 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   }
 
   void _begin() {
+    // Enter and a tap in one frame: a second wizard would emulate unseen.
+    if (_wizard != null) return;
     final uid = parseUid(_uid.text);
-    if (uid == null) {
-      setState(() => _uidInvalid = true);
+    final connected = widget.client.isConnected;
+    if (uid == null || !connected) {
+      setState(() {
+        _uidInvalid = uid == null;
+        _notConnected = !connected;
+      });
       return;
     }
     final wizard =
@@ -52,34 +60,39 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
           uid: uid,
           type: _type,
         );
-    setState(() {
-      _uidInvalid = false;
-      _wizard = wizard;
-    });
+    setState(() => _wizard = wizard);
     wizard.startRound();
   }
 
   Future<void> _save(ReaderKeyWizard wizard) async {
     final l10n = context.l10n;
-    final name = await QNameDialog.show(
+    final typed = await QNameDialog.show(
       context,
       title: l10n.rkwSaveTitle,
       rule: NameRule.ofBytes(deviceNameBudgetFor('nfc')),
-      initial: wizard.dumpPath.split('/').last.replaceAll('.nfc', ''),
+      initial: wizard.dump.uidHex,
+      suffixText: '.nfc',
       confirmLabel: l10n.rkwSave,
     );
-    if (name == null || !mounted) return;
+    if (typed == null || !mounted) return;
+    // Typed with its extension, it would be saved with two.
+    final name = typed.toLowerCase().endsWith('.nfc')
+        ? typed.substring(0, typed.length - 4)
+        : typed;
     final messenger = ScaffoldMessenger.of(context);
     final saved = await wizard.save('/ext/nfc/$name.nfc');
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(switch (saved) {
-          ReaderKeySave.saved => l10n.rkwSaved('$name.nfc'),
-          ReaderKeySave.exists => l10n.rkwSaveExists,
-          ReaderKeySave.failed => l10n.rkwErrorStorage,
-        }),
-      ),
-    );
+    // Queued behind the last save's, it would show after the user moved on.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(switch (saved) {
+            ReaderKeySave.saved => l10n.rkwSaved('$name.nfc'),
+            ReaderKeySave.exists => l10n.rkwSaveExists,
+            ReaderKeySave.failed => l10n.rkwErrorStorage,
+          }),
+        ),
+      );
   }
 
   @override
@@ -98,6 +111,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
               controller: _uid,
               type: _type,
               invalid: _uidInvalid,
+              notConnected: _notConnected,
               onType: (type) => setState(() => _type = type),
               onStart: _begin,
             )
@@ -129,6 +143,7 @@ class _UidForm extends StatelessWidget {
     required this.controller,
     required this.type,
     required this.invalid,
+    required this.notConnected,
     required this.onType,
     required this.onStart,
   });
@@ -136,6 +151,7 @@ class _UidForm extends StatelessWidget {
   final TextEditingController controller;
   final MfcType type;
   final bool invalid;
+  final bool notConnected;
   final ValueChanged<MfcType> onType;
   final VoidCallback onStart;
 
@@ -171,6 +187,13 @@ class _UidForm extends StatelessWidget {
           onSelectionChanged: (s) => onType(s.single),
         ),
         const SizedBox(height: 24),
+        if (notConnected) ...[
+          Text(
+            l10n.mfErrorNotConnected,
+            style: TextStyle(color: colors.danger),
+          ),
+          const SizedBox(height: 8),
+        ],
         FilledButton(onPressed: onStart, child: Text(l10n.rkwStart)),
       ],
     );
@@ -187,11 +210,10 @@ class _Round extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
+    final save = FilledButton(onPressed: onSave, child: Text(l10n.rkwSave));
     final children = switch (wizard.state) {
-      WizardIdle() => [
-        FilledButton(onPressed: wizard.startRound, child: Text(l10n.rkwStart)),
-      ],
-      WizardBusy() => [
+      // Idle lasts until the first round's first frame: it starts at once.
+      WizardIdle() || WizardBusy() => [
         Row(
           children: [
             const SizedBox.square(
@@ -199,7 +221,12 @@ class _Round extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(l10n.rkwWorking)),
+            Expanded(
+              child: Text(switch (wizard.state) {
+                WizardBusy(finishing: true) => l10n.rkwWorking,
+                _ => l10n.rkwStarting,
+              }),
+            ),
           ],
         ),
       ],
@@ -229,26 +256,27 @@ class _Round extends StatelessWidget {
           child: Text(l10n.rkwAnotherRound),
         ),
         const SizedBox(height: 8),
-        FilledButton(onPressed: onSave, child: Text(l10n.rkwSave)),
+        save,
       ],
       WizardFailed(:final error) => [
         Text(switch (error) {
+          ReaderKeyWizardError.busy => l10n.rkwErrorBusy,
           ReaderKeyWizardError.emulate => l10n.rkwErrorEmulate,
           ReaderKeyWizardError.storage => l10n.rkwErrorStorage,
           ReaderKeyWizardError.noAuthSummary => l10n.rkwErrorNoSummary,
           ReaderKeyWizardError.authSummaryCutShort => l10n.rkwErrorCutShort,
+          ReaderKeyWizardError.authSummaryUnreadable => l10n.rkwErrorUnreadable,
           ReaderKeyWizardError.stopUnconfirmed => l10n.rkwErrorStop,
           ReaderKeyWizardError.shadowUnreadable => l10n.rkwErrorShadow,
           ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
         }, style: TextStyle(color: colors.danger)),
         const SizedBox(height: 16),
-        // Neither comes right by trying again.
-        if (error != ReaderKeyWizardError.shadowUnreadable &&
-            error != ReaderKeyWizardError.engineUnavailable)
-          FilledButton(
-            onPressed: wizard.startRound,
-            child: Text(l10n.rkwRetry),
-          ),
+        if (error.retryable) ...[
+          FilledButton(onPressed: wizard.retry, child: Text(l10n.commonRetry)),
+          const SizedBox(height: 8),
+        ],
+        // What was learnt so far is not lost to a failed round.
+        save,
       ],
     };
     return ListView(padding: const EdgeInsets.all(16), children: children);
@@ -265,7 +293,7 @@ class _SlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    // Least refused first: the key a round just refused sorts behind the rest.
+    // Least refused first: a key a round just refused sorts behind the rest.
     final next = slot.candidates.firstOrNull;
     final lines = <Widget>[
       if (slot.dumpKey case final key?)
@@ -278,7 +306,11 @@ class _SlotCard extends StatelessWidget {
         Text(l10n.rkwRefused(slot.auth.failed + slot.auth.nestedFailed)),
         if (slot.crackFailed)
           Text(l10n.rkwCrackFailed, style: TextStyle(color: colors.danger)),
-        if (next != null && !slot.readerWroteKey)
+        if (next == null)
+          Text(l10n.rkwNoCandidate, style: TextStyle(color: colors.textMuted))
+        else if (!slot.readerWroteKey) ...[
+          // Outside the button: a recorded screen shows a button's text.
+          Text(l10n.rkwNextKey(next)),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: FilledButton.tonal(
@@ -286,11 +318,10 @@ class _SlotCard extends StatelessWidget {
                 wizard.useKey(slot.sector, slot.keyType, next);
                 wizard.startRound();
               },
-              child: Text(l10n.rkwTryKey(next)),
+              child: Text(l10n.rkwTryThisKey),
             ),
-          )
-        else if (next == null)
-          Text(l10n.rkwNoCandidate, style: TextStyle(color: colors.textMuted)),
+          ),
+        ],
       ],
       if (slot.readerWroteKey) Text(l10n.rkwReaderWrote),
     ];
@@ -303,10 +334,7 @@ class _SlotCard extends StatelessWidget {
           spacing: 4,
           children: [
             Text(
-              l10n.rkwSlotTitle(
-                '${slot.sector}',
-                slot.keyType == MfcKeyType.a ? 'A' : 'B',
-              ),
+              l10n.rkwSlotTitle('${slot.sector}', slot.keyType.letter),
               style: TextStyle(
                 color: colors.textPrimary,
                 fontWeight: FontWeight.w700,

@@ -2,28 +2,42 @@
 // file read short taken for one the firmware cut short, a stop nobody
 // answered taken for files saved, and a round's files read from whichever
 // Flipper is active now rather than the one that emulated.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_device.dart';
+import 'package:qunleashed/services/emulate/service.dart' show EmulateError;
 
 import 'emulate_device_switch_test.dart' show usb;
 import 'fake_app_client.dart';
 
-/// Answers a stat with [sizes], a path missing there as the firmware does,
-/// and is bound to a Flipper unless [alive] is false.
+/// Answers a stat or a delete by [sizes], a path missing there as the
+/// firmware does, bound to Flipper A, and reports connection events.
 class _Client extends FakeAppClient {
-  _Client({this.alive = true});
+  _Client({this.connecting = false});
 
-  final bool alive;
+  final bool connecting;
   final sizes = <String, int>{};
+  final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
-  FlipperSessionBinding bindCurrentSession() => alive
-      ? FlipperSessionBinding.to(usb('A'))
-      : const FlipperSessionBinding.unbound();
+  FlipperSessionBinding bindCurrentSession() =>
+      FlipperSessionBinding.to(usb('A'), connecting: connecting);
+
+  @override
+  Stream<FlipperConnectionState> get connectionStream => _events.stream;
+
+  void report(FlipperConnectionEvent event) => _events.add(
+    FlipperConnectionState(
+      mode: FlipperMode.rpc,
+      device: usb('B'),
+      connected: true,
+      event: event,
+    ),
+  );
 
   @override
   Future<List<Main>> callRpcFrames(
@@ -50,7 +64,11 @@ class _Client extends FakeAppClient {
       ];
     }
     if (request.hasStorageDeleteRequest()) {
-      calls.add('storageDelete(${request.storageDeleteRequest.path})');
+      final path = request.storageDeleteRequest.path;
+      calls.add('storageDelete($path)');
+      if (sizes.remove(path) == null) {
+        throw rpcFailure(FlipperRpcStorageNotExistException.new);
+      }
       return const [];
     }
     return super.callRpcFrames(
@@ -101,58 +119,63 @@ void main() {
     });
   });
 
-  test('deletes only a file that is there', () async {
+  test('a delete of a file already gone is not an error', () async {
     final device = FlipperReaderKeyDevice(client);
-
-    await device.delete(path);
     client.sizes[path] = 4;
+
+    await device.delete(path);
     await device.delete(path);
 
-    expect(client.calls.where((c) => c.startsWith('storageDelete')), [
-      'storageDelete($path)',
-    ]);
+    expect(client.calls, ['storageDelete($path)', 'storageDelete($path)']);
   });
 
-  test('a refused start is a false, not a throw', () async {
+  test('a refused start says why, not a throw', () async {
     client.startThrows = rpcFailure(FlipperRpcBusyException.new);
 
     expect(
       await FlipperReaderKeyDevice(client).startEmulation('/ext/nfc/x.nfc'),
-      isFalse,
+      EmulateError.busy,
     );
   });
 
   group('a stop', () {
-    test('the Flipper answers returns', () async {
+    test('the Flipper answers vouches for the files', () async {
       final device = FlipperReaderKeyDevice(client);
-      expect(await device.startEmulation('/ext/nfc/x.nfc'), isTrue);
+      expect(await device.startEmulation('/ext/nfc/x.nfc'), isNull);
 
-      await device.stopEmulation();
-
+      expect(await device.stopEmulation(), isTrue);
       expect(client.calls, contains('appExit'));
+    });
+
+    test('after a switch to another Flipper does not', () async {
+      final device = FlipperReaderKeyDevice(client);
+      await device.startEmulation('/ext/nfc/x.nfc');
+
+      client.report(FlipperConnectionEvent.deviceChanged);
+      await pumpEventQueue();
+
+      expect(await device.stopEmulation(), isFalse);
+      expect(client.calls.where((c) => c == 'appExit'), hasLength(1));
     });
 
     // Waits out EmulateService's five seconds for an APP_CLOSED that never
     // comes.
-    test('nobody answered throws', () async {
+    test('nobody answered does not', () async {
       final device = FlipperReaderKeyDevice(client);
       await device.startEmulation('/ext/nfc/x.nfc');
       client.exitThrows = StateError('no response');
 
-      await expectLater(device.stopEmulation(), throwsStateError);
+      expect(await device.stopEmulation(), isFalse);
     });
   });
 
-  test('once its Flipper is gone, reaches no other', () async {
-    final gone = _Client(alive: false);
-    addTearDown(gone.close);
-    final device = FlipperReaderKeyDevice(gone);
+  // flipperlib holds a request for a link being brought back; refusing it
+  // here would fail every round across an automatic reconnect. #615.
+  test('a link being brought back is waited for, not refused', () async {
+    final reconnecting = _Client(connecting: true);
+    addTearDown(reconnecting.close);
 
-    await expectLater(device.read(path), throwsStateError);
-    await expectLater(device.size(path), throwsStateError);
-    await expectLater(device.delete(path), throwsStateError);
-    await expectLater(device.write(path, ''), throwsStateError);
-    await expectLater(device.startEmulation(path), throwsStateError);
-    expect(gone.calls, isEmpty);
+    expect(await FlipperReaderKeyDevice(reconnecting).size(path), isNull);
+    expect(reconnecting.calls, ['storageStat($path)']);
   });
 }

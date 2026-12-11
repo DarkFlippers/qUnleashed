@@ -6,27 +6,29 @@ import 'package:flipperlib/flipperlib.dart';
 
 import '../../../components/archive/category.dart';
 import '../../../components/archive/models/key.dart';
+import '../../../components/path.dart';
 import '../../../services/emulate/service.dart';
 import '../../../services/logging.dart';
+import '../../../services/same_flipper.dart';
 import 'reader_key_wizard.dart';
 
 class FlipperReaderKeyDevice implements ReaderKeyDevice {
-  /// Bound to the Flipper in front of the user now: a round's files and its
-  /// emulation stay on it whatever is plugged in meanwhile. ADR 0002.
+  /// Bound to the Flipper in front of the user now, and to it again after a
+  /// reconnect: a round's files never come from another one. ADR 0002.
   FlipperReaderKeyDevice(this._client)
-    : _binding = _client.bindCurrentSession(),
+    : _flipper = SameFlipper(_client),
       _emulate = EmulateService(client: _client);
 
   final FlipperClient _client;
-  final FlipperSessionBinding _binding;
+  final SameFlipper _flipper;
   final EmulateService _emulate;
 
-  Future<T> _onFlipper<T>(Future<T> Function() body) async {
-    if (!_binding.isAlive) {
-      throw StateError('the Flipper this run began on is not connected');
-    }
-    return _binding.run(body);
-  }
+  /// The user waits on these at a spinner: ahead of background transfers,
+  /// where the chunked calls queue by default.
+  static const _priority = FlipperRequestPriority.unattended;
+
+  Future<T> _onFlipper<T>(Future<T> Function() body) =>
+      _flipper.binding.run(body);
 
   @override
   Future<List<int>?> read(String path) => _onFlipper(() async {
@@ -35,6 +37,7 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
     final bytes = await _client.storageReadChunked(
       path,
       timeout: const Duration(minutes: 2),
+      priority: _priority,
     );
     // Short, it would read as a file cut short on the Flipper's side.
     if (bytes.length < expected) {
@@ -58,26 +61,33 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
 
   @override
   Future<void> write(String path, String text) => _onFlipper(() async {
-    final folder = path.substring(0, path.lastIndexOf('/'));
+    final folder = dirname(path);
     // A stat answers for a folder as for a file.
     if (await _size(folder) == null) {
       await _client.storageMkdir(MkdirRequest(path: folder));
     }
-    await _client.storageWriteChunked(path, utf8.encode(text));
+    await _client.storageWriteChunked(
+      path,
+      utf8.encode(text),
+      priority: _priority,
+    );
   });
 
   @override
   Future<void> delete(String path) => _onFlipper(() async {
-    if (await _size(path) == null) return;
-    await _client.storageDelete(DeleteRequest(path: path));
+    try {
+      await _client.storageDelete(DeleteRequest(path: path));
+    } on FlipperRpcStorageNotExistException {
+      return;
+    }
   });
 
   /// Inside the binding, so the emulation binds the same Flipper.
   @override
-  Future<bool> startEmulation(String path) => _onFlipper(() async {
+  Future<EmulateError?> startEmulation(String path) => _onFlipper(() async {
     final result = await _emulate.start(
       ArchiveKey(
-        name: path.substring(path.lastIndexOf('/') + 1),
+        name: basename(path),
         category: ArchiveCategory.nfc,
         state: ArchiveKeyState.synced,
         remotePath: path,
@@ -86,17 +96,17 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
     if (!result.isOk) {
       LogService.warn('[ReaderKeyWizard] emulation refused: ${result.error}');
     }
-    return result.isOk;
+    return result.error;
   });
 
-  /// Throws unless the Flipper answered the exit: Unleashed answers once it
-  /// has saved the files the round reads. A run [EmulateService] already
-  /// closed, on a switch to another Flipper, counts by that stop's answer.
+  /// False when the files cannot be trusted: [EmulateService] closed the run
+  /// before Done, on a switch to another Flipper, or the Flipper did not
+  /// answer the exit. Firmware that writes the auth summary answers only once
+  /// it has saved.
   @override
-  Future<void> stopEmulation() async {
+  Future<bool> stopEmulation() async {
+    final ranToDone = _emulate.isRunning;
     await _emulate.stop();
-    if (_emulate.exitConfirmed != true) {
-      throw StateError('the Flipper did not confirm it stopped emulating');
-    }
+    return ranToDone && _emulate.exitConfirmed;
   }
 }

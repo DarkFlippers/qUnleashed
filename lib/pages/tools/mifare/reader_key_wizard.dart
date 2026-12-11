@@ -16,6 +16,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../services/emulate/service.dart' show EmulateError;
 import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
@@ -35,7 +36,8 @@ const readerKeyWizardFolder = '/ext/nfc/.reader_keys';
 
 /// The Flipper as the wizard uses it: files on its SD card, and emulating one.
 abstract interface class ReaderKeyDevice {
-  /// The file's bytes, or null when there is no such file.
+  /// The file's bytes, or null when there is no such file. Throws on a read
+  /// short of the file's size.
   Future<List<int>?> read(String path);
 
   /// The file's size, or null when there is no such file.
@@ -47,21 +49,26 @@ abstract interface class ReaderKeyDevice {
   /// Removes [path]. One already gone is not an error.
   Future<void> delete(String path);
 
-  /// Emulates the card in [path]. False when the Flipper refused.
-  Future<bool> startEmulation(String path);
+  /// Emulates the card in [path]: null once it does, otherwise why not.
+  Future<EmulateError?> startEmulation(String path);
 
-  /// Stops emulating. Returns once the firmware has written its files.
-  Future<void> stopEmulation();
+  /// Stops emulating. True only when the firmware vouches for the files it
+  /// wrote: the emulation lasted until now and the Flipper answered the stop.
+  Future<bool> stopEmulation();
 }
 
 /// How [ReaderKeyWizard.save] went.
 enum ReaderKeySave { saved, exists, failed }
 
 enum ReaderKeyWizardError {
-  /// The Flipper did not start emulating the dump.
+  /// Another app is open on the Flipper.
+  busy,
+
+  /// The Flipper did not start emulating the dump, for another reason.
   emulate,
 
-  /// Reading or writing the Flipper's SD card failed.
+  /// Reading or writing the Flipper's SD card failed, or the link under it,
+  /// or something else the next try need not meet.
   storage,
 
   /// No auth summary after emulating: firmware that does not write one, or
@@ -71,15 +78,22 @@ enum ReaderKeyWizardError {
   /// The auth summary was cut short, as on a full SD card.
   authSummaryCutShort,
 
-  /// The Flipper did not answer the stop, so what it saved may be partial.
+  /// The auth summary has lines, and none this app can read as this card's.
+  authSummaryUnreadable,
+
+  /// The emulation ended before Done, or the Flipper did not answer the
+  /// stop: what it saved may be partial, or not this round's.
   stopUnconfirmed,
 
-  /// The card as the reader left it could not be read back. Kept on the
-  /// Flipper; a new run starts from a blank card.
+  /// The card as the reader left it would not parse. It stays on the Flipper
+  /// until a new run for this UID starts over from a blank card.
   shadowUnreadable,
 
   /// This build of the app has no key recovery engine.
-  engineUnavailable,
+  engineUnavailable;
+
+  /// Whether trying again can come out otherwise.
+  bool get retryable => this != shadowUnreadable && this != engineUnavailable;
 }
 
 /// One sector key the reader authenticated to in a round.
@@ -101,9 +115,9 @@ class ReaderKeySlot {
   /// The key the dump held this round, null when unknown.
   final String? dumpKey;
 
-  /// Keys cracked for it in any round, those the reader refused fewer times
-  /// first, then in the order found. A refused one stays: a reader trying two
-  /// keys may have been lifted away before the right one.
+  /// Keys cracked for it in any round, those the reader refused in fewer
+  /// rounds first, then in the order found. A refused one stays: a reader
+  /// trying two keys may have been lifted away before the right one.
   final List<String> candidates;
 
   /// An attack on its nonces threw this round, so they may hold a key that is
@@ -127,14 +141,17 @@ sealed class ReaderKeyWizardState {
   const ReaderKeyWizardState();
 }
 
-/// Nothing running: a round can start.
+/// Nothing started yet.
 class WizardIdle extends ReaderKeyWizardState {
   const WizardIdle();
 }
 
 /// Talking to the Flipper or cracking: nothing to do but wait.
 class WizardBusy extends ReaderKeyWizardState {
-  const WizardBusy();
+  const WizardBusy({this.finishing = false});
+
+  /// Reading a round back and cracking it, rather than getting one ready.
+  final bool finishing;
 }
 
 /// The Flipper is emulating the dump: hold it to the reader, then finish.
@@ -151,6 +168,15 @@ class WizardRoundDone extends ReaderKeyWizardState {
 class WizardFailed extends ReaderKeyWizardState {
   const WizardFailed(this.error);
   final ReaderKeyWizardError error;
+}
+
+/// A shadow file that would not parse, apart from any other format error.
+class _ShadowUnreadable implements Exception {
+  const _ShadowUnreadable(this.cause);
+  final FormatException cause;
+
+  @override
+  String toString() => 'shadow unreadable: $cause';
 }
 
 class ReaderKeyWizard extends ChangeNotifier {
@@ -172,9 +198,15 @@ class ReaderKeyWizard extends ChangeNotifier {
   ReaderKeyWizardState _state = const WizardIdle();
   bool _disposed = false;
 
-  /// Whether this wizard has had the Flipper emulate. Only then is a shadow
-  /// beside the dump the reader's writes to it, not one left by another run.
-  bool _emulated = false;
+  /// The Flipper may hold a shadow of this run that [_dump] lacks: set once
+  /// it emulates, cleared once a round is read back or the shadow deleted.
+  /// A shadow from before this wizard is an earlier run's, which this one
+  /// starts over from.
+  bool _shadowUnread = false;
+
+  /// The Flipper vouched for a round's files and reading them failed, so a
+  /// retry reads them again rather than emulating anew.
+  bool _readPending = false;
 
   /// The size `.mfkey32.log` had when this round began: what lies past it is
   /// this round's.
@@ -185,7 +217,6 @@ class ReaderKeyWizard extends ChangeNotifier {
   final _pendingKeys = <(int, MfcKeyType, String)>[];
 
   final _candidates = <(int, MfcKeyType), List<String>>{};
-  var _readerWrote = const <(int, MfcKeyType)>{};
 
   /// Rounds in which a key was in the dump, the reader tried its sector key,
   /// and none of those auths passed.
@@ -194,15 +225,20 @@ class ReaderKeyWizard extends ChangeNotifier {
   MfcDump get dump => _dump;
   ReaderKeyWizardState get state => _state;
 
-  String get dumpPath => '$readerKeyWizardFolder/${_hexUid(_dump.uid)}.nfc';
+  bool get _roundRunning => _state is WizardBusy || _state is WizardEmulating;
+
+  String get _base => '$readerKeyWizardFolder/${_dump.uidHex}';
+
+  String get dumpPath => '$_base.nfc';
 
   /// Where the firmware saves the card once the reader has written to it,
   /// and what it then loads in place of [dumpPath].
-  String get _shadowPath => '${dumpPath.substring(0, dumpPath.length - 4)}.shd';
+  String get _shadowPath => '$_base.shd';
 
-  /// Puts [key] in the dump for the next round. Ignored while a round runs.
+  /// Puts [key] in the dump for the next round. Ignored while a round runs or
+  /// waits to be read back: the round is judged against the dump it emulated.
   void useKey(int sector, MfcKeyType keyType, String key) {
-    if (_state is WizardBusy || _state is WizardEmulating) return;
+    if (_roundRunning || _readPending) return;
     _dump = _dump.withKey(sector, keyType, key);
     _pendingKeys.add((sector, keyType, key));
     notifyListeners();
@@ -210,44 +246,46 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// Uploads the dump and emulates it.
   Future<void> startRound() async {
-    if (_state is WizardBusy || _state is WizardEmulating) return;
+    if (_roundRunning) return;
+    _readPending = false;
     _emit(const WizardBusy());
     try {
-      final shadow = await _device.read(_shadowPath);
-      // A round that did not finish left what the reader wrote unread. One
-      // from before this wizard is an earlier run's, which this one starts
-      // over from.
-      if (shadow != null && _emulated) {
-        var dump = _parseShadow(shadow);
-        for (final (sector, keyType, key) in _pendingKeys) {
-          dump = dump.withKey(sector, keyType, key);
+      if (_shadowUnread) {
+        // What the reader wrote in a round that was not read back.
+        final shadow = await _device.read(_shadowPath);
+        if (shadow != null) {
+          var dump = _parseShadow(shadow);
+          for (final (sector, keyType, key) in _pendingKeys) {
+            dump = dump.withKey(sector, keyType, key);
+          }
+          _dump = dump;
         }
-        _dump = dump;
       }
       await _device.write(dumpPath, _dump.render());
       // Loaded in place of the dump, so it goes once the dump holds it.
       await _device.delete(_shadowPath);
+      _shadowUnread = false;
       _pendingKeys.clear();
       // Left from an earlier emulation, it would pass for this round's.
       await _device.delete(pathReaderAuthLog);
       _logOffset = await _device.size(pathNonceLog) ?? 0;
-    } on FormatException catch (e, st) {
+    } on _ShadowUnreadable catch (e, st) {
       return _fail(ReaderKeyWizardError.shadowUnreadable, 'shadow', e, st);
     } catch (e, st) {
       return _fail(ReaderKeyWizardError.storage, 'prepare', e, st);
     }
     if (_disposed) return;
-    final bool started;
+    final EmulateError? refused;
     try {
-      started = await _device.startEmulation(dumpPath);
+      refused = await _device.startEmulation(dumpPath);
     } catch (e, st) {
       return _fail(ReaderKeyWizardError.emulate, 'start', e, st);
     }
-    if (started) _emulated = true;
+    if (refused == null) _shadowUnread = true;
     if (_disposed) {
       // The page went while this started: the reader would go on talking to
       // an emulation nobody can stop.
-      if (started) {
+      if (refused == null) {
         await guarded(
           '[ReaderKeyWizard] stop after dispose',
           _device.stopEmulation,
@@ -255,56 +293,83 @@ class ReaderKeyWizard extends ChangeNotifier {
       }
       return;
     }
-    _emit(
-      started
-          ? const WizardEmulating()
-          : const WizardFailed(ReaderKeyWizardError.emulate),
-    );
+    _emit(switch (refused) {
+      null => const WizardEmulating(),
+      EmulateError.busy => const WizardFailed(ReaderKeyWizardError.busy),
+      _ => const WizardFailed(ReaderKeyWizardError.emulate),
+    });
   }
 
   /// Stops emulating and works out what the reader did.
   Future<void> finishRound() async {
     if (_state is! WizardEmulating) return;
-    _emit(const WizardBusy());
+    _emit(const WizardBusy(finishing: true));
+    final bool vouched;
     try {
-      await _device.stopEmulation();
+      vouched = await _device.stopEmulation();
     } catch (e, st) {
       return _fail(ReaderKeyWizardError.stopUnconfirmed, 'stop', e, st);
     }
+    if (!vouched) {
+      LogService.warn(
+        '[ReaderKeyWizard] the emulation ended before Done, or its stop went '
+        'unanswered',
+      );
+      return _emit(const WizardFailed(ReaderKeyWizardError.stopUnconfirmed));
+    }
+    _readPending = true;
+    await _readRound();
+  }
+
+  /// Tries again what failed: reading a round back when the Flipper vouched
+  /// for its files, otherwise a new round.
+  Future<void> retry() async {
+    if (_state is! WizardFailed) return;
+    if (!_readPending) return startRound();
+    _emit(const WizardBusy(finishing: true));
+    await _readRound();
+  }
+
+  Future<void> _readRound() async {
     try {
       await _readBack();
-    } on FormatException catch (e, st) {
-      return _fail(ReaderKeyWizardError.shadowUnreadable, 'shadow', e, st);
+    } on _ShadowUnreadable catch (e, st) {
+      _fail(ReaderKeyWizardError.shadowUnreadable, 'shadow', e, st);
     } on NativeEngineUnavailable catch (e, st) {
-      return _fail(ReaderKeyWizardError.engineUnavailable, 'mfkey32', e, st);
+      // A build without the engine: no user of it can recover a key.
+      _fail(
+        ReaderKeyWizardError.engineUnavailable,
+        'mfkey32',
+        e,
+        st,
+        alert: true,
+      );
     } catch (e, st) {
-      return _fail(ReaderKeyWizardError.storage, 'read back', e, st);
+      _fail(ReaderKeyWizardError.storage, 'read back', e, st);
     }
   }
 
   Future<void> _readBack() async {
     final shadow = await _device.read(_shadowPath);
-    if (shadow != null) {
-      final written = _parseShadow(shadow);
-      _readerWrote = {
-        for (var s = 0; s < written.type.sectors; s++)
-          for (final t in MfcKeyType.values)
-            if (written.keyOf(s, t) != _dump.keyOf(s, t)) (s, t),
-      };
-      _dump = written;
-    } else {
-      _readerWrote = const {};
-    }
-
     final summary = await _device.read(pathReaderAuthLog);
+    final parsed = summary == null
+        ? null
+        : parseReaderAuthLog(
+            utf8.decode(summary, allowMalformed: true),
+            cuid: _dump.cuid,
+          );
+    // Only a failed plain auth logs nonces.
+    final log = parsed != null && parsed.auths.any((a) => a.failed > 0)
+        ? await _device.read(pathNonceLog) ?? const <int>[]
+        : const <int>[];
+    // All read: what fails from here on, reading again would not mend.
+    _readPending = false;
+    final written = shadow == null ? null : _parseShadow(shadow);
+
     if (summary == null) {
       LogService.warn('[ReaderKeyWizard] no auth summary after the stop');
       return _emit(const WizardFailed(ReaderKeyWizardError.noAuthSummary));
     }
-    final parsed = parseReaderAuthLog(
-      utf8.decode(summary, allowMalformed: true),
-      cuid: _dump.cuid,
-    );
     if (parsed == null) {
       LogService.warn('[ReaderKeyWizard] the auth summary has no End');
       return _emit(
@@ -316,28 +381,44 @@ class ReaderKeyWizard extends ChangeNotifier {
         '[ReaderKeyWizard] ${parsed.skipped} auth summary lines not for this '
         'card or not understood',
       );
+      // The reader did authenticate: "no reader came" would send the user
+      // back to it for nothing.
+      if (parsed.auths.isEmpty) {
+        return _emit(
+          const WizardFailed(ReaderKeyWizardError.authSummaryUnreadable),
+        );
+      }
     }
 
-    final log = await _device.read(pathNonceLog) ?? const [];
     // Shorter than at the start, it was replaced: all of it is new.
     final tail = log.length < _logOffset ? log : log.sublist(_logOffset);
     final nonces = KeyNonceParser.parse(utf8.decode(tail, allowMalformed: true))
         .where((n) => n.uid == _dump.cuid)
         .toList();
+    final readerWrote = {
+      if (written != null)
+        for (var s = 0; s < written.type.sectors; s++)
+          for (final t in MfcKeyType.values)
+            if (written.keyOf(s, t) != _dump.keyOf(s, t)) (s, t),
+    };
+    final dump = written ?? _dump;
 
     final crackFailed = await _crack(nonces);
     if (_disposed) return;
+    // Only now: a round read back again must find the dump it emulated.
+    _dump = dump;
+    _shadowUnread = false;
 
     final slots = <ReaderKeySlot>[];
     for (final auth in parsed.auths) {
       final slot = (auth.sector, auth.keyType);
-      final dumpKey = auth.sector < _dump.type.sectors
-          ? _dump.keyOf(auth.sector, auth.keyType)
+      final dumpKey = auth.sector < dump.type.sectors
+          ? dump.keyOf(auth.sector, auth.keyType)
           : null;
       // A slot the reader wrote held two keys this round, and the counts do
       // not say which its failures were against.
       if (dumpKey != null &&
-          !_readerWrote.contains(slot) &&
+          !readerWrote.contains(slot) &&
           auth.ok == 0 &&
           auth.failed > 0) {
         _refusals.update(
@@ -346,20 +427,17 @@ class ReaderKeyWizard extends ChangeNotifier {
           ifAbsent: () => 1,
         );
       }
-      final found = _candidates[slot] ?? const <String>[];
       int refused(String key) => _refusals[(slot.$1, slot.$2, key)] ?? 0;
-      final order = [for (var i = 0; i < found.length; i++) i]
-        ..sort((a, b) {
-          final byRefusals = refused(found[a]).compareTo(refused(found[b]));
-          return byRefusals != 0 ? byRefusals : a.compareTo(b);
-        });
+      // Stable, so keys refused as often stay in the order found.
+      final ranked = [...?_candidates[slot]];
+      mergeSort(ranked, compare: (a, b) => refused(a).compareTo(refused(b)));
       slots.add(
         ReaderKeySlot(
           auth: auth,
           dumpKey: dumpKey,
-          candidates: [for (final i in order) found[i]],
+          candidates: ranked,
           crackFailed: crackFailed.contains(slot),
-          readerWroteKey: _readerWrote.contains(slot),
+          readerWroteKey: readerWrote.contains(slot),
         ),
       );
     }
@@ -380,8 +458,13 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
   }
 
-  static MfcDump _parseShadow(List<int> bytes) =>
-      MfcDump.parse(utf8.decode(bytes));
+  static MfcDump _parseShadow(List<int> bytes) {
+    try {
+      return MfcDump.parse(utf8.decode(bytes));
+    } on FormatException catch (e) {
+      throw _ShadowUnreadable(e);
+    }
+  }
 
   /// Cracks this round's nonces into [_candidates]. Returns the sector keys
   /// whose attack threw; throws [NativeEngineUnavailable] when there is no
@@ -390,11 +473,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     final failed = <(int, MfcKeyType)>{};
     for (final group in groupReaderNonces(nonces)) {
       final sector = int.tryParse(group.first.sectorName);
-      final keyType = switch (group.first.keyName) {
-        'A' => MfcKeyType.a,
-        'B' => MfcKeyType.b,
-        _ => null,
-      };
+      final keyType = MfcKeyType.ofLetter(group.first.keyName);
       if (sector == null || keyType == null) continue;
       final slot = (sector, keyType);
       final recovery = await recoverReaderKeys(
@@ -405,7 +484,9 @@ class ReaderKeyWizard extends ChangeNotifier {
         logTag: 'ReaderKeyWizard',
       );
       if (recovery.failure case (:final error, :final stack)) {
-        if (error is NativeEngineUnavailable) throw error;
+        if (error is NativeEngineUnavailable) {
+          Error.throwWithStackTrace(error, stack);
+        }
         failed.add(slot);
         LogService.error(
           '[ReaderKeyWizard] mfkey32 failed on ${slot.$1}/${slot.$2.name}: '
@@ -422,10 +503,16 @@ class ReaderKeyWizard extends ChangeNotifier {
     return failed;
   }
 
-  void _fail(ReaderKeyWizardError error, String what, Object e, StackTrace st) {
-    LogService.warn(
-      '[ReaderKeyWizard] $what failed: ${LogService.describe(e, st)}',
-    );
+  void _fail(
+    ReaderKeyWizardError error,
+    String what,
+    Object e,
+    StackTrace st, {
+    bool alert = false,
+  }) {
+    final line =
+        '[ReaderKeyWizard] $what failed: ${LogService.describe(e, st)}';
+    alert ? LogService.error(line) : LogService.warn(line);
     _emit(WizardFailed(error));
   }
 
@@ -448,6 +535,3 @@ class ReaderKeyWizard extends ChangeNotifier {
     super.dispose();
   }
 }
-
-String _hexUid(List<int> uid) =>
-    uid.map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join();
