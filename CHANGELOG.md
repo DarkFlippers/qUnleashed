@@ -54,4 +54,4 @@
 - Linux: **On a Wayland desktop that draws its own title bars, such as KDE, the window has that title bar rather than GTK's** (by @mishamyte | PR #633 | Closes #502)
 - Files: **Set drag and drop up once, and leave it out where it cannot be** (by @mishamyte | PR #639 | Closes #637)
 - Telemetry: **A folder upload is one Sentry transaction, not one per file** (by @mishamyte | PR #638 | Closes #636)
-- Android: **Offer to open the app only for a Flipper, not for every USB-serial device** (by @mishamyte | PR #642 | Fixes #641)
+- Android: **Offer to open the app for a Flipper, not for USB-serial adapters and other devices it cannot use** (by @mishamyte | PR #642 | Fixes #641)

@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The USB devices Android offers to open qUnleashed for.
 
-     Only the Flipper's own ids: flipperlib accepts no other USB device
-     (UsbPlatform.includeDevice, stmDfuVendorId/stmDfuProductId), so a match on
-     a device class would offer the app for every USB-serial adapter and
-     Arduino a user plugs in, and then do nothing with it (#641).
+     Only the ids flipperlib takes for a Flipper: 0483:5740, the serial port
+     (UsbPlatform.includeDevice, whose only other route is a product name with
+     "flipper" in it), and 0483:df11, the DFU bootloader
+     (FlipperlibPlugin.isDfu). Both are ST's stock ids, so another STM32 board
+     on them still matches. A USB class entry would offer the app for
+     USB-serial adapters and other devices it then ignores (#641).
      test/android_usb_filter_test.dart holds this list to those ids. -->
 <resources>
     <!-- Flipper Zero: STM32 Virtual COM Port (VID=0x0483=1155, PID=0x5740=22336) -->

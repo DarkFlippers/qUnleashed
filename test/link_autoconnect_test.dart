@@ -646,8 +646,8 @@ void main() {
     });
 
     // Android's dialog is not only for a Flipper's serial port: the device
-    // filter also matches the DFU bootloader and other USB devices, and
-    // confirming one of those says nothing about a cable that failed.
+    // filter also matches the DFU bootloader and every other Flipper plugged
+    // in, and confirming one of those says nothing about a cable that failed.
     test('leaves a cable it did not name alone', () async {
       await failedOnAttach();
 

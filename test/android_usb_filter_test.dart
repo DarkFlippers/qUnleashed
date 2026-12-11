@@ -1,15 +1,21 @@
-// Holds the Android USB filter to the Flipper's own ids.
+// Holds the Android USB filter to the ids flipperlib takes for a Flipper.
 //
 // `device_filter.xml` is the list Android checks when a USB device is plugged
 // in, to decide whether to offer "Open qUnleashed?". It once also matched by
-// device class - every CDC ACM device and every vendor-specific one - so the
-// prompt came up for any USB-serial adapter or Arduino, none of which the app
-// can use (#641). Nothing else reads the file before a merge: `flutter
-// analyze` excludes `android/**`, and no Android build runs on a pull request.
+// USB class - CDC ACM with the AT-command protocol (2/2/1), and anything with
+// a vendor-specific device or interface class (255). That covers the common
+// USB-serial chips and many Arduinos, plus devices that are not serial at
+// all, none of which the app can use (#641).
 //
-// The ids are the ones flipperlib accepts: `UsbPlatform.flipperVid` and
-// `flipperPid` in `transport/usb/platform.dart`, which the package does not
-// export, and the DFU bootloader's, which it does.
+// Nothing else checks what the file matches: `flutter analyze` does not read
+// Android resources, an Android build only checks that the file compiles, and
+// the wrong prompt shows only on a phone with something else plugged in.
+//
+// The serial port's ids are copied, because flipperlib does not export
+// `UsbPlatform.flipperVid` and `flipperPid` (`transport/usb/platform.dart`):
+// a change there does not reach this test. The DFU ids are flipperlib's
+// exported Dart constants, which the desktop path uses; Android decides DFU in
+// Kotlin (`FlipperlibPlugin.isDfu`), with the same values.
 import 'dart:io';
 
 import 'package:flipperlib/flipperlib.dart'
@@ -25,13 +31,19 @@ const _flipperPid = 0x5740;
 void main() {
   final entries = _usbDevices(File(_filterPath).readAsStringSync());
 
-  test('every entry names a vendor and a product, not a device class', () {
-    for (final entry in entries) {
-      expect(entry, contains('vendor-id='), reason: entry);
-      expect(entry, contains('product-id='), reason: entry);
-      expect(entry, isNot(contains('class=')), reason: entry);
-    }
-  });
+  // A missing, empty or non-numeric id is no filter at all: Android skips an
+  // id it cannot parse and then matches every vendor or product. Decimal, as
+  // the file writes them.
+  test(
+    'every entry names a vendor and a product by number, not a USB class',
+    () {
+      for (final entry in entries) {
+        expect(entry, matches(r'vendor-id="\d+"'), reason: entry);
+        expect(entry, matches(r'product-id="\d+"'), reason: entry);
+        expect(entry, isNot(contains('class=')), reason: entry);
+      }
+    },
+  );
 
   test('the entries are the Flipper and its DFU bootloader', () {
     expect(entries.map(_ids).toSet(), {
@@ -43,13 +55,16 @@ void main() {
 
 /// Every `<usb-device ...>` element, comments removed first so that one
 /// commented out is not read as live.
-List<String> _usbDevices(String xml) => RegExp(r'<usb-device\b[^>]*>')
-    .allMatches(xml.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ''))
-    .map((m) => m[0]!)
-    .toList();
+List<String> _usbDevices(String xml) =>
+    RegExp(r'<usb-device\b[^>]*>')
+        .allMatches(xml.replaceAll(RegExp(r'<!--.*?-->', dotAll: true), ''))
+        .map((m) => m[0]!)
+        .toList();
 
-(int, int) _ids(String entry) {
-  int attribute(String name) =>
-      int.parse(RegExp('$name="(\\d+)"').firstMatch(entry)![1]!);
+/// The entry's vendor and product ids, null where one is missing or not a
+/// number, so that the set comparison names the entry rather than throwing.
+(int?, int?) _ids(String entry) {
+  int? attribute(String name) =>
+      int.tryParse(RegExp('$name="([^"]*)"').firstMatch(entry)?[1] ?? '');
   return (attribute('vendor-id'), attribute('product-id'));
 }
