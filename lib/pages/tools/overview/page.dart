@@ -15,6 +15,7 @@ import '../remote/cli/page.dart';
 import '../remote/logs/page.dart';
 import '../infrared/categories_page.dart';
 import '../key_dicts/key_dicts_page.dart';
+import '../mifare/reader_key_wizard_page.dart';
 import '../mifare/recover_page.dart';
 import '../ulc/ulc_page.dart';
 import '../subghz/seed/seed_page.dart';
@@ -109,6 +110,14 @@ class ToolsPage extends StatelessWidget {
           title: s.toolMifare,
           description: s.toolMifareSubtitle,
           routeBuilder: _buildRecoverPage,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/fileformat/nfc.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolReaderKeys,
+          description: s.toolReaderKeysSubtitle,
+          routeBuilder: _buildReaderKeysPage,
+          badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/fileformat/sub.svg',
@@ -302,6 +311,9 @@ class ToolsPage extends StatelessWidget {
 
 Widget _buildRecoverPage(BuildContext context) =>
     RecoverPage(client: DeviceScope.clientOf(context));
+
+Widget _buildReaderKeysPage(BuildContext context) =>
+    ReaderKeyWizardPage(client: DeviceScope.clientOf(context));
 
 Widget _buildUlcPage(BuildContext context) =>
     UlcPage(client: DeviceScope.clientOf(context));

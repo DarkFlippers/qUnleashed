@@ -19,6 +19,7 @@
 - Firmware: **Reinstall the installed build, and say when it is already on the Flipper** (by @mishamyte | PR #616 | Closes #614)
 - Linux: **A .deb and an .rpm with a menu entry, an icon and USB without dialout, and an AppImage** (by @mishamyte | PR #631 | Closes #546)
 - Linux: **An Arch package with a menu entry, an icon and USB without uucp** (by @mishamyte | PR #634)
+- Tools: **Learn Reader Keys: the Flipper emulates a card with your UID at a reader, the app recovers the keys the reader tries, and you test them one round at a time** (by @mishamyte)
 ## Other changes
 - Fixed: **On Windows, the app did not start on a PC without the Visual C++ Redistributable, because the download did not carry the runtime it provides; it now includes it** (by @mishamyte | PR #536)
 - Linux: **Write the build number into the Linux build's version.json** (by @mishamyte | PR #541 | Closes #539)
