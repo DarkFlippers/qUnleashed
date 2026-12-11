@@ -316,60 +316,22 @@ class _CaptureScreen extends StatelessWidget {
             if (live.keys.isEmpty)
               Text(l10n.rkwLiveNoKeys, style: none)
             else
-              _FoundKeys(live.keys),
+              FactTable([
+                for (final (:slot, :key) in live.keys)
+                  (
+                    _slotShort(context, slot),
+                    Text(
+                      key,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 15,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+              ]),
           ],
         ),
-      ],
-    );
-  }
-}
-
-/// The keys found, numbered in the order the reader tried them: the order
-/// the tests take them in, last first.
-class _FoundKeys extends StatelessWidget {
-  const _FoundKeys(this.keys);
-
-  final List<({ReaderSlot slot, String key})> keys;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final muted = TextStyle(
-      color: colors.textMuted,
-      fontSize: 13,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    final label = TextStyle(color: colors.textSecondary, fontSize: 13);
-    final key = TextStyle(
-      fontFamily: 'monospace',
-      fontSize: 15,
-      color: colors.textPrimary,
-    );
-    return Table(
-      columnWidths: const {
-        0: IntrinsicColumnWidth(),
-        1: IntrinsicColumnWidth(),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        for (final (i, (:slot, key: hex)) in keys.indexed)
-          TableRow(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 14, bottom: 8),
-                child: Text('${i + 1}', style: muted),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(right: 20, bottom: 8),
-                child: Text(_slotShort(context, slot), style: label),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(hex, style: key),
-              ),
-            ],
-          ),
       ],
     );
   }

@@ -924,13 +924,19 @@ void main() {
 
       h.device.pushLive(pass());
       await _settle(tester);
-      for (final id in [1, 2, 3]) {
-        expect(
-          tester.getCenter(_onScreen('$id')).dy,
-          closeTo(tester.getCenter(_onScreen(keyHex(id))).dy, 2),
-          reason: 'key $id numbered in the order tried',
-        );
-      }
+      expect(
+        [
+          for (final id in [1, 2, 3])
+            tester.getCenter(_onScreen(keyHex(id))).dy,
+        ],
+        orderedEquals(
+          [
+            for (final id in [1, 2, 3])
+              tester.getCenter(_onScreen(keyHex(id))).dy,
+          ]..sort(),
+        ),
+        reason: 'in the order tried',
+      );
       expect(_nextTry, findsNothing, reason: 'its key found');
       expect(find.text(l10n.rkwStageAllFound), findsOneWidget);
       expect(find.text(l10n.rkwCheckRecovered(1, 1)), findsOneWidget);
