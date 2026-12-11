@@ -101,7 +101,13 @@ Future<PermissionOutcome> _pushNotifications() async {
   }
   final status = await Permission.notification.status;
   if (status.isGranted) return PermissionOutcome.granted;
-  // `permanentlyDenied` is the only unambiguous refusal this plugin reports.
+  // `permanentlyDenied` is the only unambiguous refusal this plugin reports,
+  // and since permission_handler_android 14.1.0 only iOS reports it from a
+  // status read: Android cannot tell a permanent denial from a permission
+  // nobody has asked for, so its status now says `denied` for both, which
+  // lands in `unknown` below. Where Firebase came up, `PushService.start`
+  // records the refusal from Firebase's own answer; where it did not, push
+  // cannot run anyway.
   if (status.isPermanentlyDenied) return PermissionOutcome.denied;
   // Plain `denied` is deliberately *not* a refusal here, and treating it as
   // one would have shipped a notice at a user who refused nothing:

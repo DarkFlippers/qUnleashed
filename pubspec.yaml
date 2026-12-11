@@ -44,7 +44,12 @@ dependencies:
   # killed the process during a scan (#445, QUNLEASHED-2B).
   universal_ble: ^3.4.0
   usb_serial: ^0.5.2
-  permission_handler: ^11.3.1
+  # 13.x carries permission_handler_android 14, which brings two things the
+  # app has to follow: on Android, `status` never answers `permanentlyDenied`
+  # (only `request()` can - see the push probe in
+  # `services/permissions/probes.dart`), and it compiles against SDK 37, which
+  # is why `android/app/build.gradle.kts` raises `compileSdk`.
+  permission_handler: ^13.1.1
   flutter_libserialport: ^0.6.0
   # 2.3.3 is the floor: it fixed the crash flood from a failed icon load
   # (#513, QUNLEASHED-2W). `QSvg`'s doc in `lib/components/icon.dart` holds
