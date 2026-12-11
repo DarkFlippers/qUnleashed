@@ -10249,8 +10249,8 @@
   "rkwScreenNone": "None yet",
   "@rkwScreenNone": {"description": "On the capture screen, under a heading with nothing under it yet."},
 
-  "rkwSlotShort": "S{sector} {keyType}",
-  "@rkwSlotShort": {"description": "A sector key, short: S14 A. keyType is A or B.", "placeholders": {"sector": {"type": "String"}, "keyType": {"type": "String"}}},
+  "rkwSlotShort": "{sector}{keyType}",
+  "@rkwSlotShort": {"description": "A sector key, short: 14A is sector 14's key A. keyType is A or B.", "placeholders": {"sector": {"type": "String"}, "keyType": {"type": "String"}}},
 
   "rkwDone": "Done",
   "@rkwDone": {"description": "Button pressed once the reader has finished, which stops the emulation."},

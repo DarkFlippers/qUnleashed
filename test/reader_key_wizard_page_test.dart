@@ -980,7 +980,7 @@ void main() {
 
       expect(find.text(l10n.rkwCheckRecovered(1, 2)), findsOneWidget);
       expect(_bar(tester), 0.5);
-      expect(_ticks, findsOneWidget, reason: 'S14 A only');
+      expect(_ticks, findsOneWidget, reason: '14A only');
     });
 
     testWidgets('stopped early, says so and keeps what it has', (tester) async {

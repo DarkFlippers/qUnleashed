@@ -4,7 +4,7 @@ part of 'reader_key_wizard_page.dart';
 String _clock(Duration elapsed) =>
     '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
 
-/// A sector key as the screen names it: "S14 A".
+/// A sector key as the screen names it: "14A".
 String _slotShort(BuildContext context, ReaderSlot slot) =>
     context.l10n.rkwSlotShort('${slot.$1}', slot.$2.letter);
 
