@@ -19,7 +19,7 @@ which for `libapp.so` is launch.
 
 WHAT THIS REACHES THAT THE BUILD CANNOT. `android/build.gradle.kts` already
 forces the app's `ndkVersion` onto every Android subproject, so every library
-compiled from source in this build - `libserialport`, the modules under
+compiled from source in this build - flipperlib's `libusb`, the modules under
 `lib/modules/cpp` - is linked by an NDK that aligns to 16 KB by default. What
 no build setting can touch is a library a dependency ships already compiled:
 `sentry-native-ndk` delivers prebuilt `.so` files in an AAR, and no

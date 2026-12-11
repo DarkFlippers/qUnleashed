@@ -24,8 +24,8 @@ subprojects {
 // 16 KB pages, and what decides that for a shared library is the `p_align`
 // its loadable segments ask for; NDK r27 made 16 KB the default, so pinning
 // the version is what gets it. Without this block a plugin that compiles its
-// own C - `flutter_libserialport` builds `libserialport` through its own
-// `externalNativeBuild`, and declares no `ndkVersion` - would be linked by
+// own C - flipperlib builds `libusb` through its own `externalNativeBuild`,
+// and declares no `ndkVersion` - would be linked by
 // whatever NDK AGP defaults to, which moves on an AGP bump with nothing in
 // this repository mentioning it.
 //
