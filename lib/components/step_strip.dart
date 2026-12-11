@@ -6,7 +6,8 @@ import '../theme/theme.dart';
 /// the current one numbered in the accent, those ahead numbered in outline.
 ///
 /// Where the labels do not fit, the steps become a track of badges with only
-/// the current one named under it; the others are named on a long press.
+/// the current one named under it; the others are named on hover or a long
+/// press.
 class StepStrip extends StatelessWidget {
   const StepStrip({
     super.key,

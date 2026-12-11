@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 /// Measured on the page rather than the window, so a page that shares the
 /// window with the side bar stacks sooner. Scrolls as a whole: two panes
 /// scrolling apart would leave the controls out of step with their subject.
-class TwoPane extends StatelessWidget {
+/// Across [wideFrom] the panes move whole: a name half typed, a field's
+/// focus and a save under way all stay.
+class TwoPane extends StatefulWidget {
   const TwoPane({
     super.key,
     this.header,
@@ -29,20 +31,30 @@ class TwoPane extends StatelessWidget {
   final Widget end;
 
   @override
+  State<TwoPane> createState() => _TwoPaneState();
+}
+
+class _TwoPaneState extends State<TwoPane> {
+  final _start = GlobalKey();
+  final _end = GlobalKey();
+
+  @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final wide = constraints.maxWidth >= wideFrom;
+      final wide = constraints.maxWidth >= TwoPane.wideFrom;
+      final start = KeyedSubtree(key: _start, child: widget.start);
+      final end = KeyedSubtree(key: _end, child: widget.end);
       return SingleChildScrollView(
         padding: wide
             ? const EdgeInsets.fromLTRB(24, 32, 24, 40)
             : const EdgeInsets.all(16),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: maxWidth),
+            constraints: const BoxConstraints(maxWidth: TwoPane.maxWidth),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (header case final header?) ...[
+                if (widget.header case final header?) ...[
                   header,
                   SizedBox(height: wide ? 32 : 20),
                 ],

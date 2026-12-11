@@ -216,8 +216,8 @@ class WizardBusy extends ReaderKeyWizardState {
 class WizardCapturing extends ReaderKeyWizardState {
   const WizardCapturing({this.live, this.elapsed = Duration.zero});
 
-  /// What the reader has done so far, on firmware that says as it happens;
-  /// null where the capture is ended by hand.
+  /// What the reader has done so far; null on firmware that does not send
+  /// auths live, or once following them failed.
   final LiveCaptureView? live;
 
   /// How long the Flipper has been the blank card, in whole seconds.
@@ -250,12 +250,18 @@ class LiveCaptureView {
     required this.keys,
     required this.complete,
     required this.quiet,
+    this.cracking = const {},
     this.readerAfter,
   });
 
   /// How many auths the reader made to each sector key, in the order it
   /// first made one.
   final Map<ReaderSlot, int> tries;
+
+  /// The sector keys of [tries] the reader failed with, whose keys a crack
+  /// can give: one it opened with the blank key, or reached only nested,
+  /// has none to find.
+  final Set<ReaderSlot> cracking;
 
   /// Each sector key's keys, in the order they first opened one of its tries.
   final List<({ReaderSlot slot, String key})> keys;
@@ -296,7 +302,7 @@ class WizardTesting extends ReaderKeyWizardState {
 
 /// The reader opened with [test]'s keys, which [dump] holds to be saved.
 class WizardOpened extends ReaderKeyWizardState {
-  const WizardOpened(this.test, this.dump, {this.more = true, this.verdicts});
+  const WizardOpened(this.test, this.dump, {required this.more, this.verdicts});
   final ReaderKeyTest test;
   final MfcDump dump;
 
@@ -529,7 +535,8 @@ class ReaderKeyWizard extends ChangeNotifier {
   Future<void> answer({required bool opened}) async {
     if (_state is! WizardTesting) return;
     _opened = opened;
-    // A repeat whose round failed, retried, is answered now.
+    // Left set by a repeat whose stop failed and was retried: this answer
+    // wins.
     _repeat = false;
     await _finish();
   }
@@ -545,9 +552,11 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// Goes on past a test that opened, to the next combination.
   Future<void> keepTesting() async {
-    if (_state is! WizardOpened) return;
-    // Tested, even had the reader made no auth to it.
-    _rounds.add(_test!.keys);
+    final state = _state;
+    if (state is! WizardOpened || !state.more) return;
+    // Tested, even had the reader made no auth to it. The state's, not
+    // [_test]: back at an earlier test that opened, that is a later one.
+    _rounds.add(state.test.keys);
     _missed = false;
     await _next();
   }
@@ -633,8 +642,7 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _emit(const WizardFailed(ReaderKeyWizardError.firmware));
     }
     if (_disposed) return _stopUnread();
-    // The user ends a test round, or a capture on firmware without live
-    // auths.
+    // Nothing to follow: the user ends the round.
     if (!_device.isLive) {
       _endLive();
       _verdicts = null;
@@ -663,6 +671,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   LiveCaptureView? _liveView() => switch (_live) {
     final live? => LiveCaptureView(
       tries: live.tries,
+      cracking: live.cracking,
       keys: live.keys,
       complete: live.complete,
       quiet: _quietTimer?.isActive == false && live.tries.isEmpty,
@@ -679,7 +688,9 @@ class ReaderKeyWizard extends ChangeNotifier {
     final (:auths, :dropped) = parseLiveLines(lines);
     if (dropped != null) {
       // Missing from the live view only: the round's log keeps every auth.
-      LogService.info('[ReaderKeyWizard] Flipper dropped $dropped live auths');
+      LogService.warn(
+        '[ReaderKeyWizard] Flipper dropped $dropped live auths so far',
+      );
     }
     if (auths.isEmpty) return;
     if (_verdicts case final verdicts?) {
@@ -702,6 +713,9 @@ class ReaderKeyWizard extends ChangeNotifier {
   }
 
   Future<void> _take(LiveCapture live, List<LiveAuth> auths) async {
+    // Before the crack: a clock tick during it would show the auth counted
+    // and the reader still awaited.
+    if (_live == live) _readerAfter ??= _elapsed;
     var news = false;
     try {
       for (final auth in auths) {
@@ -721,7 +735,6 @@ class ReaderKeyWizard extends ChangeNotifier {
       return;
     }
     if (_live != live) return;
-    _readerAfter ??= _elapsed;
     // Only news restarts the wait; the reader going round again does not.
     if (news) {
       _settle?.cancel();
@@ -757,23 +770,36 @@ class ReaderKeyWizard extends ChangeNotifier {
     return guarded('[ReaderKeyWizard] stop unread', _device.stopEmulation);
   }
 
-  /// Stops emulating and works out what the reader did.
-  Future<void> _finish() async {
+  /// Keeps what the round showed live, for after it.
+  void _keepLive() {
     _liveKeys = _live?.keys.map((k) => k.key).toList() ?? const [];
-    _clock?.cancel();
     // Null for a test round: only a capture is followed live.
     _lastLive = _liveView();
     _lastVerdicts = switch (_verdicts) {
       final verdicts? => Map.unmodifiable(verdicts),
       null => null,
     };
-    _endLive();
+  }
+
+  /// Stops emulating and works out what the reader did.
+  Future<void> _finish() async {
+    _clock?.cancel();
+    _settle?.cancel();
+    _settle = null;
+    _quietTimer?.cancel();
+    _quietTimer = null;
+    // For the screen while it stops.
+    _keepLive();
     _emit(const WizardBusy(finishing: true));
     final bool vouched;
     try {
       vouched = await _device.stopEmulation();
     } catch (e, st) {
       return _fail(ReaderKeyWizardError.stopUnconfirmed, 'stop', e, st);
+    } finally {
+      // Again once stopped: the app sends its last auths as it closes.
+      _keepLive();
+      _endLive();
     }
     if (!vouched) {
       LogService.warn(
@@ -812,7 +838,12 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     if (_opened) {
       _history.add((test: test!, opened: true));
-      final opened = WizardOpened(test, _dump, verdicts: _lastVerdicts);
+      final opened = WizardOpened(
+        test,
+        _dump,
+        more: _tests < readerKeyTestCap && _untested(also: test.keys) != null,
+        verdicts: _lastVerdicts,
+      );
       _lastOpened = opened;
       return _emit(opened);
     }
@@ -1025,21 +1056,30 @@ class ReaderKeyWizard extends ChangeNotifier {
   Future<ReaderKeySave> save(String path, WizardOpened opened) async {
     final number = opened.test.number;
     final earlier = _savedTo[number];
-    // The volume is blind to case: the same file.
+    if (earlier == path) return ReaderKeySave.saved;
+    // The volume is blind to case: written then deleted, the one file goes.
     if (earlier?.toLowerCase() == path.toLowerCase()) {
-      return ReaderKeySave.saved;
+      return ReaderKeySave.exists;
     }
     final shadow = '${path.substring(0, path.length - '.nfc'.length)}.shd';
+    var writing = false;
     try {
       if (await _device.size(path) != null ||
           await _device.size(shadow) != null) {
         return ReaderKeySave.exists;
       }
+      writing = true;
       await _device.write(path, opened.dump.render());
     } catch (e, st) {
       LogService.warn(
         '[ReaderKeyWizard] save to $path failed: ${LogService.describe(e, st)}',
       );
+      // No file was there: what is now is this save's, cut short.
+      if (writing) {
+        await guarded('[ReaderKeyWizard] remove a cut save', () async {
+          await _device.delete(path);
+        });
+      }
       return ReaderKeySave.failed;
     }
     _savedTo[number] = path;

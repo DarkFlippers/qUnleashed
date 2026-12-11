@@ -113,6 +113,9 @@ class FakeAppClient implements FlipperClient {
   @override
   Stream<FlipperConnectionState> get connectionStream => _connection.stream;
 
+  /// Something still listens to the link.
+  bool get connectionWatched => _connection.hasListener;
+
   /// Where `appStateStream()` gets its frames: the API is an extension over
   /// this, so faking it is faking the notification stream.
   @override

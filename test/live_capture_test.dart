@@ -38,6 +38,22 @@ List<String> _pass() => [
 ];
 
 void main() {
+  test(
+    'counts as to crack only the sector keys the reader failed with',
+    () async {
+      final capture = _capture();
+
+      await _take(capture, [
+        'Sec 1 key A ok',
+        'Sec 14 key B nested_failed',
+        liveFailed(1),
+      ]);
+
+      expect(capture.tries.keys, hasLength(3));
+      expect(capture.cracking, {(0, MfcKeyType.a)});
+    },
+  );
+
   group('the lines', () {
     test('give each auth, its try only when it failed', () {
       final (:auths, :dropped) = parseLiveLines(

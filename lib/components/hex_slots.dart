@@ -5,7 +5,7 @@ import '../theme/theme.dart';
 /// Bytes as hex, a slot each, filling as they come: the slots still empty
 /// show what is left to type.
 ///
-/// For a value of fixed length read one character at a time, such as a UID.
+/// For a value of fixed length typed one character at a time, such as a UID.
 /// Screen readers hear the bytes there are, not the slots.
 class HexSlots extends StatelessWidget {
   const HexSlots({

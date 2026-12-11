@@ -60,9 +60,8 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
   final _search = TextEditingController();
   String _query = '';
 
-  /// A dump's type is in its metadata, which the archive parses on demand and
-  /// keeps only until its next refresh: until then the list is not empty, but
-  /// unknown.
+  /// A dump's type is in its metadata, parsed on demand and dropped at a full
+  /// refresh: until it is parsed, no dumps means unknown, not none.
   bool _loadingMeta = true;
 
   ArchiveController get _archive => widget.archive;

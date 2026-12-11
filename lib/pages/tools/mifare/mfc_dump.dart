@@ -64,7 +64,8 @@ class MfcIdentity {
        assert([...atqa, sak].every((b) => b >= 0 && b <= 0xFF)),
        uid = List.unmodifiable(uid),
        atqa = List.unmodifiable(atqa) {
-    // A UID is typed; ATQA and SAK come from a file or the generator.
+    // A UID may be typed; ATQA and SAK come from a file, the generator or a
+    // card read, already bytes.
     if (uid.length != 4 && uid.length != 7) {
       throw ArgumentError.value(uid.length, 'uid.length', 'not 4 or 7 bytes');
     }
@@ -74,7 +75,7 @@ class MfcIdentity {
   }
 
   /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
-  /// A 2K has no generator to follow.
+  /// Throws [ArgumentError] for a 2K, which has no generator to follow.
   factory MfcIdentity.generated({
     required List<int> uid,
     MfcType type = MfcType.classic1k,
@@ -362,7 +363,7 @@ Map<String, String> _fieldsOf(String text) {
 String _field(Map<String, String> fields, String key) =>
     fields[key] ?? (throw FormatException('no "$key"'));
 
-/// [key]'s value as one of [counts] known bytes.
+/// [key]'s value: as many bytes as one of [counts], none unknown.
 List<int> _bytesOf(Map<String, String> fields, String key, Set<int> counts) {
   final value = _parseBytes(_field(fields, key));
   if (value == null ||

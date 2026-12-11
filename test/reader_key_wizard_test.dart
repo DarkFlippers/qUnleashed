@@ -72,6 +72,12 @@ class FakeDevice implements ReaderKeyDevice {
   /// Deletes throw, as from a card pulled.
   bool failDeletes = false;
 
+  /// Writes stop halfway and throw, leaving what reached the card.
+  bool cutWrites = false;
+
+  /// Asking a file's size throws, as over a link that dropped.
+  bool failSizes = false;
+
   /// The firmware saves, and its answer to the exit is lost.
   bool stopUnanswered = false;
   Object? stopThrows;
@@ -99,6 +105,7 @@ class FakeDevice implements ReaderKeyDevice {
 
   @override
   Future<int?> size(String path) async {
+    if (failSizes) throw StateError('link dropped');
     final text = files[path];
     return text == null ? null : utf8.encode(text).length;
   }
@@ -108,6 +115,10 @@ class FakeDevice implements ReaderKeyDevice {
     writes++;
     await holdWrite?.future;
     if (failWrites) throw StateError('SD card removed');
+    if (cutWrites) {
+      files[path] = text.substring(0, text.length ~/ 2);
+      throw StateError('SD card removed');
+    }
     files[path] = text;
   }
 
@@ -239,6 +250,21 @@ Future<void> _capture(ReaderKeyWizard wizard) async {
   expect(wizard.state, isA<WizardCapturing>());
   await wizard.finishCapture();
   await wizard.startTesting();
+}
+
+/// A crack that waits on [hold] while it is set.
+class _HeldCrack extends FakeReaderCrack {
+  Completer<void>? hold;
+
+  @override
+  Future<PairResult> pairKey(
+    int uid,
+    ReaderAttempt attempt,
+    List<ReaderAttempt> partners,
+  ) async {
+    await hold?.future;
+    return super.pairKey(uid, attempt, partners);
+  }
 }
 
 /// Counts the cracks of tries sent live, by their nonces: [liveFailed] gives
@@ -525,6 +551,52 @@ void main() {
       expect((wizard.state as WizardOpened).verdicts, both);
     });
 
+    testWidgets('the auths the app sends as a test stops count', (
+      tester,
+    ) async {
+      final (device, wizard) = await capturing();
+      await wizard.finishCapture();
+      await wizard.startTesting();
+      device
+        ..pushLive(liveFailed(1))
+        ..drainOnStop = 'Sec 0 key A ok';
+
+      await wizard.answer(opened: true);
+
+      expect((wizard.state as WizardOpened).verdicts, {
+        (0, MfcKeyType.a): ReaderKeyVerdict.accepted,
+      });
+    });
+
+    testWidgets('the reader is found at its first auth, not once its key is '
+        'cracked', (tester) async {
+      final crack = _HeldCrack()..hold = Completer();
+      final (device, wizard) = await capturing(recoverer: crack);
+
+      device.pushLive('${liveFailed(1)}\n${liveFailed(2)}');
+      await tester.pump(const Duration(seconds: 1));
+      expect(_live(wizard)?.tries, {(0, MfcKeyType.a): 2});
+      expect(_live(wizard)?.readerAfter, Duration.zero);
+
+      crack.hold!.complete();
+      await tester.pump();
+      await wizard.finishCapture();
+    });
+
+    testWidgets('counts as to crack only the sector keys the reader failed '
+        'with', (tester) async {
+      final (device, wizard) = await capturing();
+
+      device.pushLive(
+        '${liveFailed(1)}\nSec 1 key A ok\nSec 14 key B nested_failed',
+      );
+      await tester.pump();
+
+      expect(_live(wizard)?.tries.keys, hasLength(3));
+      expect(_live(wizard)?.cracking, {(0, MfcKeyType.a)});
+      await wizard.finishCapture();
+    });
+
     testWidgets('a test says which keys follow, by how far the reader got', (
       tester,
     ) async {
@@ -710,6 +782,7 @@ void main() {
     final state = wizard.state;
     expect(state, isA<WizardOpened>());
     expect((state as WizardOpened).test.keys, {(0, MfcKeyType.a): keyHex(3)});
+    expect(state.more, isTrue);
     expect(device.emulating, isNull);
     expect(wizard.savedTo(state.test), isNull);
     expect(await wizard.save('/ext/nfc/door.nfc', state), ReaderKeySave.saved);
@@ -918,7 +991,9 @@ void main() {
     },
   );
 
-  test('stops at the most tests a run makes, said apart from all tested', () async {
+  /// Testing seven keys on each of three sector keys: more tests than a run
+  /// makes.
+  Future<ReaderKeyWizard> manyTests() async {
     // Seven keys a sector, each tried twice: one line pairs one with the next.
     List<String> sevenKeys(int sector, int first) => [
       for (var i = 0; i < 7; i++)
@@ -933,10 +1008,30 @@ void main() {
       );
     final wizard = _wizard(device);
     await _capture(wizard);
-
     device.onStop = _reader([], [
       for (final sector in [0, 1, 2]) _auth(sector, 'A', ok: 1),
     ]);
+    return wizard;
+  }
+
+  test('the last test a run makes, opened, has none after it', () async {
+    final wizard = await manyTests();
+    for (
+      var n = 0;
+      n < readerKeyTestCap && wizard.testsRun < readerKeyTestCap;
+      n++
+    ) {
+      await wizard.answer(opened: false);
+    }
+    expect(wizard.testsRun, readerKeyTestCap);
+
+    await wizard.answer(opened: true);
+
+    expect((wizard.state as WizardOpened).more, isFalse);
+  });
+
+  test('stops at the most tests a run makes, said apart from all tested', () async {
+    final wizard = await manyTests();
     // Bounded: a run that never ends would spin in microtasks past the timeout.
     for (
       var n = 0;
@@ -1545,13 +1640,63 @@ void main() {
     });
   });
 
+  test('a test that opens with none left after it says so, and Keep testing '
+      'does nothing', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(_oneKey(1), [_auth(0, 'A', failed: 2)]);
+    final wizard = _wizard(device);
+    await _capture(wizard);
+    device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
+
+    await wizard.answer(opened: true);
+
+    final state = wizard.state as WizardOpened;
+    expect(state.test.keys, {(0, MfcKeyType.a): keyHex(1)});
+    expect(state.more, isFalse, reason: 'the capture met the blank key');
+    final starts = device.starts;
+    await wizard.keepTesting();
+    expect(wizard.state, same(state));
+    expect(device.starts, starts);
+  });
+
+  test('a save cut short leaves no half card, and the name free', () async {
+    final device = FakeDevice()..cutWrites = true;
+    final wizard = _wizard(device);
+    final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
+    final opened = WizardOpened(ReaderKeyTest(1, const {}), dump, more: false);
+
+    expect(
+      await wizard.save('/ext/nfc/door.nfc', opened),
+      ReaderKeySave.failed,
+    );
+    expect(device.files.keys, isNot(contains('/ext/nfc/door.nfc')));
+
+    device.cutWrites = false;
+    expect(await wizard.save('/ext/nfc/door.nfc', opened), ReaderKeySave.saved);
+  });
+
+  test('a save that cannot look first deletes nothing', () async {
+    final device = FakeDevice()
+      ..failSizes = true
+      ..files['/ext/nfc/door.nfc'] = 'mine';
+    final wizard = _wizard(device);
+    final dump = MfcDump.blank(uid: _uid);
+    final opened = WizardOpened(ReaderKeyTest(1, const {}), dump, more: false);
+
+    expect(
+      await wizard.save('/ext/nfc/door.nfc', opened),
+      ReaderKeySave.failed,
+    );
+    expect(device.files['/ext/nfc/door.nfc'], 'mine');
+  });
+
   test('saving never overwrites a file, and says when it fails', () async {
     final device = FakeDevice()..files['/ext/nfc/door.nfc'] = 'mine';
     final wizard = _wizard(device);
     final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
     // Each save a card of its own: none renames another.
     WizardOpened opened(int number) =>
-        WizardOpened(ReaderKeyTest(number, const {}), dump);
+        WizardOpened(ReaderKeyTest(number, const {}), dump, more: false);
 
     expect(
       await wizard.save('/ext/nfc/door.nfc', opened(1)),
@@ -1584,8 +1729,8 @@ void main() {
     final device = FakeDevice();
     final wizard = _wizard(device);
     final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
-    final first = WizardOpened(ReaderKeyTest(1, const {}), dump);
-    final second = WizardOpened(ReaderKeyTest(2, const {}), dump);
+    final first = WizardOpened(ReaderKeyTest(1, const {}), dump, more: false);
+    final second = WizardOpened(ReaderKeyTest(2, const {}), dump, more: false);
     await wizard.save('/ext/nfc/other.nfc', second);
     var told = 0;
     wizard.addListener(() => told++);
@@ -1601,12 +1746,20 @@ void main() {
 
     final writes = device.writes;
     expect(
-      await wizard.save('/ext/nfc/GATE.nfc', first),
+      await wizard.save('/ext/nfc/gate.nfc', first),
       ReaderKeySave.saved,
-      reason: 'the same file, to a volume blind to case',
+      reason: 'its own name',
+    );
+    expect(
+      await wizard.save('/ext/nfc/GATE.nfc', first),
+      ReaderKeySave.exists,
+      reason:
+          'the same file to a volume blind to case: written, then the '
+          'old deleted, none would be left',
     );
     expect(device.writes, writes);
     expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
+    expect(wizard.savedTo(first.test), '/ext/nfc/gate.nfc');
 
     device.failDeletes = true;
     expect(
@@ -1617,6 +1770,31 @@ void main() {
     expect(wizard.savedTo(first.test), '/ext/nfc/porch.nfc');
     expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
   });
+
+  test(
+    'left as a round is read back, nothing more is written or started',
+    () async {
+      final device = FakeDevice()
+        ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+      final wizard = ReaderKeyWizard(
+        device: device,
+        identity: MfcIdentity.generated(uid: _uid),
+        recoverer: FakeReaderCrack(),
+        filterOver: FakeReaderKeys.new,
+      );
+      await wizard.startCapture();
+      device.holdRead = Completer();
+      final finishing = wizard.finishCapture();
+      await pumpEventQueue();
+      final (writes, starts) = (device.writes, device.starts);
+
+      wizard.dispose();
+      device.holdRead!.complete();
+      await finishing;
+
+      expect((device.writes, device.starts), (writes, starts));
+    },
+  );
 
   group('leaving the page', () {
     ReaderKeyWizard undisposed(FakeDevice device) => ReaderKeyWizard(

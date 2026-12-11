@@ -37,6 +37,31 @@ void main() {
     expect(at(tester, 'steps').dy, lessThan(at(tester, 'controls').dy));
   });
 
+  testWidgets('across the breakpoint the panes keep their state', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    Widget page() => MaterialApp(
+      home: Scaffold(
+        body: TwoPane(
+          start: TextField(key: const Key('field')),
+          end: const Text('subject'),
+        ),
+      ),
+    );
+    sizeView(tester, const Size(TwoPane.wideFrom, 700));
+    await tester.pumpWidget(page());
+    await tester.enterText(find.byKey(const Key('field')), 'half');
+    final state = tester.state(find.byType(EditableText));
+
+    sizeView(tester, const Size(TwoPane.wideFrom - 1, 700));
+    await tester.pump();
+
+    expect(tester.state(find.byType(EditableText)), same(state));
+    expect(find.text('half'), findsOneWidget);
+  });
+
   testWidgets('a narrow page puts the controls first', (tester) async {
     await page(tester, TwoPane.wideFrom - 1);
 

@@ -8,7 +8,7 @@ String _clock(Duration elapsed) =>
 String _slotShort(BuildContext context, ReaderSlot slot) =>
     context.l10n.rkwSlotShort('${slot.$1}', slot.$2.letter);
 
-/// The sector keys with a key found, of those [live] saw tried.
+/// How many sector keys have a key found, of [LiveCaptureView.cracking].
 int _found(LiveCaptureView live) =>
     {for (final (:slot, key: _) in live.keys) slot}.length;
 
@@ -88,7 +88,7 @@ class _CaptureStep extends StatelessWidget {
           value: switch (live) {
             LiveCaptureView(complete: true) => 1,
             final live? when _found(live) > 0 =>
-              _found(live) / live.tries.length,
+              _found(live) / live.cracking.length,
             _ => null,
           },
         ),
@@ -104,9 +104,9 @@ class _CaptureStep extends StatelessWidget {
                 )
               else
                 CheckLine(l10n.rkwCheckWaitReader, state: CheckState.busy),
-              if (live.tries.isNotEmpty)
+              if (live.cracking.isNotEmpty)
                 CheckLine(
-                  l10n.rkwCheckRecovered(_found(live), live.tries.length),
+                  l10n.rkwCheckRecovered(_found(live), live.cracking.length),
                   state: live.complete ? CheckState.done : CheckState.busy,
                 ),
               if (live.complete)
@@ -152,7 +152,7 @@ class _CapturedStep extends StatelessWidget {
 
   final WizardCaptured state;
 
-  /// How many keys the run has found.
+  /// How many keys the run has found, summed over its sector keys.
   final int keys;
   final VoidCallback onTest;
 
@@ -321,7 +321,8 @@ class _CaptureScreen extends StatelessWidget {
                   label: _slotShort(context, slot),
                   count: count,
                   found: found.contains(slot),
-                  running: running,
+                  // A sector key with no failed try has no key to wait for.
+                  running: running && live.cracking.contains(slot),
                 ),
           ],
         ),

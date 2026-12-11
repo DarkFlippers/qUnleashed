@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../theme/theme.dart';
 
 /// Rings spreading from [child], for waiting on something held to the
-/// Flipper: a card to read, a reader to answer.
+/// Flipper, such as a card to read.
 ///
-/// Still where motion is unwelcome: the rings then sit as one outline.
+/// Still where motion is unwelcome: the two rings then sit as they are.
 class PulseRings extends StatefulWidget {
   const PulseRings({
     super.key,

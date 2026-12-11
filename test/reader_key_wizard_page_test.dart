@@ -216,11 +216,26 @@ Future<_Harness> _opened(WidgetTester tester, {bool overHome = false}) async {
 
 final _nameField = find.byType(TextField);
 
+/// [finder]'s widget inside one a screen reader hears as it changes.
+Finder _heardAsItComes(Finder finder) => find.ancestor(
+  of: finder,
+  matching: find.byWidgetPredicate(
+    (w) => w is Semantics && (w.properties.liveRegion ?? false),
+  ),
+);
+
+/// What Keep testing does now: null while it is off.
+VoidCallback? _keepTesting(WidgetTester tester) => tester
+    .widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, l10n.rkwKeepTesting),
+    )
+    .onPressed;
+
 /// What the name field says is wrong; null when nothing is.
 String? _nameError(WidgetTester tester) =>
     tester.widget<TextField>(_nameField).decoration?.errorText;
 
-/// The button labelled [label] - Save card or Rename - pressed when tapped.
+/// What the [label] button - Save card or Rename - does; null while it is off.
 VoidCallback? _press(WidgetTester tester, String label) => tester
     .widget<FilledButton>(find.widgetWithText(FilledButton, label))
     .onPressed;
@@ -1009,6 +1024,7 @@ void main() {
     ) async {
       final h = await testing(tester);
       expect(find.text(l10n.rkwVerdictWaiting), findsOneWidget);
+      expect(_heardAsItComes(find.text(l10n.rkwVerdictWaiting)), findsWidgets);
       expect(_verdictWords(tester), [
         l10n.rkwScreenEmulating,
         l10n.rkwSlotWaiting,
@@ -1138,7 +1154,7 @@ void main() {
         findsNothing,
       );
 
-      // A later auth is no first one.
+      // A second auth: the reader-found time keeps the first's.
       await tester.pump(const Duration(seconds: 1));
 
       h.device.pushLive(pass());
@@ -1190,7 +1206,7 @@ void main() {
 
     testWidgets('fills its bar by the sector keys recovered', (tester) async {
       final h = await live(tester);
-      // Keys of its own for S0: one of S14's would open its tries too.
+      // Keys of its own for 0A: one of 14A's would open its tries too.
       String pass(int sector) => [
         for (final id in sector == 0 ? [4, 5, 6] : [1, 2, 3])
           liveFailed(id, sector: sector),
@@ -1198,13 +1214,16 @@ void main() {
 
       h.device
         ..pushLive(pass(14))
-        ..pushLive(pass(0));
+        ..pushLive(pass(0))
+        // No key to find for these: one opened blank, one reached nested.
+        ..pushLive('Sec 2 key A ok\nSec 1 key B nested_failed');
       await _settle(tester);
       h.device.pushLive(pass(14));
       await _settle(tester);
 
       expect(find.text(l10n.rkwCheckRecovered(1, 2)), findsOneWidget);
       expect(_bar(tester), 0.5);
+      expect(_nextTry, findsOneWidget, reason: '0A alone has one to come');
       expect(_ticks, findsOneWidget, reason: '14A only');
     });
 
@@ -1367,6 +1386,7 @@ void main() {
       final h = await _opened(tester);
       h.device.holdWrite = Completer();
       final writes = h.device.writes;
+      expect(_keepTesting(tester), isNotNull);
 
       await tester.enterText(_nameField, 'gate');
       await tester.pump();
@@ -1376,6 +1396,7 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(_press(tester, l10n.rkwSave), isNull);
       expect(tester.widget<TextField>(_nameField).readOnly, isTrue);
+      expect(_keepTesting(tester), isNull, reason: 'its outcome unseen');
 
       h.device.holdWrite!.complete();
       await _settle(tester);
@@ -1453,6 +1474,7 @@ void main() {
       );
 
       expect(find.text(l10n.rkwErrorBusy), findsOneWidget);
+      expect(_heardAsItComes(find.text(l10n.rkwErrorBusy)), findsWidgets);
 
       h.device.refuse = null;
       await tester.tap(find.text(l10n.commonRetry));

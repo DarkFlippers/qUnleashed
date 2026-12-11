@@ -65,7 +65,8 @@ class _TestStep extends StatelessWidget {
                 ),
               ],
             ),
-            if (state.verdicts case final verdicts?) _Verdicts(verdicts),
+            if (state.verdicts case final verdicts?)
+              Semantics(liveRegion: true, child: _Verdicts(verdicts)),
             Wrap(
               spacing: 12,
               runSpacing: 8,

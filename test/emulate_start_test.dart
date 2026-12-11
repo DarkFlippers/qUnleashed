@@ -42,6 +42,8 @@ void main() {
 
       expect(service.isRunning, isTrue);
       expect(service.activeKey?.name, 'garage');
+      await pumpEventQueue();
+      expect(client.connectionWatched, isTrue, reason: 'until it stops');
     });
 
     // The app is started with `RPC` as its argument, not the file: the file
@@ -100,6 +102,8 @@ void main() {
 
       expect(result.error, EmulateError.busy);
       expect(service.isRunning, isFalse);
+      await pumpEventQueue();
+      expect(client.connectionWatched, isFalse, reason: 'no stop is coming');
     });
   });
 

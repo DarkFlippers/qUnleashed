@@ -140,10 +140,13 @@ class FlipperCardReader implements CardReader {
       return card;
     } on CardReadException {
       rethrow;
-    } catch (e) {
+    } catch (e, st) {
       // A request cut by a disconnect fails with a StateError, not an
-      // Exception.
-      LogService.warn('[CardReader] read failed: $e');
+      // Exception; anything else is a bug, still shown as a failed read.
+      final line = '[CardReader] read failed: ${LogService.describe(e, st)}';
+      e is StateError || e is Exception
+          ? LogService.warn(line)
+          : LogService.error(line);
       throw const CardReadException(CardReadError.failed);
     } finally {
       await replies.cancel();

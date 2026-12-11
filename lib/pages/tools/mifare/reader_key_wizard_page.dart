@@ -47,7 +47,8 @@ class ReaderKeyWizardPage extends StatefulWidget {
   /// Start is tapped. ADR 0002.
   final FlipperClient client;
 
-  /// Picks a saved dump for its card; without one, only a typed UID.
+  /// Picks a saved dump for its card; without one, the Dump source is not
+  /// offered.
   final DumpPicker? pickDump;
 
   /// Reads the card held to the Flipper. A seam for tests; without one the
@@ -272,7 +273,7 @@ class _CardStep extends StatelessWidget {
   final ValueChanged<_UidSource> onSource;
   final ValueChanged<int> onLength;
 
-  /// Null where there is no dump to pick from.
+  /// Null where the page has no [DumpPicker].
   final VoidCallback? onPickDump;
   final VoidCallback onRead;
   final VoidCallback onCancelRead;
@@ -770,9 +771,9 @@ class _Run extends StatelessWidget {
     final colors = context.appColors;
     VoidCallback run(String what, Future<void> Function() task) =>
         () => guarded('[ReaderKeyWizard] $what', task);
-    final captureAgain = OutlinedButton(
+    final captureAgain = (
+      label: l10n.rkwCaptureAgain,
       onPressed: run('capture', wizard.startCapture),
-      child: Text(l10n.rkwCaptureAgain),
     );
     final state = wizard.state;
     final identity = wizard.identity;
@@ -786,7 +787,7 @@ class _Run extends StatelessWidget {
     };
     final keys = wizard.slots.fold(0, (n, slot) => n + slot.keys.length);
     final children = switch (state) {
-      // Idle lasts until the first round's first frame: it starts at once.
+      // Idle never reaches a frame: Start begins the round at once.
       WizardIdle() || WizardBusy() => [
         CheckLine(switch (state) {
           WizardBusy(finishing: true) => l10n.rkwWorking,
@@ -822,9 +823,9 @@ class _Run extends StatelessWidget {
           savedTo: wizard.savedTo(test),
           onSave: (path) => wizard.save(path, state),
           next: more
-              ? OutlinedButton(
+              ? (
+                  label: l10n.rkwKeepTesting,
                   onPressed: run('keep testing', wizard.keepTesting),
-                  child: Text(l10n.rkwKeepTesting),
                 )
               : wizard.canCapture
               ? captureAgain
@@ -839,26 +840,34 @@ class _Run extends StatelessWidget {
           ReaderKeyStuck.tooMany => l10n.rkwTooMany(wizard.testsRun),
         }),
         const SizedBox(height: 24),
-        if (wizard.canCapture) captureAgain,
+        if (wizard.canCapture)
+          OutlinedButton(
+            onPressed: captureAgain.onPressed,
+            child: Text(captureAgain.label),
+          ),
         if (wizard.history.isNotEmpty) ...[
           const SizedBox(height: 24),
           _History(wizard.history),
         ],
       ],
       WizardFailed(:final error) => [
-        Text(switch (error) {
-          ReaderKeyWizardError.busy => l10n.rkwErrorBusy,
-          ReaderKeyWizardError.emulate => l10n.rkwErrorEmulate,
-          ReaderKeyWizardError.storage => l10n.rkwErrorStorage,
-          ReaderKeyWizardError.firmware => l10n.rkwErrorFirmware,
-          ReaderKeyWizardError.noEmulationLog => l10n.rkwErrorNoLog,
-          ReaderKeyWizardError.emulationLogCutShort => l10n.rkwErrorCutShort,
-          ReaderKeyWizardError.emulationLogUnreadable =>
-            l10n.rkwErrorUnreadable,
-          ReaderKeyWizardError.stopUnconfirmed => l10n.rkwErrorStop,
-          ReaderKeyWizardError.shadowUnreadable => l10n.rkwErrorShadow,
-          ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
-        }, style: TextStyle(color: colors.danger)),
+        // Heard as it comes: a round fails while nothing is being touched.
+        Semantics(
+          liveRegion: true,
+          child: Text(switch (error) {
+            ReaderKeyWizardError.busy => l10n.rkwErrorBusy,
+            ReaderKeyWizardError.emulate => l10n.rkwErrorEmulate,
+            ReaderKeyWizardError.storage => l10n.rkwErrorStorage,
+            ReaderKeyWizardError.firmware => l10n.rkwErrorFirmware,
+            ReaderKeyWizardError.noEmulationLog => l10n.rkwErrorNoLog,
+            ReaderKeyWizardError.emulationLogCutShort => l10n.rkwErrorCutShort,
+            ReaderKeyWizardError.emulationLogUnreadable =>
+              l10n.rkwErrorUnreadable,
+            ReaderKeyWizardError.stopUnconfirmed => l10n.rkwErrorStop,
+            ReaderKeyWizardError.shadowUnreadable => l10n.rkwErrorShadow,
+            ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
+          }, style: TextStyle(color: colors.danger)),
+        ),
         const SizedBox(height: 16),
         if (error.retryable)
           FilledButton(

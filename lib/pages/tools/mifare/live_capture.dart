@@ -27,8 +27,8 @@ const emulationLiveRequest = 'mfc_emulation_live';
 /// one, has none.
 typedef LiveAuth = ({ReaderSlot slot, bool accepted, ReaderAttempt? attempt});
 
-/// The auths in a batch of lines, in order, and the count a `Dropped` line
-/// gives: auths the app's queue had no room for. A line of a shape this does
+/// The auths in a batch of lines, in order, and the running total a
+/// `Dropped` line gives: auths the app's queue had no room for. A line of a shape this does
 /// not know is skipped.
 ({List<LiveAuth> auths, int? dropped}) parseLiveLines(String text) {
   final auths = <LiveAuth>[];
@@ -81,6 +81,7 @@ class LiveCapture {
   final KnownKeyFilter Function(Iterable<String> keys) _filterOver;
 
   final _tries = <ReaderSlot, int>{};
+  final _cracking = <ReaderSlot>{};
   final _keys = <({ReaderSlot slot, String key})>[];
 
   /// The failed tries of each sector key no key found opens.
@@ -95,6 +96,9 @@ class LiveCapture {
 
   /// Each sector key's keys, in the order they first opened one of its tries.
   List<({ReaderSlot slot, String key})> get keys => List.unmodifiable(_keys);
+
+  /// The sector keys the reader failed with: those a key can be found for.
+  Set<ReaderSlot> get cracking => Set.unmodifiable(_cracking);
 
   /// Whether a key is recovered and every failed try is opened by one: the
   /// reader has tried each of its keys twice.
@@ -111,6 +115,7 @@ class LiveCapture {
     final firstSeen = !_tries.containsKey(slot);
     _tries[slot] = (_tries[slot] ?? 0) + 1;
     final attempt = auth.attempt;
+    if (attempt != null) _cracking.add(slot);
     if (attempt == null || _opens(slot, attempt)) {
       return firstSeen || _keys.length != keysBefore;
     }

@@ -41,7 +41,7 @@ class _OpenedStep extends StatefulWidget {
   final Future<ReaderKeySave> Function(String path) onSave;
 
   /// Keep testing, or capture again once no test is left.
-  final Widget? next;
+  final ({String label, VoidCallback onPressed})? next;
 
   @override
   State<_OpenedStep> createState() => _OpenedStepState();
@@ -213,8 +213,12 @@ class _OpenedStepState extends State<_OpenedStep> {
                       }),
                 child: Text(l10n.commonCancel),
               )
-            else
-              ?widget.next,
+            else if (widget.next case (:final label, :final onPressed))
+              // Off while a save runs: moved on, its outcome would go unseen.
+              OutlinedButton(
+                onPressed: _saving ? null : onPressed,
+                child: Text(label),
+              ),
           ],
         ),
         if (history.isNotEmpty) _History(history),

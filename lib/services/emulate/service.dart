@@ -100,7 +100,10 @@ class EmulateService {
     _binding = binding;
     _connection ??= _client.connectionStream.listen(_onConnection);
     _exitConfirmed = false;
-    return binding.run(body);
+    final result = await binding.run(body);
+    // Failed with nothing open: no stop is coming to let these go.
+    if (!_running && _stopFuture == null) _release();
+    return result;
   }
 
   Future<EmulateResult> _start(
@@ -149,6 +152,7 @@ class EmulateService {
 
   /// Closes the app a start opened, failing the start with [error].
   Future<EmulateResult> _closeFailed(EmulateError error) async {
+    // [stop] skips when nothing runs.
     _running = true;
     await stop();
     return EmulateResult.fail(error);
@@ -472,7 +476,7 @@ class EmulateService {
       // sits between the two and spans event-loop turns, and a future that
       // rejects while nothing is listening is reported unhandled there and
       // then - attaching a catch afterwards is too late. The sibling in
-      // `_openApp` has always done it this way. #23
+      // `_openApp` does it this way. #23
       final closed = _client
           .appStateStream()
           .firstWhere((s) => s.state == AppState.APP_CLOSED)
@@ -494,20 +498,25 @@ class EmulateService {
 
       _activeKey = null;
     } finally {
-      _binding = null;
-      // Read into a local before the field is cleared. `guarded` calls its
-      // task inside its `try`, so the body does start before the next line -
-      // but relying on that to decide which subscription gets cancelled is a
-      // worse thing to leave behind than one extra variable.
-      final connection = _connection;
-      _connection = null;
+      _release();
       _stopFuture = null;
-      unawaited(
-        guarded('[Emulate] release connection listener', () async {
-          await connection?.cancel();
-        }),
-      );
     }
+  }
+
+  /// Lets go of the session a start bound and the link it watched.
+  void _release() {
+    _binding = null;
+    // Read into a local before the field is cleared. `guarded` calls its
+    // task inside its `try`, so the body does start before the next line -
+    // but relying on that to decide which subscription gets cancelled is a
+    // worse thing to leave behind than one extra variable.
+    final connection = _connection;
+    _connection = null;
+    unawaited(
+      guarded('[Emulate] release connection listener', () async {
+        await connection?.cancel();
+      }),
+    );
   }
 
   Future<void> _safeExit() async {
