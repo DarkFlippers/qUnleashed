@@ -218,15 +218,16 @@ dev_dependencies:
   # and nothing in `lib/` imports it - the import ratchet counts it as the SDK
   # either way, which is correct.
   #
+  # 3.7.0 is the floor: from it a failure to start or run sentry-cli ends the
+  # plugin with a non-zero status, which is the signal `upload-debug-symbols`
+  # reads. Earlier versions exited 0 after one of them.
+  #
   # The R8 mapping is not its job here. 3.7.0 added an upload of its own, on
-  # by default, which takes R8's `<variant>/mapping.txt` and files it under a
-  # UUID derived from its `# pg_map_id`. A release runs R8 twice and
-  # `build/android.sh` renames both outputs, so in CI it would find nothing;
-  # `.github/scripts/upload_r8_mapping.sh` sends both, each under the UUID read
-  # back out of the artifact it describes (#343). `upload_proguard` is off
-  # below so that script stays the only uploader, and a local run does not
-  # send a copy of its own.
-  sentry_dart_plugin: ^3.4.0
+  # by default, that looks for R8's own `<variant>/mapping.txt` - which
+  # `build/android.sh` renames (ADR 0017), so in CI it would find nothing.
+  # `.github/scripts/upload_r8_mapping.sh` is the uploader (#343), so
+  # `upload_proguard` is off below, and a local run sends no copy of its own.
+  sentry_dart_plugin: ^3.7.0
 
 dependency_overrides:
   super_clipboard:

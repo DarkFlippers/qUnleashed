@@ -16,11 +16,10 @@ inputs:
 
 # `sentry_dart_plugin` finds native debug files by handing a fixed list of
 # build directories to `sentry-cli debug-files upload`
-# (`lib/src/utils/flutter_debug_files.dart`, read against 3.4.0 and unchanged
-# in the 3.7.0 the lockfile pins). The `app*.{dSYM,symbols}` regexp beside it adds Flutter's
-# `--split-debug-info` output to the same upload; no build here passes that
-# flag, which is harmless, because without `--obfuscate` the AOT snapshot
-# keeps its names.
+# (`lib/src/utils/flutter_debug_files.dart`). The `app*.{dSYM,symbols}`
+# regexp beside it adds Flutter's `--split-debug-info` output to the same
+# upload; no build here passes that flag, which is harmless, because without
+# `--obfuscate` the AOT snapshot keeps its names.
 #
 # So the question per platform is never whether the plugin looks. It is what
 # the build wrote for it to find, and until #310 that was a PDB on no Windows
@@ -35,14 +34,13 @@ inputs:
 # the job summary or it is invisible on a green run. That is what the
 # failure branch below is for.
 #
-# The Android R8 mapping is the one thing the Dart plugin does not carry here:
-# up to 3.6.0 it could not, for a reason that is not the obvious one, and the
-# upload 3.7.0 added is turned off in `pubspec.yaml`, which says why.
-# `.github/scripts/upload_r8_mapping.sh` is where the first is written down,
-# along with why the send is here rather than in the build. The step below runs on every platform and leaves immediately where
-# R8 left no mapping, which is the script's own first decision rather than a
-# condition on the step. #343. ADR 0013 Consequences holds the full inventory
-# and is the copy to update first.
+# The Android R8 mapping is the one thing the Dart plugin does not carry here
+# (`upload_proguard: false` in `pubspec.yaml`, which says why), and
+# `.github/scripts/upload_r8_mapping.sh` says why the send is here rather than
+# in the build. The step below runs on every platform and leaves immediately
+# where R8 left no mapping, which is the script's own first decision rather
+# than a condition on the step. #343. ADR 0013 Consequences holds the full
+# inventory and is the copy to update first.
 runs:
   using: composite
   steps:
@@ -81,16 +79,12 @@ runs:
           exit 0
         fi
 
-        # The exit status is not sufficient on its own. Up to 3.4.0
-        # `sentry_dart_plugin` swallowed a failure to *start* sentry-cli and
-        # exited 0, which is #310's shape one layer up. From 3.7.0 that
-        # failure, like a non-zero exit from sentry-cli, ends the plugin with a
-        # non-zero status (`CliFailure` in `lib/src/cli/run.dart`). What it
-        # still swallows is an upload it counts as failed and lets the release
-        # finish without - the Dart symbol map and ProGuard ones, neither of
-        # which runs here today - and it says so in the result line:
-        # "Release finalized with 1 failed upload: <release>". So both signals
-        # are read: the status, and that line.
+        # The exit status carries every failure of an upload that runs here:
+        # from 3.7.0, the floor in `pubspec.yaml`, the plugin exits non-zero
+        # when sentry-cli fails to start or fails. It exits 0 past a ProGuard
+        # or Dart symbol map upload it counts as failed - neither runs here -
+        # and names them in its result line, which the grep reads in case one
+        # is ever turned on.
         #
         # `exit 0` on failure is deliberate and matches the `continue-on-error`
         # on every caller: the release is built and must not be thrown away
@@ -101,7 +95,7 @@ runs:
         dart run sentry_dart_plugin 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
         set -e
-        if [ "$status" -ne 0 ] || grep -qE "^Release (finalized|left open) with [0-9]+ failed upload" "$log"; then
+        if [ "$status" -ne 0 ] || grep -qE " with [0-9]+ failed upload" "$log"; then
           echo "::warning::sentry_dart_plugin failed. This build's native frames will NOT symbolicate until the symbols are re-uploaded."
           {
             echo "### Debug symbols were not uploaded"

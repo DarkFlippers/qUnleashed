@@ -914,8 +914,8 @@ most of them are expected.
 - Every distributed build uploads debug files through `sentry_dart_plugin`:
   dSYMs, PDBs, and the Linux and Android native libraries; the R8 mapping
   through a second step in `upload-debug-symbols`, which the Dart plugin does
-  not cover - up to 3.6.0 it could not, and the upload 3.7.0 added is off in
-  `pubspec.yaml`, which says why. **This bullet was true in the letter and wrong in
+  not cover (`upload_proguard: false` in `pubspec.yaml`, which says why).
+  **This bullet was true in the letter and wrong in
   the substance for three releases.** Uploading was never the hard part - the
   plugin hands whole build directories to `sentry-cli`, which reads any debug
   file in them, and it did upload something for every platform. The hard part

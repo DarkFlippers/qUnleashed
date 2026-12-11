@@ -27,11 +27,6 @@
 // is reached. Both halves were checked against the pre-fix code rather than
 // assumed - CLAUDE.md's standing warning is that four tests in this repo have
 // passed on a mechanism other than the one they named.
-//
-// Before `flutter_svg` 2.3.3 this file was also exposed to an unlistened
-// future in that package's own cache, and passed only because a missing asset
-// throws synchronously in the test harness. `pubspec.yaml` now holds
-// `flutter_svg` at the fix; `QSvg`'s doc in `icon.dart` has the history.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/icon.dart';
