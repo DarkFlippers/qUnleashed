@@ -556,6 +556,7 @@ class RecoverController extends ChangeNotifier {
       onKey: record,
       onLines: _tick,
       shouldStop: () => _stopping,
+      logTag: 'Recover',
     );
     // What the footnote says of these: a sector key the dictionary held and
     // that was not attacked again. One that took an attack as well does not

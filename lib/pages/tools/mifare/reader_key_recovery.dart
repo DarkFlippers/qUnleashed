@@ -22,8 +22,8 @@ class ReaderRecovery {
   /// of the one being cracked.
   final List<BigInt> keys;
 
-  /// Whether any half was cracked. False when every key came from the
-  /// dictionaries.
+  /// Whether any attack was attempted, whatever it gave. False when every
+  /// key came from the dictionaries, or no half had a partner.
   final bool attacked;
 
   /// Cut short by `shouldStop`, so a line not reached might hold another key.
@@ -33,8 +33,9 @@ class ReaderRecovery {
   final ({Object error, StackTrace stack})? failure;
 }
 
-/// Works through every line of one sector key, giving each distinct key among
-/// them to [onKey] once.
+/// Works through every line of one card's sector key - [group] as
+/// `groupReaderNonces` makes one: not empty, no line twice - giving each
+/// distinct key among them to [onKey] once.
 ///
 /// [filterOver] builds the filter of keys found so far, which is what spares a
 /// key on fifty lines fifty attacks; one that throws costs that saving, not
@@ -56,7 +57,7 @@ Future<ReaderRecovery> recoverReaderKeys(
   void Function(BigInt key)? onKey,
   void Function(int lines)? onLines,
   bool Function()? shouldStop,
-  String logTag = 'Recover',
+  required String logTag,
 }) async {
   final first = group.first;
   final found = <BigInt>{};

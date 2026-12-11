@@ -109,9 +109,9 @@ class MfcDump {
   /// A `??` byte stays unknown and is written back as `??`: the firmware
   /// writes one for a byte it never read, and loads the block as unread.
   ///
-  /// Refuses a file older than the firmware loads as written - before
-  /// version 2, or before data format 2, whose bytes it loads as unread -
-  /// since writing it back as current would turn those into known ones.
+  /// Refuses what the firmware would not load as written: a version before
+  /// 2, which it refuses, and a data format before 2, whose keys and blocks
+  /// it loads as unknown - written back as current, they would turn known.
   factory MfcDump.parse(String text) {
     final fields = <String, String>{};
     for (final raw in const LineSplitter().convert(text)) {
@@ -183,6 +183,13 @@ class MfcDump {
   }
 
   final List<int> uid;
+
+  /// The UID as the firmware's MFKey logs name the card: its first four bytes,
+  /// or the last four of a 7-byte one (`iso14443_3a_get_cuid`).
+  /// Arithmetic rather than shifts, which the web build does in 32 signed
+  /// bits.
+  int get cuid =>
+      uid.sublist(uid.length - 4).fold(0, (value, byte) => value * 256 + byte);
 
   /// High byte first, as files from version 3 on hold it.
   final List<int> atqa;
@@ -270,8 +277,8 @@ const _formatVersion = 4;
 /// `NFC_LSB_ATQA_FORMAT_VERSION`: the last version with ATQA low byte first.
 const _lsbAtqaVersion = 2;
 
-/// `mf_classic_data_format_version`. Below it the firmware drops every key and
-/// block it loads as unknown.
+/// `mf_classic_data_format_version`. Below it the firmware loads every key
+/// and block as unknown.
 const _dataFormatVersion = 2;
 
 const _keyBytes = 6;

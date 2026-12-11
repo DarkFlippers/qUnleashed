@@ -35,6 +35,7 @@ Future<_Run> _recover(
     onKey: keys.add,
     onLines: (n) => counted += n,
     shouldStop: shouldStop,
+    logTag: 'test',
   );
   return (recovery: recovery, onKey: keys, lines: counted, crack: crack);
 }
@@ -74,6 +75,7 @@ void main() {
       KeyNonceParser.parse([line(1, 1), line(1, 1)].join('\n')),
       recoverer: crack,
       filterOver: (_) => throw StateError('no engine'),
+      logTag: 'test',
     );
 
     expect(recovery.keys, [keyOf(1)]);
