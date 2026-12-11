@@ -10032,11 +10032,35 @@
   "rkwDumpNone": "Choose a dump first",
   "@rkwDumpNone": {"description": "Error shown when capture is started with no saved dump chosen."},
 
-  "rkwDumpIdentity": "UID {uid}, ATQA {atqa}, SAK {sak}, {type}",
-  "@rkwDumpIdentity": {"description": "What the chosen dump's card answers a reader with.", "placeholders": {"uid": {"type": "String", "example": "04 A1 B2 C3"}, "atqa": {"type": "String", "example": "00 04"}, "sak": {"type": "String", "example": "08"}, "type": {"type": "String", "example": "1K"}}},
+  "rkwCardIdentity": "UID {uid}, ATQA {atqa}, SAK {sak}, {type}",
+  "@rkwCardIdentity": {"description": "What the card to capture as answers a reader with: from a saved dump or read off a card.", "placeholders": {"uid": {"type": "String", "example": "04 A1 B2 C3"}, "atqa": {"type": "String", "example": "00 04"}, "sak": {"type": "String", "example": "08"}, "type": {"type": "String", "example": "1K"}}},
 
   "rkwDumpIdentityHint": "Only these are copied. The capture starts from a blank card, not from the dump''s keys or data.",
   "@rkwDumpIdentityHint": {"description": "Note under the chosen dump's identity."},
+
+  "rkwSourceRead": "Read card",
+  "@rkwSourceRead": {"description": "Source of the card's UID: read off a card held to the Flipper."},
+
+  "rkwReadCard": "Read a card",
+  "@rkwReadCard": {"description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."},
+
+  "rkwReadHold": "Hold the card to the Flipper''s back",
+  "@rkwReadHold": {"description": "Shown while the Flipper waits for a card to read."},
+
+  "rkwReadIdentityHint": "Only these are copied. The capture starts from a blank card, not from the card''s keys or data.",
+  "@rkwReadIdentityHint": {"description": "Note under the identity of the card read."},
+
+  "rkwReadNone": "Read a card first",
+  "@rkwReadNone": {"description": "Error when the capture is started with no card read."},
+
+  "rkwReadNotClassic": "Not a MIFARE Classic card (SAK {sak}). Read another card.",
+  "@rkwReadNotClassic": {"description": "The card read is of another kind.", "placeholders": {"sak": {"type": "String", "example": "20"}}},
+
+  "rkwReadFirmware": "This Flipper''s firmware cannot read a card for this tool. Update the firmware, or enter the UID.",
+  "@rkwReadFirmware": {"description": "The firmware refused the request to read a card."},
+
+  "rkwReadFailed": "The Flipper stopped answering while reading. Check that it is connected and try again.",
+  "@rkwReadFailed": {"description": "Reading a card failed for another reason."},
 
   "rkwDumpPickTitle": "Choose a saved dump",
   "@rkwDumpPickTitle": {"description": "Title of the list of saved MIFARE Classic dumps."},

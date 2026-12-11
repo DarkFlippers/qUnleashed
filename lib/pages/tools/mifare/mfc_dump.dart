@@ -94,6 +94,25 @@ class MfcIdentity {
     );
   }
 
+  /// A card held to the Flipper as a MIFARE Classic, typed by its SAK as the
+  /// firmware types it; null for a SAK or a UID no Classic has. A Plus 2K in
+  /// SL1 reads as a 1K: only its ATS tells them apart.
+  static MfcIdentity? held({
+    required List<int> uid,
+    required List<int> atqa,
+    required int sak,
+  }) {
+    final type = switch (sak) {
+      // Mini shares the 1K bit.
+      0x09 => MfcType.mini,
+      _ when sak & 0x10 != 0 => MfcType.classic4k,
+      _ when sak & 0x08 != 0 => MfcType.classic1k,
+      _ => null,
+    };
+    if (type == null || (uid.length != 4 && uid.length != 7)) return null;
+    return MfcIdentity(uid: uid, atqa: atqa, sak: sak, type: type);
+  }
+
   /// The identity a file the firmware wrote holds. Throws [FormatException]
   /// naming what is missing or malformed; the blocks are not read, so a dump
   /// [MfcDump.parse] refuses for them still gives its card.
@@ -367,6 +386,20 @@ List<int?>? _parseBytes(String value) {
   }
   return bytes.isEmpty ? null : bytes;
 }
+
+/// The bytes [hex] spells with nothing between them; null unless it is whole
+/// bytes of hex.
+List<int>? compactHexBytes(String hex) {
+  if (hex.length.isOdd || !_hexDigits.hasMatch(hex)) {
+    return null;
+  }
+  return [
+    for (var i = 0; i < hex.length; i += 2)
+      int.parse(hex.substring(i, i + 2), radix: 16),
+  ];
+}
+
+final _hexDigits = RegExp(r'^[0-9a-fA-F]+$');
 
 /// Upper-case hex, `??` for an unknown byte: FlipperFormat's spelling, as a
 /// saved file shows bytes.

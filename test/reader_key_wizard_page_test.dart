@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/name.dart';
+import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_wizard_page.dart';
@@ -47,11 +48,29 @@ String _dumpText({
   'Mifare Classic type: $type',
 ].join('\n');
 
+/// A read of a card that ends when the test says.
+class _FakeCardReader implements CardReader {
+  final answer = Completer<HeldCard?>();
+  var cancelled = false;
+
+  @override
+  Future<HeldCard?> read() => answer.future;
+
+  @override
+  void cancel() {
+    cancelled = true;
+    if (!answer.isCompleted) answer.complete(null);
+  }
+}
+
 class _Harness {
   _Harness({FakeReaderCrack? recoverer, this.pickDump})
     : recoverer = recoverer ?? FakeReaderCrack();
 
   final DumpPicker? pickDump;
+
+  /// Every read the page started, in order.
+  final readers = <_FakeCardReader>[];
 
   final device = FakeDevice();
   final FakeReaderCrack recoverer;
@@ -63,6 +82,11 @@ class _Harness {
     home: ReaderKeyWizardPage(
       client: client,
       pickDump: pickDump,
+      readerFor: () {
+        final reader = _FakeCardReader();
+        readers.add(reader);
+        return reader;
+      },
       wizardFor: (identity) {
         built.add(identity.uid);
         return ReaderKeyWizard(
@@ -248,7 +272,7 @@ void main() {
     expect(find.text('Office card'), findsOneWidget);
     expect(
       find.text(
-        l10n.rkwDumpIdentity('04 A1 B2 C3 D4 E5 F6', '00 42', '18', '4K'),
+        l10n.rkwCardIdentity('04 A1 B2 C3 D4 E5 F6', '00 42', '18', '4K'),
       ),
       findsOneWidget,
     );
@@ -327,6 +351,140 @@ void main() {
     await tester.tap(find.text(l10n.rkwSourceTyped));
     await tester.pump();
     expect(find.text(l10n.rkwUidInvalid(4)), findsNothing);
+  });
+
+  group('a card read off the Flipper', () {
+    Future<_Harness> reading(WidgetTester tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await tester.tap(find.text(l10n.rkwSourceRead));
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwReadCard));
+      await tester.pump();
+      return h;
+    }
+
+    VoidCallback? start(WidgetTester tester) => tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, l10n.rkwStart))
+        .onPressed;
+
+    testWidgets('is the one the capture answers as', (tester) async {
+      final h = await reading(tester);
+      expect(find.text(l10n.rkwReadHold), findsOneWidget);
+      expect(start(tester), isNull, reason: 'the NFC app is busy reading');
+
+      h.readers.single.answer.complete((
+        uid: const [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6],
+        atqa: const [0x00, 0x44],
+        sak: 0x18,
+      ));
+      await tester.pump();
+      expect(find.text(l10n.rkwReadHold), findsNothing);
+      expect(
+        find.text(
+          l10n.rkwCardIdentity('04 A1 B2 C3 D4 E5 F6', '00 44', '18', '4K'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text(l10n.rkwStart));
+      await _settle(tester);
+
+      expect(h.built.single, [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6]);
+      final emulated = MfcDump.parse(h.device.files[h.device.emulating]!);
+      expect(emulated.atqa, [0x00, 0x44]);
+      expect(emulated.sak, 0x18);
+      expect(emulated.type, MfcType.classic4k);
+    });
+
+    testWidgets('cancelled, is none, and Start says to read one', (
+      tester,
+    ) async {
+      final h = await reading(tester);
+
+      await tester.tap(find.text(l10n.commonCancel));
+      await tester.pump();
+      expect(h.readers.single.cancelled, isTrue);
+      expect(find.text(l10n.rkwReadCard), findsOneWidget);
+
+      await tester.tap(find.text(l10n.rkwStart));
+      await _settle(tester);
+      expect(find.text(l10n.rkwReadNone), findsOneWidget);
+      expect(h.built, isEmpty);
+    });
+
+    testWidgets('of another kind is said, and starts nothing', (tester) async {
+      final h = await reading(tester);
+      h.readers.single.answer.complete((
+        uid: const [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6],
+        atqa: const [0x03, 0x44],
+        sak: 0x20,
+      ));
+      await tester.pump();
+      expect(find.text(l10n.rkwReadNotClassic('20')), findsOneWidget);
+
+      await tester.tap(find.text(l10n.rkwStart));
+      await _settle(tester);
+      expect(h.built, isEmpty);
+      expect(find.text(l10n.rkwReadNone), findsNothing, reason: 'one was read');
+    });
+
+    testWidgets('that failed says why, and keeps the card read before', (
+      tester,
+    ) async {
+      final h = await reading(tester);
+      h.readers.single.answer.complete((
+        uid: const [0x22, 0x22, 0x22, 0x22],
+        atqa: const [0x00, 0x04],
+        sak: 0x08,
+      ));
+      await tester.pump();
+
+      for (final (error, said) in [
+        (CardReadError.firmware, l10n.rkwReadFirmware),
+        (CardReadError.busy, l10n.rkwErrorBusy),
+        (CardReadError.failed, l10n.rkwReadFailed),
+        (CardReadError.notConnected, l10n.mfErrorNotConnected),
+      ]) {
+        await tester.tap(find.text(l10n.rkwReadCard));
+        await tester.pump();
+        h.readers.last.answer.completeError(CardReadException(error));
+        await tester.pump();
+        expect(find.text(said), findsOneWidget, reason: error.name);
+      }
+
+      await tester.tap(find.text(l10n.rkwStart));
+      await _settle(tester);
+      expect(h.built.single, [0x22, 0x22, 0x22, 0x22]);
+    });
+
+    testWidgets('ended by anything, can be read again', (tester) async {
+      final h = await reading(tester);
+
+      h.readers.single.answer.completeError(StateError('not a read error'));
+      await tester.pump();
+
+      expect(find.text(l10n.rkwReadHold), findsNothing);
+      expect(find.text(l10n.rkwReadCard), findsOneWidget);
+      expect(start(tester), isNotNull);
+    });
+
+    testWidgets('left waiting, ends with its source or its page', (
+      tester,
+    ) async {
+      final h = await reading(tester);
+      await tester.tap(find.text(l10n.rkwSourceTyped));
+      await tester.pump();
+      expect(h.readers.single.cancelled, isTrue);
+
+      await tester.tap(find.text(l10n.rkwSourceRead));
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwReadCard));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      expect(h.readers.last.cancelled, isTrue);
+    });
   });
 
   testWidgets('Enter and a tap in one frame build one wizard', (tester) async {

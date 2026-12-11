@@ -70,7 +70,18 @@ class EmulateService {
   bool get exitConfirmed => _exitConfirmed;
   bool _exitConfirmed = false;
 
-  Future<EmulateResult> start(ArchiveKey key) async {
+  Future<EmulateResult> start(ArchiveKey key) => _bound(() => _start(key));
+
+  /// Opens [appName]'s RPC scene with no file loaded, for requests of the
+  /// app's own over DataExchange. [stop] closes it.
+  Future<EmulateResult> open(String appName) => _bound(() async {
+    final error = await _openApp(appName);
+    if (error != null) return EmulateResult.fail(error);
+    _running = true;
+    return EmulateResult.ok();
+  });
+
+  Future<EmulateResult> _bound(Future<EmulateResult> Function() body) async {
     if (!_client.isConnected) {
       return EmulateResult.fail(EmulateError.notConnected);
     }
@@ -82,11 +93,11 @@ class EmulateService {
     final binding = _client.bindCurrentSession();
     _binding = binding;
     _connection ??= _client.connectionStream.listen(_onConnection);
-    return binding.run(() => _start(key));
+    _exitConfirmed = false;
+    return binding.run(body);
   }
 
   Future<EmulateResult> _start(ArchiveKey key) async {
-    _exitConfirmed = false;
     // A file handed to an app of its own is opened by [launchApp], never
     // emulated: that app has no RPC scene to load it into. The callers keep
     // such files away from here already; this is the rule, not the filter.
@@ -96,6 +107,32 @@ class EmulateService {
     final appName = key.category.flipperAppName;
     if (appName == null) return EmulateResult.fail(EmulateError.notEmulatable);
 
+    final opened = await _openApp(appName);
+    if (opened != null) return EmulateResult.fail(opened);
+
+    try {
+      await _client.appLoadFile(
+        AppLoadFileRequest(path: key.remotePath),
+        timeout: const Duration(seconds: 10),
+      );
+    } catch (e) {
+      // As in [_openApp]: loadFileFailed renders one message for every way a
+      // file can fail to load.
+      LogService.warn('[Emulate] appLoadFile failed: $e');
+      _running = true;
+      await stop();
+      return EmulateResult.fail(EmulateError.loadFileFailed);
+    }
+
+    _running = true;
+    _activeKey = key;
+    _sceneLoaded = true;
+    return EmulateResult.ok();
+  }
+
+  /// Starts [appName] in RPC mode and waits until it says so: null once it
+  /// has, otherwise why not.
+  Future<EmulateError?> _openApp(String appName) async {
     final started = _client
         .appStateStream()
         .firstWhere((s) => s.state == AppState.APP_STARTED)
@@ -109,16 +146,16 @@ class EmulateService {
         timeout: const Duration(seconds: 10),
       );
     } on FlipperRpcAppSystemLockedException {
-      return EmulateResult.fail(EmulateError.busy);
+      return EmulateError.busy;
     } on FlipperRpcBusyException {
-      return EmulateResult.fail(EmulateError.busy);
+      return EmulateError.busy;
     } catch (e) {
-      // The fail below is the surface, and it carries a category rather
+      // The error returned is the surface, and it carries a category rather
       // than a cause: the page renders "could not open the app" for it, the
       // same words for a firmware that refused and a link that went. This is
       // the only place the difference exists.
       LogService.warn('[Emulate] appStart failed: $e');
-      return EmulateResult.fail(EmulateError.appStartFailed);
+      return EmulateError.appStartFailed;
     }
 
     final ready = await started;
@@ -128,25 +165,7 @@ class EmulateService {
       );
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
-
-    try {
-      await _client.appLoadFile(
-        AppLoadFileRequest(path: key.remotePath),
-        timeout: const Duration(seconds: 10),
-      );
-    } catch (e) {
-      // As above: loadFileFailed renders one message for every way a file
-      // can fail to load.
-      LogService.warn('[Emulate] appLoadFile failed: $e');
-      _running = true;
-      await stop();
-      return EmulateResult.fail(EmulateError.loadFileFailed);
-    }
-
-    _running = true;
-    _activeKey = key;
-    _sceneLoaded = true;
-    return EmulateResult.ok();
+    return null;
   }
 
   Future<EmulateResult> launchApp(ArchiveKey key) async {
@@ -235,7 +254,7 @@ class EmulateService {
         e is FlipperRpcBusyException) {
       return EmulateResult.fail(EmulateError.busy);
     }
-    // As in [_start], for the start that opens an app for the user to drive.
+    // As in [_openApp], for the start that opens an app for the user to drive.
     // The category and extension rather than the app: a path's file name
     // goes out as `<name>`, and the file name is the half that says which
     // app. [by] is a name, never a path, so it goes out as it is.
@@ -410,6 +429,9 @@ class EmulateService {
   }
 
   Future<void> stop() {
+    // With nothing open the stop ends inside the call, clearing a future not
+    // stored yet: stored after, it would answer every later stop.
+    if (!_running && _stopFuture == null) return Future<void>.value();
     return _stopFuture ??= _doStop();
   }
 
@@ -426,7 +448,7 @@ class EmulateService {
       // sits between the two and spans event-loop turns, and a future that
       // rejects while nothing is listening is reported unhandled there and
       // then - attaching a catch afterwards is too late. The sibling in
-      // `_start` has always done it this way. #23
+      // `_openApp` has always done it this way. #23
       final closed = _client
           .appStateStream()
           .firstWhere((s) => s.state == AppState.APP_CLOSED)

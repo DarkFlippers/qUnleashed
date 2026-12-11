@@ -10,6 +10,7 @@ import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../theme/theme.dart';
+import 'card_reader.dart';
 import 'mfc_dump.dart';
 import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
@@ -19,13 +20,14 @@ typedef DumpPicker = Future<({String name, String text})?> Function(
   BuildContext context,
 );
 
-/// Learn Reader Keys: a card's UID in, typed or a saved dump's, and a card the
-/// reader opens to out.
+/// Learn Reader Keys: a card's UID in - typed, a saved dump's or read off the
+/// card - and a card the reader opens to out.
 class ReaderKeyWizardPage extends StatefulWidget {
   const ReaderKeyWizardPage({
     super.key,
     required this.client,
     this.pickDump,
+    this.readerFor,
     this.wizardFor,
   });
 
@@ -36,6 +38,10 @@ class ReaderKeyWizardPage extends StatefulWidget {
   /// Picks a saved dump for its card; without one, only a typed UID.
   final DumpPicker? pickDump;
 
+  /// Reads the card held to the Flipper. A seam for tests; without one the
+  /// Flipper in [client] reads.
+  final CardReader Function()? readerFor;
+
   /// Builds the wizard for a card, the page owning and disposing it. A seam
   /// for tests; without one the wizard drives [client].
   final ReaderKeyWizard Function(MfcIdentity identity)? wizardFor;
@@ -45,16 +51,25 @@ class ReaderKeyWizardPage extends StatefulWidget {
 }
 
 /// Where the card the wizard emulates comes from.
-enum _UidSource { typed, dump }
+enum _UidSource { typed, dump, read }
 
 /// A saved dump picked for its card.
 typedef _Dump = ({String name, MfcIdentity identity});
+
+/// A card read off the Flipper: its identity, or null for a card that is no
+/// MIFARE Classic.
+typedef _Card = ({int sak, MfcIdentity? identity});
 
 class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   final _uid = TextEditingController();
   _UidSource _source = _UidSource.typed;
   int _uidLength = 4;
   _Dump? _dump;
+  _Card? _card;
+
+  /// Waiting for a card to be held to the Flipper.
+  CardReader? _reader;
+  CardReadError? _readError;
 
   /// Start found no card in the source shown.
   bool _noCard = false;
@@ -64,6 +79,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   @override
   void dispose() {
     _uid.dispose();
+    _reader?.cancel();
     // Stops an emulation still running: the reader would go on talking to it.
     _wizard?.dispose();
     super.dispose();
@@ -72,13 +88,14 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   void _begin() {
     // Enter and a tap in one frame: a second wizard would emulate unseen.
     if (_wizard != null) return;
-    final MfcIdentity? identity;
-    if (_source == _UidSource.typed) {
-      final uid = parseUid(_uid.text, length: _uidLength);
-      identity = uid == null ? null : MfcIdentity.generated(uid: uid);
-    } else {
-      identity = _dump?.identity;
-    }
+    final identity = switch (_source) {
+      _UidSource.typed => switch (parseUid(_uid.text, length: _uidLength)) {
+        final uid? => MfcIdentity.generated(uid: uid),
+        null => null,
+      },
+      _UidSource.dump => _dump?.identity,
+      _UidSource.read => _card?.identity,
+    };
     final connected = widget.client.isConnected;
     if (identity == null || !connected) {
       setState(() {
@@ -116,6 +133,39 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       _dump = (name: picked.name, identity: identity);
       _noCard = false;
     });
+  }
+
+  Future<void> _read() async {
+    if (_reader != null) return;
+    final reader = widget.readerFor?.call() ?? FlipperCardReader(widget.client);
+    setState(() {
+      _reader = reader;
+      _readError = null;
+      _noCard = false;
+      _notConnected = false;
+    });
+    HeldCard? card;
+    CardReadError? error;
+    try {
+      card = await reader.read();
+    } on CardReadException catch (e) {
+      error = e.error;
+    } finally {
+      // However the read ended: left set, Start would stay off.
+      if (mounted) {
+        setState(() {
+          _reader = null;
+          _readError = error;
+          // A cancelled read keeps the card read before it.
+          if (card case (:final uid, :final atqa, :final sak)) {
+            _card = (
+              sak: sak,
+              identity: MfcIdentity.held(uid: uid, atqa: atqa, sak: sak),
+            );
+          }
+        });
+      }
+    }
   }
 
   Future<void> _save(ReaderKeyWizard wizard, MfcDump dump) async {
@@ -167,8 +217,14 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
               length: _uidLength,
               noCard: _noCard,
               dump: _dump,
+              card: _card,
+              reading: _reader != null,
+              readError: _readError,
               notConnected: _notConnected,
               onSource: (source) => setState(() {
+                // A read left waiting would keep the Flipper's NFC app open,
+                // and the capture could not start.
+                _reader?.cancel();
                 _source = source;
                 _noCard = false;
               }),
@@ -183,7 +239,9 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
                 ),
                 null => null,
               },
-              onStart: _begin,
+              onRead: () => guarded('[ReaderKeyWizard] read card', _read),
+              onCancelRead: () => _reader?.cancel(),
+              onStart: _reader == null ? _begin : null,
             )
           : ListenableBuilder(
               listenable: wizard,
@@ -204,14 +262,8 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
 /// (`nfc_data_generator.c` never makes such a UID).
 @visibleForTesting
 List<int>? parseUid(String text, {required int length}) {
-  final hex = text.replaceAll(RegExp(r'[\s:]'), '');
-  if (hex.length != length * 2 || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
-    return null;
-  }
-  final uid = [
-    for (var i = 0; i < hex.length; i += 2)
-      int.parse(hex.substring(i, i + 2), radix: 16),
-  ];
+  final uid = compactHexBytes(text.replaceAll(RegExp(r'[\s:]'), ''));
+  if (uid == null || uid.length != length) return null;
   if (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88)) return null;
   return uid;
 }
@@ -223,10 +275,15 @@ class _UidForm extends StatelessWidget {
     required this.length,
     required this.noCard,
     required this.dump,
+    required this.card,
+    required this.reading,
+    required this.readError,
     required this.notConnected,
     required this.onSource,
     required this.onLength,
     required this.onPickDump,
+    required this.onRead,
+    required this.onCancelRead,
     required this.onStart,
   });
 
@@ -237,13 +294,20 @@ class _UidForm extends StatelessWidget {
   /// Start found no card in [source].
   final bool noCard;
   final _Dump? dump;
+  final _Card? card;
+  final bool reading;
+  final CardReadError? readError;
   final bool notConnected;
   final ValueChanged<_UidSource> onSource;
   final ValueChanged<int> onLength;
 
-  /// Null where there is no dump to pick from: the UID is typed.
+  /// Null where there is no dump to pick from.
   final VoidCallback? onPickDump;
-  final VoidCallback onStart;
+  final VoidCallback onRead;
+  final VoidCallback onCancelRead;
+
+  /// Null while a card is read.
+  final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) {
@@ -254,23 +318,26 @@ class _UidForm extends StatelessWidget {
       children: [
         Text(l10n.rkwIntro, style: TextStyle(color: colors.textSecondary)),
         const SizedBox(height: 16),
-        if (onPickDump != null) ...[
-          SegmentedButton<_UidSource>(
-            segments: [
-              ButtonSegment(
-                value: _UidSource.typed,
-                label: Text(l10n.rkwSourceTyped),
-              ),
+        SegmentedButton<_UidSource>(
+          segments: [
+            ButtonSegment(
+              value: _UidSource.typed,
+              label: Text(l10n.rkwSourceTyped),
+            ),
+            if (onPickDump != null)
               ButtonSegment(
                 value: _UidSource.dump,
                 label: Text(l10n.rkwSourceDump),
               ),
-            ],
-            selected: {source},
-            onSelectionChanged: (s) => onSource(s.single),
-          ),
-          const SizedBox(height: 16),
-        ],
+            ButtonSegment(
+              value: _UidSource.read,
+              label: Text(l10n.rkwSourceRead),
+            ),
+          ],
+          selected: {source},
+          onSelectionChanged: (s) => onSource(s.single),
+        ),
+        const SizedBox(height: 16),
         if (source == _UidSource.typed) ...[
           Text(
             l10n.rkwUidLengthLabel,
@@ -301,26 +368,13 @@ class _UidForm extends StatelessWidget {
               ),
               errorText: noCard ? l10n.rkwUidInvalid(length) : null,
             ),
-            onSubmitted: (_) => onStart(),
+            onSubmitted: (_) => onStart?.call(),
           ),
-        ] else ...[
+        ] else if (source == _UidSource.dump) ...[
           if (dump case (:final name, :final identity)) ...[
             Text(name, style: TextStyle(color: colors.textPrimary)),
             const SizedBox(height: 4),
-            Text(
-              l10n.rkwDumpIdentity(
-                fileHex(identity.uid),
-                fileHex(identity.atqa),
-                fileHex([identity.sak]),
-                identity.type.fileName,
-              ),
-              style: TextStyle(color: colors.textSecondary),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.rkwDumpIdentityHint,
-              style: TextStyle(color: colors.textMuted, fontSize: 12),
-            ),
+            _CardIdentity(identity, hint: l10n.rkwDumpIdentityHint),
             const SizedBox(height: 12),
           ],
           OutlinedButton(
@@ -331,7 +385,15 @@ class _UidForm extends StatelessWidget {
             const SizedBox(height: 8),
             Text(l10n.rkwDumpNone, style: TextStyle(color: colors.danger)),
           ],
-        ],
+        ] else
+          _ReadSource(
+            card: card,
+            reading: reading,
+            error: readError,
+            noCard: noCard,
+            onRead: onRead,
+            onCancel: onCancelRead,
+          ),
         const SizedBox(height: 24),
         if (notConnected) ...[
           Text(
@@ -341,6 +403,112 @@ class _UidForm extends StatelessWidget {
           const SizedBox(height: 8),
         ],
         FilledButton(onPressed: onStart, child: Text(l10n.rkwStart)),
+      ],
+    );
+  }
+}
+
+/// The card read off the Flipper, the read waiting for one, or what went
+/// wrong.
+class _ReadSource extends StatelessWidget {
+  const _ReadSource({
+    required this.card,
+    required this.reading,
+    required this.error,
+    required this.noCard,
+    required this.onRead,
+    required this.onCancel,
+  });
+
+  final _Card? card;
+  final bool reading;
+  final CardReadError? error;
+
+  /// Start found no card read.
+  final bool noCard;
+  final VoidCallback onRead;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final danger = TextStyle(color: context.appColors.danger);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (card case (:final sak, :final identity)) ...[
+          if (identity != null)
+            _CardIdentity(identity, hint: l10n.rkwReadIdentityHint)
+          else
+            Text(l10n.rkwReadNotClassic(fileHex([sak])), style: danger),
+          const SizedBox(height: 12),
+        ],
+        if (reading) ...[
+          _Spinning(l10n.rkwReadHold),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: onCancel, child: Text(l10n.commonCancel)),
+        ] else
+          OutlinedButton(onPressed: onRead, child: Text(l10n.rkwReadCard)),
+        if (error case final error?) ...[
+          const SizedBox(height: 8),
+          Text(switch (error) {
+            CardReadError.notConnected => l10n.mfErrorNotConnected,
+            CardReadError.busy => l10n.rkwErrorBusy,
+            CardReadError.firmware => l10n.rkwReadFirmware,
+            CardReadError.failed => l10n.rkwReadFailed,
+          }, style: danger),
+        ] else if (noCard && card == null) ...[
+          const SizedBox(height: 8),
+          Text(l10n.rkwReadNone, style: danger),
+        ],
+      ],
+    );
+  }
+}
+
+/// A spinner beside [text], for work the user waits on.
+class _Spinning extends StatelessWidget {
+  const _Spinning(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Text(text)),
+    ],
+  );
+}
+
+/// What the capture copies of a card, and [hint] on where it came from.
+class _CardIdentity extends StatelessWidget {
+  const _CardIdentity(this.identity, {required this.hint});
+
+  final MfcIdentity identity;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          context.l10n.rkwCardIdentity(
+            fileHex(identity.uid),
+            fileHex(identity.atqa),
+            fileHex([identity.sak]),
+            identity.type.fileName,
+          ),
+          style: TextStyle(color: colors.textSecondary),
+        ),
+        const SizedBox(height: 4),
+        Text(hint, style: TextStyle(color: colors.textMuted, fontSize: 12)),
       ],
     );
   }
@@ -374,21 +542,10 @@ class _Run extends StatelessWidget {
     final children = switch (state) {
       // Idle lasts until the first round's first frame: it starts at once.
       WizardIdle() || WizardBusy() => [
-        Row(
-          children: [
-            const SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(switch (state) {
-                WizardBusy(finishing: true) => l10n.rkwWorking,
-                _ => l10n.rkwStarting,
-              }),
-            ),
-          ],
-        ),
+        _Spinning(switch (state) {
+          WizardBusy(finishing: true) => l10n.rkwWorking,
+          _ => l10n.rkwStarting,
+        }),
       ],
       WizardCapturing() => [
         Text(l10n.rkwHoldStill, style: heading),

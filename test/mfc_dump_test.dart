@@ -487,4 +487,47 @@ void main() {
       );
     });
   });
+
+  group('a card read off the Flipper', () {
+    MfcType? typeOf(int sak, {int uidLength = 4}) => MfcIdentity.held(
+      uid: List.filled(uidLength, 0x11),
+      atqa: const [0x00, 0x04],
+      sak: sak,
+    )?.type;
+
+    test('is typed by its SAK as the firmware types it', () {
+      expect(typeOf(0x08), MfcType.classic1k);
+      expect(typeOf(0x88), MfcType.classic1k, reason: 'Infineon 1K');
+      expect(typeOf(0x28), MfcType.classic1k, reason: 'SmartMX as a 1K');
+      expect(typeOf(0x18), MfcType.classic4k);
+      expect(typeOf(0x38), MfcType.classic4k, reason: 'SmartMX as a 4K');
+      expect(typeOf(0x09), MfcType.mini, reason: 'not the 1K its bit says');
+    });
+
+    test('keeps the ATQA and SAK it answered with', () {
+      final identity = MfcIdentity.held(
+        uid: const [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6],
+        atqa: const [0x00, 0x44],
+        sak: 0x88,
+      );
+
+      expect(identity?.uid, [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6]);
+      expect(identity?.atqa, [0x00, 0x44]);
+      expect(identity?.sak, 0x88);
+    });
+
+    test('is no MIFARE Classic with any other SAK, or a 10-byte UID', () {
+      expect(typeOf(0x00), isNull, reason: 'Ultralight');
+      expect(typeOf(0x20), isNull, reason: 'DESFire');
+      expect(typeOf(0x08, uidLength: 10), isNull);
+    });
+  });
+
+  test('hex with nothing between its bytes is read whole, or not at all', () {
+    expect(compactHexBytes('DEad04'), [0xDE, 0xAD, 0x04]);
+    expect(compactHexBytes('DEA'), isNull, reason: 'half a byte');
+    expect(compactHexBytes('DE AD'), isNull);
+    expect(compactHexBytes('GG'), isNull);
+    expect(compactHexBytes(''), isNull);
+  });
 }

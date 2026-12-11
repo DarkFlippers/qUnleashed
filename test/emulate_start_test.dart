@@ -55,6 +55,49 @@ void main() {
     });
   });
 
+  group('an app opened with no file', () {
+    test('is started in RPC mode, loads nothing, and closes on stop', () async {
+      final result = await service.open('NFC');
+
+      expect(result.isOk, isTrue);
+      expect(service.isRunning, isTrue);
+      expect(service.activeKey, isNull);
+      await service.stop();
+      expect(client.calls, ['appStart(NFC, RPC)', 'appExit']);
+    });
+
+    test('is not open when the Flipper is busy', () async {
+      client.startThrows = rpcFailure(FlipperRpcAppSystemLockedException.new);
+
+      final result = await service.open('NFC');
+
+      expect(result.error, EmulateError.busy);
+      expect(service.isRunning, isFalse);
+    });
+  });
+
+  // A stop with nothing open finishes at once, inside the call that stores
+  // it: stored anyway, it answered every later stop without closing anything.
+  test('a start forgets the exit the last stop confirmed', () async {
+    await service.start(key());
+    await service.stop();
+    expect(service.exitConfirmed, isTrue);
+
+    await service.start(key());
+
+    expect(service.exitConfirmed, isFalse);
+  });
+
+  test('a stop with nothing open leaves the next one working', () async {
+    await service.stop();
+    await service.start(key());
+
+    await service.stop();
+
+    expect(client.calls.last, 'appExit');
+    expect(service.isRunning, isFalse);
+  });
+
   group('the app refusing to start', () {
     test('reads a locked system as busy, not as a failure', () async {
       client.startThrows = rpcFailure(FlipperRpcAppSystemLockedException.new);

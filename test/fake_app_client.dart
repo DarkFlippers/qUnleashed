@@ -38,6 +38,13 @@ class FakeAppClient implements FlipperClient {
   /// Raised instead of answering `appDataExchange`, when set.
   Object? exchangeThrows;
 
+  /// Called as each `appStart` is answered.
+  void Function()? onStart;
+
+  /// Called with what each `appDataExchange` sent, once it is answered: where
+  /// the app's own reply is pushed from.
+  void Function(String data)? onExchange;
+
   /// Raised instead of answering a storage read, when set.
   Object? readThrows;
 
@@ -67,6 +74,33 @@ class FakeAppClient implements FlipperClient {
   Future<void> close() async {
     await _frames.close();
     await _connection.close();
+  }
+
+  /// Sends [text] as the Flipper's app does, unasked, over DataExchange.
+  void push(String text) => _frames.add(
+    Main(appDataExchangeRequest: DataExchangeRequest(data: utf8.encode(text))),
+  );
+
+  /// Another Flipper taking this one's place, already connected.
+  void switchDevice() => _connection.add(
+    const FlipperConnectionState(
+      mode: FlipperMode.rpc,
+      device: null,
+      connected: true,
+      event: FlipperConnectionEvent.deviceChanged,
+    ),
+  );
+
+  /// The link going.
+  void drop() {
+    connected = false;
+    _connection.add(
+      const FlipperConnectionState(
+        mode: FlipperMode.disconnected,
+        device: null,
+        connected: false,
+      ),
+    );
   }
 
   void _notify(AppState state) => scheduleMicrotask(
@@ -112,6 +146,7 @@ class FakeAppClient implements FlipperClient {
       startTimeouts.add(timeout.inSeconds);
       final thrown = startThrowsFor[r.name] ?? startThrows;
       if (thrown != null) throw thrown;
+      onStart?.call();
       if (reportsStarted) _notify(AppState.APP_STARTED);
       return const [];
     }
@@ -124,6 +159,7 @@ class FakeAppClient implements FlipperClient {
       final data = utf8.decode(request.appDataExchangeRequest.data);
       calls.add('appDataExchange($data)');
       if (exchangeThrows != null) throw exchangeThrows!;
+      if (onExchange case final answer?) scheduleMicrotask(() => answer(data));
       return const [];
     }
     if (request.hasAppExitRequest()) {
