@@ -1,16 +1,8 @@
 part of 'reader_key_wizard_page.dart';
 
-/// m:ss.
-String _clock(Duration elapsed) =>
-    '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
-
 /// A sector key as the screen names it: "14A".
 String _slotShort(BuildContext context, ReaderSlot slot) =>
     context.l10n.rkwSlotShort('${slot.$1}', slot.$2.letter);
-
-/// How many sector keys have a key found, of [LiveCaptureView.cracking].
-int _found(LiveCaptureView live) =>
-    {for (final (:slot, key: _) in live.keys) slot}.length;
 
 /// The card the Flipper is, at the head of a panel: its UID, and [caption]
 /// under it.
@@ -36,10 +28,7 @@ class _CardLine extends StatelessWidget {
             color: colors.textPrimary,
           ),
         ),
-        Text(
-          caption,
-          style: TextStyle(color: colors.textSecondary, fontSize: 13),
-        ),
+        Text(caption, style: colors.small),
       ],
     );
   }
@@ -59,21 +48,14 @@ class _CaptureStep extends StatelessWidget {
     final colors = context.appColors;
     final live = state.live;
     final settle = ReaderKeyWizard.liveSettle.inSeconds;
-    final hint = TextStyle(color: colors.textSecondary, fontSize: 13);
+    final hint = colors.small;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 20,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            _Heading(l10n.rkwHoldStill),
-            Text(
-              live == null ? l10n.rkwHoldStillHint : l10n.rkwLiveHint(settle),
-              style: TextStyle(color: colors.textSecondary, height: 1.4),
-            ),
-          ],
+        _Heading(
+          l10n.rkwHoldStill,
+          hint: live == null ? l10n.rkwHoldStillHint : l10n.rkwLiveHint(settle),
         ),
         _Progress(
           stage: switch (live) {
@@ -87,8 +69,8 @@ class _CaptureStep extends StatelessWidget {
           // Unknown until a key is found: an empty bar would read as stuck.
           value: switch (live) {
             LiveCaptureView(complete: true) => 1,
-            final live? when _found(live) > 0 =>
-              _found(live) / live.cracking.length,
+            final live? when live.found.isNotEmpty =>
+              live.found.length / live.cracking.length,
             _ => null,
           },
         ),
@@ -106,7 +88,10 @@ class _CaptureStep extends StatelessWidget {
                 CheckLine(l10n.rkwCheckWaitReader, state: CheckState.busy),
               if (live.cracking.isNotEmpty)
                 CheckLine(
-                  l10n.rkwCheckRecovered(_found(live), live.cracking.length),
+                  l10n.rkwCheckRecovered(
+                    live.found.length,
+                    live.cracking.length,
+                  ),
                   state: live.complete ? CheckState.done : CheckState.busy,
                 ),
               if (live.complete)
@@ -162,22 +147,11 @@ class _CapturedStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.appColors;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 20,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            _Heading(l10n.rkwCapturedTitle(keys)),
-            Text(
-              l10n.rkwCapturedHint,
-              style: TextStyle(color: colors.textSecondary, height: 1.4),
-            ),
-          ],
-        ),
+        _Heading(l10n.rkwCapturedTitle(keys), hint: l10n.rkwCapturedHint),
         _Progress(
           stage: l10n.rkwStageFinished,
           elapsed: state.elapsed,
@@ -250,7 +224,7 @@ class _Progress extends StatelessWidget {
               ),
             ),
             Text(
-              _clock(elapsed),
+              formatMmss(elapsed),
               style: TextStyle(
                 color: colors.textSecondary,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -289,13 +263,9 @@ class _CaptureScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final title = TextStyle(
-      color: colors.textPrimary,
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-    );
+    final title = colors.section;
     final none = TextStyle(color: colors.textMuted, fontSize: 14);
-    final found = {for (final (:slot, key: _) in live.keys) slot};
+    final found = live.found;
     return InfoPanel(
       status: InfoPanelStatus(
         running ? l10n.rkwScreenEmulating : l10n.rkwScreenStopped,
@@ -337,17 +307,7 @@ class _CaptureScreen extends StatelessWidget {
             else
               FactTable([
                 for (final (:slot, :key) in live.keys)
-                  (
-                    _slotShort(context, slot),
-                    Text(
-                      key,
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 15,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
+                  (_slotShort(context, slot), Text(key, style: colors.mono)),
               ]),
           ],
         ),
@@ -389,13 +349,7 @@ class _TriesRow extends StatelessWidget {
     );
     return Row(
       children: [
-        SizedBox(
-          width: 64,
-          child: Text(
-            label,
-            style: TextStyle(color: colors.textSecondary, fontSize: 13),
-          ),
-        ),
+        SizedBox(width: 64, child: Text(label, style: colors.small)),
         Expanded(
           child: Wrap(
             spacing: 4,

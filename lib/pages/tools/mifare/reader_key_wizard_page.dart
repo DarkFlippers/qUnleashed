@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../components/check_line.dart';
+import '../../../components/format.dart';
 import '../../../components/hex_slots.dart';
 import '../../../components/info_panel.dart';
 import '../../../components/key_cap.dart';
@@ -227,12 +228,17 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   }
 }
 
+final _uidSeparators = RegExp(r'[\s:]');
+
+/// [text] without the spaces and colons a UID is typed or pasted with.
+String _uidDigits(String text) => text.replaceAll(_uidSeparators, '');
+
 /// [length] bytes of hex, spaces and colons allowed between them; null
 /// otherwise, or for the cascade tag 0x88 where a reader reads it as one
 /// (`nfc_data_generator.c` never makes such a UID).
 @visibleForTesting
 List<int>? parseUid(String text, {required int length}) {
-  final uid = compactHexBytes(text.replaceAll(RegExp(r'[\s:]'), ''));
+  final uid = compactHexBytes(_uidDigits(text));
   if (uid == null || uid.length != length) return null;
   if (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88)) return null;
   return uid;
@@ -286,7 +292,7 @@ class _CardStep extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.appColors;
     final digits = length * 2;
-    final hint = TextStyle(color: colors.textSecondary, fontSize: 13);
+    final hint = colors.small;
     return TwoPane(
       header: StepStrip(
         labels: [
@@ -384,7 +390,7 @@ class _CardStep extends StatelessWidget {
       ),
       end: _CardScreen(
         identity: identity,
-        typed: controller.text.replaceAll(RegExp(r'[\s:]'), ''),
+        typed: _uidDigits(controller.text),
         slots: source == _UidSource.typed ? length : null,
         waiting: switch (source) {
           _UidSource.typed => l10n.rkwScreenWaitUid(digits),
@@ -402,22 +408,59 @@ class _CardStep extends StatelessWidget {
   }
 }
 
-/// A step's heading, over its controls.
+/// A step's heading, over its controls, with [hint] under it.
 class _Heading extends StatelessWidget {
-  const _Heading(this.text);
+  const _Heading(this.text, {this.hint, this.hintColor});
 
   final String text;
+  final String? hint;
+
+  /// The hint's ink; the secondary one if null.
+  final Color? hintColor;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      color: context.appColors.textPrimary,
-      fontSize: 24,
-      fontWeight: FontWeight.w800,
-      height: 1.25,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final heading = Text(
+      text,
+      style: TextStyle(
+        color: colors.textPrimary,
+        fontSize: 24,
+        fontWeight: FontWeight.w800,
+        height: 1.25,
+      ),
+    );
+    final hint = this.hint;
+    if (hint == null) return heading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
+      children: [
+        heading,
+        Text(hint, style: colors.hint.copyWith(color: hintColor)),
+      ],
+    );
+  }
+}
+
+/// The run's text, styled in one place.
+extension _Styles on QAppColors {
+  /// Labels and captions.
+  TextStyle get small => TextStyle(color: textSecondary, fontSize: 13);
+
+  /// What matters least: notes, what comes next.
+  TextStyle get note => TextStyle(color: textMuted, fontSize: 13);
+
+  /// A key.
+  TextStyle get mono =>
+      TextStyle(fontFamily: 'monospace', fontSize: 15, color: textPrimary);
+
+  /// A section's title on a panel.
+  TextStyle get section =>
+      TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w600);
+
+  /// A step's hint under its heading.
+  TextStyle get hint => TextStyle(color: textSecondary, height: 1.4);
 }
 
 /// [child] under a small [label].
@@ -463,7 +506,7 @@ class _UidField extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final typed = controller.text.replaceAll(RegExp(r'[\s:]'), '').length;
+    final typed = _uidDigits(controller.text).length;
     return TextField(
       controller: controller,
       autocorrect: false,
@@ -607,13 +650,7 @@ class _ReadSource extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      Text(
-                        l10n.rkwReadHold,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
+                      Text(l10n.rkwReadHold, style: colors.small),
                     ],
                   ),
                 ),
@@ -704,11 +741,7 @@ class _CardScreen extends StatelessWidget {
     final l10n = context.l10n;
     final colors = context.appColors;
     final identity = this.identity;
-    final mono = TextStyle(
-      fontFamily: 'monospace',
-      fontSize: 15,
-      color: colors.textPrimary,
-    );
+    final mono = colors.mono;
     return InfoPanel(
       caption: l10n.rkwScreenCardCaption,
       status: status,
@@ -718,10 +751,7 @@ class _CardScreen extends StatelessWidget {
           spacing: 6,
           children: [
             if (identity != null)
-              HexSlots(
-                digits: fileHex(identity.uid, separator: ''),
-                bytes: identity.uid.length,
-              )
+              HexSlots(digits: identity.uidHex, bytes: identity.uid.length)
             else if (slots case final slots?)
               HexSlots(digits: typed, bytes: slots),
             Text(
@@ -753,7 +783,7 @@ class _CardScreen extends StatelessWidget {
         ],
         if (from case final from?) ...[
           InfoPanel.divider(context),
-          Text(from, style: TextStyle(color: colors.textMuted, fontSize: 13)),
+          Text(from, style: colors.note),
         ],
       ],
     );
@@ -768,6 +798,8 @@ class _Run extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // Sorted afresh each read.
+    final slots = wizard.slots;
     final colors = context.appColors;
     VoidCallback run(String what, Future<void> Function() task) =>
         () => guarded('[ReaderKeyWizard] $what', task);
@@ -785,7 +817,7 @@ class _Run extends StatelessWidget {
       WizardStuck() => 2,
       _ => wizard.test == null ? 1 : 2,
     };
-    final keys = wizard.slots.fold(0, (n, slot) => n + slot.keys.length);
+    final keys = slots.fold(0, (n, slot) => n + slot.keys.length);
     final children = switch (state) {
       // Idle never reaches a frame: Start begins the round at once.
       WizardIdle() || WizardBusy() => [
@@ -882,7 +914,7 @@ class _Run extends StatelessWidget {
     return TwoPane(
       header: StepStrip(
         labels: [
-          l10n.rkwStepCardDone(fileHex(identity.uid, separator: '')),
+          l10n.rkwStepCardDone(identity.uidHex),
           step > 1 || captured
               ? l10n.rkwStepCaptureDone(keys)
               : l10n.rkwStepCapture,
@@ -906,18 +938,16 @@ class _Run extends StatelessWidget {
         WizardTesting(:final test, :final verdicts, :final next) => _TestScreen(
           identity: identity,
           test: test,
-          slots: wizard.slots,
+          slots: slots,
           verdicts: verdicts,
-          running: true,
           status: InfoPanelStatus(l10n.rkwScreenEmulating, live: true),
           next: next,
         ),
         WizardOpened(:final test, :final verdicts) => _TestScreen(
           identity: identity,
           test: test,
-          slots: wizard.slots,
+          slots: slots,
           verdicts: verdicts,
-          running: false,
           status: InfoPanelStatus(l10n.rkwScreenStopped, live: false),
           opened: true,
         ),
@@ -925,12 +955,13 @@ class _Run extends StatelessWidget {
         WizardBusy(:final finishing) when test != null => _TestScreen(
           identity: identity,
           test: test,
-          slots: wizard.slots,
+          slots: slots,
           verdicts: finishing ? wizard.lastVerdicts : null,
-          running: false,
         ),
-        WizardStuck() || WizardFailed() when wizard.slots.isNotEmpty =>
-          _SlotsScreen(identity: identity, slots: wizard.slots),
+        WizardStuck() || WizardFailed() when slots.isNotEmpty => _SlotsScreen(
+          identity: identity,
+          slots: slots,
+        ),
         _ => _CardScreen(
           identity: identity,
           status: state is WizardCapturing

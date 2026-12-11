@@ -74,6 +74,9 @@ class MfcIdentity {
     }
   }
 
+  /// The UID as one run of upper-case hex, as file names carry it.
+  String get uidHex => fileHex(uid, separator: '');
+
   /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
   /// Throws [ArgumentError] for a 2K, which has no generator to follow.
   factory MfcIdentity.generated({
@@ -245,8 +248,7 @@ class MfcDump {
   int get cuid =>
       uid.sublist(uid.length - 4).fold(0, (value, byte) => value * 256 + byte);
 
-  /// The UID as one run of upper-case hex, as file names carry it.
-  String get uidHex => fileHex(uid, separator: '');
+  String get uidHex => identity.uidHex;
 
   /// Every block, `null` for a byte the file left unknown.
   final List<List<int?>> blocks;

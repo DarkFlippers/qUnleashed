@@ -1,5 +1,9 @@
 import '../services/localization/l10n.dart';
 
+/// A duration as m:ss: `0:07`, `12:30`.
+String formatMmss(Duration d) =>
+    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
 /// Threshold byte-size label: `512 B`, `1.5 KB`, `2.0 MB`, `1.25 GB`.
 ///
 /// [space] drops the separator for compact tables, [gigabytes] stops scaling at

@@ -58,7 +58,6 @@ class MfcDumpPickerPage extends StatefulWidget {
 
 class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
   final _search = TextEditingController();
-  String _query = '';
 
   /// A dump's type is in its metadata, parsed on demand and dropped at a full
   /// refresh: until it is parsed, no dumps means unknown, not none.
@@ -124,7 +123,8 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
     final l10n = context.l10n;
     final colors = context.appColors;
     final all = mfcDumpsMatching(_archive.keysFor(ArchiveCategory.nfc), '');
-    final shown = _query.isEmpty ? all : mfcDumpsMatching(all, _query);
+    final query = _search.text;
+    final shown = query.isEmpty ? all : mfcDumpsMatching(all, query);
     final connected = _archive.isConnected;
     final canSync = connected && !_archive.syncing;
     final Widget body;
@@ -197,7 +197,7 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
             child: TextField(
               controller: _search,
               autocorrect: false,
-              onChanged: (v) => setState(() => _query = v),
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: l10n.rkwDumpPickSearch,
                 prefixIcon: const Icon(Icons.search_rounded),

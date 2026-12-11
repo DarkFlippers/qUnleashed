@@ -97,7 +97,6 @@ class _OpenedStepState extends State<_OpenedStep> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final secondary = TextStyle(color: colors.textSecondary, height: 1.4);
     final mono = TextStyle(
       fontFamily: 'monospace',
       fontSize: 12,
@@ -116,7 +115,7 @@ class _OpenedStepState extends State<_OpenedStep> {
             children: [
               Icon(Icons.check_circle, color: colors.success, size: 48),
               Semantics(liveRegion: true, child: _Heading(l10n.rkwSaved(name))),
-              Text(l10n.rkwSavedHint(name), style: secondary),
+              Text(l10n.rkwSavedHint(name), style: colors.hint),
               Text(path, style: mono),
             ],
           ),
@@ -147,16 +146,9 @@ class _OpenedStepState extends State<_OpenedStep> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 20,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            _Heading(l10n.rkwOpenedHeading(widget.state.test.number)),
-            Text(
-              widget.state.more ? l10n.rkwOpenedHint : l10n.rkwNoMoreTests,
-              style: secondary,
-            ),
-          ],
+        _Heading(
+          l10n.rkwOpenedHeading(widget.state.test.number),
+          hint: widget.state.more ? l10n.rkwOpenedHint : l10n.rkwNoMoreTests,
         ),
         TextField(
           controller: _name,

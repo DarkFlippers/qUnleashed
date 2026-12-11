@@ -49,21 +49,12 @@ class _TestStep extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 20,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                _Heading(l10n.rkwTestTitle(state.test.number)),
-                Text(
-                  state.readerMissed ? l10n.rkwReaderMissed : l10n.rkwTestHint,
-                  style: TextStyle(
-                    color: state.readerMissed
-                        ? colors.danger
-                        : colors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-              ],
+            _Heading(
+              l10n.rkwTestTitle(state.test.number),
+              hint: state.readerMissed
+                  ? l10n.rkwReaderMissed
+                  : l10n.rkwTestHint,
+              hintColor: state.readerMissed ? colors.danger : null,
             ),
             if (state.verdicts case final verdicts?)
               Semantics(liveRegion: true, child: _Verdicts(verdicts)),
@@ -195,10 +186,7 @@ class _History extends StatelessWidget {
                             opened
                                 ? l10n.rkwHistoryOpened
                                 : l10n.rkwHistoryShut,
-                            style: TextStyle(
-                              color: colors.textSecondary,
-                              fontSize: 13,
-                            ),
+                            style: colors.small,
                           ),
                         ],
                       ),
@@ -229,7 +217,6 @@ class _TestScreen extends StatelessWidget {
     required this.test,
     required this.slots,
     required this.verdicts,
-    required this.running,
     this.status,
     this.next,
     this.opened = false,
@@ -241,7 +228,9 @@ class _TestScreen extends StatelessWidget {
 
   /// Null where the reader is not followed.
   final Map<ReaderSlot, ReaderKeyVerdict>? verdicts;
-  final bool running;
+
+  /// Whether the test is being emulated, and so the reader followed, is the
+  /// status's.
   final InfoPanelStatus? status;
 
   /// The keys of the test after this one; null when none follows.
@@ -252,6 +241,7 @@ class _TestScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final running = status?.live ?? false;
     final l10n = context.l10n;
     final colors = context.appColors;
     final bySlot = {for (final slot in slots) slot.slot: slot};
@@ -270,11 +260,7 @@ class _TestScreen extends StatelessWidget {
           children: [
             Text(
               opened ? l10n.rkwScreenOpenedKeys : l10n.rkwScreenTestKeys,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
+              style: colors.section,
             ),
             for (final MapEntry(key: slot, value: key) in test.keys.entries)
               _TestRow(
@@ -299,7 +285,7 @@ class _TestScreen extends StatelessWidget {
                         if (test.keys[slot] != key) slot: key,
                     }),
                   ),
-            style: TextStyle(color: colors.textMuted, fontSize: 13),
+            style: colors.note,
           ),
         ],
       ],
@@ -330,7 +316,7 @@ class _TestRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final note = TextStyle(color: colors.textMuted, fontSize: 13);
+    final note = colors.note;
     final candidates = info?.candidates ?? const <String>[];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -338,10 +324,7 @@ class _TestRow extends StatelessWidget {
       children: [
         SizedBox(
           width: 64,
-          child: Text(
-            _slotShort(context, slot),
-            style: TextStyle(color: colors.textSecondary, fontSize: 13),
-          ),
+          child: Text(_slotShort(context, slot), style: colors.small),
         ),
         Expanded(
           child: Column(
@@ -352,14 +335,7 @@ class _TestRow extends StatelessWidget {
                 spacing: 10,
                 crossAxisAlignment: WrapCrossAlignment.end,
                 children: [
-                  Text(
-                    hex,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 15,
-                      color: colors.textPrimary,
-                    ),
-                  ),
+                  Text(hex, style: colors.mono),
                   if (candidates.contains(hex))
                     Text(
                       l10n.rkwKeyOf(
@@ -421,12 +397,8 @@ class _SlotsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final note = TextStyle(color: colors.textMuted, fontSize: 13);
-    final mono = TextStyle(
-      fontFamily: 'monospace',
-      fontSize: 15,
-      color: colors.textPrimary,
-    );
+    final note = colors.note;
+    final mono = colors.mono;
     return InfoPanel(
       children: [
         _CardLine(
@@ -438,14 +410,7 @@ class _SlotsScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 10,
           children: [
-            Text(
-              l10n.rkwScreenSlotsTitle,
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            Text(l10n.rkwScreenSlotsTitle, style: colors.section),
             FactTable([
               for (final slot in slots)
                 (

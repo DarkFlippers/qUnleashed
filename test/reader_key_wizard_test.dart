@@ -75,6 +75,9 @@ class FakeDevice implements ReaderKeyDevice {
   /// Writes stop halfway and throw, leaving what reached the card.
   bool cutWrites = false;
 
+  /// Renames throw, as from a card pulled.
+  bool failRenames = false;
+
   /// Asking a file's size throws, as over a link that dropped.
   bool failSizes = false;
 
@@ -126,6 +129,12 @@ class FakeDevice implements ReaderKeyDevice {
   Future<void> delete(String path) async {
     if (failDeletes) throw StateError('SD card removed');
     files.remove(path);
+  }
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (failRenames) throw StateError('SD card removed');
+    files[to] = files.remove(from)!;
   }
 
   @override
@@ -549,6 +558,30 @@ void main() {
 
       await wizard.answer(opened: true);
       expect((wizard.state as WizardOpened).verdicts, both);
+    });
+
+    testWidgets('a reader going round again redraws nothing', (tester) async {
+      final (device, wizard) = await capturing();
+      await wizard.finishCapture();
+      await wizard.startTesting();
+      device.pushLive(
+        'Sec 0 key A ok\n${liveFailed(1)}\nSec 14 key B nested_failed',
+      );
+      var told = 0;
+      wizard.addListener(() => told++);
+
+      device.pushLive(
+        '${liveFailed(2)}\nSec 0 key A ok\nSec 14 key B nested_failed',
+      );
+      expect(told, 0);
+
+      device.pushLive('Sec 14 key B ok');
+      expect(told, 1);
+      expect(_verdicts(wizard), {
+        (0, MfcKeyType.a): ReaderKeyVerdict.accepted,
+        (14, MfcKeyType.b): ReaderKeyVerdict.accepted,
+      });
+      await wizard.answer(opened: false);
     });
 
     testWidgets('the auths the app sends as a test stops count', (
@@ -1725,7 +1758,7 @@ void main() {
     expect(wizard.savedTo(opened(4).test), isNull);
   });
 
-  test('saving a saved card again renames it, and only it', () async {
+  test('saving a saved card again renames it on the Flipper', () async {
     final device = FakeDevice();
     final wizard = _wizard(device);
     final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
@@ -1737,38 +1770,40 @@ void main() {
 
     await wizard.save('/ext/nfc/door.nfc', first);
     expect(told, 1);
+    final writes = device.writes;
     expect(await wizard.save('/ext/nfc/gate.nfc', first), ReaderKeySave.saved);
 
+    expect(device.writes, writes, reason: 'moved, not written again');
     expect(device.files.keys, isNot(contains('/ext/nfc/door.nfc')));
     expect(device.files['/ext/nfc/gate.nfc'], dump.render());
     expect(device.files.keys, contains('/ext/nfc/other.nfc'));
     expect(wizard.savedTo(first.test), '/ext/nfc/gate.nfc');
-
-    final writes = device.writes;
     expect(
       await wizard.save('/ext/nfc/gate.nfc', first),
       ReaderKeySave.saved,
       reason: 'its own name',
     );
+
+    expect(
+      await wizard.save('/ext/nfc/other.nfc', first),
+      ReaderKeySave.exists,
+    );
+    expect(device.files['/ext/nfc/gate.nfc'], dump.render());
+
+    device.files['/ext/nfc/GATE.nfc'] = 'the volume finds the card itself';
     expect(
       await wizard.save('/ext/nfc/GATE.nfc', first),
-      ReaderKeySave.exists,
-      reason:
-          'the same file to a volume blind to case: written, then the '
-          'old deleted, none would be left',
+      ReaderKeySave.saved,
+      reason: 'a name recased is the same file, to a volume blind to case',
     );
-    expect(device.writes, writes);
-    expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
-    expect(wizard.savedTo(first.test), '/ext/nfc/gate.nfc');
+    expect(wizard.savedTo(first.test), '/ext/nfc/GATE.nfc');
 
-    device.failDeletes = true;
+    device.failRenames = true;
     expect(
       await wizard.save('/ext/nfc/porch.nfc', first),
-      ReaderKeySave.saved,
-      reason: 'the card is saved; the old copy only stays',
+      ReaderKeySave.failed,
     );
-    expect(wizard.savedTo(first.test), '/ext/nfc/porch.nfc');
-    expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
+    expect(wizard.savedTo(first.test), '/ext/nfc/GATE.nfc');
   });
 
   test(

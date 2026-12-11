@@ -58,6 +58,10 @@ abstract interface class ReaderKeyDevice {
   /// Removes [path]. One already gone is not an error.
   Future<void> delete(String path);
 
+  /// Moves [from] to [to], over any file there; on the Flipper itself, a case
+  /// alone changed included.
+  Future<void> rename(String from, String to);
+
   /// Emulates the card in [path]: null once it does, otherwise why not.
   ///
   /// With [onLive], the firmware is first asked to send the reader's auths as
@@ -179,6 +183,9 @@ enum ReaderKeyVerdict {
 /// A test the user answered.
 typedef ReaderKeyTested = ({ReaderKeyTest test, bool opened});
 
+/// What the user made of a test round.
+enum _Answer { opened, shut, again }
+
 /// Why a run has nothing more to test.
 enum ReaderKeyStuck {
   /// No reader authenticated to the blank card.
@@ -265,6 +272,9 @@ class LiveCaptureView {
 
   /// Each sector key's keys, in the order they first opened one of its tries.
   final List<({ReaderSlot slot, String key})> keys;
+
+  /// The sector keys [keys] has a key for.
+  Set<ReaderSlot> get found => {for (final (:slot, key: _) in keys) slot};
 
   /// Every key the reader tried is recovered: the capture stops once nothing
   /// new comes for [ReaderKeyWizard.liveSettle].
@@ -371,10 +381,6 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Runs for [readerQuietAfter] from the start of a capture followed live.
   Timer? _quietTimer;
 
-  /// The keys the last capture found live: they open its log's tries
-  /// without an attack.
-  List<String> _liveKeys = const [];
-
   /// Counts the capture's seconds while it emulates.
   Timer? _clock;
   Duration _elapsed = Duration.zero;
@@ -409,12 +415,8 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Where the card each test opened to is saved, by test number.
   final _savedTo = <int, String>{};
 
-  /// The user asked for the test under way from its start, unanswered.
-  bool _repeat = false;
-
-  /// The user said the reader opened to [_test]: once read back, the run
-  /// stops there.
-  bool _opened = false;
+  /// What the user made of the round under way; null until they say.
+  _Answer? _answer;
 
   /// Where the run goes back to, for Save, once the tests after it run out.
   WizardOpened? _lastOpened;
@@ -502,7 +504,12 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// Where the firmware saves the card once the reader has written to it,
   /// and what it then loads in place of [dumpPath].
-  String get _shadowPath => '$_base.shd';
+  String get _shadowPath => _shadowOf(dumpPath);
+
+  /// The shadow the Flipper keeps beside the card at [path], and loads in
+  /// its place.
+  static String _shadowOf(String path) =>
+      '${path.substring(0, path.length - '.nfc'.length)}.shd';
 
   /// Emulates a blank card, so that every key the reader tries is recovered.
   /// What earlier rounds found stays.
@@ -512,7 +519,6 @@ class ReaderKeyWizard extends ChangeNotifier {
     // A capture starts from the blank card: the start deletes any shadow.
     _shadowUnread = false;
     _test = null;
-    _opened = false;
     await _startRound();
   }
 
@@ -534,10 +540,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Whether the reader opened to the test being emulated.
   Future<void> answer({required bool opened}) async {
     if (_state is! WizardTesting) return;
-    _opened = opened;
-    // Left set by a repeat whose stop failed and was retried: this answer
-    // wins.
-    _repeat = false;
+    _answer = opened ? _Answer.opened : _Answer.shut;
     await _finish();
   }
 
@@ -545,8 +548,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Flipper missed the reader.
   Future<void> repeatTest() async {
     if (_state is! WizardTesting) return;
-    _opened = false;
-    _repeat = true;
+    _answer = _Answer.again;
     await _finish();
   }
 
@@ -593,6 +595,8 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _fail(ReaderKeyWizardError.storage, 'prepare', e, st);
     }
     if (_disposed) return;
+    // An answer is to the round it was given in.
+    _answer = null;
     final capture = _test == null;
     _endLive();
     if (capture) {
@@ -658,12 +662,14 @@ class ReaderKeyWizard extends ChangeNotifier {
   WizardTesting _testing() => WizardTesting(
     _test!,
     readerMissed: _missed,
-    verdicts: switch (_verdicts) {
-      final verdicts? => Map.unmodifiable(verdicts),
-      null => null,
-    },
+    verdicts: _verdictsSoFar,
     next: _nextIfShut(),
   );
+
+  Map<ReaderSlot, ReaderKeyVerdict>? get _verdictsSoFar => switch (_verdicts) {
+    final verdicts? => Map.unmodifiable(verdicts),
+    null => null,
+  };
 
   WizardCapturing _capturing() =>
       WizardCapturing(live: _liveView(), elapsed: _elapsed);
@@ -694,15 +700,19 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     if (auths.isEmpty) return;
     if (_verdicts case final verdicts?) {
+      var changed = false;
       for (final (:slot, :accepted, attempt: _) in auths) {
+        final made = accepted
+            ? ReaderKeyVerdict.accepted
+            : ReaderKeyVerdict.refused;
         // A reader with more than one key tries them in turn: one is enough.
-        if (accepted || verdicts[slot] != ReaderKeyVerdict.accepted) {
-          verdicts[slot] = accepted
-              ? ReaderKeyVerdict.accepted
-              : ReaderKeyVerdict.refused;
-        }
+        final was = verdicts[slot];
+        if (was == made || was == ReaderKeyVerdict.accepted) continue;
+        verdicts[slot] = made;
+        changed = true;
       }
-      if (_state is WizardTesting) _emit(_testing());
+      // A reader going round again changes nothing to show.
+      if (changed && _state is WizardTesting) _emit(_testing());
       return;
     }
     final live = _live;
@@ -772,22 +782,16 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// Keeps what the round showed live, for after it.
   void _keepLive() {
-    _liveKeys = _live?.keys.map((k) => k.key).toList() ?? const [];
     // Null for a test round: only a capture is followed live.
     _lastLive = _liveView();
-    _lastVerdicts = switch (_verdicts) {
-      final verdicts? => Map.unmodifiable(verdicts),
-      null => null,
-    };
+    _lastVerdicts = _verdictsSoFar;
   }
 
   /// Stops emulating and works out what the reader did.
   Future<void> _finish() async {
+    // The live timers run on: none acts on a round stopping, and the stop
+    // ends them.
     _clock?.cancel();
-    _settle?.cancel();
-    _settle = null;
-    _quietTimer?.cancel();
-    _quietTimer = null;
     // For the screen while it stops.
     _keepLive();
     _emit(const WizardBusy(finishing: true));
@@ -832,11 +836,8 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     if (!read || _disposed) return;
     final test = _test;
-    if (test != null && _repeat) {
-      _repeat = false;
-      return _startTest(test);
-    }
-    if (_opened) {
+    if (test != null && _answer == _Answer.again) return _startTest(test);
+    if (_answer == _Answer.opened) {
       _history.add((test: test!, opened: true));
       final opened = WizardOpened(
         test,
@@ -1036,7 +1037,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     Map<ReaderSlot, String?>? also,
   ) {
     int? shortest;
-    for (final round in [..._rounds, ?also]) {
+    for (final round in _rounds.followedBy([?also])) {
       final depth = dims.lastIndexWhere((d) => round.containsKey(d.$1));
       // One that got to none of them, when others did, was cut short.
       if (depth < 0 || (shortest != null && depth >= shortest)) continue;
@@ -1051,25 +1052,26 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// Writes the card [opened] holds to [path], a `.nfc`, unless a file is
   /// there or a shadow beside it, which the Flipper would load in its place.
-  /// Saved before under another name, the earlier file goes once this one is
-  /// written: a rename.
+  /// Saved before, the file is renamed to [path] instead.
   Future<ReaderKeySave> save(String path, WizardOpened opened) async {
     final number = opened.test.number;
     final earlier = _savedTo[number];
     if (earlier == path) return ReaderKeySave.saved;
-    // The volume is blind to case: written then deleted, the one file goes.
-    if (earlier?.toLowerCase() == path.toLowerCase()) {
-      return ReaderKeySave.exists;
-    }
-    final shadow = '${path.substring(0, path.length - '.nfc'.length)}.shd';
+    // To a volume blind to case, the file itself is there.
+    final recased = earlier?.toLowerCase() == path.toLowerCase();
     var writing = false;
     try {
-      if (await _device.size(path) != null ||
-          await _device.size(shadow) != null) {
+      if (!recased &&
+          (await _device.size(path) != null ||
+              await _device.size(_shadowOf(path)) != null)) {
         return ReaderKeySave.exists;
       }
-      writing = true;
-      await _device.write(path, opened.dump.render());
+      if (earlier != null) {
+        await _device.rename(earlier, path);
+      } else {
+        writing = true;
+        await _device.write(path, opened.dump.render());
+      }
     } catch (e, st) {
       LogService.warn(
         '[ReaderKeyWizard] save to $path failed: ${LogService.describe(e, st)}',
@@ -1084,10 +1086,6 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     _savedTo[number] = path;
     if (!_disposed) notifyListeners();
-    if (earlier != null) {
-      // Left behind, it is a second copy of the card, not a lost one.
-      await guarded('[ReaderKeyWizard] rename', () => _device.delete(earlier));
-    }
     return ReaderKeySave.saved;
   }
 
@@ -1112,7 +1110,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     try {
       found = _filterOver({
         for (final keys in _keys.values) ...keys,
-        ..._liveKeys,
+        ...?_lastLive?.keys.map((k) => k.key),
       });
     } catch (e, st) {
       LogService.warn(

@@ -856,6 +856,12 @@ void main() {
 
     expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
     expect(find.text(l10n.rkwReaderMissed), findsOneWidget);
+    final missed = find.text(l10n.rkwReaderMissed);
+    expect(
+      tester.widget<Text>(missed).style?.color,
+      tester.element(missed).appColors.danger,
+      reason: 'a warning, not the usual hint',
+    );
   });
 
   testWidgets('a test answers to O and N, and repeats unanswered', (
@@ -1225,6 +1231,14 @@ void main() {
       expect(_bar(tester), 0.5);
       expect(_nextTry, findsOneWidget, reason: '0A alone has one to come');
       expect(_ticks, findsOneWidget, reason: '14A only');
+
+      h.device.pushLive(pass(0));
+      await _settle(tester);
+      expect(find.text(l10n.rkwCheckRecovered(2, 2)), findsOneWidget);
+      expect(_bar(tester), 1);
+      expect(_ticks, findsNWidgets(2));
+      await tester.pump(ReaderKeyWizard.liveSettle);
+      await _settle(tester);
     });
 
     testWidgets('stopped early, says so and keeps what it has', (tester) async {

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../../../components/clipboard.dart';
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/format.dart';
 import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
@@ -523,13 +524,13 @@ class _Bars extends StatelessWidget {
     if (progress.threads > 0) pieces.add(l10n.ulcThreads(progress.threads));
     final took = controller.took;
     if (took != null) {
-      pieces.add(l10n.ulcTook(_mmss(took)));
+      pieces.add(l10n.ulcTook(formatMmss(took)));
     } else if (progress.active != null) {
-      pieces.add(l10n.ulcElapsed(_mmss(controller.elapsed)));
+      pieces.add(l10n.ulcElapsed(formatMmss(controller.elapsed)));
       final left = controller.remaining;
       // Absent for the first twentieth of the work, when the estimate swings by
       // minutes between ticks - see UlcController.remaining.
-      if (left != null) pieces.add(l10n.ulcRemaining(_mmss(left)));
+      if (left != null) pieces.add(l10n.ulcRemaining(formatMmss(left)));
     }
     return pieces.join(' - ');
   }
@@ -836,9 +837,6 @@ class _Banner extends StatelessWidget {
     );
   }
 }
-
-String _mmss(Duration d) =>
-    '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
 
 /// The sentence for each failure.
 ///

@@ -63,6 +63,16 @@ class _Client extends FakeAppClient {
         ),
       ];
     }
+    if (request.hasStorageRenameRequest()) {
+      final RenameRequest(:oldPath, :newPath) = request.storageRenameRequest;
+      calls.add('storageRename($oldPath, $newPath)');
+      final size = sizes.remove(oldPath);
+      if (size == null) {
+        throw rpcFailure(FlipperRpcStorageNotExistException.new);
+      }
+      sizes[newPath] = size;
+      return const [];
+    }
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
       calls.add('storageDelete($path)');
@@ -160,6 +170,22 @@ void main() {
     await device.delete(path);
 
     expect(client.calls, ['storageDelete($path)', 'storageDelete($path)']);
+  });
+
+  test('a rename is the Flipper\'s, and one it refuses throws', () async {
+    final device = FlipperReaderKeyDevice(client);
+    client.sizes['/ext/nfc/door.nfc'] = 4;
+
+    await device.rename('/ext/nfc/door.nfc', '/ext/nfc/Gate.nfc');
+
+    expect(client.calls, [
+      'storageRename(/ext/nfc/door.nfc, /ext/nfc/Gate.nfc)',
+    ]);
+    expect(client.sizes, {'/ext/nfc/Gate.nfc': 4});
+    await expectLater(
+      device.rename('/ext/nfc/door.nfc', '/ext/nfc/porch.nfc'),
+      throwsA(isA<FlipperRpcStorageNotExistException>()),
+    );
   });
 
   test('a refused start says why, not a throw', () async {

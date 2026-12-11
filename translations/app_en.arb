@@ -10085,14 +10085,8 @@
   "rkwLiveListening": "The reader is trying keys",
   "@rkwLiveListening": {"description": "Capture status while the reader tries keys not all found yet."},
 
-  "rkwLiveSettling": "Every key the reader tried is found. Stopping once nothing new comes for {seconds} s",
-  "@rkwLiveSettling": {"description": "Capture status while it waits to stop by itself.", "placeholders": {"seconds": {"type": "int"}}},
-
   "rkwLiveQuiet": "The reader has been quiet for {seconds} s. Move the Flipper closer, flat against the middle of the reader.",
   "@rkwLiveQuiet": {"description": "Shown when no reader has tried a key some seconds into a capture.", "placeholders": {"seconds": {"type": "int"}}},
-
-  "rkwLiveTries": "{count, plural, one{1 try} other{{count} tries}}",
-  "@rkwLiveTries": {"description": "How many times the reader authenticated to one sector key.", "placeholders": {"count": {"type": "int"}}},
 
   "rkwLiveKeysTitle": "Keys found, in the order tried",
   "@rkwLiveKeysTitle": {"description": "Heading of the keys recovered so far in a capture."},

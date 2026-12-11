@@ -77,6 +77,14 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   });
 
   @override
+  Future<void> rename(String from, String to) => _onFlipper(() async {
+    await _client.storageRename(
+      RenameRequest(oldPath: from, newPath: to),
+      priority: _priority,
+    );
+  });
+
+  @override
   Future<void> delete(String path) => _onFlipper(() async {
     try {
       await _client.storageDelete(DeleteRequest(path: path));
