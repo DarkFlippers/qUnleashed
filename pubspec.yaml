@@ -46,10 +46,9 @@ dependencies:
   usb_serial: ^0.5.2
   permission_handler: ^11.3.1
   flutter_libserialport: ^0.6.0
-  # 2.3.3 is the floor: below it the picture cache's `putIfAbsent` dropped the
-  # future it derived from a load, so a failed SVG load reached
-  # `PlatformDispatcher.onError` as a fatal crash however carefully the caller
-  # handled it (#513, QUNLEASHED-2W).
+  # 2.3.3 is the floor: it fixed the crash flood from a failed icon load
+  # (#513, QUNLEASHED-2W). `QSvg`'s doc in `lib/components/icon.dart` holds
+  # the history, and is meant to be its only copy.
   flutter_svg: ^2.3.3
   protobuf: ^6.0.0
   fixnum: ^1.1.1
@@ -219,12 +218,14 @@ dev_dependencies:
   # and nothing in `lib/` imports it - the import ratchet counts it as the SDK
   # either way, which is correct.
   #
-  # The R8 mapping is not its job here. 3.7.0 uploads one by default, filed
-  # under the UUID of R8's map ID, and its changelog says events find it that
-  # way only from sentry_flutter 10.8.0. This app's events carry the UUID read
-  # out of the APK, and `.github/scripts/upload_r8_mapping.sh` files the
-  # mapping under that one (#343) - so `upload_proguard` is off below rather
-  # than sending a second copy. Revisit with sentry_flutter 10 (#283).
+  # The R8 mapping is not its job here. 3.7.0 added an upload of its own, on
+  # by default, which takes R8's `<variant>/mapping.txt` and files it under a
+  # UUID derived from its `# pg_map_id`. A release runs R8 twice and
+  # `build/android.sh` renames both outputs, so in CI it would find nothing;
+  # `.github/scripts/upload_r8_mapping.sh` sends both, each under the UUID read
+  # back out of the artifact it describes (#343). `upload_proguard` is off
+  # below so that script stays the only uploader, and a local run does not
+  # send a copy of its own.
   sentry_dart_plugin: ^3.4.0
 
 dependency_overrides:

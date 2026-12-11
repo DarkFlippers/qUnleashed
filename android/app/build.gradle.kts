@@ -333,8 +333,9 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
-// The R8 mapping - the one thing `sentry_dart_plugin` cannot upload, for a
-// reason `.github/scripts/upload_r8_mapping.sh` records rather than this file.
+// The R8 mapping - the one thing `sentry_dart_plugin` does not upload here
+// (`upload_proguard: false` in `pubspec.yaml`), for reasons
+// `.github/scripts/upload_r8_mapping.sh` records rather than this file.
 // Without it every Java and Kotlin frame reaching Sentry is a renamed
 // `w2.r.k`, and only the platform's own frames stay readable. #343.
 //

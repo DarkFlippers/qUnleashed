@@ -8,8 +8,9 @@
 # and the test calls it with fixtures - the same arrangement check_changelog.sh
 # uses and for the same reason.
 #
-# This is the one debug file `sentry_dart_plugin` cannot upload, and not for
-# want of looking: `build/app/outputs` is the first directory it hands to
+# This is the one debug file `sentry_dart_plugin` does not upload here. 3.7.0
+# added an upload of its own, which `pubspec.yaml` turns off and says why.
+# Up to 3.6.0 it could not, and not for want of looking: `build/app/outputs` is the first directory it hands to
 # sentry-cli, and the mapping is in it. The command is what excludes it -
 # `debug-files upload` builds its type list as
 # `DifType::all_names().filter(|name| name != "proguard")` - so a mapping moves

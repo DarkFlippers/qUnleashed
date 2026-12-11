@@ -16,8 +16,8 @@ inputs:
 
 # `sentry_dart_plugin` finds native debug files by handing a fixed list of
 # build directories to `sentry-cli debug-files upload`
-# (`lib/src/utils/flutter_debug_files.dart`, read against the 3.4.0 the
-# lockfile pins). The `app*.{dSYM,symbols}` regexp beside it adds Flutter's
+# (`lib/src/utils/flutter_debug_files.dart`, read against 3.4.0 and unchanged
+# in the 3.7.0 the lockfile pins). The `app*.{dSYM,symbols}` regexp beside it adds Flutter's
 # `--split-debug-info` output to the same upload; no build here passes that
 # flag, which is harmless, because without `--obfuscate` the AOT snapshot
 # keeps its names.
@@ -35,10 +35,11 @@ inputs:
 # the job summary or it is invisible on a green run. That is what the
 # failure branch below is for.
 #
-# The Android R8 mapping is the one thing the Dart plugin cannot carry, for a
-# reason that is not the obvious one - `.github/scripts/upload_r8_mapping.sh`
-# is where that is written down, along with why the send is here rather than in
-# the build. The step below runs on every platform and leaves immediately where
+# The Android R8 mapping is the one thing the Dart plugin does not carry here:
+# up to 3.6.0 it could not, for a reason that is not the obvious one, and the
+# upload 3.7.0 added is turned off in `pubspec.yaml`, which says why.
+# `.github/scripts/upload_r8_mapping.sh` is where the first is written down,
+# along with why the send is here rather than in the build. The step below runs on every platform and leaves immediately where
 # R8 left no mapping, which is the script's own first decision rather than a
 # condition on the step. #343. ADR 0013 Consequences holds the full inventory
 # and is the copy to update first.
@@ -80,15 +81,16 @@ runs:
           exit 0
         fi
 
-        # The exit status is not sufficient on its own. `_executeAndLog` in
-        # `sentry_dart_plugin` 3.4.0 catches an exception from *starting*
-        # sentry-cli, logs one plain line and returns false - and its caller
-        # discards that bool, so the plugin finalizes the release and exits 0.
-        # A binary that failed to download or spawn therefore looks exactly
-        # like a successful upload, which is #310's shape one layer up from
-        # where this change fixed it. A non-zero exit *code* from sentry-cli
-        # does propagate, so both signals are read: the status, and the line
-        # the plugin prints when it swallows one.
+        # The exit status is not sufficient on its own. Up to 3.4.0
+        # `sentry_dart_plugin` swallowed a failure to *start* sentry-cli and
+        # exited 0, which is #310's shape one layer up. From 3.7.0 that
+        # failure, like a non-zero exit from sentry-cli, ends the plugin with a
+        # non-zero status (`CliFailure` in `lib/src/cli/run.dart`). What it
+        # still swallows is an upload it counts as failed and lets the release
+        # finish without - the Dart symbol map and ProGuard ones, neither of
+        # which runs here today - and it says so in the result line:
+        # "Release finalized with 1 failed upload: <release>". So both signals
+        # are read: the status, and that line.
         #
         # `exit 0` on failure is deliberate and matches the `continue-on-error`
         # on every caller: the release is built and must not be thrown away
@@ -99,7 +101,7 @@ runs:
         dart run sentry_dart_plugin 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
         set -e
-        if [ "$status" -ne 0 ] || grep -qE "^Failed to (upload|create|finalize)" "$log"; then
+        if [ "$status" -ne 0 ] || grep -qE "^Release (finalized|left open) with [0-9]+ failed upload" "$log"; then
           echo "::warning::sentry_dart_plugin failed. This build's native frames will NOT symbolicate until the symbols are re-uploaded."
           {
             echo "### Debug symbols were not uploaded"
@@ -122,7 +124,7 @@ runs:
           echo "\`${RUNNER_OS}\` build of \`${SENTRY_RELEASE:-unknown}\`."
         } >> "${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 
-    # The R8 mapping, which the step above cannot carry. Separate because it
+    # The R8 mapping, which the step above does not carry. Separate because it
     # is a separate tool with a separate failure: the Dart plugin's own upload
     # succeeding says nothing about this one, and the reverse.
     #

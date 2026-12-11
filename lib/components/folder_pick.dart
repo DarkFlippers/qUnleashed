@@ -14,8 +14,8 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 ///
 /// Taken from the plugin, which since the 12.0.0 federated split declares it
 /// in three places with the default [StandardMethodCodec]: `FilePickerAndroid`
-/// (`android_file_picker` 2.1.5), `FilePickerDarwin` (`file_picker_darwin`
-/// 2.5.1), and `MethodChannelFilePicker` in the platform interface, which
+/// (`android_file_picker` 2.4.0), `FilePickerDarwin` (`file_picker_darwin`
+/// 2.7.0), and `MethodChannelFilePicker` in the platform interface, which
 /// overrides nothing and is a dead default.
 ///
 /// [pickFolder] sends `dir` with an empty argument map, and **the empty map is
@@ -31,12 +31,12 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 /// while this map stays empty.
 ///
 /// **Reaching past the plugin's Dart layer is the fix**, not a shortcut around
-/// it. `android_file_picker` 2.1.5's `getDirectoryPath` wraps its `dir` call in
-/// `on PlatformException`, prints for `unknown_path` alone and returns null for
-/// every one of them, so `already_active`, `invalid_format_type` and
-/// `unknown_activity` leave no trace at all. From Dart a refused folder pick
-/// and a cancelled one are therefore the same value, and nothing above it can
-/// tell them apart, which is #353. The call *we* make sees the refusal.
+/// it. `android_file_picker`'s `getDirectoryPath` wraps its `dir` call in
+/// `on PlatformException` and returns null for every code. Up to 2.1.5 it
+/// printed for `unknown_path` alone; since 2.2.1 it prints each one, but only
+/// to the console, never to anything the app reads. From Dart a refused folder
+/// pick and a cancelled one are therefore the same value, and nothing above it
+/// can tell them apart, which is #353. The call *we* make sees the refusal.
 ///
 /// That is what settled #353's "try upstream first", and it survived five
 /// majors: a version bump would not fix this, and the 13.x bump did not.
@@ -213,10 +213,10 @@ Future<String?> pickFolder(
         );
       }
     }
-    // Deprecated since file_picker 13.4.0 in favour of `pickDirectory()`,
-    // which on Android answers a `content://` tree URI. Every caller writes
-    // into the chosen folder with `dart:io`, so it needs the resolved path
-    // that only this call gives (#523).
+    // Deprecated since file_picker 13.4.0 in favour of `pickDirectory()`. Off
+    // Android that is this same path as a `file:` URI; on Android - where this
+    // line runs only as the fall-back above - it is a `content://` tree URI,
+    // and every caller hands the answer to `dart:io` as a path. #523.
     // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,

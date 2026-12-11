@@ -28,14 +28,10 @@
 // assumed - CLAUDE.md's standing warning is that four tests in this repo have
 // passed on a mechanism other than the one they named.
 //
-// **One fragility, if this file ever starts failing for a reason that is not
-// `QIcon`'s.** `flutter_svg`'s `Cache.putIfAbsent` attaches a success-only
-// `.then` to its own pending future and never clears the entry on error - the
-// very shape being fixed here. It is dormant only because a missing asset
-// throws *synchronously* in the test harness, before that pending future is
-// assigned. A Flutter release that makes harness asset loading asynchronous
-// would make this file fail on a dependency's unhandled rejection. Start there,
-// not in `icon.dart`.
+// Before `flutter_svg` 2.3.3 this file was also exposed to an unlistened
+// future in that package's own cache, and passed only because a missing asset
+// throws synchronously in the test harness. `pubspec.yaml` now holds
+// `flutter_svg` at the fix; `QSvg`'s doc in `icon.dart` has the history.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/icon.dart';

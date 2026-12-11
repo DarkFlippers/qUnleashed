@@ -577,8 +577,9 @@ class _QIconState extends State<QIcon> {
 /// the derived future - so a failed load rejected with no listener however
 /// carefully [resolve]'s caller handled the one it was handed. Not fixable from
 /// here; `flutter_svg` 2.3.3 fixed it ("Fixes `Cache.putIfAbsent` leaving
-/// rejected futures in `_pending` and leaking uncaught `Zone` errors"), and
-/// `pubspec.yaml` holds that as its floor. #513.
+/// rejected futures in `_pending` and leaking uncaught `Zone` errors when an
+/// asynchronous SVG load fails"), and `pubspec.yaml` holds that as its floor.
+/// #513.
 ///
 /// **This is the only copy of that history, deliberately.** It was told three
 /// times in reworded form and drifted within one change; the test headers
