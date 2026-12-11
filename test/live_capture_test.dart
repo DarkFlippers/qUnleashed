@@ -49,10 +49,11 @@ void main() {
       expect(auths, [
         (
           slot: (0, MfcKeyType.a),
+          accepted: false,
           attempt: (nt: 0xabcd, nr: 0x12345678, ar: 0x9abcdef0),
         ),
-        (slot: (14, MfcKeyType.b), attempt: null),
-        (slot: (1, MfcKeyType.a), attempt: null),
+        (slot: (14, MfcKeyType.b), accepted: true, attempt: null),
+        (slot: (1, MfcKeyType.a), accepted: false, attempt: null),
       ]);
       expect(dropped, isNull);
     });

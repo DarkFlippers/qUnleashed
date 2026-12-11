@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../components/check_line.dart';
 import '../../../components/dialogs/name.dart';
 import '../../../components/hex_slots.dart';
 import '../../../components/info_panel.dart';
+import '../../../components/key_cap.dart';
 import '../../../components/name_rule.dart';
 import '../../../components/notice.dart';
 import '../../../components/path.dart';
@@ -23,6 +25,7 @@ import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
 
 part 'reader_key_capture_step.dart';
+part 'reader_key_test_step.dart';
 
 /// Picks a saved dump: its name and the file's text, or null.
 typedef DumpPicker = Future<({String name, String text})?> Function(
@@ -805,12 +808,6 @@ class _Run extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final heading = TextStyle(
-      color: colors.textPrimary,
-      fontSize: 20,
-      fontWeight: FontWeight.w700,
-    );
-    final hint = TextStyle(color: colors.textSecondary);
     VoidCallback run(String what, Future<void> Function() task) =>
         () => guarded('[ReaderKeyWizard] $what', task);
     final captureAgain = OutlinedButton(
@@ -824,7 +821,7 @@ class _Run extends StatelessWidget {
       WizardTesting() || WizardOpened() => 2,
       WizardStuck(why: ReaderKeyStuck.noReader || ReaderKeyStuck.noKeys) => 1,
       WizardStuck() => 2,
-      _ => wizard.testing ? 2 : 1,
+      _ => wizard.test == null ? 1 : 2,
     };
     final keys = wizard.slots.fold(0, (n, slot) => n + slot.keys.length);
     final children = switch (state) {
@@ -848,42 +845,29 @@ class _Run extends StatelessWidget {
               : null,
         ),
       ],
-      WizardTesting(:final test, :final readerMissed) => [
-        Text(l10n.rkwTestTitle(test.number), style: heading),
-        const SizedBox(height: 8),
-        if (readerMissed)
-          Text(l10n.rkwReaderMissed, style: TextStyle(color: colors.danger))
-        else
-          Text(l10n.rkwTestHint, style: hint),
-        const SizedBox(height: 24),
-        FilledButton(
-          onPressed: run('opened', () => wizard.answer(opened: true)),
-          child: Text(l10n.rkwItOpened),
+      WizardTesting() => [
+        _TestStep(
+          state: state,
+          history: wizard.history,
+          onOpened: run('opened', () => wizard.answer(opened: true)),
+          onShut: run('not opened', () => wizard.answer(opened: false)),
+          onRepeat: run('repeat', wizard.repeatTest),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: run('not opened', () => wizard.answer(opened: false)),
-          child: Text(l10n.rkwNotOpened),
-        ),
-        _Keys(slots: wizard.slots, test: test),
       ],
-      WizardOpened(:final test, :final dump, :final more) => [
-        Text(l10n.rkwOpenedTitle, style: heading),
-        if (!more) ...[
-          const SizedBox(height: 8),
-          Text(l10n.rkwNoMoreTests, style: hint),
-        ],
-        const SizedBox(height: 24),
-        FilledButton(onPressed: () => onSave(dump), child: Text(l10n.rkwSave)),
-        const SizedBox(height: 8),
-        if (more)
-          OutlinedButton(
-            onPressed: run('keep testing', wizard.keepTesting),
-            child: Text(l10n.rkwKeepTesting),
-          )
-        else if (wizard.canCapture)
-          captureAgain,
-        _Keys(slots: wizard.slots, test: test),
+      WizardOpened(:final dump, :final more) => [
+        _OpenedStep(
+          state: state,
+          history: wizard.history,
+          onSave: () => onSave(dump),
+          next: more
+              ? OutlinedButton(
+                  onPressed: run('keep testing', wizard.keepTesting),
+                  child: Text(l10n.rkwKeepTesting),
+                )
+              : wizard.canCapture
+              ? captureAgain
+              : null,
+        ),
       ],
       WizardStuck(:final why) => [
         Text(switch (why) {
@@ -894,7 +878,10 @@ class _Run extends StatelessWidget {
         }),
         const SizedBox(height: 24),
         if (wizard.canCapture) captureAgain,
-        _Keys(slots: wizard.slots),
+        if (wizard.history.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _History(wizard.history),
+        ],
       ],
       WizardFailed(:final error) => [
         Text(switch (error) {
@@ -919,6 +906,7 @@ class _Run extends StatelessWidget {
       ],
     };
     final captured = state is WizardCaptured;
+    final test = wizard.test;
     return TwoPane(
       header: StepStrip(
         labels: [
@@ -926,11 +914,15 @@ class _Run extends StatelessWidget {
           step > 1 || captured
               ? l10n.rkwStepCaptureDone(keys)
               : l10n.rkwStepCapture,
-          l10n.rkwStepTest,
+          switch (state) {
+            WizardOpened(:final test) => l10n.rkwStepOpened(test.number),
+            _ when test != null => l10n.rkwTestN(test.number),
+            _ => l10n.rkwStepTest,
+          },
           l10n.rkwStepSave,
         ],
         current: step,
-        currentDone: captured,
+        currentDone: captured || state is WizardOpened,
       ),
       start: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -939,6 +931,33 @@ class _Run extends StatelessWidget {
       end: switch (state) {
         WizardCapturing(:final live?) || WizardCaptured(:final live?) =>
           _CaptureScreen(identity: identity, live: live, running: !captured),
+        WizardTesting(:final test, :final verdicts, :final next) => _TestScreen(
+          identity: identity,
+          test: test,
+          slots: wizard.slots,
+          verdicts: verdicts,
+          running: true,
+          status: InfoPanelStatus(l10n.rkwScreenEmulating, live: true),
+          next: next,
+        ),
+        WizardOpened(:final test, :final verdicts) => _TestScreen(
+          identity: identity,
+          test: test,
+          slots: wizard.slots,
+          verdicts: verdicts,
+          running: false,
+          status: InfoPanelStatus(l10n.rkwScreenStopped, live: false),
+        ),
+        // Between tests: the last as it ended, or the next as it starts.
+        WizardBusy(:final finishing) when test != null => _TestScreen(
+          identity: identity,
+          test: test,
+          slots: wizard.slots,
+          verdicts: finishing ? wizard.lastVerdicts : null,
+          running: false,
+        ),
+        WizardStuck() || WizardFailed() when wizard.slots.isNotEmpty =>
+          _SlotsScreen(identity: identity, slots: wizard.slots),
         _ => _CardScreen(
           identity: identity,
           status: state is WizardCapturing
@@ -946,76 +965,6 @@ class _Run extends StatelessWidget {
               : null,
         ),
       },
-    );
-  }
-}
-
-/// The keys to test per sector key, [test]'s marked, the blank card's too
-/// when [test] leaves the sector key at it.
-class _Keys extends StatelessWidget {
-  const _Keys({required this.slots, this.test});
-
-  final List<ReaderKeySlot> slots;
-  final ReaderKeyTest? test;
-
-  @override
-  Widget build(BuildContext context) {
-    if (slots.isEmpty) return const SizedBox.shrink();
-    final l10n = context.l10n;
-    final colors = context.appColors;
-    final mono = TextStyle(fontFamily: 'monospace', color: colors.textPrimary);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 24),
-        Text(l10n.rkwKeysTitle, style: TextStyle(color: colors.textSecondary)),
-        for (final slot in slots)
-          Card(
-            margin: const EdgeInsets.only(top: 12),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text(
-                    l10n.rkwSlotTitle('${slot.sector}', slot.keyType.letter),
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (slot.nestedOnly)
-                    Text(
-                      l10n.rkwNestedOnly,
-                      style: TextStyle(color: colors.textMuted),
-                    ),
-                  if (slot.crackFailed)
-                    Text(
-                      l10n.rkwCrackFailed,
-                      style: TextStyle(color: colors.danger),
-                    ),
-                  if (slot.keys.isEmpty)
-                    Text(
-                      l10n.rkwSlotNoKeys,
-                      style: TextStyle(color: colors.textMuted),
-                    ),
-                  for (final key in {...slot.keys, ?test?.keys[slot.slot]})
-                    if (test?.keys[slot.slot] == key)
-                      Text(
-                        '$key  · ${l10n.rkwTesting}',
-                        style: mono.copyWith(
-                          color: colors.accent,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    else
-                      Text(key, style: mono),
-                ],
-              ),
-            ),
-          ),
-      ],
     );
   }
 }

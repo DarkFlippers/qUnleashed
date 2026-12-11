@@ -35,7 +35,13 @@ class InfoPanel extends StatelessWidget {
       textBaseline: TextBaseline.alphabetic,
       children: [
         Expanded(child: start),
-        if (status case final status?) _StatusLight(status),
+        if (status case final status?)
+          StatusLight(
+            status.text,
+            color: status.live ? colors.success : colors.textMuted,
+            textColor: status.live ? colors.textPrimary : colors.textSecondary,
+            blinking: status.live,
+          ),
       ],
     );
     return Container(
@@ -77,16 +83,29 @@ class InfoPanelStatus {
   final bool live;
 }
 
-class _StatusLight extends StatefulWidget {
-  const _StatusLight(this.status);
+/// A dot and a word for how something stands, the dot blinking while
+/// [blinking], where motion is welcome.
+class StatusLight extends StatefulWidget {
+  const StatusLight(
+    this.text, {
+    super.key,
+    required this.color,
+    required this.textColor,
+    this.blinking = false,
+  });
 
-  final InfoPanelStatus status;
+  final String text;
+
+  /// The dot's.
+  final Color color;
+  final Color textColor;
+  final bool blinking;
 
   @override
-  State<_StatusLight> createState() => _StatusLightState();
+  State<StatusLight> createState() => _StatusLightState();
 }
 
-class _StatusLightState extends State<_StatusLight>
+class _StatusLightState extends State<StatusLight>
     with SingleTickerProviderStateMixin {
   late final _blink = AnimationController(
     vsync: this,
@@ -100,14 +119,13 @@ class _StatusLightState extends State<_StatusLight>
   }
 
   @override
-  void didUpdateWidget(_StatusLight old) {
+  void didUpdateWidget(StatusLight old) {
     super.didUpdateWidget(old);
     _sync();
   }
 
-  /// Blinks only while live and only where motion is welcome.
   void _sync() {
-    if (widget.status.live && !MediaQuery.disableAnimationsOf(context)) {
+    if (widget.blinking && !MediaQuery.disableAnimationsOf(context)) {
       if (!_blink.isAnimating) _blink.repeat(reverse: true);
     } else {
       _blink.value = 0;
@@ -122,8 +140,6 @@ class _StatusLightState extends State<_StatusLight>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
-    final live = widget.status.live;
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
@@ -134,17 +150,14 @@ class _StatusLightState extends State<_StatusLight>
             width: 8,
             height: 8,
             decoration: BoxDecoration(
-              color: live ? colors.success : colors.textMuted,
+              color: widget.color,
               shape: BoxShape.circle,
             ),
           ),
         ),
         Text(
-          widget.status.text,
-          style: TextStyle(
-            color: live ? colors.textPrimary : colors.textSecondary,
-            fontSize: 13,
-          ),
+          widget.text,
+          style: TextStyle(color: widget.textColor, fontSize: 13),
         ),
       ],
     );

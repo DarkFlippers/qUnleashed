@@ -6,10 +6,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/name.dart';
 import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/info_panel.dart';
+import 'package:qunleashed/components/key_cap.dart';
 import 'package:qunleashed/components/step_strip.dart';
 import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
@@ -136,6 +138,21 @@ Finder _uidOnScreen(String hex) => find.descendant(
   of: find.byType(InfoPanel),
   matching: find.bySemanticsLabel(hex),
 );
+
+/// The test step's label in the steps.
+String _testStep(WidgetTester tester) =>
+    tester.widget<StepStrip>(find.byType(StepStrip)).labels[2];
+
+/// What the reader made of each key under test, by the lights' words.
+List<String> _verdictWords(WidgetTester tester) => [
+  for (final light in tester.widgetList<StatusLight>(
+    find.descendant(
+      of: find.byType(InfoPanel),
+      matching: find.byType(StatusLight),
+    ),
+  ))
+    light.text,
+];
 
 /// What Start does now: null while it is off.
 VoidCallback? _start(WidgetTester tester) => tester
@@ -718,22 +735,46 @@ void main() {
     await tester.tap(find.text(l10n.rkwStartTesting));
     await _settle(tester);
     expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
-    expect(find.text(l10n.rkwKeysTitle), findsOneWidget);
-    expect(find.text('${keyHex(3)}  · ${l10n.rkwTesting}'), findsOneWidget);
-    expect(find.text(keyHex(2)), findsOneWidget);
-    expect(find.text(keyHex(1)), findsOneWidget);
+    expect(_testStep(tester), l10n.rkwTestN(1));
+    expect(_onScreen(l10n.rkwScreenTestKeys), findsOneWidget);
+    expect(_onScreen(keyHex(3)), findsOneWidget);
+    expect(_onScreen(l10n.rkwKeyOf(1, 4)), findsOneWidget);
+    expect(_onScreen(l10n.rkwNextIfShut('0A ${keyHex(2)}')), findsOneWidget);
+    expect(find.text(l10n.rkwScreenEmulating), findsOneWidget);
+    expect(_verdictWords(tester), [
+      l10n.rkwScreenEmulating,
+    ], reason: 'old firmware: no word on the keys');
+    expect(find.text(l10n.rkwHistoryTitle), findsNothing);
     expect(h.device.emulated(0), keyHex(3));
 
     h.device.onStop = _reader(const [], ok: 1);
     await tester.tap(find.text(l10n.rkwNotOpened));
     await _settle(tester);
     expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
-    expect(find.text('${keyHex(2)}  · ${l10n.rkwTesting}'), findsOneWidget);
+    expect(_onScreen(keyHex(2)), findsOneWidget);
+    expect(_onScreen(l10n.rkwKeyOf(2, 4)), findsOneWidget);
+    expect(find.text(l10n.rkwHistoryTitle), findsOneWidget);
+    expect(find.text(l10n.rkwTestN(1)), findsOneWidget);
+    expect(find.text(l10n.rkwHistoryShut), findsOneWidget);
+    expect(find.text('0A ${keyHex(3)}'), findsOneWidget);
     expect(h.device.emulated(0), keyHex(2));
 
     await tester.tap(find.text(l10n.rkwItOpened));
     await _settle(tester);
-    expect(find.text(l10n.rkwOpenedTitle), findsOneWidget);
+    expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
+    expect(find.text(l10n.rkwOpenedHint), findsOneWidget);
+    expect(_testStep(tester), l10n.rkwStepOpened(2));
+    expect(
+      tester.widget<StepStrip>(find.byType(StepStrip)).currentDone,
+      isTrue,
+    );
+    expect(find.text(l10n.rkwScreenStopped), findsOneWidget);
+    expect(_onScreen(l10n.rkwNextNone), findsNothing, reason: 'none to come');
+    expect(
+      tester.getTopLeft(find.text(l10n.rkwHistoryOpened)).dy,
+      lessThan(tester.getTopLeft(find.text(l10n.rkwHistoryShut)).dy),
+      reason: 'the latest first',
+    );
     expect(h.device.emulating, isNull);
 
     await tester.tap(find.text(l10n.rkwKeepTesting));
@@ -751,8 +792,9 @@ void main() {
       await _settle(tester);
     }
 
-    expect(find.text(l10n.rkwOpenedTitle), findsOneWidget);
+    expect(find.text(l10n.rkwOpenedHeading(1)), findsOneWidget);
     expect(find.text(l10n.rkwNoMoreTests), findsOneWidget);
+    expect(find.text(l10n.rkwOpenedHint), findsNothing);
     expect(find.text(l10n.rkwSave), findsOneWidget);
     expect(find.text(l10n.rkwKeepTesting), findsNothing);
     expect(find.text(l10n.rkwCaptureAgain), findsOneWidget);
@@ -778,8 +820,9 @@ void main() {
     await _settle(tester);
 
     expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
-    expect(find.text('FFFFFFFFFFFF  · ${l10n.rkwTesting}'), findsOneWidget);
-    expect(find.text(keyHex(9)), findsOneWidget);
+    expect(_onScreen('FFFFFFFFFFFF'), findsOneWidget);
+    expect(_onScreen(l10n.rkwKeyOf(2, 2)), findsOneWidget);
+    expect(_onScreen(keyHex(9)), findsNothing);
   });
 
   testWidgets('a test the reader missed says so', (tester) async {
@@ -793,15 +836,64 @@ void main() {
     expect(find.text(l10n.rkwReaderMissed), findsOneWidget);
   });
 
+  testWidgets('a test answers to O and N, and repeats unanswered', (
+    tester,
+  ) async {
+    final h = await _testing(tester);
+    expect(find.byType(KeyCap), findsNothing, reason: 'a phone');
+
+    await tester.tap(find.text(l10n.rkwRepeatTest));
+    await _settle(tester);
+    expect(h.device.starts, 3);
+    expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
+    expect(find.text(l10n.rkwHistoryTitle), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await _settle(tester);
+    expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
+    await _settle(tester);
+    expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
+  });
+
+  testWidgets('on a desktop, the answers show their keys', (tester) async {
+    await _testing(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(FilledButton),
+        matching: find.widgetWithText(KeyCap, 'O'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(OutlinedButton),
+        matching: find.widgetWithText(KeyCap, 'N'),
+      ),
+      findsOneWidget,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('every test done says how many, and captures again', (
     tester,
   ) async {
     final h = await _testing(tester);
     for (var i = 0; i < 3; i++) {
+      expect(
+        _onScreen(l10n.rkwNextNone),
+        i == 2 ? findsOneWidget : findsNothing,
+      );
       await tester.tap(find.text(l10n.rkwNotOpened));
       await _settle(tester);
     }
     expect(find.text(l10n.rkwAllTested(3)), findsOneWidget);
+    expect(_onScreen(l10n.rkwScreenSlotsTitle), findsOneWidget);
+    for (final id in [1, 2, 3]) {
+      expect(_onScreen(keyHex(id)), findsOneWidget);
+    }
+    expect(find.text(l10n.rkwHistoryShut), findsNWidgets(3));
 
     await tester.tap(find.text(l10n.rkwCaptureAgain));
     await _settle(tester);
@@ -842,6 +934,26 @@ void main() {
     expect(find.text(l10n.rkwNestedOnly), findsOneWidget);
   });
 
+  testWidgets('a key under test says where it came from short', (tester) async {
+    await _started(
+      tester,
+      recoverer: FakeReaderCrack(
+        onAttack: (n) => n == 2 ? throw StateError('engine crashed') : null,
+      ),
+      setUp: (d) => d.onStop = readerRound(threeKeys(), [
+        authLine(0, 'A', failed: 6),
+        authLine(14, 'B', nested: 1),
+      ]),
+    );
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.rkwStartTesting));
+    await _settle(tester);
+
+    expect(_onScreen(l10n.rkwCrackFailed), findsOneWidget, reason: '0A');
+    expect(_onScreen(l10n.rkwNestedOnly), findsOneWidget, reason: '14B');
+  });
+
   testWidgets('a crack that failed is said, by its sector key', (tester) async {
     await _started(
       tester,
@@ -865,6 +977,106 @@ void main() {
 
     expect(find.text(l10n.rkwStarting), findsOneWidget);
     expect(find.text(l10n.rkwWorking), findsNothing);
+  });
+
+  group('a test the Flipper reports live', () {
+    Future<_Harness> testing(WidgetTester tester) async {
+      final h = await _started(
+        tester,
+        setUp: (d) => d
+          ..streams = true
+          ..onStop = readerRound(
+            [...threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
+            [authLine(0, 'A', failed: 6), authLine(14, 'A', failed: 2)],
+          ),
+      );
+      await tester.tap(find.text(l10n.rkwStopNow));
+      await _settle(tester);
+      await tester.tap(find.text(l10n.rkwStartTesting));
+      await _settle(tester);
+      return h;
+    }
+
+    testWidgets('says what the reader made of each key, and what follows', (
+      tester,
+    ) async {
+      final h = await testing(tester);
+      expect(find.text(l10n.rkwVerdictWaiting), findsOneWidget);
+      expect(_verdictWords(tester), [
+        l10n.rkwScreenEmulating,
+        l10n.rkwSlotWaiting,
+        l10n.rkwSlotWaiting,
+      ]);
+      expect(_onScreen(l10n.rkwNextIfShut('14A FFFFFFFFFFFF')), findsOneWidget);
+
+      h.device.pushLive(liveFailed(1));
+      await tester.pump();
+      expect(find.text(l10n.rkwVerdictWaiting), findsNothing);
+      expect(find.text(l10n.rkwVerdictRefused('0A')), findsOneWidget);
+      expect(_verdictWords(tester), [
+        l10n.rkwScreenEmulating,
+        l10n.rkwSlotRefused,
+        l10n.rkwSlotWaiting,
+      ]);
+      expect(
+        _onScreen(l10n.rkwNextIfShut('0A ${keyHex(2)}')),
+        findsOneWidget,
+        reason: 'refused at 0A: no other key at 14A would get further',
+      );
+
+      h.device.pushLive('Sec 14 key A ok');
+      await tester.pump();
+      expect(find.text(l10n.rkwVerdictAccepted('14A')), findsOneWidget);
+      expect(find.text(l10n.rkwVerdictRefused('0A')), findsOneWidget);
+
+      h.device.holdRead = Completer<void>();
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+      expect(_verdictWords(tester), [
+        l10n.rkwSlotRefused,
+        l10n.rkwSlotAccepted,
+      ], reason: 'the test as it ended, while read back');
+      expect(_onScreen(l10n.rkwScreenTestKeys), findsOneWidget);
+
+      h.device
+        ..holdRead!.complete()
+        ..holdRead = null
+        ..holdWrite = Completer<void>();
+      await _settle(tester);
+      expect(_onScreen(keyHex(3)), findsOneWidget);
+      expect(_onScreen('FFFFFFFFFFFF'), findsOneWidget);
+      expect(
+        _verdictWords(tester),
+        isEmpty,
+        reason: 'the next test, before it runs',
+      );
+      expect(tester.widget<StepStrip>(find.byType(StepStrip)).current, 2);
+
+      h.device.holdWrite!.complete();
+      await _settle(tester);
+      expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
+      expect(_verdictWords(tester), [
+        l10n.rkwScreenEmulating,
+        l10n.rkwSlotWaiting,
+        l10n.rkwSlotWaiting,
+      ]);
+    });
+
+    testWidgets('an opened test keeps what the reader made of its keys, the '
+        'untried ones said so', (tester) async {
+      final h = await testing(tester);
+      h.device.pushLive('Sec 0 key A ok');
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.rkwItOpened));
+      await _settle(tester);
+
+      expect(_verdictWords(tester), [
+        l10n.rkwScreenStopped,
+        l10n.rkwSlotAccepted,
+        l10n.rkwSlotNotTried,
+      ]);
+    });
   });
 
   group('a capture the Flipper reports live', () {

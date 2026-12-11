@@ -38,6 +38,13 @@ void main() {
     expect(ink(tester), colors.textSecondary);
   });
 
+  testWidgets('failed, is crossed in red', (tester) async {
+    await line(tester, CheckState.failed);
+
+    expect(tester.widget<Icon>(find.byIcon(Icons.cancel)).color, colors.danger);
+    expect(ink(tester), colors.textSecondary);
+  });
+
   testWidgets('stopped short, is not checked', (tester) async {
     await line(tester, CheckState.stopped);
 

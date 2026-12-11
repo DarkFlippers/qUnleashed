@@ -12,6 +12,9 @@ enum CheckState {
 
   /// Ended short of done, by the user or by what it waited on.
   stopped,
+
+  /// Came out against what was hoped: a cross.
+  failed,
 }
 
 /// One line of a run's progress, its glyph saying where it stands, so that a
@@ -45,6 +48,11 @@ class CheckLine extends StatelessWidget {
               Icons.pause_circle,
               size: 20,
               color: colors.textMuted,
+            ),
+            CheckState.failed => Icon(
+              Icons.cancel,
+              size: 20,
+              color: colors.danger,
             ),
           },
         ),

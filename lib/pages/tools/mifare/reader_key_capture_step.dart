@@ -12,6 +12,39 @@ String _slotShort(BuildContext context, ReaderSlot slot) =>
 int _found(LiveCaptureView live) =>
     {for (final (:slot, key: _) in live.keys) slot}.length;
 
+/// The card the Flipper is, at the head of a panel: its UID, and [caption]
+/// under it.
+class _CardLine extends StatelessWidget {
+  const _CardLine({required this.identity, required this.caption});
+
+  final MfcIdentity identity;
+  final String caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
+      children: [
+        Text(
+          fileHex(identity.uid),
+          style: TextStyle(
+            fontFamily: 'monospace',
+            fontSize: 20,
+            fontWeight: FontWeight.w600,
+            color: colors.textPrimary,
+          ),
+        ),
+        Text(
+          caption,
+          style: TextStyle(color: colors.textSecondary, fontSize: 13),
+        ),
+      ],
+    );
+  }
+}
+
 /// Step 2 under way: the Flipper is the blank card, and what the reader has
 /// done to it so far.
 class _CaptureStep extends StatelessWidget {
@@ -269,24 +302,9 @@ class _CaptureScreen extends StatelessWidget {
         live: running,
       ),
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 4,
-          children: [
-            Text(
-              fileHex(identity.uid),
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: colors.textPrimary,
-              ),
-            ),
-            Text(
-              l10n.rkwScreenBlankOf(_typeName(context, identity.type)),
-              style: TextStyle(color: colors.textSecondary, fontSize: 13),
-            ),
-          ],
+        _CardLine(
+          identity: identity,
+          caption: l10n.rkwScreenBlankOf(_typeName(context, identity.type)),
         ),
         InfoPanel.divider(context),
         Column(

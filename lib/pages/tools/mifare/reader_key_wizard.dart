@@ -129,6 +129,7 @@ class ReaderKeySlot {
   const ReaderKeySlot({
     required this.slot,
     required this.keys,
+    required this.candidates,
     required this.nestedOnly,
     required this.crackFailed,
   });
@@ -142,6 +143,9 @@ class ReaderKeySlot {
   /// them, since a reader trying one key per system in turn was seen to end
   /// on the card's own. A test may also leave it at the blank card's key.
   final List<String> keys;
+
+  /// What the tests give it in turn: [keys], then the blank card's key.
+  final List<String> candidates;
 
   /// Reached only inside another sector's session, so no key of its own can
   /// be recovered: [keys] are any the reader wrote to it, then those of the
@@ -162,6 +166,18 @@ class ReaderKeyTest {
   final int number;
   final Map<ReaderSlot, String> keys;
 }
+
+/// What the reader made of the key a test gave a sector key.
+enum ReaderKeyVerdict {
+  /// It authenticated with it: the reader's key there.
+  accepted,
+
+  /// It tried it and failed: the reader holds another key there.
+  refused,
+}
+
+/// A test the user answered.
+typedef ReaderKeyTested = ({ReaderKeyTest test, bool opened});
 
 /// Why a run has nothing more to test.
 enum ReaderKeyStuck {
@@ -257,19 +273,35 @@ class LiveCaptureView {
 
 /// Emulating [test]: hold it to the reader, then say whether it opened.
 class WizardTesting extends ReaderKeyWizardState {
-  const WizardTesting(this.test, {this.readerMissed = false});
+  const WizardTesting(
+    this.test, {
+    this.readerMissed = false,
+    this.verdicts,
+    this.next,
+  });
 
   final ReaderKeyTest test;
 
   /// This test ran before, and the reader made no auth to it.
   final bool readerMissed;
+
+  /// What the reader made of each sector key it has authenticated to so far,
+  /// on firmware that says as it happens; null elsewhere.
+  final Map<ReaderSlot, ReaderKeyVerdict>? verdicts;
+
+  /// The keys of the test that follows should this one not open, the reader
+  /// getting no further than it has; null when no test follows.
+  final Map<ReaderSlot, String>? next;
 }
 
 /// The reader opened with [test]'s keys, which [dump] holds to be saved.
 class WizardOpened extends ReaderKeyWizardState {
-  const WizardOpened(this.test, this.dump, {this.more = true});
+  const WizardOpened(this.test, this.dump, {this.more = true, this.verdicts});
   final ReaderKeyTest test;
   final MfcDump dump;
+
+  /// What the reader made of [test]'s keys, as followed live.
+  final Map<ReaderSlot, ReaderKeyVerdict>? verdicts;
 
   /// False once the tests after it ran out and none opened: the run is back
   /// at it.
@@ -359,6 +391,18 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// What this round emulates: null for a capture.
   ReaderKeyTest? _test;
 
+  /// What the reader makes of the test round's keys as it happens: null for a
+  /// capture, and on firmware that does not say.
+  Map<ReaderSlot, ReaderKeyVerdict>? _verdicts;
+
+  /// The last test round's, as it ended.
+  Map<ReaderSlot, ReaderKeyVerdict>? _lastVerdicts;
+
+  final _history = <ReaderKeyTested>[];
+
+  /// The user asked for the test under way from its start, unanswered.
+  bool _repeat = false;
+
   /// The user said the reader opened to [_test]: once read back, the run
   /// stops there.
   bool _opened = false;
@@ -395,12 +439,17 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Combinations emulated so far.
   int get testsRun => _tests;
 
+  /// The tests answered, the latest last.
+  List<ReaderKeyTested> get history => List.unmodifiable(_history);
+
   /// The card the wizard emulates, its keys aside.
   MfcIdentity get identity => _blank.identity;
 
-  /// Whether the round under way, or the last one, tests keys rather than
-  /// captures them.
-  bool get testing => _test != null;
+  /// The test under way, or the last one; null for a capture.
+  ReaderKeyTest? get test => _test;
+
+  /// What the reader made of the last test round's keys, as it ended.
+  Map<ReaderSlot, ReaderKeyVerdict>? get lastVerdicts => _lastVerdicts;
 
   /// Whether capturing again can lead to another test.
   bool get canCapture => _tests < readerKeyTestCap;
@@ -409,15 +458,18 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// What the run has learnt, by sector, key A before B.
   List<ReaderKeySlot> get slots {
     final sorted = [..._seen]..sort(_bySlot);
-    return [
-      for (final slot in sorted)
-        ReaderKeySlot(
-          slot: slot,
-          keys: List.unmodifiable(_keysOf(slot, sorted)),
-          nestedOnly: _nestedOnly(slot),
-          crackFailed: _crackFailed.contains(slot),
-        ),
-    ];
+    return [for (final slot in sorted) _slotOf(slot, sorted)];
+  }
+
+  ReaderKeySlot _slotOf(ReaderSlot slot, List<ReaderSlot> sorted) {
+    final keys = _keysOf(slot, sorted).toList();
+    return ReaderKeySlot(
+      slot: slot,
+      keys: List.unmodifiable(keys),
+      candidates: List.unmodifiable({...keys, ?_blank.keyOf(slot.$1, slot.$2)}),
+      nestedOnly: _nestedOnly(slot),
+      crackFailed: _crackFailed.contains(slot),
+    );
   }
 
   bool _nestedOnly(ReaderSlot slot) =>
@@ -471,6 +523,17 @@ class ReaderKeyWizard extends ChangeNotifier {
   Future<void> answer({required bool opened}) async {
     if (_state is! WizardTesting) return;
     _opened = opened;
+    // A repeat whose round failed, retried, is answered now.
+    _repeat = false;
+    await _finish();
+  }
+
+  /// Emulates the test under way again from its start, unanswered: the
+  /// Flipper missed the reader.
+  Future<void> repeatTest() async {
+    if (_state is! WizardTesting) return;
+    _opened = false;
+    _repeat = true;
     await _finish();
   }
 
@@ -528,12 +591,10 @@ class ReaderKeyWizard extends ChangeNotifier {
       );
       _quietTimer = Timer(readerQuietAfter, _showCapture);
     }
+    _verdicts = capture ? null : {};
     final EmulateError? refused;
     try {
-      refused = await _device.startEmulation(
-        dumpPath,
-        onLive: capture ? _onLive : null,
-      );
+      refused = await _device.startEmulation(dumpPath, onLive: _onLive);
     } catch (e, st) {
       _endLive();
       return _fail(ReaderKeyWizardError.emulate, 'start', e, st);
@@ -566,17 +627,29 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _emit(const WizardFailed(ReaderKeyWizardError.firmware));
     }
     if (_disposed) return _stopUnread();
-    // A test round, or firmware without live auths: the user ends it.
-    if (!_device.isLive) _endLive();
-    if (_test case final test?) {
-      return _emit(WizardTesting(test, readerMissed: _missed));
+    // The user ends a test round, or a capture on firmware without live
+    // auths.
+    if (!_device.isLive) {
+      _endLive();
+      _verdicts = null;
     }
+    if (_test != null) return _emit(_testing());
     _clock = Timer.periodic(const Duration(seconds: 1), (_) {
       _elapsed += const Duration(seconds: 1);
       _showCapture();
     });
     _emit(_capturing());
   }
+
+  WizardTesting _testing() => WizardTesting(
+    _test!,
+    readerMissed: _missed,
+    verdicts: switch (_verdicts) {
+      final verdicts? => Map.unmodifiable(verdicts),
+      null => null,
+    },
+    next: _nextIfShut(),
+  );
 
   WizardCapturing _capturing() =>
       WizardCapturing(live: _liveView(), elapsed: _elapsed);
@@ -597,14 +670,26 @@ class ReaderKeyWizard extends ChangeNotifier {
   }
 
   void _onLive(String lines) {
-    final live = _live;
-    if (live == null) return;
     final (:auths, :dropped) = parseLiveLines(lines);
     if (dropped != null) {
       // Missing from the live view only: the round's log keeps every auth.
       LogService.info('[ReaderKeyWizard] Flipper dropped $dropped live auths');
     }
     if (auths.isEmpty) return;
+    if (_verdicts case final verdicts?) {
+      for (final (:slot, :accepted, attempt: _) in auths) {
+        // A reader with more than one key tries them in turn: one is enough.
+        if (accepted || verdicts[slot] != ReaderKeyVerdict.accepted) {
+          verdicts[slot] = accepted
+              ? ReaderKeyVerdict.accepted
+              : ReaderKeyVerdict.refused;
+        }
+      }
+      if (_state is WizardTesting) _emit(_testing());
+      return;
+    }
+    final live = _live;
+    if (live == null) return;
     _liveTaken = _liveTaken.then(
       (_) => guarded('[ReaderKeyWizard] live', () => _take(live, auths)),
     );
@@ -672,6 +757,10 @@ class ReaderKeyWizard extends ChangeNotifier {
     _clock?.cancel();
     // Null for a test round: only a capture is followed live.
     _lastLive = _liveView();
+    _lastVerdicts = switch (_verdicts) {
+      final verdicts? => Map.unmodifiable(verdicts),
+      null => null,
+    };
     _endLive();
     _emit(const WizardBusy(finishing: true));
     final bool vouched;
@@ -710,12 +799,19 @@ class ReaderKeyWizard extends ChangeNotifier {
       return _fail(ReaderKeyWizardError.storage, 'read back', e, st);
     }
     if (!read || _disposed) return;
+    final test = _test;
+    if (test != null && _repeat) {
+      _repeat = false;
+      return _startTest(test);
+    }
     if (_opened) {
-      final opened = WizardOpened(_test!, _dump);
+      _history.add((test: test!, opened: true));
+      final opened = WizardOpened(test, _dump, verdicts: _lastVerdicts);
       _lastOpened = opened;
       return _emit(opened);
     }
-    if (_test == null && !_missed && slots.any((s) => s.keys.isNotEmpty)) {
+    if (test != null && !_missed) _history.add((test: test, opened: false));
+    if (test == null && !_missed && slots.any((s) => s.keys.isNotEmpty)) {
       return _emit(
         WizardCaptured(elapsed: _elapsed, live: _lastLive, byItself: _byItself),
       );
@@ -817,7 +913,14 @@ class ReaderKeyWizard extends ChangeNotifier {
     final keys = _untested();
     if (keys == null || _tests >= readerKeyTestCap) {
       if (_lastOpened case final opened?) {
-        return _emit(WizardOpened(opened.test, opened.dump, more: false));
+        return _emit(
+          WizardOpened(
+            opened.test,
+            opened.dump,
+            more: false,
+            verdicts: opened.verdicts,
+          ),
+        );
       }
       return _emit(
         WizardStuck(
@@ -841,17 +944,32 @@ class ReaderKeyWizard extends ChangeNotifier {
     await _startRound();
   }
 
-  /// The first combination no round met, each sector key with keys taking
-  /// them in turn and then the blank card's, the last turning fastest; null
-  /// when every one was.
-  Map<ReaderSlot, String>? _untested() {
+  /// The keys of the test after this one should it not open, the reader
+  /// getting no further than it has, or through every sector key of the test
+  /// while it has made an auth to none; null when no test follows.
+  Map<ReaderSlot, String>? _nextIfShut() {
+    final test = _test!;
+    if (_tests >= readerKeyTestCap) return null;
+    final touched = {...?_verdicts?.keys};
+    final reached = touched.any(test.keys.containsKey)
+        ? touched
+        : test.keys.keys;
+    return _untested(
+      also: {
+        for (final (sector, keyType) in reached)
+          if (sector < _dump.type.sectors)
+            (sector, keyType): _dump.keyOf(sector, keyType),
+      },
+    );
+  }
+
+  /// The first combination no round met, nor [also], each sector key with
+  /// keys taking its candidates in turn, the last turning fastest; null when
+  /// every one was.
+  Map<ReaderSlot, String>? _untested({Map<ReaderSlot, String?>? also}) {
     final dims = [
       for (final slot in slots)
-        if (slot.keys.isNotEmpty)
-          (
-            slot.slot,
-            {...slot.keys, ?_blank.keyOf(slot.sector, slot.keyType)}.toList(),
-          ),
+        if (slot.keys.isNotEmpty) (slot.slot, slot.candidates),
     ];
     if (dims.isEmpty) return null;
     final at = List.filled(dims.length, 0);
@@ -859,7 +977,7 @@ class ReaderKeyWizard extends ChangeNotifier {
       final keys = {
         for (var i = 0; i < dims.length; i++) dims[i].$1: dims[i].$2[at[i]],
       };
-      final met = _metTo(keys, dims);
+      final met = _metTo(keys, dims, also);
       if (met == null) return keys;
       // Every combination agreeing up to that sector key meets the same
       // round: on past them all.
@@ -878,9 +996,10 @@ class ReaderKeyWizard extends ChangeNotifier {
   int? _metTo(
     Map<ReaderSlot, String> keys,
     List<(ReaderSlot, List<String>)> dims,
+    Map<ReaderSlot, String?>? also,
   ) {
     int? shortest;
-    for (final round in _rounds) {
+    for (final round in [..._rounds, ?also]) {
       final depth = dims.lastIndexWhere((d) => round.containsKey(d.$1));
       // One that got to none of them, when others did, was cut short.
       if (depth < 0 || (shortest != null && depth >= shortest)) continue;

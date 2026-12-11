@@ -22,9 +22,10 @@ import 'reader_key_recovery.dart' show readerPairReach;
 /// it refuses it.
 const emulationLiveRequest = 'mfc_emulation_live';
 
-/// One auth the reader made, with the try mfkey32 cracks when it failed. One
-/// that opened, or a nested one, has none.
-typedef LiveAuth = ({ReaderSlot slot, ReaderAttempt? attempt});
+/// One auth the reader made: [accepted] when the card held the reader's key,
+/// and the try mfkey32 cracks when it failed. One that opened, or a nested
+/// one, has none.
+typedef LiveAuth = ({ReaderSlot slot, bool accepted, ReaderAttempt? attempt});
 
 /// The auths in a batch of lines, in order, and the count a `Dropped` line
 /// gives: auths the app's queue had no room for. A line of a shape this does
@@ -58,6 +59,7 @@ LiveAuth? _parseLine(String line) {
   int hex(int group) => int.parse(match[group]!, radix: 16);
   return (
     slot: (int.parse(match[1]!), MfcKeyType.ofLetter(match[2]!)!),
+    accepted: match[3] == 'ok',
     attempt: match[4] == null ? null : (nt: hex(4), nr: hex(5), ar: hex(6)),
   );
 }
