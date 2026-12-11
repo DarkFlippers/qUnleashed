@@ -6,11 +6,10 @@ import '../../../components/name_rule.dart';
 import '../../../components/path.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
-import 'mfc_dump.dart';
 import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
 
-/// Learn Reader Keys: a UID in, the keys the reader uses out.
+/// Learn Reader Keys: a UID in, a card the reader opens to out.
 class ReaderKeyWizardPage extends StatefulWidget {
   const ReaderKeyWizardPage({super.key, required this.client, this.wizardFor});
 
@@ -20,7 +19,7 @@ class ReaderKeyWizardPage extends StatefulWidget {
 
   /// Builds the wizard for a UID, the page owning and disposing it. A seam
   /// for tests; without one the wizard drives [client].
-  final ReaderKeyWizard Function(List<int> uid, MfcType type)? wizardFor;
+  final ReaderKeyWizard Function(List<int> uid)? wizardFor;
 
   @override
   State<ReaderKeyWizardPage> createState() => _ReaderKeyWizardPageState();
@@ -28,7 +27,7 @@ class ReaderKeyWizardPage extends StatefulWidget {
 
 class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   final _uid = TextEditingController();
-  MfcType _type = MfcType.classic1k;
+  int _uidLength = 4;
   bool _uidInvalid = false;
   bool _notConnected = false;
   ReaderKeyWizard? _wizard;
@@ -44,7 +43,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   void _begin() {
     // Enter and a tap in one frame: a second wizard would emulate unseen.
     if (_wizard != null) return;
-    final uid = parseUid(_uid.text);
+    final uid = parseUid(_uid.text, length: _uidLength);
     final connected = widget.client.isConnected;
     if (uid == null || !connected) {
       setState(() {
@@ -54,14 +53,13 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       return;
     }
     final wizard =
-        widget.wizardFor?.call(uid, _type) ??
+        widget.wizardFor?.call(uid) ??
         ReaderKeyWizard(
           device: FlipperReaderKeyDevice(widget.client),
           uid: uid,
-          type: _type,
         );
     setState(() => _wizard = wizard);
-    wizard.startRound();
+    wizard.startCapture();
   }
 
   Future<void> _save(ReaderKeyWizard wizard) async {
@@ -109,28 +107,31 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       body: wizard == null
           ? _UidForm(
               controller: _uid,
-              type: _type,
+              length: _uidLength,
               invalid: _uidInvalid,
               notConnected: _notConnected,
-              onType: (type) => setState(() => _type = type),
+              onLength: (length) => setState(() {
+                _uidLength = length;
+                _uidInvalid = false;
+              }),
               onStart: _begin,
             )
           : ListenableBuilder(
               listenable: wizard,
               builder: (context, _) =>
-                  _Round(wizard: wizard, onSave: () => _save(wizard)),
+                  _Run(wizard: wizard, onSave: () => _save(wizard)),
             ),
     );
   }
 }
 
-/// 4 or 7 bytes of hex, spaces and colons allowed between them; null
+/// [length] bytes of hex, spaces and colons allowed between them; null
 /// otherwise, or for the cascade tag 0x88 where a reader reads it as one
 /// (`nfc_data_generator.c` never makes such a UID).
 @visibleForTesting
-List<int>? parseUid(String text) {
+List<int>? parseUid(String text, {required int length}) {
   final hex = text.replaceAll(RegExp(r'[\s:]'), '');
-  if (!RegExp(r'^([0-9a-fA-F]{8}|[0-9a-fA-F]{14})$').hasMatch(hex)) {
+  if (hex.length != length * 2 || !RegExp(r'^[0-9a-fA-F]+$').hasMatch(hex)) {
     return null;
   }
   final uid = [
@@ -144,18 +145,18 @@ List<int>? parseUid(String text) {
 class _UidForm extends StatelessWidget {
   const _UidForm({
     required this.controller,
-    required this.type,
+    required this.length,
     required this.invalid,
     required this.notConnected,
-    required this.onType,
+    required this.onLength,
     required this.onStart,
   });
 
   final TextEditingController controller;
-  final MfcType type;
+  final int length;
   final bool invalid;
   final bool notConnected;
-  final ValueChanged<MfcType> onType;
+  final ValueChanged<int> onLength;
   final VoidCallback onStart;
 
   @override
@@ -167,27 +168,33 @@ class _UidForm extends StatelessWidget {
       children: [
         Text(l10n.rkwIntro, style: TextStyle(color: colors.textSecondary)),
         const SizedBox(height: 16),
+        Text(
+          l10n.rkwUidLengthLabel,
+          style: TextStyle(color: colors.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        SegmentedButton<int>(
+          segments: [
+            for (final bytes in const [4, 7])
+              ButtonSegment(value: bytes, label: Text(l10n.rkwUidBytes(bytes))),
+          ],
+          selected: {length},
+          onSelectionChanged: (s) => onLength(s.single),
+        ),
+        const SizedBox(height: 16),
         TextField(
           controller: controller,
           autocorrect: false,
           textCapitalization: TextCapitalization.characters,
           decoration: InputDecoration(
             labelText: l10n.rkwUidLabel,
-            helperText: l10n.rkwUidHint,
-            errorText: invalid ? l10n.rkwUidInvalid : null,
+            helperText: l10n.rkwUidHint(
+              length,
+              length == 4 ? '04A1B2C3' : '04A1B2C3D4E5F6',
+            ),
+            errorText: invalid ? l10n.rkwUidInvalid(length) : null,
           ),
           onSubmitted: (_) => onStart(),
-        ),
-        const SizedBox(height: 16),
-        Text(l10n.rkwTypeLabel, style: TextStyle(color: colors.textSecondary)),
-        const SizedBox(height: 8),
-        SegmentedButton<MfcType>(
-          segments: const [
-            ButtonSegment(value: MfcType.classic1k, label: Text('1K')),
-            ButtonSegment(value: MfcType.classic4k, label: Text('4K')),
-          ],
-          selected: {type},
-          onSelectionChanged: (s) => onType(s.single),
         ),
         const SizedBox(height: 24),
         if (notConnected) ...[
@@ -203,8 +210,8 @@ class _UidForm extends StatelessWidget {
   }
 }
 
-class _Round extends StatelessWidget {
-  const _Round({required this.wizard, required this.onSave});
+class _Run extends StatelessWidget {
+  const _Run({required this.wizard, required this.onSave});
 
   final ReaderKeyWizard wizard;
   final VoidCallback onSave;
@@ -213,8 +220,18 @@ class _Round extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final save = FilledButton(onPressed: onSave, child: Text(l10n.rkwSave));
-    final children = switch (wizard.state) {
+    final heading = TextStyle(
+      color: colors.textPrimary,
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+    );
+    final hint = TextStyle(color: colors.textSecondary);
+    final captureAgain = OutlinedButton(
+      onPressed: wizard.startCapture,
+      child: Text(l10n.rkwCaptureAgain),
+    );
+    final state = wizard.state;
+    final children = switch (state) {
       // Idle lasts until the first round's first frame: it starts at once.
       WizardIdle() || WizardBusy() => [
         Row(
@@ -225,7 +242,7 @@ class _Round extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(switch (wizard.state) {
+              child: Text(switch (state) {
                 WizardBusy(finishing: true) => l10n.rkwWorking,
                 _ => l10n.rkwStarting,
               }),
@@ -233,39 +250,62 @@ class _Round extends StatelessWidget {
           ],
         ),
       ],
-      WizardEmulating() => [
-        Text(
-          l10n.rkwHoldStill,
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontSize: 20,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+      WizardCapturing() => [
+        Text(l10n.rkwHoldStill, style: heading),
         const SizedBox(height: 8),
-        Text(
-          l10n.rkwHoldStillHint,
-          style: TextStyle(color: colors.textSecondary),
-        ),
+        Text(l10n.rkwHoldStillHint, style: hint),
         const SizedBox(height: 24),
-        FilledButton(onPressed: wizard.finishRound, child: Text(l10n.rkwDone)),
+        FilledButton(
+          onPressed: wizard.finishCapture,
+          child: Text(l10n.rkwDone),
+        ),
       ],
-      WizardRoundDone(:final slots) => [
-        if (slots.isEmpty) Text(l10n.rkwNoReader),
-        for (final slot in slots) _SlotCard(wizard: wizard, slot: slot),
-        const SizedBox(height: 16),
-        OutlinedButton(
-          onPressed: wizard.startRound,
-          child: Text(l10n.rkwAnotherRound),
+      WizardTesting(:final test, :final readerMissed) => [
+        Text(l10n.rkwTestTitle(test.number), style: heading),
+        const SizedBox(height: 8),
+        if (readerMissed)
+          Text(l10n.rkwReaderMissed, style: TextStyle(color: colors.danger))
+        else
+          Text(l10n.rkwTestHint, style: hint),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: () => wizard.answer(opened: true),
+          child: Text(l10n.rkwItOpened),
         ),
         const SizedBox(height: 8),
-        save,
+        OutlinedButton(
+          onPressed: () => wizard.answer(opened: false),
+          child: Text(l10n.rkwNotOpened),
+        ),
+        _Keys(slots: wizard.slots, test: test),
+      ],
+      WizardOpened(:final test) => [
+        Text(l10n.rkwOpenedTitle, style: heading),
+        const SizedBox(height: 24),
+        FilledButton(onPressed: onSave, child: Text(l10n.rkwSave)),
+        const SizedBox(height: 8),
+        OutlinedButton(
+          onPressed: wizard.keepTesting,
+          child: Text(l10n.rkwKeepTesting),
+        ),
+        _Keys(slots: wizard.slots, test: test),
+      ],
+      WizardStuck(:final why) => [
+        Text(switch (why) {
+          ReaderKeyStuck.noReader => l10n.rkwNoReader,
+          ReaderKeyStuck.noKeys => l10n.rkwNoCandidate,
+          ReaderKeyStuck.allTested => l10n.rkwAllTested(wizard.testsRun),
+        }),
+        const SizedBox(height: 24),
+        captureAgain,
+        _Keys(slots: wizard.slots),
       ],
       WizardFailed(:final error) => [
         Text(switch (error) {
           ReaderKeyWizardError.busy => l10n.rkwErrorBusy,
           ReaderKeyWizardError.emulate => l10n.rkwErrorEmulate,
           ReaderKeyWizardError.storage => l10n.rkwErrorStorage,
+          ReaderKeyWizardError.firmware => l10n.rkwErrorFirmware,
           ReaderKeyWizardError.noAuthSummary => l10n.rkwErrorNoSummary,
           ReaderKeyWizardError.authSummaryCutShort => l10n.rkwErrorCutShort,
           ReaderKeyWizardError.authSummaryUnreadable => l10n.rkwErrorUnreadable,
@@ -274,93 +314,79 @@ class _Round extends StatelessWidget {
           ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
         }, style: TextStyle(color: colors.danger)),
         const SizedBox(height: 16),
-        if (error.retryable) ...[
+        if (error.retryable)
           FilledButton(onPressed: wizard.retry, child: Text(l10n.commonRetry)),
-          const SizedBox(height: 8),
-        ],
-        // What was learnt so far is not lost to a failed round.
-        save,
       ],
     };
     return ListView(padding: const EdgeInsets.all(16), children: children);
   }
 }
 
-class _SlotCard extends StatelessWidget {
-  const _SlotCard({required this.wizard, required this.slot});
+/// The keys the reader tried per sector key, [test]'s marked.
+class _Keys extends StatelessWidget {
+  const _Keys({required this.slots, this.test});
 
-  final ReaderKeyWizard wizard;
-  final ReaderKeySlot slot;
+  final List<ReaderKeySlot> slots;
+  final ReaderKeyTest? test;
 
   @override
   Widget build(BuildContext context) {
+    if (slots.isEmpty) return const SizedBox.shrink();
     final l10n = context.l10n;
     final colors = context.appColors;
-    // Least refused first; not the one just emulated: "Emulate again" retries
-    // that, and with one key cracked it would come round again.
-    final next = slot.candidates.where((k) => k != slot.dumpKey).firstOrNull;
-    final other = slot.otherKeys.firstOrNull;
-    List<Widget> offer(String said, String key) => [
-      // Outside the button: a recorded screen shows a button's text.
-      Text(said),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: FilledButton.tonal(
-          onPressed: () {
-            wizard.useKey(slot.sector, slot.keyType, key);
-            wizard.startRound();
-          },
-          child: Text(l10n.rkwTryThisKey),
-        ),
-      ),
-    ];
-    final lines = <Widget>[
-      if (slot.dumpKey case final key?)
-        Text(key, style: const TextStyle(fontFamily: 'monospace')),
-      if (slot.opened)
-        Text(l10n.rkwOpened, style: TextStyle(color: colors.success))
-      else if (slot.nestedOnly) ...[
-        Text(l10n.rkwNestedOnly, style: TextStyle(color: colors.textMuted)),
-        if (other != null && !slot.readerWroteKey)
-          ...offer(l10n.rkwOtherKey(other), other),
-      ] else ...[
-        Text(l10n.rkwRefused(slot.auth.failed + slot.auth.nestedFailed)),
-        if (slot.crackFailed)
-          Text(l10n.rkwCrackFailed, style: TextStyle(color: colors.danger)),
-        // What the reader wrote is its own key: nothing to try over it.
-        if (!slot.readerWroteKey) ...[
-          if (next != null)
-            ...offer(l10n.rkwNextKey(next), next)
-          else if (other != null)
-            ...offer(l10n.rkwOtherKey(other), other)
-          else
-            Text(
-              l10n.rkwNoCandidate,
-              style: TextStyle(color: colors.textMuted),
-            ),
-        ],
-      ],
-      if (slot.readerWroteKey) Text(l10n.rkwReaderWrote),
-    ];
-    return Card(
-      margin: const EdgeInsets.only(top: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 4,
-          children: [
-            Text(
-              l10n.rkwSlotTitle('${slot.sector}', slot.keyType.letter),
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w700,
+    final mono = TextStyle(fontFamily: 'monospace', color: colors.textPrimary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text(l10n.rkwKeysTitle, style: TextStyle(color: colors.textSecondary)),
+        for (final slot in slots)
+          Card(
+            margin: const EdgeInsets.only(top: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [
+                  Text(
+                    l10n.rkwSlotTitle('${slot.sector}', slot.keyType.letter),
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (slot.nestedOnly)
+                    Text(
+                      l10n.rkwNestedOnly,
+                      style: TextStyle(color: colors.textMuted),
+                    ),
+                  if (slot.crackFailed)
+                    Text(
+                      l10n.rkwCrackFailed,
+                      style: TextStyle(color: colors.danger),
+                    ),
+                  if (slot.keys.isEmpty)
+                    Text(
+                      l10n.rkwSlotNoKeys,
+                      style: TextStyle(color: colors.textMuted),
+                    ),
+                  for (final key in slot.keys)
+                    if (test?.keys[slot.slot] == key)
+                      Text(
+                        '$key  · ${l10n.rkwTesting}',
+                        style: mono.copyWith(
+                          color: colors.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      )
+                    else
+                      Text(key, style: mono),
+                ],
               ),
             ),
-            ...lines,
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 }

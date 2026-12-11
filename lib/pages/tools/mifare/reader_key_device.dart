@@ -10,6 +10,7 @@ import '../../../components/path.dart';
 import '../../../services/emulate/service.dart';
 import '../../../services/logging.dart';
 import '../../../services/same_flipper.dart';
+import 'reader_auth_log.dart';
 import 'reader_key_wizard.dart';
 
 class FlipperReaderKeyDevice implements ReaderKeyDevice {
@@ -99,10 +100,23 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
     return result.error;
   });
 
+  @override
+  Future<bool> requestEmulationLog() => _onFlipper(() async {
+    try {
+      await _client.appDataExchange(
+        DataExchangeRequest(data: utf8.encode(emulationLogRequest)),
+        priority: _priority,
+      );
+      return true;
+    } on FlipperRpcAppCmdErrorException {
+      return false;
+    }
+  });
+
   /// False when the files cannot be trusted: [EmulateService] closed the run
   /// before Done, on a switch to another Flipper, or the Flipper did not
-  /// answer the exit. Firmware that writes the auth summary answers only once
-  /// it has saved.
+  /// answer the exit. Firmware that writes the emulation log answers only
+  /// once it has saved.
   @override
   Future<bool> stopEmulation() async {
     final ranToDone = _emulate.isRunning;

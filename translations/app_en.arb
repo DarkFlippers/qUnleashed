@@ -10005,28 +10005,25 @@
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a card at it",
   "@toolReaderKeysSubtitle": {"description": "One-line description of the reader-key tool."},
 
-  "rkwIntro": "Enter the UID of a card your reader knows. The Flipper emulates a card with it, and the keys the reader tries are recovered from what it sends.",
+  "rkwIntro": "Enter the UID of the card to make. The Flipper emulates a blank card with it, the keys the reader tries on it are recovered, and then you test them at the reader until it opens.",
   "@rkwIntro": {"description": "Explanation at the top of the reader-key page, before a UID is entered."},
 
   "rkwUidLabel": "Card UID",
   "@rkwUidLabel": {"description": "Label of the field for the card's UID."},
 
-  "rkwUidHint": "4 or 7 bytes in hex, such as 04A1B2C3",
-  "@rkwUidHint": {"description": "Hint under the UID field. The example is literal."},
+  "rkwUidHint": "{count} bytes in hex, such as {example}",
+  "@rkwUidHint": {"description": "Helper under the UID field.", "placeholders": {"count": {"type": "int"}, "example": {"type": "String"}}},
 
-  "rkwUidInvalid": "Enter 4 or 7 bytes in hex",
-  "@rkwUidInvalid": {"description": "Error under the UID field when what was typed is not a UID."},
+  "rkwUidInvalid": "Enter {count} bytes in hex",
+  "@rkwUidInvalid": {"description": "Error under the UID field.", "placeholders": {"count": {"type": "int"}}},
 
-  "rkwTypeLabel": "Card size",
-  "@rkwTypeLabel": {"description": "Label of the choice between MIFARE Classic sizes. The options are 1K and 4K, kept as they are."},
-
-  "rkwStart": "Emulate at the reader",
+  "rkwStart": "Capture at the reader",
   "@rkwStart": {"description": "Button that starts emulating the card at the reader."},
 
   "rkwHoldStill": "Hold the Flipper to the reader and keep it still",
   "@rkwHoldStill": {"description": "Instruction shown while the Flipper emulates the card at the reader."},
 
-  "rkwHoldStillHint": "The reader may try several keys, and needs two tries of each. Tap Done once it gives up or opens.",
+  "rkwHoldStillHint": "The Flipper is a blank card now, so every key the reader tries fails and is recorded. A key is recovered once the reader has tried it twice. Tap Done once the reader gives up.",
   "@rkwHoldStillHint": {"description": "Explanation under the instruction to hold the Flipper still."},
 
   "rkwDone": "Done",
@@ -10035,32 +10032,20 @@
   "rkwWorking": "Working out what the reader did",
   "@rkwWorking": {"description": "Shown while the app stops the emulation, reads the Flipper's logs and recovers keys."},
 
-  "rkwNoReader": "No reader authenticated. Hold the Flipper closer, and check the UID and the card size.",
+  "rkwNoReader": "No reader authenticated. Hold the Flipper closer and capture again.",
   "@rkwNoReader": {"description": "Result of a round in which the reader never tried a key."},
 
   "rkwSlotTitle": "Sector {sector}, key {keyType}",
   "@rkwSlotTitle": {"description": "Heading of one sector key's result. keyType is the letter A or B.", "placeholders": {"sector": {"type": "String"}, "keyType": {"type": "String"}}},
 
-  "rkwOpened": "The reader takes this key",
-  "@rkwOpened": {"description": "Result: the key in the card is the one the reader uses."},
-
-  "rkwRefused": "Refused {count, plural, one{once} other{{count} times}}",
-  "@rkwRefused": {"description": "Result: how many times the reader tried this sector key with a key the card did not have.", "placeholders": {"count": {"type": "int"}}},
-
-  "rkwNestedOnly": "The reader opens this sector only after another one, so its key cannot be recovered here, only tried",
+  "rkwNestedOnly": "Reached only after another sector, so its key cannot be recovered: it is tested with the keys of the others",
   "@rkwNestedOnly": {"description": "Result for a sector the reader only reaches inside another sector's session."},
 
-  "rkwReaderWrote": "The reader wrote its own key here",
-  "@rkwReaderWrote": {"description": "Result: the reader changed this sector's key in the emulated card."},
-
-  "rkwNoCandidate": "No key recovered yet: the reader has to try a key twice in one round. Emulate again and hold the Flipper there longer, or lift it away and back.",
+  "rkwNoCandidate": "No key recovered: the reader has to try a key twice. Capture again and hold the Flipper there longer, or lift it away and back.",
   "@rkwNoCandidate": {"description": "Result for a sector whose key could not be recovered from this round's tries."},
 
   "rkwCrackFailed": "Recovering this key failed",
   "@rkwCrackFailed": {"description": "Result: the key recovery engine failed on this sector."},
-
-  "rkwAnotherRound": "Emulate again",
-  "@rkwAnotherRound": {"description": "Button that starts another round of emulation."},
 
   "rkwSave": "Save card",
   "@rkwSave": {"description": "Button that saves the learnt card to the Flipper's NFC folder."},
@@ -10080,16 +10065,19 @@
   "rkwErrorStorage": "Could not read or write the Flipper''s SD card. Check that the Flipper is still connected.",
   "@rkwErrorStorage": {"description": "Error: a file on the Flipper's SD card could not be read or written."},
 
-  "rkwErrorNoSummary": "The Flipper did not report what the reader did. Its SD card may be full, or its firmware does not report an emulated card''s auths yet.",
-  "@rkwErrorNoSummary": {"description": "Error: the firmware wrote no auth report. NFC, Saved and Extract MFC Keys are the Flipper's menu items."},
+  "rkwErrorNoSummary": "The Flipper did not save what the reader did. Check that its SD card has free space, then try again.",
+  "@rkwErrorNoSummary": {"description": "Error: the firmware wrote no report of the emulation."},
+
+  "rkwErrorFirmware": "This Flipper''s firmware cannot report what a reader does to an emulated card. Update the firmware to use this tool.",
+  "@rkwErrorFirmware": {"description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."},
 
   "rkwErrorCutShort": "The Flipper''s report was cut short. Check that its SD card has free space.",
   "@rkwErrorCutShort": {"description": "Error: the auth report on the Flipper was incomplete."},
 
-  "rkwErrorStop": "The emulation ended before Done, or the Flipper did not confirm it stopped, so this round''s files cannot be trusted. Try again.",
+  "rkwErrorStop": "The emulation ended early, or the Flipper did not confirm it stopped, so this round''s files cannot be trusted. Try again.",
   "@rkwErrorStop": {"description": "Error: the Flipper did not answer when emulation was stopped."},
 
-  "rkwErrorShadow": "The card as the reader left it could not be read. Save what was learnt, go back and start again.",
+  "rkwErrorShadow": "The card as the reader left it could not be read. Go back and start again.",
   "@rkwErrorShadow": {"description": "Error: the card file the reader changed on the Flipper could not be read."},
 
   "rkwErrorEngine": "This version of the app cannot recover keys.",
@@ -10098,18 +10086,51 @@
   "rkwStarting": "Getting the Flipper ready",
   "@rkwStarting": {"description": "Shown while the app uploads the card to the Flipper and starts emulating it."},
 
-  "rkwNextKey": "Next key to try: {key}",
-  "@rkwNextKey": {"description": "A key recovered for this sector, offered to try next. key is 12 hex digits.", "placeholders": {"key": {"type": "String"}}},
-
-  "rkwTryThisKey": "Try this key",
-  "@rkwTryThisKey": {"description": "Button that puts the next key into the card and emulates it again. A constant: recorded screens unmask buttons."},
-
   "rkwErrorBusy": "Another app is open on the Flipper. Close it and try again.",
   "@rkwErrorBusy": {"description": "Error: the Flipper refused to emulate because another app runs on it."},
 
   "rkwErrorUnreadable": "The Flipper reported auths this app cannot match to the card. Update the app and try again.",
   "@rkwErrorUnreadable": {"description": "Error: the Flipper's auth report has lines, none of them readable as this card's."},
 
-  "rkwOtherKey": "Key the reader uses on another sector: {key}",
-  "@rkwOtherKey": {"description": "A key from another sector of this card, offered where none was recovered for this one. key is 12 hex digits.", "placeholders": {"key": {"type": "String"}}}
+  "rkwUidLengthLabel": "UID length",
+  "@rkwUidLengthLabel": {"description": "Label above the choice of a 4- or 7-byte UID."},
+
+  "rkwUidBytes": "{count} bytes",
+  "@rkwUidBytes": {"description": "One choice of UID length.", "placeholders": {"count": {"type": "int"}}},
+
+  "rkwTestTitle": "Test {number}: does the reader open?",
+  "@rkwTestTitle": {"description": "Heading while the Flipper emulates one combination of recovered keys.", "placeholders": {"number": {"type": "int"}}},
+
+  "rkwTestHint": "Hold the Flipper to the reader as you would the card.",
+  "@rkwTestHint": {"description": "Under the test heading."},
+
+  "rkwItOpened": "It opened",
+  "@rkwItOpened": {"description": "Button: the reader opened to the keys under test."},
+
+  "rkwNotOpened": "It did not open",
+  "@rkwNotOpened": {"description": "Button: the reader did not open; the next combination starts."},
+
+  "rkwReaderMissed": "The reader did not try the Flipper, so this test runs again. Hold it closer.",
+  "@rkwReaderMissed": {"description": "Shown when a test round saw no reader auth."},
+
+  "rkwOpenedTitle": "The reader opened with these keys. Save the card to keep them.",
+  "@rkwOpenedTitle": {"description": "Heading once the user said the reader opened."},
+
+  "rkwKeepTesting": "Keep testing",
+  "@rkwKeepTesting": {"description": "Button: go on to the next combination after one opened."},
+
+  "rkwCaptureAgain": "Capture again",
+  "@rkwCaptureAgain": {"description": "Button: emulate a blank card again to record the reader's keys."},
+
+  "rkwAllTested": "{count, plural, one{The one test did not open.} other{None of the {count} tests opened.}} Capture again and hold the Flipper there longer: the reader may have more keys to try.",
+  "@rkwAllTested": {"description": "Shown when every combination of recovered keys was tested.", "placeholders": {"count": {"type": "int"}}},
+
+  "rkwKeysTitle": "Keys the reader tried, the last tried first",
+  "@rkwKeysTitle": {"description": "Heading of the list of recovered keys per sector."},
+
+  "rkwTesting": "testing",
+  "@rkwTesting": {"description": "Marks the key of a sector that the current test uses."},
+
+  "rkwSlotNoKeys": "No key recovered",
+  "@rkwSlotNoKeys": {"description": "A sector the reader tried with no key recovered for it."}
 }

@@ -1,8 +1,8 @@
 // Learn Reader Keys as the user drives it: a UID that will not do, or no
-// Flipper, is said and starts nothing; Done finishes the round; a found key is
-// one tap from the next round, the key just refused sorting behind the rest;
-// Save names the card once, never over another file, even from a failure;
-// and a failure that trying again cannot fix offers no retry.
+// Flipper, is said and starts nothing; Done ends the capture and the first
+// test follows; one tap answers a test and the next one runs; a test that
+// opened offers Save, which names the card once and never writes over another
+// file; and a failure that trying again cannot fix offers no retry.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -30,10 +30,11 @@ void Function(Map<String, String>) _reader(
   int failed = 0,
 }) => readerRound(lines, [authLine(0, 'A', ok: ok, failed: failed)]);
 
-/// Two halves the fake crack opens to key [id].
-List<String> _twice(int id) => [
-  line(id, id, uid: _cuid),
-  line(id, id, uid: _cuid),
+/// A reader trying keys 1, 2 and 3 in turn, twice over.
+List<String> _threeKeys() => [
+  line(1, 2, uid: _cuid),
+  line(3, 1, uid: _cuid),
+  line(2, 3, uid: _cuid),
 ];
 
 class _Harness {
@@ -43,18 +44,17 @@ class _Harness {
   final device = FakeDevice();
   final FakeReaderCrack recoverer;
   final client = FakeAppClient();
-  final built = <(List<int>, MfcType)>[];
+  final built = <List<int>>[];
 
   Widget page() => MaterialApp(
     theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
     home: ReaderKeyWizardPage(
       client: client,
-      wizardFor: (uid, type) {
-        built.add((uid, type));
+      wizardFor: (uid) {
+        built.add(uid);
         return ReaderKeyWizard(
           device: device,
           uid: uid,
-          type: type,
           recoverer: recoverer,
           filterOver: FakeReaderKeys.new,
         );
@@ -86,13 +86,22 @@ Future<_Harness> _started(
   return h;
 }
 
-/// A finished round, from a reader that tried key 1 and was refused.
-Future<_Harness> _roundDone(WidgetTester tester) async {
+/// The first test, after a capture of a reader trying keys 1, 2 and 3.
+Future<_Harness> _testing(WidgetTester tester) async {
   final h = await _started(
     tester,
-    setUp: (d) => d.onStop = _reader(_twice(1), failed: 2),
+    setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
   );
   await tester.tap(find.text(l10n.rkwDone));
+  await _settle(tester);
+  h.device.onStop = _reader(const [], ok: 1);
+  return h;
+}
+
+/// A test the user said opened.
+Future<_Harness> _opened(WidgetTester tester) async {
+  final h = await _testing(tester);
+  await tester.tap(find.text(l10n.rkwItOpened));
   await _settle(tester);
   return h;
 }
@@ -117,10 +126,13 @@ Future<void> _saveAs(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+String? _emulated(FakeDevice device, int sector) =>
+    MfcDump.parse(device.files[device.emulating]!).keyOf(sector, MfcKeyType.a);
+
 void main() {
-  test('a UID is 4 or 7 bytes of hex, spaced or not', () {
-    expect(parseUid('11 22 33 4f'), [0x11, 0x22, 0x33, 0x4F]);
-    expect(parseUid('04:A1:B2:F3:C4:D5:E6'), [
+  test('a UID is as many bytes of hex as asked, spaced or not', () {
+    expect(parseUid('11 22 33 4f', length: 4), [0x11, 0x22, 0x33, 0x4F]);
+    expect(parseUid('04:A1:B2:F3:C4:D5:E6', length: 7), [
       4,
       0xA1,
       0xB2,
@@ -129,12 +141,13 @@ void main() {
       0xD5,
       0xE6,
     ]);
-    expect(parseUid('112233'), isNull);
-    expect(parseUid('1122334455'), isNull);
-    expect(parseUid('1122334G'), isNull);
-    expect(parseUid('88 22 33 44'), isNull, reason: 'a cascade tag');
-    expect(parseUid('04 A1 B2 88 C4 D5 E6'), isNull);
-    expect(parseUid('04 88 B2 F3 C4 D5 E6'), hasLength(7));
+    expect(parseUid('04:A1:B2:F3:C4:D5:E6', length: 4), isNull);
+    expect(parseUid('11223344', length: 7), isNull);
+    expect(parseUid('112233', length: 4), isNull);
+    expect(parseUid('1122334G', length: 4), isNull);
+    expect(parseUid('88 22 33 44', length: 4), isNull, reason: 'cascade tag');
+    expect(parseUid('04 A1 B2 88 C4 D5 E6', length: 7), isNull);
+    expect(parseUid('04 88 B2 F3 C4 D5 E6', length: 7), hasLength(7));
   });
 
   testWidgets('a UID that will not do is said, and starts nothing', (
@@ -144,12 +157,39 @@ void main() {
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
 
-    await tester.enterText(find.byType(TextField), '1122');
+    await tester.enterText(find.byType(TextField), '04 A1 B2 F3 C4 D5 E6');
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
 
-    expect(find.text(l10n.rkwUidInvalid), findsOneWidget);
+    expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget);
     expect(h.built, isEmpty);
+
+    await tester.tap(find.text(l10n.rkwUidBytes(7)));
+    await tester.pump();
+    expect(
+      find.text(l10n.rkwUidInvalid(7)),
+      findsNothing,
+      reason: 'not yet tried at the new length',
+    );
+  });
+
+  testWidgets('7 bytes takes a 7-byte UID', (tester) async {
+    final h = _Harness();
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    await tester.tap(find.text(l10n.rkwUidBytes(7)));
+    await tester.pump();
+    expect(find.text(l10n.rkwUidHint(7, '04A1B2C3D4E5F6')), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '04 A1 B2 F3 C4 D5 E6');
+    await tester.tap(find.text(l10n.rkwStart));
+    await _settle(tester);
+
+    expect(h.built.single, [0x04, 0xA1, 0xB2, 0xF3, 0xC4, 0xD5, 0xE6]);
+    expect(
+      MfcDump.parse(h.device.files[h.device.emulating]!).type,
+      MfcType.classic1k,
+    );
   });
 
   testWidgets('Enter and a tap in one frame build one wizard', (tester) async {
@@ -179,88 +219,114 @@ void main() {
     expect(h.built, isEmpty);
   });
 
-  testWidgets('a round runs from the UID to a key to try', (tester) async {
-    final h = _Harness();
-    addTearDown(h.client.close);
-    h.device.onStop = _reader([
-      line(1, 2, uid: _cuid),
-      line(1, 2, uid: _cuid),
-    ], failed: 4);
-    await tester.pumpWidget(h.page());
-
-    await tester.enterText(find.byType(TextField), '11 11 11 11');
-    await tester.tap(find.text('4K'));
-    await tester.pump();
-    await tester.tap(find.text(l10n.rkwStart));
-    await _settle(tester);
-
-    expect(h.built.single.$1, [0x11, 0x11, 0x11, 0x11]);
-    expect(h.built.single.$2, MfcType.classic4k);
-    expect(
-      MfcDump.parse(h.device.files[h.device.emulating]!).type,
-      MfcType.classic4k,
+  testWidgets('a capture leads to the tests, one tap each', (tester) async {
+    final h = await _started(
+      tester,
+      setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
     );
     expect(find.text(l10n.rkwHoldStill), findsOneWidget);
+    expect(_emulated(h.device, 0), 'FFFFFFFFFFFF');
 
     await tester.tap(find.text(l10n.rkwDone));
     await _settle(tester);
-    expect(find.text(l10n.rkwRefused(4)), findsOneWidget);
-    expect(find.text(l10n.rkwNextKey(keyHex(1))), findsOneWidget);
+    expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
+    expect(find.text(l10n.rkwKeysTitle), findsOneWidget);
+    expect(find.text('${keyHex(3)}  · ${l10n.rkwTesting}'), findsOneWidget);
+    expect(find.text(keyHex(2)), findsOneWidget);
+    expect(find.text(keyHex(1)), findsOneWidget);
+    expect(_emulated(h.device, 0), keyHex(3));
 
-    await tester.tap(find.text(l10n.rkwTryThisKey));
+    h.device.onStop = _reader(const [], ok: 1);
+    await tester.tap(find.text(l10n.rkwNotOpened));
     await _settle(tester);
-    expect(find.text(l10n.rkwHoldStill), findsOneWidget);
-    expect(
-      MfcDump.parse(h.device.files[h.device.emulating]!).keyOf(0, MfcKeyType.a),
-      keyHex(1),
-    );
+    expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
+    expect(find.text('${keyHex(2)}  · ${l10n.rkwTesting}'), findsOneWidget);
+    expect(_emulated(h.device, 0), keyHex(2));
 
-    h.device.onStop = _reader(const [], failed: 1);
-    await tester.tap(find.text(l10n.rkwDone));
+    await tester.tap(find.text(l10n.rkwItOpened));
     await _settle(tester);
-    expect(
-      find.text(l10n.rkwNextKey(keyHex(2))),
-      findsOneWidget,
-      reason: 'the key just refused sorts behind the rest',
-    );
+    expect(find.text(l10n.rkwOpenedTitle), findsOneWidget);
+    expect(h.device.emulating, isNull);
+
+    await tester.tap(find.text(l10n.rkwKeepTesting));
+    await _settle(tester);
+    expect(find.text(l10n.rkwTestTitle(3)), findsOneWidget);
   });
 
-  testWidgets('the one key cracked, once refused, is not offered again', (
+  testWidgets('a test the reader missed says so', (tester) async {
+    final h = await _testing(tester);
+    h.device.onStop = readerRound(const [], const []);
+
+    await tester.tap(find.text(l10n.rkwNotOpened));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
+    expect(find.text(l10n.rkwReaderMissed), findsOneWidget);
+  });
+
+  testWidgets('every test done says how many, and captures again', (
     tester,
   ) async {
-    final h = await _roundDone(tester);
-    await tester.tap(find.text(l10n.rkwTryThisKey));
+    final h = await _testing(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+    }
+    expect(find.text(l10n.rkwAllTested(3)), findsOneWidget);
+
+    await tester.tap(find.text(l10n.rkwCaptureAgain));
     await _settle(tester);
 
-    h.device.onStop = _reader(const [], failed: 1);
-    await tester.tap(find.text(l10n.rkwDone));
-    await _settle(tester);
-
-    expect(find.text(l10n.rkwTryThisKey), findsNothing);
-    expect(find.text(l10n.rkwNoCandidate), findsOneWidget);
+    expect(find.text(l10n.rkwHoldStill), findsOneWidget);
+    expect(_emulated(h.device, 0), 'FFFFFFFFFFFF');
   });
 
-  testWidgets('a sector reached only nested is offered the key another '
-      'opened', (tester) async {
-    final h = await _roundDone(tester);
-    await tester.tap(find.text(l10n.rkwTryThisKey));
-    await _settle(tester);
+  testWidgets('no reader is said', (tester) async {
+    await _started(
+      tester,
+      setUp: (d) => d.onStop = readerRound(const [], const []),
+    );
 
-    h.device.onStop = readerRound(const [], [
-      authLine(0, 'A', ok: 1),
-      authLine(14, 'B', nested: 2),
-    ]);
     await tester.tap(find.text(l10n.rkwDone));
     await _settle(tester);
-    expect(find.text(l10n.rkwOtherKey(keyHex(1))), findsOneWidget);
 
-    await tester.tap(find.text(l10n.rkwTryThisKey));
-    await _settle(tester);
-    expect(
-      MfcDump.parse(h.device.files[h.device.emulating]!)
-          .keyOf(14, MfcKeyType.b),
-      keyHex(1),
+    expect(find.text(l10n.rkwNoReader), findsOneWidget);
+    expect(find.text(l10n.rkwCaptureAgain), findsOneWidget);
+  });
+
+  testWidgets('a sector with no key and one reached only nested say so', (
+    tester,
+  ) async {
+    await _started(
+      tester,
+      setUp: (d) => d.onStop = readerRound(
+        [line(1, 2, uid: _cuid)],
+        [authLine(0, 'A', failed: 2), authLine(14, 'B', nested: 1)],
+      ),
     );
+
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwNoCandidate), findsOneWidget);
+    expect(find.text(l10n.rkwSlotNoKeys), findsNWidgets(2));
+    expect(find.text(l10n.rkwNestedOnly), findsOneWidget);
+  });
+
+  testWidgets('a crack that failed is said, by its sector key', (tester) async {
+    await _started(
+      tester,
+      recoverer: FakeReaderCrack(
+        onAttack: (_) => throw StateError('engine crashed'),
+      ),
+      setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
+    );
+
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwCrackFailed), findsOneWidget);
+    expect(find.text(l10n.rkwNoCandidate), findsOneWidget);
   });
 
   testWidgets('getting the Flipper ready is not said to be reading a round', (
@@ -284,7 +350,7 @@ void main() {
 
   group('Save', () {
     testWidgets('names the card once, offering its UID', (tester) async {
-      final h = await _roundDone(tester);
+      final h = await _opened(tester);
 
       await tester.tap(find.text(l10n.rkwSave));
       await tester.pumpAndSettle();
@@ -302,12 +368,17 @@ void main() {
       await _saveAs(tester, 'door.nfc');
 
       expect(h.device.files.keys, contains('/ext/nfc/door.nfc'));
+      expect(
+        MfcDump.parse(h.device.files['/ext/nfc/door.nfc']!)
+            .keyOf(0, MfcKeyType.a),
+        keyHex(3),
+      );
       expect(find.text(l10n.rkwSaved('door.nfc')), findsOneWidget);
       expect(h.device.writes, writes + 1);
     });
 
     testWidgets('never over a file, and says when it fails', (tester) async {
-      final h = await _roundDone(tester);
+      final h = await _opened(tester);
       h.device.files['/ext/nfc/door.nfc'] = 'mine';
 
       await _saveAs(tester, 'door');
@@ -321,21 +392,25 @@ void main() {
   });
 
   group('a failure', () {
-    testWidgets('that may pass is said, with a retry and a save', (
-      tester,
-    ) async {
+    testWidgets('that may pass is said, with a retry', (tester) async {
       final h = await _started(
         tester,
         setUp: (d) => d.refuse = EmulateError.busy,
       );
 
       expect(find.text(l10n.rkwErrorBusy), findsOneWidget);
-      expect(find.text(l10n.rkwSave), findsOneWidget);
 
       h.device.refuse = null;
       await tester.tap(find.text(l10n.commonRetry));
       await _settle(tester);
       expect(find.text(l10n.rkwHoldStill), findsOneWidget);
+    });
+
+    testWidgets('of the firmware is said, without a retry', (tester) async {
+      await _started(tester, setUp: (d) => d.refuseLog = true);
+
+      expect(find.text(l10n.rkwErrorFirmware), findsOneWidget);
+      expect(find.text(l10n.commonRetry), findsNothing);
     });
 
     testWidgets('that will not pass is said, without one', (tester) async {
@@ -344,14 +419,13 @@ void main() {
         recoverer: FakeReaderCrack(
           onAttack: (_) => throw const NativeEngineUnavailable('no library'),
         ),
-        setUp: (d) => d.onStop = _reader(_twice(1), failed: 4),
+        setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
       );
       await tester.tap(find.text(l10n.rkwDone));
       await _settle(tester);
 
       expect(find.text(l10n.rkwErrorEngine), findsOneWidget);
       expect(find.text(l10n.commonRetry), findsNothing);
-      expect(find.text(l10n.rkwSave), findsOneWidget);
       expect(h.device.stops, 1);
     });
   });

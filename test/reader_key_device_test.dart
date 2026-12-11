@@ -21,6 +21,9 @@ class _Client extends FakeAppClient {
 
   final bool connecting;
   final sizes = <String, int>{};
+
+  /// Answers a DataExchange as firmware that does not know it.
+  bool refuseExchange = false;
   final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
@@ -63,6 +66,15 @@ class _Client extends FakeAppClient {
         ),
       ];
     }
+    if (request.hasAppDataExchangeRequest()) {
+      calls.add(
+        'appDataExchange(${utf8.decode(request.appDataExchangeRequest.data)})',
+      );
+      if (refuseExchange) {
+        throw rpcFailure(FlipperRpcAppCmdErrorException.new);
+      }
+      return const [];
+    }
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
       calls.add('storageDelete($path)');
@@ -81,13 +93,32 @@ class _Client extends FakeAppClient {
 }
 
 void main() {
-  const path = '/ext/nfc/.mfkey32_auths.log';
+  const path = '/ext/nfc/.mfc_emulation.log';
 
   late _Client client;
 
   setUp(() {
     client = _Client();
     addTearDown(client.close);
+  });
+
+  group('the emulation log', () {
+    test('is asked for by name', () async {
+      expect(
+        await FlipperReaderKeyDevice(client).requestEmulationLog(),
+        isTrue,
+      );
+      expect(client.calls, ['appDataExchange(mfc_emulation_log)']);
+    });
+
+    test('refused is firmware without it, not a throw', () async {
+      client.refuseExchange = true;
+
+      expect(
+        await FlipperReaderKeyDevice(client).requestEmulationLog(),
+        isFalse,
+      );
+    });
   });
 
   group('a read', () {
