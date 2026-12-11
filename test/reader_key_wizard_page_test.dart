@@ -17,7 +17,8 @@ import 'package:qunleashed/services/native.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'fake_app_client.dart' show FakeAppClient;
-import 'reader_key_wizard_test.dart' show FakeDevice, authLine, readerRound;
+import 'reader_key_wizard_test.dart'
+    show FakeDevice, authLine, readerRound, threeKeys;
 import 'recover_reader_keys_test.dart'
     show FakeReaderCrack, FakeReaderKeys, keyHex, line;
 
@@ -29,13 +30,6 @@ void Function(Map<String, String>) _reader(
   int ok = 0,
   int failed = 0,
 }) => readerRound(lines, [authLine(0, 'A', ok: ok, failed: failed)]);
-
-/// A reader trying keys 1, 2 and 3 in turn, twice over.
-List<String> _threeKeys() => [
-  line(1, 2, uid: _cuid),
-  line(3, 1, uid: _cuid),
-  line(2, 3, uid: _cuid),
-];
 
 class _Harness {
   _Harness({FakeReaderCrack? recoverer})
@@ -90,7 +84,7 @@ Future<_Harness> _started(
 Future<_Harness> _testing(WidgetTester tester) async {
   final h = await _started(
     tester,
-    setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
+    setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
   );
   await tester.tap(find.text(l10n.rkwDone));
   await _settle(tester);
@@ -125,9 +119,6 @@ Future<void> _saveAs(WidgetTester tester, String name) async {
   );
   await tester.pumpAndSettle();
 }
-
-String? _emulated(FakeDevice device, int sector) =>
-    MfcDump.parse(device.files[device.emulating]!).keyOf(sector, MfcKeyType.a);
 
 void main() {
   test('a UID is as many bytes of hex as asked, spaced or not', () {
@@ -222,10 +213,10 @@ void main() {
   testWidgets('a capture leads to the tests, one tap each', (tester) async {
     final h = await _started(
       tester,
-      setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
+      setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
     );
     expect(find.text(l10n.rkwHoldStill), findsOneWidget);
-    expect(_emulated(h.device, 0), 'FFFFFFFFFFFF');
+    expect(h.device.emulated(0), 'FFFFFFFFFFFF');
 
     await tester.tap(find.text(l10n.rkwDone));
     await _settle(tester);
@@ -234,14 +225,14 @@ void main() {
     expect(find.text('${keyHex(3)}  · ${l10n.rkwTesting}'), findsOneWidget);
     expect(find.text(keyHex(2)), findsOneWidget);
     expect(find.text(keyHex(1)), findsOneWidget);
-    expect(_emulated(h.device, 0), keyHex(3));
+    expect(h.device.emulated(0), keyHex(3));
 
     h.device.onStop = _reader(const [], ok: 1);
     await tester.tap(find.text(l10n.rkwNotOpened));
     await _settle(tester);
     expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
     expect(find.text('${keyHex(2)}  · ${l10n.rkwTesting}'), findsOneWidget);
-    expect(_emulated(h.device, 0), keyHex(2));
+    expect(h.device.emulated(0), keyHex(2));
 
     await tester.tap(find.text(l10n.rkwItOpened));
     await _settle(tester);
@@ -276,7 +267,7 @@ void main() {
     final h = await _started(
       tester,
       setUp: (d) => d.onStop = readerRound(
-        [..._threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
+        [...threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
         [authLine(0, 'A', failed: 6), authLine(14, 'A', failed: 2)],
       ),
     );
@@ -317,7 +308,7 @@ void main() {
     await _settle(tester);
 
     expect(find.text(l10n.rkwHoldStill), findsOneWidget);
-    expect(_emulated(h.device, 0), 'FFFFFFFFFFFF');
+    expect(h.device.emulated(0), 'FFFFFFFFFFFF');
   });
 
   testWidgets('no reader is said', (tester) async {
@@ -358,7 +349,7 @@ void main() {
       recoverer: FakeReaderCrack(
         onAttack: (_) => throw StateError('engine crashed'),
       ),
-      setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
+      setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
     );
 
     await tester.tap(find.text(l10n.rkwDone));
@@ -458,7 +449,7 @@ void main() {
         recoverer: FakeReaderCrack(
           onAttack: (_) => throw const NativeEngineUnavailable('no library'),
         ),
-        setUp: (d) => d.onStop = _reader(_threeKeys(), failed: 6),
+        setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
       );
       await tester.tap(find.text(l10n.rkwDone));
       await _settle(tester);

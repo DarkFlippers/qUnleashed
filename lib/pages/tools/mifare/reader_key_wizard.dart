@@ -26,7 +26,6 @@ import '../../../services/emulate/service.dart' show EmulateError;
 import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/native.dart';
-import 'key_nonce_parser.dart';
 import 'known_key_filter.dart';
 import 'mfc_dump.dart';
 import 'mfkey32_models.dart';
@@ -122,8 +121,8 @@ class ReaderKeySlot {
   const ReaderKeySlot({
     required this.slot,
     required this.keys,
-    this.nestedOnly = false,
-    this.crackFailed = false,
+    required this.nestedOnly,
+    required this.crackFailed,
   });
 
   final ReaderSlot slot;
@@ -204,10 +203,11 @@ class WizardTesting extends ReaderKeyWizardState {
   final bool readerMissed;
 }
 
-/// The reader opened with [test]'s keys, which the dump holds to be saved.
+/// The reader opened with [test]'s keys, which [dump] holds to be saved.
 class WizardOpened extends ReaderKeyWizardState {
-  const WizardOpened(this.test, {this.more = true});
+  const WizardOpened(this.test, this.dump, {this.more = true});
   final ReaderKeyTest test;
+  final MfcDump dump;
 
   /// False once the tests after it ran out and none opened: the run is back
   /// at it.
@@ -271,9 +271,8 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// stops there.
   bool _opened = false;
 
-  /// The last test that opened, and the dump that held it: where the run goes
-  /// back to, for Save, once the tests after it run out.
-  (ReaderKeyTest, MfcDump)? _openedAt;
+  /// Where the run goes back to, for Save, once the tests after it run out.
+  WizardOpened? _lastOpened;
 
   /// The reader made no auth to the last capture, or none to the keys under
   /// the last test: a test runs again, and a capture is said to have met no
@@ -290,6 +289,8 @@ class ReaderKeyWizard extends ChangeNotifier {
   final _nestedFailed = <ReaderSlot>{};
 
   final _keys = <ReaderSlot, List<String>>{};
+
+  /// Those whose attack threw.
   final _crackFailed = <ReaderSlot>{};
 
   /// One entry per round the reader authenticated in: the key the dump held
@@ -299,10 +300,11 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   int _tests = 0;
 
-  MfcDump get dump => _dump;
-
   /// Combinations emulated so far.
   int get testsRun => _tests;
+
+  /// Whether capturing again can lead to another test.
+  bool get canCapture => _tests < readerKeyTestCap;
   ReaderKeyWizardState get state => _state;
 
   /// What the run has learnt, by sector, key A before B.
@@ -327,10 +329,9 @@ class ReaderKeyWizard extends ChangeNotifier {
       ? {...?_keys[slot], for (final other in sorted) ...?_keys[other]}
       : _keys[slot] ?? const [];
 
-  bool get _roundRunning =>
-      _state is WizardBusy ||
-      _state is WizardCapturing ||
-      _state is WizardTesting;
+  bool get _emulating => _state is WizardCapturing || _state is WizardTesting;
+
+  bool get _roundRunning => _state is WizardBusy || _emulating;
 
   String get _base => '$readerKeyWizardFolder/${_dump.uidHex}';
 
@@ -343,7 +344,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Emulates a blank card, so that every key the reader tries is recovered.
   /// What earlier rounds found stays.
   Future<void> startCapture() async {
-    if (_roundRunning) return;
+    if (_roundRunning || !canCapture) return;
     _dump = _blank;
     // A capture starts from the blank card: the start deletes any shadow.
     _shadowUnread = false;
@@ -412,31 +413,36 @@ class ReaderKeyWizard extends ChangeNotifier {
     } catch (e, st) {
       return _fail(ReaderKeyWizardError.emulate, 'start', e, st);
     }
-    if (refused == null) {
-      _shadowUnread = true;
-      final bool logged;
-      try {
-        // Firmware that saves nothing for the round says so now, before the
-        // user holds the Flipper to the reader for nothing.
-        logged = await _device.requestEmulationLog();
-      } catch (e, st) {
-        await _stopUnread();
-        return _fail(ReaderKeyWizardError.emulate, 'log request', e, st);
-      }
-      if (_disposed || !logged) {
-        // The reader would go on talking to an emulation nobody stops.
-        await _stopUnread();
-        if (!logged) {
-          LogService.warn('[ReaderKeyWizard] emulation log refused');
-          return _emit(const WizardFailed(ReaderKeyWizardError.firmware));
-        }
-      }
+    if (refused != null) {
+      return _emit(
+        WizardFailed(
+          refused == EmulateError.busy
+              ? ReaderKeyWizardError.busy
+              : ReaderKeyWizardError.emulate,
+        ),
+      );
     }
-    _emit(switch ((refused, _test)) {
-      (null, null) => const WizardCapturing(),
-      (null, final test?) => WizardTesting(test, readerMissed: _missed),
-      (EmulateError.busy, _) => const WizardFailed(ReaderKeyWizardError.busy),
-      _ => const WizardFailed(ReaderKeyWizardError.emulate),
+    _shadowUnread = true;
+    // From here on a failure stops the emulation: the reader would go on
+    // talking to it with nobody to stop it.
+    final bool logged;
+    try {
+      // Firmware that saves nothing for the round says so now, before the
+      // user holds the Flipper to the reader for nothing.
+      logged = await _device.requestEmulationLog();
+    } catch (e, st) {
+      await _stopUnread();
+      return _fail(ReaderKeyWizardError.emulate, 'log request', e, st);
+    }
+    if (!logged) {
+      await _stopUnread();
+      LogService.warn('[ReaderKeyWizard] emulation log refused');
+      return _emit(const WizardFailed(ReaderKeyWizardError.firmware));
+    }
+    if (_disposed) return _stopUnread();
+    _emit(switch (_test) {
+      null => const WizardCapturing(),
+      final test => WizardTesting(test, readerMissed: _missed),
     });
   }
 
@@ -484,9 +490,9 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     if (!read || _disposed) return;
     if (_opened) {
-      final test = _test!;
-      _openedAt = (test, _dump);
-      return _emit(WizardOpened(test));
+      final opened = WizardOpened(_test!, _dump);
+      _lastOpened = opened;
+      return _emit(opened);
     }
     await _next();
   }
@@ -494,8 +500,10 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Reads the round back into what the run knows. False when it emitted why
   /// it could not.
   Future<bool> _readBack() async {
-    final shadow = await _device.read(_shadowPath);
-    final bytes = await _device.read(pathEmulationLog);
+    final [shadow, bytes] = await Future.wait([
+      _device.read(_shadowPath),
+      _device.read(pathEmulationLog),
+    ]);
     // All read: what fails from here on, reading again would not mend.
     _readPending = false;
     final written = shadow == null ? null : _parseShadow(shadow);
@@ -505,8 +513,10 @@ class ReaderKeyWizard extends ChangeNotifier {
       _emit(const WizardFailed(ReaderKeyWizardError.noEmulationLog));
       return false;
     }
-    final log = utf8.decode(bytes, allowMalformed: true);
-    final parsed = parseReaderAuthLog(log, cuid: _dump.cuid);
+    final parsed = parseReaderAuthLog(
+      utf8.decode(bytes, allowMalformed: true),
+      cuid: _dump.cuid,
+    );
     if (parsed == null) {
       LogService.warn('[ReaderKeyWizard] the emulation log has no End');
       _emit(const WizardFailed(ReaderKeyWizardError.emulationLogCutShort));
@@ -525,11 +535,7 @@ class ReaderKeyWizard extends ChangeNotifier {
       }
     }
 
-    final nonces = KeyNonceParser.parse(log)
-        .where((n) => n.uid == _dump.cuid)
-        .toList();
-    final crackFailed = await _crack(nonces);
-    if (_disposed) return false;
+    await _crack(parsed.nonces);
 
     // A sector past the card's has no key to hold.
     final auths = [
@@ -553,7 +559,6 @@ class ReaderKeyWizard extends ChangeNotifier {
       if (auth.failed > 0) _plainFailed.add(slot);
       if (auth.nestedFailed > 0) _nestedFailed.add(slot);
     }
-    _crackFailed.addAll(crackFailed);
     if (written != null) _takeWritten(written);
     _shadowUnread = false;
     return true;
@@ -585,10 +590,8 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
     final keys = _untested();
     if (keys == null || _tests >= readerKeyTestCap) {
-      if (_openedAt case (final test, final dump)?) {
-        _test = test;
-        _dump = dump;
-        return _emit(WizardOpened(test, more: false));
+      if (_lastOpened case final opened?) {
+        return _emit(WizardOpened(opened.test, opened.dump, more: false));
       }
       return _emit(
         WizardStuck(
@@ -621,22 +624,16 @@ class ReaderKeyWizard extends ChangeNotifier {
         if (slot.keys.isNotEmpty)
           (
             slot.slot,
-            [
-              ...slot.keys,
-              if (_blank.keyOf(slot.sector, slot.keyType) case final blank?
-                  when !slot.keys.contains(blank))
-                blank,
-            ],
+            {...slot.keys, ?_blank.keyOf(slot.sector, slot.keyType)}.toList(),
           ),
     ];
     if (dims.isEmpty) return null;
-    final slotsOf = [for (final (slot, _) in dims) slot];
     final at = List.filled(dims.length, 0);
     while (true) {
       final keys = {
         for (var i = 0; i < dims.length; i++) dims[i].$1: dims[i].$2[at[i]],
       };
-      final met = _metTo(keys, slotsOf);
+      final met = _metTo(keys, dims);
       if (met == null) return keys;
       // Every combination agreeing up to that sector key meets the same
       // round: on past them all.
@@ -652,10 +649,13 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// How far into [dims] the rounds [keys] would meet go, the shortest of
   /// them; null when it meets none.
-  int? _metTo(Map<ReaderSlot, String> keys, List<ReaderSlot> dims) {
+  int? _metTo(
+    Map<ReaderSlot, String> keys,
+    List<(ReaderSlot, List<String>)> dims,
+  ) {
     int? shortest;
     for (final round in _rounds) {
-      final depth = dims.lastIndexWhere(round.containsKey);
+      final depth = dims.lastIndexWhere((d) => round.containsKey(d.$1));
       // One that got to none of them, when others did, was cut short.
       if (depth < 0 || (shortest != null && depth >= shortest)) continue;
       if (round.entries.every(
@@ -667,18 +667,16 @@ class ReaderKeyWizard extends ChangeNotifier {
     return shortest;
   }
 
-  /// Writes the dump to [path], a `.nfc`, unless a file is there or a shadow
+  /// Writes [dump] to [path], a `.nfc`, unless a file is there or a shadow
   /// beside it, which the Flipper would load in its place.
-  Future<ReaderKeySave> save(String path) async {
-    // Now: a test started meanwhile puts its keys in the dump.
-    final text = _dump.render();
+  Future<ReaderKeySave> save(String path, MfcDump dump) async {
     final shadow = '${path.substring(0, path.length - '.nfc'.length)}.shd';
     try {
       if (await _device.size(path) != null ||
           await _device.size(shadow) != null) {
         return ReaderKeySave.exists;
       }
-      await _device.write(path, text);
+      await _device.write(path, dump.render());
       return ReaderKeySave.saved;
     } catch (e, st) {
       LogService.warn(
@@ -696,43 +694,60 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
   }
 
-  /// Cracks this round's nonces into [_keys]. Returns the sector keys whose
-  /// attack threw; throws [NativeEngineUnavailable] when there is no engine
-  /// to attack with, which no later round will have either.
-  Future<Set<ReaderSlot>> _crack(List<MfKey32Nonce> nonces) async {
-    final failed = <ReaderSlot>{};
-    for (final group in groupReaderNonces(nonces)) {
-      final sector = int.tryParse(group.first.sectorName);
-      final keyType = MfcKeyType.ofLetter(group.first.keyName);
-      if (sector == null || keyType == null) continue;
-      final slot = (sector, keyType);
-      final recovery = await recoverReaderKeys(
-        group,
-        recoverer: _recoverer,
-        filterOver: _filterOver,
-        shouldStop: () => _disposed,
-        logTag: 'ReaderKeyWizard',
+  /// Cracks this round's nonces into [_keys], and the sector keys whose
+  /// attack threw into [_crackFailed]; throws [NativeEngineUnavailable] when
+  /// there is no engine to attack with, which no later round will have either.
+  Future<void> _crack(List<MfKey32Nonce> nonces) async {
+    final groups = groupReaderNonces(nonces);
+    if (groups.isEmpty) return;
+    // A test's reader fails with the keys it was found to try: those open
+    // their nonces without an attack.
+    KnownKeyFilter found;
+    try {
+      found = _filterOver({for (final keys in _keys.values) ...keys});
+    } catch (e, st) {
+      LogService.warn(
+        '[ReaderKeyWizard] filter over keys found unavailable: '
+        '${LogService.describe(e, st)}',
       );
-      if (recovery.failure case (:final error, :final stack)) {
-        if (error is NativeEngineUnavailable) {
-          Error.throwWithStackTrace(error, stack);
-        }
-        failed.add(slot);
-        LogService.error(
-          '[ReaderKeyWizard] mfkey32 failed on ${slot.$1}/${slot.$2.name}: '
-          '${LogService.describe(error, stack)}',
-        );
-      }
-      // Found in the order the reader first tried them, no dictionary being
-      // asked; reversed, the end of the reader's turn goes first.
-      final known = _keys.putIfAbsent(slot, () => []);
-      for (final key in recovery.keys.reversed) {
-        final hex = formatMifareKey(key.toInt());
-        if (!known.contains(hex)) known.add(hex);
-      }
-      if (_disposed) break;
+      found = const NoKnownKeys();
     }
-    return failed;
+    try {
+      for (final group in groups) {
+        final sector = int.tryParse(group.first.sectorName);
+        final keyType = MfcKeyType.ofLetter(group.first.keyName);
+        if (sector == null || keyType == null) continue;
+        final slot = (sector, keyType);
+        final recovery = await recoverReaderKeys(
+          group,
+          recoverer: _recoverer,
+          filterOver: _filterOver,
+          dictionaries: found,
+          shouldStop: () => _disposed,
+          logTag: 'ReaderKeyWizard',
+        );
+        if (recovery.failure case (:final error, :final stack)) {
+          if (error is NativeEngineUnavailable) {
+            Error.throwWithStackTrace(error, stack);
+          }
+          _crackFailed.add(slot);
+          LogService.error(
+            '[ReaderKeyWizard] mfkey32 failed on ${slot.$1}/${slot.$2.name}: '
+            '${LogService.describe(error, stack)}',
+          );
+        }
+        // Found in the order the reader first tried them, those found before
+        // among them; reversed, the end of the reader's turn goes first.
+        final known = _keys.putIfAbsent(slot, () => []);
+        for (final key in recovery.keys.reversed) {
+          final hex = formatMifareKey(key.toInt());
+          if (!known.contains(hex)) known.add(hex);
+        }
+        if (_disposed) break;
+      }
+    } finally {
+      found.dispose();
+    }
   }
 
   void _fail(
@@ -759,7 +774,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     _disposed = true;
     // Left emulating, the Flipper would answer the reader until someone
     // closed the NFC app by hand. A start still under way stops itself.
-    if (_state is WizardCapturing || _state is WizardTesting) {
+    if (_emulating) {
       unawaited(
         guarded('[ReaderKeyWizard] stop on dispose', _device.stopEmulation),
       );

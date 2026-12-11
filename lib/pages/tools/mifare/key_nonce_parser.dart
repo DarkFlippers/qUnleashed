@@ -14,11 +14,12 @@ class KeyNonceParser {
   const KeyNonceParser._();
 
   static List<MfKey32Nonce> parse(String text) {
-    return text.split('\n').map(_parseLine).whereType<MfKey32Nonce>().toList();
+    return text.split('\n').map(parseLine).whereType<MfKey32Nonce>().toList();
   }
 
+  /// One `.mfkey32.log` line, or null when it is not one.
   // Sample: Sec 2 key A cuid 2a234f80 nt0 55721809 nr0 ce9985f6 ar0 772f55be nt1 a27173f2 nr1 e386b505 ar1 5fa65203
-  static MfKey32Nonce? _parseLine(String line) {
+  static MfKey32Nonce? parseLine(String line) {
     if (line.trim().isEmpty) return null;
     final blocks = line.split(' ').map((e) => e.toLowerCase()).toList();
     final params = <String, String>{};

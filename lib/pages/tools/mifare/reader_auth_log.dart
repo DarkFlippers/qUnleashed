@@ -2,11 +2,14 @@
 //
 // The Unleashed firmware rewrites it when an emulation stops, if a companion
 // app sent [emulationLogRequest] during it: the nonce pairs of the reader's
-// failed plain auths in `.mfkey32.log`'s format, then a line per sector key the
-// reader authenticated to, counting the auths that passed, failed, and failed
-// nested, then `End`. No file means the firmware could not save it; a file without
-// `End` was cut short. `mfkey32_logger_save_emulation` is the other side.
+// failed plain auths in `.mfkey32.log`'s format, then a line per sector key
+// the reader authenticated to, counting the auths that passed, failed, and
+// failed nested, then `End`. No file means the firmware could not save it; a
+// file without `End` was cut short. `mfkey32_logger_save_emulation` is the
+// other side.
+import 'key_nonce_parser.dart';
 import 'mfc_dump.dart';
+import 'mfkey32_models.dart';
 
 const pathEmulationLog = '/ext/nfc/.mfc_emulation.log';
 
@@ -41,16 +44,14 @@ class ReaderAuth {
   final int nestedFailed;
 }
 
-/// The sector keys [cuid]'s emulation saw, in the file's order, and how many
-/// lines were skipped; null when [text] was cut short.
+/// The sector keys [cuid]'s emulation saw, in the file's order, its nonce
+/// lines, and how many lines were skipped; null when [text] was cut short.
 ///
-/// Counts stop at 255. Nonce lines are passed over. A line of another card,
-/// of a shape this does not know or with a number past an int is skipped and
-/// counted: the firmware writes one card per file, so a skipped line is news.
-({List<ReaderAuth> auths, int skipped})? parseReaderAuthLog(
-  String text, {
-  required int cuid,
-}) {
+/// Counts stop at 255. A line of another card, of a shape this does not know
+/// or with a number past an int is skipped and counted: the firmware writes
+/// one card per file, so a skipped line is news.
+({List<ReaderAuth> auths, List<MfKey32Nonce> nonces, int skipped})?
+parseReaderAuthLog(String text, {required int cuid}) {
   final lines = text
       .split('\n')
       .map((l) => l.trim())
@@ -59,9 +60,13 @@ class ReaderAuth {
   if (lines.isEmpty || lines.last != 'End') return null;
 
   final auths = <ReaderAuth>[];
+  final nonces = <MfKey32Nonce>[];
   var skipped = 0;
   for (final line in lines.take(lines.length - 1)) {
-    if (_nonceLine.hasMatch(line)) continue;
+    if (KeyNonceParser.parseLine(line) case final nonce?) {
+      nonce.uid == cuid ? nonces.add(nonce) : skipped++;
+      continue;
+    }
     final match = _line.firstMatch(line);
     final numbers = [
       for (final group in [1, 4, 5, 6]) int.tryParse(match?[group] ?? ''),
@@ -82,12 +87,10 @@ class ReaderAuth {
       ),
     );
   }
-  return (auths: auths, skipped: skipped);
+  return (auths: auths, nonces: nonces, skipped: skipped);
 }
 
 final _line = RegExp(
   r'^Sec (\d+) key ([AB]) cuid ([0-9a-fA-F]{8}) '
   r'ok (\d+) failed (\d+) nested_failed (\d+)',
 );
-
-final _nonceLine = RegExp(r'^Sec \d+ key [AB] cuid [0-9a-fA-F]{8} nt0 ');

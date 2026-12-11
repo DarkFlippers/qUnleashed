@@ -115,9 +115,8 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
 
   /// False when the files cannot be trusted: [EmulateService] closed the run
   /// before the wizard stopped it, on a switch to another Flipper, or the
-  /// Flipper did not
-  /// answer the exit. Firmware that writes the emulation log answers only
-  /// once it has saved.
+  /// Flipper did not answer the exit. Firmware that writes the emulation log
+  /// answers only once it has saved.
   @override
   Future<bool> stopEmulation() async {
     final ranToDone = _emulate.isRunning;

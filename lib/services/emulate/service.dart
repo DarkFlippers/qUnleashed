@@ -64,8 +64,9 @@ class EmulateService {
   ///
   /// [stop] returns either way, after a timeout if it must, so a caller about
   /// to read what the emulation saved needs this. It vouches for those files
-  /// only on Unleashed with the MFC auth summary, which answers the exit once
-  /// the app has saved; earlier firmware answers first and saves after.
+  /// only on Unleashed firmware that writes the MFC emulation log, which
+  /// answers the exit once the app has saved; earlier firmware answers first
+  /// and saves after.
   bool get exitConfirmed => _exitConfirmed;
   bool _exitConfirmed = false;
 

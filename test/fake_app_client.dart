@@ -35,6 +35,9 @@ class FakeAppClient implements FlipperClient {
   /// Raised instead of answering `appExit`, when set.
   Object? exitThrows;
 
+  /// Raised instead of answering `appDataExchange`, when set.
+  Object? exchangeThrows;
+
   /// Raised instead of answering a storage read, when set.
   Object? readThrows;
 
@@ -115,6 +118,12 @@ class FakeAppClient implements FlipperClient {
     if (request.hasAppLoadFileRequest()) {
       calls.add('appLoadFile(${request.appLoadFileRequest.path})');
       if (loadThrows != null) throw loadThrows!;
+      return const [];
+    }
+    if (request.hasAppDataExchangeRequest()) {
+      final data = utf8.decode(request.appDataExchangeRequest.data);
+      calls.add('appDataExchange($data)');
+      if (exchangeThrows != null) throw exchangeThrows!;
       return const [];
     }
     if (request.hasAppExitRequest()) {

@@ -9,6 +9,7 @@ import '../../../components/path.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
+import 'mfc_dump.dart';
 import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
 
@@ -65,13 +66,13 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     unawaited(guarded('[ReaderKeyWizard] capture', wizard.startCapture));
   }
 
-  Future<void> _save(ReaderKeyWizard wizard) async {
+  Future<void> _save(ReaderKeyWizard wizard, MfcDump dump) async {
     final l10n = context.l10n;
     final typed = await QNameDialog.show(
       context,
       title: l10n.rkwSaveTitle,
       rule: NameRule.ofBytes(deviceNameBudgetFor('nfc')),
-      initial: wizard.dump.uidHex,
+      initial: dump.uidHex,
       suffixText: '.nfc',
       confirmLabel: l10n.rkwSave,
     );
@@ -81,7 +82,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
         ? typed.substring(0, typed.length - 4)
         : typed;
     final messenger = ScaffoldMessenger.of(context);
-    final saved = await wizard.save('/ext/nfc/$name.nfc');
+    final saved = await wizard.save('/ext/nfc/$name.nfc', dump);
     // Queued behind the last save's, it would show after the user moved on.
     messenger
       ..hideCurrentSnackBar()
@@ -123,8 +124,10 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
               listenable: wizard,
               builder: (context, _) => _Run(
                 wizard: wizard,
-                onSave: () =>
-                    guarded('[ReaderKeyWizard] save', () => _save(wizard)),
+                onSave: (dump) => guarded(
+                  '[ReaderKeyWizard] save',
+                  () => _save(wizard, dump),
+                ),
               ),
             ),
     );
@@ -220,7 +223,9 @@ class _Run extends StatelessWidget {
   const _Run({required this.wizard, required this.onSave});
 
   final ReaderKeyWizard wizard;
-  final VoidCallback onSave;
+
+  /// Saves the card the reader opened to.
+  final ValueChanged<MfcDump> onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -287,21 +292,21 @@ class _Run extends StatelessWidget {
         ),
         _Keys(slots: wizard.slots, test: test),
       ],
-      WizardOpened(:final test, :final more) => [
+      WizardOpened(:final test, :final dump, :final more) => [
         Text(l10n.rkwOpenedTitle, style: heading),
         if (!more) ...[
           const SizedBox(height: 8),
           Text(l10n.rkwNoMoreTests, style: hint),
         ],
         const SizedBox(height: 24),
-        FilledButton(onPressed: onSave, child: Text(l10n.rkwSave)),
+        FilledButton(onPressed: () => onSave(dump), child: Text(l10n.rkwSave)),
         const SizedBox(height: 8),
         if (more)
           OutlinedButton(
             onPressed: run('keep testing', wizard.keepTesting),
             child: Text(l10n.rkwKeepTesting),
           )
-        else
+        else if (wizard.canCapture)
           captureAgain,
         _Keys(slots: wizard.slots, test: test),
       ],
@@ -313,8 +318,7 @@ class _Run extends StatelessWidget {
           ReaderKeyStuck.tooMany => l10n.rkwTooMany(wizard.testsRun),
         }),
         const SizedBox(height: 24),
-        // Capturing again would not reset the count.
-        if (why != ReaderKeyStuck.tooMany) captureAgain,
+        if (wizard.canCapture) captureAgain,
         _Keys(slots: wizard.slots),
       ],
       WizardFailed(:final error) => [
@@ -393,12 +397,7 @@ class _Keys extends StatelessWidget {
                       l10n.rkwSlotNoKeys,
                       style: TextStyle(color: colors.textMuted),
                     ),
-                  for (final key in [
-                    ...slot.keys,
-                    if (test?.keys[slot.slot] case final blank?
-                        when !slot.keys.contains(blank))
-                      blank,
-                  ])
+                  for (final key in {...slot.keys, ?test?.keys[slot.slot]})
                     if (test?.keys[slot.slot] == key)
                       Text(
                         '$key  · ${l10n.rkwTesting}',
