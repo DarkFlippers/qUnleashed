@@ -36,13 +36,16 @@ class ReaderAuth {
   final int nestedFailed;
 }
 
-/// The sector keys [cuid]'s emulation saw, in sector order, or null when
-/// [text] was cut short.
+/// The sector keys [cuid]'s emulation saw, in sector order, and how many
+/// lines were not; null when [text] was cut short.
 ///
 /// Counts stop at 255. A line of another card or of a shape this does not
-/// know is skipped: the firmware writes one card per file, and a later one
-/// may add fields.
-List<ReaderAuth>? parseReaderAuthLog(String text, {required int cuid}) {
+/// know is skipped and counted: the firmware writes one card per file, so a
+/// skipped line is news.
+({List<ReaderAuth> auths, int skipped})? parseReaderAuthLog(
+  String text, {
+  required int cuid,
+}) {
   final lines = text
       .split('\n')
       .map((l) => l.trim())
@@ -51,9 +54,13 @@ List<ReaderAuth>? parseReaderAuthLog(String text, {required int cuid}) {
   if (lines.isEmpty || lines.last != 'End') return null;
 
   final auths = <ReaderAuth>[];
+  var skipped = 0;
   for (final line in lines.take(lines.length - 1)) {
     final match = _line.firstMatch(line);
-    if (match == null || int.parse(match[3]!, radix: 16) != cuid) continue;
+    if (match == null || int.parse(match[3]!, radix: 16) != cuid) {
+      skipped++;
+      continue;
+    }
     auths.add(
       ReaderAuth(
         sector: int.parse(match[1]!),
@@ -64,7 +71,7 @@ List<ReaderAuth>? parseReaderAuthLog(String text, {required int cuid}) {
       ),
     );
   }
-  return auths;
+  return (auths: auths, skipped: skipped);
 }
 
 final _line = RegExp(

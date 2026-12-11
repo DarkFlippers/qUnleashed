@@ -4,9 +4,11 @@
 // reader wrote to the card.
 //
 // What goes wrong quietly here: lines from earlier sessions cracked as this
-// round's, a stale `.shd` emulated in place of the re-keyed dump, a summary
-// left from another emulation read as this one, and a key the reader refused
-// offered again.
+// round's, a stale `.shd` emulated in place of the re-keyed dump, what the
+// reader wrote lost to a round that did not finish, a summary left from
+// another emulation read as this one, and a key the reader refused offered
+// first again.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +16,7 @@ import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 import 'package:qunleashed/pages/tools/mifare/mfkey32_api.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_auth_log.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart';
+import 'package:qunleashed/services/native.dart';
 
 import 'recover_reader_keys_test.dart'
     show FakeReaderCrack, FakeReaderKeys, keyHex, line;
@@ -41,6 +44,16 @@ class FakeDevice implements ReaderKeyDevice {
   String? emulating;
   bool refuseEmulation = false;
   bool failWrites = false;
+
+  /// The firmware saves, and its answer to the exit is lost.
+  bool stopUnanswered = false;
+
+  /// Held until completed, when set: a slow link.
+  Completer<void>? holdWrite;
+  Completer<void>? holdStart;
+
+  int writes = 0;
+  int starts = 0;
   int stops = 0;
 
   @override
@@ -57,6 +70,8 @@ class FakeDevice implements ReaderKeyDevice {
 
   @override
   Future<void> write(String path, String text) async {
+    writes++;
+    await holdWrite?.future;
     if (failWrites) throw StateError('SD card removed');
     files[path] = text;
   }
@@ -66,6 +81,8 @@ class FakeDevice implements ReaderKeyDevice {
 
   @override
   Future<bool> startEmulation(String path) async {
+    starts++;
+    await holdStart?.future;
     if (refuseEmulation) return false;
     emulating = path;
     return true;
@@ -76,6 +93,7 @@ class FakeDevice implements ReaderKeyDevice {
     stops++;
     emulating = null;
     onStop?.call(files);
+    if (stopUnanswered) throw StateError('no answer to appExit');
   }
 }
 
@@ -90,16 +108,39 @@ void Function(Map<String, String>) _reader(
   files[pathReaderAuthLog] = '${[...auths, 'End'].join('\n')}\n';
 };
 
-ReaderKeyWizard _wizard(FakeDevice device) {
+ReaderKeyWizard _wizard(FakeDevice device, {FakeReaderCrack? recoverer}) {
   final wizard = ReaderKeyWizard(
     device: device,
     uid: _uid,
-    recoverer: FakeReaderCrack(),
+    recoverer: recoverer ?? FakeReaderCrack(),
     filterOver: FakeReaderKeys.new,
   );
   addTearDown(wizard.dispose);
   return wizard;
 }
+
+/// The firmware's part of a round in which the reader wrote [key] to
+/// [sector]'s key A, then made [lines] and its auths ended as [auths].
+void Function(Map<String, String>) _readerWriting(
+  ReaderKeyWizard wizard,
+  int sector,
+  String key,
+  List<String> lines,
+  List<String> auths,
+) => (files) {
+  files[_shadowOf(wizard)] = MfcDump.parse(files[wizard.dumpPath]!)
+      .withKey(sector, MfcKeyType.a, key)
+      .render();
+  _reader(lines, auths)(files);
+};
+
+String _shadowOf(ReaderKeyWizard wizard) =>
+    wizard.dumpPath.replaceFirst('.nfc', '.shd');
+
+ReaderKeyWizardError? _error(ReaderKeyWizard wizard) => switch (wizard.state) {
+  WizardFailed(:final error) => error,
+  _ => null,
+};
 
 Future<List<ReaderKeySlot>> _round(ReaderKeyWizard wizard) async {
   await wizard.startRound();
@@ -175,7 +216,7 @@ void main() {
   });
 
   test(
-    'a key the reader takes reads as opened, one it refuses is dropped',
+    'a key the reader takes reads as opened, one it refuses goes last',
     () async {
       final device = FakeDevice()
         ..onStop = _reader(
@@ -194,7 +235,7 @@ void main() {
         contains('Block 3: A0 A1 A2 A3 00 01'),
       );
       expect(second.single.opened, isFalse);
-      expect(second.single.candidates, [keyHex(2)]);
+      expect(second.single.candidates, [keyHex(2), keyHex(1)]);
 
       wizard.useKey(0, MfcKeyType.a, keyHex(2));
       device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
@@ -204,21 +245,123 @@ void main() {
     },
   );
 
-  test('a key the reader wrote is flagged as its own', () async {
+  test('a key the reader wrote is flagged as its own, that round', () async {
     final device = FakeDevice();
     final wizard = _wizard(device);
-    final shadowPath = wizard.dumpPath.replaceFirst('.nfc', '.shd');
-    device.onStop = (files) {
-      files[shadowPath] = MfcDump.parse(files[wizard.dumpPath]!)
-          .withKey(1, MfcKeyType.a, 'A1A2A3A4A5A6')
-          .render();
-      _reader([], [_auth(0, 'A', ok: 1), _auth(1, 'A', ok: 2)])(files);
-    };
+    device.onStop = _readerWriting(wizard, 1, 'A1A2A3A4A5A6', [], [
+      _auth(0, 'A', ok: 1),
+      _auth(1, 'A', ok: 2),
+    ]);
 
     final slots = await _round(wizard);
 
     expect(slots.map((s) => s.readerWroteKey), [false, true]);
     expect(slots.last.dumpKey, 'A1A2A3A4A5A6');
+
+    device.onStop = _reader([], [_auth(1, 'A', ok: 1)]);
+    final next = await _round(wizard);
+    expect(next.single.readerWroteKey, isFalse);
+    expect(next.single.dumpKey, 'A1A2A3A4A5A6');
+  });
+
+  test(
+    "a slot the reader wrote holds no refusal against the dump's key",
+    () async {
+      final device = FakeDevice()
+        ..onStop = _reader(
+          [line(1, 2, uid: _cuid), line(1, 2, uid: _cuid)],
+          [_auth(0, 'A', failed: 4)],
+        );
+      final wizard = _wizard(device);
+      await _round(wizard);
+
+      wizard.useKey(0, MfcKeyType.a, keyHex(2));
+      device.onStop = _readerWriting(wizard, 0, keyHex(1), [], [
+        _auth(0, 'A', failed: 1),
+      ]);
+      final slots = await _round(wizard);
+
+      expect(slots.single.readerWroteKey, isTrue);
+      expect(slots.single.dumpKey, keyHex(1));
+      expect(slots.single.candidates, [keyHex(1), keyHex(2)]);
+
+      device.onStop = null;
+      await wizard.startRound();
+      expect(
+        MfcDump.parse(device.files[wizard.dumpPath]!).keyOf(0, MfcKeyType.a),
+        keyHex(1),
+        reason: 'the key picked before the reader wrote is not laid over it',
+      );
+    },
+  );
+
+  test('a key that opened is not demoted by a failure beside it', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(
+        [line(1, 2, uid: _cuid), line(1, 2, uid: _cuid)],
+        [_auth(0, 'A', failed: 4)],
+      );
+    final wizard = _wizard(device);
+    await _round(wizard);
+
+    wizard.useKey(0, MfcKeyType.a, keyHex(1));
+    device.onStop = _reader([], [_auth(0, 'A', ok: 1, failed: 1)]);
+    final slots = await _round(wizard);
+
+    expect(slots.single.opened, isTrue);
+    expect(slots.single.candidates, [keyHex(1), keyHex(2)]);
+  });
+
+  test('keys found over rounds keep their order, once each', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(
+        [line(1, 2, uid: _cuid), line(1, 2, uid: _cuid)],
+        [_auth(0, 'A', failed: 4)],
+      );
+    final wizard = _wizard(device);
+    await _round(wizard);
+
+    device.onStop = _reader(
+      [line(2, 3, uid: _cuid), line(2, 3, uid: _cuid)],
+      [_auth(0, 'A', failed: 4)],
+    );
+    final slots = await _round(wizard);
+
+    expect(slots.single.candidates, [keyHex(1), keyHex(2), keyHex(3)]);
+  });
+
+  test('a failed crack marks its own sector key, key B too', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(
+        [
+          line(1, 1, uid: _cuid),
+          line(1, 1, uid: _cuid),
+          line(3, 3, sector: 1, keyType: 'B', uid: _cuid),
+          line(3, 3, sector: 1, keyType: 'B', uid: _cuid),
+        ],
+        [_auth(0, 'A', failed: 4), _auth(1, 'B', failed: 4)],
+      );
+    final crack = FakeReaderCrack(
+      onAttack: (n) => n == 1 ? throw StateError('engine crashed') : null,
+    );
+
+    final slots = await _round(_wizard(device, recoverer: crack));
+
+    expect(slots.map((s) => (s.sector, s.keyType, s.crackFailed)), [
+      (0, MfcKeyType.a, true),
+      (1, MfcKeyType.b, false),
+    ]);
+    expect(slots.last.candidates, [keyHex(3)]);
+    expect(slots.last.dumpKey, 'FFFFFFFFFFFF');
+  });
+
+  test('a sector past the card has no key to show', () async {
+    final device = FakeDevice()
+      ..onStop = _reader([], [_auth(20, 'A', failed: 1)]);
+
+    final slots = await _round(_wizard(device));
+
+    expect(slots.single.dumpKey, isNull);
   });
 
   test('a sector reached only nested says so', () async {
@@ -239,11 +382,13 @@ void main() {
   });
 
   test("another card's summary holds nothing of this one", () async {
+    const other =
+        'Sec 0 key A cuid 22222222 ok 1 failed 0 nested_failed 0\nEnd\n';
     final device = FakeDevice()
-      ..onStop = (files) => files[pathReaderAuthLog] =
-          'Sec 0 key A cuid 22222222 ok 1 failed 0 nested_failed 0\nEnd\n';
+      ..onStop = (files) => files[pathReaderAuthLog] = other;
 
     expect(await _round(_wizard(device)), isEmpty);
+    expect(parseReaderAuthLog(other, cuid: _cuid)?.skipped, 1);
   });
 
   test(
@@ -282,6 +427,48 @@ void main() {
       expect(device.files.containsKey(shadowPath), isFalse);
     },
   );
+
+  group('a round that did not finish', () {
+    test('keeps what the reader wrote, under the key picked since', () async {
+      final device = FakeDevice()..stopUnanswered = true;
+      final wizard = _wizard(device);
+      device.onStop = _readerWriting(wizard, 1, keyHex(7), [], []);
+
+      await wizard.startRound();
+      await wizard.finishRound();
+      expect(_error(wizard), ReaderKeyWizardError.stopUnconfirmed);
+
+      wizard.useKey(0, MfcKeyType.a, keyHex(1));
+      device
+        ..stopUnanswered = false
+        ..onStop = null;
+      await wizard.startRound();
+
+      final uploaded = MfcDump.parse(device.files[wizard.dumpPath]!);
+      expect(uploaded.keyOf(1, MfcKeyType.a), keyHex(7));
+      expect(uploaded.keyOf(0, MfcKeyType.a), keyHex(1));
+      expect(device.files.containsKey(_shadowOf(wizard)), isFalse);
+    });
+
+    test('a shadow that will not parse is kept and said', () async {
+      final device = FakeDevice();
+      final wizard = _wizard(device);
+      device.onStop = (files) {
+        files[_shadowOf(wizard)] = 'Filetype: Flipper NFC device\nVersion: 4';
+        _reader([], [_auth(0, 'A', ok: 1)])(files);
+      };
+
+      await wizard.startRound();
+      await wizard.finishRound();
+
+      expect(_error(wizard), ReaderKeyWizardError.shadowUnreadable);
+      expect(device.files.containsKey(_shadowOf(wizard)), isTrue);
+
+      await wizard.startRound();
+      expect(_error(wizard), ReaderKeyWizardError.shadowUnreadable);
+      expect(device.files.containsKey(_shadowOf(wizard)), isTrue);
+    });
+  });
 
   group('fails, and says why, when', () {
     test('the firmware wrote no summary', () async {
@@ -327,6 +514,23 @@ void main() {
       );
     });
 
+    test('there is no engine to crack with', () async {
+      final device = FakeDevice()
+        ..onStop = _reader(
+          [line(1, 1, uid: _cuid), line(1, 1, uid: _cuid)],
+          [_auth(0, 'A', failed: 4)],
+        );
+      final crack = FakeReaderCrack(
+        onAttack: (_) => throw const NativeEngineUnavailable('no library'),
+      );
+      final wizard = _wizard(device, recoverer: crack);
+
+      await wizard.startRound();
+      await wizard.finishRound();
+
+      expect(_error(wizard), ReaderKeyWizardError.engineUnavailable);
+    });
+
     test('the SD card cannot be written', () async {
       final wizard = _wizard(FakeDevice()..failWrites = true);
 
@@ -339,29 +543,77 @@ void main() {
     });
   });
 
-  test('saving never overwrites a file', () async {
+  test('saving never overwrites a file, and says when it fails', () async {
     final device = FakeDevice()..files['/ext/nfc/door.nfc'] = 'mine';
     final wizard = _wizard(device);
 
-    expect(await wizard.save('/ext/nfc/door.nfc'), isFalse);
+    expect(await wizard.save('/ext/nfc/door.nfc'), ReaderKeySave.exists);
     expect(device.files['/ext/nfc/door.nfc'], 'mine');
-    expect(await wizard.save('/ext/nfc/door2.nfc'), isTrue);
+    expect(await wizard.save('/ext/nfc/door2.nfc'), ReaderKeySave.saved);
     expect(device.files['/ext/nfc/door2.nfc'], wizard.dump.render());
+
+    device.failWrites = true;
+    expect(await wizard.save('/ext/nfc/door3.nfc'), ReaderKeySave.failed);
   });
 
-  test('leaving mid-round stops the emulation', () async {
-    final device = FakeDevice();
-    final wizard = ReaderKeyWizard(
+  group('leaving the page', () {
+    ReaderKeyWizard undisposed(FakeDevice device) => ReaderKeyWizard(
       device: device,
       uid: _uid,
       recoverer: FakeReaderCrack(),
       filterOver: FakeReaderKeys.new,
     );
-    await wizard.startRound();
 
-    wizard.dispose();
-    await Future<void>.delayed(Duration.zero);
+    test('mid-round stops the emulation', () async {
+      final device = FakeDevice();
+      final wizard = undisposed(device);
+      await wizard.startRound();
 
+      wizard.dispose();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(device.stops, 1);
+    });
+
+    test('while the Flipper starts stops it once started', () async {
+      final device = FakeDevice()..holdStart = Completer();
+      final wizard = undisposed(device);
+      final starting = wizard.startRound();
+      await Future<void>.delayed(Duration.zero);
+      expect(device.starts, 1);
+
+      wizard.dispose();
+      device.holdStart!.complete();
+      await starting;
+
+      expect(device.stops, 1);
+    });
+
+    test('during the upload never starts it', () async {
+      final device = FakeDevice()..holdWrite = Completer();
+      final wizard = undisposed(device);
+      final starting = wizard.startRound();
+      await Future<void>.delayed(Duration.zero);
+
+      wizard.dispose();
+      device.holdWrite!.complete();
+      await starting;
+
+      expect(device.starts, 0);
+    });
+  });
+
+  test('a second tap while a round runs does nothing', () async {
+    final device = FakeDevice()..onStop = _reader([], [_auth(0, 'A', ok: 1)]);
+    final wizard = _wizard(device);
+
+    await Future.wait([wizard.startRound(), wizard.startRound()]);
+    expect((device.writes, device.starts), (1, 1));
+
+    wizard.useKey(0, MfcKeyType.a, keyHex(1));
+    expect(wizard.dump.keyOf(0, MfcKeyType.a), 'FFFFFFFFFFFF');
+
+    await Future.wait([wizard.finishRound(), wizard.finishRound()]);
     expect(device.stops, 1);
   });
 

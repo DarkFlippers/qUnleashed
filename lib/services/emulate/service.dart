@@ -60,6 +60,13 @@ class EmulateService {
   bool get isRunning => _running;
   ArchiveKey? get activeKey => _activeKey;
 
+  /// Whether the Flipper answered the last stop's appExit, null until a stop
+  /// since the last start sent one. Unleashed answers once the app has saved
+  /// what the emulation changed, so a caller about to read those files needs
+  /// a true here: [stop] returns either way, after a timeout if it must.
+  bool? get exitConfirmed => _exitConfirmed;
+  bool? _exitConfirmed;
+
   Future<EmulateResult> start(ArchiveKey key) async {
     if (!_client.isConnected) {
       return EmulateResult.fail(EmulateError.notConnected);
@@ -76,6 +83,7 @@ class EmulateService {
   }
 
   Future<EmulateResult> _start(ArchiveKey key) async {
+    _exitConfirmed = null;
     // A file handed to an app of its own is opened by [launchApp], never
     // emulated: that app has no RPC scene to load it into. The callers keep
     // such files away from here already; this is the rule, not the filter.
@@ -459,7 +467,9 @@ class EmulateService {
         AppExitRequest(),
         timeout: const Duration(seconds: 5),
       );
+      _exitConfirmed = true;
     } catch (e) {
+      _exitConfirmed = false;
       // The app is left running on the Flipper, and the next emulate the
       // user starts comes back "device busy" - a symptom one step removed
       // from its cause, with nothing connecting the two.
