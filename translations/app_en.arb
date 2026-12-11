@@ -10005,19 +10005,15 @@
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a card at it",
   "@toolReaderKeysSubtitle": {"description": "One-line description of the reader-key tool."},
 
-  "rkwIntro": "Enter the UID of the card to make. The Flipper emulates a blank card with it, the keys the reader tries on it are recovered, and then you test them at the reader until it opens.",
-  "@rkwIntro": {"description": "Explanation at the top of the reader-key page, before a UID is entered."},
 
   "rkwUidLabel": "Card UID",
   "@rkwUidLabel": {"description": "Label of the field for the card's UID."},
 
-  "rkwUidHint": "{count, plural, other{{count} bytes in hex, such as {example}}}",
-  "@rkwUidHint": {"description": "Helper under the UID field.", "placeholders": {"count": {"type": "int"}, "example": {"type": "String", "example": "04A1B2C3"}}},
 
   "rkwUidInvalid": "{count, plural, other{Enter {count} bytes in hex}}",
   "@rkwUidInvalid": {"description": "Error under the UID field.", "placeholders": {"count": {"type": "int"}}},
 
-  "rkwStart": "Capture at the reader",
+  "rkwStart": "Start capture",
   "@rkwStart": {"description": "Button that starts emulating a blank card with the UID at the reader."},
 
   "rkwSourceTyped": "Enter UID",
@@ -10032,11 +10028,7 @@
   "rkwDumpNone": "Choose a dump first",
   "@rkwDumpNone": {"description": "Error shown when capture is started with no saved dump chosen."},
 
-  "rkwCardIdentity": "UID {uid}, ATQA {atqa}, SAK {sak}, {type}",
-  "@rkwCardIdentity": {"description": "What the card to capture as answers a reader with: from a saved dump or read off a card.", "placeholders": {"uid": {"type": "String", "example": "04 A1 B2 C3"}, "atqa": {"type": "String", "example": "00 04"}, "sak": {"type": "String", "example": "08"}, "type": {"type": "String", "example": "1K"}}},
 
-  "rkwDumpIdentityHint": "Only these are copied. The capture starts from a blank card, not from the dump''s keys or data.",
-  "@rkwDumpIdentityHint": {"description": "Note under the chosen dump's identity."},
 
   "rkwSourceRead": "Read card",
   "@rkwSourceRead": {"description": "Source of the card's UID: read off a card held to the Flipper."},
@@ -10047,8 +10039,6 @@
   "rkwReadHold": "Hold the card to the Flipper''s back",
   "@rkwReadHold": {"description": "Shown while the Flipper waits for a card to read."},
 
-  "rkwReadIdentityHint": "Only these are copied. The capture starts from a blank card, not from the card''s keys or data.",
-  "@rkwReadIdentityHint": {"description": "Note under the identity of the card read."},
 
   "rkwReadNone": "Read a card first",
   "@rkwReadNone": {"description": "Error when the capture is started with no card read."},
@@ -10109,6 +10099,100 @@
 
   "rkwLiveNoKeys": "None yet. A key shows once the reader has tried it twice.",
   "@rkwLiveNoKeys": {"description": "No key recovered yet in a capture."},
+
+  "rkwCardHeading": "Pick the card the Flipper will be",
+  "@rkwCardHeading": {"description": "Heading of the wizard's first step."},
+
+  "rkwUidFrom": "UID from",
+  "@rkwUidFrom": {"description": "Label over the choice of where the card's UID comes from."},
+
+  "rkwUidDigits": "{typed} of {digits} hex digits",
+  "@rkwUidDigits": {"description": "Under the UID field while it is not complete.", "placeholders": {"typed": {"type": "int"}, "digits": {"type": "int"}}},
+
+  "rkwUidReady": "{digits} hex digits, ready",
+  "@rkwUidReady": {"description": "Under the UID field once it is complete.", "placeholders": {"digits": {"type": "int"}}},
+
+  "rkwStartReady": "The Flipper answers as this card",
+  "@rkwStartReady": {"description": "Beside Start capture once there is a card."},
+
+  "rkwStartNeedUid": "Type all {digits} hex digits first",
+  "@rkwStartNeedUid": {"description": "Beside Start capture while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
+
+  "rkwDumpChooseHint": "From the Archive''s copy of the Flipper''s NFC folder. Only MIFARE Classic dumps are listed.",
+  "@rkwDumpChooseHint": {"description": "Under the button that picks a saved dump."},
+
+  "rkwDumpChange": "Change",
+  "@rkwDumpChange": {"description": "Button that picks another saved dump."},
+
+  "rkwReadIntro": "Hold the card flat against the back of the Flipper, then read it. Only its UID, ATQA, SAK and type are used.",
+  "@rkwReadIntro": {"description": "Before a card is read for its UID."},
+
+  "rkwReading": "Reading the card",
+  "@rkwReading": {"description": "While the Flipper reads the card held to it."},
+
+  "rkwReadDone": "Read a {type} card",
+  "@rkwReadDone": {"description": "After a card was read. type is a card type, such as MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
+
+  "rkwReadAgain": "Read again",
+  "@rkwReadAgain": {"description": "Button that reads another card."},
+
+  "rkwScreenCardCaption": "What the reader will meet",
+  "@rkwScreenCardCaption": {"description": "Caption of the screen showing the card the Flipper will emulate."},
+
+  "rkwScreenBlank": "Blank card",
+  "@rkwScreenBlank": {"description": "Title on the screen of the card the Flipper will emulate."},
+
+  "rkwScreenBlankKeys": "FFFFFFFFFFFF, every sector",
+  "@rkwScreenBlankKeys": {"description": "The keys of the blank card the Flipper emulates. Keep the hex as is."},
+
+  "rkwScreenWaitUid": "Waiting for {digits} hex digits",
+  "@rkwScreenWaitUid": {"description": "On the card screen while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
+
+  "rkwScreenWaitDump": "Waiting for a dump",
+  "@rkwScreenWaitDump": {"description": "On the card screen until a saved dump is chosen."},
+  "rkwScreenWaitCard": "Waiting for a card",
+  "@rkwScreenWaitCard": {"description": "On the card screen until a card is read."},
+  "rkwScreenFromDump": "Identity from {name}. Its keys and data stay on the Flipper.",
+  "@rkwScreenFromDump": {"description": "On the card screen: the card's identity comes from a saved dump.", "placeholders": {"name": {"type": "String"}}},
+
+  "rkwScreenFromRead": "Read from the card. Its keys and data are not read.",
+  "@rkwScreenFromRead": {"description": "On the card screen: the card's identity was read off a card."},
+
+  "rkwFactUid": "UID",
+  "@rkwFactUid": {"description": "Row label on the card screen."},
+
+  "rkwFactAtqa": "ATQA",
+  "@rkwFactAtqa": {"description": "Row label on the card screen."},
+
+  "rkwFactSak": "SAK",
+  "@rkwFactSak": {"description": "Row label on the card screen."},
+
+  "rkwFactType": "Type",
+  "@rkwFactType": {"description": "Row label on the card screen."},
+
+  "rkwFactKeys": "Keys",
+  "@rkwFactKeys": {"description": "Row label on the card screen."},
+
+  "rkwCardType": "MIFARE Classic {size}",
+  "@rkwCardType": {"description": "A card type. size is Mini, 1K, 2K or 4K.", "placeholders": {"size": {"type": "String"}}},
+
+  "rkwStepCard": "Card",
+  "@rkwStepCard": {"description": "First of the wizard's steps."},
+
+  "rkwStepCardDone": "Card {uid}",
+  "@rkwStepCardDone": {"description": "The first step once done. uid is the card's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
+
+  "rkwStepCapture": "Capture",
+  "@rkwStepCapture": {"description": "Second of the wizard's steps."},
+
+  "rkwStepCaptureDone": "{count, plural, one{Capture, 1 key} other{Capture, {count} keys}}",
+  "@rkwStepCaptureDone": {"description": "The second step once done, with how many keys it found.", "placeholders": {"count": {"type": "int"}}},
+
+  "rkwStepTest": "Test",
+  "@rkwStepTest": {"description": "Third of the wizard's steps."},
+
+  "rkwStepSave": "Save",
+  "@rkwStepSave": {"description": "Fourth of the wizard's steps."},
 
   "rkwDone": "Done",
   "@rkwDone": {"description": "Button pressed once the reader has finished, which stops the emulation."},

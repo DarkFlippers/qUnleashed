@@ -360,6 +360,13 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Combinations emulated so far.
   int get testsRun => _tests;
 
+  /// The card the wizard emulates, its keys aside.
+  MfcIdentity get identity => _blank.identity;
+
+  /// Whether the round under way, or the last one, tests keys rather than
+  /// captures them.
+  bool get testing => _test != null;
+
   /// Whether capturing again can lead to another test.
   bool get canCapture => _tests < readerKeyTestCap;
   ReaderKeyWizardState get state => _state;

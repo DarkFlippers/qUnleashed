@@ -8,6 +8,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/name.dart';
+import 'package:qunleashed/components/flipper_screen.dart';
+import 'package:qunleashed/components/step_strip.dart';
 import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart';
@@ -22,6 +24,7 @@ import 'reader_key_wizard_test.dart'
     show FakeDevice, authLine, readerRound, threeKeys;
 import 'recover_reader_keys_test.dart'
     show FakeReaderCrack, FakeReaderKeys, keyHex, line, liveFailed;
+import 'view_size.dart';
 
 const _cuid = 0x11111111;
 
@@ -100,6 +103,17 @@ class _Harness {
   );
 }
 
+/// [text] on the card screen, not in the controls beside it.
+Finder _onScreen(String text) => find.descendant(
+  of: find.byType(FlipperScreenPanel),
+  matching: find.text(text),
+);
+
+/// What Start does now: null while it is off.
+VoidCallback? _start(WidgetTester tester) => tester
+    .widget<FilledButton>(find.widgetWithText(FilledButton, l10n.rkwStart))
+    .onPressed;
+
 /// The fake Flipper answers in microtasks and zero timers; the spinner of a
 /// busy round never settles, so this pumps rather than settling.
 Future<void> _settle(WidgetTester tester) async {
@@ -118,6 +132,7 @@ Future<_Harness> _started(
   setUp?.call(h.device);
   await tester.pumpWidget(h.page());
   await tester.enterText(find.byType(TextField), '11 11 11 11');
+  await tester.pump();
   await tester.tap(find.text(l10n.rkwStart));
   await _settle(tester);
   return h;
@@ -184,6 +199,29 @@ void main() {
     expect(parseUid('04 88 B2 F3 C4 D5 E6', length: 7), hasLength(7));
   });
 
+  testWidgets('the UID counts its digits, and Start waits for all of them', (
+    tester,
+  ) async {
+    final h = _Harness();
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+    expect(find.text(l10n.rkwUidDigits(0, 8)), findsOneWidget);
+    expect(find.text(l10n.rkwStartNeedUid(8)), findsOneWidget);
+    expect(_onScreen(l10n.rkwScreenWaitUid(8)), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '04 A1');
+    await tester.pump();
+    expect(find.text(l10n.rkwUidDigits(4, 8)), findsOneWidget);
+    expect(_start(tester), isNull);
+
+    await tester.enterText(find.byType(TextField), '04 A1 B2 C3');
+    await tester.pump();
+    expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+    expect(find.text(l10n.rkwStartReady), findsOneWidget);
+    expect(_onScreen('04 A1 B2 C3'), findsOneWidget);
+    expect(_start(tester), isNotNull);
+  });
+
   testWidgets('a UID that will not do is said, and starts nothing', (
     tester,
   ) async {
@@ -191,20 +229,19 @@ void main() {
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
 
+    for (final uid in ['04 A1 B2 F3 C4 D5 E6', '88 11 22 33', '04 A1 B2 GG']) {
+      await tester.enterText(find.byType(TextField), uid);
+      await tester.pump();
+      expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget, reason: uid);
+      expect(_start(tester), isNull, reason: uid);
+    }
+
     await tester.enterText(find.byType(TextField), '04 A1 B2 F3 C4 D5 E6');
-    await tester.tap(find.text(l10n.rkwStart));
-    await _settle(tester);
-
-    expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget);
-    expect(h.built, isEmpty);
-
     await tester.tap(find.text(l10n.rkwUidBytes(7)));
     await tester.pump();
-    expect(
-      find.text(l10n.rkwUidInvalid(7)),
-      findsNothing,
-      reason: 'not yet tried at the new length',
-    );
+    expect(find.text(l10n.rkwUidInvalid(7)), findsNothing);
+    expect(find.text(l10n.rkwUidReady(14)), findsOneWidget);
+    expect(h.built, isEmpty);
   });
 
   testWidgets('7 bytes takes a 7-byte UID', (tester) async {
@@ -214,8 +251,9 @@ void main() {
 
     await tester.tap(find.text(l10n.rkwUidBytes(7)));
     await tester.pump();
-    expect(find.text(l10n.rkwUidHint(7, '04A1B2C3D4E5F6')), findsOneWidget);
+    expect(find.text(l10n.rkwUidDigits(0, 14)), findsOneWidget);
     await tester.enterText(find.byType(TextField), '04 A1 B2 F3 C4 D5 E6');
+    await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
 
@@ -257,10 +295,8 @@ void main() {
     await tester.tap(find.text(l10n.rkwSourceDump));
     await tester.pump();
     expect(find.byType(TextField), findsNothing, reason: 'no UID to type');
-    await tester.tap(find.text(l10n.rkwStart));
-    await _settle(tester);
+    expect(_start(tester), isNull);
     expect(find.text(l10n.rkwDumpNone), findsOneWidget);
-    expect(h.built, isEmpty);
 
     await tester.tap(find.text(l10n.rkwDumpChoose));
     await _settle(tester);
@@ -270,13 +306,17 @@ void main() {
     await tester.tap(find.text(l10n.rkwDumpChoose));
     await _settle(tester);
     expect(find.text('Office card'), findsOneWidget);
-    expect(
-      find.text(
-        l10n.rkwCardIdentity('04 A1 B2 C3 D4 E5 F6', '00 42', '18', '4K'),
-      ),
-      findsOneWidget,
-    );
+    for (final fact in [
+      '04 A1 B2 C3 D4 E5 F6',
+      '00 42',
+      '18',
+      l10n.rkwCardType('4K'),
+      l10n.rkwScreenFromDump('Office card'),
+    ]) {
+      expect(_onScreen(fact), findsOneWidget, reason: fact);
+    }
     expect(find.text(l10n.rkwDumpNone), findsNothing);
+    expect(find.text(l10n.rkwDumpChange), findsOneWidget);
 
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
@@ -303,6 +343,7 @@ void main() {
     await tester.tap(find.text(l10n.rkwSourceTyped));
     await tester.pump();
     await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
 
@@ -324,7 +365,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text(l10n.rkwDumpChoose));
     await _settle(tester);
-    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await tester.tap(find.text(l10n.rkwDumpChange));
     await _settle(tester);
 
     expect(find.text(l10n.rkwDumpUnreadable('Broken')), findsOneWidget);
@@ -334,23 +375,22 @@ void main() {
     expect(h.built.single, [0x22, 0x22, 0x22, 0x22]);
   });
 
-  testWidgets('a source switch clears the error of the one left', (
-    tester,
-  ) async {
+  testWidgets('beside Start, what each source still needs', (tester) async {
     final h = _Harness(pickDump: (_) async => null);
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
 
-    await tester.tap(find.text(l10n.rkwStart));
-    await tester.pump();
-    expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget);
-
-    await tester.tap(find.text(l10n.rkwSourceDump));
-    await tester.pump();
-    expect(find.text(l10n.rkwDumpNone), findsNothing);
-    await tester.tap(find.text(l10n.rkwSourceTyped));
-    await tester.pump();
-    expect(find.text(l10n.rkwUidInvalid(4)), findsNothing);
+    for (final (source, needs, screen) in [
+      (l10n.rkwSourceDump, l10n.rkwDumpNone, l10n.rkwScreenWaitDump),
+      (l10n.rkwSourceRead, l10n.rkwReadNone, l10n.rkwScreenWaitCard),
+      (l10n.rkwSourceTyped, l10n.rkwStartNeedUid(8), l10n.rkwScreenWaitUid(8)),
+    ]) {
+      await tester.tap(find.text(source));
+      await tester.pump();
+      expect(find.text(needs), findsOneWidget, reason: source);
+      expect(_onScreen(screen), findsOneWidget, reason: source);
+      expect(_start(tester), isNull, reason: source);
+    }
   });
 
   group('a card read off the Flipper', () {
@@ -371,7 +411,7 @@ void main() {
 
     testWidgets('is the one the capture answers as', (tester) async {
       final h = await reading(tester);
-      expect(find.text(l10n.rkwReadHold), findsOneWidget);
+      expect(find.text(l10n.rkwReading), findsOneWidget);
       expect(start(tester), isNull, reason: 'the NFC app is busy reading');
 
       h.readers.single.answer.complete((
@@ -380,13 +420,20 @@ void main() {
         sak: 0x18,
       ));
       await tester.pump();
-      expect(find.text(l10n.rkwReadHold), findsNothing);
+      expect(find.text(l10n.rkwReading), findsNothing);
       expect(
-        find.text(
-          l10n.rkwCardIdentity('04 A1 B2 C3 D4 E5 F6', '00 44', '18', '4K'),
-        ),
+        find.text(l10n.rkwReadDone(l10n.rkwCardType('4K'))),
         findsOneWidget,
       );
+      for (final fact in [
+        '04 A1 B2 C3 D4 E5 F6',
+        '00 44',
+        '18',
+        l10n.rkwCardType('4K'),
+        l10n.rkwScreenFromRead,
+      ]) {
+        expect(_onScreen(fact), findsOneWidget, reason: fact);
+      }
 
       await tester.tap(find.text(l10n.rkwStart));
       await _settle(tester);
@@ -423,11 +470,8 @@ void main() {
       ));
       await tester.pump();
       expect(find.text(l10n.rkwReadNotClassic('20')), findsOneWidget);
-
-      await tester.tap(find.text(l10n.rkwStart));
-      await _settle(tester);
+      expect(start(tester), isNull);
       expect(h.built, isEmpty);
-      expect(find.text(l10n.rkwReadNone), findsNothing, reason: 'one was read');
     });
 
     testWidgets('that failed says why, and keeps the card read before', (
@@ -447,8 +491,9 @@ void main() {
         (CardReadError.failed, l10n.rkwReadFailed),
         (CardReadError.notConnected, l10n.mfErrorNotConnected),
       ]) {
-        await tester.tap(find.text(l10n.rkwReadCard));
+        await tester.tap(find.text(l10n.rkwReadAgain));
         await tester.pump();
+        expect(start(tester), isNull, reason: 'reading again');
         h.readers.last.answer.completeError(CardReadException(error));
         await tester.pump();
         expect(find.text(said), findsOneWidget, reason: error.name);
@@ -465,9 +510,18 @@ void main() {
       h.readers.single.answer.completeError(StateError('not a read error'));
       await tester.pump();
 
-      expect(find.text(l10n.rkwReadHold), findsNothing);
-      expect(find.text(l10n.rkwReadCard), findsOneWidget);
-      expect(start(tester), isNotNull);
+      expect(find.text(l10n.rkwReading), findsNothing);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.ancestor(
+                of: find.text(l10n.rkwReadCard),
+                matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
     });
 
     testWidgets('left waiting, ends with its source or its page', (
@@ -487,12 +541,101 @@ void main() {
     });
   });
 
+  group('the steps', () {
+    StepStrip steps(WidgetTester tester) =>
+        tester.widget<StepStrip>(find.byType(StepStrip));
+
+    testWidgets('start at the card', (tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+
+      expect(steps(tester).current, 0);
+      expect(steps(tester).labels.first, l10n.rkwStepCard);
+    });
+
+    testWidgets('behind the card, say which', (tester) async {
+      await _started(tester);
+
+      expect(steps(tester).current, 1);
+      expect(steps(tester).labels.take(2), [
+        l10n.rkwStepCardDone('11111111'),
+        l10n.rkwStepCapture,
+      ]);
+    });
+
+    testWidgets('behind the capture, say how many keys it found', (
+      tester,
+    ) async {
+      await _testing(tester);
+
+      expect(steps(tester).current, 2);
+      expect(steps(tester).labels[1], l10n.rkwStepCaptureDone(3));
+    });
+
+    testWidgets('a capture with nothing in it is still at Capture', (
+      tester,
+    ) async {
+      await _started(
+        tester,
+        setUp: (d) => d.onStop = readerRound(const [], const []),
+      );
+      await tester.tap(find.text(l10n.rkwDone));
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwNoReader), findsOneWidget);
+      expect(steps(tester).current, 1);
+    });
+
+    testWidgets('a test that fails is still at Test', (tester) async {
+      final h = await _testing(tester);
+      h.device.onStop = null;
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwErrorNoLog), findsOneWidget);
+      expect(steps(tester).current, 2);
+    });
+  });
+
+  for (final (name, size) in [
+    ('a phone', const Size(360, 740)),
+    ('a desktop', const Size(1280, 800)),
+  ]) {
+    testWidgets('fits $name, whatever the source', (tester) async {
+      sizeView(tester, size);
+      final h = _Harness(
+        pickDump: (_) async => (
+          name: 'A dump with a rather long name, as people give them',
+          text: _dumpText(uid: '04 A1 B2 C3 D4 E5 F6', type: '4K'),
+        ),
+      );
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+
+      await tester.tap(find.text(l10n.rkwUidBytes(7)));
+      await tester.enterText(find.byType(TextField), '04 A1 B2 C3 D4 E5 F6');
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwSourceDump));
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwDumpChoose));
+      await _settle(tester);
+      await tester.tap(find.text(l10n.rkwSourceRead));
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwReadCard));
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Enter and a tap in one frame build one wizard', (tester) async {
     final h = _Harness();
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
 
     await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.tap(find.text(l10n.rkwStart), warnIfMissed: false);
     await _settle(tester);
@@ -507,6 +650,7 @@ void main() {
     await tester.pumpWidget(h.page());
 
     await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
 

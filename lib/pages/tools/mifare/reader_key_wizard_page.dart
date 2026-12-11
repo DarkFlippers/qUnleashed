@@ -4,8 +4,12 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
 import '../../../components/dialogs/name.dart';
+import '../../../components/flipper_screen.dart';
 import '../../../components/name_rule.dart';
 import '../../../components/path.dart';
+import '../../../components/pulse_rings.dart';
+import '../../../components/step_strip.dart';
+import '../../../components/two_pane.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
@@ -71,8 +75,6 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   CardReader? _reader;
   CardReadError? _readError;
 
-  /// Start found no card in the source shown.
-  bool _noCard = false;
   bool _notConnected = false;
   ReaderKeyWizard? _wizard;
 
@@ -85,23 +87,23 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     super.dispose();
   }
 
+  /// The card in the source shown; null until there is one.
+  MfcIdentity? get _identity => switch (_source) {
+    _UidSource.typed => switch (parseUid(_uid.text, length: _uidLength)) {
+      final uid? => MfcIdentity.generated(uid: uid),
+      null => null,
+    },
+    _UidSource.dump => _dump?.identity,
+    _UidSource.read => _card?.identity,
+  };
+
   void _begin() {
     // Enter and a tap in one frame: a second wizard would emulate unseen.
     if (_wizard != null) return;
-    final identity = switch (_source) {
-      _UidSource.typed => switch (parseUid(_uid.text, length: _uidLength)) {
-        final uid? => MfcIdentity.generated(uid: uid),
-        null => null,
-      },
-      _UidSource.dump => _dump?.identity,
-      _UidSource.read => _card?.identity,
-    };
-    final connected = widget.client.isConnected;
-    if (identity == null || !connected) {
-      setState(() {
-        _noCard = identity == null;
-        _notConnected = !connected;
-      });
+    final identity = _identity;
+    if (identity == null) return;
+    if (!widget.client.isConnected) {
+      setState(() => _notConnected = true);
       return;
     }
     final wizard =
@@ -129,10 +131,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
         );
       return;
     }
-    setState(() {
-      _dump = (name: picked.name, identity: identity);
-      _noCard = false;
-    });
+    setState(() => _dump = (name: picked.name, identity: identity));
   }
 
   Future<void> _read() async {
@@ -141,7 +140,6 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     setState(() {
       _reader = reader;
       _readError = null;
-      _noCard = false;
       _notConnected = false;
     });
     HeldCard? card;
@@ -211,37 +209,37 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
         title: Text(context.l10n.toolReaderKeys),
       ),
       body: wizard == null
-          ? _UidForm(
-              controller: _uid,
-              source: _source,
-              length: _uidLength,
-              noCard: _noCard,
-              dump: _dump,
-              card: _card,
-              reading: _reader != null,
-              readError: _readError,
-              notConnected: _notConnected,
-              onSource: (source) => setState(() {
-                // A read left waiting would keep the Flipper's NFC app open,
-                // and the capture could not start.
-                _reader?.cancel();
-                _source = source;
-                _noCard = false;
-              }),
-              onLength: (length) => setState(() {
-                _uidLength = length;
-                _noCard = false;
-              }),
-              onPickDump: switch (widget.pickDump) {
-                final pick? => () => guarded(
-                  '[ReaderKeyWizard] pick dump',
-                  () => _pickDump(pick),
-                ),
-                null => null,
-              },
-              onRead: () => guarded('[ReaderKeyWizard] read card', _read),
-              onCancelRead: () => _reader?.cancel(),
-              onStart: _reader == null ? _begin : null,
+          // The typed UID decides Start and what the screen shows.
+          ? ListenableBuilder(
+              listenable: _uid,
+              builder: (context, _) => _CardStep(
+                controller: _uid,
+                source: _source,
+                length: _uidLength,
+                identity: _identity,
+                dump: _dump,
+                card: _card,
+                reading: _reader != null,
+                readError: _readError,
+                notConnected: _notConnected,
+                onSource: (source) => setState(() {
+                  // A read left waiting would keep the Flipper's NFC app
+                  // open, and the capture could not start.
+                  _reader?.cancel();
+                  _source = source;
+                }),
+                onLength: (length) => setState(() => _uidLength = length),
+                onPickDump: switch (widget.pickDump) {
+                  final pick? => () => guarded(
+                    '[ReaderKeyWizard] pick dump',
+                    () => _pickDump(pick),
+                  ),
+                  null => null,
+                },
+                onRead: () => guarded('[ReaderKeyWizard] read card', _read),
+                onCancelRead: () => _reader?.cancel(),
+                onStart: _reader == null && _identity != null ? _begin : null,
+              ),
             )
           : ListenableBuilder(
               listenable: wizard,
@@ -268,12 +266,14 @@ List<int>? parseUid(String text, {required int length}) {
   return uid;
 }
 
-class _UidForm extends StatelessWidget {
-  const _UidForm({
+/// Step 1: the card the Flipper is to be - its UID typed, a saved dump's, or
+/// read off a card - beside the blank card the reader will meet.
+class _CardStep extends StatelessWidget {
+  const _CardStep({
     required this.controller,
     required this.source,
     required this.length,
-    required this.noCard,
+    required this.identity,
     required this.dump,
     required this.card,
     required this.reading,
@@ -291,8 +291,8 @@ class _UidForm extends StatelessWidget {
   final _UidSource source;
   final int length;
 
-  /// Start found no card in [source].
-  final bool noCard;
+  /// The card in [source]; null until there is one.
+  final MfcIdentity? identity;
   final _Dump? dump;
   final _Card? card;
   final bool reading;
@@ -306,104 +306,274 @@ class _UidForm extends StatelessWidget {
   final VoidCallback onRead;
   final VoidCallback onCancelRead;
 
-  /// Null while a card is read.
+  /// Null until there is a card, and while one is read.
   final VoidCallback? onStart;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Text(l10n.rkwIntro, style: TextStyle(color: colors.textSecondary)),
-        const SizedBox(height: 16),
-        SegmentedButton<_UidSource>(
-          segments: [
-            ButtonSegment(
-              value: _UidSource.typed,
-              label: Text(l10n.rkwSourceTyped),
-            ),
-            if (onPickDump != null)
-              ButtonSegment(
-                value: _UidSource.dump,
-                label: Text(l10n.rkwSourceDump),
-              ),
-            ButtonSegment(
-              value: _UidSource.read,
-              label: Text(l10n.rkwSourceRead),
-            ),
-          ],
-          selected: {source},
-          onSelectionChanged: (s) => onSource(s.single),
-        ),
-        const SizedBox(height: 16),
-        if (source == _UidSource.typed) ...[
-          Text(
-            l10n.rkwUidLengthLabel,
-            style: TextStyle(color: colors.textSecondary),
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<int>(
-            segments: [
-              for (final bytes in const [4, 7])
-                ButtonSegment(
-                  value: bytes,
-                  label: Text(l10n.rkwUidBytes(bytes)),
-                ),
-            ],
-            selected: {length},
-            onSelectionChanged: (s) => onLength(s.single),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: controller,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-            decoration: InputDecoration(
-              labelText: l10n.rkwUidLabel,
-              helperText: l10n.rkwUidHint(
-                length,
-                length == 4 ? '04A1B2C3' : '04A1B2C3D4E5F6',
-              ),
-              errorText: noCard ? l10n.rkwUidInvalid(length) : null,
-            ),
-            onSubmitted: (_) => onStart?.call(),
-          ),
-        ] else if (source == _UidSource.dump) ...[
-          if (dump case (:final name, :final identity)) ...[
-            Text(name, style: TextStyle(color: colors.textPrimary)),
-            const SizedBox(height: 4),
-            _CardIdentity(identity, hint: l10n.rkwDumpIdentityHint),
-            const SizedBox(height: 12),
-          ],
-          OutlinedButton(
-            onPressed: onPickDump,
-            child: Text(l10n.rkwDumpChoose),
-          ),
-          if (noCard) ...[
-            const SizedBox(height: 8),
-            Text(l10n.rkwDumpNone, style: TextStyle(color: colors.danger)),
-          ],
-        ] else
-          _ReadSource(
-            card: card,
-            reading: reading,
-            error: readError,
-            noCard: noCard,
-            onRead: onRead,
-            onCancel: onCancelRead,
-          ),
-        const SizedBox(height: 24),
-        if (notConnected) ...[
-          Text(
-            l10n.mfErrorNotConnected,
-            style: TextStyle(color: colors.danger),
-          ),
-          const SizedBox(height: 8),
+    final digits = length * 2;
+    final hint = TextStyle(color: colors.textSecondary, fontSize: 13);
+    return TwoPane(
+      header: StepStrip(
+        labels: [
+          l10n.rkwStepCard,
+          l10n.rkwStepCapture,
+          l10n.rkwStepTest,
+          l10n.rkwStepSave,
         ],
-        FilledButton(onPressed: onStart, child: Text(l10n.rkwStart)),
-      ],
+        current: 0,
+      ),
+      start: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 22,
+        children: [
+          _Heading(l10n.rkwCardHeading),
+          _Labelled(
+            label: l10n.rkwUidFrom,
+            child: SegmentedButton<_UidSource>(
+              segments: [
+                ButtonSegment(
+                  value: _UidSource.typed,
+                  label: Text(l10n.rkwSourceTyped),
+                ),
+                ButtonSegment(
+                  value: _UidSource.read,
+                  label: Text(l10n.rkwSourceRead),
+                ),
+                if (onPickDump != null)
+                  ButtonSegment(
+                    value: _UidSource.dump,
+                    label: Text(l10n.rkwSourceDump),
+                  ),
+              ],
+              selected: {source},
+              onSelectionChanged: (s) => onSource(s.single),
+            ),
+          ),
+          ...switch (source) {
+            _UidSource.typed => [
+              _Labelled(
+                label: l10n.rkwUidLengthLabel,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: SegmentedButton<int>(
+                    segments: [
+                      for (final bytes in const [4, 7])
+                        ButtonSegment(
+                          value: bytes,
+                          label: Text(l10n.rkwUidBytes(bytes)),
+                        ),
+                    ],
+                    selected: {length},
+                    onSelectionChanged: (s) => onLength(s.single),
+                  ),
+                ),
+              ),
+              _UidField(
+                controller: controller,
+                digits: digits,
+                ready: identity != null,
+                onSubmitted: onStart,
+              ),
+            ],
+            _UidSource.dump => [_DumpSource(dump: dump, onPick: onPickDump!)],
+            _UidSource.read => [
+              _ReadSource(
+                card: card,
+                reading: reading,
+                error: readError,
+                onRead: onRead,
+                onCancel: onCancelRead,
+              ),
+            ],
+          },
+          if (notConnected)
+            Text(
+              l10n.mfErrorNotConnected,
+              style: TextStyle(color: colors.danger),
+            ),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              FilledButton(onPressed: onStart, child: Text(l10n.rkwStart)),
+              Text(switch (source) {
+                _ when identity != null => l10n.rkwStartReady,
+                _UidSource.typed => l10n.rkwStartNeedUid(digits),
+                _UidSource.dump => l10n.rkwDumpNone,
+                _UidSource.read => l10n.rkwReadNone,
+              }, style: hint),
+            ],
+          ),
+        ],
+      ),
+      end: _CardScreen(
+        identity: identity,
+        waiting: switch (source) {
+          _UidSource.typed => l10n.rkwScreenWaitUid(digits),
+          _UidSource.dump => l10n.rkwScreenWaitDump,
+          _UidSource.read => l10n.rkwScreenWaitCard,
+        },
+        from: switch (source) {
+          _ when identity == null => null,
+          _UidSource.typed => null,
+          _UidSource.dump => l10n.rkwScreenFromDump(dump!.name),
+          _UidSource.read => l10n.rkwScreenFromRead,
+        },
+      ),
+    );
+  }
+}
+
+/// A step's heading, over its controls.
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: TextStyle(
+      color: context.appColors.textPrimary,
+      fontSize: 24,
+      fontWeight: FontWeight.w800,
+      height: 1.25,
+    ),
+  );
+}
+
+/// [child] under a small [label].
+class _Labelled extends StatelessWidget {
+  const _Labelled({required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 8,
+    children: [
+      Text(
+        label,
+        style: TextStyle(color: context.appColors.textSecondary, fontSize: 13),
+      ),
+      child,
+    ],
+  );
+}
+
+/// The UID typed, counting its hex digits as they come.
+class _UidField extends StatelessWidget {
+  const _UidField({
+    required this.controller,
+    required this.digits,
+    required this.ready,
+    required this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+
+  /// How many hex digits the UID takes.
+  final int digits;
+
+  /// The UID typed is a card's.
+  final bool ready;
+  final VoidCallback? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final typed = controller.text.replaceAll(RegExp(r'[\s:]'), '').length;
+    return TextField(
+      controller: controller,
+      autocorrect: false,
+      textCapitalization: TextCapitalization.characters,
+      style: const TextStyle(
+        fontFamily: 'monospace',
+        fontSize: 20,
+        letterSpacing: 3,
+      ),
+      decoration: InputDecoration(
+        labelText: l10n.rkwUidLabel,
+        hintText: digits == 8 ? '04A1B2C3' : '04A1B2C3D4E5F6',
+        helperText: ready
+            ? l10n.rkwUidReady(digits)
+            : l10n.rkwUidDigits(typed, digits),
+        helperStyle: TextStyle(
+          color: ready ? colors.success : colors.textSecondary,
+        ),
+        // All of them typed and still no card: not hex, or a cascade tag.
+        errorText: !ready && typed >= digits
+            ? l10n.rkwUidInvalid(digits ~/ 2)
+            : null,
+      ),
+      onSubmitted: (_) => onSubmitted?.call(),
+    );
+  }
+}
+
+/// The saved dump picked, or the button to pick one.
+class _DumpSource extends StatelessWidget {
+  const _DumpSource({required this.dump, required this.onPick});
+
+  final _Dump? dump;
+  final VoidCallback onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final dump = this.dump;
+    if (dump == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          OutlinedButton.icon(
+            onPressed: onPick,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(56),
+            ),
+            icon: const Icon(Icons.folder_outlined),
+            label: Text(l10n.rkwDumpChoose),
+          ),
+          Text(
+            l10n.rkwDumpChooseHint,
+            style: TextStyle(color: colors.textSecondary, fontSize: 12),
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border.all(color: colors.divider),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        spacing: 12,
+        children: [
+          Icon(Icons.sd_card_outlined, color: colors.textSecondary),
+          Expanded(
+            child: Text(
+              dump.name,
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          OutlinedButton(onPressed: onPick, child: Text(l10n.rkwDumpChange)),
+        ],
+      ),
     );
   }
 }
@@ -415,7 +585,6 @@ class _ReadSource extends StatelessWidget {
     required this.card,
     required this.reading,
     required this.error,
-    required this.noCard,
     required this.onRead,
     required this.onCancel,
   });
@@ -423,43 +592,140 @@ class _ReadSource extends StatelessWidget {
   final _Card? card;
   final bool reading;
   final CardReadError? error;
-
-  /// Start found no card read.
-  final bool noCard;
   final VoidCallback onRead;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final danger = TextStyle(color: context.appColors.danger);
+    final colors = context.appColors;
+    final danger = TextStyle(color: colors.danger);
+    if (reading) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 14,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              spacing: 18,
+              children: [
+                PulseRings(
+                  child: Icon(
+                    Icons.contactless_outlined,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [
+                      Text(
+                        l10n.rkwReading,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        l10n.rkwReadHold,
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton(onPressed: onCancel, child: Text(l10n.commonCancel)),
+        ],
+      );
+    }
+    final card = this.card;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 14,
       children: [
-        if (card case (:final sak, :final identity)) ...[
+        if (card == null && error == null)
+          Text(
+            l10n.rkwReadIntro,
+            style: TextStyle(color: colors.textSecondary, fontSize: 15),
+          ),
+        if (card case (:final sak, :final identity))
           if (identity != null)
-            _CardIdentity(identity, hint: l10n.rkwReadIdentityHint)
+            Row(
+              spacing: 10,
+              children: [
+                Icon(Icons.check, size: 18, color: colors.success),
+                Expanded(
+                  child: Text(
+                    l10n.rkwReadDone(_typeName(context, identity.type)),
+                  ),
+                ),
+              ],
+            )
           else
             Text(l10n.rkwReadNotClassic(fileHex([sak])), style: danger),
-          const SizedBox(height: 12),
-        ],
-        if (reading) ...[
-          _Spinning(l10n.rkwReadHold),
-          const SizedBox(height: 8),
-          OutlinedButton(onPressed: onCancel, child: Text(l10n.commonCancel)),
-        ] else
-          OutlinedButton(onPressed: onRead, child: Text(l10n.rkwReadCard)),
-        if (error case final error?) ...[
-          const SizedBox(height: 8),
+        if (error case final error?)
           Text(switch (error) {
             CardReadError.notConnected => l10n.mfErrorNotConnected,
             CardReadError.busy => l10n.rkwErrorBusy,
             CardReadError.firmware => l10n.rkwReadFirmware,
             CardReadError.failed => l10n.rkwReadFailed,
           }, style: danger),
-        ] else if (noCard && card == null) ...[
-          const SizedBox(height: 8),
-          Text(l10n.rkwReadNone, style: danger),
+        OutlinedButton.icon(
+          onPressed: onRead,
+          icon: const Icon(Icons.contactless_outlined),
+          label: Text(card == null ? l10n.rkwReadCard : l10n.rkwReadAgain),
+        ),
+      ],
+    );
+  }
+}
+
+/// A MIFARE Classic type as people name it.
+String _typeName(BuildContext context, MfcType type) =>
+    context.l10n.rkwCardType(type == MfcType.mini ? 'Mini' : type.fileName);
+
+/// The blank card the Flipper is, as the reader meets it: [waiting] until
+/// there is a card, then its identity, and [from] where it came.
+class _CardScreen extends StatelessWidget {
+  const _CardScreen({required this.identity, this.waiting = '', this.from});
+
+  final MfcIdentity? identity;
+  final String waiting;
+  final String? from;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FlipperScreenPanel(
+      caption: l10n.rkwScreenCardCaption,
+      children: [
+        Text(l10n.rkwScreenBlank, style: const TextStyle(fontSize: 38)),
+        const ScreenRule(),
+        if (identity case final identity?)
+          ScreenFacts([
+            (l10n.rkwFactUid, Text(fileHex(identity.uid))),
+            (l10n.rkwFactAtqa, Text(fileHex(identity.atqa))),
+            (l10n.rkwFactSak, Text(fileHex([identity.sak]))),
+            (l10n.rkwFactType, Text(_typeName(context, identity.type))),
+            (l10n.rkwFactKeys, Text(l10n.rkwScreenBlankKeys)),
+          ])
+        else
+          Text(waiting, style: const TextStyle(fontSize: 24)),
+        if (from case final from?) ...[
+          const ScreenRule(),
+          Text(from, style: const TextStyle(fontSize: 20)),
         ],
       ],
     );
@@ -551,35 +817,6 @@ class _Spinning extends StatelessWidget {
   );
 }
 
-/// What the capture copies of a card, and [hint] on where it came from.
-class _CardIdentity extends StatelessWidget {
-  const _CardIdentity(this.identity, {required this.hint});
-
-  final MfcIdentity identity;
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.l10n.rkwCardIdentity(
-            fileHex(identity.uid),
-            fileHex(identity.atqa),
-            fileHex([identity.sak]),
-            identity.type.fileName,
-          ),
-          style: TextStyle(color: colors.textSecondary),
-        ),
-        const SizedBox(height: 4),
-        Text(hint, style: TextStyle(color: colors.textMuted, fontSize: 12)),
-      ],
-    );
-  }
-}
-
 class _Run extends StatelessWidget {
   const _Run({required this.wizard, required this.onSave});
 
@@ -605,6 +842,15 @@ class _Run extends StatelessWidget {
       child: Text(l10n.rkwCaptureAgain),
     );
     final state = wizard.state;
+    final identity = wizard.identity;
+    final step = switch (state) {
+      WizardCapturing() => 1,
+      WizardTesting() || WizardOpened() => 2,
+      WizardStuck(why: ReaderKeyStuck.noReader || ReaderKeyStuck.noKeys) => 1,
+      WizardStuck() => 2,
+      _ => wizard.testing ? 2 : 1,
+    };
+    final keys = wizard.slots.fold(0, (n, slot) => n + slot.keys.length);
     final children = switch (state) {
       // Idle lasts until the first round's first frame: it starts at once.
       WizardIdle() || WizardBusy() => [
@@ -699,7 +945,22 @@ class _Run extends StatelessWidget {
           ),
       ],
     };
-    return ListView(padding: const EdgeInsets.all(16), children: children);
+    return TwoPane(
+      header: StepStrip(
+        labels: [
+          l10n.rkwStepCardDone(fileHex(identity.uid, separator: '')),
+          step > 1 ? l10n.rkwStepCaptureDone(keys) : l10n.rkwStepCapture,
+          l10n.rkwStepTest,
+          l10n.rkwStepSave,
+        ],
+        current: step,
+      ),
+      start: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+      end: _CardScreen(identity: identity),
+    );
   }
 }
 
