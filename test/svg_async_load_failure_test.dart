@@ -15,8 +15,9 @@
 // leaves the channel unanswered, which hangs rather than throws.
 //
 // Checked against what it guards rather than assumed: with `flutter_svg` held
-// at 2.3.2 the first case fails, and with `vector_graphics` held at 1.2.2 the
-// second does; neither change fails `svg_load_failure_test.dart` or
+// at 2.3.2 both cases fail on a rejection reaching the zone, and the first on
+// its request count too; with `vector_graphics` held at 1.2.2 the second fails
+// on the zone. Neither change fails `svg_load_failure_test.dart` or
 // `icon_rasterize_failure_test.dart`.
 import 'dart:convert';
 
