@@ -213,6 +213,11 @@ Future<String?> pickFolder(
         );
       }
     }
+    // Deprecated since file_picker 13.4.0 in favour of `pickDirectory()`,
+    // which on Android answers a `content://` tree URI. Every caller writes
+    // into the chosen folder with `dart:io`, so it needs the resolved path
+    // that only this call gives (#523).
+    // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,
       initialDirectory: await pickerStart(place),

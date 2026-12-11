@@ -39,11 +39,18 @@ dependencies:
     path: lib/modules/extensions/super_clipboard
   super_native_extensions:
     path: lib/modules/extensions/super_native_extensions
-  universal_ble: ^3.2.0
+  # 3.4.0 is the floor: on Windows it reads a scan result's connectability
+  # through a queried interface, where 3.3.0 dereferenced a null one and
+  # killed the process during a scan (#445, QUNLEASHED-2B).
+  universal_ble: ^3.4.0
   usb_serial: ^0.5.2
   permission_handler: ^11.3.1
   flutter_libserialport: ^0.6.0
-  flutter_svg: ^2.0.10+1
+  # 2.3.3 is the floor: below it the picture cache's `putIfAbsent` dropped the
+  # future it derived from a load, so a failed SVG load reached
+  # `PlatformDispatcher.onError` as a fatal crash however carefully the caller
+  # handled it (#513, QUNLEASHED-2W).
+  flutter_svg: ^2.3.3
   protobuf: ^6.0.0
   fixnum: ^1.1.1
   crypto: ^3.0.7
@@ -212,9 +219,12 @@ dev_dependencies:
   # and nothing in `lib/` imports it - the import ratchet counts it as the SDK
   # either way, which is correct.
   #
-  # It does **not** cover the R8 mapping. That wants the Sentry Android Gradle
-  # Plugin with auto-install off, which is its own change in `android/` and is
-  # not here yet. ADR 0013 Consequences.
+  # The R8 mapping is not its job here. 3.7.0 uploads one by default, filed
+  # under the UUID of R8's map ID, and its changelog says events find it that
+  # way only from sentry_flutter 10.8.0. This app's events carry the UUID read
+  # out of the APK, and `.github/scripts/upload_r8_mapping.sh` files the
+  # mapping under that one (#343) - so `upload_proguard` is off below rather
+  # than sending a second copy. Revisit with sentry_flutter 10 (#283).
   sentry_dart_plugin: ^3.4.0
 
 dependency_overrides:
@@ -250,6 +260,8 @@ sentry:
   upload_debug_symbols: true
   upload_source_maps: false
   wait_for_processing: true
+  # See the comment on `sentry_dart_plugin` above.
+  upload_proguard: false
   org: dark-flippers
   project: qunleashed
 

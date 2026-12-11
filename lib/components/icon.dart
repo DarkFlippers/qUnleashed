@@ -568,15 +568,17 @@ class _QIconState extends State<QIcon> {
 /// bug - and #492 brought 1.2.6 in. That flood was upstream's and is fixed;
 /// the silence is ours and is this.
 ///
-/// **A second flood is still running and this does not touch it.**
+/// **A second flood was upstream's too, and this does not touch it either.**
 /// QUNLEASHED-2W, 41 events on the same release, was read as the same fault
 /// and is not: its stack runs through `_rasterize` and `vg.loadPicture` with no
 /// `_VectorGraphicWidgetState` frame at all, so it is the sized [QIcon] path,
 /// where no `errorBuilder` exists to add. The leak is `flutter_svg`'s own
-/// `Cache.putIfAbsent`, which calls `pendingResult.then(...)` and discards the
-/// derived future - so a failed load rejects with no listener however carefully
-/// [resolve]'s caller handles the one it was handed. Still present in 2.3.2,
-/// which is what we ship, and not fixable from here: #513.
+/// `Cache.putIfAbsent`, which called `pendingResult.then(...)` and discarded
+/// the derived future - so a failed load rejected with no listener however
+/// carefully [resolve]'s caller handled the one it was handed. Not fixable from
+/// here; `flutter_svg` 2.3.3 fixed it ("Fixes `Cache.putIfAbsent` leaving
+/// rejected futures in `_pending` and leaking uncaught `Zone` errors"), and
+/// `pubspec.yaml` holds that as its floor. #513.
 ///
 /// **This is the only copy of that history, deliberately.** It was told three
 /// times in reworded form and drifted within one change; the test headers
