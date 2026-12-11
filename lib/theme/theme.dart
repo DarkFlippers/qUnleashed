@@ -481,6 +481,14 @@ ThemeData buildAppTheme(Brightness brightness, Color accent) {
       ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.accent),
+    // Left to the scheme, a selected segment takes the stock M3 teal.
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: colors.accent,
+        selectedForegroundColor: colors.onAccent,
+        foregroundColor: colors.textPrimary,
+      ),
+    ),
     // Material 3's bar reads the scheme's inverse colours. This scheme sets
     // none, and copyWith takes them from the base light()/dark() rather than
     // the overrides above: a black bar in light mode and a white one in dark,
