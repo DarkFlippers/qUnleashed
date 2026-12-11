@@ -495,18 +495,18 @@ packages:
     dependency: "direct main"
     description:
       name: geolocator
-      sha256: f62bcd90459e63210bbf9c35deb6a51c521f992a78de19a1fe5c11704f9530e2
+      sha256: ee2212a3df8292ec4c90b91183b8001d3f5a800823c974b570c5f9344ca320dc
       url: "https://pub.dev"
     source: hosted
-    version: "13.0.4"
+    version: "14.0.1"
   geolocator_android:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: geolocator_android
-      sha256: fcb1760a50d7500deca37c9a666785c047139b5f9ee15aa5469fae7dbbe3170d
+      sha256: "3480fe3fb5511872b9522da4a5296869d14e3d84a9bd970058f5c05439a326c8"
       url: "https://pub.dev"
     source: hosted
-    version: "4.6.2"
+    version: "5.3.0"
   geolocator_apple:
     dependency: transitive
     description:

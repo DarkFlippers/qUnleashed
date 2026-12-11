@@ -127,7 +127,21 @@ dependencies:
   flutter_map: ^8.4.0
   http: ^1.6.0
   latlong2: ^0.10.1
-  geolocator: ^13.0.1
+  # The lock holds 14.0.1, not the latest: 14.0.2 through 14.2.0 depend on
+  # geolocator_linux, every release of which caps `dbus` at ^0.7.3, and the
+  # BLE stack needs ^0.8.0 (the `flutter_local_notifications` note has the
+  # chain). Once a geolocator_linux that some 14.x accepts allows dbus 0.8,
+  # `pub upgrade` takes it with no edit here, and that turns on geolocation on
+  # Linux (GeoClue), which the app has never run. Delete this note then.
+  geolocator: ^14.0.1
+  # Not imported: declared for its floor, which geolocator 14.0.1 alone puts
+  # at 5.0.0. Up to 5.2.0, a position stream running when MainActivity went
+  # away unregistered the stream's channel, and since the activity runs on a
+  # cached engine that outlives it, every later `listen` and `cancel` failed
+  # until the process restarted (QUNLEASHED-19). From 5.2.1 the channel stays,
+  # so once the stalled stream is cancelled, a new one works. 5.3.0 is what
+  # the Android build and the suite ran against.
+  geolocator_android: ^5.3.0
   path_provider: ^2.1.4
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0

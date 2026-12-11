@@ -56,3 +56,4 @@
 - Telemetry: **A folder upload is one Sentry transaction, not one per file** (by @mishamyte | PR #638 | Closes #636)
 - Android: **Offer to open the app for a Flipper, not for USB-serial adapters and other devices it cannot use** (by @mishamyte | PR #642 | Fixes #641)
 - Dependencies: **Take the minor and patch updates, which fix the Windows scan crash and the SVG crash flood** (by @mishamyte | PR #644 | Fixes #445, #513, #643)
+- Android: **Take geolocator 14, so location can start again after the app's window closes, without restarting the app** (by @mishamyte | PR #648 | Fixes #647)
