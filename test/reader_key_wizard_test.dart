@@ -69,6 +69,9 @@ class FakeDevice implements ReaderKeyDevice {
   int logRequests = 0;
   bool failWrites = false;
 
+  /// Deletes throw, as from a card pulled.
+  bool failDeletes = false;
+
   /// The firmware saves, and its answer to the exit is lost.
   bool stopUnanswered = false;
   Object? stopThrows;
@@ -109,7 +112,10 @@ class FakeDevice implements ReaderKeyDevice {
   }
 
   @override
-  Future<void> delete(String path) async => files.remove(path);
+  Future<void> delete(String path) async {
+    if (failDeletes) throw StateError('SD card removed');
+    files.remove(path);
+  }
 
   @override
   bool get isLive => _onLive != null;
@@ -705,10 +711,9 @@ void main() {
     expect(state, isA<WizardOpened>());
     expect((state as WizardOpened).test.keys, {(0, MfcKeyType.a): keyHex(3)});
     expect(device.emulating, isNull);
-    expect(
-      await wizard.save('/ext/nfc/door.nfc', state.dump),
-      ReaderKeySave.saved,
-    );
+    expect(wizard.savedTo(state.test), isNull);
+    expect(await wizard.save('/ext/nfc/door.nfc', state), ReaderKeySave.saved);
+    expect(wizard.savedTo(state.test), '/ext/nfc/door.nfc');
     expect(
       MfcDump.parse(device.files['/ext/nfc/door.nfc']!).keyOf(0, MfcKeyType.a),
       keyHex(3),
@@ -1544,21 +1549,73 @@ void main() {
     final device = FakeDevice()..files['/ext/nfc/door.nfc'] = 'mine';
     final wizard = _wizard(device);
     final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
+    // Each save a card of its own: none renames another.
+    WizardOpened opened(int number) =>
+        WizardOpened(ReaderKeyTest(number, const {}), dump);
 
-    expect(await wizard.save('/ext/nfc/door.nfc', dump), ReaderKeySave.exists);
+    expect(
+      await wizard.save('/ext/nfc/door.nfc', opened(1)),
+      ReaderKeySave.exists,
+    );
     expect(device.files['/ext/nfc/door.nfc'], 'mine');
-    expect(await wizard.save('/ext/nfc/door2.nfc', dump), ReaderKeySave.saved);
+    expect(wizard.savedTo(opened(1).test), isNull);
+    expect(
+      await wizard.save('/ext/nfc/door2.nfc', opened(2)),
+      ReaderKeySave.saved,
+    );
     expect(device.files['/ext/nfc/door2.nfc'], dump.render());
 
     device.files['/ext/nfc/gate.shd'] = 'a reader wrote to the old gate';
     expect(
-      await wizard.save('/ext/nfc/gate.nfc', dump),
+      await wizard.save('/ext/nfc/gate.nfc', opened(3)),
       ReaderKeySave.exists,
       reason: 'the Flipper would load the shadow in its place',
     );
 
     device.failWrites = true;
-    expect(await wizard.save('/ext/nfc/door3.nfc', dump), ReaderKeySave.failed);
+    expect(
+      await wizard.save('/ext/nfc/door3.nfc', opened(4)),
+      ReaderKeySave.failed,
+    );
+    expect(wizard.savedTo(opened(4).test), isNull);
+  });
+
+  test('saving a saved card again renames it, and only it', () async {
+    final device = FakeDevice();
+    final wizard = _wizard(device);
+    final dump = MfcDump.blank(uid: _uid).withKey(0, MfcKeyType.a, keyHex(3));
+    final first = WizardOpened(ReaderKeyTest(1, const {}), dump);
+    final second = WizardOpened(ReaderKeyTest(2, const {}), dump);
+    await wizard.save('/ext/nfc/other.nfc', second);
+    var told = 0;
+    wizard.addListener(() => told++);
+
+    await wizard.save('/ext/nfc/door.nfc', first);
+    expect(told, 1);
+    expect(await wizard.save('/ext/nfc/gate.nfc', first), ReaderKeySave.saved);
+
+    expect(device.files.keys, isNot(contains('/ext/nfc/door.nfc')));
+    expect(device.files['/ext/nfc/gate.nfc'], dump.render());
+    expect(device.files.keys, contains('/ext/nfc/other.nfc'));
+    expect(wizard.savedTo(first.test), '/ext/nfc/gate.nfc');
+
+    final writes = device.writes;
+    expect(
+      await wizard.save('/ext/nfc/GATE.nfc', first),
+      ReaderKeySave.saved,
+      reason: 'the same file, to a volume blind to case',
+    );
+    expect(device.writes, writes);
+    expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
+
+    device.failDeletes = true;
+    expect(
+      await wizard.save('/ext/nfc/porch.nfc', first),
+      ReaderKeySave.saved,
+      reason: 'the card is saved; the old copy only stays',
+    );
+    expect(wizard.savedTo(first.test), '/ext/nfc/porch.nfc');
+    expect(device.files.keys, contains('/ext/nfc/gate.nfc'));
   });
 
   group('leaving the page', () {

@@ -400,6 +400,9 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   final _history = <ReaderKeyTested>[];
 
+  /// Where the card each test opened to is saved, by test number.
+  final _savedTo = <int, String>{};
+
   /// The user asked for the test under way from its start, unanswered.
   bool _repeat = false;
 
@@ -441,6 +444,9 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// The tests answered, the latest last.
   List<ReaderKeyTested> get history => List.unmodifiable(_history);
+
+  /// Where the card [test] opened to is saved; null before it is.
+  String? savedTo(ReaderKeyTest test) => _savedTo[test.number];
 
   /// The card the wizard emulates, its keys aside.
   MfcIdentity get identity => _blank.identity;
@@ -1012,23 +1018,37 @@ class ReaderKeyWizard extends ChangeNotifier {
     return shortest;
   }
 
-  /// Writes [dump] to [path], a `.nfc`, unless a file is there or a shadow
-  /// beside it, which the Flipper would load in its place.
-  Future<ReaderKeySave> save(String path, MfcDump dump) async {
+  /// Writes the card [opened] holds to [path], a `.nfc`, unless a file is
+  /// there or a shadow beside it, which the Flipper would load in its place.
+  /// Saved before under another name, the earlier file goes once this one is
+  /// written: a rename.
+  Future<ReaderKeySave> save(String path, WizardOpened opened) async {
+    final number = opened.test.number;
+    final earlier = _savedTo[number];
+    // The volume is blind to case: the same file.
+    if (earlier?.toLowerCase() == path.toLowerCase()) {
+      return ReaderKeySave.saved;
+    }
     final shadow = '${path.substring(0, path.length - '.nfc'.length)}.shd';
     try {
       if (await _device.size(path) != null ||
           await _device.size(shadow) != null) {
         return ReaderKeySave.exists;
       }
-      await _device.write(path, dump.render());
-      return ReaderKeySave.saved;
+      await _device.write(path, opened.dump.render());
     } catch (e, st) {
       LogService.warn(
         '[ReaderKeyWizard] save to $path failed: ${LogService.describe(e, st)}',
       );
       return ReaderKeySave.failed;
     }
+    _savedTo[number] = path;
+    if (!_disposed) notifyListeners();
+    if (earlier != null) {
+      // Left behind, it is a second copy of the card, not a lost one.
+      await guarded('[ReaderKeyWizard] rename', () => _device.delete(earlier));
+    }
+    return ReaderKeySave.saved;
   }
 
   static MfcDump _parseShadow(List<int> bytes) {

@@ -136,57 +136,6 @@ class _Verdicts extends StatelessWidget {
   }
 }
 
-/// A test that opened: save its card, or go on for another that opens too.
-class _OpenedStep extends StatelessWidget {
-  const _OpenedStep({
-    required this.state,
-    required this.history,
-    required this.onSave,
-    required this.next,
-  });
-
-  final WizardOpened state;
-  final List<ReaderKeyTested> history;
-  final VoidCallback onSave;
-
-  /// Keep testing, or capture again once no test is left.
-  final Widget? next;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 20,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            _Heading(l10n.rkwOpenedHeading(state.test.number)),
-            Text(
-              state.more ? l10n.rkwOpenedHint : l10n.rkwNoMoreTests,
-              style: TextStyle(
-                color: context.appColors.textSecondary,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            FilledButton(onPressed: onSave, child: Text(l10n.rkwSave)),
-            ?next,
-          ],
-        ),
-        if (history.isNotEmpty) _History(history),
-      ],
-    );
-  }
-}
-
 /// The tests answered, the latest first.
 class _History extends StatelessWidget {
   const _History(this.history);
@@ -282,6 +231,7 @@ class _TestScreen extends StatelessWidget {
     required this.running,
     this.status,
     this.next,
+    this.opened = false,
   });
 
   final MfcIdentity identity;
@@ -295,6 +245,9 @@ class _TestScreen extends StatelessWidget {
 
   /// The keys of the test after this one; null when none follows.
   final Map<ReaderSlot, String>? next;
+
+  /// The reader opened to these keys.
+  final bool opened;
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +268,7 @@ class _TestScreen extends StatelessWidget {
           spacing: 14,
           children: [
             Text(
-              l10n.rkwScreenTestKeys,
+              opened ? l10n.rkwScreenOpenedKeys : l10n.rkwScreenTestKeys,
               style: TextStyle(
                 color: colors.textPrimary,
                 fontSize: 14,

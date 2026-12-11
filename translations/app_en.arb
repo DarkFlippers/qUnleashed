@@ -10314,14 +10314,29 @@
   "rkwSave": "Save card",
   "@rkwSave": {"description": "Button that saves the learnt card to the Flipper's NFC folder."},
 
-  "rkwSaveTitle": "Save the card as",
-  "@rkwSaveTitle": {"description": "Title of the dialog asking for the saved card's name."},
+  "rkwCardNameLabel": "Card name",
+  "@rkwCardNameLabel": {"description": "Label of the field for the name the card is saved under on the Flipper."},
 
   "rkwSaved": "Saved as {name}",
-  "@rkwSaved": {"description": "Message after the card was saved. name is the file name.", "placeholders": {"name": {"type": "String"}}},
+  "@rkwSaved": {"description": "Heading once the card is saved. name is the card's name, without .nfc.", "placeholders": {"name": {"type": "String"}}},
 
-  "rkwSaveExists": "A card with that name is already saved",
-  "@rkwSaveExists": {"description": "Message when the chosen name is taken."},
+  "rkwSavedHint": "To use it with the Flipper alone: NFC, Saved, {name}, Emulate.",
+  "@rkwSavedHint": {"description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.", "placeholders": {"name": {"type": "String"}}},
+
+  "rkwSavedDone": "Done",
+  "@rkwSavedDone": {"description": "Button once the card is saved: leaves the wizard."},
+
+  "rkwRename": "Rename",
+  "@rkwRename": {"description": "Button: saves the card under another name, and the old file goes."},
+
+  "rkwStepSaved": "Saved",
+  "@rkwStepSaved": {"description": "Last step's label once the card is saved."},
+
+  "rkwScreenOpenedKeys": "Keys that opened it",
+  "@rkwScreenOpenedKeys": {"description": "Title over the sector keys the reader opened to, on the panel beside the save step."},
+
+  "rkwSaveExists": "A card with that name is already on the Flipper. Choose another name.",
+  "@rkwSaveExists": {"description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."},
 
   "rkwErrorEmulate": "The Flipper did not start emulating, or stopped answering. Check that it is connected and try again.",
   "@rkwErrorEmulate": {"description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."},

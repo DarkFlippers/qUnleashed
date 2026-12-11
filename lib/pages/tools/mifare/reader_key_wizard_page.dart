@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../components/check_line.dart';
-import '../../../components/dialogs/name.dart';
 import '../../../components/hex_slots.dart';
 import '../../../components/info_panel.dart';
 import '../../../components/key_cap.dart';
@@ -25,6 +24,7 @@ import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
 
 part 'reader_key_capture_step.dart';
+part 'reader_key_save_step.dart';
 part 'reader_key_test_step.dart';
 
 /// Picks a saved dump: its name and the file's text, or null.
@@ -174,37 +174,6 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     }
   }
 
-  Future<void> _save(ReaderKeyWizard wizard, MfcDump dump) async {
-    final l10n = context.l10n;
-    final typed = await QNameDialog.show(
-      context,
-      title: l10n.rkwSaveTitle,
-      rule: NameRule.ofBytes(deviceNameBudgetFor('nfc')),
-      initial: dump.uidHex,
-      suffixText: '.nfc',
-      confirmLabel: l10n.rkwSave,
-    );
-    if (typed == null || !mounted) return;
-    // Typed with its extension, it would be saved with two.
-    final name = typed.toLowerCase().endsWith('.nfc')
-        ? typed.substring(0, typed.length - 4)
-        : typed;
-    final messenger = ScaffoldMessenger.of(context);
-    final saved = await wizard.save('/ext/nfc/$name.nfc', dump);
-    // Queued behind the last save's, it would show after the user moved on.
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(switch (saved) {
-            ReaderKeySave.saved => l10n.rkwSaved('$name.nfc'),
-            ReaderKeySave.exists => l10n.rkwSaveExists,
-            ReaderKeySave.failed => l10n.rkwErrorStorage,
-          }),
-        ),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -251,13 +220,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
             )
           : ListenableBuilder(
               listenable: wizard,
-              builder: (context, _) => _Run(
-                wizard: wizard,
-                onSave: (dump) => guarded(
-                  '[ReaderKeyWizard] save',
-                  () => _save(wizard, dump),
-                ),
-              ),
+              builder: (context, _) => _Run(wizard: wizard),
             ),
     );
   }
@@ -797,12 +760,9 @@ class _CardScreen extends StatelessWidget {
 }
 
 class _Run extends StatelessWidget {
-  const _Run({required this.wizard, required this.onSave});
+  const _Run({required this.wizard});
 
   final ReaderKeyWizard wizard;
-
-  /// Saves the card the reader opened to.
-  final ValueChanged<MfcDump> onSave;
 
   @override
   Widget build(BuildContext context) {
@@ -818,7 +778,8 @@ class _Run extends StatelessWidget {
     final identity = wizard.identity;
     final step = switch (state) {
       WizardCapturing() => 1,
-      WizardTesting() || WizardOpened() => 2,
+      WizardTesting() => 2,
+      WizardOpened() => 3,
       WizardStuck(why: ReaderKeyStuck.noReader || ReaderKeyStuck.noKeys) => 1,
       WizardStuck() => 2,
       _ => wizard.test == null ? 1 : 2,
@@ -854,11 +815,12 @@ class _Run extends StatelessWidget {
           onRepeat: run('repeat', wizard.repeatTest),
         ),
       ],
-      WizardOpened(:final dump, :final more) => [
+      WizardOpened(:final test, :final more) => [
         _OpenedStep(
           state: state,
           history: wizard.history,
-          onSave: () => onSave(dump),
+          savedTo: wizard.savedTo(test),
+          onSave: (path) => wizard.save(path, state),
           next: more
               ? OutlinedButton(
                   onPressed: run('keep testing', wizard.keepTesting),
@@ -907,6 +869,7 @@ class _Run extends StatelessWidget {
     };
     final captured = state is WizardCaptured;
     final test = wizard.test;
+    final saved = state is WizardOpened && wizard.savedTo(state.test) != null;
     return TwoPane(
       header: StepStrip(
         labels: [
@@ -919,10 +882,10 @@ class _Run extends StatelessWidget {
             _ when test != null => l10n.rkwTestN(test.number),
             _ => l10n.rkwStepTest,
           },
-          l10n.rkwStepSave,
+          saved ? l10n.rkwStepSaved : l10n.rkwStepSave,
         ],
         current: step,
-        currentDone: captured || state is WizardOpened,
+        currentDone: captured || saved,
       ),
       start: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -947,6 +910,7 @@ class _Run extends StatelessWidget {
           verdicts: verdicts,
           running: false,
           status: InfoPanelStatus(l10n.rkwScreenStopped, live: false),
+          opened: true,
         ),
         // Between tests: the last as it ended, or the next as it starts.
         WizardBusy(:final finishing) when test != null => _TestScreen(

@@ -8,7 +8,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/components/dialogs/name.dart';
 import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/key_cap.dart';
@@ -70,8 +69,11 @@ class _FakeCardReader implements CardReader {
 }
 
 class _Harness {
-  _Harness({FakeReaderCrack? recoverer, this.pickDump})
+  _Harness({FakeReaderCrack? recoverer, this.pickDump, this.overHome = false})
     : recoverer = recoverer ?? FakeReaderCrack();
+
+  /// The page pushed over a home page, as the app opens it.
+  final bool overHome;
 
   final DumpPicker? pickDump;
 
@@ -85,24 +87,29 @@ class _Harness {
 
   Widget page() => MaterialApp(
     theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-    home: ReaderKeyWizardPage(
-      client: client,
-      pickDump: pickDump,
-      readerFor: () {
-        final reader = _FakeCardReader();
-        readers.add(reader);
-        return reader;
-      },
-      wizardFor: (identity) {
-        built.add(identity.uid);
-        return ReaderKeyWizard(
-          device: device,
-          identity: identity,
-          recoverer: recoverer,
-          filterOver: FakeReaderKeys.new,
-        );
-      },
-    ),
+    // '/wizard' opens over '/'.
+    initialRoute: overHome ? '/wizard' : '/',
+    routes: {if (overHome) '/': (_) => const Text('home')},
+    onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => wizard()),
+  );
+
+  Widget wizard() => ReaderKeyWizardPage(
+    client: client,
+    pickDump: pickDump,
+    readerFor: () {
+      final reader = _FakeCardReader();
+      readers.add(reader);
+      return reader;
+    },
+    wizardFor: (identity) {
+      built.add(identity.uid);
+      return ReaderKeyWizard(
+        device: device,
+        identity: identity,
+        recoverer: recoverer,
+        filterOver: FakeReaderKeys.new,
+      );
+    },
   );
 }
 
@@ -171,8 +178,9 @@ Future<_Harness> _started(
   WidgetTester tester, {
   FakeReaderCrack? recoverer,
   void Function(FakeDevice device)? setUp,
+  bool overHome = false,
 }) async {
-  final h = _Harness(recoverer: recoverer);
+  final h = _Harness(recoverer: recoverer, overHome: overHome);
   addTearDown(h.client.close);
   setUp?.call(h.device);
   await tester.pumpWidget(h.page());
@@ -184,10 +192,11 @@ Future<_Harness> _started(
 }
 
 /// The first test, after a capture of a reader trying keys 1, 2 and 3.
-Future<_Harness> _testing(WidgetTester tester) async {
+Future<_Harness> _testing(WidgetTester tester, {bool overHome = false}) async {
   final h = await _started(
     tester,
     setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
+    overHome: overHome,
   );
   await tester.tap(find.text(l10n.rkwDone));
   await _settle(tester);
@@ -198,31 +207,30 @@ Future<_Harness> _testing(WidgetTester tester) async {
 }
 
 /// A test the user said opened.
-Future<_Harness> _opened(WidgetTester tester) async {
-  final h = await _testing(tester);
+Future<_Harness> _opened(WidgetTester tester, {bool overHome = false}) async {
+  final h = await _testing(tester, overHome: overHome);
   await tester.tap(find.text(l10n.rkwItOpened));
   await _settle(tester);
   return h;
 }
 
-/// Saves under [name] through the dialog.
-Future<void> _saveAs(WidgetTester tester, String name) async {
-  await tester.tap(find.text(l10n.rkwSave));
-  await tester.pumpAndSettle();
-  await tester.enterText(
-    find.descendant(
-      of: find.byType(QNameDialog),
-      matching: find.byType(TextField),
-    ),
-    name,
-  );
-  await tester.tap(
-    find.descendant(
-      of: find.byType(QNameDialog),
-      matching: find.text(l10n.rkwSave),
-    ),
-  );
-  await tester.pumpAndSettle();
+final _nameField = find.byType(TextField);
+
+/// What the name field says is wrong; null when nothing is.
+String? _nameError(WidgetTester tester) =>
+    tester.widget<TextField>(_nameField).decoration?.errorText;
+
+/// The button labelled [label] - Save card or Rename - pressed when tapped.
+VoidCallback? _press(WidgetTester tester, String label) => tester
+    .widget<FilledButton>(find.widgetWithText(FilledButton, label))
+    .onPressed;
+
+/// Types [name] and presses [button], Save card unless given.
+Future<void> _saveAs(WidgetTester tester, String name, {String? button}) async {
+  await tester.enterText(_nameField, name);
+  await tester.pump();
+  await tester.tap(find.text(button ?? l10n.rkwSave));
+  await _settle(tester);
 }
 
 void main() {
@@ -764,10 +772,9 @@ void main() {
     expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
     expect(find.text(l10n.rkwOpenedHint), findsOneWidget);
     expect(_testStep(tester), l10n.rkwStepOpened(2));
-    expect(
-      tester.widget<StepStrip>(find.byType(StepStrip)).currentDone,
-      isTrue,
-    );
+    final steps = tester.widget<StepStrip>(find.byType(StepStrip));
+    expect((steps.current, steps.currentDone), (3, false));
+    expect(steps.labels[3], l10n.rkwStepSave);
     expect(find.text(l10n.rkwScreenStopped), findsOneWidget);
     expect(_onScreen(l10n.rkwNextNone), findsNothing, reason: 'none to come');
     expect(
@@ -1278,23 +1285,16 @@ void main() {
   });
 
   group('Save', () {
-    testWidgets('names the card once, offering its UID', (tester) async {
+    testWidgets('names the card in place, offering its UID, and says where '
+        'it went', (tester) async {
       final h = await _opened(tester);
-
-      await tester.tap(find.text(l10n.rkwSave));
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(QNameDialog),
-          matching: find.text('11111111'),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text(l10n.commonCancel));
-      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_nameField).controller!.text, '11111111');
+      expect(find.text('/ext/nfc/11111111.nfc'), findsOneWidget);
+      expect(_onScreen(l10n.rkwScreenOpenedKeys), findsOneWidget);
+      expect(_onScreen(l10n.rkwScreenTestKeys), findsNothing);
       final writes = h.device.writes;
 
-      await _saveAs(tester, 'door.nfc');
+      await _saveAs(tester, ' door.nfc ');
 
       expect(h.device.files.keys, contains('/ext/nfc/door.nfc'));
       expect(
@@ -1302,21 +1302,146 @@ void main() {
             .keyOf(0, MfcKeyType.a),
         keyHex(3),
       );
-      expect(find.text(l10n.rkwSaved('door.nfc')), findsOneWidget);
       expect(h.device.writes, writes + 1);
+      expect(find.text(l10n.rkwSaved('door')), findsOneWidget);
+      expect(find.text(l10n.rkwSavedHint('door')), findsOneWidget);
+      expect(find.text('/ext/nfc/door.nfc'), findsOneWidget);
+      expect(_nameField, findsNothing);
+      final steps = tester.widget<StepStrip>(find.byType(StepStrip));
+      expect((steps.current, steps.currentDone), (3, true));
+      expect(steps.labels[3], l10n.rkwStepSaved);
+      expect(find.text(l10n.rkwHistoryTitle), findsOneWidget);
     });
 
-    testWidgets('never over a file, and says when it fails', (tester) async {
+    testWidgets('never over a file, says when it fails, and forgets it as '
+        'the name changes', (tester) async {
       final h = await _opened(tester);
       h.device.files['/ext/nfc/door.nfc'] = 'mine';
 
       await _saveAs(tester, 'door');
-      expect(find.text(l10n.rkwSaveExists), findsOneWidget);
+      expect(_nameError(tester), l10n.rkwSaveExists);
       expect(h.device.files['/ext/nfc/door.nfc'], 'mine');
+      expect(_nameField, findsOneWidget, reason: 'nothing saved');
+
+      await tester.enterText(_nameField, 'door2');
+      await tester.pump();
+      expect(_nameError(tester), isNull);
 
       h.device.failWrites = true;
       await _saveAs(tester, 'door2');
-      expect(find.text(l10n.rkwErrorStorage), findsOneWidget);
+      expect(_nameError(tester), l10n.rkwErrorStorage);
+      expect(find.text(l10n.rkwStepSaved), findsNothing);
+    });
+
+    testWidgets('refuses a name the Flipper would, and an empty one '
+        'quietly', (tester) async {
+      await _opened(tester);
+
+      await tester.enterText(_nameField, 'a/b');
+      await tester.pump();
+      expect(_nameError(tester), isNotNull);
+      expect(_press(tester, l10n.rkwSave), isNull);
+
+      await tester.enterText(_nameField, ' .nfc');
+      await tester.pump();
+      expect(_nameError(tester), isNull);
+      expect(_press(tester, l10n.rkwSave), isNull);
+      expect(find.textContaining('/ext/nfc/'), findsNothing);
+
+      await tester.enterText(_nameField, 'gate');
+      await tester.pump();
+      expect(_press(tester, l10n.rkwSave), isNotNull);
+    });
+
+    testWidgets('saves on Enter', (tester) async {
+      final h = await _opened(tester);
+
+      await tester.enterText(_nameField, 'gate');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _settle(tester);
+
+      expect(h.device.files.keys, contains('/ext/nfc/gate.nfc'));
+    });
+
+    testWidgets('holds the name while it saves', (tester) async {
+      final h = await _opened(tester);
+      h.device.holdWrite = Completer();
+      final writes = h.device.writes;
+
+      await tester.enterText(_nameField, 'gate');
+      await tester.pump();
+      await tester.tap(find.text(l10n.rkwSave));
+      await tester.tap(find.text(l10n.rkwSave), warnIfMissed: false);
+      await _settle(tester);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(_press(tester, l10n.rkwSave), isNull);
+      expect(tester.widget<TextField>(_nameField).readOnly, isTrue);
+
+      h.device.holdWrite!.complete();
+      await _settle(tester);
+      expect(find.text(l10n.rkwSaved('gate')), findsOneWidget);
+      expect(h.device.writes, writes + 1, reason: 'two taps, one save');
+    });
+
+    testWidgets('renames, or leaves the name be', (tester) async {
+      final h = await _opened(tester);
+      await _saveAs(tester, 'door.NFC');
+      expect(h.device.files.keys, contains('/ext/nfc/door.nfc'));
+
+      await tester.tap(find.text(l10n.rkwRename));
+      await tester.pump();
+      expect(tester.widget<TextField>(_nameField).controller!.text, 'door');
+      expect(find.text(l10n.rkwKeepTesting), findsNothing);
+      await tester.tap(find.text(l10n.commonCancel));
+      await tester.pump();
+      expect(find.text(l10n.rkwSaved('door')), findsOneWidget);
+
+      await tester.tap(find.text(l10n.rkwRename));
+      await tester.pump();
+      await _saveAs(tester, 'gate', button: l10n.rkwRename);
+
+      expect(find.text(l10n.rkwSaved('gate')), findsOneWidget);
+      expect(h.device.files.keys, contains('/ext/nfc/gate.nfc'));
+      expect(h.device.files.keys, isNot(contains('/ext/nfc/door.nfc')));
+    });
+
+    testWidgets('a rename refused stays open with the reason', (tester) async {
+      final h = await _opened(tester);
+      await _saveAs(tester, 'door');
+      h.device.files['/ext/nfc/gate.nfc'] = 'mine';
+
+      await tester.tap(find.text(l10n.rkwRename));
+      await tester.pump();
+      await _saveAs(tester, 'gate', button: l10n.rkwRename);
+
+      expect(_nameError(tester), l10n.rkwSaveExists);
+      expect(find.text(l10n.rkwRename), findsOneWidget);
+      expect(h.device.files['/ext/nfc/door.nfc'], isNotNull);
+    });
+
+    testWidgets('Done leaves the wizard', (tester) async {
+      await _opened(tester, overHome: true);
+      await _saveAs(tester, 'door');
+
+      await tester.tap(find.text(l10n.rkwSavedDone));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReaderKeyWizardPage), findsNothing);
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('a card opened to later is named afresh', (tester) async {
+      await _opened(tester);
+      await tester.enterText(_nameField, 'door');
+      await tester.pump();
+
+      await tester.tap(find.text(l10n.rkwKeepTesting));
+      await _settle(tester);
+      await tester.tap(find.text(l10n.rkwItOpened));
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
+      expect(tester.widget<TextField>(_nameField).controller!.text, '11111111');
     });
   });
 
