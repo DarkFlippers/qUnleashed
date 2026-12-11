@@ -10035,7 +10035,7 @@
   "rkwWorking": "Working out what the reader did",
   "@rkwWorking": {"description": "Shown while the app stops the emulation, reads the Flipper's logs and recovers keys."},
 
-  "rkwNoReader": "No reader authenticated. Hold the Flipper closer and try again.",
+  "rkwNoReader": "No reader authenticated. Hold the Flipper closer, and check the UID and the card size.",
   "@rkwNoReader": {"description": "Result of a round in which the reader never tried a key."},
 
   "rkwSlotTitle": "Sector {sector}, key {keyType}",
@@ -10047,13 +10047,13 @@
   "rkwRefused": "Refused {count, plural, one{once} other{{count} times}}",
   "@rkwRefused": {"description": "Result: how many times the reader tried this sector key with a key the card did not have.", "placeholders": {"count": {"type": "int"}}},
 
-  "rkwNestedOnly": "The reader opens this sector only after another one, so its key cannot be learnt this way",
+  "rkwNestedOnly": "The reader opens this sector only after another one, so its key cannot be recovered here, only tried",
   "@rkwNestedOnly": {"description": "Result for a sector the reader only reaches inside another sector's session."},
 
   "rkwReaderWrote": "The reader wrote its own key here",
   "@rkwReaderWrote": {"description": "Result: the reader changed this sector's key in the emulated card."},
 
-  "rkwNoCandidate": "No key recovered yet. Run another round: each key needs two tries.",
+  "rkwNoCandidate": "No key recovered yet: the reader has to try a key twice in one round. Emulate again and hold the Flipper there longer, or lift it away and back.",
   "@rkwNoCandidate": {"description": "Result for a sector whose key could not be recovered from this round's tries."},
 
   "rkwCrackFailed": "Recovering this key failed",
@@ -10080,7 +10080,7 @@
   "rkwErrorStorage": "Could not read or write the Flipper''s SD card. Check that the Flipper is still connected.",
   "@rkwErrorStorage": {"description": "Error: a file on the Flipper's SD card could not be read or written."},
 
-  "rkwErrorNoSummary": "The Flipper did not report what the reader did. This needs a firmware that logs an emulated card''s auths. On an older one, on the Flipper open NFC, Saved, the card, then Extract MFC Keys.",
+  "rkwErrorNoSummary": "The Flipper did not report what the reader did. Its SD card may be full, or its firmware does not report an emulated card''s auths yet.",
   "@rkwErrorNoSummary": {"description": "Error: the firmware wrote no auth report. NFC, Saved and Extract MFC Keys are the Flipper's menu items."},
 
   "rkwErrorCutShort": "The Flipper''s report was cut short. Check that its SD card has free space.",
@@ -10108,5 +10108,8 @@
   "@rkwErrorBusy": {"description": "Error: the Flipper refused to emulate because another app runs on it."},
 
   "rkwErrorUnreadable": "The Flipper reported auths this app cannot match to the card. Update the app and try again.",
-  "@rkwErrorUnreadable": {"description": "Error: the Flipper's auth report has lines, none of them readable as this card's."}
+  "@rkwErrorUnreadable": {"description": "Error: the Flipper's auth report has lines, none of them readable as this card's."},
+
+  "rkwOtherKey": "Key the reader uses on another sector: {key}",
+  "@rkwOtherKey": {"description": "A key from another sector of this card, offered where none was recovered for this one. key is 12 hex digits.", "placeholders": {"key": {"type": "String"}}}
 }

@@ -125,17 +125,20 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
 }
 
 /// 4 or 7 bytes of hex, spaces and colons allowed between them; null
-/// otherwise.
+/// otherwise, or for the cascade tag 0x88 where a reader reads it as one
+/// (`nfc_data_generator.c` never makes such a UID).
 @visibleForTesting
 List<int>? parseUid(String text) {
   final hex = text.replaceAll(RegExp(r'[\s:]'), '');
   if (!RegExp(r'^([0-9a-fA-F]{8}|[0-9a-fA-F]{14})$').hasMatch(hex)) {
     return null;
   }
-  return [
+  final uid = [
     for (var i = 0; i < hex.length; i += 2)
       int.parse(hex.substring(i, i + 2), radix: 16),
   ];
+  if (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88)) return null;
+  return uid;
 }
 
 class _UidForm extends StatelessWidget {
@@ -293,34 +296,48 @@ class _SlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    // Least refused first: a key a round just refused sorts behind the rest.
-    final next = slot.candidates.firstOrNull;
+    // Least refused first; not the one just emulated: "Emulate again" retries
+    // that, and with one key cracked it would come round again.
+    final next = slot.candidates.where((k) => k != slot.dumpKey).firstOrNull;
+    final other = slot.otherKeys.firstOrNull;
+    List<Widget> offer(String said, String key) => [
+      // Outside the button: a recorded screen shows a button's text.
+      Text(said),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FilledButton.tonal(
+          onPressed: () {
+            wizard.useKey(slot.sector, slot.keyType, key);
+            wizard.startRound();
+          },
+          child: Text(l10n.rkwTryThisKey),
+        ),
+      ),
+    ];
     final lines = <Widget>[
       if (slot.dumpKey case final key?)
         Text(key, style: const TextStyle(fontFamily: 'monospace')),
       if (slot.opened)
         Text(l10n.rkwOpened, style: TextStyle(color: colors.success))
-      else if (slot.nestedOnly)
-        Text(l10n.rkwNestedOnly, style: TextStyle(color: colors.textMuted))
-      else ...[
+      else if (slot.nestedOnly) ...[
+        Text(l10n.rkwNestedOnly, style: TextStyle(color: colors.textMuted)),
+        if (other != null && !slot.readerWroteKey)
+          ...offer(l10n.rkwOtherKey(other), other),
+      ] else ...[
         Text(l10n.rkwRefused(slot.auth.failed + slot.auth.nestedFailed)),
         if (slot.crackFailed)
           Text(l10n.rkwCrackFailed, style: TextStyle(color: colors.danger)),
-        if (next == null)
-          Text(l10n.rkwNoCandidate, style: TextStyle(color: colors.textMuted))
-        else if (!slot.readerWroteKey) ...[
-          // Outside the button: a recorded screen shows a button's text.
-          Text(l10n.rkwNextKey(next)),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonal(
-              onPressed: () {
-                wizard.useKey(slot.sector, slot.keyType, next);
-                wizard.startRound();
-              },
-              child: Text(l10n.rkwTryThisKey),
+        // What the reader wrote is its own key: nothing to try over it.
+        if (!slot.readerWroteKey) ...[
+          if (next != null)
+            ...offer(l10n.rkwNextKey(next), next)
+          else if (other != null)
+            ...offer(l10n.rkwOtherKey(other), other)
+          else
+            Text(
+              l10n.rkwNoCandidate,
+              style: TextStyle(color: colors.textMuted),
             ),
-          ),
         ],
       ],
       if (slot.readerWroteKey) Text(l10n.rkwReaderWrote),

@@ -328,6 +328,51 @@ void main() {
     expect(slots.single.candidates, [keyHex(1), keyHex(2)]);
   });
 
+  test('a sector reached only nested is offered the keys of others, each '
+      'until it refuses it', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(
+        [line(1, 2, uid: _cuid), line(1, 2, uid: _cuid)],
+        [_auth(0, 'A', failed: 2)],
+      );
+    final wizard = _wizard(device);
+    await _round(wizard);
+
+    wizard.useKey(0, MfcKeyType.a, keyHex(1));
+    device.onStop = _reader([], [
+      _auth(0, 'A', ok: 1),
+      _auth(14, 'B', nested: 2),
+    ]);
+    final second = await _round(wizard);
+    expect(second.last.nestedOnly, isTrue);
+    expect(second.last.otherKeys, [keyHex(1), keyHex(2)]);
+
+    for (final (tried, left) in [
+      (keyHex(1), [keyHex(2)]),
+      (keyHex(2), <String>[]),
+    ]) {
+      wizard.useKey(14, MfcKeyType.b, tried);
+      device.onStop = _reader([], [
+        _auth(0, 'A', ok: 1),
+        _auth(14, 'B', nested: 1),
+      ]);
+      final slots = await _round(wizard);
+      expect(slots.last.otherKeys, left, reason: 'refused nested: $tried');
+    }
+  });
+
+  test('a key put in by hand that opened is offered, but not to its own '
+      'sector', () async {
+    final device = FakeDevice()
+      ..onStop = _reader([], [_auth(0, 'A', ok: 1), _auth(14, 'B', nested: 2)]);
+    final wizard = _wizard(device)..useKey(0, MfcKeyType.a, keyHex(5));
+
+    final slots = await _round(wizard);
+
+    expect(slots.first.otherKeys, isEmpty);
+    expect(slots.last.otherKeys, [keyHex(5)]);
+  });
+
   test('keys found over rounds keep their order, once each', () async {
     final device = FakeDevice()
       ..onStop = _reader(
@@ -685,6 +730,13 @@ void main() {
     expect(device.files['/ext/nfc/door.nfc'], 'mine');
     expect(await wizard.save('/ext/nfc/door2.nfc'), ReaderKeySave.saved);
     expect(device.files['/ext/nfc/door2.nfc'], wizard.dump.render());
+
+    device.files['/ext/nfc/gate.shd'] = 'a reader wrote to the old gate';
+    expect(
+      await wizard.save('/ext/nfc/gate.nfc'),
+      ReaderKeySave.exists,
+      reason: 'the Flipper would load the shadow in its place',
+    );
 
     device.failWrites = true;
     expect(await wizard.save('/ext/nfc/door3.nfc'), ReaderKeySave.failed);

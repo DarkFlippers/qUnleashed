@@ -104,6 +104,7 @@ class ReaderKeySlot {
     required this.candidates,
     required this.crackFailed,
     required this.readerWroteKey,
+    this.otherKeys = const [],
   });
 
   /// How its auths ended this round.
@@ -127,6 +128,11 @@ class ReaderKeySlot {
   /// The reader wrote [dumpKey] into the card this round: a key it chose,
   /// which putting a candidate in its place would undo.
   final bool readerWroteKey;
+
+  /// Keys the reader opened its other sector keys with this run, then keys
+  /// cracked for those, none refused here: the one way to a sector the
+  /// reader reaches only nested, since readers often use one key for several.
+  final List<String> otherKeys;
 
   /// The reader authenticated with the dump's key: it is the reader's.
   bool get opened => auth.ok > 0;
@@ -221,6 +227,9 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// Rounds in which a key was in the dump, the reader tried its sector key,
   /// and none of those auths passed.
   final _refusals = <(int, MfcKeyType, String), int>{};
+
+  /// Keys a reader auth passed with, in the order first seen.
+  final _opened = <String>{};
 
   MfcDump get dump => _dump;
   ReaderKeyWizardState get state => _state;
@@ -409,28 +418,40 @@ class ReaderKeyWizard extends ChangeNotifier {
     _dump = dump;
     _shadowUnread = false;
 
-    final slots = <ReaderKeySlot>[];
+    String? keyOf((int, MfcKeyType) slot) =>
+        slot.$1 < dump.type.sectors ? dump.keyOf(slot.$1, slot.$2) : null;
     for (final auth in parsed.auths) {
       final slot = (auth.sector, auth.keyType);
-      final dumpKey = auth.sector < dump.type.sectors
-          ? dump.keyOf(auth.sector, auth.keyType)
-          : null;
+      final dumpKey = keyOf(slot);
+      if (dumpKey == null) continue;
+      if (auth.ok > 0) _opened.add(dumpKey);
       // A slot the reader wrote held two keys this round, and the counts do
-      // not say which its failures were against.
-      if (dumpKey != null &&
-          !readerWrote.contains(slot) &&
+      // not say which its failures were against. A nested failure refuses
+      // the key as a plain one does.
+      if (!readerWrote.contains(slot) &&
           auth.ok == 0 &&
-          auth.failed > 0) {
+          auth.failed + auth.nestedFailed > 0) {
         _refusals.update(
           (auth.sector, auth.keyType, dumpKey),
           (n) => n + 1,
           ifAbsent: () => 1,
         );
       }
+    }
+
+    final slots = <ReaderKeySlot>[];
+    for (final auth in parsed.auths) {
+      final slot = (auth.sector, auth.keyType);
+      final dumpKey = keyOf(slot);
       int refused(String key) => _refusals[(slot.$1, slot.$2, key)] ?? 0;
       // Stable, so keys refused as often stay in the order found.
       final ranked = [...?_candidates[slot]];
       mergeSort(ranked, compare: (a, b) => refused(a).compareTo(refused(b)));
+      final otherKeys = <String>{
+        ..._opened,
+        for (final MapEntry(:key, :value) in _candidates.entries)
+          if (key != slot) ...value,
+      }.where((k) => k != dumpKey && refused(k) == 0);
       slots.add(
         ReaderKeySlot(
           auth: auth,
@@ -438,16 +459,22 @@ class ReaderKeyWizard extends ChangeNotifier {
           candidates: ranked,
           crackFailed: crackFailed.contains(slot),
           readerWroteKey: readerWrote.contains(slot),
+          otherKeys: List.unmodifiable(otherKeys),
         ),
       );
     }
     _emit(WizardRoundDone(List.unmodifiable(slots)));
   }
 
-  /// Writes the dump to [path], unless a file is there.
+  /// Writes the dump to [path], a `.nfc`, unless a file is there or a shadow
+  /// beside it, which the Flipper would load in its place.
   Future<ReaderKeySave> save(String path) async {
+    final shadow = '${path.substring(0, path.length - '.nfc'.length)}.shd';
     try {
-      if (await _device.size(path) != null) return ReaderKeySave.exists;
+      if (await _device.size(path) != null ||
+          await _device.size(shadow) != null) {
+        return ReaderKeySave.exists;
+      }
       await _device.write(path, _dump.render());
       return ReaderKeySave.saved;
     } catch (e, st) {

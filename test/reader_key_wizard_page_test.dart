@@ -132,6 +132,9 @@ void main() {
     expect(parseUid('112233'), isNull);
     expect(parseUid('1122334455'), isNull);
     expect(parseUid('1122334G'), isNull);
+    expect(parseUid('88 22 33 44'), isNull, reason: 'a cascade tag');
+    expect(parseUid('04 A1 B2 88 C4 D5 E6'), isNull);
+    expect(parseUid('04 88 B2 F3 C4 D5 E6'), hasLength(7));
   });
 
   testWidgets('a UID that will not do is said, and starts nothing', (
@@ -219,6 +222,44 @@ void main() {
       find.text(l10n.rkwNextKey(keyHex(2))),
       findsOneWidget,
       reason: 'the key just refused sorts behind the rest',
+    );
+  });
+
+  testWidgets('the one key cracked, once refused, is not offered again', (
+    tester,
+  ) async {
+    final h = await _roundDone(tester);
+    await tester.tap(find.text(l10n.rkwTryThisKey));
+    await _settle(tester);
+
+    h.device.onStop = _reader(const [], failed: 1);
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwTryThisKey), findsNothing);
+    expect(find.text(l10n.rkwNoCandidate), findsOneWidget);
+  });
+
+  testWidgets('a sector reached only nested is offered the key another '
+      'opened', (tester) async {
+    final h = await _roundDone(tester);
+    await tester.tap(find.text(l10n.rkwTryThisKey));
+    await _settle(tester);
+
+    h.device.onStop = readerRound(const [], [
+      authLine(0, 'A', ok: 1),
+      authLine(14, 'B', nested: 2),
+    ]);
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+    expect(find.text(l10n.rkwOtherKey(keyHex(1))), findsOneWidget);
+
+    await tester.tap(find.text(l10n.rkwTryThisKey));
+    await _settle(tester);
+    expect(
+      MfcDump.parse(h.device.files[h.device.emulating]!)
+          .keyOf(14, MfcKeyType.b),
+      keyHex(1),
     );
   });
 
