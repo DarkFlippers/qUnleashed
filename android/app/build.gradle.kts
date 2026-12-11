@@ -37,7 +37,13 @@ val hasReleaseSigningConfig = listOf(
 
 android {
     namespace = "com.darkflippers.qunleashed"
-    compileSdk = flutter.compileSdkVersion
+    // Above Flutter's default of 36 because permission_handler_android 14 compiles
+    // against 37, and Flutter warns when a plugin's compileSdk is higher than the
+    // app's. The root build.gradle.kts raises every plugin below the app's
+    // level to it, so all of them compile against 37 too. Only the APIs the
+    // build can see change: targetSdk, and so runtime behaviour, stays
+    // Flutter's. Back to `flutter.compileSdkVersion` once that reaches 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
 
     ndkVersion = flutter.ndkVersion
 
