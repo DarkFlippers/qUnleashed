@@ -149,36 +149,34 @@ dependencies:
   package_info_plus: ^10.2.2
   device_info_plus: ^13.3.0
   url_launcher: ^6.3.1
-  # The floor is not about notifications. `flutter_local_notifications_linux`
-  # pinned `dbus: ^0.7.8` through 8.0.1 and 8.0.2 widened it to
-  # `>=0.7.8 <0.9.0`; universal_ble 3.1.1 moved to `bluez: ^0.9.0`, which
-  # wants `dbus: ^0.8.0`. So this constraint is what decides whether the BLE
-  # plugin can go past 3.1.0 - and staying below 3.1.1 is not expressible as a
-  # caret, so the alternative to this bump is pinning the BLE plugin under its
-  # own latest to avoid a notifications one.
+  # 23.x is what the move to AGP 9.1 (`android/settings.gradle.kts`) was for:
+  # its Android part pulls `androidx.core` 1.19.0, which refuses an older AGP.
+  # It also compiles against SDK 37, which `android/app/build.gradle.kts`
+  # already raises `compileSdk` to, and its Windows part needs CMake 3.14 and
+  # C++20. 23.0.4 is what the Android and Windows builds ran against.
   #
-  # The step that does the deciding is one further in: 8.0.2 needs
-  # `flutter_local_notifications_platform_interface: ^12.0.0`, and 21.0.0 pins
-  # `^11.0.0` - so under 21.x the newest reachable Linux package is 8.0.0 and
-  # `dbus` stays capped below 0.8.0, whatever that release's own `^8.0.0`
-  # allows. 22.0.0 already permits 8.0.2; 22.3.2 is the first that requires
-  # it, which is why the floor is here and not there.
+  # The floor also decides the BLE plugin. universal_ble past 3.1.0 needs
+  # `bluez` 0.9 and with it `dbus: ^0.8.0`, which
+  # `flutter_local_notifications_linux` allows from 8.0.2 (22.3.2) on; every
+  # 23.x requires 9.0.0, which allows `>=0.7.8 <0.9.0`.
   #
-  # 22.0.0 broke nothing this app calls. The three users between them call
-  # `initialize`, `show`, `cancel`, `createNotificationChannel`,
-  # `getNotificationAppLaunchDetails`, `resolvePlatformSpecificImplementation`,
-  # `requestNotificationsPermission` and `requestPermissions`, and all of those
-  # are unchanged from 21.0.0 through 22.3.3. What 22.0.0 did was add Web
-  # support, move where Windows reports an UnsupportedError for
-  # `periodicallyShow` (never called here), highlight the app on
-  # `requestNotificationPolicyAccess` (never called), and widen the `xml`
-  # range in its Windows package.
+  # Nothing this app calls changed from 22.x to 23.0.4. The three users
+  # between them call `initialize`, `show`, `cancel`,
+  # `createNotificationChannel`, `getNotificationAppLaunchDetails`,
+  # `resolvePlatformSpecificImplementation`, `requestNotificationsPermission`
+  # and `requestPermissions`. On Android 14+ the plugin's PendingIntents now
+  # deny background activity launches as their creator; a tap in the shade is
+  # sent by System UI, so it still opens MainActivity. On Windows the plugin
+  # no longer opens its DLL when it registers, and nothing here opens it:
+  # `NotificationCenter` is initialised only where `PushService.isSupported`.
+  # The fixes are in scheduled notifications, tag-based cancel and
+  # provisional iOS permission, none of which this app uses.
   #
-  # What it does carry in: `flutter_local_notifications_web`, whose 3.4 KB
-  # service worker is bundled into every artifact, because Flutter's asset
-  # bundler is not platform-filtered even though the plugin itself is. Nothing
-  # on a target this app ships can load it.
-  flutter_local_notifications: ^22.3.2
+  # What it does carry in: `flutter_local_notifications_web`, whose service
+  # worker is bundled into every artifact, because Flutter's asset bundler is
+  # not platform-filtered even though the plugin itself is. Nothing on a
+  # target this app ships can load it.
+  flutter_local_notifications: ^23.0.4
   logger: ^2.7.0
   logging: ^1.3.0
   window_manager: ^0.5.1
