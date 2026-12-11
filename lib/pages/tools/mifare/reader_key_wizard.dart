@@ -236,12 +236,11 @@ class _ShadowUnreadable implements Exception {
 class ReaderKeyWizard extends ChangeNotifier {
   ReaderKeyWizard({
     required this._device,
-    required List<int> uid,
-    MfcType type = MfcType.classic1k,
+    required MfcIdentity identity,
     MfKey32Recoverer? recoverer,
     KnownKeyFilter Function(Iterable<String> keys)? filterOver,
-  }) : _blank = MfcDump.blank(uid: uid, type: type),
-       _dump = MfcDump.blank(uid: uid, type: type),
+  }) : _blank = MfcDump.blankOf(identity),
+       _dump = MfcDump.blankOf(identity),
        _recoverer = recoverer ?? NativeMfKey32Recoverer(),
        _filterOver = filterOver ?? nativeKnownKeyFilter;
 

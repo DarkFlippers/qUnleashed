@@ -31,9 +31,27 @@ void Function(Map<String, String>) _reader(
   int failed = 0,
 }) => readerRound(lines, [authLine(0, 'A', ok: ok, failed: failed)]);
 
+/// A saved dump's text, as far as the card it holds.
+String _dumpText({
+  required String uid,
+  String atqa = '00 04',
+  String sak = '08',
+  String type = '1K',
+}) => [
+  'Filetype: Flipper NFC device',
+  'Version: 4',
+  'Device type: Mifare Classic',
+  'UID: $uid',
+  'ATQA: $atqa',
+  'SAK: $sak',
+  'Mifare Classic type: $type',
+].join('\n');
+
 class _Harness {
-  _Harness({FakeReaderCrack? recoverer})
+  _Harness({FakeReaderCrack? recoverer, this.pickDump})
     : recoverer = recoverer ?? FakeReaderCrack();
+
+  final DumpPicker? pickDump;
 
   final device = FakeDevice();
   final FakeReaderCrack recoverer;
@@ -44,11 +62,12 @@ class _Harness {
     theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
     home: ReaderKeyWizardPage(
       client: client,
-      wizardFor: (uid) {
-        built.add(uid);
+      pickDump: pickDump,
+      wizardFor: (identity) {
+        built.add(identity.uid);
         return ReaderKeyWizard(
           device: device,
-          uid: uid,
+          identity: identity,
           recoverer: recoverer,
           filterOver: FakeReaderKeys.new,
         );
@@ -181,6 +200,133 @@ void main() {
       MfcDump.parse(h.device.files[h.device.emulating]!).type,
       MfcType.classic1k,
     );
+  });
+
+  testWidgets('with no dump to pick from, the UID is typed', (tester) async {
+    final h = _Harness();
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    expect(find.text(l10n.rkwSourceDump), findsNothing);
+    expect(find.text(l10n.rkwUidLabel), findsOneWidget);
+  });
+
+  testWidgets("a saved dump is chosen, and the capture answers as its card", (
+    tester,
+  ) async {
+    final answers = <({String name, String text})?>[
+      null,
+      (
+        name: 'Office card',
+        text: _dumpText(
+          uid: '04 A1 B2 C3 D4 E5 F6',
+          atqa: '00 42',
+          sak: '18',
+          type: '4K',
+        ),
+      ),
+    ];
+    final h = _Harness(pickDump: (_) async => answers.removeAt(0));
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    await tester.tap(find.text(l10n.rkwSourceDump));
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing, reason: 'no UID to type');
+    await tester.tap(find.text(l10n.rkwStart));
+    await _settle(tester);
+    expect(find.text(l10n.rkwDumpNone), findsOneWidget);
+    expect(h.built, isEmpty);
+
+    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await _settle(tester);
+    expect(find.text('Office card'), findsNothing, reason: 'none picked');
+    expect(find.text(l10n.rkwDumpNone), findsOneWidget);
+
+    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await _settle(tester);
+    expect(find.text('Office card'), findsOneWidget);
+    expect(
+      find.text(
+        l10n.rkwDumpIdentity('04 A1 B2 C3 D4 E5 F6', '00 42', '18', '4K'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.rkwDumpNone), findsNothing);
+
+    await tester.tap(find.text(l10n.rkwStart));
+    await _settle(tester);
+
+    expect(h.built.single, [0x04, 0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6]);
+    final emulated = MfcDump.parse(h.device.files[h.device.emulating]!);
+    expect(emulated.atqa, [0x00, 0x42]);
+    expect(emulated.sak, 0x18);
+    expect(emulated.type, MfcType.classic4k);
+  });
+
+  testWidgets('back to a typed UID, the dump is not used', (tester) async {
+    final h = _Harness(
+      pickDump: (_) async =>
+          (name: 'Office card', text: _dumpText(uid: '22 22 22 22')),
+    );
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    await tester.tap(find.text(l10n.rkwSourceDump));
+    await tester.pump();
+    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.rkwSourceTyped));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await tester.tap(find.text(l10n.rkwStart));
+    await _settle(tester);
+
+    expect(h.built.single, [0x11, 0x11, 0x11, 0x11]);
+  });
+
+  testWidgets('a dump with no card in it says so, and keeps the last one', (
+    tester,
+  ) async {
+    final answers = [
+      (name: 'Office card', text: _dumpText(uid: '22 22 22 22')),
+      (name: 'Broken', text: _dumpText(uid: '22 ?? 22 22')),
+    ];
+    final h = _Harness(pickDump: (_) async => answers.removeAt(0));
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    await tester.tap(find.text(l10n.rkwSourceDump));
+    await tester.pump();
+    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.rkwDumpChoose));
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwDumpUnreadable('Broken')), findsOneWidget);
+    expect(find.text('Office card'), findsOneWidget);
+    await tester.tap(find.text(l10n.rkwStart));
+    await _settle(tester);
+    expect(h.built.single, [0x22, 0x22, 0x22, 0x22]);
+  });
+
+  testWidgets('a source switch clears the error of the one left', (
+    tester,
+  ) async {
+    final h = _Harness(pickDump: (_) async => null);
+    addTearDown(h.client.close);
+    await tester.pumpWidget(h.page());
+
+    await tester.tap(find.text(l10n.rkwStart));
+    await tester.pump();
+    expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget);
+
+    await tester.tap(find.text(l10n.rkwSourceDump));
+    await tester.pump();
+    expect(find.text(l10n.rkwDumpNone), findsNothing);
+    await tester.tap(find.text(l10n.rkwSourceTyped));
+    await tester.pump();
+    expect(find.text(l10n.rkwUidInvalid(4)), findsNothing);
   });
 
   testWidgets('Enter and a tap in one frame build one wizard', (tester) async {

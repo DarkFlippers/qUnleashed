@@ -10020,6 +10020,42 @@
   "rkwStart": "Capture at the reader",
   "@rkwStart": {"description": "Button that starts emulating a blank card with the UID at the reader."},
 
+  "rkwSourceTyped": "Enter UID",
+  "@rkwSourceTyped": {"description": "Segment: the card's UID is typed in."},
+
+  "rkwSourceDump": "Saved dump",
+  "@rkwSourceDump": {"description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."},
+
+  "rkwDumpChoose": "Choose a dump",
+  "@rkwDumpChoose": {"description": "Button that opens the list of saved MIFARE Classic dumps."},
+
+  "rkwDumpNone": "Choose a dump first",
+  "@rkwDumpNone": {"description": "Error shown when capture is started with no saved dump chosen."},
+
+  "rkwDumpIdentity": "UID {uid}, ATQA {atqa}, SAK {sak}, {type}",
+  "@rkwDumpIdentity": {"description": "What the chosen dump's card answers a reader with.", "placeholders": {"uid": {"type": "String", "example": "04 A1 B2 C3"}, "atqa": {"type": "String", "example": "00 04"}, "sak": {"type": "String", "example": "08"}, "type": {"type": "String", "example": "1K"}}},
+
+  "rkwDumpIdentityHint": "Only these are copied. The capture starts from a blank card, not from the dump''s keys or data.",
+  "@rkwDumpIdentityHint": {"description": "Note under the chosen dump's identity."},
+
+  "rkwDumpPickTitle": "Choose a saved dump",
+  "@rkwDumpPickTitle": {"description": "Title of the list of saved MIFARE Classic dumps."},
+
+  "rkwDumpPickSearch": "Name or UID",
+  "@rkwDumpPickSearch": {"description": "Hint in the search field of the saved-dump list."},
+
+  "rkwDumpPickEmpty": "No MIFARE Classic dumps",
+  "@rkwDumpPickEmpty": {"description": "Shown when the archive holds no MIFARE Classic dump."},
+
+  "rkwDumpPickEmptyHint": "Sync the Flipper''s NFC folder to list its dumps here.",
+  "@rkwDumpPickEmptyHint": {"description": "Hint under the empty saved-dump list."},
+
+  "rkwDumpPickNoMatch": "No dump matches",
+  "@rkwDumpPickNoMatch": {"description": "Shown when no saved dump matches the search."},
+
+  "rkwDumpUnreadable": "Cannot read the card in {name}",
+  "@rkwDumpUnreadable": {"description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.", "placeholders": {"name": {"type": "String", "example": "Office card"}}},
+
   "rkwHoldStill": "Hold the Flipper to the reader and keep it still",
   "@rkwHoldStill": {"description": "Instruction shown while the Flipper emulates the blank card at the reader."},
 

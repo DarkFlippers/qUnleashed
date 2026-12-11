@@ -12,6 +12,7 @@ import '../components/permission_notice.dart';
 import '../pages/apps/catalog/page.dart';
 import '../pages/archive/browser/page.dart';
 import '../pages/archive/home_widget/picker_page.dart';
+import '../pages/archive/mfc_dump_picker.dart';
 import '../pages/archive/overview/category/category_page.dart';
 import '../pages/archive/overview/category/deleted_page.dart';
 import '../pages/archive/overview/category/favorites_page.dart';
@@ -205,6 +206,10 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// A tear-off, so a rebuild hands [ToolsPage] an equal one.
+  Future<({String name, String text})?> _pickMfcDump(BuildContext context) =>
+      pickMfcDump(context, _archiveController);
+
   void _openAppSettings() =>
       unawaited(openPermissionSettings(context, '[Gate] opening app settings'));
 
@@ -396,7 +401,7 @@ class _AppShellState extends State<AppShell> {
       );
     }
     if (slot == _slotApps) return const AppsCatalogPage();
-    if (slot == _slotTools) return const ToolsPage();
+    if (slot == _slotTools) return ToolsPage(pickDump: _pickMfcDump);
     return CategoryPage(
       controller: _archiveController,
       sortSettings: _archiveSort,

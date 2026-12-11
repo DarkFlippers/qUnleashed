@@ -379,4 +379,112 @@ void main() {
       });
     }
   });
+
+  group('the card a file holds', () {
+    test('is its UID, ATQA, SAK and type', () {
+      final identity = MfcIdentity.parse(_firmwareFile());
+
+      expect(identity.uid, [0xDE, 0xAD, 0xBE, 0xEF]);
+      expect(identity.atqa, [0x00, 0x04]);
+      expect(identity.sak, 0x08);
+      expect(identity.type, MfcType.classic1k);
+    });
+
+    test('takes ATQA low byte first from a version-2 file', () {
+      final identity = MfcIdentity.parse(
+        _firmwareFile(version: 2, atqa: '04 00'),
+      );
+
+      expect(identity.atqa, [0x00, 0x04]);
+    });
+
+    test('reads no block, nor the data format', () {
+      final good = _firmwareFile();
+      for (final text in [
+        _without(good, 'Block 63'),
+        _replacing(good, 'Block 5', '00 00'),
+        _replacing(good, 'Data format version', '1'),
+      ]) {
+        expect(() => MfcDump.parse(text), throwsFormatException);
+        expect(MfcIdentity.parse(text).uid, [0xDE, 0xAD, 0xBE, 0xEF]);
+      }
+    });
+
+    final good = _firmwareFile();
+    final refused = {
+      'another file type': _replacing(good, 'Filetype', 'Flipper RFID key'),
+      'another card': _replacing(good, 'Device type', 'NTAG/Ultralight'),
+      'an unknown size': _replacing(good, 'Mifare Classic type', '8K'),
+      'no UID': _without(good, 'UID'),
+      'an unknown UID byte': _replacing(good, 'UID', 'DE AD ?? EF'),
+      'a short ATQA': _replacing(good, 'ATQA', '04'),
+      'no SAK': _without(good, 'SAK'),
+      'a version the firmware no longer loads': _replacing(
+        good,
+        'Version',
+        '1',
+      ),
+    };
+    for (final MapEntry(key: what, value: text) in refused.entries) {
+      test('is refused for $what', () {
+        expect(() => MfcIdentity.parse(text), throwsFormatException);
+      });
+    }
+
+    test('is not a card when its UID is not', () {
+      MfcIdentity identity({
+        List<int> uid = const [1, 2, 3, 4],
+        List<int> atqa = const [0, 4],
+        int sak = 8,
+      }) =>
+          MfcIdentity(uid: uid, atqa: atqa, sak: sak, type: MfcType.classic1k);
+
+      expect(identity().uid, [1, 2, 3, 4]);
+      expect(() => identity(uid: const [1, 2, 3]), throwsArgumentError);
+      expect(() => identity(uid: const [1, 2, 3, -1]), throwsArgumentError);
+      expect(() => identity(uid: const [1, 2, 3, 0x100]), throwsArgumentError);
+      // ATQA and SAK come from a parsed file or the generator, never typed.
+      expect(
+        () => identity(atqa: const [0, 4, 0]),
+        throwsA(isA<AssertionError>()),
+      );
+      expect(() => identity(sak: 0x100), throwsA(isA<AssertionError>()));
+    });
+  });
+
+  group('a blank card of a saved one', () {
+    test("answers with the card's ATQA and SAK, and keeps nothing else", () {
+      final identity = MfcIdentity(
+        uid: const [0x04, 0xA1, 0xB2, 0xC3],
+        atqa: const [0x00, 0x02],
+        sak: 0x88,
+        type: MfcType.classic2k,
+      );
+      final text = MfcDump.blankOf(identity).render();
+
+      expect(_value(text, 'ATQA'), '00 02');
+      expect(_value(text, 'SAK'), '88');
+      expect(_value(text, 'Mifare Classic type'), '2K');
+      expect(
+        _value(text, 'Block 0'),
+        '04 A1 B2 C3 D4 88 02 00 FF FF FF FF FF FF FF FF',
+      );
+      expect(
+        _value(text, 'Block 127'),
+        'FF FF FF FF FF FF FF 07 80 69 FF FF FF FF FF FF',
+      );
+      expect(_value(text, 'Block 128'), isNull);
+    });
+
+    test('of a parsed file has none of its keys or blocks', () {
+      final blank = MfcDump.blankOf(MfcIdentity.parse(_firmwareFile()));
+
+      expect(blank.keyOf(0, MfcKeyType.a), 'FFFFFFFFFFFF');
+      expect(blank.blocks[2], List.filled(16, 0));
+      expect(
+        _value(blank.render(), 'Block 0'),
+        'DE AD BE EF 22 08 04 00 FF FF FF FF FF FF FF FF',
+      );
+    });
+  });
 }

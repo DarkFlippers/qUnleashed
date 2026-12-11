@@ -1,6 +1,6 @@
 // A MIFARE Classic dump in the form the firmware's NFC app saves and loads.
 //
-// The reader-key wizard builds one from a UID, uploads it for the Flipper to
+// The reader-key wizard builds one from a card's identity, uploads it for the Flipper to
 // emulate, and patches recovered keys into it. It also reads one back: when the
 // reader writes to the emulated card the firmware saves a `.shd` beside the
 // dump and loads that in its place from then on, so a key patched into the
@@ -11,6 +11,8 @@
 // writes is load-bearing; [MfcDump.parse] is order-independent, and of a key
 // given twice takes the first, as the loader does.
 import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 
 /// The card sizes the firmware knows, by the name its files use.
 enum MfcType {
@@ -47,37 +49,33 @@ enum MfcKeyType {
       values.where((t) => t.letter == letter).firstOrNull;
 }
 
-class MfcDump {
-  MfcDump._({
+/// What a reader sees of a card before it authenticates. All the reader-key
+/// wizard takes from a saved dump: never its keys or blocks.
+class MfcIdentity {
+  MfcIdentity({
     required List<int> uid,
     required List<int> atqa,
     required this.sak,
     required this.type,
-    required List<List<int?>> blocks,
   }) : assert(atqa.length == 2),
-       assert(blocks.length == type.blocks),
-       assert(blocks.every((b) => b.length == 16)),
+       assert([...atqa, sak].every((b) => b >= 0 && b <= 0xFF)),
        uid = List.unmodifiable(uid),
-       atqa = List.unmodifiable(atqa),
-       blocks = List.unmodifiable(blocks.map(List<int?>.unmodifiable));
-
-  /// A card with [uid] as it leaves the factory, and the UID copied into block
-  /// 1 as well - the readers this is built for check it there.
-  ///
-  /// Every key is FFFFFFFFFFFF behind the transport access bits FF0780. Block 0
-  /// takes the layout the firmware's own generator gives it - UID, BCC for a
-  /// 4-byte UID, SAK, ATQA low byte first, then FF - and SAK and ATQA are that
-  /// generator's for the type. A 2K has no generator to follow.
-  factory MfcDump.blank({
-    required List<int> uid,
-    MfcType type = MfcType.classic1k,
-  }) {
+       atqa = List.unmodifiable(atqa) {
+    // A UID is typed; ATQA and SAK come from a file or the generator.
     if (uid.length != 4 && uid.length != 7) {
       throw ArgumentError.value(uid.length, 'uid.length', 'not 4 or 7 bytes');
     }
     if (uid.any((b) => b < 0 || b > 0xFF)) {
       throw ArgumentError.value(uid, 'uid', 'not bytes');
     }
+  }
+
+  /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
+  /// A 2K has no generator to follow.
+  factory MfcIdentity.generated({
+    required List<int> uid,
+    MfcType type = MfcType.classic1k,
+  }) {
     final (atqaLow, sak) = switch (type) {
       MfcType.mini => (0x08, 0x09),
       MfcType.classic1k => (0x04, 0x08),
@@ -88,8 +86,78 @@ class MfcDump {
         'the firmware generates no 2K to copy',
       ),
     };
-    final atqa = [0x00, atqaLow | (uid.length == 7 ? 0x40 : 0x00)];
+    return MfcIdentity(
+      uid: uid,
+      atqa: [0x00, atqaLow | (uid.length == 7 ? 0x40 : 0x00)],
+      sak: sak,
+      type: type,
+    );
+  }
 
+  /// The identity a file the firmware wrote holds. Throws [FormatException]
+  /// naming what is missing or malformed; the blocks are not read, so a dump
+  /// [MfcDump.parse] refuses for them still gives its card.
+  factory MfcIdentity.parse(String text) => MfcIdentity._of(_fieldsOf(text));
+
+  factory MfcIdentity._of(Map<String, String> fields) {
+    if (_field(fields, 'Filetype') != _fileType) {
+      throw const FormatException('not a Flipper NFC file');
+    }
+    final version = int.tryParse(_field(fields, 'Version'));
+    if (version == null || version < _lsbAtqaVersion) {
+      throw const FormatException('a version the firmware does not load');
+    }
+    if (_field(fields, 'Device type') != _deviceType) {
+      throw const FormatException('not a MIFARE Classic dump');
+    }
+    final typeName = _field(fields, 'Mifare Classic type');
+    final type = MfcType.values
+        .where((t) => t.fileName == typeName)
+        .firstOrNull;
+    if (type == null) throw FormatException('unknown type "$typeName"');
+
+    final atqa = _bytesOf(fields, 'ATQA', const {2});
+    return MfcIdentity(
+      uid: _bytesOf(fields, 'UID', const {4, 7}),
+      // Files up to version 2 kept ATQA low byte first, as the firmware still
+      // does in memory; it writes high byte first since.
+      atqa: version <= _lsbAtqaVersion ? atqa.reversed.toList() : atqa,
+      sak: _bytesOf(fields, 'SAK', const {1}).single,
+      type: type,
+    );
+  }
+
+  final List<int> uid;
+
+  /// High byte first, as files from version 3 on hold it.
+  final List<int> atqa;
+  final int sak;
+  final MfcType type;
+}
+
+class MfcDump {
+  MfcDump._({required this.identity, required List<List<int?>> blocks})
+    : assert(blocks.length == identity.type.blocks),
+      assert(blocks.every((b) => b.length == 16)),
+      blocks = List.unmodifiable(blocks.map(List<int?>.unmodifiable));
+
+  /// [MfcDump.blankOf] a card with [uid] and the generator's ATQA and SAK for
+  /// [type].
+  @visibleForTesting
+  factory MfcDump.blank({
+    required List<int> uid,
+    MfcType type = MfcType.classic1k,
+  }) => MfcDump.blankOf(MfcIdentity.generated(uid: uid, type: type));
+
+  /// A card that answers as [identity] does, as it leaves the factory, and the
+  /// UID copied into block 1 as well - the readers this is built for check it
+  /// there.
+  ///
+  /// Every key is FFFFFFFFFFFF behind the transport access bits FF0780. Block 0
+  /// takes the layout the firmware's own generator gives it: UID, BCC for a
+  /// 4-byte UID, SAK, ATQA low byte first, then FF.
+  factory MfcDump.blankOf(MfcIdentity identity) {
+    final MfcIdentity(:uid, :atqa, :sak, :type) = identity;
     final block0 = [
       ...uid,
       if (uid.length == 4) uid.reduce((a, b) => a ^ b),
@@ -105,13 +173,7 @@ class MfcDump {
     for (var sector = 0; sector < type.sectors; sector++) {
       blocks[MfcType.trailerOf(sector)] = [..._factoryTrailer];
     }
-    return MfcDump._(
-      uid: uid,
-      atqa: atqa,
-      sak: sak,
-      type: type,
-      blocks: blocks,
-    );
+    return MfcDump._(identity: identity, blocks: blocks);
   }
 
   /// Reads a file the firmware wrote. Throws [FormatException] naming what is
@@ -124,76 +186,34 @@ class MfcDump {
   /// 2, which it refuses, and a data format before 2, whose keys and blocks
   /// it loads as unknown - written back as current, they would turn known.
   factory MfcDump.parse(String text) {
-    final fields = <String, String>{};
-    for (final raw in const LineSplitter().convert(text)) {
-      final line = raw.trim();
-      if (line.isEmpty || line.startsWith('#')) continue;
-      final colon = line.indexOf(':');
-      if (colon <= 0) continue;
-      // The first wins, as in the firmware's loader, which scans forward.
-      fields.putIfAbsent(
-        line.substring(0, colon).trim(),
-        () => line.substring(colon + 1).trim(),
-      );
-    }
-
-    String field(String key) =>
-        fields[key] ?? (throw FormatException('no "$key"'));
-    List<int> bytes(String key, Set<int> counts) {
-      final value = _parseBytes(field(key));
-      if (value == null ||
-          !counts.contains(value.length) ||
-          value.any((b) => b == null)) {
-        throw FormatException('"$key" is not ${counts.join(' or ')} bytes');
-      }
-      return value.cast<int>();
-    }
-
-    if (field('Filetype') != _fileType) {
-      throw const FormatException('not a Flipper NFC file');
-    }
-    final version = int.tryParse(field('Version'));
-    if (version == null || version < _lsbAtqaVersion) {
-      throw const FormatException('a version the firmware does not load');
-    }
-    if (field('Device type') != _deviceType) {
-      throw const FormatException('not a MIFARE Classic dump');
-    }
-    final typeName = field('Mifare Classic type');
-    final type = MfcType.values
-        .where((t) => t.fileName == typeName)
-        .firstOrNull;
-    if (type == null) throw FormatException('unknown type "$typeName"');
-    final dataFormat = int.tryParse(field('Data format version'));
+    final fields = _fieldsOf(text);
+    final identity = MfcIdentity._of(fields);
+    final dataFormat = int.tryParse(_field(fields, 'Data format version'));
     if (dataFormat == null || dataFormat < _dataFormatVersion) {
       throw const FormatException('a data format older than 2');
     }
 
-    final uid = bytes('UID', const {4, 7});
-    final atqa = bytes('ATQA', const {2});
-    final sak = bytes('SAK', const {1}).single;
-
     final blocks = <List<int?>>[];
-    for (var i = 0; i < type.blocks; i++) {
-      final block = _parseBytes(field('Block $i'));
+    for (var i = 0; i < identity.type.blocks; i++) {
+      final block = _parseBytes(_field(fields, 'Block $i'));
       if (block == null || block.length != 16) {
         throw FormatException('"Block $i" is not 16 bytes');
       }
       blocks.add(block);
     }
 
-    return MfcDump._(
-      uid: uid,
-      // Files up to version 2 kept ATQA low byte first, as the firmware still
-      // does in memory; it writes high byte first since.
-      atqa: version <= _lsbAtqaVersion ? atqa.reversed.toList() : atqa,
-      sak: sak,
-      type: type,
-      blocks: blocks,
-    );
+    return MfcDump._(identity: identity, blocks: blocks);
   }
 
-  final List<int> uid;
+  /// What the card answers a reader with before it authenticates.
+  final MfcIdentity identity;
+
+  List<int> get uid => identity.uid;
+
+  /// High byte first, as files from version 3 on hold it.
+  List<int> get atqa => identity.atqa;
+  int get sak => identity.sak;
+  MfcType get type => identity.type;
 
   /// The UID as the firmware's MFKey logs name the card: its first four bytes,
   /// or the last four of a 7-byte one (`iso14443_3a_get_cuid`).
@@ -203,12 +223,7 @@ class MfcDump {
       uid.sublist(uid.length - 4).fold(0, (value, byte) => value * 256 + byte);
 
   /// The UID as one run of upper-case hex, as file names carry it.
-  String get uidHex => _hex(uid, separator: '');
-
-  /// High byte first, as files from version 3 on hold it.
-  final List<int> atqa;
-  final int sak;
-  final MfcType type;
+  String get uidHex => fileHex(uid, separator: '');
 
   /// Every block, `null` for a byte the file left unknown.
   final List<List<int?>> blocks;
@@ -219,7 +234,7 @@ class MfcDump {
     final trailer = blocks[_trailerIndex(sector)];
     final offset = _keyOffset(keyType);
     final key = trailer.sublist(offset, offset + _keyBytes);
-    return key.contains(null) ? null : _hex(key, separator: '');
+    return key.contains(null) ? null : fileHex(key, separator: '');
   }
 
   /// This dump with [key], 12 hex digits, as [sector]'s key A or B. Nothing
@@ -238,10 +253,7 @@ class MfcDump {
       );
     }
     return MfcDump._(
-      uid: uid,
-      atqa: atqa,
-      sak: sak,
-      type: type,
+      identity: identity,
       blocks: [
         ...blocks.sublist(0, index),
         trailer,
@@ -257,16 +269,16 @@ class MfcDump {
       ..writeln('Version: $_formatVersion')
       ..writeln('Device type: $_deviceType')
       ..writeln('# UID is common for all formats')
-      ..writeln('UID: ${_hex(uid)}')
+      ..writeln('UID: ${fileHex(uid)}')
       ..writeln('# ISO14443-3A specific data')
-      ..writeln('ATQA: ${_hex(atqa)}')
-      ..writeln('SAK: ${_hex([sak])}')
+      ..writeln('ATQA: ${fileHex(atqa)}')
+      ..writeln('SAK: ${fileHex([sak])}')
       ..writeln('# Mifare Classic specific data')
       ..writeln('Mifare Classic type: ${type.fileName}')
       ..writeln('Data format version: $_dataFormatVersion')
       ..writeln("# Mifare Classic blocks, '??' means unknown data");
     for (var i = 0; i < blocks.length; i++) {
-      buffer.writeln('Block $i: ${_hex(blocks[i])}');
+      buffer.writeln('Block $i: ${fileHex(blocks[i])}');
     }
     return buffer.toString();
   }
@@ -308,6 +320,37 @@ final _keyPattern = RegExp(r'^[0-9A-Fa-f]{12}$');
 final _bytePattern = RegExp(r'^[0-9A-Fa-f]{2}$');
 final _whitespace = RegExp(r'\s+');
 
+/// A file's `Key: value` lines. Of a key given twice the first wins, as in the
+/// firmware's loader, which scans forward.
+Map<String, String> _fieldsOf(String text) {
+  final fields = <String, String>{};
+  for (final raw in const LineSplitter().convert(text)) {
+    final line = raw.trim();
+    if (line.isEmpty || line.startsWith('#')) continue;
+    final colon = line.indexOf(':');
+    if (colon <= 0) continue;
+    fields.putIfAbsent(
+      line.substring(0, colon).trim(),
+      () => line.substring(colon + 1).trim(),
+    );
+  }
+  return fields;
+}
+
+String _field(Map<String, String> fields, String key) =>
+    fields[key] ?? (throw FormatException('no "$key"'));
+
+/// [key]'s value as one of [counts] known bytes.
+List<int> _bytesOf(Map<String, String> fields, String key, Set<int> counts) {
+  final value = _parseBytes(_field(fields, key));
+  if (value == null ||
+      !counts.contains(value.length) ||
+      value.any((b) => b == null)) {
+    throw FormatException('"$key" is not ${counts.join(' or ')} bytes');
+  }
+  return value.cast<int>();
+}
+
 /// `04 A1 ?? 0B` to bytes with `null` for `??`, or null when [value] is not
 /// that shape.
 List<int?>? _parseBytes(String value) {
@@ -325,8 +368,9 @@ List<int?>? _parseBytes(String value) {
   return bytes.isEmpty ? null : bytes;
 }
 
-/// Upper-case hex, `??` for an unknown byte: FlipperFormat's spelling.
-String _hex(List<int?> bytes, {String separator = ' '}) => bytes
+/// Upper-case hex, `??` for an unknown byte: FlipperFormat's spelling, as a
+/// saved file shows bytes.
+String fileHex(List<int?> bytes, {String separator = ' '}) => bytes
     .map(
       (b) =>
           b == null ? '??' : b.toRadixString(16).toUpperCase().padLeft(2, '0'),

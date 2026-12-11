@@ -155,7 +155,7 @@ List<String> _oneKey(int id, {int sector = 0}) => [
 ReaderKeyWizard _wizard(FakeDevice device, {FakeReaderCrack? recoverer}) {
   final wizard = ReaderKeyWizard(
     device: device,
-    uid: _uid,
+    identity: MfcIdentity.generated(uid: _uid),
     recoverer: recoverer ?? FakeReaderCrack(),
     filterOver: FakeReaderKeys.new,
   );
@@ -335,7 +335,7 @@ void main() {
       ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
     final wizard = ReaderKeyWizard(
       device: device,
-      uid: _uid,
+      identity: MfcIdentity.generated(uid: _uid),
       recoverer: FakeReaderCrack(),
       filterOver: (keys) {
         final filter = FakeReaderKeys(keys);
@@ -810,7 +810,7 @@ void main() {
       );
     final wizard = ReaderKeyWizard(
       device: device,
-      uid: uid,
+      identity: MfcIdentity.generated(uid: uid),
       recoverer: FakeReaderCrack(),
       filterOver: FakeReaderKeys.new,
     );
@@ -1101,7 +1101,7 @@ void main() {
   group('leaving the page', () {
     ReaderKeyWizard undisposed(FakeDevice device) => ReaderKeyWizard(
       device: device,
-      uid: _uid,
+      identity: MfcIdentity.generated(uid: _uid),
       recoverer: FakeReaderCrack(),
       filterOver: FakeReaderKeys.new,
     );

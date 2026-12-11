@@ -8,31 +8,56 @@ import '../../../components/name_rule.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../services/logging.dart';
 import '../../../theme/theme.dart';
 import 'mfc_dump.dart';
 import 'reader_key_device.dart';
 import 'reader_key_wizard.dart';
 
-/// Learn Reader Keys: a UID in, a card the reader opens to out.
+/// Picks a saved dump: its name and the file's text, or null.
+typedef DumpPicker = Future<({String name, String text})?> Function(
+  BuildContext context,
+);
+
+/// Learn Reader Keys: a card's UID in, typed or a saved dump's, and a card the
+/// reader opens to out.
 class ReaderKeyWizardPage extends StatefulWidget {
-  const ReaderKeyWizardPage({super.key, required this.client, this.wizardFor});
+  const ReaderKeyWizardPage({
+    super.key,
+    required this.client,
+    this.pickDump,
+    this.wizardFor,
+  });
 
   /// The wizard binds whichever Flipper this has in front of the user when
   /// Start is tapped. ADR 0002.
   final FlipperClient client;
 
-  /// Builds the wizard for a UID, the page owning and disposing it. A seam
+  /// Picks a saved dump for its card; without one, only a typed UID.
+  final DumpPicker? pickDump;
+
+  /// Builds the wizard for a card, the page owning and disposing it. A seam
   /// for tests; without one the wizard drives [client].
-  final ReaderKeyWizard Function(List<int> uid)? wizardFor;
+  final ReaderKeyWizard Function(MfcIdentity identity)? wizardFor;
 
   @override
   State<ReaderKeyWizardPage> createState() => _ReaderKeyWizardPageState();
 }
 
+/// Where the card the wizard emulates comes from.
+enum _UidSource { typed, dump }
+
+/// A saved dump picked for its card.
+typedef _Dump = ({String name, MfcIdentity identity});
+
 class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   final _uid = TextEditingController();
+  _UidSource _source = _UidSource.typed;
   int _uidLength = 4;
-  bool _uidInvalid = false;
+  _Dump? _dump;
+
+  /// Start found no card in the source shown.
+  bool _noCard = false;
   bool _notConnected = false;
   ReaderKeyWizard? _wizard;
 
@@ -47,23 +72,50 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   void _begin() {
     // Enter and a tap in one frame: a second wizard would emulate unseen.
     if (_wizard != null) return;
-    final uid = parseUid(_uid.text, length: _uidLength);
+    final MfcIdentity? identity;
+    if (_source == _UidSource.typed) {
+      final uid = parseUid(_uid.text, length: _uidLength);
+      identity = uid == null ? null : MfcIdentity.generated(uid: uid);
+    } else {
+      identity = _dump?.identity;
+    }
     final connected = widget.client.isConnected;
-    if (uid == null || !connected) {
+    if (identity == null || !connected) {
       setState(() {
-        _uidInvalid = uid == null;
+        _noCard = identity == null;
         _notConnected = !connected;
       });
       return;
     }
     final wizard =
-        widget.wizardFor?.call(uid) ??
+        widget.wizardFor?.call(identity) ??
         ReaderKeyWizard(
           device: FlipperReaderKeyDevice(widget.client),
-          uid: uid,
+          identity: identity,
         );
     setState(() => _wizard = wizard);
     unawaited(guarded('[ReaderKeyWizard] capture', wizard.startCapture));
+  }
+
+  Future<void> _pickDump(DumpPicker pick) async {
+    final picked = await pick(context);
+    if (picked == null || !mounted) return;
+    final MfcIdentity identity;
+    try {
+      identity = MfcIdentity.parse(picked.text);
+    } on FormatException catch (e) {
+      LogService.warn('[ReaderKeyWizard] ${picked.name}: no card, $e');
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(context.l10n.rkwDumpUnreadable(picked.name))),
+        );
+      return;
+    }
+    setState(() {
+      _dump = (name: picked.name, identity: identity);
+      _noCard = false;
+    });
   }
 
   Future<void> _save(ReaderKeyWizard wizard, MfcDump dump) async {
@@ -111,13 +163,26 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       body: wizard == null
           ? _UidForm(
               controller: _uid,
+              source: _source,
               length: _uidLength,
-              invalid: _uidInvalid,
+              noCard: _noCard,
+              dump: _dump,
               notConnected: _notConnected,
+              onSource: (source) => setState(() {
+                _source = source;
+                _noCard = false;
+              }),
               onLength: (length) => setState(() {
                 _uidLength = length;
-                _uidInvalid = false;
+                _noCard = false;
               }),
+              onPickDump: switch (widget.pickDump) {
+                final pick? => () => guarded(
+                  '[ReaderKeyWizard] pick dump',
+                  () => _pickDump(pick),
+                ),
+                null => null,
+              },
               onStart: _begin,
             )
           : ListenableBuilder(
@@ -154,18 +219,30 @@ List<int>? parseUid(String text, {required int length}) {
 class _UidForm extends StatelessWidget {
   const _UidForm({
     required this.controller,
+    required this.source,
     required this.length,
-    required this.invalid,
+    required this.noCard,
+    required this.dump,
     required this.notConnected,
+    required this.onSource,
     required this.onLength,
+    required this.onPickDump,
     required this.onStart,
   });
 
   final TextEditingController controller;
+  final _UidSource source;
   final int length;
-  final bool invalid;
+
+  /// Start found no card in [source].
+  final bool noCard;
+  final _Dump? dump;
   final bool notConnected;
+  final ValueChanged<_UidSource> onSource;
   final ValueChanged<int> onLength;
+
+  /// Null where there is no dump to pick from: the UID is typed.
+  final VoidCallback? onPickDump;
   final VoidCallback onStart;
 
   @override
@@ -177,34 +254,84 @@ class _UidForm extends StatelessWidget {
       children: [
         Text(l10n.rkwIntro, style: TextStyle(color: colors.textSecondary)),
         const SizedBox(height: 16),
-        Text(
-          l10n.rkwUidLengthLabel,
-          style: TextStyle(color: colors.textSecondary),
-        ),
-        const SizedBox(height: 8),
-        SegmentedButton<int>(
-          segments: [
-            for (final bytes in const [4, 7])
-              ButtonSegment(value: bytes, label: Text(l10n.rkwUidBytes(bytes))),
-          ],
-          selected: {length},
-          onSelectionChanged: (s) => onLength(s.single),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: controller,
-          autocorrect: false,
-          textCapitalization: TextCapitalization.characters,
-          decoration: InputDecoration(
-            labelText: l10n.rkwUidLabel,
-            helperText: l10n.rkwUidHint(
-              length,
-              length == 4 ? '04A1B2C3' : '04A1B2C3D4E5F6',
-            ),
-            errorText: invalid ? l10n.rkwUidInvalid(length) : null,
+        if (onPickDump != null) ...[
+          SegmentedButton<_UidSource>(
+            segments: [
+              ButtonSegment(
+                value: _UidSource.typed,
+                label: Text(l10n.rkwSourceTyped),
+              ),
+              ButtonSegment(
+                value: _UidSource.dump,
+                label: Text(l10n.rkwSourceDump),
+              ),
+            ],
+            selected: {source},
+            onSelectionChanged: (s) => onSource(s.single),
           ),
-          onSubmitted: (_) => onStart(),
-        ),
+          const SizedBox(height: 16),
+        ],
+        if (source == _UidSource.typed) ...[
+          Text(
+            l10n.rkwUidLengthLabel,
+            style: TextStyle(color: colors.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          SegmentedButton<int>(
+            segments: [
+              for (final bytes in const [4, 7])
+                ButtonSegment(
+                  value: bytes,
+                  label: Text(l10n.rkwUidBytes(bytes)),
+                ),
+            ],
+            selected: {length},
+            onSelectionChanged: (s) => onLength(s.single),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: controller,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: l10n.rkwUidLabel,
+              helperText: l10n.rkwUidHint(
+                length,
+                length == 4 ? '04A1B2C3' : '04A1B2C3D4E5F6',
+              ),
+              errorText: noCard ? l10n.rkwUidInvalid(length) : null,
+            ),
+            onSubmitted: (_) => onStart(),
+          ),
+        ] else ...[
+          if (dump case (:final name, :final identity)) ...[
+            Text(name, style: TextStyle(color: colors.textPrimary)),
+            const SizedBox(height: 4),
+            Text(
+              l10n.rkwDumpIdentity(
+                fileHex(identity.uid),
+                fileHex(identity.atqa),
+                fileHex([identity.sak]),
+                identity.type.fileName,
+              ),
+              style: TextStyle(color: colors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.rkwDumpIdentityHint,
+              style: TextStyle(color: colors.textMuted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+          ],
+          OutlinedButton(
+            onPressed: onPickDump,
+            child: Text(l10n.rkwDumpChoose),
+          ),
+          if (noCard) ...[
+            const SizedBox(height: 8),
+            Text(l10n.rkwDumpNone, style: TextStyle(color: colors.danger)),
+          ],
+        ],
         const SizedBox(height: 24),
         if (notConnected) ...[
           Text(

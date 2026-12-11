@@ -28,13 +28,21 @@ import '../../devices/device_scope.dart';
 import '../../../services/connection/link_service.dart';
 
 class ToolsPage extends StatelessWidget {
-  const ToolsPage({super.key});
+  const ToolsPage({super.key, this.pickDump});
+
+  /// Where Learn Reader Keys picks a saved dump from: the archive, which the
+  /// shell owns (ADR 0006).
+  final DumpPicker? pickDump;
 
   /// [localReady] is whether this computer can compile right now, which is
   /// what `ensureReady` enforces - not which backend the catalog is using.
   /// Flibler has no server path, so pinning the server or a catalog build
   /// faulting leaves it working; it used to take the entry point with it. #248
-  static List<ToolGroup> _toolGroups(L10n s, bool localReady) => [
+  static List<ToolGroup> _toolGroups(
+    L10n s,
+    bool localReady,
+    DumpPicker? pickDump,
+  ) => [
     ToolGroup(
       header: ToolCardHeader(
         iconAsset: 'assets/ic/device/flipper.svg',
@@ -116,7 +124,10 @@ class ToolsPage extends StatelessWidget {
           iconColor: const Color(0xFF34C7A4),
           title: s.toolReaderKeys,
           description: s.toolReaderKeysSubtitle,
-          routeBuilder: _buildReaderKeysPage,
+          routeBuilder: (context) => ReaderKeyWizardPage(
+            client: DeviceScope.clientOf(context),
+            pickDump: pickDump,
+          ),
           badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
@@ -286,6 +297,7 @@ class ToolsPage extends StatelessWidget {
                 for (final group in _toolGroups(
                   context.l10n,
                   AssemblerController.instance.localReady,
+                  pickDump,
                 ))
                   if (group.items.isNotEmpty)
                     Padding(
@@ -311,9 +323,6 @@ class ToolsPage extends StatelessWidget {
 
 Widget _buildRecoverPage(BuildContext context) =>
     RecoverPage(client: DeviceScope.clientOf(context));
-
-Widget _buildReaderKeysPage(BuildContext context) =>
-    ReaderKeyWizardPage(client: DeviceScope.clientOf(context));
 
 Widget _buildUlcPage(BuildContext context) =>
     UlcPage(client: DeviceScope.clientOf(context));
