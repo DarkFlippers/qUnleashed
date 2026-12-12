@@ -282,10 +282,15 @@ void main() {
     tester,
   ) async {
     final positions = PositionFeed();
-    await pumpApp(tester, const Size(360, 900), positions: positions);
+    final (device, _) = await pumpApp(
+      tester,
+      const Size(360, 900),
+      positions: positions,
+    );
 
     final page = tester.element(find.byType(IndexedStack).first);
     expect(PositionFeedScope.of(page), same(positions));
+    await closeDevice(tester, device);
   });
 
   testWidgets('a poll tick rebuilds the nav bar and not the page stack', (
