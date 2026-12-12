@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/pages/apps/data/apps_backend.dart';
 import 'package:qunleashed/pages/apps/data/catalog_mode.dart';
 import 'package:qunleashed/pages/option/pages/apps.dart';
@@ -49,6 +50,18 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(AppsBackend.instance.preference, CatalogModePreference.manager);
+    expect(
+      tester
+          .widget<ChoiceRow>(
+            find.ancestor(
+              of: find.text('Apps manager only'),
+              matching: find.byType(ChoiceRow),
+            ),
+          )
+          .selected,
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
 
     await tester.runAsync(
       () => AppsBackend.instance.setPreference(CatalogModePreference.auto),

@@ -4,6 +4,7 @@ import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/pages/flibler/page.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
@@ -101,6 +102,18 @@ void main() {
     await tester.tap(find.text('Development'));
     await tester.pumpAndSettle();
     expect(controller.channel, UfbtUpdateChannel.dev);
+    expect(
+      tester
+          .widget<ChoiceRow>(
+            find.ancestor(
+              of: find.text('Development'),
+              matching: find.byType(ChoiceRow),
+            ),
+          )
+          .selected,
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
 
     controller.setChannel(UfbtUpdateChannel.release);
     expect(tester.takeException(), isNull);
@@ -125,6 +138,18 @@ void main() {
     await tester.tap(find.text('Build server'));
     await tester.pumpAndSettle();
     expect(controller.preference, AssemblerBackendPreference.server);
+    expect(
+      tester
+          .widget<ChoiceRow>(
+            find.ancestor(
+              of: find.text('Build server'),
+              matching: find.byType(ChoiceRow),
+            ),
+          )
+          .selected,
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
     expect(controller.backend, AssemblerBackend.server);
     expect(controller.usesServerBuild, isTrue);
     expect(

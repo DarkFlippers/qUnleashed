@@ -713,7 +713,8 @@ class _FirmwareControls extends StatelessWidget {
 /// is the part a caller depends on.
 ///
 /// `@visibleForTesting` so `test/firmware_dropdown_fit_test.dart` can drive
-/// the contract at a scaler; nothing outside this file builds one.
+/// the contract at a scaler, and `test/choice_row_test.dart` can open its
+/// dialog; nothing outside this file builds one.
 @visibleForTesting
 class SettingsDropdown<T> extends StatelessWidget {
   const SettingsDropdown({

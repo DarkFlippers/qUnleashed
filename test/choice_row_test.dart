@@ -17,7 +17,6 @@ void main() {
   /// card's `InkWell` takes the tap, the row draws and announces the choice.
   Future<void> pumpPicker(
     WidgetTester tester, {
-    String chosen = 'Stable',
     String subtitle = 'Tested releases',
     Size window = const Size(360, 600),
     double textScale = 1,
@@ -34,7 +33,7 @@ void main() {
             itemBuilder: (context, item) => ChoiceRow(
               title: item,
               subtitle: item == 'Stable' ? subtitle : 'Every build',
-              selected: item == chosen,
+              selected: item == 'Stable',
             ),
           ),
         ],
@@ -67,6 +66,7 @@ void main() {
   testWidgets('says which option is chosen, and that they are a group', (
     tester,
   ) async {
+    // Android's flags; the case below is what Apple platforms add.
     final semantics = tester.ensureSemantics();
     await pumpPicker(tester);
 
@@ -92,8 +92,47 @@ void main() {
     semantics.dispose();
   });
 
+  // On iOS and macOS `checked` is not enough: VoiceOver reads no value for a
+  // node in a mutually exclusive group, so the chosen row has to be
+  // `selected` and the others have to say they are not.
+  testWidgets(
+    'says which option is chosen to VoiceOver too',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpPicker(tester);
+
+      expect(
+        tester.getSemantics(find.text('Stable')),
+        isSemantics(
+          isSelected: true,
+          isChecked: true,
+          isInMutuallyExclusiveGroup: true,
+          hasTapAction: true,
+        ),
+      );
+      final unselected = WidgetsLocalizations.of(
+        tester.element(find.text('Development')),
+      ).radioButtonUnselectedLabel;
+      expect(
+        tester.getSemantics(find.text('Development')),
+        isSemantics(
+          isSelected: false,
+          isChecked: false,
+          hint: unselected,
+          isInMutuallyExclusiveGroup: true,
+        ),
+      );
+      semantics.dispose();
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
   // The seventh caller, and the only one not in a settings page: the firmware
-  // card's channel picker, which is a dialog over the device page.
+  // card's `SettingsDropdown`, whose dialog both the update-channel and the
+  // build-variant rows open over the device page.
   testWidgets('is what the firmware card\'s picker dialog draws', (
     tester,
   ) async {
@@ -118,7 +157,19 @@ void main() {
     await tester.tap(find.text('Stable'));
     await tester.pumpAndSettle();
     expect(find.byType(ChoiceRow), findsNWidgets(2));
-    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+    // Two 'Stable's now: the closed dropdown's value, and the dialog's row.
+    expect(
+      tester
+          .widget<ChoiceRow>(
+            find.ancestor(
+              of: find.text('Stable').last,
+              matching: find.byType(ChoiceRow),
+            ),
+          )
+          .selected,
+      isTrue,
+      reason: 'the current value is the chosen row',
+    );
 
     await tester.tap(find.text('Development'));
     await tester.pumpAndSettle();

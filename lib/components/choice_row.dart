@@ -1,21 +1,26 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 
-/// One option in a list where exactly one is chosen: a title, a line under
-/// it, and a radio mark.
+/// One option in a list where exactly one is chosen: a title, a subtitle
+/// under it, and a radio mark.
 ///
-/// Each picker used to draw its own: the language, theme, apps, Flibler, map
-/// and app-update settings and the firmware card's dialog. Six of those seven
-/// drew a check circle, which is the mark for a list where any number can be
-/// chosen; the firmware card's alone drew the radio this draws. #472.
+/// Seven places drew their own: the language, theme, apps, Flibler, map and
+/// app-update settings, and the firmware card's dropdown dialog. Six drew a
+/// check circle, which is the mark for a list where any number can be chosen;
+/// the firmware card's alone drew the radio this draws. #472.
 ///
 /// The row is the content only. Whatever holds it - a `GroupedCard`, a
 /// dialog's `InkWell` - takes the tap, so this has no `onTap`.
 ///
-/// It is announced as one of a group, checked or not. The mark is an [Icon],
-/// which says nothing to a screen reader, so without that a picker read out
-/// its options and never which one was chosen.
+/// It is announced as one of a group, chosen or not. The mark is an [Icon],
+/// which says nothing to a screen reader, so before this a picker read out its
+/// options and never which one was chosen. The flags are the ones `RawRadio`
+/// sets, per platform: TalkBack reads `checked` in a mutually exclusive group
+/// as a radio button, but VoiceOver reads no value for such a node and takes
+/// its selected trait from `selected` alone - so on Apple platforms the state
+/// goes there too, and an unchosen row says so in a hint.
 class ChoiceRow extends StatelessWidget {
   const ChoiceRow({
     super.key,
@@ -27,23 +32,33 @@ class ChoiceRow extends StatelessWidget {
 
   final String title;
 
-  /// Drawn whole, over as many lines as it takes: two values that share a
-  /// prefix - two tile URLs, two release channels - read as one once both
-  /// are cut, and the user cannot tell which is chosen. #425, #472.
+  /// Drawn whole, over as many lines as it takes. A cut value is #425's
+  /// problem: the Flibler SDK-source picker's subtitles are index URLs, and a
+  /// custom one on the same host as Unleashed's reads as Unleashed's once both
+  /// are cut. The title still says which option is chosen, but not what it
+  /// points at. #472.
   final String subtitle;
 
   final bool selected;
 
   /// Drawn between the text and the mark: the map page puts a key there for
-  /// a provider that needs one.
+  /// a provider that needs a key and has none yet.
   final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final apple = switch (defaultTargetPlatform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    };
     return Semantics(
       inMutuallyExclusiveGroup: true,
       checked: selected,
+      selected: apple ? selected : null,
+      hint: apple && !selected
+          ? WidgetsLocalizations.of(context).radioButtonUnselectedLabel
+          : null,
       child: Row(
         children: [
           Expanded(
