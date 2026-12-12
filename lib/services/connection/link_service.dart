@@ -277,8 +277,9 @@ class LinkService extends ChangeNotifier {
   /// this.
   ///
   /// Visible so the tests that wait it out are written in terms of it:
-  /// `settle()` in `test/link_fixture.dart` is this plus a margin, and assumes
-  /// this stays longer than that margin.
+  /// `settle()` in `test/link_fixture.dart` waits this plus a margin, longer
+  /// when a pass starts late, and assumes this stays longer than that margin
+  /// plus one of its polls.
   @visibleForTesting
   static const Duration usbDebounce = Duration(milliseconds: 250);
 

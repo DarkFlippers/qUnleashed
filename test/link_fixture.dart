@@ -173,8 +173,9 @@ Future<void> rewindDeviceSettings({
 /// [LinkService.usbDebounce] and a margin for the reconcile itself, which
 /// awaits the settings, the USB enumeration and whatever the fake's dial
 /// does. On time, that is under two debounces, as long as the debounce
-/// exceeds the margin; late, it is the margin past the pass's start. Either
-/// way a reconcile that the pass schedules again has not run yet when this
+/// exceeds the margin; late, it is the margin past the poll that sees the
+/// pass start, at most [_latePoll] after it. Either way a reconcile that the
+/// pass schedules again has not run yet when this
 /// returns - 'gets its turn once the cable has refused' in
 /// `link_autoconnect_test.dart` relies on exactly that.
 ///
@@ -186,8 +187,9 @@ Future<void> rewindDeviceSettings({
 /// nearer three hundred times a run, so each 50 ms is about fifteen seconds
 /// of test time. A pass that starts late is polled for, below; one that runs
 /// long is not, so if a link test turns flaky on CI, raise the margin here,
-/// not in the test - and keep it under [LinkService.usbDebounce], or the
-/// rescheduled pass described above lands before this returns.
+/// not in the test - and keep it under [LinkService.usbDebounce] less
+/// [_latePoll], or the rescheduled pass described above lands before this
+/// returns.
 ///
 /// A real delay, not a fake clock's. A `testWidgets` body builds the service
 /// and calls this inside the same `WidgetTester.runAsync`, as
@@ -201,15 +203,16 @@ Future<void> rewindDeviceSettings({
 /// ran at all: on a runner slower than the margin, or after a change that
 /// stops a pass being scheduled on that path. #676. A pass that is only late
 /// is polled for until it starts, every 20 ms for up to two seconds, and then
-/// given the margin past its start, as one on time is: that is a slow runner,
-/// not a regression.
+/// given the margin past the poll that sees it, as one on time is: that is a
+/// slow runner, not a regression.
 ///
 /// It counts a pass when the pass starts, not when it decides. That is enough
-/// because a pass has no timer and no real I/O in it: once started, it runs
-/// to its decision - or to a dial a fake parks - in microtasks, which all
-/// drain before this wait's own timer can fire. A real delay or real I/O
-/// inside a pass would break that, and a negative test could then pass on a
-/// pass that started and had not yet decided.
+/// because nothing a pass awaits before it decides is real I/O or a timer:
+/// once started, it runs to its decision - or to a dial a fake parks - in
+/// microtasks, which all drain before this wait's own timer can fire. A real
+/// delay or real I/O inside a pass would leave only the margin between its
+/// start and its decision, and a negative test could then pass on a pass that
+/// started and had not yet decided.
 ///
 /// [forReconcile] false is for a wait that is not for a reconcile, such as a
 /// cancel landing, a Bluetooth wait answered no, or a loop in which only some
@@ -228,7 +231,7 @@ Future<void> settle({bool forReconcile = true}) async {
   final before = service.passes;
   await Future<void>.delayed(LinkService.usbDebounce + _margin);
   // Only when late: the margin again after an on-time pass would add it to
-  // every one of the three hundred waits.
+  // every checked wait.
   if (service.passes == before) {
     for (var i = 0; service.passes == before && i < _latePolls; i++) {
       await Future<void>.delayed(_latePoll);
