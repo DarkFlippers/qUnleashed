@@ -171,13 +171,6 @@ void main() {
     tester,
   ) async {
     sizeView(tester, const Size(1000, 2400));
-    // Smaller text, for the actions row rather than for anything here: its
-    // buttons turn horizontal at 170 each - a page about 558 wide - and in
-    // the test font, whose every glyph is as wide as it is tall, the icon, its
-    // gap and "Play Alert" then come to 176 in a 170 button. Either side of
-    // 560 is where this case has to look.
-    tester.platformDispatcher.textScaleFactorTestValue = .75;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final (device, client) = mountedDevice();
     Future<void> pumpAt(double width) async {
       await tester.pumpWidget(
