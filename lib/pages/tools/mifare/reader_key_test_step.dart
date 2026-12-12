@@ -229,8 +229,8 @@ class _History extends StatelessWidget {
 }
 
 /// A finished test's keys and the others the reader reached, at the keys
-/// the card held there, each with what the reader made of it. A key keeps
-/// to one line with its mark.
+/// the card held there, each a chip in the colour of what the reader made
+/// of it.
 class _ReachedLine extends StatelessWidget {
   const _ReachedLine({required this.keys, required this.reached});
 
@@ -248,37 +248,59 @@ class _ReachedLine extends StatelessWidget {
           in reached.entries)
         if (!keys.containsKey(slot)) slot: (key: key ?? '?', verdict: verdict),
     };
-    final style = TextStyle(
-      fontFamily: 'monospace',
-      color: colors.textSecondary,
-      fontSize: 13,
-    );
     return Wrap(
-      spacing: 14,
-      runSpacing: 2,
+      spacing: 6,
+      runSpacing: 6,
       children: [
         for (final slot in line.keys.toList()..sort(compareReaderSlots))
           if (line[slot] case (:final key, :final verdict)?)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 3,
-              children: [
-                Text('${_slotShort(context, slot)} $key', style: style),
-                if (verdict != null)
-                  verdict == ReaderKeyVerdict.accepted
-                      ? Icon(
-                          Icons.check,
-                          size: 14,
-                          color: colors.success,
-                          semanticLabel: l10n.rkwKeyAccepted,
-                        )
-                      : Icon(
-                          Icons.close,
-                          size: 14,
-                          color: colors.danger,
-                          semanticLabel: l10n.rkwKeyRefused,
+            Container(
+              padding: EdgeInsets.fromLTRB(verdict == null ? 8 : 6, 3, 8, 3),
+              decoration: BoxDecoration(
+                color: switch (verdict) {
+                  ReaderKeyVerdict.accepted => colors.success,
+                  ReaderKeyVerdict.refused => colors.danger,
+                  null => colors.textMuted,
+                }.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 5,
+                children: [
+                  if (verdict != null)
+                    verdict == ReaderKeyVerdict.accepted
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: colors.success,
+                            semanticLabel: l10n.rkwKeyAccepted,
+                          )
+                        : Icon(
+                            Icons.close_rounded,
+                            size: 14,
+                            color: colors.danger,
+                            semanticLabel: l10n.rkwKeyRefused,
+                          ),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '${_slotShort(context, slot)} ',
+                          style: TextStyle(color: colors.textSecondary),
                         ),
-              ],
+                        TextSpan(text: key),
+                      ],
+                    ),
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      color: colors.textPrimary,
+                      fontSize: 12.5,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
             ),
       ],
     );

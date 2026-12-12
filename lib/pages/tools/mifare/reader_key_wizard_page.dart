@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../components/check_line.dart';
-import '../../../components/check_option.dart';
 import '../../../components/format.dart';
 import '../../../components/hex_slots.dart';
 import '../../../components/info_button.dart';

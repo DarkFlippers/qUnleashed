@@ -1192,7 +1192,6 @@
     "description": "Caption under the Check server button on platforms that cannot build locally."
   },
 
-
   "fliblerChannelRc": "Release candidate",
   "@fliblerChannelRc": {
     "description": "SDK channel option: builds that are nearly ready for release."
@@ -1500,8 +1499,6 @@
   "@commonClose": {
     "description": "Label or tooltip of a button that closes a panel, sheet, card, dialog or screen."
   },
-
-
 
 
 
@@ -3792,6 +3789,11 @@
     "description": "Badge on a tool that is not finished yet."
   },
 
+  "toolsGroupNfc": "NFC",
+  "@toolsGroupNfc": {
+    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
+  },
+
   "toolsGroupFileUtils": "File utils",
   "@toolsGroupFileUtils": {
     "description": "Heading of the tool group that works on saved files."
@@ -4135,7 +4137,6 @@
     "description": "Button that loads a picture into the editor."
   },
 
-
   "paintPlay": "Play",
   "@paintPlay": {
     "description": "Button that starts the animation preview."
@@ -4451,7 +4452,6 @@
     "description": "Tooltip of the import button while nothing is connected."
   },
 
-
   "paintImporting": "Importing…",
   "@paintImporting": {
     "description": "Progress line while animations are read from the Flipper."
@@ -4496,7 +4496,6 @@
       }
     }
   },
-
 
   "paintDeviceListing": "Listing /ext/dolphin…",
   "@paintDeviceListing": {
@@ -4594,7 +4593,6 @@
     "description": "Progress line while files already on the Flipper are compared."
   },
 
-
   "paintOnScreen": "{detail} · on screen",
   "@paintOnScreen": {
     "description": "Subtitle marking the animation currently shown on the Flipper.",
@@ -4605,12 +4603,10 @@
     }
   },
 
-
   "paintWeight": "Weight",
   "@paintWeight": {
     "description": "Animation setting: how often this animation is picked relative to the others."
   },
-
 
 
   "paintMinLevel": "Min level",
@@ -7177,7 +7173,6 @@
     "description": "Inspector line with the selection decoded as text."
   },
 
-
   "hexPatternHint": "DE AD ?? EF",
   "@hexPatternHint": {
     "description": "Hint of the hex search field."
@@ -8313,7 +8308,6 @@
   "@appActionDownload": {
     "description": "Wide catalog button label while the app is downloaded. Shown in capitals."
   },
-
 
   "irUnpackingCaps": "UNPACKING",
   "@irUnpackingCaps": {
@@ -10005,10 +9999,8 @@
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a card at it",
   "@toolReaderKeysSubtitle": {"description": "One-line description of the reader-key tool."},
 
-
   "rkwUidLabel": "Card UID",
   "@rkwUidLabel": {"description": "Label of the field for the card's UID."},
-
 
   "rkwUidInvalid": "{count, plural, other{Enter {count} bytes in hex}}",
   "@rkwUidInvalid": {"description": "Error under the UID field.", "placeholders": {"count": {"type": "int"}}},
@@ -10029,7 +10021,6 @@
   "@rkwDumpNone": {"description": "Error shown when capture is started with no saved dump chosen."},
 
 
-
   "rkwSourceRead": "Read card",
   "@rkwSourceRead": {"description": "Source of the card's UID: read off a card held to the Flipper."},
 
@@ -10038,7 +10029,6 @@
 
   "rkwReadHold": "Hold the card to the Flipper''s back",
   "@rkwReadHold": {"description": "Shown while the Flipper waits for a card to read."},
-
 
   "rkwReadNone": "Read a card first",
   "@rkwReadNone": {"description": "Error when the capture is started with no card read."},
@@ -10133,7 +10123,6 @@
   "rkwScreenCardCaption": "What the reader will meet",
   "@rkwScreenCardCaption": {"description": "Caption of the screen showing the card the Flipper will emulate."},
 
-
   "rkwScreenBlankOf": "Blank {type}",
   "@rkwScreenBlankOf": {"description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
   "rkwScreenBlankKeys": "{key} in every sector",
@@ -10152,13 +10141,11 @@
   "rkwScreenFromRead": "Read from the card. Its keys and data are not read.",
   "@rkwScreenFromRead": {"description": "On the card screen: the card's identity was read off a card."},
 
-
   "rkwFactAtqa": "ATQA",
   "@rkwFactAtqa": {"description": "Row label on the card screen."},
 
   "rkwFactSak": "SAK",
   "@rkwFactSak": {"description": "Row label on the card screen."},
-
 
   "rkwFactKeys": "Keys",
   "@rkwFactKeys": {"description": "Row label on the card screen."},
@@ -10235,22 +10222,32 @@
   "rkwTestDeeperInfo": "What testing deeper does",
   "@rkwTestDeeperInfo": {"description": "Tooltip of the (i) beside rkwTestDeeper."},
 
-  "rkwTestDeeperBody": "Off, the tests try only the keys the capture found.\n\nOn, a test that shows the reader going on to more sectors, or trying other keys, adds those to the tests. While no test has opened, they also try a blank card''s key in each sector. Turn it on when the capture''s keys alone do not open the reader: it can mean many more tests.",
-  "@rkwTestDeeperBody": {"description": "Body of the dialog the (i) beside rkwTestDeeper opens; its title is rkwTestDeeper."},
+  "rkwTestDeeperBody": "Turn it on when the capture''s keys alone do not open the reader. It can mean many more tests.",
+  "@rkwTestDeeperBody": {"description": "Last line of the dialog the (i) beside rkwTestDeeper opens, under rkwDeeperOff and rkwDeeperOn; its title is rkwTestDeeper."},
+
+  "rkwDeeperOff": "Only the keys the capture found. The fewest tests.",
+  "@rkwDeeperOff": {"description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."},
+
+  "rkwDeeperOn": "Also the sectors and keys the tests show the reader trying, and until a test opens, a blank card''s key in each sector.",
+  "@rkwDeeperOn": {"description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."},
+
+  "rkwModeOff": "Off",
+  "@rkwModeOff": {"description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."},
+
+  "rkwModeOn": "On",
+  "@rkwModeOn": {"description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."},
 
   "rkwKeyAccepted": "accepted",
-  "@rkwKeyAccepted": {"description": "Screen-reader label of the check after a key in a finished test''s line: the reader took that key."},
+  "@rkwKeyAccepted": {"description": "Screen-reader label of the check in a key''s chip in a finished test''s line: the reader took that key."},
 
   "rkwKeyRefused": "refused",
-  "@rkwKeyRefused": {"description": "Screen-reader label of the cross after a key in a finished test''s line: the reader tried that sector with another key."},
-
+  "@rkwKeyRefused": {"description": "Screen-reader label of the cross in a key''s chip in a finished test''s line: the reader tried that sector with another key."},
 
   "rkwScreenEmulating": "Emulating",
   "@rkwScreenEmulating": {"description": "Beside the screen's caption while the Flipper emulates."},
 
   "rkwScreenStopped": "Stopped",
   "@rkwScreenStopped": {"description": "Beside the screen's caption once the emulation stopped."},
-
 
   "rkwScreenTries": "Reader tries",
   "@rkwScreenTries": {"description": "Heading of the reader's tries on the capture screen."},
@@ -10319,7 +10316,6 @@
 
   "rkwNoReader": "No reader authenticated. Hold the Flipper closer and capture again.",
   "@rkwNoReader": {"description": "Result of a capture in which the reader never tried a key."},
-
 
   "rkwNestedOnly": "Reached only after another sector, so its key cannot be recovered: it is tested with the keys of the others",
   "@rkwNestedOnly": {"description": "Result for a sector the reader only reaches inside another sector's session."},
@@ -10417,7 +10413,6 @@
   "rkwReaderMissed": "The reader did not get to the keys under test, so this test runs again. Hold the Flipper closer.",
   "@rkwReaderMissed": {"description": "Shown when, in a test round, the reader authenticated to none of the sectors under test."},
 
-
   "rkwKeepTesting": "Keep testing",
   "@rkwKeepTesting": {"description": "Button: go on to the next combination after one opened."},
 
@@ -10432,7 +10427,6 @@
 
   "rkwTooMany": "{count, plural, other{None of the {count} tests opened, and this tool runs no more than that.}}",
   "@rkwTooMany": {"description": "Shown when the most tests one run makes were done, none opened, and combinations were left.", "placeholders": {"count": {"type": "int"}}},
-
 
 
   "rkwSlotNoKeys": "No key recovered",

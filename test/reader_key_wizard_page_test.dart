@@ -963,7 +963,8 @@ void main() {
   });
 
   group('testing deeper', () {
-    testWidgets('the (i) beside the box says what it does', (tester) async {
+    testWidgets('the switch says what the tests will try, and its (i) sets '
+        'off and on side by side', (tester) async {
       await _started(
         tester,
         setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
@@ -971,18 +972,37 @@ void main() {
       await tester.tap(find.text(l10n.rkwDone));
       await _settle(tester);
 
+      bool on() => tester.widget<Switch>(find.byType(Switch)).value;
+      expect(on(), isFalse);
+      expect(find.text(l10n.rkwDeeperOff), findsOneWidget);
+      expect(find.text(l10n.rkwDeeperOn), findsNothing);
+
       await tester.tap(find.byTooltip(l10n.rkwTestDeeperInfo));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.rkwTestDeeperBody), findsOneWidget);
+      final dialog = find.byType(AlertDialog);
+      for (final text in [
+        l10n.rkwModeOff,
+        l10n.rkwDeeperOff,
+        l10n.rkwModeOn,
+        l10n.rkwDeeperOn,
+        l10n.rkwTestDeeperBody,
+      ]) {
+        expect(
+          find.descendant(of: dialog, matching: find.text(text)),
+          findsOneWidget,
+          reason: text,
+        );
+      }
       await tester.tap(find.text(l10n.commonGotIt));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.rkwTestDeeperBody), findsNothing);
+      expect(dialog, findsNothing);
+      expect(on(), isFalse, reason: 'the (i) leaves the switch be');
 
-      bool ticked() => tester.widget<Checkbox>(find.byType(Checkbox)).value!;
-      expect(ticked(), isFalse);
       await tester.tap(find.text(l10n.rkwTestDeeper));
       await tester.pump();
-      expect(ticked(), isTrue);
+      expect(on(), isTrue, reason: 'the whole card takes the tap');
+      expect(find.text(l10n.rkwDeeperOn), findsOneWidget);
+      expect(find.text(l10n.rkwDeeperOff), findsNothing);
     });
 
     /// The reader under key 3 going on to sector 1 and refusing it.
@@ -1009,6 +1029,18 @@ void main() {
       expect(find.text('1A FFFFFFFFFFFF'), findsOneWidget);
       expect(mark(l10n.rkwKeyAccepted), findsOneWidget);
       expect(mark(l10n.rkwKeyRefused), findsNWidgets(3));
+      final colors = tester.element(find.text(l10n.rkwHistoryTitle)).appColors;
+      Color chip(String label) {
+        final box = find.ancestor(
+          of: mark(label).first,
+          matching: find.byType(Container),
+        );
+        final decoration = tester.widget<Container>(box.first).decoration;
+        return (decoration! as BoxDecoration).color!.withValues(alpha: 1);
+      }
+
+      expect(chip(l10n.rkwKeyAccepted), colors.success);
+      expect(chip(l10n.rkwKeyRefused), colors.danger);
 
       await tester.tap(find.text(l10n.rkwTestDeeper));
       await _settle(tester);

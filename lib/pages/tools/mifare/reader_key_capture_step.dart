@@ -182,21 +182,7 @@ class _CapturedStep extends StatelessWidget {
               CheckLine(l10n.rkwCheckStopped, state: CheckState.stopped),
           ],
         ),
-        Row(
-          children: [
-            CheckOption(
-              value: deeper,
-              label: l10n.rkwTestDeeper,
-              onChanged: onDeeper,
-            ),
-            InfoButton(
-              tooltip: l10n.rkwTestDeeperInfo,
-              title: l10n.rkwTestDeeper,
-              body: l10n.rkwTestDeeperBody,
-              compact: true,
-            ),
-          ],
-        ),
+        _DeeperOption(value: deeper, onChanged: onDeeper),
         Wrap(
           spacing: 12,
           runSpacing: 8,
@@ -209,6 +195,126 @@ class _CapturedStep extends StatelessWidget {
               ),
           ],
         ),
+      ],
+    );
+  }
+}
+
+/// The switch for [ReaderKeyWizard.deeper], saying what the tests will try,
+/// with an (i) setting the two side by side.
+class _DeeperOption extends StatelessWidget {
+  const _DeeperOption({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    return Material(
+      color: colors.card,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          l10n.rkwTestDeeper,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        InfoButton(
+                          tooltip: l10n.rkwTestDeeperInfo,
+                          title: l10n.rkwTestDeeper,
+                          lead: const _DeeperModes(),
+                          body: l10n.rkwTestDeeperBody,
+                          compact: true,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      value ? l10n.rkwDeeperOn : l10n.rkwDeeperOff,
+                      style: TextStyle(
+                        color: colors.textMuted,
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Switch(
+                value: value,
+                activeThumbColor: colors.accent,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onChanged: onChanged,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The (i)'s Off and On, each tagged as the switch shows it.
+class _DeeperModes extends StatelessWidget {
+  const _DeeperModes();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    Widget mode(String tag, String text, {required bool on}) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [
+        Container(
+          width: 40,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          decoration: BoxDecoration(
+            color: on ? colors.accent : null,
+            border: on ? null : Border.all(color: colors.dialogDivider),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            tag,
+            style: TextStyle(
+              color: on ? colors.onAccent : colors.dialogMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(color: colors.dialogText, height: 1.4),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 14,
+      children: [
+        mode(l10n.rkwModeOff, l10n.rkwDeeperOff, on: false),
+        mode(l10n.rkwModeOn, l10n.rkwDeeperOn, on: true),
       ],
     );
   }

@@ -83,6 +83,41 @@ class ToolsPage extends StatelessWidget {
         ),
       ],
     ),
+    ToolGroup(
+      header: ToolCardHeader(
+        iconAsset: 'assets/ic/fileformat/nfc.svg',
+        iconColor: const Color(0xFF34C7A4),
+        title: s.toolsGroupNfc,
+      ),
+      items: [
+        ToolItemModel(
+          iconAsset: 'assets/ic/fileformat/nfc.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolMifare,
+          description: s.toolMifareSubtitle,
+          routeBuilder: _buildRecoverPage,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/fileformat/nfc.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolReaderKeys,
+          description: s.toolReaderKeysSubtitle,
+          routeBuilder: (context) => ReaderKeyWizardPage(
+            client: DeviceScope.clientOf(context),
+            pickDump: pickDump,
+          ),
+          badge: s.toolBadgeBeta,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/fileformat/nfc.svg',
+          iconColor: const Color(0xFF34C7A4),
+          title: s.toolUlcRecovery,
+          description: s.toolUlcRecoverySubtitle,
+          routeBuilder: _buildUlcPage,
+          badge: s.toolBadgeBeta,
+        ),
+      ],
+    ),
     if (AssemblerController.isSupported)
       ToolGroup(
         header: ToolCardHeader(
@@ -113,37 +148,11 @@ class ToolsPage extends StatelessWidget {
       ),
       items: [
         ToolItemModel(
-          iconAsset: 'assets/ic/fileformat/nfc.svg',
-          iconColor: const Color(0xFF34C7A4),
-          title: s.toolMifare,
-          description: s.toolMifareSubtitle,
-          routeBuilder: _buildRecoverPage,
-        ),
-        ToolItemModel(
-          iconAsset: 'assets/ic/fileformat/nfc.svg',
-          iconColor: const Color(0xFF34C7A4),
-          title: s.toolReaderKeys,
-          description: s.toolReaderKeysSubtitle,
-          routeBuilder: (context) => ReaderKeyWizardPage(
-            client: DeviceScope.clientOf(context),
-            pickDump: pickDump,
-          ),
-          badge: s.toolBadgeBeta,
-        ),
-        ToolItemModel(
           iconAsset: 'assets/ic/fileformat/sub.svg',
           iconColor: const Color(0xFFFF9B34),
           title: s.toolSeedRecovery,
           description: s.toolSeedRecoverySubtitle,
           routeBuilder: _buildSeedPage,
-        ),
-        ToolItemModel(
-          iconAsset: 'assets/ic/fileformat/nfc.svg',
-          iconColor: const Color(0xFF34C7A4),
-          title: s.toolUlcRecovery,
-          description: s.toolUlcRecoverySubtitle,
-          routeBuilder: _buildUlcPage,
-          badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/action/lock.svg',

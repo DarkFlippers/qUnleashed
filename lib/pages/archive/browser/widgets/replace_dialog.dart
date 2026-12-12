@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../../components/check_option.dart';
 import '../../../../components/format.dart';
 import '../../../../components/path.dart';
 import '../../../../services/localization/l10n.dart';
@@ -165,13 +164,11 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
   );
 
   Widget _buildChecks(L10n l) {
-    final colors = context.appColors;
     return Wrap(
       spacing: 12,
       children: [
         if (_remaining > 1)
-          CheckOption(
-            color: colors.dialogText,
+          _Check(
             value: _forAll,
             label: l.fmConflictForAll(_remaining),
             onChanged: (v) => setState(() {
@@ -179,8 +176,7 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
               _renaming = false;
             }),
           ),
-        CheckOption(
-          color: colors.dialogText,
+        _Check(
           value: _skipIdentical,
           label: l.fmConflictMd5,
           onChanged: (v) => setState(() => _skipIdentical = v),
@@ -396,6 +392,46 @@ class _ConflictCard extends StatelessWidget {
           ),
           if (total > 1) Text(l.fmConflictIndex(index, total), style: detail),
         ],
+      ),
+    );
+  }
+}
+
+class _Check extends StatelessWidget {
+  const _Check({
+    required this.value,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final String label;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Checkbox(
+              value: value,
+              activeColor: colors.accent,
+              visualDensity: VisualDensity.compact,
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              onChanged: (v) => onChanged(v ?? false),
+            ),
+            Text(
+              label,
+              style: TextStyle(color: colors.dialogText, fontSize: 13),
+            ),
+          ],
+        ),
       ),
     );
   }
