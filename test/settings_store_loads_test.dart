@@ -250,7 +250,7 @@ void main() {
 
       await map.load();
 
-      final kept = keptLines.where((l) => l.contains('[MapSettings]')).toList();
+      final kept = keptAbout('[MapSettings]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('ignored 2'));
       expect(

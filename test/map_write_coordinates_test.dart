@@ -121,9 +121,6 @@ void main() {
     });
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   Future<bool> move(_WritingFlipper client, {String? remotePath}) =>
       MapToolController(
         client: client,
@@ -154,7 +151,7 @@ void main() {
     test('names the file the Flipper still holds the old ones for', () async {
       await move(_WritingFlipper(writeFails: true), remotePath: _remotePath);
 
-      expect(lines(_remotePath), hasLength(1));
+      expect(keptAbout(_remotePath), hasLength(1));
     });
   });
 
@@ -164,13 +161,13 @@ void main() {
 
       expect(await move(client, remotePath: _remotePath), isTrue);
       expect(client.written, [_remotePath]);
-      expect(lines('[Map]'), isEmpty);
+      expect(keptAbout('[Map]'), isEmpty);
     });
 
     // A file that was never on a Flipper has no second copy to disagree with.
     test('when the file has no device copy', () async {
       expect(await move(_WritingFlipper(writeFails: true)), isTrue);
-      expect(lines('[Map]'), isEmpty);
+      expect(keptAbout('[Map]'), isEmpty);
     });
 
     test('when there is no Flipper connected', () async {
@@ -181,7 +178,7 @@ void main() {
         ),
         isTrue,
       );
-      expect(lines('[Map]'), isEmpty);
+      expect(keptAbout('[Map]'), isEmpty);
     });
   });
 }

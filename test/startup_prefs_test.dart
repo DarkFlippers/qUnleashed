@@ -71,7 +71,7 @@ void main() {
       await theme.loadThemeMode();
 
       expect(theme.themeMode, before);
-      final kept = keptLines.where((l) => l.contains('[AppTheme]')).toList();
+      final kept = keptAbout('[AppTheme]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('theme.mode'));
     });
@@ -109,7 +109,7 @@ void main() {
       await locale.loadLocale();
 
       expect(locale.locale, isNull);
-      final kept = keptLines.where((l) => l.contains('[Locale]')).toList();
+      final kept = keptAbout('[Locale]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('locale.code'));
     });
@@ -286,7 +286,7 @@ void main() {
         'https://index.example/idx.json',
         reason: 'the good key still landed',
       );
-      final kept = keptLines.where((l) => l.contains('[Assembler]')).toList();
+      final kept = keptAbout('[Assembler]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('ignored 2'));
       expect(

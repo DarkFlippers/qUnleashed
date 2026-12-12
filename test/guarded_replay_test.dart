@@ -264,7 +264,7 @@ void main() {
         (l) => l.contains('was not captured'),
       );
       expect(notCaptured, isNotEmpty);
-      expect(keptLevels[keptLines.indexOf(notCaptured.first)], KeptLevel.error);
+      expect(keptLevelOf(notCaptured.first), KeptLevel.error);
       expect(
         keptLines.where((l) => l.contains('the guarded sink threw')),
         isEmpty,

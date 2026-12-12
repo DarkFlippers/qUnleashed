@@ -105,9 +105,6 @@ void main() {
     SharedPreferences.setMockInitialValues(const {});
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   group('a widget that could not reach its Flipper', () {
     test('says so, where the false it returns does not', () async {
       await remember('B1');
@@ -118,7 +115,7 @@ void main() {
       );
 
       expect(up, isFalse);
-      expect(lines('connect failed'), hasLength(1));
+      expect(keptAbout('connect failed'), hasLength(1));
     });
 
     test('says what the radio said', () async {
@@ -129,7 +126,7 @@ void main() {
         _ColdFlipper(dialThrows: StateError('bond gone')),
       );
 
-      expect(lines('bond gone'), hasLength(1));
+      expect(keptAbout('bond gone'), hasLength(1));
     });
   });
 
@@ -139,7 +136,7 @@ void main() {
       clearKeptLines();
 
       expect(await ColdLink.instance.ensureConnected(_ColdFlipper()), isTrue);
-      expect(lines('[ColdLink]'), isEmpty);
+      expect(keptAbout('[ColdLink]'), isEmpty);
     });
 
     // The other half of the "no device" face, and not a failure: there is
@@ -150,7 +147,7 @@ void main() {
       );
 
       expect(up, isFalse);
-      expect(lines('connect failed'), isEmpty);
+      expect(keptAbout('connect failed'), isEmpty);
     });
 
     test('when the link is already up', () async {
@@ -161,7 +158,7 @@ void main() {
         ..connected = true;
 
       expect(await ColdLink.instance.ensureConnected(client), isTrue);
-      expect(lines('[ColdLink]'), isEmpty);
+      expect(keptAbout('[ColdLink]'), isEmpty);
     });
   });
 }

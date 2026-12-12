@@ -26,9 +26,6 @@ void main() {
     addTearDown(client.close);
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   group('a run the user is told failed', () {
     test('says why the app would not start', () async {
       client.startThrows = StateError('no such application');
@@ -36,7 +33,7 @@ void main() {
       final result = await service.start(key());
 
       expect(result.error, EmulateError.appStartFailed);
-      expect(lines('no such application'), hasLength(1));
+      expect(keptAbout('no such application'), hasLength(1));
     });
 
     test('says why the file would not load', () async {
@@ -45,7 +42,7 @@ void main() {
       final result = await service.start(key());
 
       expect(result.error, EmulateError.loadFileFailed);
-      expect(lines('file missing'), hasLength(1));
+      expect(keptAbout('file missing'), hasLength(1));
     });
 
     // The other entry point: an app opened for the user to drive themselves,
@@ -56,7 +53,7 @@ void main() {
       final result = await service.launchApp(key());
 
       expect(result.error, EmulateError.appStartFailed);
-      expect(lines('no such application'), hasLength(1));
+      expect(keptAbout('no such application'), hasLength(1));
     });
 
     // Busy is a "try again", not a failure, and the exception type is the
@@ -67,7 +64,7 @@ void main() {
       final result = await service.start(key());
 
       expect(result.error, EmulateError.busy);
-      expect(lines('[Emulate]'), isEmpty);
+      expect(keptAbout('[Emulate]'), isEmpty);
     });
   });
 
@@ -79,14 +76,14 @@ void main() {
       client.readThrows = StateError('card gone');
 
       expect(await service.fetchProtocol(key()), isNull);
-      expect(lines('could not read the protocol'), hasLength(1));
+      expect(keptAbout('could not read the protocol'), hasLength(1));
     });
 
     test('says nothing when the file reads', () async {
       client.fileBody = 'Filetype: Flipper SubGhz Key File\nProtocol: RAW\n';
 
       expect(await service.fetchProtocol(key()), isNotNull);
-      expect(lines('[Emulate]'), isEmpty);
+      expect(keptAbout('[Emulate]'), isEmpty);
     });
   });
 
@@ -103,11 +100,11 @@ void main() {
 
       await service.sendPress();
 
-      expect(lines('gave up reloading'), hasLength(1));
+      expect(keptAbout('gave up reloading'), hasLength(1));
       // The four tries either side of it are info and stay there. Promoting
       // them would put five lines up for one press the user cannot even see
       // failed, which is the opposite of what the tally is for.
-      expect(lines('[Emulate]'), hasLength(1));
+      expect(keptAbout('[Emulate]'), hasLength(1));
     });
 
     test('names the file that would not go back on', () async {
@@ -119,7 +116,7 @@ void main() {
 
       await service.sendPress();
 
-      expect(lines('/ext/subghz/garage.sub'), isNotEmpty);
+      expect(keptAbout('/ext/subghz/garage.sub'), isNotEmpty);
     });
 
     test('says nothing when the scene goes back on', () async {
@@ -130,7 +127,7 @@ void main() {
 
       await service.sendPress();
 
-      expect(lines('gave up reloading'), isEmpty);
+      expect(keptAbout('gave up reloading'), isEmpty);
       expect(client.calls, contains('appButtonPress'));
     });
   });
@@ -145,7 +142,7 @@ void main() {
 
       await service.stop();
 
-      expect(lines('appExit failed'), hasLength(1));
+      expect(keptAbout('appExit failed'), hasLength(1));
       expect(service.exitConfirmed, isFalse);
     });
 
@@ -156,7 +153,7 @@ void main() {
       expect(service.exitConfirmed, isFalse);
       await service.stop();
 
-      expect(lines('[Emulate]'), isEmpty);
+      expect(keptAbout('[Emulate]'), isEmpty);
       expect(service.exitConfirmed, isTrue);
 
       await service.start(key());

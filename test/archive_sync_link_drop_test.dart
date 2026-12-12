@@ -145,9 +145,6 @@ void main() {
     }
   }
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   /// Four tags with the link dropping once on `b`, then a full sync.
   ///
   /// The arrange and act of three cases below, identical but for whether the
@@ -184,7 +181,7 @@ void main() {
         reason: 'b was retried and the rest of the queue still ran',
       );
       expect(ctrl.lastFailure, isNull, reason: 'nothing failed in the end');
-      expect(lines('Sync stopped after'), isEmpty);
+      expect(keptAbout('Sync stopped after'), isEmpty);
     });
 
     test(
@@ -207,7 +204,7 @@ void main() {
         // The number is the queue, not what the loop reached. Reporting what it
         // reached read "Downloaded 1/2; 1 failed" for a sync of four - tidy,
         // and a claim that it finished.
-        final stopped = lines('Sync stopped after');
+        final stopped = keptAbout('Sync stopped after');
         expect(stopped, isNotEmpty, reason: 'and it is kept, so not at info');
         expect(stopped.single, contains('2 of 4'));
         // `lastFailure` and not only `lastError`: on the common path - pull to
@@ -226,7 +223,7 @@ void main() {
       await syncWithDropOnB(comesBack: false);
 
       expect(
-        lines('read $_nfcRoot/b.nfc failed'),
+        keptAbout('read $_nfcRoot/b.nfc failed'),
         isEmpty,
         reason: 'not once per file, and not once in the summary either',
       );
@@ -234,7 +231,7 @@ void main() {
       // files met it. The path is deliberately absent - it varies per file
       // and the cause does not, which is what makes the line groupable in
       // Sentry rather than 2267 distinct messages.
-      final stopped = lines('Sync stopped after').toList();
+      final stopped = keptAbout('Sync stopped after');
       expect(stopped, hasLength(1));
       expect(stopped.single, contains('Disconnected x1'));
       expect(
@@ -262,7 +259,7 @@ void main() {
       await ctrl.initialize();
       await ctrl.syncCategory(ArchiveCategory.nfc);
 
-      final summary = lines('Downloaded').toList();
+      final summary = keptAbout('Downloaded');
       expect(summary, hasLength(1), reason: 'kept, so not at info');
       expect(
         summary.single,

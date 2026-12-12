@@ -44,9 +44,6 @@ void main() {
     });
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   /// Taps a link from a real tree, because `openUrl` takes a context.
   ///
   /// The platform is put back before the body ends rather than in a teardown:
@@ -86,7 +83,7 @@ void main() {
 
       await tap(tester, TargetPlatform.android);
 
-      expect(lines(_url), hasLength(1));
+      expect(keptAbout(_url), hasLength(1));
     });
 
     // Desktop goes straight to the external browser, so the same failure
@@ -96,7 +93,7 @@ void main() {
 
       await tap(tester, TargetPlatform.windows);
 
-      expect(lines(_url), hasLength(1));
+      expect(keptAbout(_url), hasLength(1));
     });
 
     // `launchUrl` answering false is a failure too, though nothing throws.
@@ -107,7 +104,7 @@ void main() {
 
       await tap(tester, TargetPlatform.windows);
 
-      final said = lines('no application opened $_url');
+      final said = keptAbout('no application opened $_url');
       expect(said, hasLength(1));
       expect(keptLevelOf(said.single), KeptLevel.warning);
     });
@@ -119,7 +116,7 @@ void main() {
 
       await tap(tester, TargetPlatform.android);
 
-      expect(lines('[OpenUrl]'), hasLength(1));
+      expect(keptAbout('[OpenUrl]'), hasLength(1));
     });
   });
 
@@ -128,7 +125,7 @@ void main() {
 
     await tap(tester, TargetPlatform.android);
 
-    expect(lines('[OpenUrl]'), isEmpty);
+    expect(keptAbout('[OpenUrl]'), isEmpty);
   });
 
   // Desktop opens through the external launcher alone, which is where the
@@ -138,7 +135,7 @@ void main() {
 
     await tap(tester, TargetPlatform.windows);
 
-    expect(lines('[OpenUrl]'), isEmpty);
+    expect(keptAbout('[OpenUrl]'), isEmpty);
   });
 
   // Nothing is attempted and nothing is reported - there is no failure here,
@@ -148,6 +145,6 @@ void main() {
 
     await tap(tester, TargetPlatform.android, url: '');
 
-    expect(lines('[OpenUrl]'), isEmpty);
+    expect(keptAbout('[OpenUrl]'), isEmpty);
   });
 }

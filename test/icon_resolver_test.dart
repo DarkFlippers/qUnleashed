@@ -49,9 +49,6 @@ void main() {
 
   bool said(String fragment) => keptLines.any((l) => l.contains(fragment));
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   /// Lets the queue drain. Every address below is unroutable, so each attempt
   /// ends in a connection failure rather than a wait.
   Future<void> drain() =>
@@ -67,7 +64,7 @@ void main() {
       await drain();
 
       expect(said('could not fetch 3 of 3'), isTrue);
-      expect(lines('could not fetch'), hasLength(1));
+      expect(keptAbout('could not fetch'), hasLength(1));
     });
 
     test('name the total they were part of', () async {

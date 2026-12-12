@@ -138,10 +138,7 @@ void main() {
     });
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
-  bool said(String fragment) => lines(fragment).isNotEmpty;
+  bool said(String fragment) => keptAbout(fragment).isNotEmpty;
 
   group('a walk that stops part-way', () {
     test('says so, rather than passing off what it got as all of it', () async {

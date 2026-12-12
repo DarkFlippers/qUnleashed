@@ -186,7 +186,7 @@ void main() {
 
     expect(settings.resolve(everywhere), (key: 'name', asc: true));
     expect(settings.loaded, isTrue, reason: 'one key, not the read');
-    final kept = keptLines.where((l) => l.contains('[ArchiveSort]')).toList();
+    final kept = keptAbout('[ArchiveSort]');
     expect(kept, hasLength(1));
     expect(kept.single, contains('archive.sort'));
   });
