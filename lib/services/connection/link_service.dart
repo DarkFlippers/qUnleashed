@@ -277,9 +277,8 @@ class LinkService extends ChangeNotifier {
   /// this.
   ///
   /// Visible so the tests that wait it out are written in terms of it:
-  /// `settle()` in `test/link_fixture.dart` is this plus a margin. As a bare
-  /// number in each file nothing led from here to them, and raising this
-  /// would have made all of them flaky at once.
+  /// `settle()` in `test/link_fixture.dart` is this plus a margin, and assumes
+  /// this stays longer than that margin.
   @visibleForTesting
   static const Duration usbDebounce = Duration(milliseconds: 250);
 

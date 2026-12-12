@@ -1,4 +1,4 @@
-// The [FlipperDevice]s a test hands a client or a service - `usb`, `ble` and
+// The `FlipperDevice`s a test hands a client or a service - `usb`, `ble` and
 // `flipperDevice` - and the discovery stub under them.
 //
 // **Its own file, small on purpose.** It began with two files that wanted one:

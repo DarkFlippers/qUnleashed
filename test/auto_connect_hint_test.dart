@@ -56,8 +56,7 @@ void main() {
         client.connectThrows = refusedWith;
         client.plugged();
       }
-      // Covers the debounce and the reconcile behind it, and leaves no timer
-      // for the binding to find.
+      // Leaves no timer for the binding to find.
       await settle();
     });
     return links;

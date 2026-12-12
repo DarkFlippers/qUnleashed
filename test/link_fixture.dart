@@ -1,16 +1,12 @@
-// What the `LinkService` tests share: the devices they hand the service, the
-// feed half of a fake client, the rewind of the settings the service reads,
-// and the wait for a reconcile.
+// What the `LinkService` tests share: the feed half of a fake client, the
+// rewind of the settings the service reads, the wait for a reconcile, and -
+// re-exported from `fake_device.dart` - the devices they hand the service.
 //
-// Shared rather than copied, for what #468 found the copies doing. Each fake
-// that answered `connectBleAddress` wrote out flipperlib's signature, default
-// timeout and all, and four files each kept a private `DiscoveredDevice`
-// stub, so a change in the submodule was an edit per file. Three fakes
-// carried one feed under three names, where an edit to one is invisible from
-// the others and the names go on claiming they match. Five files rewound the
-// settings by hand, in an order that matters, and two of them said why it
-// takes a reset at all. And 400 ms in five files had no path back to the
-// debounce it was derived from.
+// Shared rather than copied, because a copy goes wrong where no one file
+// shows it: a submodule signature is tracked once per copy, a fake keeps its
+// name after an edit leaves it unlike the others, an order of steps that
+// matters is written out by hand each time, and a wait has no path back to
+// the constant it was derived from. #468.
 //
 // A file keeps what it is about: its own dial - `connect`, `openCli`, what
 // parks and what throws - and its own way of building the service, which
@@ -153,11 +149,10 @@ mixin LinkFeedFake implements FlipperClient {
 ///  * the two setters last.
 ///
 /// `resetFirmwareState` rewinds its singletons by hand for the same reason,
-/// and ADR 0002
-/// is about the day this stops being necessary. A helper rather than a
-/// `setUp` in `flutter_test_config.dart`: the `KnownDevicesStore` comment
-/// there argues against adding singletons to it, and every caller sets values
-/// after the rewind anyway.
+/// and ADR 0002 is about the day this stops being necessary. A helper rather
+/// than a `setUp` in `flutter_test_config.dart`: the `KnownDevicesStore`
+/// comment there argues against adding singletons to it, and every caller
+/// sets values after the rewind anyway.
 Future<void> rewindDeviceSettings({
   required bool usbAuto,
   required bool bleAuto,

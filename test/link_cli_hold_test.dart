@@ -54,15 +54,10 @@ class _FakeChannel implements FlipperCliChannel {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// The dial fake, plus the CLI half this file is about.
-///
-/// `FakeDialClient` is the shared one - `auto_connect_hint_test.dart` and
-/// `connect_transport_labels_test.dart` import it too, the second by
-/// subclassing it exactly as this does - and everything here that is not CLI
-/// came from it: `dialled`, and through the `LinkFeedFake` it mixes in the
-/// four stream controllers, `present`, `sessions`, `plugged()` and
-/// `reportSessions()`. Its `connectThrows` and `parkConnect` come along and
-/// are never set in this file.
+/// [FakeDialClient], plus the CLI half this file is about: an `openCli` that
+/// hands back a channel a case can kill, and that can be made to fail or to
+/// wait first. The dial's `connectThrows` and `parkConnect` come along and are
+/// never set in this file.
 class _FakeCliClient extends FakeDialClient {
   /// Every `openCli`, in order.
   final List<_FakeChannel> opened = [];
