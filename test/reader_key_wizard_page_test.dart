@@ -959,6 +959,36 @@ void main() {
     expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
   });
 
+  testWidgets('the test controls take the app action look', (tester) async {
+    await _testing(tester);
+    final colors = tester.element(find.text(l10n.rkwRepeatTest)).appColors;
+
+    for (final (icon, text) in [
+      (Icons.replay_rounded, l10n.rkwRepeatTest),
+      (Icons.stop_circle_outlined, l10n.rkwStopTesting),
+    ]) {
+      final button = find.ancestor(
+        of: find.text(text),
+        matching: find.bySubtype<TextButton>(),
+      );
+      expect(
+        find.descendant(of: button, matching: find.byIcon(icon)),
+        findsOneWidget,
+        reason: text,
+      );
+      expect(
+        IconTheme.of(tester.element(find.byIcon(icon))).color,
+        colors.accent,
+        reason: '$text: an accent glyph',
+      );
+      expect(
+        DefaultTextStyle.of(tester.element(find.text(text))).style.color,
+        colors.textPrimary,
+        reason: '$text: a plain label',
+      );
+    }
+  });
+
   testWidgets('on a desktop, the answers show their keys', (tester) async {
     await _testing(tester);
 

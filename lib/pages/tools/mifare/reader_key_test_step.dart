@@ -87,18 +87,21 @@ class _TestStep extends StatelessWidget {
             Wrap(
               spacing: 8,
               children: [
-                for (final (text, onPressed) in [
-                  (l10n.rkwRepeatTest, onRepeat),
-                  (l10n.rkwStopTesting, onStop),
+                for (final (icon, text, onPressed) in [
+                  (Icons.replay_rounded, l10n.rkwRepeatTest, onRepeat),
+                  (Icons.stop_circle_outlined, l10n.rkwStopTesting, onStop),
                 ])
-                  TextButton(
-                    // Secondary ink: accent text is too faint on the dark
-                    // ground.
+                  TextButton.icon(
+                    // The app's action look, as the device page's tiles
+                    // have it: an accent glyph by a plain label. Accent text
+                    // is too faint on the dark ground.
                     style: TextButton.styleFrom(
-                      foregroundColor: colors.textSecondary,
+                      foregroundColor: colors.textPrimary,
+                      iconColor: colors.accent,
                     ),
                     onPressed: onPressed,
-                    child: Text(text),
+                    icon: Icon(icon),
+                    label: Text(text),
                   ),
               ],
             ),
