@@ -60,13 +60,16 @@ void main() {
           child: child!,
         ),
         home: Scaffold(
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: DeviceActionsRow(
-              onRemoteControl: () {},
-              onPlayAlert: () {},
-              onReboot: () {},
-            ),
+          // A list, as on the device page: the row gets no height from its
+          // parent, so the buttons' heights are their own.
+          body: ListView(
+            children: [
+              DeviceActionsRow(
+                onRemoteControl: () {},
+                onPlayAlert: () {},
+                onReboot: () {},
+              ),
+            ],
           ),
         ),
       ),
