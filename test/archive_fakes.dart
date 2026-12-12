@@ -45,9 +45,10 @@ import 'view_size.dart';
 /// A class that mixes this in implements [framesFor]; one that mixes in this
 /// alone also has to answer `isConnected`, `connectionStream`,
 /// `deviceInfoUpdates` and the two name reads. It can still declare any
-/// member here and its own wins, and it needs its own `noSuchMethod` - what
-/// lets the rest of `FlipperClient` go unimplemented, and which a mixin
-/// cannot supply for its users.
+/// member here and its own wins. It also needs a `noSuchMethod`, which is
+/// what lets the rest of `FlipperClient` go unimplemented; the fakes here
+/// declare their own, though a mixin can supply one, as `LinkFeedFake` in
+/// `link_fixture.dart` does.
 mixin FlipperRpcFake implements FlipperClient {
   /// Suspends the write until it is completed, when a fake sets one.
   ///

@@ -1,48 +1,26 @@
-import 'dart:async';
-
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// The connection list, which is what a user picks a Flipper from.
-///
-/// `LinkService` is 500 lines of link decisions with no tests, and this is the
-/// part of it that reaches the screen. It could not be exercised before: the
-/// constructor is private and `start` is one-shot, so a second case would have
-/// inherited the first one's client and its sessions.
-/// `LinkService.forTest` is that seam, and `instance` is untouched.
-///
-/// Not covered here: auto-connect, which is the other half of `_reconcile` and
-/// wants its own file - it is about what the service does on its own rather
-/// than what it shows.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
+import 'link_fixture.dart';
 
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-FlipperDevice usb(String id, {String name = ''}) => FlipperDevice(
-  id: id,
-  name: name.isEmpty ? id : name,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-);
-
-FlipperDevice ble(String id, {String name = ''}) => FlipperDevice(
-  id: id,
-  name: name.isEmpty ? id : name,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// The connection list, which is what a user picks a Flipper from.
+//
+// `LinkService` is 500 lines of link decisions with no tests, and this is the
+// part of it that reaches the screen. It could not be exercised before: the
+// constructor is private and `start` is one-shot, so a second case would have
+// inherited the first one's client and its sessions.
+// `LinkService.forTest` is that seam, and `instance` is untouched.
+//
+// Not covered here: auto-connect, which is the other half of `_reconcile` and
+// wants its own file - it is about what the service does on its own rather
+// than what it shows.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
+// #468.
 
 FlipperSessionInfo held(
   FlipperDevice device, {
@@ -56,64 +34,18 @@ FlipperSessionInfo held(
   active: active,
 );
 
-class FakeLinkClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  /// Everything the platform reports, USB and BLE alike. `_refreshUsb` filters
-  /// it down, which is one of the things worth pinning.
-  List<FlipperDevice> present = const [];
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
+/// The feed from [LinkFeedFake], with no dial at all: these cases are about
+/// what the list shows. `_refreshUsb` filtering [present] down is one of the
+/// things worth pinning, hence [isFlipperDevice].
+class FakeLinkClient with LinkFeedFake {
   /// Names the client learnt from a device, which win over the discovered one.
   final Map<String, String> names = {};
-
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  /// A cable event, which is what drives a re-enumeration.
-  void plugged() => _usbEvents.add(null);
-
-  @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
-  Stream<List<FlipperSessionInfo>> get sessionsStream => _sessions.stream;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => present;
-
-  @override
-  bool get isConnecting => false;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
 
   @override
   bool isFlipperDevice(FlipperDevice device) => !device.id.startsWith('other');
 
   @override
   String? getNameOf(FlipperDevice device) => names[device.id];
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => present;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -137,10 +69,6 @@ void main() {
       await client.close();
     });
   });
-
-  /// Lets the debounced re-enumeration run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   group('what the USB half shows', () {
     test('is the Flippers the platform reports', () async {

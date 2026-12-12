@@ -13,6 +13,7 @@ import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
+import 'fake_device.dart';
 import 'kept_lines.dart';
 import 'sentry_capture.dart';
 
@@ -180,29 +181,6 @@ class FakeFlashClient implements FlipperClient {
       ? null
       : super.noSuchMethod(invocation);
 }
-
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-FlipperDevice device(FlipperLink link) => FlipperDevice(
-  id: 'A',
-  name: 'A',
-  link: link,
-  source: _Discovered(
-    'A',
-    link == FlipperLink.usb ? DeviceTransport.usb : DeviceTransport.ble,
-  ),
-);
 
 /// A source that hands back an archive already on disk - as one the user
 /// picked, or as one fetched from the update feed when [isRemote].
@@ -472,7 +450,7 @@ void main() {
     test('notes on its span how many files went up, of how many', () async {
       final sent = await captureTransactions();
       client
-        ..bound = device(FlipperLink.ble)
+        ..bound = ble('A')
         ..remote['/ext/update/f7-update-1.0/flipper.bin'] = md5Of('image');
 
       await flash(archiveOf(files));
@@ -537,7 +515,7 @@ void main() {
     // Over BLE the radio comes back whenever the install is done and only the
     // user knows when to reach for it, so the app stops here.
     test('a BLE install is done, and waits for nothing', () async {
-      client.bound = device(FlipperLink.ble);
+      client.bound = ble('A');
 
       await flash(archiveOf(files));
 
@@ -548,7 +526,7 @@ void main() {
     // until it does. The wait is `LinkService.awaitUsbReturn`; what matters
     // here is that this is the link that enters it.
     test('a USB install says it is installing, and does not finish', () async {
-      client.bound = device(FlipperLink.usb);
+      client.bound = usb('A');
       var finished = false;
 
       unawaited(flash(archiveOf(files)).then((_) => finished = true));
@@ -644,7 +622,7 @@ void main() {
     // comes back: waiting for it would hold the button on "installing" with no
     // end.
     test('over USB, does not wait for the Flipper to come back', () async {
-      client.bound = device(FlipperLink.usb);
+      client.bound = usb('A');
       client.updateThrows = refusal(10);
 
       final outcome = await flash(archiveOf(files))

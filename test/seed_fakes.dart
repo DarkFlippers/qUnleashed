@@ -29,6 +29,8 @@ import 'package:qunleashed/pages/tools/subghz/seed/seed_page.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'fake_device.dart';
+
 /// A capture the parser accepts, as the Flipper-side app writes one.
 const seedCaptureFixture = '''
 Filetype: Flipper SubGhz Seed Capture
@@ -285,21 +287,7 @@ class SeedFakeClient implements FlipperClient {
 
 /// A device for the binding, so [FlipperSessionBinding.isAlive] can be true.
 /// The controller reads only that; nothing here looks at the device itself.
-class _FakeDiscovered implements DiscoveredDevice {
-  @override
-  String get id => 'fake';
-  @override
-  String get name => 'Flipper';
-  @override
-  DeviceTransport get transport => DeviceTransport.usb;
-}
-
-final _fakeDevice = FlipperDevice(
-  id: 'fake',
-  name: 'Flipper',
-  link: FlipperLink.usb,
-  source: _FakeDiscovered(),
-);
+final _fakeDevice = flipperDevice('fake', 'Flipper');
 
 /// The answer the fakes hand back. One spelling, because the three recoverers
 /// below carry the same one and a figure changed in two of the three would

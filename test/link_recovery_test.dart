@@ -2,53 +2,25 @@ import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Waiting for a Flipper to come back, and remembering whether one is there.
-///
-/// Two things `LinkService` does that nothing else can: it holds the wait that
-/// a firmware install runs inside, and it decides whether a remembered BLE
-/// device shows as within reach. Both had no tests.
-///
-/// `awaitUsbReturn` is the one with teeth. A firmware install sends the
-/// Flipper away and the app has to know when it is back — not that *a* Flipper
-/// is back, and not that this one is still here.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
+import 'link_fixture.dart';
 
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-/// A cable, optionally one that reported a [serial].
-///
-/// Default null, which is the shape every case here had before #465 and a real
-/// one: macOS and Linux report no serial as null. `serial: ''` is the other
-/// real one - Windows' `getParentSerialNumber` returns `''` from its own
-/// fallback - and both must mean *no identity but the port*.
-FlipperDevice usb(String id, {String? serial}) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-  serialNumber: serial,
-);
-
-FlipperDevice ble(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// Waiting for a Flipper to come back, and remembering whether one is there.
+//
+// Two things `LinkService` does that nothing else can: it holds the wait that
+// a firmware install runs inside, and it decides whether a remembered BLE
+// device shows as within reach. Both had no tests.
+//
+// `awaitUsbReturn` is the one with teeth. A firmware install sends the
+// Flipper away and the app has to know when it is back — not that *a* Flipper
+// is back, and not that this one is still here.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
+// #468.
 
 FlipperSessionInfo up(FlipperDevice device) => FlipperSessionInfo(
   device: device,
@@ -73,33 +45,11 @@ FlipperConnectionState dropped(
   connecting: connecting,
 );
 
-class FakeReturnClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  void plugged() => _usbEvents.add(null);
-
-  void reportSessions(List<FlipperSessionInfo> now) {
-    sessions = now;
-    _sessions.add(now);
-  }
-
-  void reportLink(FlipperConnectionState state) => _connection.add(state);
-
-  void reportHeard(FlipperDevice device) => _heard.add(device);
-
+/// The feed from [LinkFeedFake], with the session stream counted, a Bluetooth
+/// dial that always reaches its Flipper, and a switch to RPC that can fail.
+/// Nothing is ever [present]: the cases here hand the service sessions and
+/// radio sightings, not an enumeration.
+class FakeReturnClient with LinkFeedFake {
   int _watchers = 0;
 
   /// How many subscriptions are open on the session stream.
@@ -110,16 +60,13 @@ class FakeReturnClient implements FlipperClient {
   int get sessionWatchers => _watchers;
 
   @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
   Stream<List<FlipperSessionInfo>> get sessionsStream {
     StreamSubscription<List<FlipperSessionInfo>>? inner;
     late final StreamController<List<FlipperSessionInfo>> out;
     out = StreamController<List<FlipperSessionInfo>>(
       onListen: () {
         _watchers++;
-        inner = _sessions.stream.listen(out.add, onError: out.addError);
+        inner = super.sessionsStream.listen(out.add, onError: out.addError);
       },
       onCancel: () async {
         _watchers--;
@@ -129,63 +76,19 @@ class FakeReturnClient implements FlipperClient {
     return out.stream;
   }
 
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => const [];
-
-  @override
-  bool get isConnecting => false;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
-
-  @override
-  FlipperDevice? get connectedDevice =>
-      sessions.where((s) => s.connected).map((s) => s.device).firstOrNull;
-
-  @override
-  FlipperDevice? get connectingDevice => null;
-
-  @override
-  Future<void> disconnect() async {}
-
-  @override
-  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {}
-
-  @override
-  bool isFlipperDevice(FlipperDevice device) => true;
-
-  @override
-  String? getNameOf(FlipperDevice device) => null;
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => const [];
-
   /// Raised by the next `switchToRpcMode`, which is where a link that drops
   /// under a dial fails: `LinkService.connect` awaits the dial and then the
   /// switch, and nothing is holding the transport open in between.
   Object? rpcSwitchThrows;
 
   @override
-  Future<FlipperDevice> connectBleAddress(
-    String address, {
-    String? name,
-    Duration timeout = FlipperClient.bleAddressConnectTimeout,
-  }) async => ble(address);
+  Future<FlipperDevice> dialBleAddress(String address) async => ble(address);
 
   @override
   Future<void> switchToRpcMode() async {
     final failure = rpcSwitchThrows;
     if (failure != null) throw failure;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -196,10 +99,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(const {});
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(false);
-    await settings.setAutoConnectBle(false);
+    await rewindDeviceSettings(usbAuto: false, bleAuto: false);
 
     client = FakeReturnClient();
     links = LinkService.forTest(client);

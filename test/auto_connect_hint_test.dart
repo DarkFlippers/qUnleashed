@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/connection_error.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/auto_connect_hint.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient;
+import 'link_fixture.dart';
 
 /// The card the device page shows after an auto-connect nobody watched.
 ///
@@ -48,9 +48,7 @@ void main() {
     late LinkService links;
     await tester.runAsync(() async {
       SharedPreferences.setMockInitialValues(const {});
-      final settings = DeviceSettings.instance..reset();
-      await settings.load();
-      await settings.setAutoConnectUsb(refusedWith != null);
+      await rewindDeviceSettings(usbAuto: refusedWith != null, bleAuto: true);
 
       links = LinkService.forTest(client);
       if (refusedWith != null) {
@@ -58,9 +56,9 @@ void main() {
         client.connectThrows = refusedWith;
         client.plugged();
       }
-      // Covers the debounce and the reconcile behind it, and leaves no timer
-      // for the binding to find.
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      // Lets the reconcile run, so a refused dial has set the hint before the
+      // card is built.
+      await settle();
     });
     return links;
   }

@@ -13,54 +13,26 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
+import 'link_fixture.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
-/// When the app dials a Flipper nobody asked it to.
-///
-/// This is the other half of `_reconcile` from `link_entries_test.dart`: what
-/// the service does on its own rather than what it shows. Five pieces of state
-/// decide it between them — whether a link is being *held*, whether the user
-/// let one go, whether this device has already been tried, whether BLE has
-/// been tried at all, and the two settings — and none of it was tested.
-///
-/// The rule the code states, and the one worth keeping: a Flipper the app is
-/// holding comes back whatever the setting says, because the user asked for
-/// that link and never let it go. The setting only decides whether the app
-/// forms that intent by itself when a cable appears.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-/// A cable, optionally one that reported a [serial].
-///
-/// Default null, which is the shape every case here had before #465 and a real
-/// one: macOS and Linux report no serial as null. `serial: ''` is the other
-/// real one - Windows' `getParentSerialNumber` returns `''` from its own
-/// fallback - and both must mean *no identity but the port*.
-FlipperDevice usb(String id, {String? serial}) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-  serialNumber: serial,
-);
-
-FlipperDevice ble(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// When the app dials a Flipper nobody asked it to.
+//
+// This is the other half of `_reconcile` from `link_entries_test.dart`: what
+// the service does on its own rather than what it shows. Five pieces of state
+// decide it between them — whether a link is being *held*, whether the user
+// let one go, whether this device has already been tried, whether BLE has
+// been tried at all, and the two settings — and none of it was tested.
+//
+// The rule the code states, and the one worth keeping: a Flipper the app is
+// holding comes back whatever the setting says, because the user asked for
+// that link and never let it go. The setting only decides whether the app
+// forms that intent by itself when a cable appears.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
+// #468.
 
 FlipperSessionInfo connected(FlipperDevice device) => FlipperSessionInfo(
   device: device,
@@ -79,25 +51,17 @@ FlipperSessionInfo connecting(FlipperDevice device) => FlipperSessionInfo(
   active: true,
 );
 
-class FakeDialClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  List<FlipperDevice> present = const [];
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
+/// The feed from [LinkFeedFake], plus a dial a case can watch, refuse or hold
+/// in flight, and Bluetooth waits a case answers.
+class FakeDialClient with LinkFeedFake {
   /// Every dial attempt, in order, as `usb:id` or `ble:id`.
   final dialled = <String>[];
 
   /// Raised by the next `connect`, so a failed attempt can be watched. On
   /// the USB side it also emits the sessions it would in production, which
   /// schedules a reconcile - so a case that sets this gets one more pass than
-  /// the plug count suggests. Read by `auto_connect_hint_test.dart` and
-  /// `connect_transport_labels_test.dart` too, which import this fake.
+  /// the plug count suggests. Set by `auto_connect_hint_test.dart` too, which
+  /// imports this fake.
   Object? connectThrows;
 
   /// When set, `connect` hands this back instead of answering - so a case can
@@ -108,62 +72,12 @@ class FakeDialClient implements FlipperClient {
   /// The parked Bluetooth dial, which `disconnectDevice` aborts.
   Completer<FlipperDevice>? _bleInFlight;
 
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  void plugged() => _usbEvents.add(null);
-
-  /// Reports the sessions the client now holds, which is also what tells the
-  /// service a USB link is one the app is holding.
-  void reportSessions(List<FlipperSessionInfo> now) {
-    sessions = now;
-    _sessions.add(now);
-  }
-
-  @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
-  Stream<List<FlipperSessionInfo>> get sessionsStream => _sessions.stream;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => present;
-
   /// What [isConnecting] answers: a connect in flight that the service did
   /// not start, which makes the reconcile stand back.
   bool connecting = false;
 
   @override
   bool get isConnecting => connecting;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
-
-  @override
-  FlipperDevice? get connectedDevice =>
-      sessions.where((s) => s.connected).map((s) => s.device).firstOrNull;
-
-  @override
-  FlipperDevice? get connectingDevice => null;
-
-  @override
-  bool isFlipperDevice(FlipperDevice device) => true;
-
-  @override
-  String? getNameOf(FlipperDevice device) => null;
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => present;
 
   @override
   Future<FlipperDevice> connect(FlipperDevice device) async {
@@ -185,11 +99,7 @@ class FakeDialClient implements FlipperClient {
   }
 
   @override
-  Future<FlipperDevice> connectBleAddress(
-    String address, {
-    String? name,
-    Duration timeout = FlipperClient.bleAddressConnectTimeout,
-  }) async {
+  Future<FlipperDevice> dialBleAddress(String address) async {
     dialled.add('ble:$address');
     // Honours [parkConnect] like `connect` does, and it has to: the remembered
     // dial is the one path that reaches `_autoDial`'s catch on a cancel, so a
@@ -230,12 +140,6 @@ class FakeDialClient implements FlipperClient {
     return wait;
   }
 
-  @override
-  Future<void> switchToRpcMode() async {}
-
-  @override
-  Future<void> disconnect() async {}
-
   /// Every `disconnectDevice`, as `link:id`.
   final disconnects = <String>[];
 
@@ -255,9 +159,6 @@ class FakeDialClient implements FlipperClient {
     }
     await Future<void>.delayed(Duration.zero);
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// A wait the case answers. `implements` rather than the real class, whose
@@ -309,13 +210,10 @@ void main() {
   late FakeDialClient client;
   late LinkService links;
 
-  /// Builds a service with [usbAuto] and [bleAuto] in force.
+  /// Builds a service with [usbAuto] and [bleAuto] in force, through
+  /// [rewindDeviceSettings], which says why it takes more than seeding the
+  /// preferences.
   ///
-  /// `DeviceSettings` is a singleton that caches its load, so setting the
-  /// preference values alone does nothing after the first case has read them -
-  /// hence [DeviceSettings.reset] and then its own setters. `resetFirmwareState`
-  /// has the same shape for the same reason, and ADR 0002 is about the day
-  /// this stops being necessary.
   /// [stored] goes on disk as `known_devices_v1` before the service exists,
   /// for the cases that need a remembered device the service *read* rather
   /// than one handed to [KnownDevicesStore.remember] afterwards. The service
@@ -333,10 +231,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       if (stored.isNotEmpty) 'known_devices_v1': jsonEncode(stored),
     });
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(usbAuto);
-    await settings.setAutoConnectBle(bleAuto);
+    await rewindDeviceSettings(usbAuto: usbAuto, bleAuto: bleAuto);
 
     // No emptying of the store by hand: `test/flutter_test_config.dart` rewinds
     // it before every case, which is also what lets [stored] be read at all -
@@ -351,10 +246,6 @@ void main() {
     client = FakeDialClient();
     addTearDown(() async => client.close());
   });
-
-  /// Lets the debounce and the reconcile behind it run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   // A case that listens for the hand-over leaves a handler on a channel every
   // case shares.
@@ -1489,8 +1380,8 @@ void main() {
         client.dialled,
         ['usb:A'],
         reason:
-            'settle is 400ms and the debounce 250ms, so the rescheduled '
-            'pass has not landed yet',
+            'settle is under two debounces, so the rescheduled pass has not '
+            'landed yet',
       );
       expect(
         links.autoConnectFailure?.name,
@@ -1615,8 +1506,8 @@ void main() {
       final wait = await waiting();
 
       wait.answer(true);
-      // Under the 250 ms debounce: the answer runs the reconcile itself.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // Half the debounce: the answer runs the reconcile itself, without it.
+      await Future<void>.delayed(LinkService.usbDebounce ~/ 2);
 
       expect(client.dialled, ['ble:b1']);
       expect(row().waiting, isFalse);
@@ -1925,9 +1816,7 @@ void main() {
         // Built by hand: `serviceWith` disposes in its tear-down, and a second
         // dispose asserts.
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectBle(true);
+        await rewindDeviceSettings(usbAuto: true, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
         final service = LinkService.forTest(client);

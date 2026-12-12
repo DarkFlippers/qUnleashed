@@ -9,29 +9,11 @@ import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:xterm/xterm.dart';
 
+import 'fake_device.dart';
 import 'kept_lines.dart';
 import 'quiet_log.dart';
 
 import 'quiet_device_title.dart';
-
-class _FakeDiscovered implements DiscoveredDevice {
-  _FakeDiscovered(this.transport);
-  @override
-  String get id => 'fake';
-  @override
-  String get name => 'Flipper';
-  @override
-  final DeviceTransport transport;
-}
-
-FlipperDevice _device(FlipperLink link) => FlipperDevice(
-  id: 'fake',
-  name: 'Flipper',
-  link: link,
-  source: _FakeDiscovered(
-    link == FlipperLink.ble ? DeviceTransport.ble : DeviceTransport.usb,
-  ),
-);
 
 /// How the CLI write fails. Both are real and they behave differently:
 /// resolving a session that is gone throws before any future exists, while the
@@ -50,7 +32,7 @@ enum _WriteFailure {
 
 class _FakeClient with QuietDeviceTitle implements FlipperClient {
   _FakeClient() {
-    _current = _device(FlipperLink.usb);
+    _current = flipperDevice('fake', 'Flipper');
   }
 
   final text = StreamController<String>.broadcast();
@@ -85,7 +67,7 @@ class _FakeClient with QuietDeviceTitle implements FlipperClient {
 
   /// Stands in for a reconnect: the next openCli lands on a fresh session
   /// carrying a fresh device.
-  void startNewSession() => _current = _device(FlipperLink.usb);
+  void startNewSession() => _current = flipperDevice('fake', 'Flipper');
 
   @override
   Future<FlipperCliChannel> openCli(FlipperDevice device) {

@@ -270,7 +270,17 @@ class LinkService extends ChangeNotifier {
   factory LinkService.forTest(FlipperClient client) =>
       LinkService._()..start(client);
 
-  static const Duration _usbDebounce = Duration(milliseconds: 250);
+  /// How long a scheduled reconcile waits after the last request for one.
+  /// Each request restarts the wait, so a burst of cable, session and settings
+  /// events is answered by one reconcile, this long after the last of them. A
+  /// Bluetooth wait that finds its Flipper runs the reconcile at once, without
+  /// this.
+  ///
+  /// Visible so the tests that wait it out are written in terms of it:
+  /// `settle()` in `test/link_fixture.dart` is this plus a margin, and assumes
+  /// this stays longer than that margin.
+  @visibleForTesting
+  static const Duration usbDebounce = Duration(milliseconds: 250);
 
   FlipperClient? _client;
   final KnownDevicesStore _known = KnownDevicesStore.instance;
@@ -1028,7 +1038,7 @@ class LinkService extends ChangeNotifier {
   void _scheduleReconcile() {
     _usbTimer?.cancel();
     _usbTimer = Timer(
-      _usbDebounce,
+      usbDebounce,
       () => unawaited(guarded('[Link] reconcile', _reconcile)),
     );
   }

@@ -24,14 +24,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/cancel_spinner.dart';
 import 'package:qunleashed/components/dialogs/connection.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/connect_card.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'link_autoconnect_test.dart' show FakeDialClient, ble, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient;
+import 'link_fixture.dart';
 
 /// [FakeDialClient] with the four members the picker touches and the service
 /// does not: it watches the device list, asks for Bluetooth access, scans, and
@@ -106,13 +106,10 @@ void main() {
       late LinkService links;
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectUsb(false);
-        await settings.setAutoConnectBle(false);
+        await rewindDeviceSettings(usbAuto: false, bleAuto: false);
         links = LinkService.forTest(client);
         client.plugged();
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await settle();
       });
       return links;
     }
@@ -160,15 +157,12 @@ void main() {
       late LinkService links;
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectUsb(false);
-        await settings.setAutoConnectBle(true);
+        await rewindDeviceSettings(usbAuto: false, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
         links = LinkService.forTest(client);
         client.plugged();
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await settle();
       });
 
       await tester.pumpWidget(wrap(ConnectCard(links: links)));

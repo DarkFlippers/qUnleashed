@@ -13,8 +13,8 @@ import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart'
     show EmulationEnd;
 import 'package:qunleashed/services/emulate/service.dart' show EmulateError;
 
-import 'emulate_device_switch_test.dart' show usb;
 import 'fake_app_client.dart';
+import 'fake_device.dart' show usb;
 
 /// Answers a stat or a delete by [sizes], a path missing there as the
 /// firmware does, bound to Flipper A, and reports connection events.

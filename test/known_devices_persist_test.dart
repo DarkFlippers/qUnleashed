@@ -1,11 +1,11 @@
 import 'dart:convert';
 
-import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_device.dart' show ble;
 import 'kept_lines.dart';
 import 'known_device_ids.dart';
 import 'refusing_prefs.dart';
@@ -16,29 +16,6 @@ import 'refusing_prefs.dart';
 ///
 /// `_persist` is deliberately not on `persistSetting`; the ruling, and the
 /// level it turns on, are written beside the code in `known_devices.dart`.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-/// [name] defaults to [id], which most cases want; a case that asserts
-/// *which* entry survived a write has to tell the two apart by something the
-/// fold does not touch.
-FlipperDevice _ble(String id, {String? name}) => FlipperDevice(
-  id: id,
-  name: name ?? id,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -58,7 +35,7 @@ void main() {
   test('a store that refuses the write says so, at error', () async {
     useRefusingPrefs();
 
-    await known.remember(_ble('b1'));
+    await known.remember(ble('b1'));
 
     expect(
       keptLines.where((l) => l.contains('the store refused the write')),
@@ -78,13 +55,13 @@ void main() {
     // without this the fold could move off the constructor onto that factory
     // with the whole suite green, and a 3.x build would persist an
     // uncanonical id afresh.
-    await known.remember(_ble('B1'));
+    await known.remember(ble('B1'));
 
     expect(known.devices.map((d) => d.id), contains('b1'));
   });
 
   test('a write that worked says nothing', () async {
-    await known.remember(_ble('B1'));
+    await known.remember(ble('B1'));
 
     expect(keptLines, isEmpty);
     expect(known.devices.map((d) => d.id), contains('b1'));
@@ -101,8 +78,8 @@ void main() {
     // them asserted anything about it. Those loops were arrangement, not
     // coverage, so removing them left the only path a user has to drop a
     // remembered Flipper - `connect_card.dart`'s row action - with none.
-    await known.remember(_ble('b1'));
-    await known.remember(_ble('b2'));
+    await known.remember(ble('b1'));
+    await known.remember(ble('b2'));
     expect(known.devices.map((d) => d.id), ['b2', 'b1'], reason: 'premise');
 
     await known.forget(known.devices.last);
@@ -120,7 +97,7 @@ void main() {
     // A [ChangeNotifier] that hands out its own mutable state has no way to
     // notify about a write it did not make. Only a view stops this: the
     // non-growable list `_replace` assigns refuses `add` but takes `[]=`.
-    await known.remember(_ble('B1'));
+    await known.remember(ble('B1'));
 
     expect(
       () => known.devices.add(known.devices.first),
@@ -167,14 +144,14 @@ void main() {
         '2026-10-01T10:00:00.000',
       );
 
-      expect(known.matches(_ble(storedById)), isTrue);
+      expect(known.matches(ble(storedById)), isTrue);
     });
 
     test('and still does not match a different Flipper', () {
       // So the case above cannot pass on a `matches` that answers true.
       final known = entry(storedById, 'Flipper Zoe', '2026-10-01T10:00:00.000');
 
-      expect(known.matches(_ble(otherById)), isFalse);
+      expect(known.matches(ble(otherById)), isFalse);
     });
 
     // The write path over a migrated entry, which is the one thing #456
@@ -215,7 +192,7 @@ void main() {
         });
         await known.load();
 
-        await known.remember(_ble('b9', name: 'the one just connected'));
+        await known.remember(ble('b9', name: 'the one just connected'));
 
         expect(known.devices, hasLength(2), reason: 'premise: both are kept');
         expect(known.lastDevice?.name, 'the one just connected');
@@ -233,7 +210,7 @@ void main() {
         reportedById,
       ], reason: 'premise: the entry loaded, and loaded folded');
 
-      await known.remember(_ble(reportedById, name: 'the fresh name'));
+      await known.remember(ble(reportedById, name: 'the fresh name'));
 
       // One row. The live id is canonical here because that is what a 3.x
       // plugin reports; the uncanonical direction is pinned by the `matches`

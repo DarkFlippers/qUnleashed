@@ -4,23 +4,24 @@ import 'dart:typed_data';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
-import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient;
+import 'link_fixture.dart';
 
-/// Keeping a CLI channel across the link, which had no tests at all.
-///
-/// `grep holdCli test/` returned nothing before this file, in either
-/// direction: neither the restore that works nor the one that does not was
-/// asserted anywhere, which is most of why #461 reached a default build
-/// unnoticed.
-///
-/// The hold is what the remote CLI page runs inside. It is not a convenience:
-/// a channel that dies takes the terminal with it, and the user is looking at
-/// a cable that is still plugged in.
+// Keeping a CLI channel across the link, which had no tests at all.
+//
+// `grep holdCli test/` returned nothing before this file, in either
+// direction: neither the restore that works nor the one that does not was
+// asserted anywhere, which is most of why #461 reached a default build
+// unnoticed.
+//
+// The hold is what the remote CLI page runs inside. It is not a convenience:
+// a channel that dies takes the terminal with it, and the user is looking at
+// a cable that is still plugged in.
+
 /// A channel a test can kill without unplugging anything.
 ///
 /// That distinction is the whole subject here. A Flipper that detaches takes
@@ -54,14 +55,10 @@ class _FakeChannel implements FlipperCliChannel {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// The dial fake, plus the CLI half this file is about.
-///
-/// `FakeDialClient` is the shared one - `auto_connect_hint_test.dart` and
-/// `connect_transport_labels_test.dart` import it too, the second by
-/// subclassing it exactly as this does - and everything here that is not CLI
-/// came from it: the four stream controllers, `present`, `sessions`,
-/// `dialled`, `plugged()` and `reportSessions()`. Its `connectThrows` and
-/// `parkConnect` come along and are never set in this file.
+/// [FakeDialClient], plus the CLI half this file is about: an `openCli` that
+/// hands back a channel a case can kill, and that can be made to fail or to
+/// wait first. The dial's `connectThrows` and `parkConnect` come along and are
+/// never set in this file.
 class _FakeCliClient extends FakeDialClient {
   /// Every `openCli`, in order.
   final List<_FakeChannel> opened = [];
@@ -102,10 +99,6 @@ void main() {
   /// `_reconcileOnce` is where control lands when the CLI restore declines,
   /// so without a `lastDevice` the difference between "the restore worked"
   /// and "nothing happened at all" is invisible.
-  ///
-  /// `DeviceSettings` is a singleton that caches its load, hence the reset and
-  /// the setters - `link_autoconnect_test.dart` says the same thing at more
-  /// length, and ADR 0002 is about the day neither has to.
   Future<LinkService> serviceWith({
     bool usbAuto = true,
     bool bleAuto = true,
@@ -119,19 +112,12 @@ void main() {
         ),
       ]),
     });
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(usbAuto);
-    await settings.setAutoConnectBle(bleAuto);
+    await rewindDeviceSettings(usbAuto: usbAuto, bleAuto: bleAuto);
 
     final service = LinkService.forTest(client);
     addTearDown(service.dispose);
     return service;
   }
-
-  /// Lets the reconcile debounce and the reconcile behind it run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   /// A cable with a CLI opened on it and then held - which is what the remote
   /// CLI page leaves behind.

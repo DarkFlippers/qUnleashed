@@ -6,6 +6,8 @@ import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/services/emulate/service.dart';
 
+import 'fake_device.dart';
+
 /// What happens to an open emulation when the Flipper under it changes.
 ///
 /// This is the reason `EmulateService` holds a binding instead of asking for
@@ -134,26 +136,6 @@ class FakeSwitchClient implements FlipperClient {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  DeviceTransport get transport => DeviceTransport.usb;
-}
-
-FlipperDevice usb(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: _Discovered(id),
-);
 
 ArchiveKey key() => ArchiveKey(
   name: 'garage',
