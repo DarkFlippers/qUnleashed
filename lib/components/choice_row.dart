@@ -6,10 +6,9 @@ import '../theme/theme.dart';
 /// One option in a list where exactly one is chosen: a title, a subtitle
 /// under it, and a radio mark.
 ///
-/// Seven places drew their own: the language, theme, apps, Flibler, map and
-/// app-update settings, and the firmware card's dropdown dialog. Six drew a
-/// check circle, which is the mark for a list where any number can be chosen;
-/// the firmware card's alone drew the radio this draws. #472.
+/// A radio, not a check circle: a check circle is the mark for a list where
+/// any number can be chosen, and most pickers drew one until each stopped
+/// drawing its own row. #472.
 ///
 /// The row is the content only. Whatever holds it - a `GroupedCard`, a
 /// dialog's `InkWell` - takes the tap, so this has no `onTap`.

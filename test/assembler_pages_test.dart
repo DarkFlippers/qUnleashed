@@ -4,7 +4,6 @@ import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/pages/flibler/page.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
@@ -13,6 +12,7 @@ import 'package:qunleashed/pages/tools/overview/page.dart';
 import 'package:qunleashed/pages/flibler/widgets/progress_panel.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'choice_row_chosen.dart';
 import 'view_size.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -103,14 +103,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.channel, UfbtUpdateChannel.dev);
     expect(
-      tester
-          .widget<ChoiceRow>(
-            find.ancestor(
-              of: find.text('Development'),
-              matching: find.byType(ChoiceRow),
-            ),
-          )
-          .selected,
+      drawnChosen(tester, find.text('Development')),
       isTrue,
       reason: 'and the row draws it chosen',
     );
@@ -139,14 +132,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(controller.preference, AssemblerBackendPreference.server);
     expect(
-      tester
-          .widget<ChoiceRow>(
-            find.ancestor(
-              of: find.text('Build server'),
-              matching: find.byType(ChoiceRow),
-            ),
-          )
-          .selected,
+      drawnChosen(tester, find.text('Build server')),
       isTrue,
       reason: 'and the row draws it chosen',
     );

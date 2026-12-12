@@ -59,13 +59,6 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
-  Widget _modeTile(BuildContext context, QThemeMode mode, bool selected) =>
-      ChoiceRow(
-        title: mode.label,
-        subtitle: _subtitle(context.l10n, mode),
-        selected: selected,
-      );
-
   /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
   /// switch and the row both drop the future, and `persistSetting` not
   /// rejecting is not something to depend on.
@@ -112,8 +105,11 @@ class ThemeSettingsPage extends StatelessWidget {
                 items: QThemeMode.values,
                 onTap: (mode) =>
                     () => controller.setThemeMode(mode),
-                itemBuilder: (context, mode) =>
-                    _modeTile(context, mode, controller.themeMode == mode),
+                itemBuilder: (context, mode) => ChoiceRow(
+                  title: mode.label,
+                  subtitle: _subtitle(context.l10n, mode),
+                  selected: controller.themeMode == mode,
+                ),
               ),
               if (snow != null) ...[
                 const SizedBox(height: 10),

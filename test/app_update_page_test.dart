@@ -12,7 +12,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/app/update_badge.dart';
 import 'package:qunleashed/components/changelog_renderer.dart';
-import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/pages/option/app_update_scope.dart';
 import 'package:qunleashed/pages/option/page.dart';
 import 'package:qunleashed/pages/option/pages/app_updates.dart';
@@ -27,6 +26,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update_fakes.dart';
+import 'choice_row_chosen.dart';
 import 'kept_lines.dart';
 import 'view_size.dart';
 
@@ -214,14 +214,7 @@ void main() {
       await tester.pump();
       expect(c.channel, AppUpdateChannel.stable);
       expect(
-        tester
-            .widget<ChoiceRow>(
-              find.ancestor(
-                of: find.text(l10n.appUpdateChannelStable),
-                matching: find.byType(ChoiceRow),
-              ),
-            )
-            .selected,
+        drawnChosen(tester, find.text(l10n.appUpdateChannelStable)),
         isTrue,
         reason: 'and the row draws it chosen',
       );

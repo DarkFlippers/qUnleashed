@@ -10,6 +10,7 @@ import 'package:qunleashed/components/cardlist.dart';
 import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 
+import 'choice_row_chosen.dart';
 import 'pump_fresh.dart';
 
 void main() {
@@ -159,14 +160,7 @@ void main() {
     expect(find.byType(ChoiceRow), findsNWidgets(2));
     // Two 'Stable's now: the closed dropdown's value, and the dialog's row.
     expect(
-      tester
-          .widget<ChoiceRow>(
-            find.ancestor(
-              of: find.text('Stable').last,
-              matching: find.byType(ChoiceRow),
-            ),
-          )
-          .selected,
+      drawnChosen(tester, find.text('Stable').last),
       isTrue,
       reason: 'the current value is the chosen row',
     );
