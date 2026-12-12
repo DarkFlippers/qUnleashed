@@ -67,7 +67,7 @@ void main() {
   }
 
   // Right at the turn, where the buttons are narrowest, at the top of
-  // Android's ordinary font-size slider: the case the issue measured.
+  // Android's ordinary font-size slider: the case the issue estimated.
   testWidgets('a label too long for its button ends in an ellipsis', (
     tester,
   ) async {
