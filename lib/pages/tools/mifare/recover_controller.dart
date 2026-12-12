@@ -22,6 +22,7 @@ import 'nested_api.dart';
 import 'nested_models.dart';
 import 'nested_nonce_parser.dart';
 import 'nested_recoverer.dart';
+import 'reader_key_recovery.dart';
 import 'recover_models.dart';
 import 'recover_routing.dart';
 import 'static_encrypted_recoverer.dart';
@@ -525,17 +526,8 @@ class RecoverController extends ChangeNotifier {
 
   // ---- reader (mfkey32) ----
 
-  /// Works through every line of one sector key, reporting each distinct key
-  /// among them once - and "not found" only when no line yielded one.
-  ///
-  /// Each half of a line is one authentication, and is checked on its own:
-  /// against the keys this sector key has yielded so far, then against the
-  /// dictionaries. Checking the other half even when one is already open is
-  /// what finds a known key that only ever shared a line with another.
-  ///
-  /// The halves neither opens are cracked, each at most once, against the ones
-  /// after it. The first check is what keeps a reader that used one key on
-  /// fifty lines to one attack - see the comments there.
+  /// One sector key's lines, through [recoverReaderKeys]: each key it finds is
+  /// a row, and its lines are the run's progress.
   Future<void> _recoverReader(List<MfKey32Nonce> group) async {
     final first = group.first;
     void record(BigInt? key, {String? note}) => _recordKey(
@@ -546,157 +538,46 @@ class RecoverController extends ChangeNotifier {
       keyName: first.keyName,
       key: key,
       note: note,
-      // The unit here is a line, which the loop below finishes itself - one
-      // the dictionary answered included - whether or not it adds a row.
+      // The unit here is a line, which the loop finishes itself - one the
+      // dictionary answered included - whether or not it adds a row.
       counted: false,
     );
 
-    final found = <BigInt>{};
-    KnownKeyFilter inHand = const NoKnownKeys();
-    void add(BigInt key) {
-      if (!found.add(key)) return;
-      record(key);
-      inHand.dispose();
-      inHand = _filterOver(
-        found.map((k) => formatMifareKey(k.toInt())),
-        'filter over found reader keys',
-      );
-    }
-
-    bool opens(ReaderAttempt a) =>
-        inHand.readerMatch(uid: first.uid, nt: a.nt, nr: a.nr, ar: a.ar) !=
-        null;
-
-    var attacked = false;
-    var stopped = false;
-    String? failure;
-    // One attack: a half and the partners it is tried against. A throw costs
-    // this sector key: it is left in [failure], and the caller gives up what
-    // remains.
-    Future<void> crack(ReaderAttempt half, List<ReaderAttempt> partners) async {
-      attacked = true;
-      final PairResult result;
-      try {
-        result = await _mfRecoverer.pairKey(first.uid, half, partners);
-      } catch (e, st) {
-        failure = _attackFailed(
-          'mfkey32',
-          first.sectorName,
-          first.keyName,
-          e,
-          st,
-        );
-        return;
-      }
-      if (result.key case final key?) {
-        add(key);
-      } else if (result.ambiguous) {
-        // More than one key fits a pair, so none was reported - see
-        // `unique_key` in mfkey32_bridge.c. Not a failure, and to the user the
-        // same as no key: more attempts are what settles it either way. Kept so
-        // a report of a key the reader surely used, and that never came, can
-        // be told apart from one the attempts did not hold. The nonce says
-        // which attempt, and keeps two such log lines in a row from folding
-        // into one.
-        final nt = half.nt.toRadixString(16).padLeft(8, '0');
-        LogService.caught(
-          '[Recover] mfkey32 on ${first.sectorName}/${first.keyName}: more '
-          'than one key fits reader attempt nt=$nt and a partner, so none was '
-          'reported',
-        );
-      }
-    }
-
-    try {
-      // Every half, in the order the reader made them: two to a line.
-      final halves = [
-        for (final n in group) ...[n.attempt0, n.attempt1],
-      ];
-
-      // Whether the dictionaries hold the key of [half], reporting it if so.
-      bool known(ReaderAttempt half) {
-        final key = _known.readerMatch(
-          uid: first.uid,
-          nt: half.nt,
-          nr: half.nr,
-          ar: half.ar,
-        );
-        if (key == null) return false;
-        add(key);
-        return true;
-      }
-
-      // What the dictionaries said of each half, asked once and only when the
-      // half is about to be cracked or tried as a partner. A scan is
-      // milliseconds on this isolate: asked of every half up front, a reader
-      // that used one new key on a hundred lines froze the page for two
-      // hundred of them before its one crack.
-      final inDictionary = List<bool?>.filled(halves.length, null);
-
-      // Whether the half at [at] is still worth an attack: no key in hand
-      // opens it, and the dictionaries hold none that does. So a half the
-      // dictionary opens is never somebody's partner: a half it could crack
-      // with shares its key, which the dictionary then opens too.
-      bool loose(int at) =>
-          !opens(halves[at]) && !(inDictionary[at] ??= known(halves[at]));
-
-      // Each unopened half is cracked at most once, against the unopened halves
-      // in reach after it, nearest first; with none, it is not cracked at all.
-      // A line's first half meets its own line's other half first, so a line
-      // made with one key cracks on the first partner tried. A reader cycling
-      // through its keys leaves every line of the sector holding halves of two
-      // keys, and the halves that share a key then sit on different lines.
-      //
-      // Only against the next few. A reader that cycles repeats a key after as
-      // many attempts as it has keys, so a short reach is enough - and every
-      // pair tried carries a small chance of a false key, so a long one
-      // would add that chance for halves that, used once, no pair can open.
-      //
-      // One crack per half, however many partners it has: recovering a half's
-      // candidate keys is done once, and each partner then costs less than a
-      // tenth of that. Its partners are chosen up front, in the order the pairs
-      // would be tried one at a time - what can rule one out is a key found,
-      // and a key found ends this half's pairing.
-      //
-      // Line by line, because a line is the unit the progress counts: one is
-      // finished once its halves have been cracked or passed over.
-      lines:
-      for (var i = 0; i < group.length; i++) {
-        for (var at = 2 * i; at < 2 * i + 2; at++) {
-          if (!loose(at)) continue;
-          final partners = [
-            for (var p = at + 1; p < halves.length && p - at <= _pairReach; p++)
-              if (loose(p)) halves[p],
-          ];
-          if (partners.isEmpty) continue;
-          if (_stopping) {
-            stopped = true;
-            break lines;
-          }
-          await crack(halves[at], partners);
-          if (failure != null) {
-            // This line and the rest are given up: an engine that failed on
-            // one would only fail again on each, and log it every time.
-            _tick(group.length - i);
-            break lines;
-          }
-        }
-        _tick();
-      }
-    } finally {
-      inHand.dispose();
-    }
+    final ReaderRecovery(
+      :keys,
+      :attacked,
+      :stopped,
+      :failure,
+    ) = await recoverReaderKeys(
+      group,
+      recoverer: _mfRecoverer,
+      dictionaries: _known,
+      filterOver: (keys) => _filterOver(keys, 'filter over found reader keys'),
+      onKey: record,
+      onLines: _tick,
+      shouldStop: () => _stopping,
+      logTag: 'Recover',
+    );
     // What the footnote says of these: a sector key the dictionary held and
     // that was not attacked again. One that took an attack as well does not
     // qualify, however many of its keys were already known. With nothing
     // attacked, every key found came from the dictionary.
-    if (!attacked && found.isNotEmpty) _skippedKnown++;
-    if (failure != null) {
+    if (!attacked && keys.isNotEmpty) _skippedKnown++;
+    if (failure case (:final error, :final stack)) {
       // A row of its own even beside keys found: the lines given up might
       // have held another, and the rows for the keys it did find read as a
       // sector key finished.
-      record(null, note: failure);
-    } else if (found.isEmpty) {
+      record(
+        null,
+        note: _attackFailed(
+          'mfkey32',
+          first.sectorName,
+          first.keyName,
+          error,
+          stack,
+        ),
+      );
+    } else if (keys.isEmpty) {
       // Cut short, it is not "not found": a line not reached might have held
       // the key. Still a row, though - this sector was being worked on, and
       // leaving it off the summary reads as though it never was. The
@@ -704,14 +585,6 @@ class RecoverController extends ChangeNotifier {
       record(null, note: stopped ? l10n.mfHardnestedStopped : null);
     }
   }
-
-  /// How many attempts later a half is still tried against an unopened one.
-  ///
-  /// A reader that cycles through up to this many keys repeats each within
-  /// reach. Beyond it, a sector key with many unopened halves - a reader trying
-  /// a list of keys once each, which nothing can recover - would have every
-  /// pair tried, each a small chance of a false key.
-  static const _pairReach = 8;
 
   /// Records an attack that threw, and returns the note its row carries.
   ///

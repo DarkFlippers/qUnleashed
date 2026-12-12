@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
+import '../../../theme/colors/category.dart';
 import '../../../theme/theme.dart';
 import '../../../services/assembler/controller.dart';
 import '../paint/manager/page.dart';
@@ -15,6 +16,7 @@ import '../remote/cli/page.dart';
 import '../remote/logs/page.dart';
 import '../infrared/categories_page.dart';
 import '../key_dicts/key_dicts_page.dart';
+import '../mifare/reader_key_wizard_page.dart';
 import '../mifare/recover_page.dart';
 import '../ulc/ulc_page.dart';
 import '../subghz/seed/seed_page.dart';
@@ -27,13 +29,21 @@ import '../../devices/device_scope.dart';
 import '../../../services/connection/link_service.dart';
 
 class ToolsPage extends StatelessWidget {
-  const ToolsPage({super.key});
+  const ToolsPage({super.key, this.pickDump});
+
+  /// Where Classic for registration picks a saved dump from: the archive,
+  /// which the shell owns (ADR 0006).
+  final DumpPicker? pickDump;
 
   /// [localReady] is whether this computer can compile right now, which is
   /// what `ensureReady` enforces - not which backend the catalog is using.
   /// Flibler has no server path, so pinning the server or a catalog build
   /// faulting leaves it working; it used to take the entry point with it. #248
-  static List<ToolGroup> _toolGroups(L10n s, bool localReady) => [
+  static List<ToolGroup> _toolGroups(
+    L10n s,
+    bool localReady,
+    DumpPicker? pickDump,
+  ) => [
     ToolGroup(
       header: ToolCardHeader(
         iconAsset: 'assets/ic/device/flipper.svg',
@@ -74,6 +84,41 @@ class ToolsPage extends StatelessWidget {
         ),
       ],
     ),
+    ToolGroup(
+      header: ToolCardHeader(
+        iconAsset: 'assets/ic/fileformat/nfc.svg',
+        iconColor: ArchiveCategoryColor.nfc.color,
+        title: s.toolsGroupNfc,
+      ),
+      items: [
+        ToolItemModel(
+          iconAsset: 'assets/ic/app/mifare-key.svg',
+          iconColor: ArchiveCategoryColor.nfc.color,
+          title: s.toolMifare,
+          description: s.toolMifareSubtitle,
+          routeBuilder: _buildRecoverPage,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/app/ulc-key.svg',
+          iconColor: ArchiveCategoryColor.nfc.color,
+          title: s.toolUlcRecovery,
+          description: s.toolUlcRecoverySubtitle,
+          routeBuilder: _buildUlcPage,
+          badge: s.toolBadgeBeta,
+        ),
+        ToolItemModel(
+          iconAsset: 'assets/ic/app/reader.svg',
+          iconColor: ArchiveCategoryColor.nfc.color,
+          title: s.toolReaderKeys,
+          description: s.toolReaderKeysSubtitle,
+          routeBuilder: (context) => ReaderKeyWizardPage(
+            client: DeviceScope.clientOf(context),
+            pickDump: pickDump,
+          ),
+          badge: s.toolBadgeBeta,
+        ),
+      ],
+    ),
     if (AssemblerController.isSupported)
       ToolGroup(
         header: ToolCardHeader(
@@ -104,26 +149,11 @@ class ToolsPage extends StatelessWidget {
       ),
       items: [
         ToolItemModel(
-          iconAsset: 'assets/ic/fileformat/nfc.svg',
-          iconColor: const Color(0xFF34C7A4),
-          title: s.toolMifare,
-          description: s.toolMifareSubtitle,
-          routeBuilder: _buildRecoverPage,
-        ),
-        ToolItemModel(
           iconAsset: 'assets/ic/fileformat/sub.svg',
           iconColor: const Color(0xFFFF9B34),
           title: s.toolSeedRecovery,
           description: s.toolSeedRecoverySubtitle,
           routeBuilder: _buildSeedPage,
-        ),
-        ToolItemModel(
-          iconAsset: 'assets/ic/fileformat/nfc.svg',
-          iconColor: const Color(0xFF34C7A4),
-          title: s.toolUlcRecovery,
-          description: s.toolUlcRecoverySubtitle,
-          routeBuilder: _buildUlcPage,
-          badge: s.toolBadgeBeta,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/action/lock.svg',
@@ -277,6 +307,7 @@ class ToolsPage extends StatelessWidget {
                 for (final group in _toolGroups(
                   context.l10n,
                   AssemblerController.instance.localReady,
+                  pickDump,
                 ))
                   if (group.items.isNotEmpty)
                     Padding(

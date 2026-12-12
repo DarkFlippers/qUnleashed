@@ -760,6 +760,21 @@ String line(
       '${half(0, first)} ${half(1, second)}';
 }
 
+/// One failed auth made with key [id], as a live emulation sends it.
+String liveFailed(
+  int id, {
+  int sector = 0,
+  String keyType = 'A',
+  int uid = 0x11111111,
+}) {
+  String hex(int value) => value.toRadixString(16).padLeft(8, '0');
+  final nt = 0x50000 + _nonce;
+  final nr = ((_nonce * 2) << 16) | id;
+  _nonce++;
+  return 'Sec $sector key $keyType failed nt ${hex(nt)} nr ${hex(nr)} '
+      'ar ${hex(_ar(uid, nt, nr, id))}';
+}
+
 BigInt keyOf(int id) => BigInt.from(0xA0A1A2A30000 + id);
 String keyHex(int id) => formatMifareKey(keyOf(id).toInt());
 

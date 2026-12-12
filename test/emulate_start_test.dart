@@ -42,6 +42,8 @@ void main() {
 
       expect(service.isRunning, isTrue);
       expect(service.activeKey?.name, 'garage');
+      await pumpEventQueue();
+      expect(client.connectionWatched, isTrue, reason: 'until it stops');
     });
 
     // The app is started with `RPC` as its argument, not the file: the file
@@ -53,6 +55,78 @@ void main() {
       expect(client.calls.first, contains('RPC'));
       expect(client.calls.first, isNot(contains('/ext/')));
     });
+  });
+
+  group('a request before the file', () {
+    test('goes between the app opening and the file loading', () async {
+      final result = await service.start(
+        key(),
+        beforeLoad: () async => client.calls.add('before load'),
+      );
+
+      expect(result.isOk, isTrue);
+      expect(client.calls, [
+        'appStart(Sub-GHz, RPC)',
+        'before load',
+        'appLoadFile(/ext/subghz/garage.sub)',
+      ]);
+    });
+
+    test('that throws fails the start and closes the app', () async {
+      final result = await service.start(
+        key(),
+        beforeLoad: () async => throw StateError('link went'),
+      );
+
+      expect(result.error, EmulateError.appStartFailed);
+      expect(service.isRunning, isFalse);
+      expect(client.calls, ['appStart(Sub-GHz, RPC)', 'appExit']);
+    });
+  });
+
+  group('an app opened with no file', () {
+    test('is started in RPC mode, loads nothing, and closes on stop', () async {
+      final result = await service.open('NFC');
+
+      expect(result.isOk, isTrue);
+      expect(service.isRunning, isTrue);
+      expect(service.activeKey, isNull);
+      await service.stop();
+      expect(client.calls, ['appStart(NFC, RPC)', 'appExit']);
+    });
+
+    test('is not open when the Flipper is busy', () async {
+      client.startThrows = rpcFailure(FlipperRpcAppSystemLockedException.new);
+
+      final result = await service.open('NFC');
+
+      expect(result.error, EmulateError.busy);
+      expect(service.isRunning, isFalse);
+      await pumpEventQueue();
+      expect(client.connectionWatched, isFalse, reason: 'no stop is coming');
+    });
+  });
+
+  // A stop with nothing open finishes at once, inside the call that stores
+  // it: stored anyway, it answered every later stop without closing anything.
+  test('a start forgets the exit the last stop confirmed', () async {
+    await service.start(key());
+    await service.stop();
+    expect(service.exitConfirmed, isTrue);
+
+    await service.start(key());
+
+    expect(service.exitConfirmed, isFalse);
+  });
+
+  test('a stop with nothing open leaves the next one working', () async {
+    await service.stop();
+    await service.start(key());
+
+    await service.stop();
+
+    expect(client.calls.last, 'appExit');
+    expect(service.isRunning, isFalse);
   });
 
   group('the app refusing to start', () {
@@ -123,6 +197,70 @@ void main() {
 
     expect(result.isOk, isTrue);
     expect(client.calls, contains('appLoadFile(/ext/subghz/garage.sub)'));
+  });
+
+  group('an app closed on the Flipper', () {
+    test('ends the run, once, and a stop then has nothing to close', () async {
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      client.closeApp();
+      await pumpEventQueue();
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(closed, 1);
+      expect(service.isRunning, isFalse);
+      expect(service.activeKey, isNull);
+      expect(client.connectionWatched, isFalse, reason: 'let go');
+      client.calls.clear();
+      await service.stop();
+      expect(client.calls, isEmpty);
+    });
+
+    test('by its own stop is not one', () async {
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      await service.stop();
+      await pumpEventQueue();
+
+      expect(closed, 0);
+      expect(client.notificationsWatched, isFalse, reason: 'let go');
+    });
+
+    test('with a key held, leaves none held for the next run', () async {
+      await service.start(key());
+      expect(await service.sendPress(), isTrue);
+
+      client.closeApp();
+      await pumpEventQueue();
+      await service.start(key());
+      client.calls.clear();
+
+      expect(await service.sendPress(), isTrue);
+      expect(client.calls, ['appButtonPress']);
+    });
+
+    test('ends one opened with no file too', () async {
+      await service.open('NFC');
+
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(service.isRunning, isFalse);
+    });
+
+    test('before it ever started is no one\'s', () async {
+      client.loadThrows = StateError('no such file');
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(closed, 0);
+    });
   });
 
   test('a second start closes the first', () async {

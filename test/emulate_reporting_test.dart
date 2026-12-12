@@ -146,15 +146,21 @@ void main() {
       await service.stop();
 
       expect(lines('appExit failed'), hasLength(1));
+      expect(service.exitConfirmed, isFalse);
     });
 
     test('says nothing when the exit goes through', () async {
       await service.start(key());
       clearKeptLines();
 
+      expect(service.exitConfirmed, isFalse);
       await service.stop();
 
       expect(lines('[Emulate]'), isEmpty);
+      expect(service.exitConfirmed, isTrue);
+
+      await service.start(key());
+      expect(service.exitConfirmed, isFalse, reason: 'a new run, not stopped');
     });
   });
 }

@@ -7,6 +7,7 @@ import '../../../components/cardlist.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/dialogs/connection.dart';
 import '../../../components/icon.dart';
+import '../../../components/info_button.dart';
 import '../../../components/navigation.dart';
 import '../../../components/path.dart' show dirname;
 import '../../../services/guarded.dart';
@@ -367,7 +368,12 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
         foregroundColor: colors.onAccent,
         title: Text(_only?.title(l10n) ?? l10n.keyDictsTitle),
         actions: [
-          const _InfoButton(),
+          // Explains the two parts of a dictionary.
+          InfoButton(
+            tooltip: l10n.keyDictsInfo,
+            title: l10n.keyDictsInfoTitle,
+            body: l10n.keyDictsInfoBody,
+          ),
           IconButton(
             tooltip: l10n.commonRefresh,
             onPressed: _listing || _unsettled
@@ -453,47 +459,6 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// The title-bar button that explains the two parts of a dictionary.
-class _InfoButton extends StatelessWidget {
-  const _InfoButton();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return IconButton(
-      tooltip: l10n.keyDictsInfo,
-      icon: const Icon(Icons.info_outline),
-      onPressed: () {
-        final colors = context.appColors;
-        unawaited(
-          guarded(
-            '[KeyDict] explain the dictionaries',
-            () => showDialog<void>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(
-                  l10n.keyDictsInfoTitle,
-                  style: TextStyle(color: colors.dialogText),
-                ),
-                content: Text(
-                  l10n.keyDictsInfoBody,
-                  style: TextStyle(color: colors.dialogMuted, height: 1.4),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.of(dialog).pop(),
-                    child: Text(l10n.commonGotIt),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }
