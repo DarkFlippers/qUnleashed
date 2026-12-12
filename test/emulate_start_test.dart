@@ -199,6 +199,70 @@ void main() {
     expect(client.calls, contains('appLoadFile(/ext/subghz/garage.sub)'));
   });
 
+  group('an app closed on the Flipper', () {
+    test('ends the run, once, and a stop then has nothing to close', () async {
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      client.closeApp();
+      await pumpEventQueue();
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(closed, 1);
+      expect(service.isRunning, isFalse);
+      expect(service.activeKey, isNull);
+      expect(client.connectionWatched, isFalse, reason: 'let go');
+      client.calls.clear();
+      await service.stop();
+      expect(client.calls, isEmpty);
+    });
+
+    test('by its own stop is not one', () async {
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      await service.stop();
+      await pumpEventQueue();
+
+      expect(closed, 0);
+      expect(client.notificationsWatched, isFalse, reason: 'let go');
+    });
+
+    test('with a key held, leaves none held for the next run', () async {
+      await service.start(key());
+      expect(await service.sendPress(), isTrue);
+
+      client.closeApp();
+      await pumpEventQueue();
+      await service.start(key());
+      client.calls.clear();
+
+      expect(await service.sendPress(), isTrue);
+      expect(client.calls, ['appButtonPress']);
+    });
+
+    test('ends one opened with no file too', () async {
+      await service.open('NFC');
+
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(service.isRunning, isFalse);
+    });
+
+    test('before it ever started is no one\'s', () async {
+      client.loadThrows = StateError('no such file');
+      var closed = 0;
+      await service.start(key(), onClosed: () => closed++);
+
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(closed, 0);
+    });
+  });
+
   test('a second start closes the first', () async {
     await service.start(key());
     client.calls.clear();

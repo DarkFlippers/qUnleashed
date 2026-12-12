@@ -143,12 +143,20 @@ class FakeDevice implements ReaderKeyDevice {
   /// Sends [lines] as the firmware does while the emulation runs.
   void pushLive(String lines) => _onLive?.call(lines);
 
+  /// Kept past the stop, as a late end would come.
+  void Function(EmulationEnd how)? _onEnded;
+
+  /// The emulation ending on the Flipper's side, [how].
+  void endOnFlipper(EmulationEnd how) => _onEnded!(how);
+
   @override
   Future<EmulateError?> startEmulation(
     String path, {
     void Function(String lines)? onLive,
+    void Function(EmulationEnd how)? onEnded,
   }) async {
     starts++;
+    _onEnded = onEnded;
     liveAsked = onLive != null;
     _onLive = null;
     await holdStart?.future;
@@ -1466,6 +1474,104 @@ void main() {
 
     expect(_stuck(wizard), ReaderKeyStuck.noReader);
     expect(wizard.slots.single.keys, hasLength(3), reason: 'kept');
+  });
+
+  group('an emulation ended on the Flipper', () {
+    FakeDevice device() =>
+        FakeDevice()..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+
+    test('by Back during a capture is Done there', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+
+      d.endOnFlipper(EmulationEnd.closed);
+      await pumpEventQueue();
+
+      expect(wizard.state, isA<WizardCaptured>());
+      expect((wizard.state as WizardCaptured).byItself, isFalse);
+      expect(d.stops, 1);
+    });
+
+    test('by Back during a test leaves the answer to the user', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await _capture(wizard);
+      d.onStop = _reader([], [_auth(0, 'A', failed: 1)]);
+      var told = 0;
+      wizard.addListener(() => told++);
+
+      d.endOnFlipper(EmulationEnd.closed);
+
+      expect(told, 1);
+      expect((wizard.state as WizardTesting).endedOnFlipper, isTrue);
+      expect(_testing(wizard).number, 1);
+      expect(d.stops, 1, reason: "the capture's alone");
+      await wizard.answer(opened: false);
+      expect(_testing(wizard).number, 2);
+      expect((wizard.state as WizardTesting).endedOnFlipper, isFalse);
+    });
+
+    testWidgets('with the link fails a capture, and a retry captures again', (
+      tester,
+    ) async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+
+      d.endOnFlipper(EmulationEnd.linkLost);
+      expect(_error(wizard), ReaderKeyWizardError.linkLost);
+      await tester.pump();
+      expect(d.stops, 1, reason: 'the run let go');
+
+      await wizard.retry();
+      expect(wizard.state, isA<WizardCapturing>());
+      expect(d.starts, 2);
+      await wizard.finishCapture();
+    });
+
+    // testWidgets fails a test that leaves a timer pending.
+    testWidgets('with the link leaves nothing of the round running', (
+      tester,
+    ) async {
+      final d = device()..streams = true;
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+      d.pushLive(_livePass());
+
+      d.endOnFlipper(EmulationEnd.linkLost);
+
+      expect(_error(wizard), ReaderKeyWizardError.linkLost);
+    });
+
+    test('with the link fails a test, and a retry runs it again', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await _capture(wizard);
+
+      d.endOnFlipper(EmulationEnd.linkLost);
+      expect(_error(wizard), ReaderKeyWizardError.linkLost);
+      await pumpEventQueue();
+
+      await wizard.retry();
+      expect(_testing(wizard).number, 1);
+      expect(d.starts, 3);
+    });
+
+    test('once the round is stopping changes nothing', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+      await wizard.finishCapture();
+
+      d
+        ..endOnFlipper(EmulationEnd.linkLost)
+        ..endOnFlipper(EmulationEnd.closed);
+      await pumpEventQueue();
+
+      expect(wizard.state, isA<WizardCaptured>());
+      expect(d.stops, 1);
+    });
   });
 
   group('a round the Flipper vouched for', () {

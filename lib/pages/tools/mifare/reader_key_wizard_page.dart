@@ -896,6 +896,7 @@ class _Run extends StatelessWidget {
             ReaderKeyWizardError.emulationLogUnreadable =>
               l10n.rkwErrorUnreadable,
             ReaderKeyWizardError.stopUnconfirmed => l10n.rkwErrorStop,
+            ReaderKeyWizardError.linkLost => l10n.rkwErrorLinkLost,
             ReaderKeyWizardError.shadowUnreadable => l10n.rkwErrorShadow,
             ReaderKeyWizardError.engineUnavailable => l10n.rkwErrorEngine,
           }, style: TextStyle(color: colors.danger)),
@@ -935,14 +936,22 @@ class _Run extends StatelessWidget {
       end: switch (state) {
         WizardCapturing(:final live?) || WizardCaptured(:final live?) =>
           _CaptureScreen(identity: identity, live: live, running: !captured),
-        WizardTesting(:final test, :final verdicts, :final next) => _TestScreen(
-          identity: identity,
-          test: test,
-          slots: slots,
-          verdicts: verdicts,
-          status: InfoPanelStatus(l10n.rkwScreenEmulating, live: true),
-          next: next,
-        ),
+        WizardTesting(
+          :final test,
+          :final verdicts,
+          :final next,
+          :final endedOnFlipper,
+        ) =>
+          _TestScreen(
+            identity: identity,
+            test: test,
+            slots: slots,
+            verdicts: verdicts,
+            status: endedOnFlipper
+                ? InfoPanelStatus(l10n.rkwScreenStopped, live: false)
+                : InfoPanelStatus(l10n.rkwScreenEmulating, live: true),
+            next: next,
+          ),
         WizardOpened(:final test, :final verdicts) => _TestScreen(
           identity: identity,
           test: test,

@@ -9,6 +9,8 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/reader_key_device.dart';
+import 'package:qunleashed/pages/tools/mifare/reader_key_wizard.dart'
+    show EmulationEnd;
 import 'package:qunleashed/services/emulate/service.dart' show EmulateError;
 
 import 'emulate_device_switch_test.dart' show usb;
@@ -29,6 +31,9 @@ class _Client extends FakeAppClient {
 
   @override
   Stream<FlipperConnectionState> get connectionStream => _events.stream;
+
+  /// Something still listens to the link.
+  bool get watched => _events.hasListener;
 
   void report(FlipperConnectionEvent event) => _events.add(
     FlipperConnectionState(
@@ -186,6 +191,92 @@ void main() {
       device.rename('/ext/nfc/door.nfc', '/ext/nfc/porch.nfc'),
       throwsA(isA<FlipperRpcStorageNotExistException>()),
     );
+  });
+
+  group('an emulation ended on the Flipper', () {
+    const card = '/ext/nfc/.reader_keys/11111111.nfc';
+
+    test('by Back there vouches for the files without an exit', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final ends = <EmulationEnd>[];
+      await device.startEmulation(card, onEnded: ends.add);
+
+      client.closeApp();
+      await pumpEventQueue();
+      client.report(FlipperConnectionEvent.disconnected);
+      await pumpEventQueue();
+
+      expect(ends, [EmulationEnd.closed], reason: 'once, the first way');
+      client.calls.clear();
+      expect(await device.stopEmulation(), isTrue);
+      expect(client.calls, isNot(contains('appExit')));
+    });
+
+    test('with the link is said, once', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final ends = <EmulationEnd>[];
+      await device.startEmulation(card, onEnded: ends.add);
+
+      client.report(FlipperConnectionEvent.disconnected);
+      await pumpEventQueue();
+      client.closeApp();
+      await pumpEventQueue();
+
+      expect(ends, [EmulationEnd.linkLost]);
+    });
+
+    test("a second start forgets the first one's", () async {
+      final device = FlipperReaderKeyDevice(client);
+      final first = <EmulationEnd>[];
+      await device.startEmulation(card, onEnded: first.add);
+      await device.startEmulation(card);
+
+      client.report(FlipperConnectionEvent.disconnected);
+      await pumpEventQueue();
+
+      expect(first, isEmpty);
+    });
+
+    test('to another Flipper is the link going', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final ends = <EmulationEnd>[];
+      await device.startEmulation(card, onEnded: ends.add);
+
+      client.report(FlipperConnectionEvent.deviceChanged);
+      await pumpEventQueue();
+
+      expect(ends, [EmulationEnd.linkLost]);
+    });
+
+    test('after the stop is not said', () async {
+      final device = FlipperReaderKeyDevice(client);
+      final ends = <EmulationEnd>[];
+      await device.startEmulation(card, onEnded: ends.add);
+      await device.stopEmulation();
+
+      client
+        ..closeApp()
+        ..report(FlipperConnectionEvent.disconnected);
+      await pumpEventQueue();
+
+      expect(ends, isEmpty);
+      expect(client.watched, isFalse);
+    });
+
+    test('vouches for the next round only if it closes again', () async {
+      final device = FlipperReaderKeyDevice(client);
+      await device.startEmulation(card);
+      client.closeApp();
+      await pumpEventQueue();
+      await device.stopEmulation();
+
+      await device.startEmulation(card);
+      // Closed by the switch, not by this stop.
+      client.report(FlipperConnectionEvent.deviceChanged);
+      await pumpEventQueue();
+
+      expect(await device.stopEmulation(), isFalse);
+    });
   });
 
   test('a refused start says why, not a throw', () async {

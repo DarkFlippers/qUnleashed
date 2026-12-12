@@ -10350,6 +10350,9 @@
   "rkwErrorStop": "The emulation ended early, or the Flipper did not confirm it stopped, so this round''s files cannot be trusted. Try again.",
   "@rkwErrorStop": {"description": "Error: the emulation ended before the app stopped it, or the Flipper did not answer the stop."},
 
+  "rkwErrorLinkLost": "The connection to the Flipper dropped, and the emulation ended with it. Reconnect the Flipper and try again.",
+  "@rkwErrorLinkLost": {"description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."},
+
   "rkwErrorShadow": "The card as the reader left it could not be read. Go back and start again.",
   "@rkwErrorShadow": {"description": "Error: the card file the reader changed on the Flipper could not be read."},
 
@@ -10376,6 +10379,9 @@
 
   "rkwTestHint": "Hold the Flipper to the reader as you would the card.",
   "@rkwTestHint": {"description": "Under the test heading."},
+
+  "rkwTestEnded": "The emulation ended on the Flipper. Say whether the reader opened while it ran.",
+  "@rkwTestEnded": {"description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."},
 
   "rkwItOpened": "It opened",
   "@rkwItOpened": {"description": "Button: the reader opened to the keys under test."},

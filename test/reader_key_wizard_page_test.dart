@@ -847,6 +847,38 @@ void main() {
     expect(_onScreen(keyHex(9)), findsNothing);
   });
 
+  testWidgets('a test ended on the Flipper says so, and waits for the answer', (
+    tester,
+  ) async {
+    final h = await _testing(tester);
+
+    h.device.endOnFlipper(EmulationEnd.closed);
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwTestEnded), findsOneWidget);
+    expect(find.text(l10n.rkwTestHint), findsNothing);
+    expect(find.text(l10n.rkwScreenStopped), findsOneWidget);
+    expect(find.text(l10n.rkwScreenEmulating), findsNothing);
+    await tester.tap(find.text(l10n.rkwNotOpened));
+    await _settle(tester);
+    expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
+    expect(find.text(l10n.rkwTestHint), findsOneWidget);
+  });
+
+  testWidgets('a link lost in a round says so, and runs it again', (
+    tester,
+  ) async {
+    final h = await _testing(tester);
+
+    h.device.endOnFlipper(EmulationEnd.linkLost);
+    await _settle(tester);
+
+    expect(find.text(l10n.rkwErrorLinkLost), findsOneWidget);
+    await tester.tap(find.text(l10n.commonRetry));
+    await _settle(tester);
+    expect(find.text(l10n.rkwTestTitle(1)), findsOneWidget);
+  });
+
   testWidgets('a test the reader missed says so', (tester) async {
     final h = await _testing(tester);
     h.device.onStop = readerRound(const [], const []);
@@ -861,6 +893,15 @@ void main() {
       tester.widget<Text>(missed).style?.color,
       tester.element(missed).appColors.danger,
       reason: 'a warning, not the usual hint',
+    );
+
+    h.device.endOnFlipper(EmulationEnd.closed);
+    await _settle(tester);
+    final ended = find.text(l10n.rkwTestEnded);
+    expect(
+      tester.widget<Text>(ended).style?.color,
+      isNot(tester.element(ended).appColors.danger),
+      reason: 'what is left to do, not what went wrong',
     );
   });
 

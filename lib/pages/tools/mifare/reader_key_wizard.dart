@@ -66,10 +66,12 @@ abstract interface class ReaderKeyDevice {
   ///
   /// With [onLive], the firmware is first asked to send the reader's auths as
   /// they happen: each batch of lines goes to [onLive] until the emulation
-  /// stops, and [isLive] says whether it agreed.
+  /// stops, and [isLive] says whether it agreed. [onEnded] is called once if
+  /// the emulation ends on the Flipper's side before [stopEmulation].
   Future<EmulateError?> startEmulation(
     String path, {
     void Function(String lines)? onLive,
+    void Function(EmulationEnd how)? onEnded,
   });
 
   /// Whether the emulation running sends the reader's auths as they happen.
@@ -80,8 +82,18 @@ abstract interface class ReaderKeyDevice {
   Future<bool> requestEmulationLog();
 
   /// Stops emulating. True only when the firmware vouches for the files it
-  /// wrote: the emulation lasted until now and the Flipper answered the stop.
+  /// wrote: the Flipper answered the stop, or the app closed there of itself
+  /// once it had saved them.
   Future<bool> stopEmulation();
+}
+
+/// How an emulation ended on the Flipper's side, before the wizard stopped it.
+enum EmulationEnd {
+  /// The app closed there, as on Back, once it had saved the round's files.
+  closed,
+
+  /// The link went, and the app with it, or another Flipper took its place.
+  linkLost,
 }
 
 /// How [ReaderKeyWizard.save] went.
@@ -115,6 +127,9 @@ enum ReaderKeyWizardError {
   /// The emulation ended before the wizard stopped it, or the Flipper did not
   /// answer the stop: what it saved may be partial, or not this round's.
   stopUnconfirmed,
+
+  /// The link to the Flipper went during a round, and the emulation with it.
+  linkLost,
 
   /// The card as the reader left it would not parse. It stays on the Flipper
   /// until a new run for this UID starts over from a blank card.
@@ -292,6 +307,7 @@ class WizardTesting extends ReaderKeyWizardState {
   const WizardTesting(
     this.test, {
     this.readerMissed = false,
+    this.endedOnFlipper = false,
     this.verdicts,
     this.next,
   });
@@ -300,6 +316,10 @@ class WizardTesting extends ReaderKeyWizardState {
 
   /// This test ran before, and the reader made no auth to it.
   final bool readerMissed;
+
+  /// The emulation ended on the Flipper, Back pressed there: only the answer
+  /// is left.
+  final bool endedOnFlipper;
 
   /// What the reader made of each sector key it has authenticated to so far,
   /// on firmware that says as it happens; null elsewhere.
@@ -417,6 +437,9 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   /// What the user made of the round under way; null until they say.
   _Answer? _answer;
+
+  /// The test round's emulation ended on the Flipper before the answer.
+  bool _endedThere = false;
 
   /// Where the run goes back to, for Save, once the tests after it run out.
   WizardOpened? _lastOpened;
@@ -597,6 +620,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     if (_disposed) return;
     // An answer is to the round it was given in.
     _answer = null;
+    _endedThere = false;
     final capture = _test == null;
     _endLive();
     if (capture) {
@@ -613,7 +637,11 @@ class ReaderKeyWizard extends ChangeNotifier {
     _verdicts = capture ? null : {};
     final EmulateError? refused;
     try {
-      refused = await _device.startEmulation(dumpPath, onLive: _onLive);
+      refused = await _device.startEmulation(
+        dumpPath,
+        onLive: _onLive,
+        onEnded: _onEnded,
+      );
     } catch (e, st) {
       _endLive();
       return _fail(ReaderKeyWizardError.emulate, 'start', e, st);
@@ -662,6 +690,7 @@ class ReaderKeyWizard extends ChangeNotifier {
   WizardTesting _testing() => WizardTesting(
     _test!,
     readerMissed: _missed,
+    endedOnFlipper: _endedThere,
     verdicts: _verdictsSoFar,
     next: _nextIfShut(),
   );
@@ -688,6 +717,41 @@ class ReaderKeyWizard extends ChangeNotifier {
 
   void _showCapture() {
     if (_state is WizardCapturing) _emit(_capturing());
+  }
+
+  /// The emulation ended on the Flipper before the wizard stopped it.
+  void _onEnded(EmulationEnd how) {
+    if (_disposed) return;
+    switch ((how, _state)) {
+      case (EmulationEnd.closed, WizardCapturing()):
+        // Back there is Done here: the Flipper saved the round as it closed.
+        unawaited(
+          guarded(
+            '[ReaderKeyWizard] closed on the Flipper',
+            () => _finishCapture(byItself: false),
+          ),
+        );
+      case (EmulationEnd.closed, WizardTesting()):
+        // Only the user knows whether the reader opened.
+        _endedThere = true;
+        _emit(_testing());
+      case (EmulationEnd.linkLost, WizardCapturing() || WizardTesting()):
+        LogService.warn('[ReaderKeyWizard] the link went during a round');
+        _clock?.cancel();
+        _endLive();
+        // What the Flipper saved as the app closed with the link is not
+        // vouched for: the round runs again, the reader's writes merged.
+        unawaited(
+          guarded(
+            '[ReaderKeyWizard] stop after the link',
+            _device.stopEmulation,
+          ),
+        );
+        _emit(const WizardFailed(ReaderKeyWizardError.linkLost));
+      case _:
+        // A round already stopping: its stop finds out.
+        return;
+    }
   }
 
   void _onLive(String lines) {

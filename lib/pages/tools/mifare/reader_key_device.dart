@@ -95,6 +95,13 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
 
   StreamSubscription<Main>? _live;
 
+  /// While emulating: the link going, and the app with it.
+  StreamSubscription<FlipperConnectionState>? _link;
+
+  /// The app closed on the Flipper of itself. The NFC app says so only once
+  /// it has saved the round's files: as good as a stop it answered.
+  bool _closedThere = false;
+
   @override
   bool get isLive => _live != null;
 
@@ -103,8 +110,18 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   Future<EmulateError?> startEmulation(
     String path, {
     void Function(String lines)? onLive,
+    void Function(EmulationEnd how)? onEnded,
   }) => _onFlipper(() async {
     await _endLive();
+    await _endWatch();
+    _closedThere = false;
+    var ended = false;
+    void end(EmulationEnd how) {
+      if (ended) return;
+      ended = true;
+      onEnded?.call(how);
+    }
+
     if (onLive != null) {
       // From before the request: the first auths come as the dump loads.
       _live = _client.notificationStream.listen((frame) {
@@ -122,13 +139,31 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
         remotePath: path,
       ),
       beforeLoad: onLive == null ? null : _askLive,
+      onClosed: () {
+        _closedThere = true;
+        end(EmulationEnd.closed);
+      },
     );
     if (!result.isOk) {
       await _endLive();
       LogService.warn('[ReaderKeyWizard] emulation refused: ${result.error}');
+      return result.error;
     }
-    return result.error;
+    _link = _client.connectionStream.listen((state) {
+      // Losing RPC comes as a disconnect too.
+      if (state.event == FlipperConnectionEvent.disconnected ||
+          state.event == FlipperConnectionEvent.deviceChanged) {
+        end(EmulationEnd.linkLost);
+      }
+    });
+    return null;
   });
+
+  Future<void> _endWatch() async {
+    final link = _link;
+    _link = null;
+    await link?.cancel();
+  }
 
   /// The NFC app takes it only before the file loads.
   Future<void> _askLive() async {
@@ -163,7 +198,8 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   /// False when the files cannot be trusted: [EmulateService] closed the run
   /// before the wizard stopped it, on a switch to another Flipper, or the
   /// Flipper did not answer the exit. Firmware that writes the emulation log
-  /// answers only once it has saved.
+  /// answers only once it has saved, and an app closed there by Back vouches
+  /// the same way.
   @override
   Future<bool> stopEmulation() async {
     final ranToDone = _emulate.isRunning;
@@ -172,7 +208,8 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
       await _emulate.stop();
     } finally {
       await _endLive();
+      await _endWatch();
     }
-    return ranToDone && _emulate.exitConfirmed;
+    return _closedThere || (ranToDone && _emulate.exitConfirmed);
   }
 }

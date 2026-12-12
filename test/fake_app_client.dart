@@ -103,6 +103,9 @@ class FakeAppClient implements FlipperClient {
     );
   }
 
+  /// The app closing on the Flipper unasked, as on Back there.
+  void closeApp() => _notify(AppState.APP_CLOSED);
+
   void _notify(AppState state) => scheduleMicrotask(
     () => _frames.add(Main(appStateResponse: AppStateResponse(state: state))),
   );
@@ -115,6 +118,9 @@ class FakeAppClient implements FlipperClient {
 
   /// Something still listens to the link.
   bool get connectionWatched => _connection.hasListener;
+
+  /// Something still listens to what the Flipper sends unasked.
+  bool get notificationsWatched => _frames.hasListener;
 
   /// Where `appStateStream()` gets its frames: the API is an extension over
   /// this, so faking it is faking the notification stream.

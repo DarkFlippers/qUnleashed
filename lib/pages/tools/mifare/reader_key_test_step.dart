@@ -51,10 +51,14 @@ class _TestStep extends StatelessWidget {
           children: [
             _Heading(
               l10n.rkwTestTitle(state.test.number),
-              hint: state.readerMissed
-                  ? l10n.rkwReaderMissed
-                  : l10n.rkwTestHint,
-              hintColor: state.readerMissed ? colors.danger : null,
+              hint: switch (state) {
+                WizardTesting(endedOnFlipper: true) => l10n.rkwTestEnded,
+                WizardTesting(readerMissed: true) => l10n.rkwReaderMissed,
+                _ => l10n.rkwTestHint,
+              },
+              hintColor: state.readerMissed && !state.endedOnFlipper
+                  ? colors.danger
+                  : null,
             ),
             if (state.verdicts case final verdicts?)
               Semantics(liveRegion: true, child: _Verdicts(verdicts)),

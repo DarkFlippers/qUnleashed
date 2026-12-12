@@ -53,6 +53,9 @@ class EmulateService {
 
   StreamSubscription<FlipperConnectionState>? _connection;
 
+  /// While a run is open: its app closing on the Flipper's side.
+  StreamSubscription<AppStateResponse>? _closedThere;
+
   Future<void> _btnChain = Future<void>.value();
   bool _txHeld = false;
   bool _sceneLoaded = false;
@@ -72,11 +75,13 @@ class EmulateService {
 
   /// Emulates [key]. [beforeLoad] runs once the app is open and before the
   /// file loads, for requests the app takes only then; a throw from it fails
-  /// the start.
+  /// the start. [onClosed] is called if the app closes on the Flipper before
+  /// [stop] closes it, as on Back there: the run is over by then.
   Future<EmulateResult> start(
     ArchiveKey key, {
     Future<void> Function()? beforeLoad,
-  }) => _bound(() => _start(key, beforeLoad));
+    void Function()? onClosed,
+  }) => _bound(() => _start(key, beforeLoad), onClosed: onClosed);
 
   /// Opens [appName]'s RPC scene with no file loaded, for requests of the
   /// app's own over DataExchange. [stop] closes it.
@@ -87,7 +92,10 @@ class EmulateService {
     return EmulateResult.ok();
   });
 
-  Future<EmulateResult> _bound(Future<EmulateResult> Function() body) async {
+  Future<EmulateResult> _bound(
+    Future<EmulateResult> Function() body, {
+    void Function()? onClosed,
+  }) async {
     if (!_client.isConnected) {
       return EmulateResult.fail(EmulateError.notConnected);
     }
@@ -101,9 +109,31 @@ class EmulateService {
     _connection ??= _client.connectionStream.listen(_onConnection);
     _exitConfirmed = false;
     final result = await binding.run(body);
-    // Failed with nothing open: no stop is coming to let these go.
-    if (!_running && _stopFuture == null) _release();
+    if (_running) {
+      _closedThere = _client
+          .appStateStream()
+          .where((s) => s.state == AppState.APP_CLOSED)
+          // The link's errors are the link's to report.
+          .listen((_) => _closedOnFlipper(onClosed), onError: (Object _) {});
+    } else if (_stopFuture == null) {
+      // Failed with nothing open: no stop is coming to let these go.
+      _release();
+    }
     return result;
+  }
+
+  /// The app closed on the Flipper's side with the run open: the run is over,
+  /// and a stop has nothing to close.
+  void _closedOnFlipper(void Function()? onClosed) {
+    // The close a stop asked for: it is not running by then.
+    if (!_running) return;
+    LogService.info('[Emulate] the app closed on the Flipper');
+    _running = false;
+    // Not reset by a start: the next press would take itself for sent.
+    _txHeld = false;
+    _activeKey = null;
+    _release();
+    onClosed?.call();
   }
 
   Future<EmulateResult> _start(
@@ -503,18 +533,22 @@ class EmulateService {
     }
   }
 
-  /// Lets go of the session a start bound and the link it watched.
+  /// Lets go of the session a start bound, and of the link and the app it
+  /// watched.
   void _release() {
     _binding = null;
-    // Read into a local before the field is cleared. `guarded` calls its
+    // Read into locals before the fields are cleared. `guarded` calls its
     // task inside its `try`, so the body does start before the next line -
     // but relying on that to decide which subscription gets cancelled is a
     // worse thing to leave behind than one extra variable.
     final connection = _connection;
+    final closedThere = _closedThere;
     _connection = null;
+    _closedThere = null;
     unawaited(
-      guarded('[Emulate] release connection listener', () async {
+      guarded('[Emulate] release listeners', () async {
         await connection?.cancel();
+        await closedThere?.cancel();
       }),
     );
   }
