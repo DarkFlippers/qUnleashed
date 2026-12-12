@@ -19,8 +19,7 @@ import '../permission_notice.dart';
 /// So the explainer goes first, every time, and it names the three steps the
 /// system screen will ask for. This is the one action behind every storage
 /// notice in the app — the IR library and its settings dialog, Archive,
-/// Settings → Storage —
-/// rather than each one inventing its own copy.
+/// Settings → Storage — rather than each one inventing its own copy.
 ///
 /// Raises the system prompt if this install has never seen it, and otherwise
 /// opens app settings.
@@ -37,9 +36,9 @@ import '../permission_notice.dart';
 /// without a restart — waiting here for an answer the settings screen never
 /// gives would mean guessing at one.
 ///
-/// It does not read `PermissionScope` at all. It used to, to record the answer
-/// a second time, and a read from here is a listening one that subscribed the
-/// page offering the prompt to the record for the rest of its life: #475.
+/// It does not read `PermissionScope`: a read from a tap handler is a listening
+/// one, and it subscribed the page offering the prompt for the rest of its
+/// life. #475.
 Future<void> promptStorageAccess(BuildContext context) {
   // Wrapped whole, so the future handed to a tap handler provably cannot
   // reject. Everything inside is already guarded or catches its own except

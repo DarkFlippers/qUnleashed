@@ -120,17 +120,13 @@ Future<PermissionOutcome> readAndroidStoragePermission() async {
 ///
 /// A granted or denied answer goes to the sink before this returns, which is
 /// what clears a notice without waiting for the resume re-read.
-Future<PermissionOutcome> askForAndroidStoragePermission() async {
-  if (!io.Platform.isAndroid) return PermissionOutcome.unavailable;
+Future<void> askForAndroidStoragePermission() async {
+  if (!io.Platform.isAndroid) return;
   final permission = await _resolvePermission();
-  if (permission == null) return PermissionOutcome.unknown;
+  if (permission == null) return;
   final granted = await _requestOnce(permission);
-  if (granted == null) return PermissionOutcome.unknown;
-  final outcome = granted
-      ? PermissionOutcome.granted
-      : PermissionOutcome.denied;
-  _report(outcome);
-  return outcome;
+  if (granted == null) return;
+  _report(granted ? PermissionOutcome.granted : PermissionOutcome.denied);
 }
 
 /// Where the answer goes. Set once by the composition root.
