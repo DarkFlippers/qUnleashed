@@ -173,10 +173,12 @@ Future<void> rewindDeviceSettings({
 /// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
 /// relies on exactly that.
 ///
-/// The margin is 50 ms. Every link test passed at 20 ms locally, so the rest
-/// is for a slower runner and the first reconcile in a file, which pays for
-/// compiling the service. It was 150 ms, and the link files wait out this
-/// delay a few hundred times between them: the cut took the whole suite from
+/// The margin is 50 ms. Every link test passed at 5 ms locally, and some fail
+/// at 2: the margin covers the broadcast hop before the service starts its
+/// own debounce, then the reconcile's awaits. The rest is for a slower runner
+/// and the first reconcile in a file, which pays for compiling the service.
+/// It was 150 ms, and the link files wait out this delay some two hundred
+/// times between them: the cut took the whole suite from
 /// 161 s to 142 s on one machine. If a link test turns flaky on CI, raise it
 /// here, not in the test.
 ///

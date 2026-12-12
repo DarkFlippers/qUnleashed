@@ -1,10 +1,10 @@
 // How a layout-fit case pumps what it measures.
 //
-// The fit tests each carried the same block: an empty tree, `sizeView`, and a
+// Most fit tests carried the same block: an empty tree, `sizeView`, and a
 // `MaterialApp` in the app's theme with the text scaler in its `builder`. The
-// first line of it is the only one that matters and the easiest to drop: a
-// copy without it stays green while a second overflowing size goes unseen, and
-// only one copy said why. #468.
+// empty tree is the line easiest to drop: a copy without it stays green, and
+// a case that measures on past an overflow - a bisection, a sweep - stops
+// seeing the next one. Not every copy said why. #468.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
@@ -14,8 +14,8 @@ import 'view_size.dart';
 
 /// The app's dark theme on its default accent, which the fit cases render in.
 ///
-/// Built once: `buildAppTheme` runs an HSL loop per call, and every case would
-/// pay it again for the same answer.
+/// Built once: `ThemeData`'s constructor is not cheap, and every case would pay
+/// it again for the same answer.
 final ThemeData fitTheme = buildAppTheme(
   Brightness.dark,
   const Color(0xFFCC241D),
@@ -42,8 +42,9 @@ final ThemeData fitTheme = buildAppTheme(
 /// read them.
 ///
 /// The scaler goes in `MaterialApp.builder`, above every route. A harness that
-/// needs that slot for something else - `firmware_card_fit_test.dart` puts
-/// `DeviceScope` there - cannot use this and pumps the empty tree itself.
+/// needs that slot for something else - `firmware_card_fit_test.dart`, whose
+/// `wrapWithDevice` puts `DeviceScope` there - cannot use this and pumps the
+/// empty tree itself.
 Future<void> pumpFresh(
   WidgetTester tester, {
   required Widget home,

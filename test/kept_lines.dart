@@ -59,8 +59,8 @@ void recordKeptLines() {
 ///
 /// It lives next to the list it reads. In `firmware_fixture.dart`, where it
 /// started, reaching it dragged in the theme controller, the push service and
-/// the feed fakes, so a dozen files wrote a private `lines(fragment)` instead;
-/// #468 replaced them with this. An inline `keptLines.where(...)` with a
+/// the feed fakes. A dozen files carried a private `lines(fragment)` over the
+/// same list, and #468 replaced them with this. An inline `keptLines.where(...)` with a
 /// literal fragment is still common and is fine where it is read once.
 List<String> keptAbout(String fragment) =>
     keptLines.where((line) => line.contains(fragment)).toList();

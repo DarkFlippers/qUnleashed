@@ -100,7 +100,7 @@ void main() {
   /// overflow once per render object and `pumpWidget` reuses elements - so a
   /// second overflowing size in one case would throw nothing and read as a
   /// pass. `pump_fresh.dart` has the rest, and the next paragraph is why this
-  /// file pumps the empty tree itself rather than calling it.
+  /// file pumps the empty tree itself rather than calling `pumpFresh`.
   ///
   /// The scaler goes on inside `home` rather than through `MaterialApp.builder`
   /// because `wrapWithDevice` already uses that slot, for `DeviceScope`.
