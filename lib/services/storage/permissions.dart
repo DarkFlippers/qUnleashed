@@ -111,7 +111,8 @@ Future<PermissionOutcome> readAndroidStoragePermission() async {
   }
 }
 
-/// Raises the system prompt, once per process, and records that it happened.
+/// Raises the system prompt and records that it happened. The explainer raises
+/// it once per install, by checking `storageAskedStore` first.
 ///
 /// Called by the explainer dialog rather than by a file operation, which is
 /// the "ask in context, never at launch" half of #351: MANAGE_EXTERNAL_STORAGE

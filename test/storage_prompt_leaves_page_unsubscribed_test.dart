@@ -13,8 +13,8 @@
 //
 // Both ways out of the explainer are covered, because a read can sit on
 // either: "Not now" returns at once, and "Continue" asks. On the host the ask
-// answers `unavailable` before any plugin call, so neither path touches a
-// platform channel.
+// returns before any plugin call, so neither path touches a platform
+// channel.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/storage_permission.dart';
@@ -88,8 +88,8 @@ void main() {
       await _hostRebuildsAfter(tester, find.byType(FilledButton)),
       isFalse,
       reason:
-          'the ask path is where the answer used to be recorded a second '
-          'time, through a listening read',
+          'the ask path is where the record a listening read returned was '
+          'told the answer a second time',
     );
   });
 }

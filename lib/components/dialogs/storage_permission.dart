@@ -36,9 +36,10 @@ import '../permission_notice.dart';
 /// without a restart — waiting here for an answer the settings screen never
 /// gives would mean guessing at one.
 ///
-/// It does not read `PermissionScope`: a read from a tap handler is a listening
-/// one, and it subscribed the page offering the prompt for the rest of its
-/// life. #475.
+/// It does not read `PermissionScope`. Both its accessors are listening
+/// reads, and the one made here, with the page's context, subscribed that page
+/// to every later change of the record for the rest of its life. The answer
+/// reaches the record through the sink instead. #475.
 Future<void> promptStorageAccess(BuildContext context) {
   // Wrapped whole, so the future handed to a tap handler provably cannot
   // reject. Everything inside is already guarded or catches its own except
@@ -61,8 +62,8 @@ Future<void> _promptStorageAccess(BuildContext context) async {
   if (!asked) {
     // The answer reaches the record through the sink `_initCore` installs,
     // before the ask returns, so the notice clears the moment it is known.
-    // Guarded because a plugin that throws here would otherwise reject into
-    // the zone as an unlabelled `[uncaught]`. #23.
+    // Guarded on its own so a failure is logged as the ask rather than under
+    // the whole flow's label; the outer `guarded` would catch it regardless.
     await guarded(
       '[Permissions] asking for storage access',
       askForAndroidStoragePermission,
