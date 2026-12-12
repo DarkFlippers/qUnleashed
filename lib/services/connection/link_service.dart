@@ -277,8 +277,9 @@ class LinkService extends ChangeNotifier {
   /// this.
   ///
   /// Visible so the tests that wait it out are written in terms of it:
-  /// `settle()` in `test/link_fixture.dart` is this plus a margin, and assumes
-  /// this stays longer than that margin.
+  /// `settle()` in `test/link_fixture.dart` waits this plus a margin, longer
+  /// when a pass starts late, and assumes this stays longer than that margin
+  /// plus one of its polls.
   @visibleForTesting
   static const Duration usbDebounce = Duration(milliseconds: 250);
 
@@ -441,6 +442,14 @@ class LinkService extends ChangeNotifier {
   Timer? _usbTimer;
   bool _reconciling = false;
   bool _reconcileAgain = false;
+
+  /// How many reconcile passes have started: run, or put off because one was
+  /// already running - which is a pass too, since it is what decides to yield
+  /// a Bluetooth dial to a cable. Read by `settle()` in
+  /// `test/link_fixture.dart`, which says why. #676.
+  @visibleForTesting
+  int get passes => _passes;
+  int _passes = 0;
 
   final StreamController<FlipperDevice> _releasedCtrl =
       StreamController<FlipperDevice>.broadcast();
@@ -1044,6 +1053,7 @@ class LinkService extends ChangeNotifier {
   }
 
   Future<void> _reconcile() async {
+    _passes++;
     if (_reconciling) {
       _reconcileAgain = true;
       // Busy, and if what it is busy with is a Bluetooth connect nobody

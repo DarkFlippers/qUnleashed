@@ -107,7 +107,7 @@ void main() {
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(const {});
         await rewindDeviceSettings(usbAuto: false, bleAuto: false);
-        links = LinkService.forTest(client);
+        links = linkServiceFor(client);
         client.plugged();
         await settle();
       });
@@ -160,7 +160,7 @@ void main() {
         await rewindDeviceSettings(usbAuto: false, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
-        links = LinkService.forTest(client);
+        links = linkServiceFor(client);
         client.plugged();
         await settle();
       });

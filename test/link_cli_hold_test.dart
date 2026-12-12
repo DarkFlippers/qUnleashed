@@ -114,7 +114,7 @@ void main() {
     });
     await rewindDeviceSettings(usbAuto: usbAuto, bleAuto: bleAuto);
 
-    final service = LinkService.forTest(client);
+    final service = linkServiceFor(client);
     addTearDown(service.dispose);
     return service;
   }
@@ -244,7 +244,7 @@ void main() {
 
       links.releaseCli();
       park.complete();
-      await settle();
+      await settle(forReconcile: false);
 
       expect(hold.handed, isEmpty, reason: 'nobody is holding it now');
       expect(client.opened.single.closeCalls, 1);
@@ -411,7 +411,7 @@ void main() {
         hold.channel.die();
         client.plugged();
         await settle();
-        await settle();
+        await settle(forReconcile: false);
         expect(
           hold.failures,
           hasLength(1),
