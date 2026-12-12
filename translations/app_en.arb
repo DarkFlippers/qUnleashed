@@ -10229,6 +10229,21 @@
   "rkwStartTesting": "Start testing",
   "@rkwStartTesting": {"description": "Button that starts testing the keys a capture found."},
 
+  "rkwTestDeeper": "Test deeper",
+  "@rkwTestDeeper": {"description": "Checkbox before the tests start, and a button once they ran out without it: the tests also take the sectors and keys the reader showed during them, and blank keys."},
+
+  "rkwTestDeeperInfo": "What testing deeper does",
+  "@rkwTestDeeperInfo": {"description": "Tooltip of the (i) beside rkwTestDeeper."},
+
+  "rkwTestDeeperBody": "Off, the tests try only the keys the capture found.\n\nOn, a test that shows the reader going on to more sectors, or trying other keys, adds those to the tests. While no test has opened, they also try a blank card''s key in each sector. Turn it on when the capture''s keys alone do not open the reader: it can mean many more tests.",
+  "@rkwTestDeeperBody": {"description": "Body of the dialog the (i) beside rkwTestDeeper opens; its title is rkwTestDeeper."},
+
+  "rkwKeyAccepted": "accepted",
+  "@rkwKeyAccepted": {"description": "Screen-reader label of the check after a key in a finished test''s line: the reader took that key."},
+
+  "rkwKeyRefused": "refused",
+  "@rkwKeyRefused": {"description": "Screen-reader label of the cross after a key in a finished test''s line: the reader tried that sector with another key."},
+
 
   "rkwScreenEmulating": "Emulating",
   "@rkwScreenEmulating": {"description": "Beside the screen's caption while the Flipper emulates."},

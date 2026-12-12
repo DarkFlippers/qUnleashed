@@ -762,7 +762,7 @@ void main() {
     expect(_testStep(tester), l10n.rkwTestN(1));
     expect(_onScreen(l10n.rkwScreenTestKeys), findsOneWidget);
     expect(_onScreen(keyHex(3)), findsOneWidget);
-    expect(_onScreen(l10n.rkwKeyOf(1, 4)), findsOneWidget);
+    expect(_onScreen(l10n.rkwKeyOf(1, 3)), findsOneWidget);
     expect(_onScreen(l10n.rkwNextIfShut('0A ${keyHex(2)}')), findsOneWidget);
     expect(find.text(l10n.rkwScreenEmulating), findsOneWidget);
     expect(_verdictWords(tester), [
@@ -776,7 +776,7 @@ void main() {
     await _settle(tester);
     expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
     expect(_onScreen(keyHex(2)), findsOneWidget);
-    expect(_onScreen(l10n.rkwKeyOf(2, 4)), findsOneWidget);
+    expect(_onScreen(l10n.rkwKeyOf(2, 3)), findsOneWidget);
     expect(find.text(l10n.rkwHistoryTitle), findsOneWidget);
     expect(find.text(l10n.rkwTestN(1)), findsOneWidget);
     expect(find.text(l10n.rkwHistoryShut), findsOneWidget);
@@ -835,6 +835,9 @@ void main() {
     );
     await tester.tap(find.text(l10n.rkwDone));
     await _settle(tester);
+    // Blank keys are a deeper test's.
+    await tester.tap(find.text(l10n.rkwTestDeeper));
+    await tester.pump();
     await tester.tap(find.text(l10n.rkwStartTesting));
     await _settle(tester);
     h.device.onStop = readerRound(const [], [authLine(14, 'A', ok: 1)]);
@@ -957,6 +960,82 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyO);
     await _settle(tester);
     expect(find.text(l10n.rkwOpenedHeading(2)), findsOneWidget);
+  });
+
+  group('testing deeper', () {
+    testWidgets('the (i) beside the box says what it does', (tester) async {
+      await _started(
+        tester,
+        setUp: (d) => d.onStop = _reader(threeKeys(), failed: 6),
+      );
+      await tester.tap(find.text(l10n.rkwDone));
+      await _settle(tester);
+
+      await tester.tap(find.byTooltip(l10n.rkwTestDeeperInfo));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.rkwTestDeeperBody), findsOneWidget);
+      await tester.tap(find.text(l10n.commonGotIt));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.rkwTestDeeperBody), findsNothing);
+
+      bool ticked() => tester.widget<Checkbox>(find.byType(Checkbox)).value!;
+      expect(ticked(), isFalse);
+      await tester.tap(find.text(l10n.rkwTestDeeper));
+      await tester.pump();
+      expect(ticked(), isTrue);
+    });
+
+    /// The reader under key 3 going on to sector 1 and refusing it.
+    void Function(Map<String, String>) onToSector1() => readerRound(
+      [line(5, 5, sector: 1, uid: _cuid)],
+      [authLine(0, 'A', ok: 1), authLine(1, 'A', failed: 2)],
+    );
+
+    testWidgets('once the tests ran out, Test deeper goes on, and a finished '
+        "test marks what the reader made of each key", (tester) async {
+      final h = await _testing(tester);
+      h.device.onStop = onToSector1();
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+      h.device.onStop = _reader(const [], failed: 1);
+      for (var i = 0; i < 2; i++) {
+        expect(find.text(l10n.rkwTestDeeper), findsNothing);
+        await tester.tap(find.text(l10n.rkwNotOpened));
+        await _settle(tester);
+      }
+
+      Finder mark(String label) =>
+          find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label);
+      expect(find.text('1A FFFFFFFFFFFF'), findsOneWidget);
+      expect(mark(l10n.rkwKeyAccepted), findsOneWidget);
+      expect(mark(l10n.rkwKeyRefused), findsNWidgets(3));
+
+      await tester.tap(find.text(l10n.rkwTestDeeper));
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwTestTitle(4)), findsOneWidget);
+      expect(_onScreen(keyHex(5)), findsOneWidget);
+    });
+
+    testWidgets('back at a test that opened, Test deeper is what comes next', (
+      tester,
+    ) async {
+      final h = await _opened(tester);
+      h.device.onStop = onToSector1();
+      await tester.tap(find.text(l10n.rkwKeepTesting));
+      await _settle(tester);
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+      h.device.onStop = _reader(const [], failed: 1);
+      await tester.tap(find.text(l10n.rkwNotOpened));
+      await _settle(tester);
+      expect(find.text(l10n.rkwKeepTesting), findsNothing);
+
+      await tester.tap(find.text(l10n.rkwTestDeeper));
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwTestTitle(4)), findsOneWidget);
+    });
   });
 
   testWidgets('the test controls take the app action look', (tester) async {

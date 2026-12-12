@@ -161,11 +161,12 @@ class ReaderKeySlot {
   /// The keys to test for it, in the order tested: any the reader wrote to
   /// it, then each capture's in reverse of the order the reader first tried
   /// them, since a reader trying one key per system in turn was seen to end
-  /// on the card's own. Once every combination of the keys found was tested,
-  /// a test may also leave it at the blank card's key.
+  /// on the card's own.
   final List<String> keys;
 
-  /// What the tests give it in turn: [keys], then the blank card's key.
+  /// What the tests give it in turn: [keys], then testing deeper while no
+  /// test has opened, the blank card's key, once every combination of
+  /// [keys] was tested.
   final List<String> candidates;
 
   /// Reached only inside another sector's session, so no key of its own can
@@ -197,8 +198,17 @@ enum ReaderKeyVerdict {
   refused,
 }
 
-/// A test the user answered.
-typedef ReaderKeyTested = ({ReaderKeyTest test, bool opened});
+/// What a round showed of one sector key the reader reached: the key the
+/// card held there, and what the reader made of it.
+typedef ReaderKeyReached = ({String? key, ReaderKeyVerdict verdict});
+
+/// A test the user answered, and every sector key the reader reached in it,
+/// in the test's or not.
+typedef ReaderKeyTested = ({
+  ReaderKeyTest test,
+  bool opened,
+  Map<ReaderSlot, ReaderKeyReached> reached,
+});
 
 /// What the user made of a test round.
 enum _Answer { opened, shut, again, stop }
@@ -458,16 +468,21 @@ class ReaderKeyWizard extends ChangeNotifier {
   /// reader.
   bool _missed = false;
 
-  /// Every sector key the reader authenticated to.
-  final _seen = <ReaderSlot>{};
+  /// What every round found.
+  final _found = _Found();
 
-  /// Those it made a plain auth to that failed: its own nonces can say its key.
-  final _plainFailed = <ReaderSlot>{};
+  /// What the captures found: all the tests combine unless [deeper].
+  final _captured = _Found();
 
-  /// Those it reached inside another's session with a key the dump lacked.
-  final _nestedFailed = <ReaderSlot>{};
+  /// What the round being read back adds to: a test's adds nothing to
+  /// [_captured].
+  List<_Found> get _finding => [_found, if (_test == null) _captured];
 
-  final _keys = <ReaderSlot, List<String>>{};
+  bool _deeper = false;
+
+  /// What the round being read back showed of each sector key the reader
+  /// reached.
+  Map<ReaderSlot, ReaderKeyReached> _reached = const {};
 
   /// Those whose attack threw.
   final _crackFailed = <ReaderSlot>{};
@@ -501,30 +516,58 @@ class ReaderKeyWizard extends ChangeNotifier {
   bool get canCapture => _tests < readerKeyTestCap;
   ReaderKeyWizardState get state => _state;
 
-  /// What the run has learnt, by sector, key A before B.
-  List<ReaderKeySlot> get slots {
-    final sorted = [..._seen]..sort(_bySlot);
-    return [for (final slot in sorted) _slotOf(slot, sorted)];
+  /// Whether the tests go past what the captures found: to sector keys the
+  /// reader reaches only in a test and the keys it tries there, and while no
+  /// test has opened, to the blank card's key. Off, a reader that checks
+  /// one sector key per system it knows meets far fewer tests.
+  bool get deeper => _deeper;
+  set deeper(bool value) {
+    if (value == _deeper) return;
+    _deeper = value;
+    if (!_disposed) notifyListeners();
   }
 
-  ReaderKeySlot _slotOf(ReaderSlot slot, List<ReaderSlot> sorted) {
-    final keys = _keysOf(slot, sorted).toList();
+  /// The tests ran out short of [deeper], and with it on more are left.
+  bool get canTestDeeper =>
+      _tests < readerKeyTestCap &&
+      switch (_state) {
+        WizardOpened(more: false, :final test) =>
+          _untested(deeper: true, also: test.keys) != null,
+        WizardStuck(why: ReaderKeyStuck.allTested) =>
+          _untested(deeper: true) != null,
+        _ => false,
+      };
+
+  /// What the tests combine, by sector, key A before B.
+  List<ReaderKeySlot> get slots => _slotsOf(deeper: _deeper);
+
+  List<ReaderKeySlot> _slotsOf({required bool deeper}) {
+    final found = deeper ? _found : _captured;
+    final blank = deeper && !_history.any((t) => t.opened);
+    final sorted = [...found.seen]..sort(compareReaderSlots);
+    return [
+      for (final slot in sorted) _slotOf(found, slot, sorted, blank: blank),
+    ];
+  }
+
+  ReaderKeySlot _slotOf(
+    _Found found,
+    ReaderSlot slot,
+    List<ReaderSlot> sorted, {
+    required bool blank,
+  }) {
+    final keys = found.keysOf(slot, sorted).toList();
     return ReaderKeySlot(
       slot: slot,
       keys: List.unmodifiable(keys),
-      candidates: List.unmodifiable({...keys, ?_blank.keyOf(slot.$1, slot.$2)}),
-      nestedOnly: _nestedOnly(slot),
+      candidates: List.unmodifiable({
+        ...keys,
+        if (blank) ?_blank.keyOf(slot.$1, slot.$2),
+      }),
+      nestedOnly: found.nestedOnly(slot),
       crackFailed: _crackFailed.contains(slot),
     );
   }
-
-  bool _nestedOnly(ReaderSlot slot) =>
-      _nestedFailed.contains(slot) && !_plainFailed.contains(slot);
-
-  Iterable<String> _keysOf(ReaderSlot slot, List<ReaderSlot> sorted) =>
-      _nestedOnly(slot)
-      ? {...?_keys[slot], for (final other in sorted) ...?_keys[other]}
-      : _keys[slot] ?? const [];
 
   bool get _emulating => _state is WizardCapturing || _state is WizardTesting;
 
@@ -605,6 +648,15 @@ class ReaderKeyWizard extends ChangeNotifier {
       case _:
         return;
     }
+    _missed = false;
+    await _next();
+  }
+
+  /// Turns [deeper] on where the tests ran out without it, and goes on.
+  Future<void> testDeeper() async {
+    if (!canTestDeeper) return;
+    if (_state case WizardOpened(:final test)) _rounds.add(test.keys);
+    _deeper = true;
     _missed = false;
     await _next();
   }
@@ -926,7 +978,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     if (test != null && _answer == _Answer.again) return _startTest(test);
     if (test != null && _answer == _Answer.stop) return _stopTests(test);
     if (_answer == _Answer.opened) {
-      _history.add((test: test!, opened: true));
+      _history.add((test: test!, opened: true, reached: _reached));
       final opened = WizardOpened(
         test,
         _dump,
@@ -936,7 +988,9 @@ class ReaderKeyWizard extends ChangeNotifier {
       _lastOpened = opened;
       return _emit(opened);
     }
-    if (test != null && !_missed) _history.add((test: test, opened: false));
+    if (test != null && !_missed) {
+      _history.add((test: test, opened: false, reached: _reached));
+    }
     if (test == null && !_missed && slots.any((s) => s.keys.isNotEmpty)) {
       return _emit(
         WizardCaptured(elapsed: _elapsed, live: _lastLive, byItself: _byItself),
@@ -996,17 +1050,29 @@ class ReaderKeyWizard extends ChangeNotifier {
     };
     // A test stopped unanswered is not one tested.
     if (round.isNotEmpty && _answer != _Answer.stop) _rounds.add(round);
+    _reached = {
+      for (final auth in auths)
+        (auth.sector, auth.keyType): (
+          key: round[(auth.sector, auth.keyType)],
+          // As followed live: one auth that passed makes it the reader's.
+          verdict: auth.ok > 0
+              ? ReaderKeyVerdict.accepted
+              : ReaderKeyVerdict.refused,
+        ),
+    };
     // A test the reader got to none of the keys of was cut short, as by the
     // Flipper leaving the field: it runs again.
     final test = _test;
     _missed = test == null
         ? round.isEmpty
         : !round.keys.any(test.keys.containsKey);
-    for (final auth in auths) {
-      final slot = (auth.sector, auth.keyType);
-      _seen.add(slot);
-      if (auth.failed > 0) _plainFailed.add(slot);
-      if (auth.nestedFailed > 0) _nestedFailed.add(slot);
+    for (final found in _finding) {
+      for (final auth in auths) {
+        final slot = (auth.sector, auth.keyType);
+        found.seen.add(slot);
+        if (auth.failed > 0) found.plainFailed.add(slot);
+        if (auth.nestedFailed > 0) found.nestedFailed.add(slot);
+      }
     }
     if (written != null) _takeWritten(written);
     _shadowUnread = false;
@@ -1020,8 +1086,10 @@ class ReaderKeyWizard extends ChangeNotifier {
       for (final keyType in MfcKeyType.values) {
         final key = written.keyOf(sector, keyType);
         if (key == null || key == _dump.keyOf(sector, keyType)) continue;
-        final keys = _keys.putIfAbsent((sector, keyType), () => []);
-        if (!keys.contains(key)) keys.insert(0, key);
+        for (final found in _finding) {
+          final keys = found.keys.putIfAbsent((sector, keyType), () => []);
+          if (!keys.contains(key)) keys.insert(0, key);
+        }
       }
     }
     _dump = written;
@@ -1108,15 +1176,21 @@ class ReaderKeyWizard extends ChangeNotifier {
   }
 
   /// The first combination no round met, nor [also]: of the keys found, then
-  /// with the blank card's key too; null when every one was.
-  Map<ReaderSlot, String>? _untested({Map<ReaderSlot, String?>? also}) =>
-      _firstUnmet(blank: false, also: also) ??
-      _firstUnmet(blank: true, also: also);
+  /// of the candidates; null when every one was.
+  Map<ReaderSlot, String>? _untested({
+    Map<ReaderSlot, String?>? also,
+    bool? deeper,
+  }) {
+    final slots = _slotsOf(deeper: deeper ?? _deeper);
+    return _firstUnmet(slots, blank: false, also: also) ??
+        _firstUnmet(slots, blank: true, also: also);
+  }
 
-  /// The first combination no round met, nor [also], each sector key with
-  /// keys taking its keys, or its candidates when [blank], in turn, the last
-  /// turning fastest; null when every one was.
-  Map<ReaderSlot, String>? _firstUnmet({
+  /// The first combination of [slots] no round met, nor [also], each sector
+  /// key with keys taking its keys, or its candidates when [blank], in turn,
+  /// the last turning fastest; null when every one was.
+  Map<ReaderSlot, String>? _firstUnmet(
+    List<ReaderKeySlot> slots, {
     required bool blank,
     Map<ReaderSlot, String?>? also,
   }) {
@@ -1213,7 +1287,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     }
   }
 
-  /// Cracks this round's nonces into [_keys], and the sector keys whose
+  /// Cracks this round's nonces into [_finding], and the sector keys whose
   /// attack threw into [_crackFailed]; throws [NativeEngineUnavailable] when
   /// there is no engine to attack with, which no later round will have either.
   Future<void> _crack(List<MfKey32Nonce> nonces) async {
@@ -1225,7 +1299,7 @@ class ReaderKeyWizard extends ChangeNotifier {
     KnownKeyFilter found;
     try {
       found = _filterOver({
-        for (final keys in _keys.values) ...keys,
+        for (final keys in _found.keys.values) ...keys,
         ...?_lastLive?.keys.map((k) => k.key),
       });
     } catch (e, st) {
@@ -1261,10 +1335,12 @@ class ReaderKeyWizard extends ChangeNotifier {
         }
         // Found in the order the reader first tried them, those found before
         // among them; reversed, the end of the reader's turn goes first.
-        final known = _keys.putIfAbsent(slot, () => []);
-        for (final key in recovery.keys.reversed) {
-          final hex = formatMifareKey(key.toInt());
-          if (!known.contains(hex)) known.add(hex);
+        for (final found in _finding) {
+          final known = found.keys.putIfAbsent(slot, () => []);
+          for (final key in recovery.keys.reversed) {
+            final hex = formatMifareKey(key.toInt());
+            if (!known.contains(hex)) known.add(hex);
+          }
         }
         if (_disposed) break;
       }
@@ -1308,5 +1384,28 @@ class ReaderKeyWizard extends ChangeNotifier {
   }
 }
 
-int _bySlot(ReaderSlot a, ReaderSlot b) =>
+/// What rounds showed of the reader's sector keys.
+class _Found {
+  /// Every sector key the reader authenticated to.
+  final seen = <ReaderSlot>{};
+
+  /// Those it made a plain auth to that failed: its own nonces can say its key.
+  final plainFailed = <ReaderSlot>{};
+
+  /// Those it reached inside another's session with a key the dump lacked.
+  final nestedFailed = <ReaderSlot>{};
+
+  final keys = <ReaderSlot, List<String>>{};
+
+  bool nestedOnly(ReaderSlot slot) =>
+      nestedFailed.contains(slot) && !plainFailed.contains(slot);
+
+  Iterable<String> keysOf(ReaderSlot slot, List<ReaderSlot> sorted) =>
+      nestedOnly(slot)
+      ? {...?keys[slot], for (final other in sorted) ...?keys[other]}
+      : keys[slot] ?? const [];
+}
+
+/// Sector keys by sector, key A before B.
+int compareReaderSlots(ReaderSlot a, ReaderSlot b) =>
     a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.index.compareTo(b.$2.index);

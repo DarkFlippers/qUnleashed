@@ -176,7 +176,7 @@ class _History extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
-        for (final (:test, :opened) in history.reversed)
+        for (final (:test, :opened, :reached) in history.reversed)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
@@ -216,20 +216,70 @@ class _History extends StatelessWidget {
                           ),
                         ],
                       ),
-                      Text(
-                        _keysLine(context, test.keys),
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          color: colors.textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
+                      _ReachedLine(keys: test.keys, reached: reached),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// A finished test's keys and the others the reader reached, at the keys
+/// the card held there, each with what the reader made of it. A key keeps
+/// to one line with its mark.
+class _ReachedLine extends StatelessWidget {
+  const _ReachedLine({required this.keys, required this.reached});
+
+  final Map<ReaderSlot, String> keys;
+  final Map<ReaderSlot, ReaderKeyReached> reached;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final line = {
+      for (final MapEntry(key: slot, value: key) in keys.entries)
+        slot: (key: key, verdict: reached[slot]?.verdict),
+      for (final MapEntry(key: slot, value: (:key, :verdict))
+          in reached.entries)
+        if (!keys.containsKey(slot)) slot: (key: key ?? '?', verdict: verdict),
+    };
+    final style = TextStyle(
+      fontFamily: 'monospace',
+      color: colors.textSecondary,
+      fontSize: 13,
+    );
+    return Wrap(
+      spacing: 14,
+      runSpacing: 2,
+      children: [
+        for (final slot in line.keys.toList()..sort(compareReaderSlots))
+          if (line[slot] case (:final key, :final verdict)?)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                Text('${_slotShort(context, slot)} $key', style: style),
+                if (verdict != null)
+                  verdict == ReaderKeyVerdict.accepted
+                      ? Icon(
+                          Icons.check,
+                          size: 14,
+                          color: colors.success,
+                          semanticLabel: l10n.rkwKeyAccepted,
+                        )
+                      : Icon(
+                          Icons.close,
+                          size: 14,
+                          color: colors.danger,
+                          semanticLabel: l10n.rkwKeyRefused,
+                        ),
+              ],
+            ),
       ],
     );
   }

@@ -131,6 +131,8 @@ class _CapturedStep extends StatelessWidget {
   const _CapturedStep({
     required this.state,
     required this.keys,
+    required this.deeper,
+    required this.onDeeper,
     required this.onTest,
     required this.onCaptureAgain,
   });
@@ -139,6 +141,11 @@ class _CapturedStep extends StatelessWidget {
 
   /// How many keys the run has found, summed over its sector keys.
   final int keys;
+
+  /// [ReaderKeyWizard.deeper], and what sets it.
+  final bool deeper;
+  final ValueChanged<bool> onDeeper;
+
   final VoidCallback onTest;
 
   /// Null once the run may capture no more.
@@ -173,6 +180,21 @@ class _CapturedStep extends StatelessWidget {
               )
             else
               CheckLine(l10n.rkwCheckStopped, state: CheckState.stopped),
+          ],
+        ),
+        Row(
+          children: [
+            CheckOption(
+              value: deeper,
+              label: l10n.rkwTestDeeper,
+              onChanged: onDeeper,
+            ),
+            InfoButton(
+              tooltip: l10n.rkwTestDeeperInfo,
+              title: l10n.rkwTestDeeper,
+              body: l10n.rkwTestDeeperBody,
+              compact: true,
+            ),
           ],
         ),
         Wrap(

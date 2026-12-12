@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../components/check_line.dart';
+import '../../../components/check_option.dart';
 import '../../../components/format.dart';
 import '../../../components/hex_slots.dart';
+import '../../../components/info_button.dart';
 import '../../../components/info_panel.dart';
 import '../../../components/key_cap.dart';
 import '../../../components/name_rule.dart';
@@ -807,6 +809,10 @@ class _Run extends StatelessWidget {
       label: l10n.rkwCaptureAgain,
       onPressed: run('capture', wizard.startCapture),
     );
+    final testDeeper = (
+      label: l10n.rkwTestDeeper,
+      onPressed: run('test deeper', wizard.testDeeper),
+    );
     final state = wizard.state;
     final identity = wizard.identity;
     final step = switch (state) {
@@ -833,6 +839,8 @@ class _Run extends StatelessWidget {
         _CapturedStep(
           state: state,
           keys: keys,
+          deeper: wizard.deeper,
+          onDeeper: (value) => wizard.deeper = value,
           onTest: run('test', wizard.startTesting),
           onCaptureAgain: wizard.canCapture
               ? run('capture', wizard.startCapture)
@@ -886,6 +894,8 @@ class _Run extends StatelessWidget {
                   label: l10n.rkwKeepTesting,
                   onPressed: run('keep testing', wizard.keepTesting),
                 )
+              : wizard.canTestDeeper
+              ? testDeeper
               : wizard.canCapture
               ? captureAgain
               : null,
@@ -899,11 +909,22 @@ class _Run extends StatelessWidget {
           ReaderKeyStuck.tooMany => l10n.rkwTooMany(wizard.testsRun),
         }),
         const SizedBox(height: 24),
-        if (wizard.canCapture)
-          OutlinedButton(
-            onPressed: captureAgain.onPressed,
-            child: Text(captureAgain.label),
-          ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            if (wizard.canTestDeeper)
+              FilledButton(
+                onPressed: testDeeper.onPressed,
+                child: Text(testDeeper.label),
+              ),
+            if (wizard.canCapture)
+              OutlinedButton(
+                onPressed: captureAgain.onPressed,
+                child: Text(captureAgain.label),
+              ),
+          ],
+        ),
         if (wizard.history.isNotEmpty) ...[
           const SizedBox(height: 24),
           _History(wizard.history),
