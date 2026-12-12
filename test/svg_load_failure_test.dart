@@ -183,8 +183,8 @@ void main() {
       isNotEmpty,
       reason:
           'and the QSvg records through recordSvgLoadFailure - if one of '
-          'these is '
-          'empty the two keys have collided and one failure was swallowed',
+          'these is empty the two keys have collided and one failure was '
+          'swallowed',
     );
   });
 

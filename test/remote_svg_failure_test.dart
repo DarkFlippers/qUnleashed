@@ -110,12 +110,13 @@ void main() {
       reason:
           'caught and not warning, which is the opposite of the level a '
           'bundled asset earns: recordSvgLoadFailure is told the bytes came '
-          'from a server, since the parser throws the same StateError either '
-          'way. A third-party server returning an HTML error page is not a '
-          'packaging defect in this app, is not permanent, and is not the '
-          'same for every user, so nobody should be alerted for it. A bundled '
+          'from a server, since what the parser throws depends on the bytes '
+          'and not on where they came from. A third-party server returning an '
+          'HTML error page is not a packaging defect in this app, is not '
+          'permanent, and is not the same for every user, so nobody should be '
+          'alerted for it. A bundled '
           'asset that will not load goes to warning '
-          '(svg_load_failure_test.dart, bundled_svg_parse_failure_test.dart)',
+          '(svg_load_failure_test.dart, bundled_svg_failure_level_test.dart)',
     );
 
     clearKeptLines();

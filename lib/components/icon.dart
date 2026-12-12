@@ -41,13 +41,9 @@ void debugForgetRecordedIconFailures() =>
 /// builder-less rule beside it would not: a hand-rolled builder calling this
 /// passes that one.
 ///
-/// [bundled] is the provenance, and it picks the level: an asset of ours that
-/// will not load is a packaging defect and alerts, bytes a server sent are
-/// not and are only kept. The caller always knows which it holds, and no
-/// error type does - the parser's error depends on the bytes and not on where
-/// they came from, which is why this is a parameter rather than a type read.
-/// `_RasterIconCache._keepOnce`'s doc has the argument, and the one exception:
-/// a machine that would not run the parse at all.
+/// [bundled] is the provenance, and it picks the level. It is a parameter
+/// rather than a type read because the caller always knows which it holds and
+/// no error type does: `_RasterIconCache._keepOnce`'s doc has the argument.
 ///
 /// Anything after a `?` or `#` is dropped from [label] first: `_recorded`'s
 /// doc says why that matters. Unconditional, because an asset path contains
@@ -219,11 +215,11 @@ class _RasterIconCache {
   ///
   /// A bundled asset that will not load or parse is a packaging defect:
   /// missing, or a truncated `.svg` after a bad merge, it is deterministic,
-  /// permanent, the same for every user, and somebody owns it. [bundled] is
-  /// true and it goes to [LogService.warn], the level that alerts, because before
-  /// #441 it was a crash report, which is the wrong *form* for it but did get
-  /// somebody's attention. Dropping it to a level nothing alerts on would have
-  /// traded a loud wrong behaviour for a quiet one.
+  /// permanent, the same for every user, and somebody owns it. It goes to
+  /// [LogService.warn], the level that alerts, because before #441 it was a
+  /// crash report, which is the wrong *form* for it but did get somebody's
+  /// attention. Dropping it to a level nothing alerts on would have traded a
+  /// loud wrong behaviour for a quiet one.
   ///
   /// `dart:ui` refusing a raster surface is the environment and not a defect
   /// (QUNLEASHED-28 is a two-core machine with 4 GB), so there is nothing to
@@ -231,15 +227,8 @@ class _RasterIconCache {
   /// the report afterwards. Either way the icon is already an empty box by the
   /// time this runs, so neither level changes what the user sees.
   ///
-  /// [bundled] comes from where the failure happened, not from its type. A
-  /// file that will not parse fails in `package:xml` with an
-  /// `XmlParserException` - an `Exception`, like a refused surface - or with
-  /// `StateError('Invalid SVG data')` when it has no `<svg>` root, and
-  /// `flutter_svg` throws no [FlutterError] at all. So a type read could only
-  /// tell a missing file from everything else, and kept a file that would not
-  /// parse at `caught`: #512. [_rasterize] marks a failure of the load with
-  /// [_BundledAssetFailure], and [resolve] unwraps it. [_keepOnce] still keeps
-  /// a bundled failure at `caught` when the machine caused it.
+  /// [bundled] comes from where the failure happened, not from its type:
+  /// [_BundledAssetFailure] has why, and [_keepOnce] decides the level.
   void _record({
     required String label,
     required int pixelSize,
@@ -271,10 +260,9 @@ class _RasterIconCache {
   /// can tell a corrupt file in our own bundle from an HTML error page a
   /// catalog served. The caller always knows:
   ///
-  ///  * **Bundled** - missing or unparseable, it is a packaging defect:
-  ///    deterministic, permanent, the same for every user, and somebody here
-  ///    owns it. [LogService.warn], the level that alerts, as on the
-  ///    rasterize path.
+  ///  * **Bundled** - missing or unparseable, it is a packaging defect
+  ///    exactly as on the rasterize path, where [_record] has why:
+  ///    [LogService.warn], the level that alerts.
   ///  * **Remote** - a third-party server returning something that is not an
   ///    SVG is not this app's defect, is not permanent, and is not the same for
   ///    every user. [LogService.caught] keeps it for whoever reads the report;
@@ -355,11 +343,8 @@ class _RasterIconCache {
     try {
       info = await vg.loadPicture(SvgAssetLoader(asset), null);
     } catch (error, stack) {
-      // Up to here is reading and parsing our own file; after it is drawing
-      // with `dart:ui`. Marked here because only the position tells a file
-      // that will not parse from a refused surface: both are `Exception`s.
-      // The parse runs in an isolate outside debug builds, and a machine that
-      // will not run it is sorted out by `_keepOnce`, not here.
+      // Up to here is our own file, after it is `dart:ui`; the position is
+      // the only signal, and `_BundledAssetFailure` has why.
       Error.throwWithStackTrace(_BundledAssetFailure(error), stack);
     }
     try {
@@ -430,9 +415,16 @@ class _RasterIconCache {
   }
 }
 
-/// A bundled asset that would not load or parse, as [_RasterIconCache.resolve]
-/// receives it from [_RasterIconCache._rasterize]: only the position of the
-/// failure tells it from a surface `dart:ui` refused. #512.
+/// A failure of [_RasterIconCache._rasterize]'s load - reading and parsing a
+/// bundled asset - as against drawing it with `dart:ui` afterwards. #512.
+///
+/// The position is the only signal. A truncated file fails in `package:xml`
+/// with an `XmlParserException`, an `Exception` like a refused surface, or
+/// with `StateError('Invalid SVG data')` when it has no `<svg>` root, and
+/// `flutter_svg` throws no [FlutterError] at all: a type read could only tell
+/// a missing file from everything else, and kept one that would not parse at
+/// `caught`. [_RasterIconCache.resolve] unwraps it before anything is recorded
+/// or thrown on.
 class _BundledAssetFailure {
   const _BundledAssetFailure(this.cause);
 

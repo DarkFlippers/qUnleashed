@@ -1,21 +1,11 @@
-// A bundled SVG that will not parse is a packaging defect, and alerts; a
-// bundled one the machine would not process is not, and is only kept. #512.
+// A bundled SVG that will not parse alerts; one the machine would not process
+// is only kept. #512. Why is in `icon.dart`, on `_BundledAssetFailure` and
+// `_RasterIconCache._keepOnce`, and is not retold here.
 //
-// The rasterize path used to pick its level from the error's type. The asset
-// bundle throws `FlutterError` for a file it does not hold, which alerted; the
-// parser throws an `XmlParserException` for one cut off mid-tag, an
-// `Exception` just like `dart:ui`'s surface refusal, and was kept at `caught`.
-// A truncated `.svg` shipped after a bad merge is permanent and the same for
-// every user, so it now alerts like a missing one: `_rasterize` marks a
-// failure of the load apart from everything after it.
-//
-// The load is not only our file, though. Outside debug builds `flutter_svg`
-// parses in an isolate it spawns, and Linux with its working directory gone
-// answers `PathNotFoundException` from `Isolate.spawn` for every icon on
-// screen - in the field, and kept at `caught` before the mark existed. Under
-// `flutter test` the parse runs inline and spawns nothing, so the second case
-// throws the field's exception from the asset channel instead: same region,
-// same type, and the level is read from the type.
+// In the field the machine case is `Isolate.spawn` failing inside the parse.
+// Under `flutter test` the parse runs inline and spawns nothing, so the second
+// case throws the field's exception from the asset channel instead: the same
+// region and the same type, and the level is read from the type.
 //
 // The surface half - a failure past the load stays at `caught` - is in
 // `icon_rasterize_failure_test.dart`, which keeps the harness's real assets.
