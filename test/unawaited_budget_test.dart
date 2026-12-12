@@ -141,7 +141,7 @@ const Map<String, int> kBudget = {
   // `icon.dart` and `remote_image.dart` both `unawaited(_map.remove(key))` in
   // a `finally`, and what `remove` hands back is *this very future* - awaiting
   // it could not return, and attaching a handler to it would log every failed
-  // rasterize a second time, next to the `rethrow` that is the real report.
+  // rasterize a second time, next to the throw that is the real report.
   // Both comments already say so.
   //
   // `notification.dart` forwards an AnimationController. A plain TickerFuture

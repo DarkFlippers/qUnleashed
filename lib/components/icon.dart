@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io' show FileSystemException;
+import 'dart:isolate' show IsolateSpawnException, RemoteError;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -42,9 +44,10 @@ void debugForgetRecordedIconFailures() =>
 /// [bundled] is the provenance, and it picks the level: an asset of ours that
 /// will not load is a packaging defect and alerts, bytes a server sent are
 /// not and are only kept. The caller always knows which it holds, and no
-/// error type does - the parser raises the same `StateError` either way, which
-/// is why this is a parameter rather than a type read. `_recordLoad`'s doc has
-/// the argument.
+/// error type does - the parser's error depends on the bytes and not on where
+/// they came from, which is why this is a parameter rather than a type read.
+/// `_RasterIconCache._keepOnce`'s doc has the argument, and the one exception:
+/// a machine that would not run the parse at all.
 ///
 /// Anything after a `?` or `#` is dropped from [label] first: `_recorded`'s
 /// doc says why that matters. Unconditional, because an asset path contains
@@ -68,7 +71,8 @@ void recordSvgLoadFailure({
     (named, null),
     '[QIconCache] load failed asset=$named: '
     '${LogService.describe(error, stack)}',
-    alerts: bundled,
+    bundled: bundled,
+    error: error,
   );
 }
 
@@ -104,7 +108,7 @@ class _RasterIconCache {
   /// What has already been recorded, so each is said once.
   ///
   /// Two shapes share it: `(label, pixelSize)` from [_record] for a rasterize,
-  /// and `(label, null)` from [_recordLoad] for a load.
+  /// and `(label, null)` from [recordSvgLoadFailure] for a load.
   ///
   /// The record has to be bounded somewhere other than the call site. A failure
   /// is re-asked by every later [_QIconState] carrying that key - `_ready`
@@ -188,7 +192,7 @@ class _RasterIconCache {
           pixelSize: pixelSize,
           error: cause,
           stack: stack,
-          alerts: bundled,
+          bundled: bundled,
         );
         Error.throwWithStackTrace(cause, stack);
       } finally {
@@ -215,8 +219,8 @@ class _RasterIconCache {
   ///
   /// A bundled asset that will not load or parse is a packaging defect:
   /// missing, or a truncated `.svg` after a bad merge, it is deterministic,
-  /// permanent, the same for every user, and somebody owns it. [alerts] is true
-  /// and it goes to [LogService.warn], the level that alerts, because before
+  /// permanent, the same for every user, and somebody owns it. [bundled] is
+  /// true and it goes to [LogService.warn], the level that alerts, because before
   /// #441 it was a crash report, which is the wrong *form* for it but did get
   /// somebody's attention. Dropping it to a level nothing alerts on would have
   /// traded a loud wrong behaviour for a quiet one.
@@ -227,39 +231,45 @@ class _RasterIconCache {
   /// the report afterwards. Either way the icon is already an empty box by the
   /// time this runs, so neither level changes what the user sees.
   ///
-  /// [alerts] comes from where the failure happened, not from its type. The
-  /// parser raises `StateError('Invalid SVG data')` and `flutter_svg` throws no
-  /// [FlutterError] at all, so a type read could only tell a missing file from
-  /// a surface, and kept a file that would not parse at `caught`: #512.
-  /// [_rasterize] marks a failure of the load with [_BundledAssetFailure], and
-  /// [resolve] unwraps it.
+  /// [bundled] comes from where the failure happened, not from its type. A
+  /// file that will not parse fails in `package:xml` with an
+  /// `XmlParserException` - an `Exception`, like a refused surface - or with
+  /// `StateError('Invalid SVG data')` when it has no `<svg>` root, and
+  /// `flutter_svg` throws no [FlutterError] at all. So a type read could only
+  /// tell a missing file from everything else, and kept a file that would not
+  /// parse at `caught`: #512. [_rasterize] marks a failure of the load with
+  /// [_BundledAssetFailure], and [resolve] unwraps it. [_keepOnce] still keeps
+  /// a bundled failure at `caught` when the machine caused it.
   void _record({
     required String label,
     required int pixelSize,
     required Object error,
     required StackTrace stack,
-    required bool alerts,
+    required bool bundled,
   }) {
     _keepOnce(
       (label, pixelSize),
       '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
       '${LogService.describe(error, stack)}',
-      alerts: alerts,
+      bundled: bundled,
+      error: error,
     );
   }
 
-  /// Writes [line] down once per [key], alerting or merely keeping it.
+  /// Writes [line] down once per [key]: at [LogService.warn], the level that
+  /// alerts, for a [bundled] failure, and at [LogService.caught] for anything
+  /// else or for a failure the machine caused.
   ///
-  /// The one bound and the one emission site for both recorders. It takes
-  /// [alerts] rather than working it out, because each path knows the answer
-  /// from something only it holds: [_record] from where in [_rasterize] the
-  /// failure happened, [recordSvgLoadFailure] from the asset's provenance.
+  /// The one bound and the one emission site for both recorders, and the one
+  /// place the level is decided. [bundled] comes from something only each
+  /// caller holds: [_record] has it from where in [_rasterize] the failure
+  /// happened, [recordSvgLoadFailure] from the asset's provenance.
   ///
   /// **Why provenance, for the load path.** `flutter_svg` and
-  /// `vector_graphics` throw no [FlutterError] at all - the parser raises
-  /// `StateError('Invalid SVG data')` whatever the bytes came from - so no
-  /// type read can tell a corrupt file in our own bundle from an HTML error
-  /// page a catalog served. The caller always knows:
+  /// `vector_graphics` throw no [FlutterError] at all, and the parser's error
+  /// depends on the bytes and not on where they came from, so no type read
+  /// can tell a corrupt file in our own bundle from an HTML error page a
+  /// catalog served. The caller always knows:
   ///
   ///  * **Bundled** - missing or unparseable, it is a packaging defect:
   ///    deterministic, permanent, the same for every user, and somebody here
@@ -274,6 +284,16 @@ class _RasterIconCache {
   /// `remote_svg_failure_test.dart` asserts `caught` for the second, so a
   /// change to either is a deliberate one.
   ///
+  /// **The one exception is the machine.** Outside debug builds `flutter_svg`
+  /// parses in an isolate it spawns with `compute`, so a bundled asset can
+  /// fail for a reason that has nothing to do with the file: Linux with its
+  /// working directory gone answers `PathNotFoundException` from
+  /// `Isolate.spawn` for every icon on screen, and that is in the field. Those
+  /// types name the machine whatever the asset, so [_fromTheMachine] reads
+  /// them and keeps the line at `caught`. Under `flutter test` the parse runs
+  /// inline and spawns nothing, so `bundled_svg_failure_level_test.dart`
+  /// throws the same type from the asset channel to reach this.
+  ///
   /// [key]'s second field is the pixel size for a rasterize and null for a
   /// load, which is what keeps the two apart - structurally, since [_recorded]
   /// holds records rather than joined strings, so no argument about separators
@@ -285,9 +305,14 @@ class _RasterIconCache {
   /// and two copies of this `if` raise `components` by one for no new failure
   /// anybody can act on. A budget raised to pay for a duplicated emission is
   /// the ratchet going the wrong way.
-  void _keepOnce((String, int?) key, String line, {required bool alerts}) {
+  void _keepOnce(
+    (String, int?) key,
+    String line, {
+    required bool bundled,
+    required Object error,
+  }) {
     if (!_recorded.add(key)) return;
-    if (alerts) {
+    if (bundled && !_fromTheMachine(error)) {
       LogService.warn(line);
     } else {
       LogService.caught(line);
@@ -330,8 +355,11 @@ class _RasterIconCache {
     try {
       info = await vg.loadPicture(SvgAssetLoader(asset), null);
     } catch (error, stack) {
-      // Everything up to here is our own bundle; everything after is
-      // `dart:ui`. Marked here because only the position tells them apart.
+      // Up to here is reading and parsing our own file; after it is drawing
+      // with `dart:ui`. Marked here because only the position tells a file
+      // that will not parse from a refused surface: both are `Exception`s.
+      // The parse runs in an isolate outside debug builds, and a machine that
+      // will not run it is sorted out by `_keepOnce`, not here.
       Error.throwWithStackTrace(_BundledAssetFailure(error), stack);
     }
     try {
@@ -410,6 +438,15 @@ class _BundledAssetFailure {
 
   final Object cause;
 }
+
+/// Whether [error] names the machine rather than the asset: a file system it
+/// could not use, an isolate it would not spawn or that died, or memory. Read
+/// by `_RasterIconCache._keepOnce`, whose doc has why.
+bool _fromTheMachine(Object error) =>
+    error is FileSystemException ||
+    error is IsolateSpawnException ||
+    error is RemoteError ||
+    error is OutOfMemoryError;
 
 class QIcon extends StatefulWidget {
   const QIcon({

@@ -86,7 +86,7 @@ void main() {
           'an asset the bundle does not hold is a packaging defect with an '
           'owner - permanent, and the same for every user - so it alerts, '
           'which is the same choice _RasterIconCache._record makes for the '
-          'rasterize path and the same discriminator reads it',
+          'rasterize path, though each path decides it its own way',
     );
   });
 
@@ -182,7 +182,8 @@ void main() {
       keptAbout('[QIconCache] load failed'),
       isNotEmpty,
       reason:
-          'and the QSvg records through _recordLoad - if one of these is '
+          'and the QSvg records through recordSvgLoadFailure - if one of '
+          'these is '
           'empty the two keys have collided and one failure was swallowed',
     );
   });

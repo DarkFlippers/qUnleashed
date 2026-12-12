@@ -16,9 +16,14 @@
 // failing inside a widget test surfaces through the FFI callback as a
 // shell-level unhandled exception that aborts the test process, which no
 // `try`/`catch` can intercept. A missing asset throws in `_rasterize` before
-// `toImage` is reached, and from `resolve` onward the path is identical to
-// production - the `catch`, `_record`, `rethrow`, the `finally` dropping the
-// `_pending` entry, and the handler under test.
+// `toImage` is reached, and from `resolve` onward the control flow matches
+// production - the `catch`, `_record`, the throw that hands the cause on, the
+// `finally` dropping the `_pending` entry, and the handler under test. Only
+// the level differs: a missing asset is marked as bundled and alerts.
+//
+// The engine's own refusal cannot be provoked, but a failure past the load
+// can, and that is the branch QUNLEASHED-28 takes: at size 0, `toImage` throws
+// `Exception('Invalid image dimensions.')` in Dart, before the FFI.
 //
 // **Why an uncaught rejection fails this test rather than being asserted on.**
 // `testWidgets` reports an unhandled error from its zone as a test failure, so
@@ -88,6 +93,28 @@ void main() {
           'owner - permanent, and the same for every user - so it alerts. The '
           'engine refusing a surface is the environment and stays at caught; '
           'see _RasterIconCache._record',
+    );
+  });
+
+  testWidgets('a failure past the load is kept at caught', (tester) async {
+    // A real asset: the load succeeds, so what fails is the raster.
+    const asset = 'assets/ic/fileformat/js.svg';
+
+    await _pumpIcon(tester, asset, size: 0);
+
+    final failures = keptAbout('[QIconCache] rasterize failed');
+    expect(failures, isNotEmpty);
+    expect(failures.first, contains('asset=$asset'));
+    // Pins the mechanism: if the asset ever went missing, the line would be
+    // about that instead, and at `warning`.
+    expect(failures.first, contains('Invalid image dimensions'));
+    expect(
+      keptLevelOf(failures.first),
+      KeptLevel.caught,
+      reason:
+          'past the load it is dart:ui and the machine, as QUNLEASHED-28 was '
+          'on a two-core box, and nobody can act on it: see '
+          '_RasterIconCache._record',
     );
   });
 
