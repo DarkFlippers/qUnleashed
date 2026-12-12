@@ -2075,6 +2075,35 @@
   "@firmwareErrorDfuPermissionDenied": {
     "description": "Android-only recovery error: the user declined the system USB permission dialog. The device reboots several times during recovery, so the dialog can appear again unless the default is remembered."
   },
+  "firmwareRefusedDamaged": "Flipper je utvrdio da su datoteke ažuriranja nepotpune ili oštećene — pokušajte ponovno ili upotrijebite drugi build ako se pogreška ponovi",
+  "@firmwareRefusedDamaged": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the update package; if the package itself is broken, only another build helps."
+  },
+  "firmwareRefusedSdCard": "Flipper nije mogao zabilježiti ažuriranje na svojoj SD kartici — provjerite karticu i pokušajte ponovno",
+  "@firmwareRefusedSdCard": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper could not write, or read back, the small file on its SD card that tells it which update to install. Usually a failing or corrupted card."
+  },
+  "firmwareRefusedTarget": "Ovaj firmver izgrađen je za drugi model Flippera",
+  "@firmwareRefusedTarget": {
+    "description": "Shown after 'Firmware update failed:' when the firmware was built for another hardware target (Flipper model)."
+  },
+  "firmwareRefusedOutdated": "Ovaj paket ažuriranja prestar je da bi ga Flipper instalirao — odaberite noviji build",
+  "@firmwareRefusedOutdated": {
+    "description": "Shown after 'Firmware update failed:' when the update package uses a format older than the Flipper accepts."
+  },
+  "firmwareRefusedInternalFull": "Interna pohrana Flippera je puna — oslobodite prostor na njoj i pokušajte ponovno",
+  "@firmwareRefusedInternalFull": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper's internal flash (not the SD card) has too little free space to start an update."
+  },
+  "firmwareRefusedOther": "Flipper je odbio ažuriranje (razlog {code})",
+  "@firmwareRefusedOther": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper refused the update for a reason the app has no sentence for. {code} is the Flipper's reason number, kept for bug reports.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
   "deviceErrorNotFound": "Uređaj nije pronađen: {name}",
   "@deviceErrorNotFound": {
     "description": "Error shown when a remembered device could not be located to reconnect.",
@@ -3100,6 +3129,10 @@
   "toolBadgeBeta": "Beta",
   "@toolBadgeBeta": {
     "description": "Badge on a tool that is not finished yet."
+  },
+  "toolsGroupNfc": "NFC",
+  "@toolsGroupNfc": {
+    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
   },
   "toolsGroupFileUtils": "Alati za datoteke",
   "@toolsGroupFileUtils": {
@@ -8540,5 +8573,819 @@
   "keyDictsStay": "Ostani",
   "@keyDictsStay": {
     "description": "Button that stays on the page."
+  },
+  "toolReaderKeys": "Classic za registraciju",
+  "@toolReaderKeys": {
+    "description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."
+  },
+  "toolReaderKeysSubtitle": "Pronađite ključeve svog čitača emulirajući karticu pred njim",
+  "@toolReaderKeysSubtitle": {
+    "description": "One-line description of the reader-key tool."
+  },
+  "rkwUidLabel": "UID kartice",
+  "@rkwUidLabel": {
+    "description": "Label of the field for the card's UID."
+  },
+  "rkwUidInvalid": "{count, plural, one{Unesite {count} bajt u hex obliku} few{Unesite {count} bajta u hex obliku} other{Unesite {count} bajtova u hex obliku}}",
+  "@rkwUidInvalid": {
+    "description": "Error under the UID field.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStart": "Pokreni snimanje",
+  "@rkwStart": {
+    "description": "Button that starts emulating a blank card with the UID at the reader."
+  },
+  "rkwSourceTyped": "Unos UID-a",
+  "@rkwSourceTyped": {
+    "description": "Segment: the card's UID is typed in."
+  },
+  "rkwSourceDump": "Spremljeni dump",
+  "@rkwSourceDump": {
+    "description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."
+  },
+  "rkwDumpChoose": "Odaberi dump",
+  "@rkwDumpChoose": {
+    "description": "Button that opens the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpNone": "Najprije odaberite dump",
+  "@rkwDumpNone": {
+    "description": "Error shown when capture is started with no saved dump chosen."
+  },
+  "rkwSourceRead": "Čitanje kartice",
+  "@rkwSourceRead": {
+    "description": "Source of the card's UID: read off a card held to the Flipper."
+  },
+  "rkwReadCard": "Pročitaj karticu",
+  "@rkwReadCard": {
+    "description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."
+  },
+  "rkwReadHold": "Prislonite karticu na stražnju stranu Flippera",
+  "@rkwReadHold": {
+    "description": "Shown while the Flipper waits for a card to read."
+  },
+  "rkwReadNone": "Najprije pročitajte karticu",
+  "@rkwReadNone": {
+    "description": "Error when the capture is started with no card read."
+  },
+  "rkwReadNotClassic": "Nije MIFARE Classic kartica (SAK {sak}). Pročitajte drugu karticu.",
+  "@rkwReadNotClassic": {
+    "description": "The card read is of another kind.",
+    "placeholders": {
+      "sak": {
+        "type": "String",
+        "example": "20"
+      }
+    }
+  },
+  "rkwReadFirmware": "Firmver ovog Flippera ne može pročitati karticu za ovaj alat. Ažurirajte firmver ili unesite UID.",
+  "@rkwReadFirmware": {
+    "description": "The firmware refused the request to read a card."
+  },
+  "rkwReadFailed": "Flipper je prestao odgovarati tijekom čitanja. Provjerite je li spojen i pokušajte ponovno.",
+  "@rkwReadFailed": {
+    "description": "Reading a card failed for another reason."
+  },
+  "rkwDumpPickTitle": "Odaberite spremljeni dump",
+  "@rkwDumpPickTitle": {
+    "description": "Title of the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpPickSearch": "Naziv ili UID",
+  "@rkwDumpPickSearch": {
+    "description": "Hint in the search field of the saved-dump list."
+  },
+  "rkwDumpPickEmpty": "Nema MIFARE Classic dumpova",
+  "@rkwDumpPickEmpty": {
+    "description": "Shown when the archive holds no MIFARE Classic dump."
+  },
+  "rkwDumpPickEmptyHint": "Sinkronizirajte mapu NFC na Flipperu da biste ovdje vidjeli njezine dumpove.",
+  "@rkwDumpPickEmptyHint": {
+    "description": "Hint under the empty saved-dump list."
+  },
+  "rkwDumpPickNoMatch": "Nijedan dump ne odgovara",
+  "@rkwDumpPickNoMatch": {
+    "description": "Shown when no saved dump matches the search."
+  },
+  "rkwDumpUnreadable": "Nije moguće pročitati karticu u {name}",
+  "@rkwDumpUnreadable": {
+    "description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Office card"
+      }
+    }
+  },
+  "rkwHoldStill": "Prislonite Flipper na čitač i držite ga mirno",
+  "@rkwHoldStill": {
+    "description": "Instruction shown while the Flipper emulates the blank card at the reader."
+  },
+  "rkwHoldStillHint": "Flipper je sada prazna kartica, pa ključevi koje čitač isprobava ne uspijevaju i bilježe se. Ključ se oporavlja čim ga čitač isproba dvaput. Dodirnite Gotovo kada čitač odustane.",
+  "@rkwHoldStillHint": {
+    "description": "Explanation under the instruction to hold the Flipper still."
+  },
+  "rkwLiveHint": "Držite ga mirno, položenog kao karticu. Snimanje se zaustavlja samo od sebe kada čitač dvaput prođe kroz svoje ključeve i {seconds} s ne stigne ništa novo.",
+  "@rkwLiveHint": {
+    "description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveSearching": "Traženje čitača",
+  "@rkwLiveSearching": {
+    "description": "Capture status before the reader's first try."
+  },
+  "rkwLiveListening": "Čitač isprobava ključeve",
+  "@rkwLiveListening": {
+    "description": "Capture status while the reader tries keys not all found yet."
+  },
+  "rkwLiveQuiet": "Čitač se ne javlja već {seconds} s. Približite Flipper i prislonite ga ravno uz sredinu čitača.",
+  "@rkwLiveQuiet": {
+    "description": "Shown when no reader has tried a key some seconds into a capture.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveKeysTitle": "Pronađeni ključevi, redom kojim su isprobani",
+  "@rkwLiveKeysTitle": {
+    "description": "Heading of the keys recovered so far in a capture."
+  },
+  "rkwLiveNoKeys": "Još nijedan. Ključ se pojavljuje čim ga čitač isproba dvaput.",
+  "@rkwLiveNoKeys": {
+    "description": "No key recovered yet in a capture."
+  },
+  "rkwCardHeading": "Odaberite karticu koju će Flipper emulirati",
+  "@rkwCardHeading": {
+    "description": "Heading of the wizard's first step."
+  },
+  "rkwUidFrom": "Izvor UID-a",
+  "@rkwUidFrom": {
+    "description": "Label over the choice of where the card's UID comes from."
+  },
+  "rkwUidDigits": "{typed} od {digits} hex znamenki",
+  "@rkwUidDigits": {
+    "description": "Under the UID field while it is not complete.",
+    "placeholders": {
+      "typed": {
+        "type": "int"
+      },
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwUidReady": "{digits} hex znamenki, spremno",
+  "@rkwUidReady": {
+    "description": "Under the UID field once it is complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStartReady": "Flipper odgovara kao ova kartica",
+  "@rkwStartReady": {
+    "description": "Beside Start capture once there is a card."
+  },
+  "rkwStartNeedUid": "Najprije upišite svih {digits} hex znamenki",
+  "@rkwStartNeedUid": {
+    "description": "Beside Start capture while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwDumpChooseHint": "Iz kopije Flipperove mape NFC u Arhivi. Prikazuju se samo MIFARE Classic dumpovi.",
+  "@rkwDumpChooseHint": {
+    "description": "Under the button that picks a saved dump."
+  },
+  "rkwDumpChange": "Promijeni",
+  "@rkwDumpChange": {
+    "description": "Button that picks another saved dump."
+  },
+  "rkwReadIntro": "Prislonite karticu ravno uz stražnju stranu Flippera, zatim je pročitajte. Koriste se samo njezini UID, ATQA, SAK i vrsta.",
+  "@rkwReadIntro": {
+    "description": "Before a card is read for its UID."
+  },
+  "rkwReading": "Čitanje kartice",
+  "@rkwReading": {
+    "description": "While the Flipper reads the card held to it."
+  },
+  "rkwReadDone": "Pročitana kartica: {type}",
+  "@rkwReadDone": {
+    "description": "After a card was read. type is a card type, such as MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwReadAgain": "Pročitaj ponovno",
+  "@rkwReadAgain": {
+    "description": "Button that reads another card."
+  },
+  "rkwScreenCardCaption": "Što će čitač zateći",
+  "@rkwScreenCardCaption": {
+    "description": "Caption of the screen showing the card the Flipper will emulate."
+  },
+  "rkwScreenBlankOf": "Prazna {type}",
+  "@rkwScreenBlankOf": {
+    "description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenBlankKeys": "{key} u svakom sektoru",
+  "@rkwScreenBlankKeys": {
+    "description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenWaitUid": "Čeka se {digits} hex znamenki",
+  "@rkwScreenWaitUid": {
+    "description": "On the card screen while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwScreenWaitDump": "Čeka se dump",
+  "@rkwScreenWaitDump": {
+    "description": "On the card screen until a saved dump is chosen."
+  },
+  "rkwScreenWaitCard": "Čeka se kartica",
+  "@rkwScreenWaitCard": {
+    "description": "On the card screen until a card is read."
+  },
+  "rkwScreenFromDump": "Identitet iz {name}. Ključevi i podaci kartice ostaju na Flipperu.",
+  "@rkwScreenFromDump": {
+    "description": "On the card screen: the card's identity comes from a saved dump.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenFromRead": "Pročitano s kartice. Njezini ključevi i podaci ne čitaju se.",
+  "@rkwScreenFromRead": {
+    "description": "On the card screen: the card's identity was read off a card."
+  },
+  "rkwFactAtqa": "ATQA",
+  "@rkwFactAtqa": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactSak": "SAK",
+  "@rkwFactSak": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactKeys": "Ključevi",
+  "@rkwFactKeys": {
+    "description": "Row label on the card screen."
+  },
+  "rkwCardType": "MIFARE Classic {size}",
+  "@rkwCardType": {
+    "description": "A card type. size is Mini, 1K, 2K or 4K.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCard": "Kartica",
+  "@rkwStepCard": {
+    "description": "First of the wizard's steps."
+  },
+  "rkwStepCardDone": "Kartica {uid}",
+  "@rkwStepCardDone": {
+    "description": "The first step once done. uid is the card's UID in hex.",
+    "placeholders": {
+      "uid": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCapture": "Snimanje",
+  "@rkwStepCapture": {
+    "description": "Second of the wizard's steps."
+  },
+  "rkwStepCaptureDone": "{count, plural, one{Snimanje, {count} ključ} few{Snimanje, {count} ključa} other{Snimanje, {count} ključeva}}",
+  "@rkwStepCaptureDone": {
+    "description": "The second step once done, with how many keys it found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepTest": "Testiranje",
+  "@rkwStepTest": {
+    "description": "Third of the wizard's steps."
+  },
+  "rkwStepSave": "Spremanje",
+  "@rkwStepSave": {
+    "description": "Fourth of the wizard's steps."
+  },
+  "rkwStageEmulating": "Flipper je prazna kartica",
+  "@rkwStageEmulating": {
+    "description": "Capture status on firmware that does not report the reader's tries."
+  },
+  "rkwStageAllFound": "Pronađeni su svi ključevi koje je čitač isprobao",
+  "@rkwStageAllFound": {
+    "description": "Capture status once every key the reader tried is recovered."
+  },
+  "rkwStageFinished": "Snimanje je završeno",
+  "@rkwStageFinished": {
+    "description": "Status once a capture has stopped."
+  },
+  "rkwCheckWaitReader": "Čeka se čitač",
+  "@rkwCheckWaitReader": {
+    "description": "Capture progress line before the reader's first try."
+  },
+  "rkwCheckReaderFound": "{seconds, plural, one{Čitač pronađen nakon {seconds} s} few{Čitač pronađen nakon {seconds} s} other{Čitač pronađen nakon {seconds} s}}",
+  "@rkwCheckReaderFound": {
+    "description": "Capture progress line: the reader made its first try this many seconds in.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckRecovered": "Oporavljeno {found} od {total} ključeva sektora",
+  "@rkwCheckRecovered": {
+    "description": "Capture progress line: keys found for this many of the sector keys the reader tried.",
+    "placeholders": {
+      "found": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettling": "Čeka se {seconds} s na nešto novo",
+  "@rkwCheckSettling": {
+    "description": "Capture progress line while it waits to stop by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettled": "{seconds} s ništa novo, snimanje je završeno",
+  "@rkwCheckSettled": {
+    "description": "Progress line: the capture stopped by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckStopped": "Zaustavljeno, snimljeno je zadržano",
+  "@rkwCheckStopped": {
+    "description": "Progress line: the user stopped the capture."
+  },
+  "rkwQuietTitle": "Još nema čitača",
+  "@rkwQuietTitle": {
+    "description": "Title of the notice shown when no reader has tried a key some seconds into a capture."
+  },
+  "rkwStopNow": "Zaustavi sada",
+  "@rkwStopNow": {
+    "description": "Button that stops a capture before it stops by itself."
+  },
+  "rkwStopNowHint": "Ranijim zaustavljanjem snimljeno se zadržava.",
+  "@rkwStopNowHint": {
+    "description": "Beside the Stop now button."
+  },
+  "rkwCapturedTitle": "{count, plural, one{Snimljen {count} ključ} few{Snimljena {count} ključa} other{Snimljeno {count} ključeva}}",
+  "@rkwCapturedTitle": {
+    "description": "Heading once a capture found keys.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCapturedHint": "Zatim Flipper postaje kartica s tim ključevima, jedna po jedna kombinacija. Sa svakom ga prislonite na čitač i recite je li se otvorilo.",
+  "@rkwCapturedHint": {
+    "description": "Under the heading once a capture found keys."
+  },
+  "rkwStartTesting": "Pokreni testiranje",
+  "@rkwStartTesting": {
+    "description": "Button that starts testing the keys a capture found."
+  },
+  "rkwTestDeeper": "Testiraj temeljitije",
+  "@rkwTestDeeper": {
+    "description": "Name of a switch before the tests start and title of its (i) dialog, and a button once the tests ran out without it: the tests also take the sectors and keys the reader showed during them, and, until a test opens, blank keys."
+  },
+  "rkwTestDeeperInfo": "Što radi temeljitije testiranje",
+  "@rkwTestDeeperInfo": {
+    "description": "Tooltip of the (i) beside rkwTestDeeper."
+  },
+  "rkwTestDeeperBody": "Uključite ga kada sami ključevi iz snimke ne otvaraju čitač. To može značiti mnogo više testova.",
+  "@rkwTestDeeperBody": {
+    "description": "Last line of the dialog the (i) beside rkwTestDeeper opens, under rkwDeeperOff and rkwDeeperOn; its title is rkwTestDeeper."
+  },
+  "rkwDeeperOff": "Samo ključevi koje je snimanje pronašlo. Najmanje testova.",
+  "@rkwDeeperOff": {
+    "description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."
+  },
+  "rkwDeeperOn": "Također sektori i ključevi koje čitač prema testovima isprobava te, dok neki test ne otvori, ključ prazne kartice u svakom sektoru.",
+  "@rkwDeeperOn": {
+    "description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."
+  },
+  "rkwModeOff": "Isključeno",
+  "@rkwModeOff": {
+    "description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."
+  },
+  "rkwModeOn": "Uključeno",
+  "@rkwModeOn": {
+    "description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."
+  },
+  "rkwScreenEmulating": "Emulira",
+  "@rkwScreenEmulating": {
+    "description": "Beside the screen's caption while the Flipper emulates."
+  },
+  "rkwScreenStopped": "Zaustavljeno",
+  "@rkwScreenStopped": {
+    "description": "Beside the screen's caption once the emulation stopped."
+  },
+  "rkwScreenTries": "Pokušaji čitača",
+  "@rkwScreenTries": {
+    "description": "Heading of the reader's tries on the capture screen."
+  },
+  "rkwScreenNone": "Još ništa",
+  "@rkwScreenNone": {
+    "description": "On the capture screen, under a heading with nothing under it yet."
+  },
+  "rkwSlotShort": "{sector}{keyType}",
+  "@rkwSlotShort": {
+    "description": "A sector key, short: 14A is sector 14's key A. keyType is A or B.",
+    "placeholders": {
+      "sector": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwTestN": "Test {number}",
+  "@rkwTestN": {
+    "description": "A test of keys, by number: in the steps and in the tests done so far.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepOpened": "Otvoreno na testu {number}",
+  "@rkwStepOpened": {
+    "description": "The test step, once a test opened the reader.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHeading": "Otvorilo se na testu {number}",
+  "@rkwOpenedHeading": {
+    "description": "Heading once the user said the reader opened.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHint": "Spremite karticu da biste zadržali ove ključeve ili nastavite testirati kako biste pronašli još jedan skup koji također otvara.",
+  "@rkwOpenedHint": {
+    "description": "Under rkwOpenedHeading."
+  },
+  "rkwVerdictWaiting": "Čeka se čitač",
+  "@rkwVerdictWaiting": {
+    "description": "During a test, before the reader has authenticated."
+  },
+  "rkwVerdictAccepted": "Čitač je prihvatio {slots}",
+  "@rkwVerdictAccepted": {
+    "description": "During a test: the sector keys whose key the reader authenticated with, e.g. 14A, 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwVerdictRefused": "Čitač je odbio {slots}",
+  "@rkwVerdictRefused": {
+    "description": "During a test: the sector keys whose key the reader tried and failed, e.g. 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwRepeatTest": "Ponovi ovaj test",
+  "@rkwRepeatTest": {
+    "description": "Button: emulate the same keys again from the start, unanswered."
+  },
+  "rkwStopTesting": "Zaustavi testiranje",
+  "@rkwStopTesting": {
+    "description": "Button: stop emulating the test under way, unanswered, and leave the tests."
+  },
+  "rkwVerdictEnded": "Emulacija je završena na Flipperu",
+  "@rkwVerdictEnded": {
+    "description": "During a test, once the emulation was ended on the Flipper (Back pressed there)."
+  },
+  "rkwStoppedTitle": "Testiranje je zaustavljeno",
+  "@rkwStoppedTitle": {
+    "description": "Heading once the user stopped the tests and none had opened."
+  },
+  "rkwStoppedHint": "{count, plural, =0{Još niste odgovorili ni na jedan test.} one{{count} test na koji ste odgovorili nije otvorio.} few{Nijedan od {count} testa na koje ste odgovorili nije otvorio.} other{Nijedan od {count} testova na koje ste odgovorili nije otvorio.}} Nastavite testirati i krenut ćete od testa {number}.",
+  "@rkwStoppedHint": {
+    "description": "Under rkwStoppedTitle. count: the tests answered before the stopped one; number: the stopped test''s number, which going on takes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepStopped": "Zaustavljeno na testu {number}",
+  "@rkwStepStopped": {
+    "description": "Step label once the user stopped the tests at that test.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwHistoryTitle": "Dosad testirano",
+  "@rkwHistoryTitle": {
+    "description": "Title of the list of tests answered."
+  },
+  "rkwHistoryOpened": "Otvoreno",
+  "@rkwHistoryOpened": {
+    "description": "A test in the list: the reader opened."
+  },
+  "rkwHistoryShut": "Nije otvoreno",
+  "@rkwHistoryShut": {
+    "description": "A test in the list: the reader did not open."
+  },
+  "rkwScreenTestKeys": "Ključevi u testu",
+  "@rkwScreenTestKeys": {
+    "description": "Title of the keys the Flipper's card holds for a test."
+  },
+  "rkwKeyOf": "ključ {index} od {count}",
+  "@rkwKeyOf": {
+    "description": "Which of a sector key's keys to test this is.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotAccepted": "Prihvaćen",
+  "@rkwSlotAccepted": {
+    "description": "A key under test the reader authenticated with; also the screen-reader label of the check in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotRefused": "Odbijen",
+  "@rkwSlotRefused": {
+    "description": "A key under test the reader tried and failed: it holds another key there; also the screen-reader label of the cross in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotWaiting": "Čeka",
+  "@rkwSlotWaiting": {
+    "description": "A key under test the reader has not tried yet."
+  },
+  "rkwSlotNotTried": "Nije isproban",
+  "@rkwSlotNotTried": {
+    "description": "A key the reader did not try in a test that has ended."
+  },
+  "rkwNextIfShut": "Sljedeće, ako se ne otvori: {keys}",
+  "@rkwNextIfShut": {
+    "description": "The keys the next test changes, e.g. 14A FFFFFFFFFFFF  0A A0A1A2A30002.",
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwNextNone": "Nakon ovog testa nema više testova.",
+  "@rkwNextNone": {
+    "description": "Under the keys under test, when it is the last test."
+  },
+  "rkwScreenSlotsTitle": "Ključevi sektora koje je čitač isprobao",
+  "@rkwScreenSlotsTitle": {
+    "description": "Title of what the tests combine for each sector key the reader tried: the capture's alone unless testing deeper."
+  },
+  "rkwDone": "Gotovo",
+  "@rkwDone": {
+    "description": "Button pressed once the reader has finished, which stops the emulation."
+  },
+  "rkwWorking": "Utvrđuje se što je čitač radio",
+  "@rkwWorking": {
+    "description": "Shown while the app stops the emulation, reads the Flipper's emulation log and recovers keys."
+  },
+  "rkwNoReader": "Nijedan se čitač nije autentificirao. Približite Flipper i snimite ponovno.",
+  "@rkwNoReader": {
+    "description": "Result of a capture in which the reader never tried a key."
+  },
+  "rkwNestedOnly": "Dostupan samo nakon drugog sektora, pa mu se ključ ne može oporaviti: testira se s ključevima ostalih",
+  "@rkwNestedOnly": {
+    "description": "Result for a sector the reader only reaches inside another sector's session."
+  },
+  "rkwNoCandidate": "Nijedan ključ nije oporavljen: čitač mora isprobati ključ dvaput. Snimite ponovno i držite Flipper ondje dulje ili ga odmaknite pa vratite.",
+  "@rkwNoCandidate": {
+    "description": "Shown when a capture recovered no key for any sector."
+  },
+  "rkwCrackFailed": "Oporavak ovog ključa nije uspio",
+  "@rkwCrackFailed": {
+    "description": "Result: the key recovery engine failed on this sector."
+  },
+  "rkwSave": "Spremi karticu",
+  "@rkwSave": {
+    "description": "Button that saves the learnt card to the Flipper's NFC folder."
+  },
+  "rkwCardNameLabel": "Naziv kartice",
+  "@rkwCardNameLabel": {
+    "description": "Label of the field for the name the card is saved under on the Flipper."
+  },
+  "rkwSaved": "Spremljeno kao {name}",
+  "@rkwSaved": {
+    "description": "Heading once the card is saved. name is the card's name, without .nfc.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedHint": "Za korištenje samo s Flipperom: NFC, Saved, {name}, Emulate.",
+  "@rkwSavedHint": {
+    "description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedDone": "Gotovo",
+  "@rkwSavedDone": {
+    "description": "Button once the card is saved: leaves the wizard."
+  },
+  "rkwRename": "Preimenuj",
+  "@rkwRename": {
+    "description": "Button: saves the card under another name, and the old file goes."
+  },
+  "rkwStepSaved": "Spremljeno",
+  "@rkwStepSaved": {
+    "description": "Last step's label once the card is saved."
+  },
+  "rkwScreenOpenedKeys": "Ključevi koji su otvorili",
+  "@rkwScreenOpenedKeys": {
+    "description": "Title over the sector keys the reader opened to, on the panel beside the save step."
+  },
+  "rkwSaveExists": "Na Flipperu već postoji kartica s tim nazivom. Odaberite drugi naziv.",
+  "@rkwSaveExists": {
+    "description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."
+  },
+  "rkwErrorEmulate": "Flipper nije pokrenuo emulaciju ili je prestao odgovarati. Provjerite je li spojen i pokušajte ponovno.",
+  "@rkwErrorEmulate": {
+    "description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."
+  },
+  "rkwErrorStorage": "Nije bilo moguće čitati ni pisati po SD kartici Flippera. Provjerite je li Flipper još spojen.",
+  "@rkwErrorStorage": {
+    "description": "Error: a file on the Flipper's SD card could not be read or written."
+  },
+  "rkwErrorNoLog": "Flipper nije spremio što je čitač radio. Provjerite ima li na njegovoj SD kartici slobodnog prostora, zatim pokušajte ponovno.",
+  "@rkwErrorNoLog": {
+    "description": "Error: the firmware saved no emulation log."
+  },
+  "rkwErrorFirmware": "Firmver ovog Flippera ne može javiti što čitač radi s emuliranom karticom. Ažurirajte firmver da biste koristili ovaj alat.",
+  "@rkwErrorFirmware": {
+    "description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."
+  },
+  "rkwErrorCutShort": "Izvještaj Flippera je prekinut. Provjerite ima li na njegovoj SD kartici slobodnog prostora.",
+  "@rkwErrorCutShort": {
+    "description": "Error: the emulation log on the Flipper was incomplete."
+  },
+  "rkwErrorStop": "Emulacija je završila prerano ili Flipper nije potvrdio da je zaustavljena, pa se datotekama ovog kruga ne može vjerovati. Pokušajte ponovno.",
+  "@rkwErrorStop": {
+    "description": "Error: the emulation ended before the app stopped it, or the Flipper did not answer the stop."
+  },
+  "rkwErrorLinkLost": "Veza s Flipperom je prekinuta, a s njom je završila i emulacija. Ponovno spojite Flipper i pokušajte ponovno.",
+  "@rkwErrorLinkLost": {
+    "description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."
+  },
+  "rkwErrorShadow": "Karticu u stanju u kojem ju je čitač ostavio nije bilo moguće pročitati. Vratite se i počnite ispočetka.",
+  "@rkwErrorShadow": {
+    "description": "Error: the card file the reader changed on the Flipper could not be read."
+  },
+  "rkwErrorEngine": "Ova verzija aplikacije ne može oporaviti ključeve.",
+  "@rkwErrorEngine": {
+    "description": "Error: the key recovery engine is not part of this build."
+  },
+  "rkwStarting": "Priprema Flippera",
+  "@rkwStarting": {
+    "description": "Shown while the app uploads the card to the Flipper and starts emulating it."
+  },
+  "rkwErrorBusy": "Na Flipperu je otvorena druga aplikacija. Zatvorite je i pokušajte ponovno.",
+  "@rkwErrorBusy": {
+    "description": "Error: the Flipper refused to emulate because another app runs on it."
+  },
+  "rkwErrorUnreadable": "Flipper je javio autentifikacije koje ova aplikacija ne može povezati s karticom. Ažurirajte aplikaciju i pokušajte ponovno.",
+  "@rkwErrorUnreadable": {
+    "description": "Error: the emulation log has auth-count lines, none of them readable as this card's."
+  },
+  "rkwUidLengthLabel": "Duljina UID-a",
+  "@rkwUidLengthLabel": {
+    "description": "Label above the choice of a 4- or 7-byte UID."
+  },
+  "rkwUidBytes": "{count, plural, one{{count} bajt} few{{count} bajta} other{{count} bajtova}}",
+  "@rkwUidBytes": {
+    "description": "One choice of UID length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestTitle": "Test {number}: otvara li čitač?",
+  "@rkwTestTitle": {
+    "description": "Heading while the Flipper emulates one combination of recovered keys.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestHint": "Prislonite Flipper na čitač kao što biste prislonili karticu.",
+  "@rkwTestHint": {
+    "description": "Under the test heading."
+  },
+  "rkwTestEnded": "Recite je li čitač otvorio prije kraja ili ponovite test da biste ga ponovno emulirali.",
+  "@rkwTestEnded": {
+    "description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."
+  },
+  "rkwItOpened": "Otvorilo se",
+  "@rkwItOpened": {
+    "description": "Button: the reader opened to the keys under test."
+  },
+  "rkwNotOpened": "Nije se otvorilo",
+  "@rkwNotOpened": {
+    "description": "Button: the reader did not open; the next combination starts."
+  },
+  "rkwReaderMissed": "Čitač nije došao do ključeva u testu, pa se ovaj test ponavlja. Približite Flipper.",
+  "@rkwReaderMissed": {
+    "description": "Shown when, in a test round, the reader authenticated to none of the sectors under test."
+  },
+  "rkwKeepTesting": "Nastavi testiranje",
+  "@rkwKeepTesting": {
+    "description": "Button: go on to the next combination after one opened, or from the test where the tests were stopped."
+  },
+  "rkwNoMoreTests": "Nijedna druga kombinacija ključeva nije otvorila.",
+  "@rkwNoMoreTests": {
+    "description": "Under the heading of a test that opened, once every later test was done and none of them opened."
+  },
+  "rkwCaptureAgain": "Snimi ponovno",
+  "@rkwCaptureAgain": {
+    "description": "Button: emulate a blank card again to record the reader's keys."
+  },
+  "rkwAllTested": "{count, plural, one{{count} test nije otvorio.} few{Nijedan od {count} testa nije otvorio.} other{Nijedan od {count} testova nije otvorio.}} Snimite ponovno i držite Flipper ondje dulje: čitač možda ima još ključeva za isprobavanje.",
+  "@rkwAllTested": {
+    "description": "Shown when every combination the tests take was tested: the capture's keys alone unless testing deeper. Above Capture again, and Test deeper while it is off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTooMany": "{count, plural, one{Nijedan od {count} testa nije otvorio, a ovaj alat ne izvodi više od toga.} few{Nijedan od {count} testa nije otvorio, a ovaj alat ne izvodi više od toga.} other{Nijedan od {count} testova nije otvorio, a ovaj alat ne izvodi više od toga.}}",
+  "@rkwTooMany": {
+    "description": "Shown when the most tests one run makes were done, none opened, and combinations were left.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotNoKeys": "Nijedan ključ nije oporavljen",
+  "@rkwSlotNoKeys": {
+    "description": "A sector the reader tried with no key recovered for it."
   }
 }

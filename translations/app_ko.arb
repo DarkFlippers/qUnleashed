@@ -2075,6 +2075,35 @@
   "@firmwareErrorDfuPermissionDenied": {
     "description": "Android-only recovery error: the user declined the system USB permission dialog. The device reboots several times during recovery, so the dialog can appear again unless the default is remembered."
   },
+  "firmwareRefusedDamaged": "Flipper가 업데이트 파일이 불완전하거나 손상된 것을 확인했습니다 — 다시 시도하고, 같은 오류가 반복되면 다른 빌드를 사용하세요",
+  "@firmwareRefusedDamaged": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the update package; if the package itself is broken, only another build helps."
+  },
+  "firmwareRefusedSdCard": "Flipper가 SD 카드에 업데이트를 기록하지 못했습니다 — 카드를 확인하고 다시 시도하세요",
+  "@firmwareRefusedSdCard": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper could not write, or read back, the small file on its SD card that tells it which update to install. Usually a failing or corrupted card."
+  },
+  "firmwareRefusedTarget": "이 펌웨어는 다른 Flipper 모델용으로 빌드되었습니다",
+  "@firmwareRefusedTarget": {
+    "description": "Shown after 'Firmware update failed:' when the firmware was built for another hardware target (Flipper model)."
+  },
+  "firmwareRefusedOutdated": "이 업데이트 패키지는 너무 오래되어 Flipper에 설치할 수 없습니다 — 더 새로운 빌드를 선택하세요",
+  "@firmwareRefusedOutdated": {
+    "description": "Shown after 'Firmware update failed:' when the update package uses a format older than the Flipper accepts."
+  },
+  "firmwareRefusedInternalFull": "Flipper의 내부 저장 공간이 가득 찼습니다 — 공간을 확보한 후 다시 시도하세요",
+  "@firmwareRefusedInternalFull": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper's internal flash (not the SD card) has too little free space to start an update."
+  },
+  "firmwareRefusedOther": "Flipper가 업데이트를 거부했습니다(사유 {code})",
+  "@firmwareRefusedOther": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper refused the update for a reason the app has no sentence for. {code} is the Flipper's reason number, kept for bug reports.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
   "deviceErrorNotFound": "기기를 찾을 수 없습니다: {name}",
   "@deviceErrorNotFound": {
     "description": "Error shown when a remembered device could not be located to reconnect.",
@@ -3100,6 +3129,10 @@
   "toolBadgeBeta": "베타",
   "@toolBadgeBeta": {
     "description": "Badge on a tool that is not finished yet."
+  },
+  "toolsGroupNfc": "NFC",
+  "@toolsGroupNfc": {
+    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
   },
   "toolsGroupFileUtils": "파일 도구",
   "@toolsGroupFileUtils": {
@@ -8540,5 +8573,819 @@
   "keyDictsStay": "머무르기",
   "@keyDictsStay": {
     "description": "Button that stays on the page."
+  },
+  "toolReaderKeys": "등록용 Classic",
+  "@toolReaderKeys": {
+    "description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."
+  },
+  "toolReaderKeysSubtitle": "리더에 카드를 에뮬레이션해 리더가 사용하는 키를 찾습니다",
+  "@toolReaderKeysSubtitle": {
+    "description": "One-line description of the reader-key tool."
+  },
+  "rkwUidLabel": "카드 UID",
+  "@rkwUidLabel": {
+    "description": "Label of the field for the card's UID."
+  },
+  "rkwUidInvalid": "{count, plural, other{16진수로 {count}바이트를 입력하세요}}",
+  "@rkwUidInvalid": {
+    "description": "Error under the UID field.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStart": "캡처 시작",
+  "@rkwStart": {
+    "description": "Button that starts emulating a blank card with the UID at the reader."
+  },
+  "rkwSourceTyped": "UID 입력",
+  "@rkwSourceTyped": {
+    "description": "Segment: the card's UID is typed in."
+  },
+  "rkwSourceDump": "저장된 덤프",
+  "@rkwSourceDump": {
+    "description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."
+  },
+  "rkwDumpChoose": "덤프 선택",
+  "@rkwDumpChoose": {
+    "description": "Button that opens the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpNone": "먼저 덤프를 선택하세요",
+  "@rkwDumpNone": {
+    "description": "Error shown when capture is started with no saved dump chosen."
+  },
+  "rkwSourceRead": "카드 읽기",
+  "@rkwSourceRead": {
+    "description": "Source of the card's UID: read off a card held to the Flipper."
+  },
+  "rkwReadCard": "카드 읽기",
+  "@rkwReadCard": {
+    "description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."
+  },
+  "rkwReadHold": "카드를 Flipper 뒷면에 대세요",
+  "@rkwReadHold": {
+    "description": "Shown while the Flipper waits for a card to read."
+  },
+  "rkwReadNone": "먼저 카드를 읽으세요",
+  "@rkwReadNone": {
+    "description": "Error when the capture is started with no card read."
+  },
+  "rkwReadNotClassic": "MIFARE Classic 카드가 아닙니다(SAK {sak}). 다른 카드를 읽으세요.",
+  "@rkwReadNotClassic": {
+    "description": "The card read is of another kind.",
+    "placeholders": {
+      "sak": {
+        "type": "String",
+        "example": "20"
+      }
+    }
+  },
+  "rkwReadFirmware": "이 Flipper의 펌웨어는 이 도구에서 카드를 읽을 수 없습니다. 펌웨어를 업데이트하거나 UID를 입력하세요.",
+  "@rkwReadFirmware": {
+    "description": "The firmware refused the request to read a card."
+  },
+  "rkwReadFailed": "읽는 중에 Flipper가 응답을 멈췄습니다. 연결되어 있는지 확인하고 다시 시도하세요.",
+  "@rkwReadFailed": {
+    "description": "Reading a card failed for another reason."
+  },
+  "rkwDumpPickTitle": "저장된 덤프 선택",
+  "@rkwDumpPickTitle": {
+    "description": "Title of the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpPickSearch": "이름 또는 UID",
+  "@rkwDumpPickSearch": {
+    "description": "Hint in the search field of the saved-dump list."
+  },
+  "rkwDumpPickEmpty": "MIFARE Classic 덤프가 없습니다",
+  "@rkwDumpPickEmpty": {
+    "description": "Shown when the archive holds no MIFARE Classic dump."
+  },
+  "rkwDumpPickEmptyHint": "여기에 덤프를 표시하려면 Flipper의 NFC 폴더를 동기화하세요.",
+  "@rkwDumpPickEmptyHint": {
+    "description": "Hint under the empty saved-dump list."
+  },
+  "rkwDumpPickNoMatch": "일치하는 덤프가 없습니다",
+  "@rkwDumpPickNoMatch": {
+    "description": "Shown when no saved dump matches the search."
+  },
+  "rkwDumpUnreadable": "{name}의 카드를 읽을 수 없습니다",
+  "@rkwDumpUnreadable": {
+    "description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Office card"
+      }
+    }
+  },
+  "rkwHoldStill": "Flipper를 리더에 대고 움직이지 마세요",
+  "@rkwHoldStill": {
+    "description": "Instruction shown while the Flipper emulates the blank card at the reader."
+  },
+  "rkwHoldStillHint": "지금 Flipper는 빈 카드이므로 리더가 시도하는 키는 실패하고 기록됩니다. 리더가 같은 키를 두 번 시도하면 그 키가 복구됩니다. 리더가 시도를 멈추면 \"완료\"를 탭하세요.",
+  "@rkwHoldStillHint": {
+    "description": "Explanation under the instruction to hold the Flipper still."
+  },
+  "rkwLiveHint": "카드처럼 평평하게 대고 움직이지 마세요. 리더가 키를 두 번 모두 시도한 뒤 {seconds}초 동안 새로운 것이 없으면 캡처가 저절로 멈춥니다.",
+  "@rkwLiveHint": {
+    "description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveSearching": "리더를 찾는 중",
+  "@rkwLiveSearching": {
+    "description": "Capture status before the reader's first try."
+  },
+  "rkwLiveListening": "리더가 키를 시도하는 중",
+  "@rkwLiveListening": {
+    "description": "Capture status while the reader tries keys not all found yet."
+  },
+  "rkwLiveQuiet": "{seconds}초 동안 리더의 시도가 없습니다. Flipper를 리더 중앙에 평평하게 더 가까이 대세요.",
+  "@rkwLiveQuiet": {
+    "description": "Shown when no reader has tried a key some seconds into a capture.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveKeysTitle": "찾은 키 (시도한 순서대로)",
+  "@rkwLiveKeysTitle": {
+    "description": "Heading of the keys recovered so far in a capture."
+  },
+  "rkwLiveNoKeys": "아직 없습니다. 리더가 키를 두 번 시도하면 표시됩니다.",
+  "@rkwLiveNoKeys": {
+    "description": "No key recovered yet in a capture."
+  },
+  "rkwCardHeading": "Flipper가 될 카드를 선택하세요",
+  "@rkwCardHeading": {
+    "description": "Heading of the wizard's first step."
+  },
+  "rkwUidFrom": "UID 출처",
+  "@rkwUidFrom": {
+    "description": "Label over the choice of where the card's UID comes from."
+  },
+  "rkwUidDigits": "16진수 {digits}자리 중 {typed}자리",
+  "@rkwUidDigits": {
+    "description": "Under the UID field while it is not complete.",
+    "placeholders": {
+      "typed": {
+        "type": "int"
+      },
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwUidReady": "16진수 {digits}자리, 준비됨",
+  "@rkwUidReady": {
+    "description": "Under the UID field once it is complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStartReady": "Flipper가 이 카드로 응답합니다",
+  "@rkwStartReady": {
+    "description": "Beside Start capture once there is a card."
+  },
+  "rkwStartNeedUid": "먼저 16진수 {digits}자리를 모두 입력하세요",
+  "@rkwStartNeedUid": {
+    "description": "Beside Start capture while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwDumpChooseHint": "아카이브에 있는 Flipper NFC 폴더 사본에서 가져옵니다. MIFARE Classic 덤프만 표시됩니다.",
+  "@rkwDumpChooseHint": {
+    "description": "Under the button that picks a saved dump."
+  },
+  "rkwDumpChange": "변경",
+  "@rkwDumpChange": {
+    "description": "Button that picks another saved dump."
+  },
+  "rkwReadIntro": "카드를 Flipper 뒷면에 평평하게 댄 뒤 읽으세요. 카드의 UID, ATQA, SAK, 유형만 사용합니다.",
+  "@rkwReadIntro": {
+    "description": "Before a card is read for its UID."
+  },
+  "rkwReading": "카드를 읽는 중",
+  "@rkwReading": {
+    "description": "While the Flipper reads the card held to it."
+  },
+  "rkwReadDone": "{type} 카드를 읽었습니다",
+  "@rkwReadDone": {
+    "description": "After a card was read. type is a card type, such as MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwReadAgain": "다시 읽기",
+  "@rkwReadAgain": {
+    "description": "Button that reads another card."
+  },
+  "rkwScreenCardCaption": "리더가 보게 될 카드",
+  "@rkwScreenCardCaption": {
+    "description": "Caption of the screen showing the card the Flipper will emulate."
+  },
+  "rkwScreenBlankOf": "빈 {type}",
+  "@rkwScreenBlankOf": {
+    "description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenBlankKeys": "모든 섹터에 {key}",
+  "@rkwScreenBlankKeys": {
+    "description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenWaitUid": "16진수 {digits}자리 대기 중",
+  "@rkwScreenWaitUid": {
+    "description": "On the card screen while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwScreenWaitDump": "덤프 대기 중",
+  "@rkwScreenWaitDump": {
+    "description": "On the card screen until a saved dump is chosen."
+  },
+  "rkwScreenWaitCard": "카드 대기 중",
+  "@rkwScreenWaitCard": {
+    "description": "On the card screen until a card is read."
+  },
+  "rkwScreenFromDump": "{name}의 카드 식별 정보입니다. 키와 데이터는 Flipper에 그대로 있습니다.",
+  "@rkwScreenFromDump": {
+    "description": "On the card screen: the card's identity comes from a saved dump.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenFromRead": "카드에서 읽었습니다. 키와 데이터는 읽지 않습니다.",
+  "@rkwScreenFromRead": {
+    "description": "On the card screen: the card's identity was read off a card."
+  },
+  "rkwFactAtqa": "ATQA",
+  "@rkwFactAtqa": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactSak": "SAK",
+  "@rkwFactSak": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactKeys": "키",
+  "@rkwFactKeys": {
+    "description": "Row label on the card screen."
+  },
+  "rkwCardType": "MIFARE Classic {size}",
+  "@rkwCardType": {
+    "description": "A card type. size is Mini, 1K, 2K or 4K.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCard": "카드",
+  "@rkwStepCard": {
+    "description": "First of the wizard's steps."
+  },
+  "rkwStepCardDone": "카드 {uid}",
+  "@rkwStepCardDone": {
+    "description": "The first step once done. uid is the card's UID in hex.",
+    "placeholders": {
+      "uid": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCapture": "캡처",
+  "@rkwStepCapture": {
+    "description": "Second of the wizard's steps."
+  },
+  "rkwStepCaptureDone": "{count, plural, other{캡처, 키 {count}개}}",
+  "@rkwStepCaptureDone": {
+    "description": "The second step once done, with how many keys it found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepTest": "테스트",
+  "@rkwStepTest": {
+    "description": "Third of the wizard's steps."
+  },
+  "rkwStepSave": "저장",
+  "@rkwStepSave": {
+    "description": "Fourth of the wizard's steps."
+  },
+  "rkwStageEmulating": "Flipper가 빈 카드로 동작 중",
+  "@rkwStageEmulating": {
+    "description": "Capture status on firmware that does not report the reader's tries."
+  },
+  "rkwStageAllFound": "리더가 시도한 키를 모두 찾았습니다",
+  "@rkwStageAllFound": {
+    "description": "Capture status once every key the reader tried is recovered."
+  },
+  "rkwStageFinished": "캡처 완료",
+  "@rkwStageFinished": {
+    "description": "Status once a capture has stopped."
+  },
+  "rkwCheckWaitReader": "리더 대기 중",
+  "@rkwCheckWaitReader": {
+    "description": "Capture progress line before the reader's first try."
+  },
+  "rkwCheckReaderFound": "{seconds, plural, other{{seconds}초 만에 리더 발견}}",
+  "@rkwCheckReaderFound": {
+    "description": "Capture progress line: the reader made its first try this many seconds in.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckRecovered": "섹터 키 {total}개 중 {found}개 복구됨",
+  "@rkwCheckRecovered": {
+    "description": "Capture progress line: keys found for this many of the sector keys the reader tried.",
+    "placeholders": {
+      "found": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettling": "{seconds}초 동안 새로운 것이 있는지 기다리는 중",
+  "@rkwCheckSettling": {
+    "description": "Capture progress line while it waits to stop by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettled": "{seconds}초 동안 새로운 것이 없어 캡처 완료",
+  "@rkwCheckSettled": {
+    "description": "Progress line: the capture stopped by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckStopped": "중지됨, 캡처한 내용은 유지됨",
+  "@rkwCheckStopped": {
+    "description": "Progress line: the user stopped the capture."
+  },
+  "rkwQuietTitle": "아직 리더 없음",
+  "@rkwQuietTitle": {
+    "description": "Title of the notice shown when no reader has tried a key some seconds into a capture."
+  },
+  "rkwStopNow": "지금 중지",
+  "@rkwStopNow": {
+    "description": "Button that stops a capture before it stops by itself."
+  },
+  "rkwStopNowHint": "일찍 중지해도 캡처한 내용은 유지됩니다.",
+  "@rkwStopNowHint": {
+    "description": "Beside the Stop now button."
+  },
+  "rkwCapturedTitle": "{count, plural, other{키 {count}개를 캡처했습니다}}",
+  "@rkwCapturedTitle": {
+    "description": "Heading once a capture found keys.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCapturedHint": "이제 Flipper가 이 키들을 가진 카드가 되어 한 번에 한 조합씩 시도합니다. 조합마다 리더에 대고 열렸는지 알려 주세요.",
+  "@rkwCapturedHint": {
+    "description": "Under the heading once a capture found keys."
+  },
+  "rkwStartTesting": "테스트 시작",
+  "@rkwStartTesting": {
+    "description": "Button that starts testing the keys a capture found."
+  },
+  "rkwTestDeeper": "더 깊이 테스트",
+  "@rkwTestDeeper": {
+    "description": "Name of a switch before the tests start and title of its (i) dialog, and a button once the tests ran out without it: the tests also take the sectors and keys the reader showed during them, and, until a test opens, blank keys."
+  },
+  "rkwTestDeeperInfo": "더 깊이 테스트하면 무엇이 달라지나요",
+  "@rkwTestDeeperInfo": {
+    "description": "Tooltip of the (i) beside rkwTestDeeper."
+  },
+  "rkwTestDeeperBody": "캡처한 키만으로 리더가 열리지 않을 때 켜세요. 테스트가 훨씬 많아질 수 있습니다.",
+  "@rkwTestDeeperBody": {
+    "description": "Last line of the dialog the (i) beside rkwTestDeeper opens, under rkwDeeperOff and rkwDeeperOn; its title is rkwTestDeeper."
+  },
+  "rkwDeeperOff": "캡처에서 찾은 키만 사용합니다. 테스트가 가장 적습니다.",
+  "@rkwDeeperOff": {
+    "description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."
+  },
+  "rkwDeeperOn": "테스트 중에 리더가 시도하는 섹터와 키도 사용하며, 테스트로 열리기 전까지는 각 섹터에 빈 카드의 키도 사용합니다.",
+  "@rkwDeeperOn": {
+    "description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."
+  },
+  "rkwModeOff": "꺼짐",
+  "@rkwModeOff": {
+    "description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."
+  },
+  "rkwModeOn": "켜짐",
+  "@rkwModeOn": {
+    "description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."
+  },
+  "rkwScreenEmulating": "에뮬레이션 중",
+  "@rkwScreenEmulating": {
+    "description": "Beside the screen's caption while the Flipper emulates."
+  },
+  "rkwScreenStopped": "중지됨",
+  "@rkwScreenStopped": {
+    "description": "Beside the screen's caption once the emulation stopped."
+  },
+  "rkwScreenTries": "리더의 시도",
+  "@rkwScreenTries": {
+    "description": "Heading of the reader's tries on the capture screen."
+  },
+  "rkwScreenNone": "아직 없음",
+  "@rkwScreenNone": {
+    "description": "On the capture screen, under a heading with nothing under it yet."
+  },
+  "rkwSlotShort": "{sector}{keyType}",
+  "@rkwSlotShort": {
+    "description": "A sector key, short: 14A is sector 14's key A. keyType is A or B.",
+    "placeholders": {
+      "sector": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwTestN": "테스트 {number}",
+  "@rkwTestN": {
+    "description": "A test of keys, by number: in the steps and in the tests done so far.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepOpened": "테스트 {number}에서 열림",
+  "@rkwStepOpened": {
+    "description": "The test step, once a test opened the reader.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHeading": "테스트 {number}에서 열렸습니다",
+  "@rkwOpenedHeading": {
+    "description": "Heading once the user said the reader opened.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHint": "이 키를 보관하려면 카드를 저장하고, 리더를 여는 다른 키 조합을 찾으려면 테스트를 계속하세요.",
+  "@rkwOpenedHint": {
+    "description": "Under rkwOpenedHeading."
+  },
+  "rkwVerdictWaiting": "리더 대기 중",
+  "@rkwVerdictWaiting": {
+    "description": "During a test, before the reader has authenticated."
+  },
+  "rkwVerdictAccepted": "리더가 {slots}을(를) 수락했습니다",
+  "@rkwVerdictAccepted": {
+    "description": "During a test: the sector keys whose key the reader authenticated with, e.g. 14A, 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwVerdictRefused": "리더가 {slots}을(를) 거부했습니다",
+  "@rkwVerdictRefused": {
+    "description": "During a test: the sector keys whose key the reader tried and failed, e.g. 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwRepeatTest": "이 테스트 반복",
+  "@rkwRepeatTest": {
+    "description": "Button: emulate the same keys again from the start, unanswered."
+  },
+  "rkwStopTesting": "테스트 중지",
+  "@rkwStopTesting": {
+    "description": "Button: stop emulating the test under way, unanswered, and leave the tests."
+  },
+  "rkwVerdictEnded": "Flipper에서 에뮬레이션이 종료되었습니다",
+  "@rkwVerdictEnded": {
+    "description": "During a test, once the emulation was ended on the Flipper (Back pressed there)."
+  },
+  "rkwStoppedTitle": "테스트 중지됨",
+  "@rkwStoppedTitle": {
+    "description": "Heading once the user stopped the tests and none had opened."
+  },
+  "rkwStoppedHint": "{count, plural, =0{아직 응답한 테스트가 없습니다.} other{지금까지 응답한 테스트 {count}개에서는 열리지 않았습니다.}} 테스트를 계속하면 테스트 {number}부터 이어서 진행합니다.",
+  "@rkwStoppedHint": {
+    "description": "Under rkwStoppedTitle. count: the tests answered before the stopped one; number: the stopped test''s number, which going on takes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepStopped": "테스트 {number}에서 중지됨",
+  "@rkwStepStopped": {
+    "description": "Step label once the user stopped the tests at that test.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwHistoryTitle": "지금까지 테스트한 항목",
+  "@rkwHistoryTitle": {
+    "description": "Title of the list of tests answered."
+  },
+  "rkwHistoryOpened": "열림",
+  "@rkwHistoryOpened": {
+    "description": "A test in the list: the reader opened."
+  },
+  "rkwHistoryShut": "안 열림",
+  "@rkwHistoryShut": {
+    "description": "A test in the list: the reader did not open."
+  },
+  "rkwScreenTestKeys": "테스트 중인 키",
+  "@rkwScreenTestKeys": {
+    "description": "Title of the keys the Flipper's card holds for a test."
+  },
+  "rkwKeyOf": "키 {index}/{count}",
+  "@rkwKeyOf": {
+    "description": "Which of a sector key's keys to test this is.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotAccepted": "수락됨",
+  "@rkwSlotAccepted": {
+    "description": "A key under test the reader authenticated with; also the screen-reader label of the check in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotRefused": "거부됨",
+  "@rkwSlotRefused": {
+    "description": "A key under test the reader tried and failed: it holds another key there; also the screen-reader label of the cross in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotWaiting": "대기 중",
+  "@rkwSlotWaiting": {
+    "description": "A key under test the reader has not tried yet."
+  },
+  "rkwSlotNotTried": "시도 안 함",
+  "@rkwSlotNotTried": {
+    "description": "A key the reader did not try in a test that has ended."
+  },
+  "rkwNextIfShut": "열리지 않으면 다음: {keys}",
+  "@rkwNextIfShut": {
+    "description": "The keys the next test changes, e.g. 14A FFFFFFFFFFFF  0A A0A1A2A30002.",
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwNextNone": "이 테스트 다음에는 테스트가 없습니다.",
+  "@rkwNextNone": {
+    "description": "Under the keys under test, when it is the last test."
+  },
+  "rkwScreenSlotsTitle": "리더가 시도한 섹터 키",
+  "@rkwScreenSlotsTitle": {
+    "description": "Title of what the tests combine for each sector key the reader tried: the capture's alone unless testing deeper."
+  },
+  "rkwDone": "완료",
+  "@rkwDone": {
+    "description": "Button pressed once the reader has finished, which stops the emulation."
+  },
+  "rkwWorking": "리더의 동작을 분석하는 중",
+  "@rkwWorking": {
+    "description": "Shown while the app stops the emulation, reads the Flipper's emulation log and recovers keys."
+  },
+  "rkwNoReader": "인증한 리더가 없습니다. Flipper를 더 가까이 대고 다시 캡처하세요.",
+  "@rkwNoReader": {
+    "description": "Result of a capture in which the reader never tried a key."
+  },
+  "rkwNestedOnly": "다른 섹터를 거쳐야만 접근하므로 키를 복구할 수 없습니다. 다른 섹터의 키로 테스트합니다",
+  "@rkwNestedOnly": {
+    "description": "Result for a sector the reader only reaches inside another sector's session."
+  },
+  "rkwNoCandidate": "키를 복구하지 못했습니다. 리더가 같은 키를 두 번 시도해야 합니다. 다시 캡처하면서 Flipper를 더 오래 대고 있거나, 뗐다가 다시 대세요.",
+  "@rkwNoCandidate": {
+    "description": "Shown when a capture recovered no key for any sector."
+  },
+  "rkwCrackFailed": "이 키를 복구하지 못했습니다",
+  "@rkwCrackFailed": {
+    "description": "Result: the key recovery engine failed on this sector."
+  },
+  "rkwSave": "카드 저장",
+  "@rkwSave": {
+    "description": "Button that saves the learnt card to the Flipper's NFC folder."
+  },
+  "rkwCardNameLabel": "카드 이름",
+  "@rkwCardNameLabel": {
+    "description": "Label of the field for the name the card is saved under on the Flipper."
+  },
+  "rkwSaved": "{name}(으)로 저장했습니다",
+  "@rkwSaved": {
+    "description": "Heading once the card is saved. name is the card's name, without .nfc.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedHint": "Flipper만으로 사용하려면: NFC, Saved, {name}, Emulate.",
+  "@rkwSavedHint": {
+    "description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedDone": "완료",
+  "@rkwSavedDone": {
+    "description": "Button once the card is saved: leaves the wizard."
+  },
+  "rkwRename": "이름 바꾸기",
+  "@rkwRename": {
+    "description": "Button: saves the card under another name, and the old file goes."
+  },
+  "rkwStepSaved": "저장됨",
+  "@rkwStepSaved": {
+    "description": "Last step's label once the card is saved."
+  },
+  "rkwScreenOpenedKeys": "리더를 연 키",
+  "@rkwScreenOpenedKeys": {
+    "description": "Title over the sector keys the reader opened to, on the panel beside the save step."
+  },
+  "rkwSaveExists": "같은 이름의 카드가 이미 Flipper에 있습니다. 다른 이름을 선택하세요.",
+  "@rkwSaveExists": {
+    "description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."
+  },
+  "rkwErrorEmulate": "Flipper가 에뮬레이션을 시작하지 않았거나 응답을 멈췄습니다. 연결되어 있는지 확인하고 다시 시도하세요.",
+  "@rkwErrorEmulate": {
+    "description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."
+  },
+  "rkwErrorStorage": "Flipper의 SD 카드를 읽거나 쓸 수 없습니다. Flipper가 아직 연결되어 있는지 확인하세요.",
+  "@rkwErrorStorage": {
+    "description": "Error: a file on the Flipper's SD card could not be read or written."
+  },
+  "rkwErrorNoLog": "Flipper가 리더의 동작을 저장하지 않았습니다. SD 카드에 여유 공간이 있는지 확인한 뒤 다시 시도하세요.",
+  "@rkwErrorNoLog": {
+    "description": "Error: the firmware saved no emulation log."
+  },
+  "rkwErrorFirmware": "이 Flipper의 펌웨어는 리더가 에뮬레이션된 카드에 하는 동작을 보고할 수 없습니다. 이 도구를 사용하려면 펌웨어를 업데이트하세요.",
+  "@rkwErrorFirmware": {
+    "description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."
+  },
+  "rkwErrorCutShort": "Flipper의 보고가 중간에 끊겼습니다. SD 카드에 여유 공간이 있는지 확인하세요.",
+  "@rkwErrorCutShort": {
+    "description": "Error: the emulation log on the Flipper was incomplete."
+  },
+  "rkwErrorStop": "에뮬레이션이 일찍 끝났거나 Flipper가 중지를 확인하지 않아 이번 회차의 파일을 신뢰할 수 없습니다. 다시 시도하세요.",
+  "@rkwErrorStop": {
+    "description": "Error: the emulation ended before the app stopped it, or the Flipper did not answer the stop."
+  },
+  "rkwErrorLinkLost": "Flipper와의 연결이 끊어져 에뮬레이션도 함께 종료되었습니다. Flipper를 다시 연결하고 다시 시도하세요.",
+  "@rkwErrorLinkLost": {
+    "description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."
+  },
+  "rkwErrorShadow": "리더가 남긴 상태의 카드를 읽을 수 없습니다. 뒤로 돌아가 다시 시작하세요.",
+  "@rkwErrorShadow": {
+    "description": "Error: the card file the reader changed on the Flipper could not be read."
+  },
+  "rkwErrorEngine": "이 버전의 앱은 키를 복구할 수 없습니다.",
+  "@rkwErrorEngine": {
+    "description": "Error: the key recovery engine is not part of this build."
+  },
+  "rkwStarting": "Flipper를 준비하는 중",
+  "@rkwStarting": {
+    "description": "Shown while the app uploads the card to the Flipper and starts emulating it."
+  },
+  "rkwErrorBusy": "Flipper에서 다른 앱이 열려 있습니다. 앱을 닫고 다시 시도하세요.",
+  "@rkwErrorBusy": {
+    "description": "Error: the Flipper refused to emulate because another app runs on it."
+  },
+  "rkwErrorUnreadable": "Flipper가 이 앱이 카드와 대응시킬 수 없는 인증을 보고했습니다. 앱을 업데이트하고 다시 시도하세요.",
+  "@rkwErrorUnreadable": {
+    "description": "Error: the emulation log has auth-count lines, none of them readable as this card's."
+  },
+  "rkwUidLengthLabel": "UID 길이",
+  "@rkwUidLengthLabel": {
+    "description": "Label above the choice of a 4- or 7-byte UID."
+  },
+  "rkwUidBytes": "{count, plural, other{{count}바이트}}",
+  "@rkwUidBytes": {
+    "description": "One choice of UID length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestTitle": "테스트 {number}: 리더가 열리나요?",
+  "@rkwTestTitle": {
+    "description": "Heading while the Flipper emulates one combination of recovered keys.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestHint": "카드를 대듯이 Flipper를 리더에 대세요.",
+  "@rkwTestHint": {
+    "description": "Under the test heading."
+  },
+  "rkwTestEnded": "종료되기 전에 리더가 열렸는지 알려 주거나, 테스트를 반복해 다시 에뮬레이션하세요.",
+  "@rkwTestEnded": {
+    "description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."
+  },
+  "rkwItOpened": "열렸음",
+  "@rkwItOpened": {
+    "description": "Button: the reader opened to the keys under test."
+  },
+  "rkwNotOpened": "열리지 않음",
+  "@rkwNotOpened": {
+    "description": "Button: the reader did not open; the next combination starts."
+  },
+  "rkwReaderMissed": "리더가 테스트 중인 키까지 도달하지 않아 이 테스트를 다시 실행합니다. Flipper를 더 가까이 대세요.",
+  "@rkwReaderMissed": {
+    "description": "Shown when, in a test round, the reader authenticated to none of the sectors under test."
+  },
+  "rkwKeepTesting": "테스트 계속",
+  "@rkwKeepTesting": {
+    "description": "Button: go on to the next combination after one opened, or from the test where the tests were stopped."
+  },
+  "rkwNoMoreTests": "다른 키 조합으로는 열리지 않았습니다.",
+  "@rkwNoMoreTests": {
+    "description": "Under the heading of a test that opened, once every later test was done and none of them opened."
+  },
+  "rkwCaptureAgain": "다시 캡처",
+  "@rkwCaptureAgain": {
+    "description": "Button: emulate a blank card again to record the reader's keys."
+  },
+  "rkwAllTested": "{count, plural, other{테스트 {count}개 중 열린 것이 없습니다.}} 다시 캡처하면서 Flipper를 더 오래 대고 있으세요. 리더가 시도할 키가 더 있을 수 있습니다.",
+  "@rkwAllTested": {
+    "description": "Shown when every combination the tests take was tested: the capture's keys alone unless testing deeper. Above Capture again, and Test deeper while it is off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTooMany": "{count, plural, other{테스트 {count}개 중 열린 것이 없으며, 이 도구는 그 이상 실행하지 않습니다.}}",
+  "@rkwTooMany": {
+    "description": "Shown when the most tests one run makes were done, none opened, and combinations were left.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotNoKeys": "복구된 키 없음",
+  "@rkwSlotNoKeys": {
+    "description": "A sector the reader tried with no key recovered for it."
   }
 }
