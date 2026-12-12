@@ -220,6 +220,15 @@ class _LocalArchive implements FirmwareSource {
   ) async => path;
 }
 
+/// The same archive, handed back as one fetched from the update feed: checked
+/// against the feed's sha256 on the way, which a file the user picked is not.
+class _FeedArchive extends _LocalArchive {
+  _FeedArchive(super.path);
+
+  @override
+  bool get isRemote => true;
+}
+
 /// Writes a `.tgz` of `root/<name>` entries and returns its path.
 String archiveOf(Map<String, String> files, {String root = 'f7-update-1.0'}) {
   final dir = io.Directory.systemTemp.createTempSync('flash_test');
@@ -589,9 +598,11 @@ void main() {
       ),
     )!;
 
-    // Every code the firmware sends, to the sentence for what the user can do
-    // about it. From 7 on the proto's names are one reason behind the
-    // firmware's, which is the mistake a mapping by name would make.
+    // Every code in the firmware's `UpdatePrepareResult`, to the sentence for
+    // what the user can do about it - 1 and 11 included, though no firmware
+    // returns them today. From 7 on, the proto's name for a number is the
+    // firmware's reason for the number above it, which is the mistake a
+    // mapping by name would make.
     final said = {
       1: () => l10n.firmwareRefusedDamaged,
       2: () => l10n.firmwareRefusedDamaged,
@@ -626,9 +637,9 @@ void main() {
       expect(errorText(), contains('42'));
     });
 
-    // A refusal is the Flipper's answer about the package, not a fault here:
-    // kept for whoever reads the report, and with the reason in it, but not
-    // raised as an error.
+    // A refusal of a file the user picked is the Flipper's answer about that
+    // file, not a fault here: kept for whoever reads the report, and with the
+    // reason in it, but not raised as an error.
     test('keeps the reason, and does not report an error', () async {
       client.updateThrows = refusal(8);
 
@@ -654,8 +665,52 @@ void main() {
       expect(states.whereType<UpdateInstalling>(), isEmpty);
     });
 
-    // Anything else still reads as it did: only an answer that carries an
-    // update response is a refusal.
+    // The feed's package was checked by sha256 and every file on the card by
+    // md5, and the target is the app's own pick: the Flipper refusing it
+    // means the release or the pick is wrong, for everyone who installs it.
+    test('raises a refusal of a package from the feed as an error', () async {
+      client.updateThrows = refusal(8);
+
+      await FirmwareInstaller.install(
+        source: _FeedArchive(archiveOf(files)),
+        client: client,
+        onState: states.add,
+      );
+
+      expect(errorText(), l10n.firmwareRefusedTarget);
+      final line = keptLines.where((l) => l.contains('refused')).single;
+      expect(line, contains('targetMismatch'));
+      expect(keptLevels[keptLines.indexOf(line)], KeptLevel.error);
+    });
+
+    // The card and the internal flash are the user's, wherever the package
+    // came from.
+    test('keeps a full Flipper from the feed without raising it', () async {
+      client.updateThrows = refusal(10);
+
+      await FirmwareInstaller.install(
+        source: _FeedArchive(archiveOf(files)),
+        client: client,
+        onState: states.add,
+      );
+
+      final line = keptLines.where((l) => l.contains('refused')).single;
+      expect(keptLevels[keptLines.indexOf(line)], KeptLevel.caught);
+    });
+
+    // So a failed install's span says which refusal it was, without opening
+    // the log of each one.
+    test('names the refusal on its span', () async {
+      final sent = await captureTransactions();
+      client.updateThrows = refusal(9);
+
+      await flash(archiveOf(files));
+
+      expect(sent.single.data['failure'], 'refused:manifestOutdated');
+    });
+
+    // A failure that is not the Flipper's refusal at all still reads as it
+    // did.
     test('leaves another failure of the start as it was', () async {
       client.updateThrows = StateError('link lost');
 

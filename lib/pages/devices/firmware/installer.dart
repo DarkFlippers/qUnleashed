@@ -209,10 +209,21 @@ class FirmwareInstaller {
       }
       onState(const UpdateInstalling());
     } on FlipperUpdateRefusedException catch (e) {
-      // The Flipper's answer, not a fault in this app: nothing was flashed,
-      // and the stack names only the call to runUpdate. The reason is the
-      // whole record, and the user is told what to do about it. #617.
-      LogService.caught('$_tag the Flipper refused the update: $e');
+      // Nothing was flashed, and the exception carries no stack - the session
+      // fails a request without one - so the reason is the whole record. #617.
+      trace.failed('refused:${e.reason.name}');
+      final line = '$_tag the Flipper refused the update: $e';
+      if (source.isRemote && !_isTheFlippersOwn(e.reason)) {
+        // A package from the feed was checked against its sha256, every file
+        // on the card against the archive's md5, and the target is the app's
+        // choice: a refusal of the package itself is a broken release or the
+        // wrong pick, and every user installing it meets the same one.
+        LogService.error(line);
+      } else {
+        // The card, the internal storage and a file the user picked are
+        // theirs: kept for a report, not raised.
+        LogService.caught(line);
+      }
       return _report(onState, UpdateError(_refusalMessage(e)));
     } catch (e, st) {
       // error rather than the commentary helper: UpdateError hands the UI
@@ -252,12 +263,21 @@ class FirmwareInstaller {
     return state;
   }
 
+  /// Whether [reason] is about the Flipper's own storage rather than the
+  /// package: the SD card's file system, or the internal flash.
+  static bool _isTheFlippersOwn(FlipperUpdateRefusal reason) =>
+      reason == FlipperUpdateRefusal.pointerNotWritten ||
+      reason == FlipperUpdateRefusal.pointerMismatch ||
+      reason == FlipperUpdateRefusal.internalStorageFull;
+
   /// What to tell the user about an update the Flipper would not stage.
   ///
   /// Grouped by what the user can do about it rather than one sentence per
-  /// reason: five reasons all mean the files on the card are not right, and
-  /// trying again uploads whichever no longer match. The log line keeps the
-  /// reason itself.
+  /// reason: five reasons all mean a file of the package is missing or fails
+  /// its check on the card. Trying again uploads any whose md5 no longer
+  /// matches the archive, which mends a copy damaged on the card but not a
+  /// package that was wrong to begin with - hence the other build. The log
+  /// line keeps the reason itself.
   static String _refusalMessage(FlipperUpdateRefusedException e) =>
       switch (e.reason) {
         FlipperUpdateRefusal.manifestPathInvalid ||
