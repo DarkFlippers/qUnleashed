@@ -2075,6 +2075,35 @@
   "@firmwareErrorDfuPermissionDenied": {
     "description": "Android-only recovery error: the user declined the system USB permission dialog. The device reboots several times during recovery, so the dialog can appear again unless the default is remembered."
   },
+  "firmwareRefusedDamaged": "Le Flipper a trouvé les fichiers de mise à jour incomplets ou endommagés — réessayez, ou utilisez une autre build si l’échec se répète",
+  "@firmwareRefusedDamaged": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the update package; if the package itself is broken, only another build helps."
+  },
+  "firmwareRefusedSdCard": "Le Flipper n’a pas pu enregistrer la mise à jour sur sa carte SD — vérifiez la carte et réessayez",
+  "@firmwareRefusedSdCard": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper could not write, or read back, the small file on its SD card that tells it which update to install. Usually a failing or corrupted card."
+  },
+  "firmwareRefusedTarget": "Ce firmware est compilé pour un autre modèle de Flipper",
+  "@firmwareRefusedTarget": {
+    "description": "Shown after 'Firmware update failed:' when the firmware was built for another hardware target (Flipper model)."
+  },
+  "firmwareRefusedOutdated": "Ce paquet de mise à jour est trop ancien pour que le Flipper l’installe — choisissez une build plus récente",
+  "@firmwareRefusedOutdated": {
+    "description": "Shown after 'Firmware update failed:' when the update package uses a format older than the Flipper accepts."
+  },
+  "firmwareRefusedInternalFull": "Le stockage interne du Flipper est plein — libérez-y de l’espace et réessayez",
+  "@firmwareRefusedInternalFull": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper's internal flash (not the SD card) has too little free space to start an update."
+  },
+  "firmwareRefusedOther": "Le Flipper a refusé la mise à jour (raison {code})",
+  "@firmwareRefusedOther": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper refused the update for a reason the app has no sentence for. {code} is the Flipper's reason number, kept for bug reports.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
   "deviceErrorNotFound": "Appareil introuvable : {name}",
   "@deviceErrorNotFound": {
     "description": "Error shown when a remembered device could not be located to reconnect.",
@@ -3100,6 +3129,10 @@
   "toolBadgeBeta": "Bêta",
   "@toolBadgeBeta": {
     "description": "Badge on a tool that is not finished yet."
+  },
+  "toolsGroupNfc": "NFC",
+  "@toolsGroupNfc": {
+    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
   },
   "toolsGroupFileUtils": "Outils de fichiers",
   "@toolsGroupFileUtils": {
@@ -8540,5 +8573,819 @@
   "keyDictsStay": "Rester",
   "@keyDictsStay": {
     "description": "Button that stays on the page."
+  },
+  "toolReaderKeys": "Classic pour l’enregistrement",
+  "@toolReaderKeys": {
+    "description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."
+  },
+  "toolReaderKeysSubtitle": "Trouver les clés de votre lecteur en émulant une carte devant lui",
+  "@toolReaderKeysSubtitle": {
+    "description": "One-line description of the reader-key tool."
+  },
+  "rkwUidLabel": "UID de la carte",
+  "@rkwUidLabel": {
+    "description": "Label of the field for the card's UID."
+  },
+  "rkwUidInvalid": "{count, plural, other{Saisissez {count} octets en hexadécimal}}",
+  "@rkwUidInvalid": {
+    "description": "Error under the UID field.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStart": "Démarrer la capture",
+  "@rkwStart": {
+    "description": "Button that starts emulating a blank card with the UID at the reader."
+  },
+  "rkwSourceTyped": "Saisir l’UID",
+  "@rkwSourceTyped": {
+    "description": "Segment: the card's UID is typed in."
+  },
+  "rkwSourceDump": "Dump enregistré",
+  "@rkwSourceDump": {
+    "description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."
+  },
+  "rkwDumpChoose": "Choisir un dump",
+  "@rkwDumpChoose": {
+    "description": "Button that opens the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpNone": "Choisissez d’abord un dump",
+  "@rkwDumpNone": {
+    "description": "Error shown when capture is started with no saved dump chosen."
+  },
+  "rkwSourceRead": "Lire la carte",
+  "@rkwSourceRead": {
+    "description": "Source of the card's UID: read off a card held to the Flipper."
+  },
+  "rkwReadCard": "Lire une carte",
+  "@rkwReadCard": {
+    "description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."
+  },
+  "rkwReadHold": "Placez la carte contre le dos du Flipper",
+  "@rkwReadHold": {
+    "description": "Shown while the Flipper waits for a card to read."
+  },
+  "rkwReadNone": "Lisez d’abord une carte",
+  "@rkwReadNone": {
+    "description": "Error when the capture is started with no card read."
+  },
+  "rkwReadNotClassic": "Ce n’est pas une carte MIFARE Classic (SAK {sak}). Lisez une autre carte.",
+  "@rkwReadNotClassic": {
+    "description": "The card read is of another kind.",
+    "placeholders": {
+      "sak": {
+        "type": "String",
+        "example": "20"
+      }
+    }
+  },
+  "rkwReadFirmware": "Le firmware de ce Flipper ne peut pas lire de carte pour cet outil. Mettez le firmware à jour, ou saisissez l’UID.",
+  "@rkwReadFirmware": {
+    "description": "The firmware refused the request to read a card."
+  },
+  "rkwReadFailed": "Le Flipper a cessé de répondre pendant la lecture. Vérifiez qu’il est connecté et réessayez.",
+  "@rkwReadFailed": {
+    "description": "Reading a card failed for another reason."
+  },
+  "rkwDumpPickTitle": "Choisir un dump enregistré",
+  "@rkwDumpPickTitle": {
+    "description": "Title of the list of saved MIFARE Classic dumps."
+  },
+  "rkwDumpPickSearch": "Nom ou UID",
+  "@rkwDumpPickSearch": {
+    "description": "Hint in the search field of the saved-dump list."
+  },
+  "rkwDumpPickEmpty": "Aucun dump MIFARE Classic",
+  "@rkwDumpPickEmpty": {
+    "description": "Shown when the archive holds no MIFARE Classic dump."
+  },
+  "rkwDumpPickEmptyHint": "Synchronisez le dossier NFC du Flipper pour afficher ses dumps ici.",
+  "@rkwDumpPickEmptyHint": {
+    "description": "Hint under the empty saved-dump list."
+  },
+  "rkwDumpPickNoMatch": "Aucun dump ne correspond",
+  "@rkwDumpPickNoMatch": {
+    "description": "Shown when no saved dump matches the search."
+  },
+  "rkwDumpUnreadable": "Impossible de lire la carte dans {name}",
+  "@rkwDumpUnreadable": {
+    "description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Office card"
+      }
+    }
+  },
+  "rkwHoldStill": "Placez le Flipper contre le lecteur et ne le bougez plus",
+  "@rkwHoldStill": {
+    "description": "Instruction shown while the Flipper emulates the blank card at the reader."
+  },
+  "rkwHoldStillHint": "Le Flipper est maintenant une carte vierge : les clés que le lecteur essaie échouent et sont enregistrées. Une clé est récupérée dès que le lecteur l’a essayée deux fois. Touchez « Terminé » quand le lecteur abandonne.",
+  "@rkwHoldStillHint": {
+    "description": "Explanation under the instruction to hold the Flipper still."
+  },
+  "rkwLiveHint": "Ne le bougez pas et gardez-le à plat, comme une carte. La capture s’arrête d’elle-même une fois que le lecteur a parcouru ses clés deux fois et que rien de nouveau n’arrive pendant {seconds} s.",
+  "@rkwLiveHint": {
+    "description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveSearching": "Recherche du lecteur",
+  "@rkwLiveSearching": {
+    "description": "Capture status before the reader's first try."
+  },
+  "rkwLiveListening": "Le lecteur essaie des clés",
+  "@rkwLiveListening": {
+    "description": "Capture status while the reader tries keys not all found yet."
+  },
+  "rkwLiveQuiet": "Le lecteur est silencieux depuis {seconds} s. Rapprochez le Flipper, à plat contre le centre du lecteur.",
+  "@rkwLiveQuiet": {
+    "description": "Shown when no reader has tried a key some seconds into a capture.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwLiveKeysTitle": "Clés trouvées, dans l’ordre des essais",
+  "@rkwLiveKeysTitle": {
+    "description": "Heading of the keys recovered so far in a capture."
+  },
+  "rkwLiveNoKeys": "Aucune pour l’instant. Une clé apparaît dès que le lecteur l’a essayée deux fois.",
+  "@rkwLiveNoKeys": {
+    "description": "No key recovered yet in a capture."
+  },
+  "rkwCardHeading": "Choisissez la carte que le Flipper émulera",
+  "@rkwCardHeading": {
+    "description": "Heading of the wizard's first step."
+  },
+  "rkwUidFrom": "Source de l’UID",
+  "@rkwUidFrom": {
+    "description": "Label over the choice of where the card's UID comes from."
+  },
+  "rkwUidDigits": "{typed} sur {digits} chiffres hexadécimaux",
+  "@rkwUidDigits": {
+    "description": "Under the UID field while it is not complete.",
+    "placeholders": {
+      "typed": {
+        "type": "int"
+      },
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwUidReady": "{digits} chiffres hexadécimaux, prêt",
+  "@rkwUidReady": {
+    "description": "Under the UID field once it is complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStartReady": "Le Flipper répond comme cette carte",
+  "@rkwStartReady": {
+    "description": "Beside Start capture once there is a card."
+  },
+  "rkwStartNeedUid": "Saisissez d’abord les {digits} chiffres hexadécimaux",
+  "@rkwStartNeedUid": {
+    "description": "Beside Start capture while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwDumpChooseHint": "Issu de la copie du dossier NFC du Flipper dans l’Archive. Seuls les dumps MIFARE Classic sont listés.",
+  "@rkwDumpChooseHint": {
+    "description": "Under the button that picks a saved dump."
+  },
+  "rkwDumpChange": "Changer",
+  "@rkwDumpChange": {
+    "description": "Button that picks another saved dump."
+  },
+  "rkwReadIntro": "Posez la carte à plat contre le dos du Flipper, puis lisez-la. Seuls son UID, son ATQA, son SAK et son type sont utilisés.",
+  "@rkwReadIntro": {
+    "description": "Before a card is read for its UID."
+  },
+  "rkwReading": "Lecture de la carte",
+  "@rkwReading": {
+    "description": "While the Flipper reads the card held to it."
+  },
+  "rkwReadDone": "Carte {type} lue",
+  "@rkwReadDone": {
+    "description": "After a card was read. type is a card type, such as MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwReadAgain": "Relire",
+  "@rkwReadAgain": {
+    "description": "Button that reads another card."
+  },
+  "rkwScreenCardCaption": "Ce que le lecteur verra",
+  "@rkwScreenCardCaption": {
+    "description": "Caption of the screen showing the card the Flipper will emulate."
+  },
+  "rkwScreenBlankOf": "{type} vierge",
+  "@rkwScreenBlankOf": {
+    "description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.",
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenBlankKeys": "{key} dans chaque secteur",
+  "@rkwScreenBlankKeys": {
+    "description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.",
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenWaitUid": "En attente de {digits} chiffres hexadécimaux",
+  "@rkwScreenWaitUid": {
+    "description": "On the card screen while the typed UID is not complete.",
+    "placeholders": {
+      "digits": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwScreenWaitDump": "En attente d’un dump",
+  "@rkwScreenWaitDump": {
+    "description": "On the card screen until a saved dump is chosen."
+  },
+  "rkwScreenWaitCard": "En attente d’une carte",
+  "@rkwScreenWaitCard": {
+    "description": "On the card screen until a card is read."
+  },
+  "rkwScreenFromDump": "Identité issue de {name}. Ses clés et ses données restent sur le Flipper.",
+  "@rkwScreenFromDump": {
+    "description": "On the card screen: the card's identity comes from a saved dump.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwScreenFromRead": "Identité lue sur la carte. Ses clés et ses données ne sont pas lues.",
+  "@rkwScreenFromRead": {
+    "description": "On the card screen: the card's identity was read off a card."
+  },
+  "rkwFactAtqa": "ATQA",
+  "@rkwFactAtqa": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactSak": "SAK",
+  "@rkwFactSak": {
+    "description": "Row label on the card screen."
+  },
+  "rkwFactKeys": "Clés",
+  "@rkwFactKeys": {
+    "description": "Row label on the card screen."
+  },
+  "rkwCardType": "MIFARE Classic {size}",
+  "@rkwCardType": {
+    "description": "A card type. size is Mini, 1K, 2K or 4K.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCard": "Carte",
+  "@rkwStepCard": {
+    "description": "First of the wizard's steps."
+  },
+  "rkwStepCardDone": "Carte {uid}",
+  "@rkwStepCardDone": {
+    "description": "The first step once done. uid is the card's UID in hex.",
+    "placeholders": {
+      "uid": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwStepCapture": "Capture",
+  "@rkwStepCapture": {
+    "description": "Second of the wizard's steps."
+  },
+  "rkwStepCaptureDone": "{count, plural, one{Capture, {count} clé} other{Capture, {count} clés}}",
+  "@rkwStepCaptureDone": {
+    "description": "The second step once done, with how many keys it found.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepTest": "Test",
+  "@rkwStepTest": {
+    "description": "Third of the wizard's steps."
+  },
+  "rkwStepSave": "Enregistrer",
+  "@rkwStepSave": {
+    "description": "Fourth of the wizard's steps."
+  },
+  "rkwStageEmulating": "Le Flipper émule la carte vierge",
+  "@rkwStageEmulating": {
+    "description": "Capture status on firmware that does not report the reader's tries."
+  },
+  "rkwStageAllFound": "Toutes les clés essayées par le lecteur sont trouvées",
+  "@rkwStageAllFound": {
+    "description": "Capture status once every key the reader tried is recovered."
+  },
+  "rkwStageFinished": "Capture terminée",
+  "@rkwStageFinished": {
+    "description": "Status once a capture has stopped."
+  },
+  "rkwCheckWaitReader": "En attente du lecteur",
+  "@rkwCheckWaitReader": {
+    "description": "Capture progress line before the reader's first try."
+  },
+  "rkwCheckReaderFound": "{seconds, plural, one{Lecteur trouvé après {seconds} s} other{Lecteur trouvé après {seconds} s}}",
+  "@rkwCheckReaderFound": {
+    "description": "Capture progress line: the reader made its first try this many seconds in.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckRecovered": "Clés de secteur récupérées : {found} sur {total}",
+  "@rkwCheckRecovered": {
+    "description": "Capture progress line: keys found for this many of the sector keys the reader tried.",
+    "placeholders": {
+      "found": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettling": "Attente de nouveaux essais pendant {seconds} s",
+  "@rkwCheckSettling": {
+    "description": "Capture progress line while it waits to stop by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckSettled": "Rien de nouveau depuis {seconds} s, capture terminée",
+  "@rkwCheckSettled": {
+    "description": "Progress line: the capture stopped by itself.",
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCheckStopped": "Arrêtée, ce qui a été capturé est conservé",
+  "@rkwCheckStopped": {
+    "description": "Progress line: the user stopped the capture."
+  },
+  "rkwQuietTitle": "Pas encore de lecteur",
+  "@rkwQuietTitle": {
+    "description": "Title of the notice shown when no reader has tried a key some seconds into a capture."
+  },
+  "rkwStopNow": "Arrêter maintenant",
+  "@rkwStopNow": {
+    "description": "Button that stops a capture before it stops by itself."
+  },
+  "rkwStopNowHint": "Arrêter plus tôt conserve ce qui a été capturé.",
+  "@rkwStopNowHint": {
+    "description": "Beside the Stop now button."
+  },
+  "rkwCapturedTitle": "{count, plural, one{{count} clé capturée} other{{count} clés capturées}}",
+  "@rkwCapturedTitle": {
+    "description": "Heading once a capture found keys.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwCapturedHint": "Ensuite, le Flipper devient la carte avec ces clés, une combinaison à la fois. Présentez-le au lecteur pour chacune et indiquez si cela a ouvert.",
+  "@rkwCapturedHint": {
+    "description": "Under the heading once a capture found keys."
+  },
+  "rkwStartTesting": "Lancer les tests",
+  "@rkwStartTesting": {
+    "description": "Button that starts testing the keys a capture found."
+  },
+  "rkwTestDeeper": "Tester en profondeur",
+  "@rkwTestDeeper": {
+    "description": "Name of a switch before the tests start and title of its (i) dialog, and a button once the tests ran out without it: the tests also take the sectors and keys the reader showed during them, and, until a test opens, blank keys."
+  },
+  "rkwTestDeeperInfo": "À quoi sert le test en profondeur",
+  "@rkwTestDeeperInfo": {
+    "description": "Tooltip of the (i) beside rkwTestDeeper."
+  },
+  "rkwTestDeeperBody": "Activez-le quand les clés de la capture seules n’ouvrent pas le lecteur. Cela peut demander beaucoup plus de tests.",
+  "@rkwTestDeeperBody": {
+    "description": "Last line of the dialog the (i) beside rkwTestDeeper opens, under rkwDeeperOff and rkwDeeperOn; its title is rkwTestDeeper."
+  },
+  "rkwDeeperOff": "Uniquement les clés trouvées par la capture. Le moins de tests.",
+  "@rkwDeeperOff": {
+    "description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."
+  },
+  "rkwDeeperOn": "Aussi les secteurs et les clés que le lecteur essaie pendant les tests et, tant qu’aucun test n’ouvre, la clé d’une carte vierge dans chaque secteur.",
+  "@rkwDeeperOn": {
+    "description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."
+  },
+  "rkwModeOff": "Désactivé",
+  "@rkwModeOff": {
+    "description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."
+  },
+  "rkwModeOn": "Activé",
+  "@rkwModeOn": {
+    "description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."
+  },
+  "rkwScreenEmulating": "Émulation",
+  "@rkwScreenEmulating": {
+    "description": "Beside the screen's caption while the Flipper emulates."
+  },
+  "rkwScreenStopped": "Arrêtée",
+  "@rkwScreenStopped": {
+    "description": "Beside the screen's caption once the emulation stopped."
+  },
+  "rkwScreenTries": "Essais du lecteur",
+  "@rkwScreenTries": {
+    "description": "Heading of the reader's tries on the capture screen."
+  },
+  "rkwScreenNone": "Rien pour l’instant",
+  "@rkwScreenNone": {
+    "description": "On the capture screen, under a heading with nothing under it yet."
+  },
+  "rkwSlotShort": "{sector}{keyType}",
+  "@rkwSlotShort": {
+    "description": "A sector key, short: 14A is sector 14's key A. keyType is A or B.",
+    "placeholders": {
+      "sector": {
+        "type": "String"
+      },
+      "keyType": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwTestN": "Test {number}",
+  "@rkwTestN": {
+    "description": "A test of keys, by number: in the steps and in the tests done so far.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepOpened": "Ouvert au test {number}",
+  "@rkwStepOpened": {
+    "description": "The test step, once a test opened the reader.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHeading": "Le lecteur a ouvert au test {number}",
+  "@rkwOpenedHeading": {
+    "description": "Heading once the user said the reader opened.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwOpenedHint": "Enregistrez la carte pour conserver ces clés, ou continuez les tests pour trouver un autre jeu de clés qui ouvre aussi.",
+  "@rkwOpenedHint": {
+    "description": "Under rkwOpenedHeading."
+  },
+  "rkwVerdictWaiting": "En attente du lecteur",
+  "@rkwVerdictWaiting": {
+    "description": "During a test, before the reader has authenticated."
+  },
+  "rkwVerdictAccepted": "Le lecteur a accepté {slots}",
+  "@rkwVerdictAccepted": {
+    "description": "During a test: the sector keys whose key the reader authenticated with, e.g. 14A, 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwVerdictRefused": "Le lecteur a refusé {slots}",
+  "@rkwVerdictRefused": {
+    "description": "During a test: the sector keys whose key the reader tried and failed, e.g. 0A.",
+    "placeholders": {
+      "slots": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwRepeatTest": "Répéter ce test",
+  "@rkwRepeatTest": {
+    "description": "Button: emulate the same keys again from the start, unanswered."
+  },
+  "rkwStopTesting": "Arrêter les tests",
+  "@rkwStopTesting": {
+    "description": "Button: stop emulating the test under way, unanswered, and leave the tests."
+  },
+  "rkwVerdictEnded": "L’émulation s’est terminée sur le Flipper",
+  "@rkwVerdictEnded": {
+    "description": "During a test, once the emulation was ended on the Flipper (Back pressed there)."
+  },
+  "rkwStoppedTitle": "Tests arrêtés",
+  "@rkwStoppedTitle": {
+    "description": "Heading once the user stopped the tests and none had opened."
+  },
+  "rkwStoppedHint": "{count, plural, =0{Vous n’avez encore répondu à aucun test.} one{Le seul test auquel vous avez répondu n’a pas ouvert.} other{Aucun des {count} tests auxquels vous avez répondu n’a ouvert.}} Continuez les tests pour reprendre au test {number}.",
+  "@rkwStoppedHint": {
+    "description": "Under rkwStoppedTitle. count: the tests answered before the stopped one; number: the stopped test''s number, which going on takes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwStepStopped": "Arrêté au test {number}",
+  "@rkwStepStopped": {
+    "description": "Step label once the user stopped the tests at that test.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwHistoryTitle": "Tests effectués",
+  "@rkwHistoryTitle": {
+    "description": "Title of the list of tests answered."
+  },
+  "rkwHistoryOpened": "A ouvert",
+  "@rkwHistoryOpened": {
+    "description": "A test in the list: the reader opened."
+  },
+  "rkwHistoryShut": "N’a pas ouvert",
+  "@rkwHistoryShut": {
+    "description": "A test in the list: the reader did not open."
+  },
+  "rkwScreenTestKeys": "Clés testées",
+  "@rkwScreenTestKeys": {
+    "description": "Title of the keys the Flipper's card holds for a test."
+  },
+  "rkwKeyOf": "clé {index} sur {count}",
+  "@rkwKeyOf": {
+    "description": "Which of a sector key's keys to test this is.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotAccepted": "Acceptée",
+  "@rkwSlotAccepted": {
+    "description": "A key under test the reader authenticated with; also the screen-reader label of the check in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotRefused": "Refusée",
+  "@rkwSlotRefused": {
+    "description": "A key under test the reader tried and failed: it holds another key there; also the screen-reader label of the cross in a key''s chip in a finished test''s line."
+  },
+  "rkwSlotWaiting": "En attente",
+  "@rkwSlotWaiting": {
+    "description": "A key under test the reader has not tried yet."
+  },
+  "rkwSlotNotTried": "Non essayée",
+  "@rkwSlotNotTried": {
+    "description": "A key the reader did not try in a test that has ended."
+  },
+  "rkwNextIfShut": "Ensuite, si ça n’ouvre pas : {keys}",
+  "@rkwNextIfShut": {
+    "description": "The keys the next test changes, e.g. 14A FFFFFFFFFFFF  0A A0A1A2A30002.",
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwNextNone": "Aucun test ne suit celui-ci.",
+  "@rkwNextNone": {
+    "description": "Under the keys under test, when it is the last test."
+  },
+  "rkwScreenSlotsTitle": "Clés de secteur essayées par le lecteur",
+  "@rkwScreenSlotsTitle": {
+    "description": "Title of what the tests combine for each sector key the reader tried: the capture's alone unless testing deeper."
+  },
+  "rkwDone": "Terminé",
+  "@rkwDone": {
+    "description": "Button pressed once the reader has finished, which stops the emulation."
+  },
+  "rkwWorking": "Analyse de ce qu’a fait le lecteur",
+  "@rkwWorking": {
+    "description": "Shown while the app stops the emulation, reads the Flipper's emulation log and recovers keys."
+  },
+  "rkwNoReader": "Aucun lecteur ne s’est authentifié. Rapprochez le Flipper et recommencez la capture.",
+  "@rkwNoReader": {
+    "description": "Result of a capture in which the reader never tried a key."
+  },
+  "rkwNestedOnly": "Atteint seulement après un autre secteur, sa clé ne peut donc pas être récupérée : il est testé avec les clés des autres",
+  "@rkwNestedOnly": {
+    "description": "Result for a sector the reader only reaches inside another sector's session."
+  },
+  "rkwNoCandidate": "Aucune clé récupérée : le lecteur doit essayer une clé deux fois. Recommencez la capture en laissant le Flipper plus longtemps, ou éloignez-le puis rapprochez-le.",
+  "@rkwNoCandidate": {
+    "description": "Shown when a capture recovered no key for any sector."
+  },
+  "rkwCrackFailed": "La récupération de cette clé a échoué",
+  "@rkwCrackFailed": {
+    "description": "Result: the key recovery engine failed on this sector."
+  },
+  "rkwSave": "Enregistrer la carte",
+  "@rkwSave": {
+    "description": "Button that saves the learnt card to the Flipper's NFC folder."
+  },
+  "rkwCardNameLabel": "Nom de la carte",
+  "@rkwCardNameLabel": {
+    "description": "Label of the field for the name the card is saved under on the Flipper."
+  },
+  "rkwSaved": "Enregistrée sous {name}",
+  "@rkwSaved": {
+    "description": "Heading once the card is saved. name is the card's name, without .nfc.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedHint": "Pour l’utiliser avec le Flipper seul : NFC, Saved, {name}, Emulate.",
+  "@rkwSavedHint": {
+    "description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "rkwSavedDone": "Terminé",
+  "@rkwSavedDone": {
+    "description": "Button once the card is saved: leaves the wizard."
+  },
+  "rkwRename": "Renommer",
+  "@rkwRename": {
+    "description": "Button: saves the card under another name, and the old file goes."
+  },
+  "rkwStepSaved": "Enregistré",
+  "@rkwStepSaved": {
+    "description": "Last step's label once the card is saved."
+  },
+  "rkwScreenOpenedKeys": "Clés qui l’ont ouvert",
+  "@rkwScreenOpenedKeys": {
+    "description": "Title over the sector keys the reader opened to, on the panel beside the save step."
+  },
+  "rkwSaveExists": "Une carte portant ce nom existe déjà sur le Flipper. Choisissez un autre nom.",
+  "@rkwSaveExists": {
+    "description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."
+  },
+  "rkwErrorEmulate": "Le Flipper n’a pas démarré l’émulation, ou a cessé de répondre. Vérifiez qu’il est connecté et réessayez.",
+  "@rkwErrorEmulate": {
+    "description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."
+  },
+  "rkwErrorStorage": "Impossible de lire ou d’écrire sur la carte SD du Flipper. Vérifiez que le Flipper est toujours connecté.",
+  "@rkwErrorStorage": {
+    "description": "Error: a file on the Flipper's SD card could not be read or written."
+  },
+  "rkwErrorNoLog": "Le Flipper n’a pas enregistré ce qu’a fait le lecteur. Vérifiez qu’il reste de l’espace libre sur sa carte SD, puis réessayez.",
+  "@rkwErrorNoLog": {
+    "description": "Error: the firmware saved no emulation log."
+  },
+  "rkwErrorFirmware": "Le firmware de ce Flipper ne peut pas indiquer ce qu’un lecteur fait à une carte émulée. Mettez le firmware à jour pour utiliser cet outil.",
+  "@rkwErrorFirmware": {
+    "description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."
+  },
+  "rkwErrorCutShort": "Le rapport du Flipper a été tronqué. Vérifiez qu’il reste de l’espace libre sur sa carte SD.",
+  "@rkwErrorCutShort": {
+    "description": "Error: the emulation log on the Flipper was incomplete."
+  },
+  "rkwErrorStop": "L’émulation s’est terminée trop tôt, ou le Flipper n’a pas confirmé son arrêt : les fichiers de ce tour ne sont donc pas fiables. Réessayez.",
+  "@rkwErrorStop": {
+    "description": "Error: the emulation ended before the app stopped it, or the Flipper did not answer the stop."
+  },
+  "rkwErrorLinkLost": "La connexion au Flipper a été perdue, et l’émulation s’est terminée avec elle. Reconnectez le Flipper et réessayez.",
+  "@rkwErrorLinkLost": {
+    "description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."
+  },
+  "rkwErrorShadow": "Impossible de lire la carte telle que le lecteur l’a laissée. Revenez en arrière et recommencez.",
+  "@rkwErrorShadow": {
+    "description": "Error: the card file the reader changed on the Flipper could not be read."
+  },
+  "rkwErrorEngine": "Cette version de l’application ne peut pas récupérer de clés.",
+  "@rkwErrorEngine": {
+    "description": "Error: the key recovery engine is not part of this build."
+  },
+  "rkwStarting": "Préparation du Flipper",
+  "@rkwStarting": {
+    "description": "Shown while the app uploads the card to the Flipper and starts emulating it."
+  },
+  "rkwErrorBusy": "Une autre application est ouverte sur le Flipper. Fermez-la et réessayez.",
+  "@rkwErrorBusy": {
+    "description": "Error: the Flipper refused to emulate because another app runs on it."
+  },
+  "rkwErrorUnreadable": "Le Flipper a signalé des authentifications que cette application ne peut pas associer à la carte. Mettez l’application à jour et réessayez.",
+  "@rkwErrorUnreadable": {
+    "description": "Error: the emulation log has auth-count lines, none of them readable as this card's."
+  },
+  "rkwUidLengthLabel": "Longueur de l’UID",
+  "@rkwUidLengthLabel": {
+    "description": "Label above the choice of a 4- or 7-byte UID."
+  },
+  "rkwUidBytes": "{count, plural, other{{count} octets}}",
+  "@rkwUidBytes": {
+    "description": "One choice of UID length.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestTitle": "Test {number} : le lecteur ouvre-t-il ?",
+  "@rkwTestTitle": {
+    "description": "Heading while the Flipper emulates one combination of recovered keys.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTestHint": "Présentez le Flipper au lecteur comme vous le feriez avec la carte.",
+  "@rkwTestHint": {
+    "description": "Under the test heading."
+  },
+  "rkwTestEnded": "Indiquez si le lecteur a ouvert avant la fin de l’émulation, ou répétez le test pour émuler à nouveau.",
+  "@rkwTestEnded": {
+    "description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."
+  },
+  "rkwItOpened": "Il a ouvert",
+  "@rkwItOpened": {
+    "description": "Button: the reader opened to the keys under test."
+  },
+  "rkwNotOpened": "Il n’a pas ouvert",
+  "@rkwNotOpened": {
+    "description": "Button: the reader did not open; the next combination starts."
+  },
+  "rkwReaderMissed": "Le lecteur n’est pas allé jusqu’aux clés testées, ce test est donc relancé. Rapprochez le Flipper.",
+  "@rkwReaderMissed": {
+    "description": "Shown when, in a test round, the reader authenticated to none of the sectors under test."
+  },
+  "rkwKeepTesting": "Continuer les tests",
+  "@rkwKeepTesting": {
+    "description": "Button: go on to the next combination after one opened, or from the test where the tests were stopped."
+  },
+  "rkwNoMoreTests": "Aucune autre combinaison de clés ne l’a ouvert.",
+  "@rkwNoMoreTests": {
+    "description": "Under the heading of a test that opened, once every later test was done and none of them opened."
+  },
+  "rkwCaptureAgain": "Capturer à nouveau",
+  "@rkwCaptureAgain": {
+    "description": "Button: emulate a blank card again to record the reader's keys."
+  },
+  "rkwAllTested": "{count, plural, one{Le seul test n’a pas ouvert.} other{Aucun des {count} tests n’a ouvert.}} Recommencez la capture en laissant le Flipper plus longtemps : le lecteur a peut-être d’autres clés à essayer.",
+  "@rkwAllTested": {
+    "description": "Shown when every combination the tests take was tested: the capture's keys alone unless testing deeper. Above Capture again, and Test deeper while it is off.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwTooMany": "{count, plural, other{Aucun des {count} tests n’a ouvert, et cet outil n’en lance pas davantage.}}",
+  "@rkwTooMany": {
+    "description": "Shown when the most tests one run makes were done, none opened, and combinations were left.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rkwSlotNoKeys": "Aucune clé récupérée",
+  "@rkwSlotNoKeys": {
+    "description": "A sector the reader tried with no key recovered for it."
   }
 }
