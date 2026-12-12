@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/cardlist.dart';
 import 'package:qunleashed/components/choice_row.dart';
+import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 
 import 'pump_fresh.dart';
 
@@ -71,7 +72,7 @@ void main() {
 
     expect(
       tester.getSemantics(find.text('Stable')),
-      containsSemantics(
+      isSemantics(
         hasCheckedState: true,
         isChecked: true,
         isInMutuallyExclusiveGroup: true,
@@ -81,7 +82,7 @@ void main() {
     );
     expect(
       tester.getSemantics(find.text('Development')),
-      containsSemantics(
+      isSemantics(
         hasCheckedState: true,
         isChecked: false,
         isInMutuallyExclusiveGroup: true,
@@ -89,6 +90,40 @@ void main() {
       ),
     );
     semantics.dispose();
+  });
+
+  // The seventh caller, and the only one not in a settings page: the firmware
+  // card's channel picker, which is a dialog over the device page.
+  testWidgets('is what the firmware card\'s picker dialog draws', (
+    tester,
+  ) async {
+    String? picked;
+    await pumpFresh(
+      tester,
+      window: const Size(360, 640),
+      home: Scaffold(
+        body: SettingsDropdown<String>(
+          title: 'Update Channel',
+          value: 'Stable',
+          items: const ['Stable', 'Development'],
+          labelOf: (item) => item,
+          descriptionOf: (item) => 'about $item',
+          accent: const Color(0xFFCC241D),
+          placeholder: 'Unavailable',
+          onChanged: (item) => picked = item,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Stable'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChoiceRow), findsNWidgets(2));
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+    expect(picked, 'Development');
+    expect(find.byType(ChoiceRow), findsNothing, reason: 'the dialog closed');
   });
 
   testWidgets('draws a long subtitle whole, on a phone at a large text size', (
