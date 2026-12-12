@@ -53,7 +53,7 @@ Future<void> promptStorageAccess(BuildContext context) {
 }
 
 Future<void> _promptStorageAccess(BuildContext context) async {
-  final center = PermissionScope.maybeOf(context);
+  final center = PermissionScope.maybeNotifierOf(context);
   final proceed = await showDialog<bool>(
     context: context,
     builder: (_) => const _StorageAccessExplainer(),

@@ -52,4 +52,19 @@ class PermissionScope extends InheritedNotifier<PermissionCenter> {
         .dependOnInheritedWidgetOfExactType<PermissionScope>()
         ?.notifier;
   }
+
+  /// The record, or null, read without subscribing to it: for a tap handler
+  /// that is going to tell it something, never for drawing from it.
+  ///
+  /// [maybeOf] from a handler registers the element whose context it was
+  /// given, and that dependency lasts for the element's life, so every page
+  /// offering "Grant access" rebuilt on each permission change for good. #475,
+  /// and `DiagnosticsScope.notifierOf` has the mechanism.
+  ///
+  /// Safe to hold across awaits because there is one [PermissionCenter] for
+  /// the run: `QUnleashedApp` takes it as a parameter and mounts the only
+  /// scope, so there is nothing for the read to go stale against.
+  static PermissionCenter? maybeNotifierOf(BuildContext context) {
+    return context.getInheritedWidgetOfExactType<PermissionScope>()?.notifier;
+  }
 }
