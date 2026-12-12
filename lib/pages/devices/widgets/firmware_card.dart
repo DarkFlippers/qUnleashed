@@ -4,6 +4,7 @@ import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/notifications/push_intent.dart';
 import '../../../services/notifications/push_service.dart';
+import '../../../components/choice_row.dart';
 import '../../../components/config.dart';
 import '../../../theme/theme.dart';
 import 'page_card.dart';
@@ -851,7 +852,7 @@ class SettingsDropdown<T> extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (var i = 0; i < items.length; i++) ...[
-                          _option(context, colors, items[i]),
+                          _option(context, items[i]),
                           if (i != items.length - 1)
                             Divider(height: 1, color: colors.divider),
                         ],
@@ -868,8 +869,7 @@ class SettingsDropdown<T> extends StatelessWidget {
     if (selected != null) onChanged(selected);
   }
 
-  Widget _option(BuildContext context, QAppColors colors, T item) {
-    final selected = item == value;
+  Widget _option(BuildContext context, T item) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -877,39 +877,10 @@ class SettingsDropdown<T> extends StatelessWidget {
         onTap: () => Navigator.of(context).pop(item),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      labelOf(item),
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: selected ? accent : colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      descriptionOf(item),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                size: 18,
-                color: selected ? accent : colors.textMuted,
-              ),
-            ],
+          child: ChoiceRow(
+            title: labelOf(item),
+            subtitle: descriptionOf(item),
+            selected: item == value,
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/choice_row.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/snow/scope.dart';
@@ -58,22 +59,12 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
-  Widget _modeTile(BuildContext context, QThemeMode mode, bool selected) {
-    final colors = context.appColors;
-    return _row(
-      context,
-      title: mode.label,
-      subtitle: _subtitle(context.l10n, mode),
-      trailing: Padding(
-        padding: const EdgeInsets.only(right: 4),
-        child: Icon(
-          selected ? Icons.check_circle : Icons.circle_outlined,
-          size: 22,
-          color: selected ? colors.accent : colors.textMuted,
-        ),
-      ),
-    );
-  }
+  Widget _modeTile(BuildContext context, QThemeMode mode, bool selected) =>
+      ChoiceRow(
+        title: mode.label,
+        subtitle: _subtitle(context.l10n, mode),
+        selected: selected,
+      );
 
   /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
   /// switch and the row both drop the future, and `persistSetting` not

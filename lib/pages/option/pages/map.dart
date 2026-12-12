@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
+import '../../../components/choice_row.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../../archive/map/data/settings.dart';
@@ -187,48 +188,20 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
   }
 
   Widget _providerRow(BuildContext context, MapTileProvider provider) {
-    final colors = context.appColors;
-    final selected = _provider.id == provider.id;
     final needsKey = provider.needsKey && !_settings.hasKey(provider);
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                provider.label,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 2),
-              // Whole, as in [_valueRow]: two tile URLs that share a prefix
-              // read as one once both are cut. #472.
-              Text(
-                provider.isCustom && _settings.customUrl.isNotEmpty
-                    ? _settings.customUrl
-                    : provider.description,
-                style: TextStyle(color: colors.textMuted, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        if (needsKey)
-          Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: Icon(Icons.key_outlined, size: 18, color: colors.textMuted),
-          ),
-        const SizedBox(width: 8),
-        Icon(
-          selected ? Icons.check_circle : Icons.circle_outlined,
-          size: 22,
-          color: selected ? colors.accent : colors.textMuted,
-        ),
-      ],
+    return ChoiceRow(
+      title: provider.label,
+      subtitle: provider.isCustom && _settings.customUrl.isNotEmpty
+          ? _settings.customUrl
+          : provider.description,
+      selected: _provider.id == provider.id,
+      badge: needsKey
+          ? Icon(
+              Icons.key_outlined,
+              size: 18,
+              color: context.appColors.textMuted,
+            )
+          : null,
     );
   }
 

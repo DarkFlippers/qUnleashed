@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/choice_row.dart';
 import '../../../components/changelog_renderer.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/navigation.dart';
@@ -70,7 +71,6 @@ class _ChannelList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
     final l10n = context.l10n;
     return GroupedCardList<AppUpdateChannel>(
       title: l10n.appUpdateChannelGroup,
@@ -86,46 +86,11 @@ class _ChannelList extends StatelessWidget {
               () => updates.setChannel(channel),
             ),
       itemBuilder: (context, channel) {
-        final selected = updates.channel == channel;
         final (title, subtitle) = _text(l10n, channel);
-        return Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 14,
-                      height: 1.2,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: colors.textMuted,
-                      fontSize: 12,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: Icon(
-                selected ? Icons.check_circle : Icons.circle_outlined,
-                size: 22,
-                color: selected ? colors.accent : colors.textMuted,
-              ),
-            ),
-          ],
+        return ChoiceRow(
+          title: title,
+          subtitle: subtitle,
+          selected: updates.channel == channel,
         );
       },
     );
