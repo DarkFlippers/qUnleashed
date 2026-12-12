@@ -214,10 +214,11 @@ class FirmwareInstaller {
       trace.failed('refused:${e.reason.name}');
       final line = '$_tag the Flipper refused the update: $e';
       if (source.isRemote && !_isTheFlippersOwn(e.reason)) {
-        // A package from the feed was checked against its sha256, every file
-        // on the card against the archive's md5, and the target is the app's
-        // choice: a refusal of the package itself is a broken release or the
-        // wrong pick, and every user installing it meets the same one.
+        // A package from the feed was checked against its sha256 where the
+        // feed gives one, every file on the card either matched the archive's
+        // md5 or was just uploaded from it, and the target is the app's
+        // choice: a refusal of the package itself is most likely a broken
+        // release or the wrong pick, and every user installing it meets it.
         LogService.error(line);
       } else {
         // The card, the internal storage and a file the user picked are
@@ -285,8 +286,9 @@ class FirmwareInstaller {
   /// What to tell the user about an update the Flipper would not stage.
   ///
   /// Grouped by what the user can do about it rather than one sentence per
-  /// reason: five reasons all mean a file of the package is missing or fails
-  /// its check on the card. Trying again uploads any whose md5 no longer
+  /// reason: four reasons mean a file of the package is missing or fails its
+  /// check on the card, and the fifth, a manifest path the updater does not
+  /// accept, is never returned today. Trying again uploads any whose md5 no longer
   /// matches the archive, which mends a copy damaged on the card but not a
   /// package that was wrong to begin with - hence the other build. The log
   /// line keeps the reason itself.

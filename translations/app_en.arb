@@ -2533,7 +2533,7 @@
 
   "firmwareRefusedDamaged": "The Flipper found the update files incomplete or damaged — try again, or use another build if it fails the same way",
   "@firmwareRefusedDamaged": {
-    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the downloaded package; if the package itself is broken, only another build helps."
+    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the update package; if the package itself is broken, only another build helps."
   },
 
   "firmwareRefusedSdCard": "The Flipper could not record the update on its SD card — check the card and try again",

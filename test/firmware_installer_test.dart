@@ -575,12 +575,12 @@ void main() {
 
   // The Flipper checks the package before it stages it, and answers a refusal
   // with ERROR_INVALID_PARAMETERS and the reason beside it. The reason was
-  // dropped and the user read "ERROR_INVALID_PARAMETERS=2" (#617).
+  // dropped and the user read "ERROR_INVALID_PARAMETERS=15" (#617).
   group('a Flipper that refuses the update', () {
     final files = {'update.fuf': 'manifest'};
 
-    /// The answer a Flipper sends when it refuses with [code]. The update
-    /// response is decoded from bytes, so a code the proto does not list ends
+    /// What the client raises for the answer a Flipper sends when it refuses
+    /// with [code]. The update response is decoded from bytes, so a code the proto does not list ends
     /// up where it does on a device, among the unknown fields.
     Object refusal(int code) => exceptionFromResponse(
       Main(
@@ -590,8 +590,8 @@ void main() {
     )!;
 
     // Every code in the firmware's `UpdatePrepareResult`, to the sentence for
-    // what the user can do about it - 1 and 11 included, though no firmware
-    // returns them today.
+    // what the user can do about it - 1 and 11 included, though neither
+    // Unleashed nor upstream `dev` returns them today.
     final said = {
       1: l10n.firmwareRefusedDamaged,
       2: l10n.firmwareRefusedDamaged,
