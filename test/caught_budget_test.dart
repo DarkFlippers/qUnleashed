@@ -313,10 +313,11 @@ import 'ratchet.dart';
 /// an icon is an operation and a surface `dart:ui` will not allocate is it
 /// failing, so the rule is met; what makes it worth a number is that the same
 /// handler also sees a bundled asset that is missing or will not parse, and
-/// that one goes to `warn` instead, because a packaging defect has an owner. §5's volume question is answered
-/// in the cache rather than in the comment: the record is once per key, not
-/// once per widget, because every later `QIcon` with that key re-asks and
-/// sixteen icons on a cold start are sixteen bodies that cannot fold. #441.
+/// that one goes to `warn` instead, because a packaging defect has an owner.
+/// §5's volume question is answered in the cache rather than in the comment:
+/// the record is once per key, not once per widget, because every later
+/// `QIcon` with that key re-asks and sixteen icons on a cold start are sixteen
+/// bodies that cannot fold. #441.
 ///
 /// **The fifth is `clipboard.dart`'s** - *the clipboard refused a copy*, in
 /// `copyTextToClipboard`. Android carries the write over a Binder
