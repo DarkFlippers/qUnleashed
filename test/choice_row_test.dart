@@ -76,6 +76,8 @@ void main() {
       isSemantics(
         hasCheckedState: true,
         isChecked: true,
+        hasSelectedState: false,
+        hint: '',
         isInMutuallyExclusiveGroup: true,
         hasTapAction: true,
       ),
@@ -86,9 +88,14 @@ void main() {
       isSemantics(
         hasCheckedState: true,
         isChecked: false,
+        hasSelectedState: false,
+        hint: '',
         isInMutuallyExclusiveGroup: true,
         hasTapAction: true,
       ),
+      reason:
+          'TalkBack reads the checked state; selected and the hint are '
+          'for VoiceOver alone',
     );
     semantics.dispose();
   });
@@ -107,9 +114,11 @@ void main() {
         isSemantics(
           isSelected: true,
           isChecked: true,
+          hint: '',
           isInMutuallyExclusiveGroup: true,
           hasTapAction: true,
         ),
+        reason: 'the chosen row is not also announced as not selected',
       );
       final unselected = WidgetsLocalizations.of(
         tester.element(find.text('Development')),
@@ -164,6 +173,7 @@ void main() {
       isTrue,
       reason: 'the current value is the chosen row',
     );
+    expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
 
     await tester.tap(find.text('Development'));
     await tester.pumpAndSettle();

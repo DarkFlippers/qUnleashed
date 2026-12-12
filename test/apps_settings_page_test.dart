@@ -55,6 +55,7 @@ void main() {
       isTrue,
       reason: 'and the row draws it chosen',
     );
+    expect(drawnChosen(tester, find.text('Automatic')), isFalse);
 
     await tester.runAsync(
       () => AppsBackend.instance.setPreference(CatalogModePreference.auto),

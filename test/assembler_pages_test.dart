@@ -107,6 +107,7 @@ void main() {
       isTrue,
       reason: 'and the row draws it chosen',
     );
+    expect(drawnChosen(tester, find.text('Release')), isFalse);
 
     controller.setChannel(UfbtUpdateChannel.release);
     expect(tester.takeException(), isNull);
@@ -136,6 +137,7 @@ void main() {
       isTrue,
       reason: 'and the row draws it chosen',
     );
+    expect(drawnChosen(tester, find.text('Automatic')), isFalse);
     expect(controller.backend, AssemblerBackend.server);
     expect(controller.usesServerBuild, isTrue);
     expect(
