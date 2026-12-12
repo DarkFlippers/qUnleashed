@@ -60,3 +60,4 @@
 - Android: **Dropping a file into Files from an app that will not say what it holds no longer closes the app** (by @mishamyte | PR #663 | Fixes #646)
 - Android: **After the app's window closes, the Flipper and the map get the phone's current position again, not its last one** (by @mishamyte | PR #664 | Fixes #649)
 - Firmware: **A refused update says why, such as a build for another Flipper model, instead of ERROR_INVALID_PARAMETERS** (by @mishamyte | PR #665 | Fixes #617)
+- Device page: **An action button's label ends in an ellipsis instead of overflowing** (by @mishamyte | PR #667 | Fixes #562)

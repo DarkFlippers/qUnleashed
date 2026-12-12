@@ -125,7 +125,11 @@ class _DeviceActionButton extends StatelessWidget {
                     children: [
                       _buildIcon(),
                       const SizedBox(width: DeviceActionsRow._contentSpacing),
-                      _buildLabel(maxLines: 1),
+                      // Flexible, or the row lays the label out at its full
+                      // width and it overflows the button instead of ending
+                      // in its ellipsis. Loose, so a label that fits keeps
+                      // its own width and the pair stays centred. #562.
+                      Flexible(child: _buildLabel(maxLines: 1)),
                     ],
                   )
                 : Column(
