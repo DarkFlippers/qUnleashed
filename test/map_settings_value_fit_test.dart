@@ -51,8 +51,7 @@ void main() {
     // Under the custom provider, and as the template's row. Two, so that the
     // assertions below cannot pass on a page that showed neither.
     expect(shown, findsNWidgets(2));
-    for (final element in shown.evaluate()) {
-      final paragraph = element.renderObject! as RenderParagraph;
+    for (final paragraph in tester.renderObjectList<RenderParagraph>(shown)) {
       expect(paragraph.didExceedMaxLines, isFalse);
       // More than one line: the URL is far wider than a 360 phone, so a
       // paragraph on one line would be one that clipped it some other way.
