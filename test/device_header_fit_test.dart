@@ -5,16 +5,8 @@ import 'package:qunleashed/pages/devices/models/device_info.dart';
 import 'package:qunleashed/pages/devices/widgets/flipper_mockup.dart';
 import 'package:qunleashed/pages/devices/widgets/page_header.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
-import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-/// Built once: `buildAppTheme` runs an HSL loop per call, and every case here
-/// would pay it again for the same answer.
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 /// That the device page's header fits the phone it is drawn on.
 ///
@@ -111,52 +103,32 @@ void main() {
     List<MapEntry<String, String>> infoEntries = const [],
     Map<String, String> deviceInfo = const {},
   }) async {
-    // **From an empty tree every time.** A `RenderFlex` reports its overflow
-    // once per render object - `_overflowReportNeeded` in
-    // `DebugOverflowIndicatorMixin` goes false after the first report and only
-    // `reassemble` sets it back - and `pumpWidget` updates the existing
-    // elements rather than rebuilding them, so without this a second
-    // overflowing width in the same case throws nothing at all and reads as a
-    // pass. Found by measuring: the sweep came back non-monotonic.
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, Size(width, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        // The hero's own strings are translated - `fw {version}`,
-        // `built {date}`, `UID {uid}` and the button - and `context.l10n`
-        // falls back to the global locale without a scope, so the sweep below
-        // would have run eight times in English.
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        // A column with the header at the top of it, which is what the page
-        // is: the header gets the window's width and as much height as it
-        // asks for, and nothing promises it a number. The inset is 0 because
-        // a test view has no status bar.
-        home: Scaffold(
-          body: Column(
-            children: [
-              DevicePageHeader(
-                topInset: 0,
-                title: title,
-                // Hard-coded in `DeviceTab`, never translated, and wider than
-                // the English title - so it sets the floor on its own.
-                subtitle: 'Flipper Zero',
-                active: deviceInfo.isNotEmpty,
-                infoEntries: infoEntries,
-                deviceInfo: deviceInfo,
-                // Non-null exactly when `ctrl.isConnected`, which is exactly
-                // when the entries arrive, so it travels with them.
-                onOpenFullInfo: deviceInfo.isEmpty ? null : () {},
-              ),
-            ],
-          ),
+    await pumpFresh(
+      tester,
+      window: Size(width, 800),
+      textScale: textScale,
+      locale: locale,
+      // A column with the header at the top of it, which is what the page
+      // is: the header gets the window's width and as much height as it
+      // asks for, and nothing promises it a number. The inset is 0 because
+      // a test view has no status bar.
+      home: Scaffold(
+        body: Column(
+          children: [
+            DevicePageHeader(
+              topInset: 0,
+              title: title,
+              // Hard-coded in `DeviceTab`, never translated, and wider than
+              // the English title - so it sets the floor on its own.
+              subtitle: 'Flipper Zero',
+              active: deviceInfo.isNotEmpty,
+              infoEntries: infoEntries,
+              deviceInfo: deviceInfo,
+              // Non-null exactly when `ctrl.isConnected`, which is exactly
+              // when the entries arrive, so it travels with them.
+              onOpenFullInfo: deviceInfo.isEmpty ? null : () {},
+            ),
+          ],
         ),
       ),
     );

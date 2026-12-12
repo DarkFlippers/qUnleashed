@@ -3,15 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/device_actions_row.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
-import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-/// Built once: a ThemeData is not free to build, and nothing here varies it.
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 /// That an action button's label ends in an ellipsis rather than overflowing,
 /// once the buttons turn horizontal at 170 each - a row of 530. Why the label
@@ -51,30 +44,21 @@ void main() {
     double width, {
     double textScale = 1,
   }) async {
-    // From an empty tree every time, or a second overflowing width throws
-    // nothing; `device_header_fit_test.dart` is where that is written down.
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, Size(width, 400));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: Scaffold(
-          // A list, as on the device page: the row gets no height from its
-          // parent, so the buttons' heights are their own.
-          body: ListView(
-            children: [
-              DeviceActionsRow(
-                onRemoteControl: () {},
-                onPlayAlert: () {},
-                onReboot: () {},
-              ),
-            ],
-          ),
+    await pumpFresh(
+      tester,
+      window: Size(width, 400),
+      textScale: textScale,
+      home: Scaffold(
+        // A list, as on the device page: the row gets no height from its
+        // parent, so the buttons' heights are their own.
+        body: ListView(
+          children: [
+            DeviceActionsRow(
+              onRemoteControl: () {},
+              onPlayAlert: () {},
+              onReboot: () {},
+            ),
+          ],
         ),
       ),
     );

@@ -5,16 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
-import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-/// Built once: `buildAppTheme` runs an HSL loop per call, and every case here
-/// would pay it again for the same answer.
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 /// The size the bar is designed at. `_TabLabel`'s copy is private; "is drawn
 /// at the size the bar is designed at" and "follows the scaler up" are what
@@ -123,24 +115,15 @@ void main() {
     double textScale = 1,
     Locale? locale,
   }) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: Scaffold(
-          body: Center(
-            child: SizedBox(
-              width: box,
-              child: TabLabel(label: label, color: const Color(0xFFFFFFFF)),
-            ),
+    await pumpFresh(
+      tester,
+      textScale: textScale,
+      locale: locale,
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: box,
+            child: TabLabel(label: label, color: const Color(0xFFFFFFFF)),
           ),
         ),
       ),
@@ -151,10 +134,7 @@ void main() {
   ///
   /// Portrait unless [landscape], because `FlipperRootScaffold.isWide` reads
   /// `MediaQuery` and a landscape window gets the side bar - with names from
-  /// 800 up, and icons and a drawer below that. From an
-  /// empty tree each time: a `RenderFlex` reports an overflow once per render
-  /// object, and `pumpWidget` reuses the elements, so a second overflow in the
-  /// same case would pass unseen.
+  /// 800 up, and icons and a drawer below that.
   Future<void> pumpBar(
     WidgetTester tester, {
     required String deviceLabel,
@@ -163,29 +143,20 @@ void main() {
     Locale? locale,
     bool landscape = false,
   }) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, Size(width, landscape ? width / 2 : 2 * width));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: FlipperRootScaffold(
-          currentTab: FlipperRootTab.device,
-          onTabSelected: (_) {},
-          deviceLabel: deviceLabel,
-          deviceStatus: DeviceTabStatus.ready,
-          railGroups: const [],
-          railExpanded: true,
-          onRailExpandedChanged: (_) {},
-          child: const SizedBox.shrink(),
-        ),
+    await pumpFresh(
+      tester,
+      window: Size(width, landscape ? width / 2 : 2 * width),
+      textScale: textScale,
+      locale: locale,
+      home: FlipperRootScaffold(
+        currentTab: FlipperRootTab.device,
+        onTabSelected: (_) {},
+        deviceLabel: deviceLabel,
+        deviceStatus: DeviceTabStatus.ready,
+        railGroups: const [],
+        railExpanded: true,
+        onRailExpandedChanged: (_) {},
+        child: const SizedBox.shrink(),
       ),
     );
   }

@@ -27,12 +27,7 @@ import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 void main() {
   Future<void> pumpBar(
@@ -44,29 +39,20 @@ void main() {
     Size size = const Size(360, 720),
     bool railExpanded = true,
   }) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, size);
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: FlipperRootScaffold(
-          currentTab: FlipperRootTab.device,
-          onTabSelected: (_) {},
-          deviceLabel: deviceLabel,
-          deviceStatus: status,
-          railGroups: const [],
-          railExpanded: railExpanded,
-          onRailExpandedChanged: (_) {},
-          child: const SizedBox.shrink(),
-        ),
+    await pumpFresh(
+      tester,
+      window: size,
+      textScale: textScale,
+      locale: locale,
+      home: FlipperRootScaffold(
+        currentTab: FlipperRootTab.device,
+        onTabSelected: (_) {},
+        deviceLabel: deviceLabel,
+        deviceStatus: status,
+        railGroups: const [],
+        railExpanded: railExpanded,
+        onRailExpandedChanged: (_) {},
+        child: const SizedBox.shrink(),
       ),
     );
   }

@@ -7,7 +7,7 @@ import 'package:qunleashed/components/filelist/table.dart';
 import 'package:qunleashed/pages/apps/manager/widgets/apps_table.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
+import 'pump_fresh.dart';
 
 /// That a column header fits the row it is given.
 ///
@@ -39,17 +39,16 @@ void main() {
     double width, {
     String sortKey = 'name',
   }) async {
-    sizeView(tester, Size(width, 400));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ArchiveColumnHeader(
-            cols: cols,
-            sortKey: sortKey,
-            sortAsc: true,
-            onSort: (_) {},
-            colors: colors,
-          ),
+    await pumpFresh(
+      tester,
+      window: Size(width, 400),
+      home: Scaffold(
+        body: ArchiveColumnHeader(
+          cols: cols,
+          sortKey: sortKey,
+          sortAsc: true,
+          onSort: (_) {},
+          colors: colors,
         ),
       ),
     );
