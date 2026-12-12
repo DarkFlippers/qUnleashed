@@ -208,6 +208,12 @@ class FirmwareInstaller {
         return _report(onState, const UpdateDone());
       }
       onState(const UpdateInstalling());
+    } on FlipperUpdateRefusedException catch (e) {
+      // The Flipper's answer, not a fault in this app: nothing was flashed,
+      // and the stack names only the call to runUpdate. The reason is the
+      // whole record, and the user is told what to do about it. #617.
+      LogService.caught('$_tag the Flipper refused the update: $e');
+      return _report(onState, UpdateError(_refusalMessage(e)));
     } catch (e, st) {
       // error rather than the commentary helper: UpdateError hands the UI
       // e.toString() and no stack, so this is the only place the stack for
@@ -245,6 +251,28 @@ class FirmwareInstaller {
     onState(state);
     return state;
   }
+
+  /// What to tell the user about an update the Flipper would not stage.
+  ///
+  /// Grouped by what the user can do about it rather than one sentence per
+  /// reason: five reasons all mean the files on the card are not right, and
+  /// trying again uploads whichever no longer match. The log line keeps the
+  /// reason itself.
+  static String _refusalMessage(FlipperUpdateRefusedException e) =>
+      switch (e.reason) {
+        FlipperUpdateRefusal.manifestPathInvalid ||
+        FlipperUpdateRefusal.manifestNotFound ||
+        FlipperUpdateRefusal.manifestInvalid ||
+        FlipperUpdateRefusal.stageMissing ||
+        FlipperUpdateRefusal.stageCorrupted => l10n.firmwareRefusedDamaged,
+        FlipperUpdateRefusal.pointerNotWritten ||
+        FlipperUpdateRefusal.pointerMismatch => l10n.firmwareRefusedSdCard,
+        FlipperUpdateRefusal.targetMismatch => l10n.firmwareRefusedTarget,
+        FlipperUpdateRefusal.manifestOutdated => l10n.firmwareRefusedOutdated,
+        FlipperUpdateRefusal.internalStorageFull =>
+          l10n.firmwareRefusedInternalFull,
+        FlipperUpdateRefusal.unspecified => l10n.firmwareRefusedOther(e.code),
+      };
 
   /// Waits for [client] to come back after a recovery flash.
   ///

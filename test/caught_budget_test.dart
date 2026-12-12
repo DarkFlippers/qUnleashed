@@ -651,6 +651,12 @@ const Map<String, int> kBudget = {
   'pages/tools': 28,
   'pages/flibler': 0,
   'pages/apps': 1,
+  // `FirmwareInstaller` when the Flipper refuses to stage the update it was
+  // sent, naming the reason the firmware gave. The user is told what to do in
+  // one of six sentences, several reasons to each, so the reason itself is
+  // here or nowhere. Not an error: nothing was flashed, and the stack names
+  // only the call to runUpdate. Once per install (#617).
+  'pages/devices': 1,
   'components': 5,
 };
 
