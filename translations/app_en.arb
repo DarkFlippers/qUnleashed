@@ -2531,6 +2531,41 @@
     "description": "Android-only recovery error: the user declined the system USB permission dialog. The device reboots several times during recovery, so the dialog can appear again unless the default is remembered."
   },
 
+  "firmwareRefusedDamaged": "The Flipper found the update files incomplete or damaged — try again, or use another build if it fails the same way",
+  "@firmwareRefusedDamaged": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper checked the update files it was sent and found one missing or corrupted. Trying again uploads any file that no longer matches the update package; if the package itself is broken, only another build helps."
+  },
+
+  "firmwareRefusedSdCard": "The Flipper could not record the update on its SD card — check the card and try again",
+  "@firmwareRefusedSdCard": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper could not write, or read back, the small file on its SD card that tells it which update to install. Usually a failing or corrupted card."
+  },
+
+  "firmwareRefusedTarget": "This firmware is built for a different Flipper model",
+  "@firmwareRefusedTarget": {
+    "description": "Shown after 'Firmware update failed:' when the firmware was built for another hardware target (Flipper model)."
+  },
+
+  "firmwareRefusedOutdated": "This update package is too old for the Flipper to install — choose a newer build",
+  "@firmwareRefusedOutdated": {
+    "description": "Shown after 'Firmware update failed:' when the update package uses a format older than the Flipper accepts."
+  },
+
+  "firmwareRefusedInternalFull": "The Flipper''s internal storage is full — free some space on it and try again",
+  "@firmwareRefusedInternalFull": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper's internal flash (not the SD card) has too little free space to start an update."
+  },
+
+  "firmwareRefusedOther": "The Flipper refused the update (reason {code})",
+  "@firmwareRefusedOther": {
+    "description": "Shown after 'Firmware update failed:' when the Flipper refused the update for a reason the app has no sentence for. {code} is the Flipper's reason number, kept for bug reports.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+
   "deviceErrorNotFound": "Device not found: {name}",
   "@deviceErrorNotFound": {
     "description": "Error shown when a remembered device could not be located to reconnect.",

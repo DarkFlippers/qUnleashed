@@ -10,6 +10,8 @@ import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/logging.dart';
 
 import 'kept_lines.dart';
 import 'sentry_capture.dart';
@@ -69,6 +71,9 @@ class FakeFlashClient implements FlipperClient {
   /// Set when `runUpdate` is called, with the manifest it was given.
   String? started;
 
+  /// Raised instead of accepting the update, when set.
+  Object? updateThrows;
+
   @override
   bool get isConnected => connected;
 
@@ -113,6 +118,7 @@ class FakeFlashClient implements FlipperClient {
     }
     if (request.hasSystemUpdateRequest()) {
       started = request.systemUpdateRequest.updateManifest;
+      if (updateThrows != null) throw updateThrows!;
     }
     return const [];
   }
@@ -198,14 +204,15 @@ FlipperDevice device(FlipperLink link) => FlipperDevice(
   ),
 );
 
-/// A source that hands back an archive already on disk.
+/// A source that hands back an archive already on disk - as one the user
+/// picked, or as one fetched from the update feed when [isRemote].
 class _LocalArchive implements FirmwareSource {
-  _LocalArchive(this.path);
+  _LocalArchive(this.path, {this.isRemote = false});
 
   final String path;
 
   @override
-  bool get isRemote => false;
+  final bool isRemote;
 
   @override
   Future<String> resolveArchive(
@@ -246,11 +253,12 @@ void main() {
     states = [];
   });
 
-  Future<UpdateState> flash(String archivePath) => FirmwareInstaller.install(
-    source: _LocalArchive(archivePath),
-    client: client,
-    onState: states.add,
-  );
+  Future<UpdateState> flash(String archivePath, {bool fromFeed = false}) =>
+      FirmwareInstaller.install(
+        source: _LocalArchive(archivePath, isRemote: fromFeed),
+        client: client,
+        onState: states.add,
+      );
 
   /// Polls until [ready], or gives up after five seconds.
   Future<void> waitFor(bool Function() ready) async {
@@ -562,6 +570,133 @@ void main() {
       await flash(archiveOf(files));
 
       expect(states.last, isA<UpdateDone>());
+    });
+  });
+
+  // The Flipper checks the package before it stages it, and answers a refusal
+  // with ERROR_INVALID_PARAMETERS and the reason beside it. The reason was
+  // dropped and the user read "ERROR_INVALID_PARAMETERS=15" (#617).
+  group('a Flipper that refuses the update', () {
+    final files = {'update.fuf': 'manifest'};
+
+    /// What the client raises for the answer a Flipper sends when it refuses
+    /// with [code]. The update response is decoded from bytes, so a code the proto does not list ends
+    /// up where it does on a device, among the unknown fields.
+    Object refusal(int code) => exceptionFromResponse(
+      Main(
+        commandStatus: CommandStatus.ERROR_INVALID_PARAMETERS,
+        systemUpdateResponse: UpdateResponse.fromBuffer([0x08, code]),
+      ),
+    )!;
+
+    // Every code in the firmware's `UpdatePrepareResult`, to the sentence for
+    // what the user can do about it - 1 and 11 included, though neither
+    // Unleashed nor upstream `dev` returns them today.
+    final said = {
+      1: l10n.firmwareRefusedDamaged,
+      2: l10n.firmwareRefusedDamaged,
+      3: l10n.firmwareRefusedDamaged,
+      4: l10n.firmwareRefusedDamaged,
+      5: l10n.firmwareRefusedDamaged,
+      6: l10n.firmwareRefusedSdCard,
+      7: l10n.firmwareRefusedSdCard,
+      8: l10n.firmwareRefusedTarget,
+      9: l10n.firmwareRefusedOutdated,
+      10: l10n.firmwareRefusedInternalFull,
+      11: l10n.firmwareRefusedOther(11),
+    };
+
+    for (final MapEntry(key: code, value: sentence) in said.entries) {
+      test('with code $code says $sentence', () async {
+        client.updateThrows = refusal(code);
+
+        final outcome = await flash(archiveOf(files));
+
+        expect(outcome, isA<UpdateError>());
+        expect(errorText(), sentence);
+      });
+    }
+
+    test('names a code it has no sentence for', () async {
+      client.updateThrows = refusal(42);
+
+      await flash(archiveOf(files));
+
+      expect(errorText(), l10n.firmwareRefusedOther(42));
+      expect(errorText(), contains('42'));
+    });
+
+    // A refusal of a file the user picked is the Flipper's answer about that
+    // file, not a fault here: kept for whoever reads the report, and with the
+    // reason in it, but not raised as an error.
+    test('keeps the reason, and does not report an error', () async {
+      client.updateThrows = refusal(8);
+
+      await flash(archiveOf(files));
+
+      final line = keptAbout('refused').single;
+      expect(line, contains('targetMismatch'));
+      expect(keptLevelOf(line), KeptLevel.caught);
+      expect(keptLevels, isNot(contains(KeptLevel.error)));
+    });
+
+    // Nothing was staged, so the Flipper does not reboot and its cable never
+    // comes back: waiting for it would hold the button on "installing" with no
+    // end.
+    test('over USB, does not wait for the Flipper to come back', () async {
+      client.bound = device(FlipperLink.usb);
+      client.updateThrows = refusal(10);
+
+      final outcome = await flash(archiveOf(files))
+          .timeout(const Duration(seconds: 5));
+
+      expect(outcome, isA<UpdateError>());
+      expect(states.whereType<UpdateInstalling>(), isEmpty);
+    });
+
+    // Why a feed package is raised is in the installer, beside the call.
+    test('raises a refusal of a package from the feed as an error', () async {
+      client.updateThrows = refusal(8);
+
+      await flash(archiveOf(files), fromFeed: true);
+
+      expect(errorText(), l10n.firmwareRefusedTarget);
+      final line = keptAbout('refused').single;
+      expect(line, contains('targetMismatch'));
+      expect(keptLevelOf(line), KeptLevel.error);
+    });
+
+    // The card and the internal flash are the user's, wherever the package
+    // came from.
+    for (final code in [6, 7, 10]) {
+      test('keeps code $code from the feed without raising it', () async {
+        client.updateThrows = refusal(code);
+
+        await flash(archiveOf(files), fromFeed: true);
+
+        expect(keptLevelOf(keptAbout('refused').single), KeptLevel.caught);
+      });
+    }
+
+    // So a failed install's span says which refusal it was, without opening
+    // the log of each one.
+    test('names the refusal on its span', () async {
+      final sent = await captureTransactions();
+      client.updateThrows = refusal(9);
+
+      await flash(archiveOf(files));
+
+      expect(sent.single.data['failure'], 'refused:manifestOutdated');
+    });
+
+    // A failure that is not the Flipper's refusal at all still reads as it
+    // did.
+    test('leaves another failure of the start as it was', () async {
+      client.updateThrows = StateError('link lost');
+
+      await flash(archiveOf(files));
+
+      expect(errorText(), contains('link lost'));
     });
   });
 

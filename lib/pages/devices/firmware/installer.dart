@@ -208,6 +208,24 @@ class FirmwareInstaller {
         return _report(onState, const UpdateDone());
       }
       onState(const UpdateInstalling());
+    } on FlipperUpdateRefusedException catch (e) {
+      // Nothing was flashed, and the exception carries no stack - the session
+      // fails a request without one - so the reason is the whole record. #617.
+      trace.failed('refused:${e.reason.name}');
+      final line = '$_tag the Flipper refused the update: $e';
+      if (source.isRemote && !_isTheFlippersOwn(e.reason)) {
+        // A package from the feed was checked against its sha256 where the
+        // feed gives one, every file on the card either matched the archive's
+        // md5 or was just uploaded from it, and the target is the app's
+        // choice: a refusal of the package itself is most likely a broken
+        // release or the wrong pick, and every user installing it meets it.
+        LogService.error(line);
+      } else {
+        // The card, the internal storage and a file the user picked are
+        // theirs: kept for a report, not raised.
+        LogService.caught(line);
+      }
+      return _report(onState, UpdateError(_refusalMessage(e)));
     } catch (e, st) {
       // error rather than the commentary helper: UpdateError hands the UI
       // e.toString() and no stack, so this is the only place the stack for
@@ -245,6 +263,50 @@ class FirmwareInstaller {
     onState(state);
     return state;
   }
+
+  /// Whether [reason] is about the Flipper's own storage rather than the
+  /// package: the SD card's file system, or the internal flash. Exhaustive, so
+  /// a reason flipperlib adds is a choice made here rather than an error by
+  /// default.
+  static bool _isTheFlippersOwn(FlipperUpdateRefusal reason) =>
+      switch (reason) {
+        FlipperUpdateRefusal.pointerNotWritten ||
+        FlipperUpdateRefusal.pointerMismatch ||
+        FlipperUpdateRefusal.internalStorageFull => true,
+        FlipperUpdateRefusal.manifestPathInvalid ||
+        FlipperUpdateRefusal.manifestNotFound ||
+        FlipperUpdateRefusal.manifestInvalid ||
+        FlipperUpdateRefusal.stageMissing ||
+        FlipperUpdateRefusal.stageCorrupted ||
+        FlipperUpdateRefusal.targetMismatch ||
+        FlipperUpdateRefusal.manifestOutdated ||
+        FlipperUpdateRefusal.unspecified => false,
+      };
+
+  /// What to tell the user about an update the Flipper would not stage.
+  ///
+  /// Grouped by what the user can do about it rather than one sentence per
+  /// reason: four reasons mean a file of the package is missing or fails its
+  /// check on the card, and the fifth, a manifest path the updater does not
+  /// accept, is never returned today. Trying again uploads any whose md5 no longer
+  /// matches the archive, which mends a copy damaged on the card but not a
+  /// package that was wrong to begin with - hence the other build. The log
+  /// line keeps the reason itself.
+  static String _refusalMessage(FlipperUpdateRefusedException e) =>
+      switch (e.reason) {
+        FlipperUpdateRefusal.manifestPathInvalid ||
+        FlipperUpdateRefusal.manifestNotFound ||
+        FlipperUpdateRefusal.manifestInvalid ||
+        FlipperUpdateRefusal.stageMissing ||
+        FlipperUpdateRefusal.stageCorrupted => l10n.firmwareRefusedDamaged,
+        FlipperUpdateRefusal.pointerNotWritten ||
+        FlipperUpdateRefusal.pointerMismatch => l10n.firmwareRefusedSdCard,
+        FlipperUpdateRefusal.targetMismatch => l10n.firmwareRefusedTarget,
+        FlipperUpdateRefusal.manifestOutdated => l10n.firmwareRefusedOutdated,
+        FlipperUpdateRefusal.internalStorageFull =>
+          l10n.firmwareRefusedInternalFull,
+        FlipperUpdateRefusal.unspecified => l10n.firmwareRefusedOther(e.code),
+      };
 
   /// Waits for [client] to come back after a recovery flash.
   ///
