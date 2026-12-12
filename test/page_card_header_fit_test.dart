@@ -50,13 +50,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/widgets/page_card.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-/// Built once. `ThemeData()` is not free and nothing here varies it.
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 /// The header's own padding, which is what "in the corner" is measured
 /// against.
@@ -91,13 +85,6 @@ const List<double> _scales = [1.0, 1.3, 2.0, 3.1];
 
 void main() {
   /// Pumps one card and returns what it threw, or null.
-  ///
-  /// **From an empty tree every time.** A `RenderFlex` reports its overflow
-  /// once per render object - `_overflowReportNeeded` goes false after the
-  /// first report - and `pumpWidget` updates existing elements rather than
-  /// rebuilding them, so a second overflowing width in one case would throw
-  /// nothing and read as a pass. `device_header_fit_test.dart` found that by
-  /// measuring; this file inherits the fix rather than the bug.
   Future<Object?> render(
     WidgetTester tester, {
     required double width,
@@ -106,34 +93,27 @@ void main() {
     Widget? trailing,
     Widget? trailingValue,
   }) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, Size(width, 800));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(scale)),
-          child: child!,
-        ),
-        // In a scroll view, which is how every page holds these - the device
-        // page is a `Column` inside one. Not decoration: the window is 800
-        // tall and this title at a scaler of 3.1 is taller than that, so
-        // without it the *test* overflowed vertically by 161 pixels and the
-        // case read as a header fault. The card still gets the window's full
-        // width, which is what every assertion here is about.
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                FlipperPageCard(
-                  title: title,
-                  trailing: trailing,
-                  trailingValue: trailingValue,
-                  child: const SizedBox(height: 20, width: double.infinity),
-                ),
-              ],
-            ),
+    await pumpFresh(
+      tester,
+      window: Size(width, 800),
+      textScale: scale,
+      // In a scroll view, which is how every page holds these - the device
+      // page is a `Column` inside one. Not decoration: the window is 800
+      // tall and this title at a scaler of 3.1 is taller than that, so
+      // without it the *test* overflowed vertically by 161 pixels and the
+      // case read as a header fault. The card still gets the window's full
+      // width, which is what every assertion here is about.
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              FlipperPageCard(
+                title: title,
+                trailing: trailing,
+                trailingValue: trailingValue,
+                child: const SizedBox(height: 20, width: double.infinity),
+              ),
+            ],
           ),
         ),
       ),

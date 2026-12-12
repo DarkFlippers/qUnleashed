@@ -129,9 +129,6 @@ void main() {
   /// returns before any of this is reached.
   Future<void> open() => ctrl.initialize();
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   /// Read through the two lists the UI itself reads, rather than the map
   /// behind them: "shows as deleted" is what the bug is about.
   bool readsAsDeleted(String name) =>
@@ -154,12 +151,12 @@ void main() {
       await open();
 
       expect(
-        lines('could not be listed'),
+        keptAbout('could not be listed'),
         isEmpty,
         reason: 'the per-walk summary counts unread, and nothing was',
       );
       expect(
-        lines('list /ext/subghz/wardriving failed'),
+        keptAbout('list /ext/subghz/wardriving failed'),
         isEmpty,
         reason: 'and the absence is not a failure to report either',
       );
@@ -176,7 +173,7 @@ void main() {
 
       await open();
 
-      final said = lines('now read as deleted').toList();
+      final said = keptAbout('now read as deleted');
       expect(said, hasLength(1), reason: 'once per scope, and kept');
       expect(said.single, contains('/ext/subghz/wardriving'));
     });
@@ -189,7 +186,7 @@ void main() {
 
       await open();
 
-      expect(lines('now read as deleted'), isEmpty);
+      expect(keptAbout('now read as deleted'), isEmpty);
     });
   });
 
@@ -302,7 +299,7 @@ void main() {
 
       await open();
 
-      expect(lines('could not be listed'), isEmpty);
+      expect(keptAbout('could not be listed'), isEmpty);
     });
   });
 
@@ -318,8 +315,8 @@ void main() {
 
       await open();
 
-      expect(lines('could not be listed'), hasLength(1));
-      expect(lines('2 folder(s)'), hasLength(1));
+      expect(keptAbout('could not be listed'), hasLength(1));
+      expect(keptAbout('2 folder(s)'), hasLength(1));
     });
 
     test('names the category it happened in', () async {
@@ -327,7 +324,7 @@ void main() {
 
       await open();
 
-      expect(lines(ArchiveCategory.nfc.name), isNotEmpty);
+      expect(keptAbout(ArchiveCategory.nfc.name), isNotEmpty);
     });
   });
 
@@ -341,7 +338,7 @@ void main() {
 
       await open();
 
-      expect(lines('could not be listed'), isEmpty);
+      expect(keptAbout('could not be listed'), isEmpty);
     });
 
     test('does not hold the category back, unlike a refusal', () async {
@@ -366,8 +363,8 @@ void main() {
         await open();
 
         // One folder was unreadable, not two.
-        expect(lines('1 folder(s)'), hasLength(1));
-        expect(lines('2 folder(s)'), isEmpty);
+        expect(keptAbout('1 folder(s)'), hasLength(1));
+        expect(keptAbout('2 folder(s)'), isEmpty);
       },
     );
 
@@ -387,7 +384,7 @@ void main() {
       // A subfolder going is a smaller event than a category going, and it is
       // recorded the same way: the root listed fine, so this is the firmware
       // answering about one path.
-      final said = lines('now read as deleted').toList();
+      final said = keptAbout('now read as deleted');
       expect(said, hasLength(1));
       expect(said.single, contains('1 local file'));
     });

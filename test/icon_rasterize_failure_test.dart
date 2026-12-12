@@ -71,9 +71,7 @@ void main() {
 
     await _pumpIcon(tester, asset);
 
-    final failures = keptLines
-        .where((line) => line.contains('[QIconCache] rasterize failed'))
-        .toList();
+    final failures = keptAbout('[QIconCache] rasterize failed');
 
     // `isNotEmpty` and not `hasLength(1)`: `LogService` folds a consecutive
     // identical body, so a count here cannot tell "said once" from "said
@@ -86,7 +84,7 @@ void main() {
     // including the wrong variable.
     expect(failures.first, contains('pixelSize=72'));
     expect(
-      keptLevels[keptLines.indexOf(failures.first)],
+      keptLevelOf(failures.first),
       KeptLevel.warning,
       reason:
           'an asset the bundle does not hold is a packaging defect with an '

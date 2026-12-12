@@ -139,9 +139,6 @@ void main() {
     clearKeptLines();
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   Future<bool> uninstall() =>
       engine.deleteInstalled(alias: 'tool', fapPath: _fapPath);
 
@@ -159,7 +156,7 @@ void main() {
 
       await uninstall();
 
-      expect(lines(_fapPath), hasLength(1));
+      expect(keptAbout(_fapPath), hasLength(1));
     });
 
     // Both files go in the same uninstall and either can be the one that
@@ -170,8 +167,8 @@ void main() {
 
       await uninstall();
 
-      expect(lines(_manifestPath), hasLength(1));
-      expect(lines('could not remove'), hasLength(2));
+      expect(keptAbout(_manifestPath), hasLength(1));
+      expect(keptAbout('could not remove'), hasLength(2));
     });
   });
 
@@ -179,7 +176,7 @@ void main() {
     expect(await uninstall(), isTrue);
 
     expect(client.deleted, [_manifestPath, _fapPath]);
-    expect(lines('[InstallEngine]'), isEmpty);
+    expect(keptAbout('[InstallEngine]'), isEmpty);
   });
 
   // The app's own update closes the app, so it asks first while the queue is

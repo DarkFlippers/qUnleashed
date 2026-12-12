@@ -47,9 +47,6 @@ void main() {
     });
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   group('a selection that did not all land', () {
     test('is reported once, however many files failed', () async {
       final saved = await saveKeysInto([
@@ -59,7 +56,7 @@ void main() {
       ], dest.path);
 
       expect(saved, 1);
-      expect(lines('[Archive]'), hasLength(1));
+      expect(keptAbout('[Archive]'), hasLength(1));
     });
 
     test('says how many of how many landed', () async {
@@ -68,7 +65,7 @@ void main() {
         key('b', localPath: '${source.path}/gone.sub'),
       ], dest.path);
 
-      expect(lines('saved 1 of 2'), hasLength(1));
+      expect(keptAbout('saved 1 of 2'), hasLength(1));
     });
 
     // The count was already on screen. This is the part that was not.
@@ -77,8 +74,8 @@ void main() {
         key('b', localPath: '${source.path}/gone.sub'),
       ], dest.path);
 
-      expect(lines('b.sub'), isNotEmpty);
-      expect(lines('first failure'), hasLength(1));
+      expect(keptAbout('b.sub'), isNotEmpty);
+      expect(keptAbout('first failure'), hasLength(1));
     });
 
     // Which one it names matters: the first is the one that started the run
@@ -89,8 +86,8 @@ void main() {
         key('c', localPath: '${source.path}/gone-2.sub'),
       ], dest.path);
 
-      expect(lines('b.sub'), hasLength(1));
-      expect(lines('c.sub'), isEmpty);
+      expect(keptAbout('b.sub'), hasLength(1));
+      expect(keptAbout('c.sub'), isEmpty);
     });
 
     // A key with no local copy at all never reaches the read, so a catch
@@ -99,7 +96,7 @@ void main() {
       final saved = await saveKeysInto([key('b')], dest.path);
 
       expect(saved, 0);
-      expect(lines('no local copy'), hasLength(1));
+      expect(keptAbout('no local copy'), hasLength(1));
     });
   });
 
@@ -111,7 +108,7 @@ void main() {
       ], dest.path);
 
       expect(saved, 2);
-      expect(lines('[Archive]'), isEmpty);
+      expect(keptAbout('[Archive]'), isEmpty);
     });
 
     test('actually writes the files', () async {

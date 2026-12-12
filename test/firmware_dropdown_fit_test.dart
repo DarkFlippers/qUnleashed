@@ -3,16 +3,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
-import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
-
-/// Built once. `ThemeData()` is not free and nothing here varies it, so every
-/// case would otherwise pay for the same answer.
-final ThemeData _theme = buildAppTheme(
-  Brightness.dark,
-  const Color(0xFFCC241D),
-);
+import 'pump_fresh.dart';
 
 /// The gap `SettingsDropdown` keeps between the title and the dropdown, and
 /// the room it insists on before it will keep both on one line. Its own
@@ -81,10 +73,14 @@ void main() {
   /// every cold open - `firmwareLoading` while the directory is in flight,
   /// then `firmwareUnavailable` if it never arrives.
   ///
+  /// From an empty tree each time, or the overflow check at each width the
+  /// bisection walks through goes quiet after the first; `pump_fresh.dart`
+  /// says why.
+  ///
   /// `SettingsDropdown` is `@visibleForTesting` and takes its strings as
-  /// plain `String`s, so no localization delegate is wired up here: the
-  /// per-locale group below passes the ARB values in directly, which is also
-  /// what the card does.
+  /// plain `String`s, so the localization delegates `pumpFresh` wires up go
+  /// unread: the per-locale group below passes the ARB values in directly,
+  /// which is also what the card does.
   Future<void> pump(
     WidgetTester tester, {
     required String title,
@@ -93,36 +89,24 @@ void main() {
     double box = 600,
     double textScale = 1,
   }) async {
-    // From an empty tree each time, and the bisection depends on it: a
-    // `RenderFlex` reports an overflow once per render object, and
-    // `pumpWidget` reuses the elements - so a second overflowing width in the
-    // same case would throw nothing and read as a pass.
-    // `device_header_fit_test.dart` is where that is written down.
-    await tester.pumpWidget(const SizedBox.shrink());
-    sizeView(tester, Size(box, 1200));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: _theme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(textScale)),
-          child: child!,
-        ),
-        home: Scaffold(
-          // Top-aligned and full width: the window is the box, so nothing
-          // between the two can clamp it.
-          body: Align(
-            alignment: Alignment.topLeft,
-            child: SettingsDropdown<String>(
-              title: title,
-              value: value,
-              items: const ['one', 'two'],
-              labelOf: (item) => item,
-              descriptionOf: (item) => 'about $item',
-              accent: const Color(0xFFCC241D),
-              placeholder: placeholder,
-              onChanged: (_) {},
-            ),
+    await pumpFresh(
+      tester,
+      window: Size(box, 1200),
+      textScale: textScale,
+      home: Scaffold(
+        // Top-aligned and full width: the window is the box, so nothing
+        // between the two can clamp it.
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SettingsDropdown<String>(
+            title: title,
+            value: value,
+            items: const ['one', 'two'],
+            labelOf: (item) => item,
+            descriptionOf: (item) => 'about $item',
+            accent: const Color(0xFFCC241D),
+            placeholder: placeholder,
+            onChanged: (_) {},
           ),
         ),
       ),
@@ -389,7 +373,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: _theme,
+        theme: fitTheme,
         home: Scaffold(
           body: SizedBox(
             width: 600,

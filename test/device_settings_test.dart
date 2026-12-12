@@ -108,9 +108,7 @@ void main() {
         );
       }
       expect(settings.loaded, isTrue, reason: 'one key, not the read');
-      final kept = keptLines
-          .where((l) => l.contains('[DeviceSettings]'))
-          .toList();
+      final kept = keptAbout('[DeviceSettings]');
       expect(kept, hasLength(1));
       expect(kept.single, contains(bad));
     });
@@ -127,9 +125,7 @@ void main() {
 
     await settings.load();
 
-    final kept = keptLines
-        .where((l) => l.contains('[DeviceSettings]'))
-        .toList();
+    final kept = keptAbout('[DeviceSettings]');
     expect(kept, hasLength(1));
     expect(kept.single, contains('ignored 2'));
     expect(
@@ -156,9 +152,7 @@ void main() {
 
     expect(snapshot(), defaults, reason: 'auto-connect still runs on these');
     expect(settings.loaded, isFalse);
-    final kept = keptLines
-        .where((l) => l.contains('[DeviceSettings] load failed'))
-        .toList();
+    final kept = keptAbout('[DeviceSettings] load failed');
     expect(kept, hasLength(1), reason: 'labelled, not an anonymous [uncaught]');
     expect(kept.single, contains('could not be opened'));
     // The entry goes through LogService.describe, so it carries whatever

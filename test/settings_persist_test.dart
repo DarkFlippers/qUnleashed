@@ -57,9 +57,6 @@ void main() {
     addTearDown(() => SharedPreferences.setMockInitialValues(const {}));
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
   Future<bool> write(String key) =>
       persistSetting(key, (p) => p.setBool(key, true));
 
@@ -76,7 +73,7 @@ void main() {
 
         await write('map.retina');
 
-        expect(lines('did not persist'), isNotEmpty);
+        expect(keptAbout('did not persist'), isNotEmpty);
       });
 
       // A log that says "save failed" five times over cannot tell a reader
@@ -86,7 +83,7 @@ void main() {
 
         await write('map.retina');
 
-        expect(lines('map.retina'), isNotEmpty);
+        expect(keptAbout('map.retina'), isNotEmpty);
       });
 
       // What the caller that *does* read the answer depends on.
@@ -114,7 +111,7 @@ void main() {
 
       await write('map.retina');
 
-      expect(lines('write failed'), isNotEmpty);
+      expect(keptAbout('write failed'), isNotEmpty);
     });
 
     // The stack is the only thing naming which setter passed the value, and
@@ -125,7 +122,7 @@ void main() {
 
       await write('map.retina');
 
-      expect(lines('settings_persist_test.dart'), isNotEmpty);
+      expect(keptAbout('settings_persist_test.dart'), isNotEmpty);
     });
   });
 
@@ -151,7 +148,7 @@ void main() {
 
       await write('map.retina');
 
-      expect(lines('the store refused the write'), isNotEmpty);
+      expect(keptAbout('the store refused the write'), isNotEmpty);
     });
   });
 
@@ -159,7 +156,7 @@ void main() {
     test('says nothing', () async {
       await write('map.retina');
 
-      expect(lines('[Settings]'), isEmpty);
+      expect(keptAbout('[Settings]'), isEmpty);
     });
 
     test('actually wrote it', () async {

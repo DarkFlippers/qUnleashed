@@ -29,7 +29,7 @@ void main() {
 
   List<String> keptFrom(void Function() emit) {
     quietly(emit);
-    return keptLines.where((line) => line.contains('[Assembler]')).toList();
+    return keptAbout('[Assembler]');
   }
 
   test('an error is kept, labelled', () {

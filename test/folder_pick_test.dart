@@ -103,8 +103,8 @@ void main() {
   /// The app around a [child], with the theme the notification card needs.
   ///
   /// The theme is built once: the card reads `appColors` off it and throws on
-  /// a bare `ThemeData`, and `buildAppTheme` runs an HSL loop per call that
-  /// every case here would pay again for the same answer.
+  /// a bare `ThemeData`, and `ThemeData`'s constructor is not cheap - every
+  /// case here would pay it again for the same answer.
   final theme = buildAppTheme(Brightness.dark, const Color(0xFFCC241D));
   Widget app(Widget child) => MaterialApp(theme: theme, home: child);
 

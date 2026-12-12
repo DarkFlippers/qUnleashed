@@ -7,7 +7,7 @@ import 'package:qunleashed/components/filelist/table.dart';
 import 'package:qunleashed/pages/apps/manager/widgets/apps_table.dart';
 import 'package:qunleashed/theme/theme.dart';
 
-import 'view_size.dart';
+import 'pump_fresh.dart';
 
 /// That a column header fits the row it is given.
 ///
@@ -23,14 +23,8 @@ import 'view_size.dart';
 /// ellipsizes instead, and this file is what says it does: every column set in
 /// `lib/` at every width a window can be.
 void main() {
-  late QAppColors colors;
-
-  setUp(() {
-    colors = buildAppTheme(
-      Brightness.dark,
-      const Color(0xFFCC241D),
-    ).extension<QAppColors>()!;
-  });
+  // The colours of the theme the header is rendered in.
+  final colors = fitTheme.extension<QAppColors>()!;
 
   /// Builds [cols] as a header at [width] and returns whatever it threw.
   Future<Object?> render(
@@ -39,17 +33,16 @@ void main() {
     double width, {
     String sortKey = 'name',
   }) async {
-    sizeView(tester, Size(width, 400));
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: ArchiveColumnHeader(
-            cols: cols,
-            sortKey: sortKey,
-            sortAsc: true,
-            onSort: (_) {},
-            colors: colors,
-          ),
+    await pumpFresh(
+      tester,
+      window: Size(width, 400),
+      home: Scaffold(
+        body: ArchiveColumnHeader(
+          cols: cols,
+          sortKey: sortKey,
+          sortAsc: true,
+          onSort: (_) {},
+          colors: colors,
         ),
       ),
     );

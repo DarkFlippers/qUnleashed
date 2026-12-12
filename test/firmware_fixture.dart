@@ -136,7 +136,8 @@ void resetFirmwareState() {
   // singleton, which makes `setUpAll` the natural thing to reach for.
   //
   // Every caller is a `setUp`,
-  // and `keptAbout` below is the only way the firmware tests see a log line -
+  // and `keptAbout` (in `kept_lines.dart`) is the only way the firmware tests
+  // see a log line -
   // so a file that resets state but never installs the sink reads every
   // `expect(keptAbout(...), hasLength(1))` as a silence that is not there.
   recordKeptLines();

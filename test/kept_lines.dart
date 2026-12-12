@@ -54,25 +54,20 @@ void recordKeptLines() {
 
 /// The kept bodies containing [fragment], oldest first.
 ///
-/// Moved here from `firmware_fixture.dart`, where it was unusable for anything
-/// outside the firmware tests: reaching it dragged in the theme controller, the
-/// push service and the feed fakes. It belongs next to the list it reads.
+/// A list, not a lazy `where`: it holds what was kept when it was called, so a
+/// result taken before an action does not grow with what the action logs.
 ///
-/// The bare `keptLines.where((l) => l.contains(...))` idiom is in about thirty
-/// test files and four spell this exact `.toList()` form -
-/// `archive_sort_settings_test.dart`, `assembler_failures_kept_test.dart`,
-/// `settings_store_loads_test.dart`, `startup_prefs_test.dart`. None was
-/// migrated: the move was to make the helper reachable, not a sweep, and a
-/// sweep of thirty files is its own change.
+/// It lives next to the list it reads. In `firmware_fixture.dart`, where it
+/// started, reaching it dragged in the theme controller, the push service and
+/// the feed fakes. A dozen files carried a private `lines(fragment)` over the
+/// same list, and #468 replaced them with this. An inline
+/// `keptLines.where(...)` with a literal fragment is still common and is fine
+/// where it is read once.
 List<String> keptAbout(String fragment) =>
     keptLines.where((line) => line.contains(fragment)).toList();
 
-/// The level [line] was forwarded at.
-///
-/// The index hop `keptLevels[keptLines.indexOf(line)]`, which three other
-/// files spell out - `archive_offline_actions_test.dart` has a local `levelOf`
-/// that is this function character for character, `guarded_replay_test.dart`
-/// and `icon_rasterize_failure_test.dart` inline it.
+/// The level [line] was forwarded at: the index hop
+/// `keptLevels[keptLines.indexOf(line)]`, with a failure that names the line.
 ///
 /// The `expect` buys a named failure, not a correct answer: `indexOf` returns
 /// -1 for a line that was never kept and `keptLevels[-1]` is a bare

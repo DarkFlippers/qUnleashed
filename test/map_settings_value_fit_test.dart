@@ -1,13 +1,10 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/map/data/settings.dart';
 import 'package:qunleashed/pages/option/pages/map.dart';
-import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
-import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'view_size.dart';
+import 'pump_fresh.dart';
 
 /// That a map setting's value is drawn whole, however long. A value cut to one
 /// line is #425's problem: two tile URLs on one server share a prefix, and
@@ -35,14 +32,10 @@ void main() {
   testWidgets('a long tile URL is drawn whole, wherever it is shown', (
     tester,
   ) async {
-    sizeView(tester, const Size(360, 2000));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: const MapSettingsPage(),
-      ),
+    await pumpFresh(
+      tester,
+      window: const Size(360, 2000),
+      home: const MapSettingsPage(),
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

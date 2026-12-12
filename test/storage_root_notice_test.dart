@@ -41,9 +41,9 @@ import 'refusing_prefs.dart';
 const String _title = 'Your files are not in Documents';
 const String _action = 'Choose a folder';
 
-/// Hoisted, because `buildAppTheme` runs an HSL loop per call and every case
-/// here mounts the same one — `folder_pick_test.dart` and
-/// `device_header_fit_test.dart` do the same for the same reason.
+/// Hoisted, because `ThemeData`'s constructor is not cheap and every case here
+/// mounts the same one — `folder_pick_test.dart` and `pump_fresh.dart`'s
+/// `fitTheme` do the same for the same reason.
 final ThemeData _theme = buildAppTheme(
   Brightness.dark,
   const Color(0xFFCC241D),

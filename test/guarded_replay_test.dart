@@ -260,11 +260,9 @@ void main() {
       // one layer too far out to name what was not captured. Asserted by
       // which body arrived and not by how many, because `LogService` folds a
       // consecutive identical one and a count cannot tell once from twice.
-      final notCaptured = keptLines.where(
-        (l) => l.contains('was not captured'),
-      );
+      final notCaptured = keptAbout('was not captured');
       expect(notCaptured, isNotEmpty);
-      expect(keptLevels[keptLines.indexOf(notCaptured.first)], KeptLevel.error);
+      expect(keptLevelOf(notCaptured.first), KeptLevel.error);
       expect(
         keptLines.where((l) => l.contains('the guarded sink threw')),
         isEmpty,

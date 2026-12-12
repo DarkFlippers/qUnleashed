@@ -202,15 +202,6 @@ void main() {
     clearKeptLines();
   });
 
-  Iterable<String> lines(String fragment) =>
-      keptLines.where((l) => l.contains(fragment));
-
-  KeptLevel levelOf(String line) {
-    final at = keptLines.indexOf(line);
-    expect(at, isNonNegative, reason: 'nothing was kept matching: $line');
-    return keptLevels[at];
-  }
-
   /// Every kept line, joined - for asking what is in none of them.
   String everything() => keptLines.join('\n');
 
@@ -289,10 +280,10 @@ void main() {
       expect(storage.hardDeleted, ['a.sub', 'b.sub']);
       expect(ctrl.lastFailure, contains('2 of 4'));
 
-      final stopped = lines('delete stopped after').toList();
+      final stopped = keptAbout('delete stopped after');
       expect(stopped, hasLength(1), reason: 'kept, so not at info');
       expect(stopped.single, contains('2 of 4'));
-      expect(levelOf(stopped.single), KeptLevel.warning);
+      expect(keptLevelOf(stopped.single), KeptLevel.warning);
       // The sentence the user sees is localized; a kept body carrying it
       // groups as one issue per language.
       expect(stopped.single, isNot(contains(ctrl.lastFailure!)));
@@ -311,7 +302,7 @@ void main() {
       expect(client.deletes, hasLength(4), reason: 'all four were asked for');
       expect(storage.hardDeleted, ['a.sub', 'b.sub', 'c.sub', 'd.sub']);
       expect(ctrl.lastFailure, isNull);
-      expect(lines('delete stopped after'), isEmpty);
+      expect(keptAbout('delete stopped after'), isEmpty);
     });
   });
 
@@ -353,7 +344,7 @@ void main() {
       ], reason: 'b kept its local copy, and c was never attempted');
       expect(ctrl.lastFailure, contains('1 of 3'));
       expect(ctrl.lastFailure, contains('disconnected'));
-      final stopped = lines('delete stopped after').toList();
+      final stopped = keptAbout('delete stopped after');
       expect(stopped, hasLength(1));
       expect(
         stopped.single,
@@ -385,9 +376,9 @@ void main() {
       expect(ctrl.lastFailure, contains('ERROR_STORAGE_INTERNAL'));
       expect(storage.hardDeleted, ['c.sub'], reason: 'a refusal stops its key');
 
-      final summary = lines('delete:').toList();
+      final summary = keptAbout('delete:');
       expect(summary, hasLength(1));
-      expect(levelOf(summary.single), KeptLevel.warning);
+      expect(keptLevelOf(summary.single), KeptLevel.warning);
     });
 
     test('says nothing per file, which is the burst the sync fixed', () async {
@@ -402,7 +393,7 @@ void main() {
 
       await ctrl.deleteKeys([key('a'), key('b'), key('c')]);
 
-      expect(lines('delete failed'), isEmpty);
+      expect(keptAbout('delete failed'), isEmpty);
       expect(
         everything(),
         isNot(contains(_subghz)),
@@ -410,7 +401,7 @@ void main() {
             'no file path in anything that ships: the cause groups, the path '
             'does not',
       );
-      expect(lines('delete:'), hasLength(1));
+      expect(keptAbout('delete:'), hasLength(1));
     });
 
     test('does not call a file that went from the device undeleted', () async {
@@ -424,7 +415,7 @@ void main() {
 
       expect(client.deletes, ['$_subghz/a.sub'], reason: 'the device half ran');
       expect(ctrl.lastFailure, contains('not fully'));
-      final summary = lines('delete:').toList();
+      final summary = keptAbout('delete:');
       expect(summary, hasLength(1));
       expect(
         summary.single,
@@ -470,7 +461,7 @@ void main() {
 
       expect(ctrl.lastFailure, contains('disconnected'));
       expect(ctrl.lastFailure, contains('ERROR_STORAGE_DENIED'));
-      final stopped = lines('delete stopped after').toList();
+      final stopped = keptAbout('delete stopped after');
       expect(stopped, hasLength(1));
       expect(stopped.single, contains('ERROR_STORAGE_DENIED'));
       expect(
@@ -488,12 +479,12 @@ void main() {
       await ctrl.restoreKey(key('a', deleted: true));
 
       expect(ctrl.lastFailure, isNotNull, reason: 'the user half still works');
-      final refused = lines('restore refused').toList();
+      final refused = keptAbout('restore refused');
       expect(refused, hasLength(1));
       // `caught`: a user pressing restore with no Flipper is ordinary, and
       // there is nothing for anyone to act on - but the rate of it says
       // whether the connection state is wrong.
-      expect(levelOf(refused.single), KeptLevel.caught);
+      expect(keptLevelOf(refused.single), KeptLevel.caught);
       expect(
         refused.single,
         isNot(contains(ctrl.lastFailure!)),
@@ -513,9 +504,9 @@ void main() {
 
       expect(saved, isFalse);
       expect(keptLines.toSet(), hasLength(3), reason: 'no two sites share one');
-      expect(lines('restore refused'), hasLength(1));
-      expect(lines('restore selection refused'), hasLength(1));
-      expect(lines('save refused'), hasLength(1));
+      expect(keptAbout('restore refused'), hasLength(1));
+      expect(keptAbout('restore selection refused'), hasLength(1));
+      expect(keptAbout('save refused'), hasLength(1));
     });
 
     test('says so when the copy on the phone is gone', () async {
@@ -526,9 +517,9 @@ void main() {
       await ctrl.restoreKey(key('a', deleted: true));
 
       expect(ctrl.lastFailure, isNotNull);
-      final missing = lines('no local copy').toList();
+      final missing = keptAbout('no local copy');
       expect(missing, hasLength(1));
-      expect(levelOf(missing.single), KeptLevel.caught);
+      expect(keptLevelOf(missing.single), KeptLevel.caught);
       expect(
         missing.single,
         contains('subghz'),
