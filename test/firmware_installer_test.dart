@@ -204,29 +204,21 @@ FlipperDevice device(FlipperLink link) => FlipperDevice(
   ),
 );
 
-/// A source that hands back an archive already on disk.
+/// A source that hands back an archive already on disk - as one the user
+/// picked, or as one fetched from the update feed when [isRemote].
 class _LocalArchive implements FirmwareSource {
-  _LocalArchive(this.path);
+  _LocalArchive(this.path, {this.isRemote = false});
 
   final String path;
 
   @override
-  bool get isRemote => false;
+  final bool isRemote;
 
   @override
   Future<String> resolveArchive(
     String tmpDir,
     void Function(double progress) onProgress,
   ) async => path;
-}
-
-/// The same archive, handed back as one fetched from the update feed: checked
-/// against the feed's sha256 on the way, which a file the user picked is not.
-class _FeedArchive extends _LocalArchive {
-  _FeedArchive(super.path);
-
-  @override
-  bool get isRemote => true;
 }
 
 /// Writes a `.tgz` of `root/<name>` entries and returns its path.
@@ -261,11 +253,12 @@ void main() {
     states = [];
   });
 
-  Future<UpdateState> flash(String archivePath) => FirmwareInstaller.install(
-    source: _LocalArchive(archivePath),
-    client: client,
-    onState: states.add,
-  );
+  Future<UpdateState> flash(String archivePath, {bool fromFeed = false}) =>
+      FirmwareInstaller.install(
+        source: _LocalArchive(archivePath, isRemote: fromFeed),
+        client: client,
+        onState: states.add,
+      );
 
   /// Polls until [ready], or gives up after five seconds.
   Future<void> waitFor(bool Function() ready) async {
@@ -586,45 +579,41 @@ void main() {
   group('a Flipper that refuses the update', () {
     final files = {'update.fuf': 'manifest'};
 
-    /// The answer a Flipper sends when it refuses with [code], through the
-    /// encoding a real one arrives in, so a code the proto does not list ends
-    /// up where it does on a device.
+    /// The answer a Flipper sends when it refuses with [code]. The update
+    /// response is decoded from bytes, so a code the proto does not list ends
+    /// up where it does on a device, among the unknown fields.
     Object refusal(int code) => exceptionFromResponse(
-      Main.fromBuffer(
-        Main(
-          commandStatus: CommandStatus.ERROR_INVALID_PARAMETERS,
-          systemUpdateResponse: UpdateResponse.fromBuffer([0x08, code]),
-        ).writeToBuffer(),
+      Main(
+        commandStatus: CommandStatus.ERROR_INVALID_PARAMETERS,
+        systemUpdateResponse: UpdateResponse.fromBuffer([0x08, code]),
       ),
     )!;
 
     // Every code in the firmware's `UpdatePrepareResult`, to the sentence for
     // what the user can do about it - 1 and 11 included, though no firmware
-    // returns them today. From 7 on, the proto's name for a number is the
-    // firmware's reason for the number above it, which is the mistake a
-    // mapping by name would make.
+    // returns them today.
     final said = {
-      1: () => l10n.firmwareRefusedDamaged,
-      2: () => l10n.firmwareRefusedDamaged,
-      3: () => l10n.firmwareRefusedDamaged,
-      4: () => l10n.firmwareRefusedDamaged,
-      5: () => l10n.firmwareRefusedDamaged,
-      6: () => l10n.firmwareRefusedSdCard,
-      7: () => l10n.firmwareRefusedSdCard,
-      8: () => l10n.firmwareRefusedTarget,
-      9: () => l10n.firmwareRefusedOutdated,
-      10: () => l10n.firmwareRefusedInternalFull,
-      11: () => l10n.firmwareRefusedOther(11),
+      1: l10n.firmwareRefusedDamaged,
+      2: l10n.firmwareRefusedDamaged,
+      3: l10n.firmwareRefusedDamaged,
+      4: l10n.firmwareRefusedDamaged,
+      5: l10n.firmwareRefusedDamaged,
+      6: l10n.firmwareRefusedSdCard,
+      7: l10n.firmwareRefusedSdCard,
+      8: l10n.firmwareRefusedTarget,
+      9: l10n.firmwareRefusedOutdated,
+      10: l10n.firmwareRefusedInternalFull,
+      11: l10n.firmwareRefusedOther(11),
     };
 
     for (final MapEntry(key: code, value: sentence) in said.entries) {
-      test('with code $code says ${sentence()}', () async {
+      test('with code $code says $sentence', () async {
         client.updateThrows = refusal(code);
 
         final outcome = await flash(archiveOf(files));
 
         expect(outcome, isA<UpdateError>());
-        expect(errorText(), sentence());
+        expect(errorText(), sentence);
       });
     }
 
@@ -645,9 +634,9 @@ void main() {
 
       await flash(archiveOf(files));
 
-      final line = keptLines.where((l) => l.contains('refused')).single;
+      final line = keptAbout('refused').single;
       expect(line, contains('targetMismatch'));
-      expect(keptLevels[keptLines.indexOf(line)], KeptLevel.caught);
+      expect(keptLevelOf(line), KeptLevel.caught);
       expect(keptLevels, isNot(contains(KeptLevel.error)));
     });
 
@@ -665,38 +654,29 @@ void main() {
       expect(states.whereType<UpdateInstalling>(), isEmpty);
     });
 
-    // The feed's package was checked by sha256 and every file on the card by
-    // md5, and the target is the app's own pick: the Flipper refusing it
-    // means the release or the pick is wrong, for everyone who installs it.
+    // Why a feed package is raised is in the installer, beside the call.
     test('raises a refusal of a package from the feed as an error', () async {
       client.updateThrows = refusal(8);
 
-      await FirmwareInstaller.install(
-        source: _FeedArchive(archiveOf(files)),
-        client: client,
-        onState: states.add,
-      );
+      await flash(archiveOf(files), fromFeed: true);
 
       expect(errorText(), l10n.firmwareRefusedTarget);
-      final line = keptLines.where((l) => l.contains('refused')).single;
+      final line = keptAbout('refused').single;
       expect(line, contains('targetMismatch'));
-      expect(keptLevels[keptLines.indexOf(line)], KeptLevel.error);
+      expect(keptLevelOf(line), KeptLevel.error);
     });
 
     // The card and the internal flash are the user's, wherever the package
     // came from.
-    test('keeps a full Flipper from the feed without raising it', () async {
-      client.updateThrows = refusal(10);
+    for (final code in [6, 7, 10]) {
+      test('keeps code $code from the feed without raising it', () async {
+        client.updateThrows = refusal(code);
 
-      await FirmwareInstaller.install(
-        source: _FeedArchive(archiveOf(files)),
-        client: client,
-        onState: states.add,
-      );
+        await flash(archiveOf(files), fromFeed: true);
 
-      final line = keptLines.where((l) => l.contains('refused')).single;
-      expect(keptLevels[keptLines.indexOf(line)], KeptLevel.caught);
-    });
+        expect(keptLevelOf(keptAbout('refused').single), KeptLevel.caught);
+      });
+    }
 
     // So a failed install's span says which refusal it was, without opening
     // the log of each one.

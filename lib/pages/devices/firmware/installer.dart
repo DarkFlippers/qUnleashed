@@ -264,11 +264,23 @@ class FirmwareInstaller {
   }
 
   /// Whether [reason] is about the Flipper's own storage rather than the
-  /// package: the SD card's file system, or the internal flash.
+  /// package: the SD card's file system, or the internal flash. Exhaustive, so
+  /// a reason flipperlib adds is a choice made here rather than an error by
+  /// default.
   static bool _isTheFlippersOwn(FlipperUpdateRefusal reason) =>
-      reason == FlipperUpdateRefusal.pointerNotWritten ||
-      reason == FlipperUpdateRefusal.pointerMismatch ||
-      reason == FlipperUpdateRefusal.internalStorageFull;
+      switch (reason) {
+        FlipperUpdateRefusal.pointerNotWritten ||
+        FlipperUpdateRefusal.pointerMismatch ||
+        FlipperUpdateRefusal.internalStorageFull => true,
+        FlipperUpdateRefusal.manifestPathInvalid ||
+        FlipperUpdateRefusal.manifestNotFound ||
+        FlipperUpdateRefusal.manifestInvalid ||
+        FlipperUpdateRefusal.stageMissing ||
+        FlipperUpdateRefusal.stageCorrupted ||
+        FlipperUpdateRefusal.targetMismatch ||
+        FlipperUpdateRefusal.manifestOutdated ||
+        FlipperUpdateRefusal.unspecified => false,
+      };
 
   /// What to tell the user about an update the Flipper would not stage.
   ///
