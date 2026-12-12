@@ -64,3 +64,4 @@
 - Device page: **An action button's label ends in an ellipsis instead of overflowing** (by @mishamyte | PR #667 | Fixes #562)
 - Device page: **On a phone at a large text size, an action button grows taller to hold its label instead of the label overflowing it** (by @mishamyte | PR #671 | Fixes #666)
 - Fixed: **A map setting's value, such as a custom tile URL, is shown whole instead of cut to one line** (by @mishamyte | PR #671)
+- Settings: **A radio mark on every single-choice picker, and screen readers say which option is chosen** (by @mishamyte | PR #677 | Closes #472)
