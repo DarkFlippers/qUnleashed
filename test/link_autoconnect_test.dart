@@ -209,13 +209,10 @@ void main() {
   late FakeDialClient client;
   late LinkService links;
 
-  /// Builds a service with [usbAuto] and [bleAuto] in force.
+  /// Builds a service with [usbAuto] and [bleAuto] in force, through
+  /// [rewindDeviceSettings], which says why it takes more than seeding the
+  /// preferences.
   ///
-  /// `DeviceSettings` is a singleton that caches its load, so setting the
-  /// preference values alone does nothing after the first case has read them -
-  /// hence [DeviceSettings.reset] and then its own setters. `resetFirmwareState`
-  /// has the same shape for the same reason, and ADR 0002 is about the day
-  /// this stops being necessary.
   /// [stored] goes on disk as `known_devices_v1` before the service exists,
   /// for the cases that need a remembered device the service *read* rather
   /// than one handed to [KnownDevicesStore.remember] afterwards. The service
@@ -233,10 +230,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       if (stored.isNotEmpty) 'known_devices_v1': jsonEncode(stored),
     });
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(usbAuto);
-    await settings.setAutoConnectBle(bleAuto);
+    await rewindDeviceSettings(usbAuto: usbAuto, bleAuto: bleAuto);
 
     // No emptying of the store by hand: `test/flutter_test_config.dart` rewinds
     // it before every case, which is also what lets [stored] be read at all -
@@ -1821,9 +1815,7 @@ void main() {
         // Built by hand: `serviceWith` disposes in its tear-down, and a second
         // dispose asserts.
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectBle(true);
+        await rewindDeviceSettings(usbAuto: true, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
         final service = LinkService.forTest(client);

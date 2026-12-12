@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,10 +98,7 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues(const {});
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(false);
-    await settings.setAutoConnectBle(false);
+    await rewindDeviceSettings(usbAuto: false, bleAuto: false);
 
     client = FakeReturnClient();
     links = LinkService.forTest(client);

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -104,10 +103,6 @@ void main() {
   /// `_reconcileOnce` is where control lands when the CLI restore declines,
   /// so without a `lastDevice` the difference between "the restore worked"
   /// and "nothing happened at all" is invisible.
-  ///
-  /// `DeviceSettings` is a singleton that caches its load, hence the reset and
-  /// the setters - `link_autoconnect_test.dart` says the same thing at more
-  /// length, and ADR 0002 is about the day neither has to.
   Future<LinkService> serviceWith({
     bool usbAuto = true,
     bool bleAuto = true,
@@ -121,10 +116,7 @@ void main() {
         ),
       ]),
     });
-    final settings = DeviceSettings.instance..reset();
-    await settings.load();
-    await settings.setAutoConnectUsb(usbAuto);
-    await settings.setAutoConnectBle(bleAuto);
+    await rewindDeviceSettings(usbAuto: usbAuto, bleAuto: bleAuto);
 
     final service = LinkService.forTest(client);
     addTearDown(service.dispose);

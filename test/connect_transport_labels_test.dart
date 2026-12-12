@@ -24,7 +24,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/cancel_spinner.dart';
 import 'package:qunleashed/components/dialogs/connection.dart';
 import 'package:qunleashed/pages/devices/widgets/cards/connect_card.dart';
-import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -107,10 +106,7 @@ void main() {
       late LinkService links;
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectUsb(false);
-        await settings.setAutoConnectBle(false);
+        await rewindDeviceSettings(usbAuto: false, bleAuto: false);
         links = LinkService.forTest(client);
         client.plugged();
         await settle();
@@ -161,10 +157,7 @@ void main() {
       late LinkService links;
       await tester.runAsync(() async {
         SharedPreferences.setMockInitialValues(const {});
-        final settings = DeviceSettings.instance..reset();
-        await settings.load();
-        await settings.setAutoConnectUsb(false);
-        await settings.setAutoConnectBle(true);
+        await rewindDeviceSettings(usbAuto: false, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
         links = LinkService.forTest(client);

@@ -1,13 +1,16 @@
 // What the `LinkService` tests share: the devices they hand the service, the
-// feed half of a fake client, and the wait for a reconcile.
+// feed half of a fake client, the rewind of the settings the service reads,
+// and the wait for a reconcile.
 //
 // Shared rather than copied, for what #468 found the copies doing. Each fake
 // that answered `connectBleAddress` wrote out flipperlib's signature, default
 // timeout and all, and four files each kept a private `DiscoveredDevice`
 // stub, so a change in the submodule was an edit per file. Three fakes
 // carried one feed under three names, where an edit to one is invisible from
-// the others and the names go on claiming they match. And 400 ms in five
-// files had no path back to the debounce it was derived from.
+// the others and the names go on claiming they match. Five files rewound the
+// settings by hand, in an order that matters, and two of them said why it
+// takes a reset at all. And 400 ms in five files had no path back to the
+// debounce it was derived from.
 //
 // A file keeps what it is about: its own dial - `connect`, `openCli`, what
 // parks and what throws - and its own `serviceWith`, which closes over its own
@@ -15,6 +18,7 @@
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
+import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 
 import 'fake_device.dart';
@@ -49,7 +53,7 @@ FlipperDevice ble(String id, {String? name}) => FlipperDevice(
 /// The half of a fake [FlipperClient] that no [LinkService] test is about: the
 /// four streams the service subscribes to in `start`, what the platform
 /// reports as present, the sessions held, the answers read off those, and a
-/// teardown that does nothing.
+/// switch to RPC and disconnects that do nothing.
 ///
 /// A class that mixes this in declares its own dial - `connect`,
 /// [dialBleAddress], `openCli` - and can still declare any member here; its
@@ -155,6 +159,39 @@ mixin LinkFeedFake implements FlipperClient {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Puts [DeviceSettings] back to a fresh read of this case's preferences, and
+/// then auto-connect over USB to [usbAuto] and over Bluetooth to [bleAuto].
+///
+/// `DeviceSettings` is a singleton that caches its load, so seeding the
+/// preference values alone does nothing after the first case has read them.
+/// Each step is where it is for a reason:
+///
+///  * [DeviceSettings.reset] first, so that the read below is a real one, of
+///    the preferences this case seeded, and not an earlier case's memo.
+///  * `load` next, before the setters. A setter returns early when the field
+///    already holds its value, and a read overwrites every field when it
+///    lands - so a setter run before the read can skip a value the stored
+///    preferences disagree with, and the read then puts the stored one back.
+///    Read first, the setters compare against what is stored, and every later
+///    `load` - including the one `LinkService` awaits in each reconcile -
+///    returns without reading.
+///  * the two setters last.
+///
+/// `resetFirmwareState` has the same shape for the same reason, and ADR 0002
+/// is about the day this stops being necessary. A helper rather than a
+/// `setUp` in `flutter_test_config.dart`: the `KnownDevicesStore` comment
+/// there argues against adding singletons to it, and every caller sets values
+/// after the rewind anyway.
+Future<void> rewindDeviceSettings({
+  required bool usbAuto,
+  required bool bleAuto,
+}) async {
+  final settings = DeviceSettings.instance..reset();
+  await settings.load();
+  await settings.setAutoConnectUsb(usbAuto);
+  await settings.setAutoConnectBle(bleAuto);
 }
 
 /// Lets [LinkService]'s reconcile debounce run out, and the reconcile behind
