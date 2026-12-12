@@ -1,11 +1,20 @@
-// The storage prompt reads the permission record once, without subscribing
-// the page that offered it.
+// The storage prompt leaves the page that offered it unsubscribed from the
+// permission record.
 //
 // #475: `_promptStorageAccess` read the record with `PermissionScope.maybeOf`,
-// from a tap handler. That registers the element whose context the handler was
-// given - the host page, not the notice - and the dependency lasts for the
-// element's life, so the archive overview, Settings → Storage and the IR
-// library each rebuilt on every permission change from the first tap on.
+// from a tap handler, to record the answer a second time. That registers the
+// element whose context the handler was given - the host page, not the notice
+// - and the dependency lasts for the element's life, so the archive overview,
+// Settings → Storage and the IR library each rebuilt on every later change of
+// the record once "Grant access" had been tapped. (The IR settings dialog is
+// left out: it reads the record from its own `build`, so it depends on it
+// anyway.) The answer reaches the record through the sink `_initCore`
+// installs, so the prompt no longer reads the scope at all.
+//
+// Both ways out of the explainer are covered, because a read can sit on
+// either: "Not now" returns at once, and "Continue" asks. On the host the ask
+// answers `unavailable` before any plugin call, so neither path touches a
+// platform channel.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/storage_permission.dart';
@@ -15,69 +24,72 @@ import 'package:qunleashed/services/permissions/scope.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A page offering the prompt, counting its own builds.
-Widget _host({PermissionCenter? center, required void Function() onBuild}) {
-  final page = Builder(
-    builder: (context) {
-      onBuild();
-      return Scaffold(
-        body: TextButton(
-          onPressed: () => promptStorageAccess(context),
-          child: const Text('Grant'),
-        ),
-      );
-    },
-  );
-  return MaterialApp(
-    theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-    home: center == null
-        ? page
-        : PermissionScope(notifier: center, child: page),
-  );
-}
+/// A page offering the prompt below the scope, counting its own builds.
+Widget _host(PermissionCenter center, void Function() onBuild) => MaterialApp(
+  theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+  home: PermissionScope(
+    notifier: center,
+    child: Builder(
+      builder: (context) {
+        onBuild();
+        return Scaffold(
+          body: TextButton(
+            onPressed: () => promptStorageAccess(context),
+            child: const Text('Grant'),
+          ),
+        );
+      },
+    ),
+  ),
+);
 
-/// Opens the explainer and closes it without an answer, which returns before
-/// anything is asked of the platform. The record is read before the explainer
-/// opens, so by the time it is up the read has happened.
-Future<void> _openAndDismiss(WidgetTester tester) async {
+/// Runs the prompt to its end through the explainer button [leave] finds, then
+/// changes the record and answers whether the host page rebuilt for it.
+Future<bool> _hostRebuildsAfter(WidgetTester tester, Finder leave) async {
+  final center = PermissionCenter();
+  addTearDown(center.dispose);
+  var builds = 0;
+  await tester.pumpWidget(_host(center, () => builds++));
+
   await tester.tap(find.text('Grant'));
   await tester.pumpAndSettle();
   expect(find.byType(AlertDialog), findsOneWidget);
-  await tester.tapAt(const Offset(4, 4));
+  await tester.tap(leave);
   await tester.pumpAndSettle();
   expect(find.byType(AlertDialog), findsNothing);
+
+  final before = builds;
+  center.record(AppPermission.storage, PermissionOutcome.denied);
+  await tester.pump();
+  return builds != before;
 }
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues(const {}));
 
-  testWidgets('the page that offered the prompt does not rebuild when the '
-      'record changes', (tester) async {
-    final center = PermissionCenter();
-    addTearDown(center.dispose);
-    var builds = 0;
-    await tester.pumpWidget(_host(center: center, onBuild: () => builds++));
-    await _openAndDismiss(tester);
-
-    final before = builds;
-    center.record(AppPermission.storage, PermissionOutcome.denied);
-    await tester.pump();
-
+  testWidgets('"Not now" leaves the page unsubscribed', (tester) async {
     expect(
-      builds,
-      before,
+      await _hostRebuildsAfter(
+        tester,
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextButton),
+        ),
+      ),
+      isFalse,
       reason:
           'a listening read from the handler subscribes the host page to '
           'every later change of the record',
     );
   });
 
-  testWidgets('outside a scope the prompt still opens', (tester) async {
-    // A dialog under a bare MaterialApp, as widget tests mount them: no record
-    // is not a wiring mistake here, and the prompt must not throw on it.
-    await tester.pumpWidget(_host(onBuild: () {}));
-    await _openAndDismiss(tester);
-
-    expect(tester.takeException(), isNull);
+  testWidgets('"Continue" leaves the page unsubscribed', (tester) async {
+    expect(
+      await _hostRebuildsAfter(tester, find.byType(FilledButton)),
+      isFalse,
+      reason:
+          'the ask path is where the answer used to be recorded a second '
+          'time, through a listening read',
+    );
   });
 }

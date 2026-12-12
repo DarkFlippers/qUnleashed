@@ -118,8 +118,8 @@ Future<PermissionOutcome> readAndroidStoragePermission() async {
 /// does not raise a dialog, it drops the user into a settings list of every
 /// installed app, and unannounced that is bewildering.
 ///
-/// Returns the outcome so the caller can report it immediately rather than
-/// waiting for the resume re-read.
+/// A granted or denied answer goes to the sink before this returns, which is
+/// what clears a notice without waiting for the resume re-read.
 Future<PermissionOutcome> askForAndroidStoragePermission() async {
   if (!io.Platform.isAndroid) return PermissionOutcome.unavailable;
   final permission = await _resolvePermission();

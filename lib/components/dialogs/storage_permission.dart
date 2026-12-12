@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../services/guarded.dart';
 import '../../services/localization/l10n.dart';
-import '../../services/permissions/permission.dart';
-import '../../services/permissions/scope.dart';
 import '../../services/storage/asked_store.dart';
 import '../../services/storage/permissions.dart';
 import '../../theme/theme.dart';
@@ -20,7 +18,8 @@ import '../permission_notice.dart';
 ///
 /// So the explainer goes first, every time, and it names the three steps the
 /// system screen will ask for. This is the one action behind every storage
-/// notice in the app — the IR library dialog, Archive, Settings → Storage —
+/// notice in the app — the IR library and its settings dialog, Archive,
+/// Settings → Storage —
 /// rather than each one inventing its own copy.
 ///
 /// Raises the system prompt if this install has never seen it, and otherwise
@@ -38,12 +37,13 @@ import '../permission_notice.dart';
 /// without a restart — waiting here for an answer the settings screen never
 /// gives would mean guessing at one.
 ///
-/// [center] is told directly on the ask path so the gate clears the moment the
-/// answer is known, rather than on the next resume.
+/// It does not read `PermissionScope` at all. It used to, to record the answer
+/// a second time, and a read from here is a listening one that subscribed the
+/// page offering the prompt to the record for the rest of its life: #475.
 Future<void> promptStorageAccess(BuildContext context) {
   // Wrapped whole, so the future handed to a tap handler provably cannot
   // reject. Everything inside is already guarded or catches its own except
-  // `showDialog`, and three call sites drop this future into a
+  // `showDialog`, and all four call sites drop this future into a
   // `VoidCallback` - exactly the shape that lands in the log as an
   // unlabelled `[uncaught]` naming no operation. #23.
   return guarded(
@@ -53,7 +53,6 @@ Future<void> promptStorageAccess(BuildContext context) {
 }
 
 Future<void> _promptStorageAccess(BuildContext context) async {
-  final center = PermissionScope.maybeNotifierOf(context);
   final proceed = await showDialog<bool>(
     context: context,
     builder: (_) => const _StorageAccessExplainer(),
@@ -61,18 +60,14 @@ Future<void> _promptStorageAccess(BuildContext context) async {
   if (proceed != true) return;
   final asked = await storageAskedStore.wasAsked();
   if (!asked) {
-    // The outcome is captured inside the task rather than returned by
-    // `guarded`, which answers `Future<void>` by design. Guarded at all
-    // because a plugin that throws here would otherwise reject into the zone
-    // as an unlabelled `[uncaught]`. #23.
-    PermissionOutcome? outcome;
-    await guarded('[Permissions] asking for storage access', () async {
-      outcome = await askForAndroidStoragePermission();
-    });
-    final answered = outcome;
-    // Recorded here as well as through the sink, so the gate clears the
-    // moment the answer is known rather than on the next resume.
-    if (answered != null) center?.record(AppPermission.storage, answered);
+    // The answer reaches the record through the sink `_initCore` installs,
+    // before the ask returns, so the notice clears the moment it is known.
+    // Guarded because a plugin that throws here would otherwise reject into
+    // the zone as an unlabelled `[uncaught]`. #23.
+    await guarded(
+      '[Permissions] asking for storage access',
+      askForAndroidStoragePermission,
+    );
     return;
   }
   if (!context.mounted) return;
