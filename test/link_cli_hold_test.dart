@@ -9,7 +9,7 @@ import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
-import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient;
 import 'link_fixture.dart';
 
 /// Keeping a CLI channel across the link, which had no tests at all.

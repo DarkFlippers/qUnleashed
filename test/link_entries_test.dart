@@ -6,43 +6,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_fixture.dart';
 
-/// The connection list, which is what a user picks a Flipper from.
-///
-/// `LinkService` is 500 lines of link decisions with no tests, and this is the
-/// part of it that reaches the screen. It could not be exercised before: the
-/// constructor is private and `start` is one-shot, so a second case would have
-/// inherited the first one's client and its sessions.
-/// `LinkService.forTest` is that seam, and `instance` is untouched.
-///
-/// Not covered here: auto-connect, which is the other half of `_reconcile` and
-/// wants its own file - it is about what the service does on its own rather
-/// than what it shows.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-FlipperDevice usb(String id, {String name = ''}) => FlipperDevice(
-  id: id,
-  name: name.isEmpty ? id : name,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-);
-
-FlipperDevice ble(String id, {String name = ''}) => FlipperDevice(
-  id: id,
-  name: name.isEmpty ? id : name,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// The connection list, which is what a user picks a Flipper from.
+//
+// `LinkService` is 500 lines of link decisions with no tests, and this is the
+// part of it that reaches the screen. It could not be exercised before: the
+// constructor is private and `start` is one-shot, so a second case would have
+// inherited the first one's client and its sessions.
+// `LinkService.forTest` is that seam, and `instance` is untouched.
+//
+// Not covered here: auto-connect, which is the other half of `_reconcile` and
+// wants its own file - it is about what the service does on its own rather
+// than what it shows.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above moved to `fake_device.dart` in #468.
 
 FlipperSessionInfo held(
   FlipperDevice device, {

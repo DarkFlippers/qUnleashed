@@ -9,7 +9,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_autoconnect_test.dart' show FakeDialClient;
 import 'link_fixture.dart';
 
 /// The card the device page shows after an auto-connect nobody watched.

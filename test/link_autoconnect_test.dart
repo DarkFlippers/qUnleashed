@@ -17,51 +17,21 @@ import 'link_fixture.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
-/// When the app dials a Flipper nobody asked it to.
-///
-/// This is the other half of `_reconcile` from `link_entries_test.dart`: what
-/// the service does on its own rather than what it shows. Five pieces of state
-/// decide it between them — whether a link is being *held*, whether the user
-/// let one go, whether this device has already been tried, whether BLE has
-/// been tried at all, and the two settings — and none of it was tested.
-///
-/// The rule the code states, and the one worth keeping: a Flipper the app is
-/// holding comes back whatever the setting says, because the user asked for
-/// that link and never let it go. The setting only decides whether the app
-/// forms that intent by itself when a cable appears.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-/// A cable, optionally one that reported a [serial].
-///
-/// Default null, which is the shape every case here had before #465 and a real
-/// one: macOS and Linux report no serial as null. `serial: ''` is the other
-/// real one - Windows' `getParentSerialNumber` returns `''` from its own
-/// fallback - and both must mean *no identity but the port*.
-FlipperDevice usb(String id, {String? serial}) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-  serialNumber: serial,
-);
-
-FlipperDevice ble(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// When the app dials a Flipper nobody asked it to.
+//
+// This is the other half of `_reconcile` from `link_entries_test.dart`: what
+// the service does on its own rather than what it shows. Five pieces of state
+// decide it between them — whether a link is being *held*, whether the user
+// let one go, whether this device has already been tried, whether BLE has
+// been tried at all, and the two settings — and none of it was tested.
+//
+// The rule the code states, and the one worth keeping: a Flipper the app is
+// holding comes back whatever the setting says, because the user asked for
+// that link and never let it go. The setting only decides whether the app
+// forms that intent by itself when a cable appears.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above moved to `fake_device.dart` in #468.
 
 FlipperSessionInfo connected(FlipperDevice device) => FlipperSessionInfo(
   device: device,

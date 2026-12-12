@@ -1,11 +1,12 @@
-// What the `LinkService` tests share: the feed half of a fake client, and the
-// wait for a reconcile.
+// What the `LinkService` tests share: the devices they hand the service, the
+// feed half of a fake client, and the wait for a reconcile.
 //
 // Shared rather than copied, for what #468 found the copies doing. Each fake
 // that answered `connectBleAddress` wrote out flipperlib's signature, default
-// timeout and all, so a change in the submodule was an edit per file. Three
-// fakes carried one feed under three names, where an edit to one is invisible
-// from the others and the names go on claiming they match. And 400 ms in five
+// timeout and all, and four files each kept a private `DiscoveredDevice`
+// stub, so a change in the submodule was an edit per file. Three fakes
+// carried one feed under three names, where an edit to one is invisible from
+// the others and the names go on claiming they match. And 400 ms in five
 // files had no path back to the debounce it was derived from.
 //
 // A file keeps what it is about: its own dial - `connect`, `openCli`, what
@@ -15,6 +16,35 @@ import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:qunleashed/services/connection/link_service.dart';
+
+import 'fake_device.dart';
+
+/// A Flipper on a cable, named [name] or else its [id], optionally one that
+/// reported a [serial].
+///
+/// [serial] defaults to null, which is the shape every case had before #465
+/// and a real one: macOS and Linux report no serial as null. `serial: ''` is
+/// the other real one - Windows' `getParentSerialNumber` returns `''` from its
+/// own fallback - and both must mean *no identity but the port*.
+FlipperDevice usb(String id, {String? name, String? serial}) => FlipperDevice(
+  id: id,
+  name: name ?? id,
+  link: FlipperLink.usb,
+  source: FakeDiscovered(id),
+  serialNumber: serial,
+);
+
+/// A Flipper over Bluetooth, named [name] or else its [id].
+///
+/// [name], here and on [usb], is for the cases about the name rather than the
+/// id: what the connection list shows and sorts by, and which entry survived
+/// a write that folds ids together.
+FlipperDevice ble(String id, {String? name}) => FlipperDevice(
+  id: id,
+  name: name ?? id,
+  link: FlipperLink.ble,
+  source: FakeDiscovered(id, transport: DeviceTransport.ble),
+);
 
 /// The half of a fake [FlipperClient] that no [LinkService] test is about: the
 /// four streams the service subscribes to in `start`, what the platform

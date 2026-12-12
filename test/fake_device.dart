@@ -11,8 +11,12 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 /// `archive_fakes.dart` behind it, with the archive controller, its storage
 /// and a `path_provider` mock, for twelve lines. A second copy would drift
 /// against a submodule signature instead. This is the third option.
+///
+/// [transport] is USB unless a caller says otherwise, which
+/// `link_fixture.dart`'s `ble()` and `firmware_installer_test.dart` do: both
+/// had carried a private copy of this with a transport in it. #468.
 class FakeDiscovered implements DiscoveredDevice {
-  const FakeDiscovered(this.id);
+  const FakeDiscovered(this.id, {this.transport = DeviceTransport.usb});
 
   @override
   final String id;
@@ -21,7 +25,7 @@ class FakeDiscovered implements DiscoveredDevice {
   String get name => id;
 
   @override
-  DeviceTransport get transport => DeviceTransport.usb;
+  final DeviceTransport transport;
 }
 
 /// A USB Flipper, identified by [id] and named [name].

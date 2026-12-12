@@ -4,44 +4,36 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/paint/virtual_display_session.dart';
 
+import 'fake_device.dart';
 import 'kept_lines.dart';
 
-/// The virtual display Pixel Draw puts up on the Flipper.
-///
-/// Two pages share one session — the manager and the editor — so it is
-/// ref-counted, and a display is state left *switched on inside a Flipper*:
-/// getting this wrong leaves a device lit with a picture nobody is driving.
-///
-/// None of it could be tested until dart-flipperlib#7. The session reads
-/// `client.deviceToken`, which is not nullable and whose type had only a
-/// private constructor, so a fake client could not answer the getter at all —
-/// which blocked the ref-counting and the restart as much as the switch.
-///
-/// One thing here has no case. `enter` only calls `_ensureStarted` for the
-/// first holder, but calling it for every holder changes nothing a fake can
-/// see: `_ensureStarted` turns itself back when the display is already up.
-/// What the count actually guards is the `DeviceInfoWatchService` freeze
-/// beside it - a singleton with its own paired state, which this fake does not
-/// reach. Said here rather than left to a case named for the count, which
-/// would be a case passing on a mechanism other than the one it claims.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  DeviceTransport get transport => DeviceTransport.usb;
-}
+// The virtual display Pixel Draw puts up on the Flipper.
+//
+// Two pages share one session — the manager and the editor — so it is
+// ref-counted, and a display is state left *switched on inside a Flipper*:
+// getting this wrong leaves a device lit with a picture nobody is driving.
+//
+// None of it could be tested until dart-flipperlib#7. The session reads
+// `client.deviceToken`, which is not nullable and whose type had only a
+// private constructor, so a fake client could not answer the getter at all —
+// which blocked the ref-counting and the restart as much as the switch.
+//
+// One thing here has no case. `enter` only calls `_ensureStarted` for the
+// first holder, but calling it for every holder changes nothing a fake can
+// see: `_ensureStarted` turns itself back when the display is already up.
+// What the count actually guards is the `DeviceInfoWatchService` freeze
+// beside it - a singleton with its own paired state, which this fake does not
+// reach. Said here rather than left to a case named for the count, which
+// would be a case passing on a mechanism other than the one it claims.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above moved to `fake_device.dart` in #468.
 
 final _device = FlipperDevice(
   id: 'A',
   name: 'A',
   link: FlipperLink.usb,
-  source: const _Discovered('A'),
+  source: const FakeDiscovered('A'),
 );
 
 class FakeDisplayClient implements FlipperClient {

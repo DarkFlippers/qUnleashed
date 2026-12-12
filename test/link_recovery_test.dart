@@ -9,48 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_fixture.dart';
 
-/// Waiting for a Flipper to come back, and remembering whether one is there.
-///
-/// Two things `LinkService` does that nothing else can: it holds the wait that
-/// a firmware install runs inside, and it decides whether a remembered BLE
-/// device shows as within reach. Both had no tests.
-///
-/// `awaitUsbReturn` is the one with teeth. A firmware install sends the
-/// Flipper away and the app has to know when it is back — not that *a* Flipper
-/// is back, and not that this one is still here.
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
-/// A cable, optionally one that reported a [serial].
-///
-/// Default null, which is the shape every case here had before #465 and a real
-/// one: macOS and Linux report no serial as null. `serial: ''` is the other
-/// real one - Windows' `getParentSerialNumber` returns `''` from its own
-/// fallback - and both must mean *no identity but the port*.
-FlipperDevice usb(String id, {String? serial}) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: _Discovered(id, DeviceTransport.usb),
-  serialNumber: serial,
-);
-
-FlipperDevice ble(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.ble,
-  source: _Discovered(id, DeviceTransport.ble),
-);
+// Waiting for a Flipper to come back, and remembering whether one is there.
+//
+// Two things `LinkService` does that nothing else can: it holds the wait that
+// a firmware install runs inside, and it decides whether a remembered BLE
+// device shows as within reach. Both had no tests.
+//
+// `awaitUsbReturn` is the one with teeth. A firmware install sends the
+// Flipper away and the app has to know when it is back — not that *a* Flipper
+// is back, and not that this one is still here.
+//
+// Plain comments, not a doc comment: this describes the file, and the stub it
+// used to sit above moved to `fake_device.dart` in #468.
 
 FlipperSessionInfo up(FlipperDevice device) => FlipperSessionInfo(
   device: device,

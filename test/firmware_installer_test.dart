@@ -13,6 +13,7 @@ import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
+import 'fake_device.dart';
 import 'kept_lines.dart';
 import 'sentry_capture.dart';
 
@@ -181,26 +182,15 @@ class FakeFlashClient implements FlipperClient {
       : super.noSuchMethod(invocation);
 }
 
-class _Discovered implements DiscoveredDevice {
-  const _Discovered(this.id, this.transport);
-
-  @override
-  final String id;
-
-  @override
-  String get name => id;
-
-  @override
-  final DeviceTransport transport;
-}
-
 FlipperDevice device(FlipperLink link) => FlipperDevice(
   id: 'A',
   name: 'A',
   link: link,
-  source: _Discovered(
+  source: FakeDiscovered(
     'A',
-    link == FlipperLink.usb ? DeviceTransport.usb : DeviceTransport.ble,
+    transport: link == FlipperLink.usb
+        ? DeviceTransport.usb
+        : DeviceTransport.ble,
   ),
 );
 
