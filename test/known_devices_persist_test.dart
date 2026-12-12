@@ -5,9 +5,9 @@ import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_device.dart' show ble;
 import 'kept_lines.dart';
 import 'known_device_ids.dart';
-import 'link_fixture.dart' show ble;
 import 'refusing_prefs.dart';
 
 /// The remembered-device list that will not save, which is the one failure in

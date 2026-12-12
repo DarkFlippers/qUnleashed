@@ -21,34 +21,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 
-import 'fake_device.dart';
-
-/// A Flipper on a cable, named [name] or else its [id], optionally one that
-/// reported a [serial].
-///
-/// [serial] defaults to null, which is the shape every case had before #465
-/// and a real one: macOS and Linux report no serial as null. `serial: ''` is
-/// the other real one - Windows' `getParentSerialNumber` returns `''` from its
-/// own fallback - and both must mean *no identity but the port*.
-FlipperDevice usb(String id, {String? name, String? serial}) => FlipperDevice(
-  id: id,
-  name: name ?? id,
-  link: FlipperLink.usb,
-  source: FakeDiscovered(id),
-  serialNumber: serial,
-);
-
-/// A Flipper over Bluetooth, named [name] or else its [id].
-///
-/// [name], here and on [usb], is for the cases about the name rather than the
-/// id: what the connection list shows and sorts by, and which entry survived
-/// a write that folds ids together.
-FlipperDevice ble(String id, {String? name}) => FlipperDevice(
-  id: id,
-  name: name ?? id,
-  link: FlipperLink.ble,
-  source: FakeDiscovered(id, transport: DeviceTransport.ble),
-);
+export 'fake_device.dart' show ble, usb;
 
 /// The half of a fake [FlipperClient] that no [LinkService] test is about: the
 /// four streams the service subscribes to in `start`, what the platform

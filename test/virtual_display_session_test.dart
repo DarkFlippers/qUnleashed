@@ -30,12 +30,7 @@ import 'kept_lines.dart';
 // used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
 // #468.
 
-final _device = FlipperDevice(
-  id: 'A',
-  name: 'A',
-  link: FlipperLink.usb,
-  source: const FakeDiscovered('A'),
-);
+final _device = usb('A');
 
 class FakeDisplayClient implements FlipperClient {
   final _connection = StreamController<FlipperConnectionState>.broadcast();

@@ -137,13 +137,6 @@ class FakeSwitchClient implements FlipperClient {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-FlipperDevice usb(String id) => FlipperDevice(
-  id: id,
-  name: id,
-  link: FlipperLink.usb,
-  source: FakeDiscovered(id),
-);
-
 ArchiveKey key() => ArchiveKey(
   name: 'garage',
   category: ArchiveCategory.subghz,
