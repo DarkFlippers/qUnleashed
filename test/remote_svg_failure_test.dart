@@ -109,15 +109,14 @@ void main() {
       KeptLevel.caught,
       reason:
           'caught and not warning, which is the opposite of the level a '
-          'missing bundled asset earns, and the split in '
-          '_RasterIconCache._keep gets there without being told: the parser '
-          'throws StateError("Invalid SVG data"), not a FlutterError, so it '
-          'takes the environment branch. That is the right answer on the '
-          'merits too - a third-party server returning an HTML error page is '
-          'not a packaging defect in this app, is not permanent, and is not '
-          'the same for every user, so nobody should be alerted for it. The '
-          'asset bundle does throw FlutterError, which is why the same '
-          'discriminator sends QSvg to warning (svg_load_failure_test.dart)',
+          'bundled asset earns: recordSvgLoadFailure is told the bytes came '
+          'from a server, since what the parser throws depends on the bytes '
+          'and not on where they came from. A third-party server returning an '
+          'HTML error page is not a packaging defect in this app, is not '
+          'permanent, and is not the same for every user, so nobody should be '
+          'alerted for it. A bundled asset that is missing or will not parse '
+          'goes to warning '
+          '(svg_load_failure_test.dart, bundled_svg_failure_level_test.dart)',
     );
 
     clearKeptLines();

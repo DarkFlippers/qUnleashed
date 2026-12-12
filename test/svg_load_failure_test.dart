@@ -84,9 +84,10 @@ void main() {
       KeptLevel.warning,
       reason:
           'an asset the bundle does not hold is a packaging defect with an '
-          'owner - permanent, and the same for every user - so it alerts, '
-          'which is the same choice _RasterIconCache._record makes for the '
-          'rasterize path and the same discriminator reads it',
+          'owner - permanent, and the same for every user - so it alerts, as '
+          'a missing asset does on the rasterize path: each path works out '
+          'bundled its own way, and _RasterIconCache._keepOnce picks the '
+          'level for both',
     );
   });
 
@@ -182,8 +183,9 @@ void main() {
       keptAbout('[QIconCache] load failed'),
       isNotEmpty,
       reason:
-          'and the QSvg records through _recordLoad - if one of these is '
-          'empty the two keys have collided and one failure was swallowed',
+          'and the QSvg records through recordSvgLoadFailure - if one of '
+          'these is empty the two keys have collided and one failure was '
+          'swallowed',
     );
   });
 
