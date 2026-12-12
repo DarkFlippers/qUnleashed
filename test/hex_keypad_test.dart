@@ -4,7 +4,7 @@
 // action greyed until it can run, a mode key that shows when it is on.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/components/hex_pad_key.dart';
+import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 import 'package:qunleashed/pages/archive/editor/hex/document.dart';
 import 'package:qunleashed/pages/archive/editor/hex/keypad.dart';
 import 'package:qunleashed/services/localization/l10n.dart';

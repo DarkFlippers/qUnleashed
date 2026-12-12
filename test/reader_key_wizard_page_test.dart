@@ -9,6 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/check_line.dart';
+import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
+import 'package:qunleashed/components/hex_input/hex_pad.dart';
+import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/key_cap.dart';
@@ -147,6 +150,51 @@ Finder _uidOnScreen(String hex) => find.descendant(
   matching: find.bySemanticsLabel(hex),
 );
 
+/// The UID's cell for digit [index], on a phone.
+Finder _uidCell(int index) => find
+    .descendant(
+      of: find.byType(HexCellsView),
+      matching: find.byType(GestureDetector),
+    )
+    .at(index);
+
+/// Types [uid] as the platform does: into the field on a desktop; on a phone,
+/// on the hex pad from the first cell, which a tap brings the pad up on.
+Future<void> _typeUid(WidgetTester tester, String uid) async {
+  final field = find.byType(TextField);
+  if (field.evaluate().isNotEmpty) {
+    await tester.enterText(field, uid);
+    return;
+  }
+  await tester.ensureVisible(_uidCell(0));
+  await tester.tap(_uidCell(0));
+  await tester.pumpAndSettle();
+  for (final digit in uid.replaceAll(RegExp(r'[\s:]'), '').split('')) {
+    final value = int.parse(digit, radix: 16);
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is HexPadKey && w.value == value),
+    );
+  }
+  await tester.pump();
+}
+
+/// Has the clipboard hold [text] for a paste.
+void _clipboard(WidgetTester tester, String text) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    switch (call.method) {
+      case 'Clipboard.getData':
+        return {'text': text};
+      case 'Clipboard.hasStrings':
+        return {'value': true};
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+}
+
 /// The test step's label in the steps.
 String _testStep(WidgetTester tester) =>
     tester.widget<StepStrip>(find.byType(StepStrip)).labels[2];
@@ -185,7 +233,7 @@ Future<_Harness> _started(
   addTearDown(h.client.close);
   setUp?.call(h.device);
   await tester.pumpWidget(h.page());
-  await tester.enterText(find.byType(TextField), '11 11 11 11');
+  await _typeUid(tester, '11 11 11 11');
   await tester.pump();
   await tester.tap(find.text(l10n.rkwStart));
   await _settle(tester);
@@ -280,13 +328,13 @@ void main() {
     expect(find.text(l10n.rkwStartNeedUid(8)), findsOneWidget);
     expect(_onScreen(l10n.rkwScreenWaitUid(8)), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '04 A1');
+    await _typeUid(tester, '04 A1');
     await tester.pump();
     expect(find.text(l10n.rkwUidDigits(4, 8)), findsOneWidget);
     expect(_uidOnScreen('04 A1'), findsOneWidget, reason: 'as it is typed');
     expect(_start(tester), isNull);
 
-    await tester.enterText(find.byType(TextField), '04 A1 B2 C3');
+    await _typeUid(tester, '04 A1 B2 C3');
     await tester.pump();
     expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
     expect(find.text(l10n.rkwStartReady), findsOneWidget);
@@ -314,7 +362,9 @@ void main() {
     expect(find.text(l10n.rkwUidInvalid(7)), findsNothing);
     expect(find.text(l10n.rkwUidReady(14)), findsOneWidget);
     expect(h.built, isEmpty);
-  });
+    // A pad has no G, and no cell past the last: on a phone only a cascade
+    // tag is left to refuse, and the phone's own tests do.
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('7 bytes takes a 7-byte UID', (tester) async {
     final h = _Harness();
@@ -324,7 +374,7 @@ void main() {
     await tester.tap(find.text(l10n.rkwUidBytes(7)));
     await tester.pump();
     expect(find.text(l10n.rkwUidDigits(0, 14)), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '04 A1 B2 F3 C4 D5 E6');
+    await _typeUid(tester, '04 A1 B2 F3 C4 D5 E6');
     await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
@@ -414,7 +464,7 @@ void main() {
     await _settle(tester);
     await tester.tap(find.text(l10n.rkwSourceTyped));
     await tester.pump();
-    await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await _typeUid(tester, '11 11 11 11');
     await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
@@ -476,6 +526,138 @@ void main() {
       );
       expect(_start(tester), isNull, reason: source);
     }
+  });
+
+  group('on a phone, the UID', () {
+    testWidgets('is typed on a hex pad that comes up from a cell, and goes '
+        'once the last digit is in', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+
+      expect(find.byType(TextField), findsNothing, reason: 'no keyboard');
+      expect(find.byType(HexPad), findsNothing, reason: 'not yet asked for');
+      await _typeUid(tester, '04 A1 B2');
+      expect(find.byType(HexPad), findsOneWidget);
+      expect(find.text(l10n.rkwUidDigits(6, 8)), findsOneWidget);
+      expect(tester.getSemantics(find.byType(HexCellsView)).value, '04A1B2··');
+      expect(_uidOnScreen('04 A1 B2'), findsOneWidget);
+
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is HexPadKey && w.value == 0xC),
+      );
+      await tester.tap(
+        find.byWidgetPredicate((w) => w is HexPadKey && w.value == 3),
+      );
+      await tester.pump();
+      expect(find.byType(HexPad), findsNothing, reason: 'Start in view');
+      expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+      expect(_start(tester), isNotNull);
+
+      await tester.tap(_uidCell(5));
+      await tester.pump();
+      expect(find.byType(HexPad), findsOneWidget, reason: 'back for a fix');
+      semantics.dispose();
+    });
+
+    testWidgets('pad goes on Back first and on a tap on the page, not on one '
+        'on a control', (tester) async {
+      final h = _Harness(overHome: true);
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '04');
+
+      await tester.tap(find.text(l10n.rkwUidBytes(7)));
+      await tester.pump();
+      expect(find.byType(HexPad), findsOneWidget, reason: 'a control');
+      expect(find.text(l10n.rkwUidDigits(2, 14)), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(HexPad), findsNothing);
+      expect(find.text(l10n.rkwCardHeading), findsOneWidget, reason: 'stays');
+
+      await tester.tap(_uidCell(2));
+      await tester.pumpAndSettle();
+      expect(find.byType(HexPad), findsOneWidget);
+      // Scrolled back to it: the page kept the cells above the pad.
+      await tester.ensureVisible(find.text(l10n.rkwCardHeading));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.rkwCardHeading));
+      await tester.pump();
+      expect(find.byType(HexPad), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget, reason: 'then Back leaves');
+    });
+
+    testWidgets('keeps its digits when its length changes', (tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '04 A1 B2 C3');
+
+      await tester.tap(find.text(l10n.rkwUidBytes(7)));
+      await tester.pump();
+      expect(find.text(l10n.rkwUidDigits(8, 14)), findsOneWidget);
+      expect(_start(tester), isNull);
+
+      await tester.tap(find.text(l10n.rkwUidBytes(4)));
+      await tester.pump();
+      expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+      expect(_start(tester), isNotNull);
+    });
+
+    testWidgets('that is a cascade tag is said once every digit is in', (
+      tester,
+    ) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+
+      await _typeUid(tester, '88 11 22');
+      expect(find.text(l10n.rkwUidInvalid(4)), findsNothing, reason: 'typing');
+      await _typeUid(tester, '88 11 22 33');
+      expect(find.text(l10n.rkwUidInvalid(4)), findsOneWidget);
+      expect(_start(tester), isNull);
+    });
+
+    testWidgets('is pasted whole, written any usual way, or the paste says '
+        'why not', (tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '11');
+
+      _clipboard(tester, '04 A1 B2 C3 D4 E5 F6');
+      await tester.tap(find.byTooltip(l10n.keyDictsPaste));
+      await tester.pump();
+      expect(find.text(l10n.rkwUidClipboardNoUid(4)), findsOneWidget);
+      expect(find.text(l10n.rkwUidDigits(2, 8)), findsNothing, reason: 'said');
+
+      _clipboard(tester, '04:a1:b2:c3');
+      await tester.tap(find.byTooltip(l10n.keyDictsPaste));
+      await tester.pump();
+      expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+      expect(_uidOnScreen('04 A1 B2 C3'), findsOneWidget);
+    });
+
+    testWidgets('Enter on a hardware keyboard and a tap in one frame build '
+        'one wizard', (tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '11 11 11 1');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.tap(find.text(l10n.rkwStart), warnIfMissed: false);
+      await _settle(tester);
+
+      expect(h.built.single, [0x11, 0x11, 0x11, 0x11]);
+    });
   });
 
   group('a card read off the Flipper', () {
@@ -699,8 +881,12 @@ void main() {
       await tester.pumpWidget(h.page());
 
       await tester.tap(find.text(l10n.rkwUidBytes(7)));
-      await tester.enterText(find.byType(TextField), '04 A1 B2 C3 D4 E5 F6');
       await tester.pump();
+      await _typeUid(tester, '04 A1 B2 C3 D4 E5 F6');
+      await tester.pump();
+      // On a phone the page scrolled to keep the cells above the pad.
+      await tester.ensureVisible(find.text(l10n.rkwSourceDump));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(l10n.rkwSourceDump));
       await tester.pump();
       await tester.tap(find.text(l10n.rkwDumpChoose));
@@ -726,7 +912,7 @@ void main() {
     await _settle(tester);
 
     expect(h.built, hasLength(1));
-  });
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('no Flipper is said, and starts nothing', (tester) async {
     final h = _Harness();
@@ -734,7 +920,7 @@ void main() {
     h.client.connected = false;
     await tester.pumpWidget(h.page());
 
-    await tester.enterText(find.byType(TextField), '11 11 11 11');
+    await _typeUid(tester, '11 11 11 11');
     await tester.pump();
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);

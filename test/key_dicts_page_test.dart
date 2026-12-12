@@ -14,10 +14,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
-import 'package:qunleashed/components/hex_pad_key.dart';
+import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 import 'package:qunleashed/components/navigation.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
-import 'package:qunleashed/pages/tools/key_dicts/key_pad.dart';
+import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
+import 'package:qunleashed/components/hex_input/hex_pad.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
@@ -197,7 +198,7 @@ Future<void> _typeOnPad(WidgetTester tester, String digits) async {
 /// The key sheet's cell for digit [index].
 Finder _cell(int index) => find
     .descendant(
-      of: find.byType(KeyCellsView),
+      of: find.byType(HexCellsView),
       matching: find.byType(GestureDetector),
     )
     .at(index);
@@ -473,7 +474,7 @@ void main() {
         await _typeOnPad(tester, _b.substring(0, 11));
         expect(find.text('11 of 12 digits'), findsOneWidget);
         expect(
-          tester.getSemantics(find.byType(KeyCellsView)).value,
+          tester.getSemantics(find.byType(HexCellsView)).value,
           'B0B1B2B3B4B·',
         );
         expect(_button(tester, 'Add').onPressed, isNull);
@@ -757,7 +758,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
       expect(primaryFocus?.debugLabel, isNot('key cells'));
-      final cells = tester.getRect(find.byType(KeyCellsView));
+      final cells = tester.getRect(find.byType(HexCellsView));
       await tester.tapAt(cells.centerLeft - const Offset(10, 0));
       await tester.pump();
       expect(primaryFocus?.debugLabel, 'key cells');
@@ -888,7 +889,7 @@ void main() {
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
-      expect(find.byType(KeyPad), findsNothing);
+      expect(find.byType(HexPad), findsNothing);
       final field = find.byType(TextField).last;
 
       await tester.enterText(field, 'b0b1g');
