@@ -173,16 +173,19 @@ Future<void> rewindDeviceSettings({
 /// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
 /// relies on exactly that.
 ///
-/// The margin is 150 ms. It covers the broadcast hop before the service starts
-/// its own debounce, then the reconcile's awaits: every link test passed at 5
-/// ms locally, and some failed at 2. The rest is for a slower runner, the
-/// first reconcile in a file, which pays for compiling the service, and a
-/// reconcile that goes on to dial: 50 ms was enough locally and failed once
-/// on CI, in 'the remembered Flipper reports the same operation', whose
-/// transaction finishes only after the dial. The link files wait this out
-/// some two hundred times between them, so each 50 ms here is about ten
-/// seconds of test time. If a link test turns flaky on CI, raise it here, not
-/// in the test - and keep it under the debounce, for the reason above.
+/// The margin covers the broadcast hop before the service starts its own
+/// debounce, then the reconcile's awaits: every link test passed at 5 ms
+/// locally, and some failed at 2. The rest is for a slower runner, the first
+/// reconcile in a file, which pays for compiling the service, and the
+/// remembered Bluetooth dial, which is two passes inside one margin - the
+/// first arms the wait, the wait answers a turn later, and that answer runs
+/// the second pass, which dials. 50 ms was enough locally and failed once on
+/// CI, in 'the remembered Flipper reports the same operation'. The link files
+/// call this from some two hundred places, which helpers and loops run nearer
+/// three hundred times, so each 50 ms here is about fifteen seconds of test
+/// time. If a link test turns flaky on CI, raise it here, not in the test -
+/// and keep it under [LinkService.usbDebounce], or the rescheduled pass the
+/// first paragraph describes lands before this returns.
 ///
 /// A real delay, not a fake clock's. A `testWidgets` body builds the service
 /// and calls this inside the same `WidgetTester.runAsync`, as
