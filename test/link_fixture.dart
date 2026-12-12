@@ -13,8 +13,8 @@
 // debounce it was derived from.
 //
 // A file keeps what it is about: its own dial - `connect`, `openCli`, what
-// parks and what throws - and its own `serviceWith`, which closes over its own
-// client.
+// parks and what throws - and its own way of building the service, which
+// closes over its own client.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
@@ -179,7 +179,8 @@ mixin LinkFeedFake implements FlipperClient {
 ///    returns without reading.
 ///  * the two setters last.
 ///
-/// `resetFirmwareState` has the same shape for the same reason, and ADR 0002
+/// `resetFirmwareState` rewinds its singletons by hand for the same reason,
+/// and ADR 0002
 /// is about the day this stops being necessary. A helper rather than a
 /// `setUp` in `flutter_test_config.dart`: the `KnownDevicesStore` comment
 /// there argues against adding singletons to it, and every caller sets values
@@ -199,13 +200,16 @@ Future<void> rewindDeviceSettings({
 ///
 /// [LinkService.usbDebounce] and 150 ms for the reconcile itself, which
 /// awaits the settings, the USB enumeration and whatever the fake's dial
-/// does. Less than a second debounce, so a reconcile that one schedules again
-/// has not run yet when this returns - 'gets its turn once the cable has
-/// refused' in `link_autoconnect_test.dart` relies on exactly that.
+/// does. Under two debounces, as long as the debounce exceeds that 150 ms, so
+/// a reconcile that one schedules again has not run yet when this returns -
+/// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
+/// relies on exactly that.
 ///
-/// A real delay, not a fake clock's. A `testWidgets` body calls this inside
-/// `WidgetTester.runAsync`, as `auto_connect_hint_test.dart` does, because the
-/// debounce is a real `Timer` the fake clock never reaches.
+/// A real delay, not a fake clock's. A `testWidgets` body builds the service
+/// and calls this inside the same `WidgetTester.runAsync`, as
+/// `auto_connect_hint_test.dart` does. Built outside it, the service's
+/// debounce runs on the fake clock, which this delay never advances; called
+/// outside it, this delay never completes.
 Future<void> settle() => Future<void>.delayed(
   LinkService.usbDebounce + const Duration(milliseconds: 150),
 );

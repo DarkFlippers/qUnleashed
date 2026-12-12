@@ -31,7 +31,8 @@ import 'telemetry_sinks.dart';
 // forms that intent by itself when a cable appears.
 //
 // Plain comments, not a doc comment: this describes the file, and the stub it
-// used to sit above moved to `fake_device.dart` in #468.
+// used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
+// #468.
 
 FlipperSessionInfo connected(FlipperDevice device) => FlipperSessionInfo(
   device: device,
@@ -1379,8 +1380,8 @@ void main() {
         client.dialled,
         ['usb:A'],
         reason:
-            'settle is 400ms and the debounce 250ms, so the rescheduled '
-            'pass has not landed yet',
+            'settle is under two debounces, so the rescheduled pass has not '
+            'landed yet',
       );
       expect(
         links.autoConnectFailure?.name,
@@ -1505,8 +1506,8 @@ void main() {
       final wait = await waiting();
 
       wait.answer(true);
-      // Under the 250 ms debounce: the answer runs the reconcile itself.
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // Half the debounce: the answer runs the reconcile itself, without it.
+      await Future<void>.delayed(LinkService.usbDebounce ~/ 2);
 
       expect(client.dialled, ['ble:b1']);
       expect(row().waiting, isFalse);

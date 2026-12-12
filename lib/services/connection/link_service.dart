@@ -270,9 +270,11 @@ class LinkService extends ChangeNotifier {
   factory LinkService.forTest(FlipperClient client) =>
       LinkService._()..start(client);
 
-  /// How long a reconcile waits after whatever asked for it. Each request
-  /// restarts the wait, so a burst of cable, session and settings events is
-  /// answered by one reconcile, this long after the last of them.
+  /// How long a scheduled reconcile waits after the last request for one.
+  /// Each request restarts the wait, so a burst of cable, session and settings
+  /// events is answered by one reconcile, this long after the last of them. A
+  /// Bluetooth wait that finds its Flipper runs the reconcile at once, without
+  /// this.
   ///
   /// Visible so the tests that wait it out are written in terms of it:
   /// `settle()` in `test/link_fixture.dart` is this plus a margin. As a bare

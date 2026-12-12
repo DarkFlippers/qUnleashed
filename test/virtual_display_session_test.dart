@@ -27,7 +27,8 @@ import 'kept_lines.dart';
 // would be a case passing on a mechanism other than the one it claims.
 //
 // Plain comments, not a doc comment: this describes the file, and the stub it
-// used to sit above moved to `fake_device.dart` in #468.
+// used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
+// #468.
 
 final _device = FlipperDevice(
   id: 'A',
