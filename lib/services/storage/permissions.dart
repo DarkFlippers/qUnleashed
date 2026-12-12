@@ -111,26 +111,23 @@ Future<PermissionOutcome> readAndroidStoragePermission() async {
   }
 }
 
-/// Raises the system prompt, once per process, and records that it happened.
+/// Raises the system prompt and records that it happened. The explainer raises
+/// it once per install, by checking `storageAskedStore` first.
 ///
 /// Called by the explainer dialog rather than by a file operation, which is
 /// the "ask in context, never at launch" half of #351: MANAGE_EXTERNAL_STORAGE
 /// does not raise a dialog, it drops the user into a settings list of every
 /// installed app, and unannounced that is bewildering.
 ///
-/// Returns the outcome so the caller can report it immediately rather than
-/// waiting for the resume re-read.
-Future<PermissionOutcome> askForAndroidStoragePermission() async {
-  if (!io.Platform.isAndroid) return PermissionOutcome.unavailable;
+/// A granted or denied answer goes to the sink before this returns, which is
+/// what clears a notice without waiting for the resume re-read.
+Future<void> askForAndroidStoragePermission() async {
+  if (!io.Platform.isAndroid) return;
   final permission = await _resolvePermission();
-  if (permission == null) return PermissionOutcome.unknown;
+  if (permission == null) return;
   final granted = await _requestOnce(permission);
-  if (granted == null) return PermissionOutcome.unknown;
-  final outcome = granted
-      ? PermissionOutcome.granted
-      : PermissionOutcome.denied;
-  _report(outcome);
-  return outcome;
+  if (granted == null) return;
+  _report(granted ? PermissionOutcome.granted : PermissionOutcome.denied);
 }
 
 /// Where the answer goes. Set once by the composition root.
