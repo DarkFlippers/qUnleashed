@@ -55,11 +55,14 @@ void main() {
       final paragraph = element.renderObject! as RenderParagraph;
       expect(paragraph.didExceedMaxLines, isFalse);
       // More than one line: the URL is far wider than a 360 phone, so a
-      // paragraph one line tall would be one that clipped it some other way.
-      final line = paragraph.getFullHeightForCaretAt(
-        const TextPosition(offset: 0),
-      );
-      expect(paragraph.size.height, greaterThan(line * 1.5));
+      // paragraph on one line would be one that clipped it some other way.
+      final lines = paragraph
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: url.length),
+          )
+          .map((box) => box.top)
+          .toSet();
+      expect(lines.length, greaterThan(1));
     }
   });
 }
