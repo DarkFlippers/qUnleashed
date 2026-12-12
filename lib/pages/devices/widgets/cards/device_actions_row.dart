@@ -33,9 +33,10 @@ class DeviceActionsRow extends StatelessWidget {
         // A floor, not a height: at a large text size a stacked label needs
         // more than the square, and the row grows to hold it rather than the
         // label overflowing the button's bottom. `IntrinsicHeight` sizes the
-        // row to the tallest button, never below the floor, and `stretch`
-        // holds all three to it, so a label that wraps in one button does not
-        // leave the row ragged. #666.
+        // row to the tallest button, never below the floor, and every button
+        // fills that height, so a label that wraps in one button does not
+        // leave the row ragged. #666. `stretch` says so; each button's
+        // `Center` would take the whole height without it.
         return ConstrainedBox(
           constraints: BoxConstraints(
             minHeight: horizontal ? 72.0 : buttonWidth,
@@ -168,8 +169,8 @@ class _DeviceActionButton extends StatelessWidget {
       textAlign: TextAlign.center,
       // Only with the line limit. With none, the engine treats an ellipsis as
       // a limit of one line and cuts any label that wraps - "Play Alert" in a
-      // 100-wide button becomes "Play A…" - whatever `TextPainter.ellipsis`
-      // says about the first line wider than the width.
+      // 100-wide button at a text scale of 2 becomes "Play …" - whatever
+      // `TextPainter.ellipsis` says about the first line wider than the width.
       overflow: horizontal ? TextOverflow.ellipsis : null,
       style: TextStyle(
         color: textColor,

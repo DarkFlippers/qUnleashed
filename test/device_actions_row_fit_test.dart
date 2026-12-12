@@ -24,10 +24,11 @@ final ThemeData _theme = buildAppTheme(
 /// The widths are the row's, not the phone's: the device page pads the row 14
 /// on each side, so #666's 320 phone is a 292 row.
 ///
-/// The test font draws every glyph as a square of the font size, so "Play
-/// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that is 176,
-/// past a 170 button already at a scale of 1, and 218 at 1.3. Every label here
-/// is therefore wider than the real font would draw it, and wraps sooner.
+/// The test font draws every glyph as a square of the font size, and a line
+/// is 1.43 of it, the theme's body text height. So "Play Alert" at 14 is 140
+/// wide; with the 26 icon and the 10 gap that is 176, past a 170 button
+/// already at a scale of 1, and 218 at 1.3. Every label here is therefore
+/// wider than the real font would draw it, and wraps sooner.
 void main() {
   /// Whether [label]'s paragraph had to truncate.
   bool exceeded(WidgetTester tester, String label) =>
@@ -171,7 +172,7 @@ void main() {
 
     for (final label in labels) {
       // Whole, and not only where a word is too long: with no line limit an
-      // ellipsis cuts any label that wraps, which this one does.
+      // ellipsis cuts any label that wraps, which "Play Alert" does here.
       expect(exceeded(tester, label), isFalse, reason: label);
       final button = buttonOf(tester, label);
       expect(button.height, moreOrLessEquals(button.width), reason: label);
