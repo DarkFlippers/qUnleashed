@@ -173,12 +173,16 @@ Future<void> rewindDeviceSettings({
 /// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
 /// relies on exactly that.
 ///
-/// The margin is 50 ms. It covers the broadcast hop before the service starts
+/// The margin is 150 ms. It covers the broadcast hop before the service starts
 /// its own debounce, then the reconcile's awaits: every link test passed at 5
-/// ms locally, and some failed at 2. The rest is for a slower runner and the
-/// first reconcile in a file, which pays for compiling the service. Kept small
-/// because the link files wait this out some two hundred times between them.
-/// If a link test turns flaky on CI, raise it here, not in the test.
+/// ms locally, and some failed at 2. The rest is for a slower runner, the
+/// first reconcile in a file, which pays for compiling the service, and a
+/// reconcile that goes on to dial: 50 ms was enough locally and failed once
+/// on CI, in 'the remembered Flipper reports the same operation', whose
+/// transaction finishes only after the dial. The link files wait this out
+/// some two hundred times between them, so each 50 ms here is about ten
+/// seconds of test time. If a link test turns flaky on CI, raise it here, not
+/// in the test - and keep it under the debounce, for the reason above.
 ///
 /// A real delay, not a fake clock's. A `testWidgets` body builds the service
 /// and calls this inside the same `WidgetTester.runAsync`, as
@@ -186,5 +190,5 @@ Future<void> rewindDeviceSettings({
 /// debounce runs on the fake clock, which this delay never advances; called
 /// outside it, this delay never completes.
 Future<void> settle() => Future<void>.delayed(
-  LinkService.usbDebounce + const Duration(milliseconds: 50),
+  LinkService.usbDebounce + const Duration(milliseconds: 150),
 );
