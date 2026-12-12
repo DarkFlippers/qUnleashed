@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
+import '../../../components/choice_row.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 import '../../apps/data/apps_backend.dart';
@@ -56,51 +57,12 @@ class _AppsSettingsPageState extends State<AppsSettingsPage> {
     if (mounted) setState(() {});
   }
 
-  Widget _modeTile(BuildContext context, CatalogModePreference value) {
-    final colors = context.appColors;
-    final selected = _backend.preference == value;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                _title(context.l10n, value),
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  height: 1.2,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _subtitle(context.l10n, value),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textMuted,
-                  fontSize: 12,
-                  height: 1.2,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Icon(
-            selected ? Icons.check_circle : Icons.circle_outlined,
-            size: 22,
-            color: selected ? colors.accent : colors.textMuted,
-          ),
-        ),
-      ],
-    );
-  }
+  Widget _modeTile(BuildContext context, CatalogModePreference value) =>
+      ChoiceRow(
+        title: _title(context.l10n, value),
+        subtitle: _subtitle(context.l10n, value),
+        selected: _backend.preference == value,
+      );
 
   Widget _statusRow(
     BuildContext context,

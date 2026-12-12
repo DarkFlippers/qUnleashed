@@ -148,8 +148,8 @@ void main() {
       expect(row, findsNothing);
       expect(find.byType(Switch), findsNothing);
       // The four theme modes are all still there, one of them chosen.
-      expect(find.byIcon(Icons.check_circle), findsOneWidget);
-      expect(find.byIcon(Icons.circle_outlined), findsNWidgets(3));
+      expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
+      expect(find.byIcon(Icons.radio_button_off), findsNWidgets(3));
     });
   });
 

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/guarded.dart';
 import '../../../components/cardlist.dart';
+import '../../../components/choice_row.dart';
 import '../../../components/navigation.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
@@ -115,8 +116,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
     BuildContext context,
     AssemblerBackendPreference preference,
   ) {
-    return _radioTile(
-      context,
+    return ChoiceRow(
       title: _backendTitle(context.l10n, preference),
       subtitle: _backendSubtitle(context.l10n, preference),
       selected: _ctrl.preference == preference,
@@ -130,56 +130,6 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       return;
     }
     openRoute(context, AppRoute.assemblerConsole);
-  }
-
-  Widget _radioTile(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required bool selected,
-  }) {
-    final colors = context.appColors;
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  color: colors.textPrimary,
-                  fontSize: 14,
-                  height: 1.2,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: colors.textMuted,
-                  fontSize: 12,
-                  height: 1.2,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Icon(
-            selected ? Icons.check_circle : Icons.circle_outlined,
-            size: 22,
-            color: selected ? colors.accent : colors.textMuted,
-          ),
-        ),
-      ],
-    );
   }
 
   /// Says where the next build actually goes, since "Automatic" only becomes
@@ -207,8 +157,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
   }
 
   Widget _channelTile(BuildContext context, UfbtUpdateChannel channel) {
-    return _radioTile(
-      context,
+    return ChoiceRow(
       title: _channelTitle(context.l10n, channel),
       subtitle: _channelSubtitle(context.l10n, channel),
       selected: _ctrl.channel == channel,
@@ -217,8 +166,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
 
   Widget _sourceTile(BuildContext context, AssemblerSdkSource source) {
     final custom = source == AssemblerSdkSource.custom;
-    return _radioTile(
-      context,
+    return ChoiceRow(
       title: _sourceTitle(context.l10n, source),
       subtitle: custom
           ? (_ctrl.customIndexUrl.isEmpty

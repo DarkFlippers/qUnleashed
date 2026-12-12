@@ -12,6 +12,7 @@ import 'package:qunleashed/pages/tools/overview/page.dart';
 import 'package:qunleashed/pages/flibler/widgets/progress_panel.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'choice_row_chosen.dart';
 import 'view_size.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -101,6 +102,12 @@ void main() {
     await tester.tap(find.text('Development'));
     await tester.pumpAndSettle();
     expect(controller.channel, UfbtUpdateChannel.dev);
+    expect(
+      drawnChosen(tester, find.text('Development')),
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
+    expect(drawnChosen(tester, find.text('Release')), isFalse);
 
     controller.setChannel(UfbtUpdateChannel.release);
     expect(tester.takeException(), isNull);
@@ -125,6 +132,12 @@ void main() {
     await tester.tap(find.text('Build server'));
     await tester.pumpAndSettle();
     expect(controller.preference, AssemblerBackendPreference.server);
+    expect(
+      drawnChosen(tester, find.text('Build server')),
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
+    expect(drawnChosen(tester, find.text('Automatic')), isFalse);
     expect(controller.backend, AssemblerBackend.server);
     expect(controller.usesServerBuild, isTrue);
     expect(

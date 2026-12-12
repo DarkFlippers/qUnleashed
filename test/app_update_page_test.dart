@@ -26,6 +26,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_update_fakes.dart';
+import 'choice_row_chosen.dart';
 import 'kept_lines.dart';
 import 'view_size.dart';
 
@@ -212,6 +213,12 @@ void main() {
       });
       await tester.pump();
       expect(c.channel, AppUpdateChannel.stable);
+      expect(
+        drawnChosen(tester, find.text(l10n.appUpdateChannelStable)),
+        isTrue,
+        reason: 'and the row draws it chosen',
+      );
+      expect(drawnChosen(tester, find.text(l10n.appUpdateChannelDev)), isFalse);
       // 0.18.1 is the release, older than this dev build of 0.18.2.
       expect(find.text(l10n.appUpdateUpToDate), findsOneWidget);
     });

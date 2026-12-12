@@ -6,6 +6,7 @@ import 'package:qunleashed/pages/apps/data/catalog_mode.dart';
 import 'package:qunleashed/pages/option/pages/apps.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'choice_row_chosen.dart';
 import 'view_size.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -49,6 +50,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(AppsBackend.instance.preference, CatalogModePreference.manager);
+    expect(
+      drawnChosen(tester, find.text('Apps manager only')),
+      isTrue,
+      reason: 'and the row draws it chosen',
+    );
+    expect(drawnChosen(tester, find.text('Automatic')), isFalse);
 
     await tester.runAsync(
       () => AppsBackend.instance.setPreference(CatalogModePreference.auto),
