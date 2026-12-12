@@ -13,12 +13,9 @@ final ThemeData _theme = buildAppTheme(
   const Color(0xFFCC241D),
 );
 
-/// That an action button's label ends in an ellipsis rather than overflowing.
-///
-/// The three buttons put the icon beside the label once each is 170 wide - a
-/// row of 530 - and the label sat in that `Row` with no flex factor. The row
-/// laid it out at its full width, so its `maxLines: 1` and ellipsis never
-/// applied and a long label ran past the button. #562.
+/// That an action button's label ends in an ellipsis rather than overflowing,
+/// once the buttons turn horizontal at 170 each - a row of 530. Why the label
+/// is a loose `Flexible` is in `device_actions_row.dart`. #562.
 ///
 /// The test font draws every glyph as a square of the font size, so "Play
 /// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that already
@@ -35,9 +32,8 @@ void main() {
     double width, {
     double textScale = 1,
   }) async {
-    // From an empty tree every time: a `RenderFlex` reports its overflow once
-    // per render object, so a second overflowing width in one case would
-    // throw nothing and read as a pass.
+    // From an empty tree every time, or a second overflowing width throws
+    // nothing; `device_header_fit_test.dart` is where that is written down.
     await tester.pumpWidget(const SizedBox.shrink());
     sizeView(tester, Size(width, 400));
     await tester.pumpWidget(
@@ -51,13 +47,10 @@ void main() {
         home: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: width,
-              child: DeviceActionsRow(
-                onRemoteControl: () {},
-                onPlayAlert: () {},
-                onReboot: () {},
-              ),
+            child: DeviceActionsRow(
+              onRemoteControl: () {},
+              onPlayAlert: () {},
+              onReboot: () {},
             ),
           ),
         ),
@@ -90,10 +83,7 @@ void main() {
     }
   });
 
-  // The other side. The fit is loose, so a label that fits keeps its own
-  // width and the icon and label stay a centred pair; a tight one - an
-  // `Expanded` - would stretch the label across the button and push the icon
-  // to its edge.
+  // The other side: a tight fit would pass every case above.
   testWidgets('a label that fits is drawn whole, centred with its icon', (
     tester,
   ) async {
