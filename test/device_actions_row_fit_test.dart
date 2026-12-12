@@ -7,7 +7,7 @@ import 'package:qunleashed/theme/theme.dart';
 
 import 'view_size.dart';
 
-/// Built once: `buildAppTheme` runs an HSL loop per call.
+/// Built once: a ThemeData is not free to build, and nothing here varies it.
 final ThemeData _theme = buildAppTheme(
   Brightness.dark,
   const Color(0xFFCC241D),
@@ -18,11 +18,11 @@ final ThemeData _theme = buildAppTheme(
 /// is a loose `Flexible` is in `device_actions_row.dart`. #562.
 ///
 /// The test font draws every glyph as a square of the font size, so "Play
-/// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that already
-/// fills a 170 button at a scale of 1, and at 1.3 it is well past it. Every
-/// width here is therefore pessimistic against the real font.
+/// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that is 176,
+/// past a 170 button already at a scale of 1, and 218 at 1.3. Every label here
+/// is therefore wider than the real font would draw it.
 void main() {
-  /// The label's paragraph, and whether it had to truncate.
+  /// Whether [label]'s paragraph had to truncate.
   bool exceeded(WidgetTester tester, String label) =>
       tester.renderObject<RenderParagraph>(find.text(label)).didExceedMaxLines;
 
@@ -59,8 +59,8 @@ void main() {
     return tester.takeException();
   }
 
-  // Right at the turn, where the buttons are narrowest, at the top of
-  // Android's ordinary font-size slider: the case the issue estimated.
+  // Right at the turn, where the buttons are narrowest, at a text scale of
+  // 1.3: the width and scale the issue estimated German "Signal abspielen" at.
   testWidgets('a label too long for its button ends in an ellipsis', (
     tester,
   ) async {
