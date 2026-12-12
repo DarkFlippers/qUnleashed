@@ -179,9 +179,18 @@ class _RasterIconCache {
         _store(key, image);
         return image;
       } catch (error, stack) {
-        _debugLog('failed', label: label, pixelSize: pixelSize, error: error);
-        _record(label: label, pixelSize: pixelSize, error: error, stack: stack);
-        rethrow;
+        final (cause, bundled) = error is _BundledAssetFailure
+            ? (error.cause, true)
+            : (error, false);
+        _debugLog('failed', label: label, pixelSize: pixelSize, error: cause);
+        _record(
+          label: label,
+          pixelSize: pixelSize,
+          error: cause,
+          stack: stack,
+          alerts: bundled,
+        );
+        Error.throwWithStackTrace(cause, stack);
       } finally {
         // Not an operation: remove() hands back this very future, so
         // awaiting it here could not return. It is reached only through
@@ -204,8 +213,10 @@ class _RasterIconCache {
   ///
   /// Two causes arrive here and they are not the same news.
   ///
-  /// An asset the bundle does not hold is a packaging defect: deterministic,
-  /// permanent, every user, and somebody owns it. That is a [LogService.warn] - the level that alerts - because before
+  /// A bundled asset that will not load or parse is a packaging defect:
+  /// missing, or a truncated `.svg` after a bad merge, it is deterministic,
+  /// permanent, the same for every user, and somebody owns it. [alerts] is true
+  /// and it goes to [LogService.warn], the level that alerts, because before
   /// #441 it was a crash report, which is the wrong *form* for it but did get
   /// somebody's attention. Dropping it to a level nothing alerts on would have
   /// traded a loud wrong behaviour for a quiet one.
@@ -216,43 +227,33 @@ class _RasterIconCache {
   /// the report afterwards. Either way the icon is already an empty box by the
   /// time this runs, so neither level changes what the user sees.
   ///
-  /// **An SVG the bundle holds and cannot parse lands here too, and should
-  /// not.** It is as much a packaging defect as a missing file - a truncated
-  /// `.svg` after a bad merge is permanent and identical for every user - but
-  /// the parser raises `StateError('Invalid SVG data')`, so the type read
-  /// cannot tell it from the environment case. The paragraph above used to
-  /// claim it alerted; it does not, and no type read can make it: #512. The
-  /// shape of the fix is the provenance flag [_recordLoad] takes.
-  ///
-  /// The discriminator is a type read and not a message match, which is what
-  /// ADR 0008 asks for wherever a type exists: the asset bundle throws
-  /// [FlutterError], while `dart:ui`'s `_futurize` throws a plain `Exception`.
-  ///
-  /// `flutter_svg` and `vector_graphics` throw no [FlutterError] anywhere,
-  /// which is why the paragraph above has a case this cannot reach.
+  /// [alerts] comes from where the failure happened, not from its type. The
+  /// parser raises `StateError('Invalid SVG data')` and `flutter_svg` throws no
+  /// [FlutterError] at all, so a type read could only tell a missing file from
+  /// a surface, and kept a file that would not parse at `caught`: #512.
+  /// [_rasterize] marks a failure of the load with [_BundledAssetFailure], and
+  /// [resolve] unwraps it.
   void _record({
     required String label,
     required int pixelSize,
     required Object error,
     required StackTrace stack,
+    required bool alerts,
   }) {
     _keepOnce(
       (label, pixelSize),
       '[QIconCache] rasterize failed asset=$label pixelSize=$pixelSize: '
       '${LogService.describe(error, stack)}',
-      // The bundle refusing the asset is the defect; anything else here is
-      // `dart:ui` refusing a surface, which is the environment.
-      alerts: error is FlutterError,
+      alerts: alerts,
     );
   }
 
   /// Writes [line] down once per [key], alerting or merely keeping it.
   ///
   /// The one bound and the one emission site for both recorders. It takes
-  /// [alerts] rather than working it out, because the two paths answer "does
-  /// this alert?" differently and neither predicate means anything on the
-  /// other's path: [_record] reads the error's type, while
-  /// [recordSvgLoadFailure] reads provenance.
+  /// [alerts] rather than working it out, because each path knows the answer
+  /// from something only it holds: [_record] from where in [_rasterize] the
+  /// failure happened, [recordSvgLoadFailure] from the asset's provenance.
   ///
   /// **Why provenance, for the load path.** `flutter_svg` and
   /// `vector_graphics` throw no [FlutterError] at all - the parser raises
@@ -262,9 +263,8 @@ class _RasterIconCache {
   ///
   ///  * **Bundled** - missing or unparseable, it is a packaging defect:
   ///    deterministic, permanent, the same for every user, and somebody here
-  ///    owns it. [LogService.warn], the level that alerts, which is what
-  ///    [_record]'s second paragraph asks for and what its own type read
-  ///    cannot deliver (#512).
+  ///    owns it. [LogService.warn], the level that alerts, as on the
+  ///    rasterize path.
   ///  * **Remote** - a third-party server returning something that is not an
   ///    SVG is not this app's defect, is not permanent, and is not the same for
   ///    every user. [LogService.caught] keeps it for whoever reads the report;
@@ -326,7 +326,14 @@ class _RasterIconCache {
     required Color color,
     required int pixelSize,
   }) async {
-    final info = await vg.loadPicture(SvgAssetLoader(asset), null);
+    final PictureInfo info;
+    try {
+      info = await vg.loadPicture(SvgAssetLoader(asset), null);
+    } catch (error, stack) {
+      // Everything up to here is our own bundle; everything after is
+      // `dart:ui`. Marked here because only the position tells them apart.
+      Error.throwWithStackTrace(_BundledAssetFailure(error), stack);
+    }
     try {
       final src = info.size;
       final scale = (src.width <= 0 || src.height <= 0)
@@ -393,6 +400,15 @@ class _RasterIconCache {
       picture.dispose();
     }
   }
+}
+
+/// A bundled asset that would not load or parse, as [_RasterIconCache.resolve]
+/// receives it from [_RasterIconCache._rasterize]: only the position of the
+/// failure tells it from a surface `dart:ui` refused. #512.
+class _BundledAssetFailure {
+  const _BundledAssetFailure(this.cause);
+
+  final Object cause;
 }
 
 class QIcon extends StatefulWidget {
