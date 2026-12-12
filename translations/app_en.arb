@@ -9999,7 +9999,7 @@
     "description": "Button that stays on the page."
   },
 
-  "toolReaderKeys": "Learn Reader Keys",
+  "toolReaderKeys": "Classic for registration",
   "@toolReaderKeys": {"description": "Tool that finds the keys a door reader uses by emulating a card at it."},
 
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a card at it",
@@ -10261,6 +10261,16 @@
   "@rkwVerdictRefused": {"description": "During a test: the sector keys whose key the reader tried and failed, e.g. 0A.", "placeholders": {"slots": {"type": "String"}}},
   "rkwRepeatTest": "Repeat this test",
   "@rkwRepeatTest": {"description": "Button: emulate the same keys again from the start, unanswered."},
+  "rkwStopTesting": "Stop testing",
+  "@rkwStopTesting": {"description": "Button: stop emulating the test under way, unanswered, and leave the tests."},
+  "rkwVerdictEnded": "The emulation ended on the Flipper",
+  "@rkwVerdictEnded": {"description": "During a test, once the emulation was ended on the Flipper (Back pressed there)."},
+  "rkwStoppedTitle": "Testing stopped",
+  "@rkwStoppedTitle": {"description": "Heading once the user stopped the tests and none had opened."},
+  "rkwStoppedHint": "{count, plural, =0{No test was answered yet.} one{The one test answered did not open.} other{None of the {count} tests answered opened.}} Keep testing to go on from test {number}.",
+  "@rkwStoppedHint": {"description": "Under rkwStoppedTitle.", "placeholders": {"count": {"type": "int"}, "number": {"type": "int"}}},
+  "rkwStepStopped": "Stopped at test {number}",
+  "@rkwStepStopped": {"description": "Step label once the user stopped the tests at that test.", "placeholders": {"number": {"type": "int"}}},
   "rkwHistoryTitle": "Tested so far",
   "@rkwHistoryTitle": {"description": "Title of the list of tests answered."},
   "rkwHistoryOpened": "Opened",
@@ -10380,7 +10390,7 @@
   "rkwTestHint": "Hold the Flipper to the reader as you would the card.",
   "@rkwTestHint": {"description": "Under the test heading."},
 
-  "rkwTestEnded": "The emulation ended on the Flipper. Say whether the reader opened while it ran.",
+  "rkwTestEnded": "Say whether the reader opened before it ended, or repeat the test to emulate it again.",
   "@rkwTestEnded": {"description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."},
 
   "rkwItOpened": "It opened",

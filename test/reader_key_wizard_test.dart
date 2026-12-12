@@ -644,27 +644,27 @@ void main() {
       final device = FakeDevice()
         ..streams = true
         ..onStop = _reader(
-          [...threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
-          [_auth(0, 'A', failed: 6), _auth(14, 'A', failed: 2)],
+          [line(9, 9, uid: _cuid), ...threeKeys(sector: 14)],
+          [_auth(0, 'A', failed: 2), _auth(14, 'A', failed: 6)],
         );
       final wizard = _wizard(device);
       await _capture(wizard);
       final a0 = (0, MfcKeyType.a);
       final a14 = (14, MfcKeyType.a);
-      expect(_testing(wizard).keys, {a0: keyHex(3), a14: keyHex(9)});
+      expect(_testing(wizard).keys, {a0: keyHex(9), a14: keyHex(3)});
       expect(_next(wizard), {
-        a0: keyHex(3),
-        a14: _ff,
+        a0: keyHex(9),
+        a14: keyHex(2),
       }, reason: 'through both, before any auth');
 
       device.pushLive(liveFailed(1));
       expect(_next(wizard), {
-        a0: keyHex(2),
-        a14: keyHex(9),
-      }, reason: 'refused at 0A: every 0A ${keyHex(3)} would be');
+        a0: _ff,
+        a14: keyHex(3),
+      }, reason: 'refused at 0A: every test of its one key would be');
 
       device.pushLive('Sec 14 key A ok');
-      expect(_next(wizard), {a0: keyHex(3), a14: _ff});
+      expect(_next(wizard), {a0: keyHex(9), a14: keyHex(2)});
       await wizard.finishCapture();
     });
   });
@@ -950,12 +950,7 @@ void main() {
     });
 
     device.onStop = _reader([], [_auth(0, 'A', ok: 1), _auth(14, 'A', ok: 1)]);
-    for (final keys in [
-      (keyHex(3), _ff),
-      (keyHex(2), keyHex(9)),
-      (keyHex(2), _ff),
-      (keyHex(1), keyHex(9)),
-    ]) {
+    for (final keys in [(keyHex(2), keyHex(9)), (keyHex(1), keyHex(9))]) {
       await wizard.answer(opened: false);
       expect((device.emulated(0), device.emulated(14)), keys);
     }
@@ -968,7 +963,7 @@ void main() {
     await wizard.answer(opened: false);
 
     final test = _testing(wizard);
-    expect(test.number, 6);
+    expect(test.number, 4);
     expect(test.keys, {
       (0, MfcKeyType.a): keyHex(1),
       (1, MfcKeyType.a): keyHex(5),
@@ -1220,8 +1215,8 @@ void main() {
     },
   );
 
-  test('two sector keys of two keys each are tested in turn, each then left '
-      'blank, the later sector turning fastest', () async {
+  test('two sector keys of two keys each are tested in turn, the later '
+      'sector turning fastest, and only then each left blank', () async {
     final device = FakeDevice()
       ..onStop = _reader(
         [
@@ -1246,9 +1241,9 @@ void main() {
     expect(tested, [
       (keyHex(2), keyHex(4)),
       (keyHex(2), keyHex(3)),
-      (keyHex(2), _ff),
       (keyHex(1), keyHex(4)),
       (keyHex(1), keyHex(3)),
+      (keyHex(2), _ff),
       (keyHex(1), _ff),
       (_ff, keyHex(4)),
       (_ff, keyHex(3)),
@@ -1571,6 +1566,90 @@ void main() {
 
       expect(wizard.state, isA<WizardCaptured>());
       expect(d.stops, 1);
+    });
+  });
+
+  group('stopping the tests', () {
+    Future<(FakeDevice, ReaderKeyWizard)> testing() async {
+      final device = FakeDevice()
+        ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+      final wizard = _wizard(device);
+      await _capture(wizard);
+      return (device, wizard);
+    }
+
+    test('ends the emulation, and going on tests the same keys again, '
+        'under its number', () async {
+      final (device, wizard) = await testing();
+      await wizard.answer(opened: false);
+      expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(2)});
+      // The reader refused 0A: a test it counted would rule out every other
+      // with that key.
+      device.onStop = _reader([], [_auth(0, 'A', failed: 1)]);
+      final stops = device.stops;
+
+      await wizard.stopTesting();
+
+      expect(device.stops, stops + 1);
+      expect((wizard.state as WizardStopped).test.number, 2);
+      expect(wizard.testsRun, 1, reason: 'unanswered, it did not count');
+      expect(wizard.history, hasLength(1));
+      final starts = device.starts;
+
+      await wizard.keepTesting();
+
+      expect(device.starts, starts + 1);
+      final test = _testing(wizard);
+      expect(test.number, 2);
+      expect(test.keys, {(0, MfcKeyType.a): keyHex(2)});
+    });
+
+    test('keeps what the stopped round found', () async {
+      final (device, wizard) = await testing();
+      device.onStop = _reader(_oneKey(5, sector: 1), [
+        _auth(0, 'A', ok: 1),
+        _auth(1, 'A', failed: 2),
+      ]);
+
+      await wizard.stopTesting();
+
+      expect(wizard.state, isA<WizardStopped>());
+      expect({
+        for (final slot in wizard.slots) slot.slot: slot.keys,
+      }, containsPair((1, MfcKeyType.a), [keyHex(5)]));
+    });
+
+    test(
+      'after one opened goes back to it, and on from where they stopped',
+      () async {
+        final (device, wizard) = await testing();
+        device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
+        await wizard.answer(opened: true);
+        await wizard.keepTesting();
+        expect(_testing(wizard).number, 2);
+
+        await wizard.stopTesting();
+
+        final opened = wizard.state as WizardOpened;
+        expect(opened.test.number, 1);
+        expect(opened.more, isTrue);
+        expect(opened.dump.keyOf(0, MfcKeyType.a), keyHex(3));
+        await wizard.keepTesting();
+        expect(_testing(wizard).number, 2);
+        expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(2)});
+      },
+    );
+
+    test('is no answer outside a test', () async {
+      final (device, wizard) = await testing();
+      device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
+      await wizard.answer(opened: true);
+      final stops = device.stops;
+
+      await wizard.stopTesting();
+
+      expect(device.stops, stops);
+      expect(wizard.state, isA<WizardOpened>());
     });
   });
 

@@ -33,7 +33,7 @@ typedef DumpPicker = Future<({String name, String text})?> Function(
   BuildContext context,
 );
 
-/// Learn Reader Keys: a card's UID in - typed, a saved dump's or read off the
+/// Classic for registration: a card's UID in - typed, a saved dump's or read off the
 /// card - and a card the reader opens to out.
 class ReaderKeyWizardPage extends StatefulWidget {
   const ReaderKeyWizardPage({
@@ -846,7 +846,34 @@ class _Run extends StatelessWidget {
           onOpened: run('opened', () => wizard.answer(opened: true)),
           onShut: run('not opened', () => wizard.answer(opened: false)),
           onRepeat: run('repeat', wizard.repeatTest),
+          onStop: run('stop testing', wizard.stopTesting),
         ),
+      ],
+      WizardStopped(:final test) => [
+        _Heading(
+          l10n.rkwStoppedTitle,
+          hint: l10n.rkwStoppedHint(wizard.testsRun, test.number),
+        ),
+        const SizedBox(height: 24),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            FilledButton(
+              onPressed: run('keep testing', wizard.keepTesting),
+              child: Text(l10n.rkwKeepTesting),
+            ),
+            if (wizard.canCapture)
+              OutlinedButton(
+                onPressed: captureAgain.onPressed,
+                child: Text(captureAgain.label),
+              ),
+          ],
+        ),
+        if (wizard.history.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _History(wizard.history),
+        ],
       ],
       WizardOpened(:final test, :final more) => [
         _OpenedStep(
@@ -921,6 +948,7 @@ class _Run extends StatelessWidget {
               : l10n.rkwStepCapture,
           switch (state) {
             WizardOpened(:final test) => l10n.rkwStepOpened(test.number),
+            WizardStopped(:final test) => l10n.rkwStepStopped(test.number),
             _ when test != null => l10n.rkwTestN(test.number),
             _ => l10n.rkwStepTest,
           },
@@ -967,10 +995,9 @@ class _Run extends StatelessWidget {
           slots: slots,
           verdicts: finishing ? wizard.lastVerdicts : null,
         ),
-        WizardStuck() || WizardFailed() when slots.isNotEmpty => _SlotsScreen(
-          identity: identity,
-          slots: slots,
-        ),
+        WizardStuck() || WizardStopped() || WizardFailed()
+            when slots.isNotEmpty =>
+          _SlotsScreen(identity: identity, slots: slots),
         _ => _CardScreen(
           identity: identity,
           status: state is WizardCapturing

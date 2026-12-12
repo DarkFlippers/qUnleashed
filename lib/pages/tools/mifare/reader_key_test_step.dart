@@ -19,6 +19,7 @@ class _TestStep extends StatelessWidget {
     required this.onOpened,
     required this.onShut,
     required this.onRepeat,
+    required this.onStop,
   });
 
   final WizardTesting state;
@@ -26,6 +27,7 @@ class _TestStep extends StatelessWidget {
   final VoidCallback onOpened;
   final VoidCallback onShut;
   final VoidCallback onRepeat;
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -60,8 +62,14 @@ class _TestStep extends StatelessWidget {
                   ? colors.danger
                   : null,
             ),
-            if (state.verdicts case final verdicts?)
-              Semantics(liveRegion: true, child: _Verdicts(verdicts)),
+            if (state.verdicts != null || state.endedOnFlipper)
+              Semantics(
+                liveRegion: true,
+                child: _Verdicts(
+                  state.verdicts ?? const {},
+                  ended: state.endedOnFlipper,
+                ),
+              ),
             Wrap(
               spacing: 12,
               runSpacing: 8,
@@ -76,16 +84,23 @@ class _TestStep extends StatelessWidget {
                 ),
               ],
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              // Secondary ink: accent text is too faint on the dark ground.
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  foregroundColor: colors.textSecondary,
-                ),
-                onPressed: onRepeat,
-                child: Text(l10n.rkwRepeatTest),
-              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final (text, onPressed) in [
+                  (l10n.rkwRepeatTest, onRepeat),
+                  (l10n.rkwStopTesting, onStop),
+                ])
+                  TextButton(
+                    // Secondary ink: accent text is too faint on the dark
+                    // ground.
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.textSecondary,
+                    ),
+                    onPressed: onPressed,
+                    child: Text(text),
+                  ),
+              ],
             ),
             if (history.isNotEmpty) _History(history),
           ],
@@ -96,11 +111,14 @@ class _TestStep extends StatelessWidget {
 }
 
 /// What the reader has made of the test's keys so far, a line each for those
-/// it accepted and those it refused.
+/// it accepted and those it refused, and whether the emulation [ended].
 class _Verdicts extends StatelessWidget {
-  const _Verdicts(this.verdicts);
+  const _Verdicts(this.verdicts, {this.ended = false});
 
   final Map<ReaderSlot, ReaderKeyVerdict> verdicts;
+
+  /// On the Flipper, before the answer: nothing more is waited for.
+  final bool ended;
 
   @override
   Widget build(BuildContext context) {
@@ -115,7 +133,7 @@ class _Verdicts extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        if (verdicts.isEmpty)
+        if (verdicts.isEmpty && !ended)
           CheckLine(l10n.rkwVerdictWaiting, state: CheckState.busy),
         if (accepted.isNotEmpty)
           CheckLine(
@@ -127,6 +145,7 @@ class _Verdicts extends StatelessWidget {
             l10n.rkwVerdictRefused(_slotList(context, refused)),
             state: CheckState.failed,
           ),
+        if (ended) CheckLine(l10n.rkwVerdictEnded, state: CheckState.stopped),
       ],
     );
   }

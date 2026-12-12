@@ -1,4 +1,4 @@
-// Learn Reader Keys as the user drives it: a UID that will not do, or no
+// Classic for registration as the user drives it: a UID that will not do, or no
 // Flipper, is said and starts nothing; Done ends the capture and the first
 // test follows; one tap answers a test and the next one runs; a test that
 // opened offers Save, which names the card once and never writes over another
@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/check_line.dart';
 import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/key_cap.dart';
@@ -857,12 +858,44 @@ void main() {
 
     expect(find.text(l10n.rkwTestEnded), findsOneWidget);
     expect(find.text(l10n.rkwTestHint), findsNothing);
+    expect(
+      find.widgetWithText(CheckLine, l10n.rkwVerdictEnded),
+      findsOneWidget,
+      reason:
+          'said where the reader would be, on firmware that does not '
+          'follow it',
+    );
+    expect(find.text(l10n.rkwVerdictWaiting), findsNothing);
     expect(find.text(l10n.rkwScreenStopped), findsOneWidget);
     expect(find.text(l10n.rkwScreenEmulating), findsNothing);
     await tester.tap(find.text(l10n.rkwNotOpened));
     await _settle(tester);
     expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
     expect(find.text(l10n.rkwTestHint), findsOneWidget);
+  });
+
+  testWidgets('stopping the tests stops the emulation, and going on runs '
+      'the stopped test again', (tester) async {
+    final h = await _testing(tester);
+    await tester.tap(find.text(l10n.rkwNotOpened));
+    await _settle(tester);
+    final stops = h.device.stops;
+
+    await tester.tap(find.text(l10n.rkwStopTesting));
+    await _settle(tester);
+
+    expect(h.device.stops, stops + 1);
+    expect(find.text(l10n.rkwStoppedTitle), findsOneWidget);
+    expect(find.text(l10n.rkwStoppedHint(1, 2)), findsOneWidget);
+    expect(find.text(l10n.rkwStepStopped(2)), findsOneWidget);
+    expect(tester.widget<StepStrip>(find.byType(StepStrip)).current, 2);
+    expect(find.text(l10n.rkwHistoryTitle), findsOneWidget);
+    expect(_onScreen(l10n.rkwScreenSlotsTitle), findsOneWidget);
+    expect(find.text(l10n.rkwCaptureAgain), findsOneWidget);
+
+    await tester.tap(find.text(l10n.rkwKeepTesting));
+    await _settle(tester);
+    expect(find.text(l10n.rkwTestTitle(2)), findsOneWidget);
   });
 
   testWidgets('a link lost in a round says so, and runs it again', (
@@ -1077,7 +1110,7 @@ void main() {
         l10n.rkwSlotWaiting,
         l10n.rkwSlotWaiting,
       ]);
-      expect(_onScreen(l10n.rkwNextIfShut('14A FFFFFFFFFFFF')), findsOneWidget);
+      expect(_onScreen(l10n.rkwNextIfShut('0A ${keyHex(2)}')), findsOneWidget);
 
       h.device.pushLive(liveFailed(1));
       await tester.pump();
@@ -1091,7 +1124,7 @@ void main() {
       expect(
         _onScreen(l10n.rkwNextIfShut('0A ${keyHex(2)}')),
         findsOneWidget,
-        reason: 'refused at 0A: no other key at 14A would get further',
+        reason: 'refused at 0A: no other test of its key would get further',
       );
 
       h.device.pushLive('Sec 14 key A ok');
@@ -1113,8 +1146,8 @@ void main() {
         ..holdRead = null
         ..holdWrite = Completer<void>();
       await _settle(tester);
-      expect(_onScreen(keyHex(3)), findsOneWidget);
-      expect(_onScreen('FFFFFFFFFFFF'), findsOneWidget);
+      expect(_onScreen(keyHex(2)), findsOneWidget);
+      expect(_onScreen(keyHex(3)), findsNothing);
       expect(
         _verdictWords(tester),
         isEmpty,
@@ -1130,6 +1163,23 @@ void main() {
         l10n.rkwSlotWaiting,
         l10n.rkwSlotWaiting,
       ]);
+    });
+
+    testWidgets('a test ended on the Flipper waits for the reader no more', (
+      tester,
+    ) async {
+      final h = await testing(tester);
+      h.device.pushLive(liveFailed(1));
+      await tester.pump();
+
+      h.device.endOnFlipper(EmulationEnd.closed);
+      await _settle(tester);
+
+      expect(find.text(l10n.rkwVerdictWaiting), findsNothing);
+      expect(find.text(l10n.rkwVerdictRefused('0A')), findsOneWidget);
+      final ended = find.widgetWithText(CheckLine, l10n.rkwVerdictEnded);
+      expect(tester.widget<CheckLine>(ended).state, CheckState.stopped);
+      expect(_heardAsItComes(ended), findsWidgets);
     });
 
     testWidgets('an opened test keeps what the reader made of its keys, the '

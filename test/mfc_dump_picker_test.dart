@@ -1,4 +1,4 @@
-// The saved dump Learn Reader Keys takes a card from: picked from the
+// The saved dump Classic for registration takes a card from: picked from the
 // archive's copy of the Flipper's NFC folder, which may hold hundreds of files
 // of every kind. Only MIFARE Classic dumps are offered, a name or a UID finds
 // one, and a pick gives the dump's text for the wizard to read its card from.

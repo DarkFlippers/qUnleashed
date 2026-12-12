@@ -30,7 +30,7 @@ import '../../../services/connection/link_service.dart';
 class ToolsPage extends StatelessWidget {
   const ToolsPage({super.key, this.pickDump});
 
-  /// Where Learn Reader Keys picks a saved dump from: the archive, which the
+  /// Where Classic for registration picks a saved dump from: the archive, which the
   /// shell owns (ADR 0006).
   final DumpPicker? pickDump;
 
