@@ -10,6 +10,7 @@ import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter/widgets.dart';
 import 'package:geolocator/geolocator.dart';
 
+import '../../../services/location/position_feed.dart';
 import '../../../services/logging.dart';
 import '../../../services/rpc/gps/gps_responder.dart';
 import '../../../components/archive/parser.dart';
@@ -29,11 +30,22 @@ enum MapLocationStatus {
 }
 
 class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
-  MapToolController({required this._client, ArchiveStorage? storage})
-    : _storage = storage ?? ArchiveStorage();
+  MapToolController({
+    required this._client,
+    required this._positions,
+    ArchiveStorage? storage,
+  }) : _storage = storage ?? ArchiveStorage();
+
+  /// How far the phone has to move before the map takes a new position from
+  /// the stream. The feed reports every fix, so this filter is applied here:
+  /// the page rebuilds on each one.
+  static const double _minMoveMeters = 5;
 
   final ArchiveStorage _storage;
   final FlipperClient _client;
+
+  /// Shared with the Flipper's GPS feed. #649.
+  final PositionFeed _positions;
   final MapSettings _settings = MapSettings.instance;
   bool _scanSubfolders = MapSettings.instance.scanSubfolders;
 
@@ -403,23 +415,19 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       // cancel it. A second requestLocation() joins the first, so two runs
       // cannot do this to each other.
       //
-      // Awaited rather than dropped because cancel() returns when the platform
-      // channel has finished tearing down, and opening a new position stream
-      // before that is what this orders. Delivery stops at the call either
-      // way.
+      // Awaited so the feed has finished with the old subscription before
+      // this one asks. Delivery stops at the call either way.
       final previous = _posSub;
       _posSub = null;
       await previous?.cancel();
       if (_disposed) return;
-      _posSub =
-          Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 5,
-            ),
-          ).listen(
+      // Five seconds is what Android gave the map before the feed: the
+      // platform's default interval when none was asked for.
+      _posSub = _positions
+          .watch(const PositionDemand(interval: Duration(seconds: 5)))
+          .listen(
             (position) {
-              if (_disposed) return;
+              if (_disposed || _movedLessThanFilter(position)) return;
               _setUserPosition(position, fresh: true);
               _notify();
             },
@@ -476,6 +484,21 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
     final p = _userPosition;
     if (p == null) return null;
     return _bearing(p.latitude, p.longitude, pin.latitude, pin.longitude);
+  }
+
+  /// Whether [position] is within [_minMoveMeters] of a fresh fix already in
+  /// hand. A position from the platform's last-known cache is always
+  /// replaced, wherever the new one is.
+  bool _movedLessThanFilter(Position position) {
+    final current = _userPosition;
+    if (current == null || !_userPositionFresh) return false;
+    return _haversine(
+          current.latitude,
+          current.longitude,
+          position.latitude,
+          position.longitude,
+        ) <
+        _minMoveMeters;
   }
 
   void _setUserPosition(Position position, {required bool fresh}) {

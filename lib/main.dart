@@ -23,6 +23,7 @@ import 'services/localization/controller.dart';
 import 'services/assembler/controller.dart';
 import 'services/connection/foreground_service.dart';
 import 'services/guarded.dart';
+import 'services/location/position_feed.dart';
 import 'services/permissions/center.dart';
 import 'services/permissions/permission.dart';
 import 'services/permissions/probes.dart';
@@ -377,6 +378,10 @@ Future<void> _runApp(AppCore core) async {
   // off would otherwise fall until the read lands, at every launch.
   final snow = SnowSettings();
   await snow.load();
+  // The one position stream the map and the Flipper's GPS feed both listen
+  // to. Here and not in `_initCore`: `widgetMain()` answers no GPS request
+  // and draws no map. Nothing opens until one of them listens. #649.
+  final positions = PositionFeed();
   // Linux only: Windows and macOS put the window back in their runners,
   // before Dart runs. Bounded for the reason `LinuxWindowSize.restore` gives.
   final windowSize = Platform.isLinux ? LinuxWindowSize() : null;
@@ -407,6 +412,7 @@ Future<void> _runApp(AppCore core) async {
         client: client,
         diagnostics: core.telemetry.settings,
         permissions: core.permissions,
+        positions: positions,
         navigatorObservers: core.telemetry.navigatorObservers,
         appUpdate: appUpdate,
         rail: rail,
@@ -414,7 +420,7 @@ Future<void> _runApp(AppCore core) async {
       ),
     ),
   );
-  bootstrapAmbientServices(core.permissions);
+  bootstrapAmbientServices(core.permissions, positions);
   // After the first frame is queued, so a slow network is never in front of
   // the window appearing. `start` never throws; `guarded` is for the label.
   unawaited(guarded('[AppUpdate] first check', appUpdate.start));

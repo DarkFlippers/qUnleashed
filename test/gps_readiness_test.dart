@@ -24,6 +24,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/rpc/gps/geolocator_gps_provider.dart';
 import 'package:qunleashed/services/rpc/gps/gps_responder.dart';
@@ -81,7 +82,10 @@ void main() {
       ),
     );
 
-    expect(await GeolocatorGpsProvider().ensureReady(), GpsReadiness.unknown);
+    expect(
+      await GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
+      GpsReadiness.unknown,
+    );
 
     // The level is the whole argument of the change, so it is asserted and
     // not merely described: `keptLines` carries a prefix that `warn` would
@@ -106,7 +110,7 @@ void main() {
     );
 
     await expectLater(
-      GeolocatorGpsProvider().ensureReady(),
+      GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
       throwsA(isA<PermissionDefinitionsNotFoundException>()),
     );
     expect(keptLines, isEmpty, reason: 'it is reported where it is caught');
@@ -119,7 +123,10 @@ void main() {
   test('a service the platform says is off is still disabled', () async {
     mockGeolocator(serviceEnabled: false);
 
-    expect(await GeolocatorGpsProvider().ensureReady(), GpsReadiness.disabled);
+    expect(
+      await GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
+      GpsReadiness.disabled,
+    );
     expect(keptLines, isEmpty);
   });
 
@@ -127,7 +134,7 @@ void main() {
   // implementation at all, so the pre-warm reaches an unregistered channel.
   test('a platform with no implementation is notSupported', () async {
     expect(
-      await GeolocatorGpsProvider().ensureReady(),
+      await GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
       GpsReadiness.notSupported,
     );
     expect(keptLines, isEmpty);
@@ -140,7 +147,10 @@ void main() {
     test('that allows it is ready', () async {
       mockGeolocator(onCheckPermission: () => 3);
 
-      expect(await GeolocatorGpsProvider().ensureReady(), GpsReadiness.ready);
+      expect(
+        await GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
+        GpsReadiness.ready,
+      );
       expect(keptLines, isEmpty);
     });
 
@@ -150,7 +160,7 @@ void main() {
       mockGeolocator(onCheckPermission: () => 0, onRequestPermission: () => 1);
 
       expect(
-        await GeolocatorGpsProvider().ensureReady(),
+        await GeolocatorGpsProvider(positions: PositionFeed()).ensureReady(),
         GpsReadiness.permissionDenied,
       );
       expect(keptLines, isEmpty);

@@ -11,6 +11,7 @@ import '../pages/tools/paint/editor/page.dart';
 import '../pages/tools/plotter/page.dart';
 import '../pages/tools/remote/desktop/page.dart';
 import '../pages/devices/device_scope.dart';
+import '../services/location/scope.dart';
 
 /// Binds every cross-feature route to the page that implements it. This is the
 /// only place that knows about all feature pages at once.
@@ -29,7 +30,10 @@ void registerAppRoutes() {
   });
   registerRoute(
     AppRoute.archiveMap,
-    (context, _) => FlipperMapPage(client: DeviceScope.clientOf(context)),
+    (context, _) => FlipperMapPage(
+      client: DeviceScope.clientOf(context),
+      positions: PositionFeedScope.of(context),
+    ),
   );
   registerRoute(AppRoute.fliblerProject, (_, _) => const FliblerProjectPage());
   registerRoute(AppRoute.appSettings, (_, _) => const SettingsPage());

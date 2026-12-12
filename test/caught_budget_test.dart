@@ -526,8 +526,19 @@ import 'ratchet.dart';
 /// resources: the T5577 app for a `.t5577` dump, JS Runner for a script. The
 /// user is told exactly that, so it alerts nobody, but the open they asked
 /// for did not happen and this line is the only record of why. Once per tap.
+///
+/// The forty-second and forty-third are `PositionFeed`, the app's one
+/// subscription to the platform's position stream. One is Android having
+/// stopped the updates without a word - five intervals with no fix and never
+/// under five seconds, on a stream asked for a fixed rate, while the app is
+/// on screen or the Flipper's GPS feed is listening - and the feed reopening
+/// it: the map and the Flipper went without a position until then, and this
+/// line is the only record that they did (#649). Once per silence, never
+/// again until a fix has come. The other is the stream ending, which
+/// geolocator's does not do by itself; it is reopened when a listener comes,
+/// or leaves while another remains.
 const Map<String, int> kBudget = {
-  'services': 41,
+  'services': 43,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

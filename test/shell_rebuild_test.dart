@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/location/position_feed.dart';
+import 'package:qunleashed/services/location/scope.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/app/nav_bar.dart';
 import 'package:qunleashed/app/rail_settings.dart';
@@ -158,6 +160,7 @@ void main() {
     Size size, {
     DiagnosticsSettings? diagnostics,
     RailSettings? rail,
+    PositionFeed? positions,
     bool settle = true,
   }) async {
     sizeView(tester, size);
@@ -168,6 +171,7 @@ void main() {
         client: client,
         diagnostics: diagnostics ?? DiagnosticsSettings(),
         permissions: PermissionCenter(),
+        positions: positions ?? PositionFeed(),
         device: device,
         rail: rail,
       ),
@@ -270,6 +274,19 @@ void main() {
     scaffoldIn(tester).onTabSelected(FlipperRootTab.archive);
     await tester.pumpAndSettle();
   }
+
+  // The map's route is registered with no arguments, so the page finds the
+  // feed through the scope: without it, a release build fails on the null
+  // check the moment the map opens.
+  testWidgets('the pages reach the position feed the app was given', (
+    tester,
+  ) async {
+    final positions = PositionFeed();
+    await pumpApp(tester, const Size(360, 900), positions: positions);
+
+    final page = tester.element(find.byType(IndexedStack).first);
+    expect(PositionFeedScope.of(page), same(positions));
+  });
 
   testWidgets('a poll tick rebuilds the nav bar and not the page stack', (
     tester,
