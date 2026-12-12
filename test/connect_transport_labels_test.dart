@@ -32,6 +32,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_autoconnect_test.dart' show FakeDialClient, ble, usb;
+import 'link_fixture.dart';
 
 /// [FakeDialClient] with the four members the picker touches and the service
 /// does not: it watches the device list, asks for Bluetooth access, scans, and
@@ -112,7 +113,7 @@ void main() {
         await settings.setAutoConnectBle(false);
         links = LinkService.forTest(client);
         client.plugged();
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await settle();
       });
       return links;
     }
@@ -168,7 +169,7 @@ void main() {
         client.waitsInRange = 0;
         links = LinkService.forTest(client);
         client.plugged();
-        await Future<void>.delayed(const Duration(milliseconds: 400));
+        await settle();
       });
 
       await tester.pumpWidget(wrap(ConnectCard(links: links)));

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
 import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_fixture.dart';
 
 /// Keeping a CLI channel across the link, which had no tests at all.
 ///
@@ -128,10 +129,6 @@ void main() {
     addTearDown(service.dispose);
     return service;
   }
-
-  /// Lets the reconcile debounce and the reconcile behind it run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   /// A cable with a CLI opened on it and then held - which is what the remote
   /// CLI page leaves behind.

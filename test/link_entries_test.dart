@@ -6,6 +6,8 @@ import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'link_fixture.dart';
+
 /// The connection list, which is what a user picks a Flipper from.
 ///
 /// `LinkService` is 500 lines of link decisions with no tests, and this is the
@@ -137,10 +139,6 @@ void main() {
       await client.close();
     });
   });
-
-  /// Lets the debounced re-enumeration run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   group('what the USB half shows', () {
     test('is the Flippers the platform reports', () async {

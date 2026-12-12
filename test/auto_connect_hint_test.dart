@@ -10,6 +10,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link_autoconnect_test.dart' show FakeDialClient, usb;
+import 'link_fixture.dart';
 
 /// The card the device page shows after an auto-connect nobody watched.
 ///
@@ -60,7 +61,7 @@ void main() {
       }
       // Covers the debounce and the reconcile behind it, and leaves no timer
       // for the binding to find.
-      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await settle();
     });
     return links;
   }

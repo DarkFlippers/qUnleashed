@@ -13,6 +13,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
+import 'link_fixture.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
@@ -351,10 +352,6 @@ void main() {
     client = FakeDialClient();
     addTearDown(() async => client.close());
   });
-
-  /// Lets the debounce and the reconcile behind it run.
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 400));
 
   // A case that listens for the hand-over leaves a handler on a channel every
   // case shares.
