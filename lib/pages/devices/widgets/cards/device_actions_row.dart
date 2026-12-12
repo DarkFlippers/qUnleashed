@@ -32,9 +32,9 @@ class DeviceActionsRow extends StatelessWidget {
         final horizontal = buttonWidth >= _minWideButtonWidth;
         // A floor, not a height: at a large text size a stacked label needs
         // more than the square, and the button grows to hold it rather than
-        // the label overflowing its bottom. `IntrinsicHeight` and `stretch`
-        // give all three the tallest one's height, so a label that wraps in
-        // one button does not leave the row ragged. #666.
+        // the label overflowing its bottom. `IntrinsicHeight` sizes the row to
+        // the tallest button and `stretch` holds all three to it, so a label
+        // that wraps in one button does not leave the row ragged. #666.
         final minHeight = horizontal ? 72.0 : buttonWidth;
 
         Widget button(Widget child) => Expanded(
@@ -168,8 +168,10 @@ class _DeviceActionButton extends StatelessWidget {
       label,
       maxLines: maxLines,
       textAlign: TextAlign.center,
-      // Only with a line limit: with none, an ellipsis would cut a single
-      // word too long for the button and drop every line after it.
+      // Only with a line limit. With none, the engine treats an ellipsis as
+      // a limit of one line and cuts any label that wraps - "Play Alert" in a
+      // 100-wide button becomes "Play A…" - whatever `TextPainter.ellipsis`
+      // says about the first line wider than the width.
       overflow: maxLines == null ? null : TextOverflow.ellipsis,
       style: TextStyle(
         color: textColor,

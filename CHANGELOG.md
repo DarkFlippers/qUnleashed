@@ -61,5 +61,5 @@
 - Android: **After the app's window closes, the Flipper and the map get the phone's current position again, not its last one** (by @mishamyte | PR #664 | Fixes #649)
 - Firmware: **A refused update says why, such as a build for another Flipper model, instead of ERROR_INVALID_PARAMETERS** (by @mishamyte | PR #665 | Fixes #617)
 - Device page: **An action button's label ends in an ellipsis instead of overflowing** (by @mishamyte | PR #667 | Fixes #562)
-- Device page: **At a large text size an action button grows taller to hold its label, instead of the label overflowing it** (by @mishamyte | PR #671 | Fixes #666)
+- Device page: **On a phone at a large text size, an action button grows taller to hold its label instead of the label overflowing it** (by @mishamyte | PR #671 | Fixes #666)
 - Fixed: **A map setting's value, such as a custom tile URL, is shown whole instead of cut to one line** (by @mishamyte | PR #671)

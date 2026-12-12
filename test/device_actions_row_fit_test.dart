@@ -18,13 +18,16 @@ final ThemeData _theme = buildAppTheme(
 /// is a loose `Flexible` is in `device_actions_row.dart`. #562.
 ///
 /// Below 530 the buttons stack the icon over the label, and there a label is
-/// drawn whole and the buttons grow taller than square to hold it. #666.
+/// drawn whole and the buttons grow taller than square when it needs more
+/// room. #666.
+///
+/// The widths are the row's, not the phone's: the device page pads the row 14
+/// on each side, so #666's 320 phone is a 292 row.
 ///
 /// The test font draws every glyph as a square of the font size, so "Play
 /// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that is 176,
 /// past a 170 button already at a scale of 1, and 218 at 1.3. Every label here
-/// is therefore wider than the real font would draw it, and every stacked one
-/// wraps.
+/// is therefore wider than the real font would draw it, and wraps sooner.
 void main() {
   /// Whether [label]'s paragraph had to truncate.
   bool exceeded(WidgetTester tester, String label) =>
@@ -119,12 +122,13 @@ void main() {
     }
   });
 
-  // The widths and scales #666 measured, from the narrowest phone to the turn.
-  // At 320 the square was 25 short at a scale of 2.
+  // #666's phones - 320, 360, 390 and 412, less the page's padding - and 529,
+  // the widest row that still stacks; its scales, and 1. At the 292 row the
+  // square was 25 short at a scale of 2.
   testWidgets('no stacked width overflows, at any usual text size', (
     tester,
   ) async {
-    for (final width in const <double>[320, 360, 390, 412, 529]) {
+    for (final width in const <double>[292, 332, 362, 384, 529]) {
       for (final scale in const [1.0, 1.5, 1.75, 2.0]) {
         expect(
           await render(tester, width, textScale: scale),
@@ -138,7 +142,8 @@ void main() {
   testWidgets('a stacked label is drawn whole, inside its button', (
     tester,
   ) async {
-    expect(await render(tester, 320, textScale: 2), isNull);
+    // A 320 phone at the largest text: every label wraps, each word broken.
+    expect(await render(tester, 292, textScale: 2), isNull);
 
     final heights = <double>{};
     for (final label in labels) {
@@ -156,15 +161,37 @@ void main() {
     );
   });
 
-  // The other side: growing is for a label that needs it, not a new shape.
+  // The other side: growing is for a label that needs it, not a new shape. A
+  // 412 phone: "Play Alert" wraps between its words, each of which fits, and
+  // the square still holds both lines.
   testWidgets('a stacked button stays square when its label fits', (
     tester,
   ) async {
-    expect(await render(tester, 412), isNull);
+    expect(await render(tester, 384), isNull);
 
     for (final label in labels) {
+      // Whole, and not only where a word is too long: with no line limit an
+      // ellipsis cuts any label that wraps, which this one does.
+      expect(exceeded(tester, label), isFalse, reason: label);
       final button = buttonOf(tester, label);
       expect(button.height, moreOrLessEquals(button.width), reason: label);
+    }
+  });
+
+  // The horizontal floor is 72 and nothing grows it at a usual text size: the
+  // label there is one line, ending in its ellipsis. Growing is for stacking.
+  testWidgets('a horizontal button stays 72 tall', (tester) async {
+    for (final width in const <double>[530, 900]) {
+      for (final scale in const [1.0, 2.0]) {
+        expect(await render(tester, width, textScale: scale), isNull);
+        for (final label in labels) {
+          expect(
+            buttonOf(tester, label).height,
+            moreOrLessEquals(72),
+            reason: '$label in a row $width wide at a text scale of $scale',
+          );
+        }
+      }
     }
   });
 }
