@@ -30,14 +30,26 @@ class DeviceActionsRow extends StatelessWidget {
         final buttonWidth =
             (constraints.maxWidth - _spacing * (buttonCount - 1)) / buttonCount;
         final horizontal = buttonWidth >= _minWideButtonWidth;
-        final buttonHeight = horizontal ? 72.0 : buttonWidth;
+        // A floor, not a height: at a large text size a stacked label needs
+        // more than the square, and the button grows to hold it rather than
+        // the label overflowing its bottom. `IntrinsicHeight` and `stretch`
+        // give all three the tallest one's height, so a label that wraps in
+        // one button does not leave the row ragged. #666.
+        final minHeight = horizontal ? 72.0 : buttonWidth;
 
-        return Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
+        Widget button(Widget child) => Expanded(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: child,
+          ),
+        );
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              button(
+                _DeviceActionButton(
                   iconAsset: 'assets/ic/app/controller.svg',
                   label: context.l10n.deviceActionRemote,
                   iconColor: colors.accent,
@@ -46,12 +58,9 @@ class DeviceActionsRow extends StatelessWidget {
                   onTap: onRemoteControl,
                 ),
               ),
-            ),
-            const SizedBox(width: _spacing),
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
+              const SizedBox(width: _spacing),
+              button(
+                _DeviceActionButton(
                   iconAsset: 'assets/ic/device/ring.svg',
                   label: context.l10n.deviceActionPlayAlert,
                   iconColor: onPlayAlert == null
@@ -64,12 +73,9 @@ class DeviceActionsRow extends StatelessWidget {
                   onTap: onPlayAlert,
                 ),
               ),
-            ),
-            const SizedBox(width: _spacing),
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
+              const SizedBox(width: _spacing),
+              button(
+                _DeviceActionButton(
                   iconAsset: 'assets/ic/device/syncing.svg',
                   label: context.l10n.deviceActionReboot,
                   iconColor: colors.accent,
@@ -78,8 +84,8 @@ class DeviceActionsRow extends StatelessWidget {
                   onTap: onReboot,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         );
       },
     );
@@ -137,7 +143,8 @@ class _DeviceActionButton extends StatelessWidget {
                     children: [
                       _buildIcon(),
                       const SizedBox(height: DeviceActionsRow._contentSpacing),
-                      _buildLabel(maxLines: 2),
+                      // Whole, however many lines: the button grows to it.
+                      _buildLabel(),
                     ],
                   ),
           ),
@@ -156,12 +163,14 @@ class _DeviceActionButton extends StatelessWidget {
     );
   }
 
-  Widget _buildLabel({required int maxLines}) {
+  Widget _buildLabel({int? maxLines}) {
     return Text(
       label,
       maxLines: maxLines,
       textAlign: TextAlign.center,
-      overflow: TextOverflow.ellipsis,
+      // Only with a line limit: with none, an ellipsis would cut a single
+      // word too long for the button and drop every line after it.
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
       style: TextStyle(
         color: textColor,
         fontSize: 14,

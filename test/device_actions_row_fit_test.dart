@@ -17,14 +17,29 @@ final ThemeData _theme = buildAppTheme(
 /// once the buttons turn horizontal at 170 each - a row of 530. Why the label
 /// is a loose `Flexible` is in `device_actions_row.dart`. #562.
 ///
+/// Below 530 the buttons stack the icon over the label, and there a label is
+/// drawn whole and the buttons grow taller than square to hold it. #666.
+///
 /// The test font draws every glyph as a square of the font size, so "Play
 /// Alert" at 14 is 140 wide; with the 26 icon and the 10 gap that is 176,
 /// past a 170 button already at a scale of 1, and 218 at 1.3. Every label here
-/// is therefore wider than the real font would draw it.
+/// is therefore wider than the real font would draw it, and every stacked one
+/// wraps.
 void main() {
   /// Whether [label]'s paragraph had to truncate.
   bool exceeded(WidgetTester tester, String label) =>
       tester.renderObject<RenderParagraph>(find.text(label)).didExceedMaxLines;
+
+  final labels = [
+    l10n.deviceActionRemote,
+    l10n.deviceActionPlayAlert,
+    l10n.deviceActionReboot,
+  ];
+
+  /// The button [label] is drawn in.
+  Rect buttonOf(WidgetTester tester, String label) => tester.getRect(
+    find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+  );
 
   /// Builds the row [width] wide at [textScale], and returns what it threw.
   Future<Object?> render(
@@ -89,21 +104,64 @@ void main() {
   ) async {
     expect(await render(tester, 900), isNull);
 
-    for (final label in [
-      l10n.deviceActionRemote,
-      l10n.deviceActionPlayAlert,
-      l10n.deviceActionReboot,
-    ]) {
+    for (final label in labels) {
       expect(exceeded(tester, label), isFalse, reason: label);
       final text = find.text(label);
-      final button = tester.getRect(
-        find.ancestor(of: text, matching: find.byType(InkWell)),
-      );
+      final button = buttonOf(tester, label);
       final pair = tester.getRect(
         find.ancestor(of: text, matching: find.byType(Row)).first,
       );
       expect(pair.width, lessThan(button.width), reason: label);
       expect(pair.center.dx, moreOrLessEquals(button.center.dx), reason: label);
+    }
+  });
+
+  // The widths and scales #666 measured, from the narrowest phone to the turn.
+  // At 320 the square was 25 short at a scale of 2.
+  testWidgets('no stacked width overflows, at any usual text size', (
+    tester,
+  ) async {
+    for (final width in const <double>[320, 360, 390, 412, 529]) {
+      for (final scale in const [1.0, 1.5, 1.75, 2.0]) {
+        expect(
+          await render(tester, width, textScale: scale),
+          isNull,
+          reason: 'a row $width wide at a text scale of $scale',
+        );
+      }
+    }
+  });
+
+  testWidgets('a stacked label is drawn whole, inside its button', (
+    tester,
+  ) async {
+    expect(await render(tester, 320, textScale: 2), isNull);
+
+    final heights = <double>{};
+    for (final label in labels) {
+      expect(exceeded(tester, label), isFalse, reason: label);
+      final button = buttonOf(tester, label);
+      final text = tester.getRect(find.text(label));
+      expect(text.bottom, lessThanOrEqualTo(button.bottom), reason: label);
+      expect(button.height, greaterThan(button.width), reason: label);
+      heights.add(button.height);
+    }
+    expect(
+      heights,
+      hasLength(1),
+      reason: 'the three buttons share the tallest one\'s height',
+    );
+  });
+
+  // The other side: growing is for a label that needs it, not a new shape.
+  testWidgets('a stacked button stays square when its label fits', (
+    tester,
+  ) async {
+    expect(await render(tester, 412), isNull);
+
+    for (final label in labels) {
+      final button = buttonOf(tester, label);
+      expect(button.height, moreOrLessEquals(button.width), reason: label);
     }
   });
 }
