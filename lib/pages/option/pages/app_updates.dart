@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
-import '../../../components/choice_row.dart';
 import '../../../components/changelog_renderer.dart';
+import '../../../components/choice_row.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/navigation.dart';
 import '../../../components/open_url.dart';

@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/choice_row.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/notifications/push_intent.dart';
 import '../../../services/notifications/push_service.dart';
-import '../../../components/choice_row.dart';
 import '../../../components/config.dart';
 import '../../../theme/theme.dart';
 import 'page_card.dart';
