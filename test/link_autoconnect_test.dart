@@ -237,7 +237,7 @@ void main() {
     // it before every case, which is also what lets [stored] be read at all -
     // `load()` memoises, so a load spent here would have been the only one.
     // #452
-    final service = LinkService.forTest(client);
+    final service = linkServiceFor(client);
     addTearDown(service.dispose);
     return service;
   }
@@ -333,7 +333,7 @@ void main() {
       );
       park.completeError(StateError('aborted'));
       await pressed;
-      await settle();
+      await settle(forReconcile: false);
       await Sentry.close();
 
       final connects = sent.where((t) => t.name == 'device.connect.auto');
@@ -1474,7 +1474,7 @@ void main() {
       final armed = heard;
 
       client.waits.single.answer(false);
-      await settle();
+      await settle(forReconcile: false);
 
       expect(armed, isTrue);
       expect(heard, isFalse);
@@ -1519,7 +1519,7 @@ void main() {
 
       wait.answer(true);
       await settle();
-      await settle();
+      await settle(forReconcile: false);
 
       expect(client.dialled, ['ble:b1']);
       expect(client.waits, hasLength(2));
@@ -1542,7 +1542,7 @@ void main() {
 
       client.plugged();
       for (var i = 0; i < 6; i++) {
-        await settle();
+        await settle(forReconcile: false);
       }
 
       expect(client.dialled, ['ble:b1', 'ble:b1', 'ble:b1']);
@@ -1567,7 +1567,7 @@ void main() {
         // The link that came up drops again; the sessions emitted are what
         // asks for the next wait, as they do on a phone.
         if (!refuses) client.reportSessions(const []);
-        await settle();
+        await settle(forReconcile: false);
       }
 
       expect(client.dialled, hasLength(4));
@@ -1632,7 +1632,7 @@ void main() {
         expect(client.waits, hasLength(2), reason: 'premise: waiting again');
 
         first.answer(false);
-        await settle();
+        await settle(forReconcile: false);
         expect(row().waiting, isTrue);
 
         client.waits.last.answer(true);
@@ -1648,7 +1648,7 @@ void main() {
       client.connectThrows = StateError('GATT 133');
       client.plugged();
       for (var i = 0; i < 6; i++) {
-        await settle();
+        await settle(forReconcile: false);
       }
       expect(client.waits, hasLength(3), reason: 'premise: it gave up');
 
@@ -1714,7 +1714,7 @@ void main() {
       final wait = await waiting();
 
       wait.answer(false);
-      await settle();
+      await settle(forReconcile: false);
 
       expect(client.dialled, isEmpty);
       expect(client.waits, hasLength(1));
@@ -1819,7 +1819,7 @@ void main() {
         await rewindDeviceSettings(usbAuto: true, bleAuto: true);
         await KnownDevicesStore.instance.remember(ble('b1'));
         client.waitsInRange = 0;
-        final service = LinkService.forTest(client);
+        final service = linkServiceFor(client);
         client.plugged();
         await settle();
 
@@ -1968,7 +1968,7 @@ void main() {
       KnownDevicesStore.instance.debugReset();
       final next = FakeDialClient();
       addTearDown(next.close);
-      final relaunched = LinkService.forTest(next);
+      final relaunched = linkServiceFor(next);
       addTearDown(relaunched.dispose);
       await DeviceSettings.instance.setAutoConnectBle(true);
       next.plugged();

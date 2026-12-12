@@ -63,7 +63,7 @@ void main() {
       'flutter.device.autoconnect.ble': false,
     });
     client = FakeLinkClient();
-    links = LinkService.forTest(client);
+    links = linkServiceFor(client);
     addTearDown(() async {
       links.dispose();
       await client.close();

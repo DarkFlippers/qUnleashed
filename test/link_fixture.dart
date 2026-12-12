@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 
@@ -164,7 +165,7 @@ Future<void> rewindDeviceSettings({
 }
 
 /// Lets [LinkService]'s reconcile debounce run out, and the reconcile behind
-/// it.
+/// it - and fails if no reconcile ran while it waited.
 ///
 /// [LinkService.usbDebounce] and a margin for the reconcile itself, which
 /// awaits the settings, the USB enumeration and whatever the fake's dial
@@ -192,6 +193,48 @@ Future<void> rewindDeviceSettings({
 /// `auto_connect_hint_test.dart` does. Built outside it, the service's
 /// debounce runs on the fake clock, which this delay never advances; called
 /// outside it, this delay never completes.
-Future<void> settle() => Future<void>.delayed(
-  LinkService.usbDebounce + const Duration(milliseconds: 150),
-);
+///
+/// **It checks that a pass ran**, on the service [linkServiceFor] built, by
+/// [LinkService.passes]. A test asserting that something did not happen - not
+/// dialled, not let go - passes just as well when no reconcile ran at all: on
+/// a runner slower than the margin, or after a change that stops a pass being
+/// scheduled on that path. 35 link tests did, until this checked. A pass that
+/// is only late is waited for, up to two seconds, rather than failed: that is
+/// a slow runner, not a regression. #676.
+///
+/// [forReconcile] false is for a wait that is for something else - a cancel
+/// landing, a Bluetooth wait answered no, the second of two waits after a
+/// dial fails, a loop in which only some rounds reconcile. Nothing is checked
+/// then.
+Future<void> settle({bool forReconcile = true}) async {
+  final service = _watched;
+  final before = service?.passes;
+  await Future<void>.delayed(
+    LinkService.usbDebounce + const Duration(milliseconds: 150),
+  );
+  if (!forReconcile) return;
+  if (service == null || before == null) {
+    fail(
+      'settle() checks a reconcile ran, and no service was built with '
+      'linkServiceFor',
+    );
+  }
+  for (var i = 0; service.passes == before && i < 100; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+  }
+  expect(
+    service.passes,
+    greaterThan(before),
+    reason:
+        'no reconcile ran while settle() waited, so whatever is asserted '
+        'next was not decided by one. A wait for something else is '
+        'settle(forReconcile: false).',
+  );
+}
+
+/// [LinkService.forTest] for [client], remembered as the service [settle]
+/// checks.
+LinkService linkServiceFor(FlipperClient client) =>
+    _watched = LinkService.forTest(client);
+
+LinkService? _watched;

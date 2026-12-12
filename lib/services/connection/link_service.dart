@@ -440,6 +440,15 @@ class LinkService extends ChangeNotifier {
   _CliHold? _cliHold;
   Timer? _usbTimer;
   bool _reconciling = false;
+
+  /// How many reconcile passes have started: run, or put off because one was
+  /// already running - which is a pass too, since it is what decides to yield
+  /// a Bluetooth dial to a cable. The tests' `settle()` checks that one ran
+  /// while it waited: a test asserting that something did not happen passes
+  /// just as well when nothing ran at all. #676.
+  @visibleForTesting
+  int get passes => _passes;
+  int _passes = 0;
   bool _reconcileAgain = false;
 
   final StreamController<FlipperDevice> _releasedCtrl =
@@ -1044,6 +1053,7 @@ class LinkService extends ChangeNotifier {
   }
 
   Future<void> _reconcile() async {
+    _passes++;
     if (_reconciling) {
       _reconcileAgain = true;
       // Busy, and if what it is busy with is a Bluetooth connect nobody

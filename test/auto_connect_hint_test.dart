@@ -50,7 +50,7 @@ void main() {
       SharedPreferences.setMockInitialValues(const {});
       await rewindDeviceSettings(usbAuto: refusedWith != null, bleAuto: true);
 
-      links = LinkService.forTest(client);
+      links = linkServiceFor(client);
       if (refusedWith != null) {
         client.present = [usb('A')];
         client.connectThrows = refusedWith;
