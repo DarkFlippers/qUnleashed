@@ -84,9 +84,10 @@ void main() {
       KeptLevel.warning,
       reason:
           'an asset the bundle does not hold is a packaging defect with an '
-          'owner - permanent, and the same for every user - so it alerts, '
-          'which is the same choice _RasterIconCache._record makes for the '
-          'rasterize path, though each path decides it its own way',
+          'owner - permanent, and the same for every user - so it alerts, as '
+          'a missing asset does on the rasterize path: each path works out '
+          'bundled its own way, and _RasterIconCache._keepOnce picks the '
+          'level for both',
     );
   });
 

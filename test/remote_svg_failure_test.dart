@@ -114,8 +114,8 @@ void main() {
           'and not on where they came from. A third-party server returning an '
           'HTML error page is not a packaging defect in this app, is not '
           'permanent, and is not the same for every user, so nobody should be '
-          'alerted for it. A bundled '
-          'asset that will not load goes to warning '
+          'alerted for it. A bundled asset that is missing or will not parse '
+          'goes to warning '
           '(svg_load_failure_test.dart, bundled_svg_failure_level_test.dart)',
     );
 

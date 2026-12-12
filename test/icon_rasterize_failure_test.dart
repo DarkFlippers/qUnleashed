@@ -112,8 +112,8 @@ void main() {
       keptLevelOf(failures.first),
       KeptLevel.caught,
       reason:
-          'past the load it is dart:ui and the machine, as QUNLEASHED-28 was '
-          'on a two-core box, and nobody can act on it: see '
+          'past the load it is dart:ui and the environment, as QUNLEASHED-28 '
+          'was on a two-core box, and nobody can act on it: see '
           '_RasterIconCache._record',
     );
   });

@@ -41,9 +41,10 @@ void debugForgetRecordedIconFailures() =>
 /// builder-less rule beside it would not: a hand-rolled builder calling this
 /// passes that one.
 ///
-/// [bundled] is the provenance, and it picks the level. It is a parameter
-/// rather than a type read because the caller always knows which it holds and
-/// no error type does: `_RasterIconCache._keepOnce`'s doc has the argument.
+/// [bundled] is the provenance, and it picks the level, save the one exception
+/// `_RasterIconCache._keepOnce`'s doc names. It is a parameter rather than a
+/// type read because the caller always knows which it holds and no error type
+/// does: that doc has the argument too.
 ///
 /// Anything after a `?` or `#` is dropped from [label] first: `_recorded`'s
 /// doc says why that matters. Unconditional, because an asset path contains
@@ -211,7 +212,7 @@ class _RasterIconCache {
 
   /// Keeps a rasterize that failed, at the level its cause earns, once per key.
   ///
-  /// Two causes arrive here and they are not the same news.
+  /// Two kinds of cause arrive here and they are not the same news.
   ///
   /// A bundled asset that will not load or parse is a packaging defect:
   /// missing, or a truncated `.svg` after a bad merge, it is deterministic,
@@ -228,7 +229,8 @@ class _RasterIconCache {
   /// time this runs, so neither level changes what the user sees.
   ///
   /// [bundled] comes from where the failure happened, not from its type:
-  /// [_BundledAssetFailure] has why, and [_keepOnce] decides the level.
+  /// [_BundledAssetFailure] has why. [_keepOnce] decides the level, and keeps a
+  /// bundled load the machine failed at `caught`, with the environment.
   void _record({
     required String label,
     required int pixelSize,
@@ -418,13 +420,13 @@ class _RasterIconCache {
 /// A failure of [_RasterIconCache._rasterize]'s load - reading and parsing a
 /// bundled asset - as against drawing it with `dart:ui` afterwards. #512.
 ///
-/// The position is the only signal. A truncated file fails in `package:xml`
-/// with an `XmlParserException`, an `Exception` like a refused surface, or
-/// with `StateError('Invalid SVG data')` when it has no `<svg>` root, and
-/// `flutter_svg` throws no [FlutterError] at all: a type read could only tell
-/// a missing file from everything else, and kept one that would not parse at
-/// `caught`. [_RasterIconCache.resolve] unwraps it before anything is recorded
-/// or thrown on.
+/// The position is the only signal. A file cut off mid-tag fails in
+/// `package:xml` with an `XmlParserException`, an `Exception` like a refused
+/// surface, or with `StateError('Invalid SVG data')` when it has no `<svg>`
+/// root, and `flutter_svg` throws no [FlutterError] at all: the old
+/// `is FlutterError` read could only tell a missing file from everything else,
+/// and kept one that would not parse at `caught`. [_RasterIconCache.resolve]
+/// unwraps it before anything is recorded or thrown on.
 class _BundledAssetFailure {
   const _BundledAssetFailure(this.cause);
 

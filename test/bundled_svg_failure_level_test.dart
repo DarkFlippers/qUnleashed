@@ -75,8 +75,8 @@ void main() {
       reason:
           'an SVG in the bundle that will not parse is a packaging defect '
           'with an owner, exactly as a missing one is; the parser throws '
-          'XmlParserException, an Exception like a refused surface, so a type '
-          'read kept it at caught',
+          'XmlParserException, not a FlutterError, so the old is-FlutterError '
+          'read kept it at caught beside a refused surface',
     );
   });
 
