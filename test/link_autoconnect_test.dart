@@ -60,8 +60,8 @@ class FakeDialClient with LinkFeedFake {
   /// Raised by the next `connect`, so a failed attempt can be watched. On
   /// the USB side it also emits the sessions it would in production, which
   /// schedules a reconcile - so a case that sets this gets one more pass than
-  /// the plug count suggests. Read by `auto_connect_hint_test.dart` and
-  /// `connect_transport_labels_test.dart` too, which import this fake.
+  /// the plug count suggests. Set by `auto_connect_hint_test.dart` too, which
+  /// imports this fake.
   Object? connectThrows;
 
   /// When set, `connect` hands this back instead of answering - so a case can

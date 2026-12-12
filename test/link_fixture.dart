@@ -24,13 +24,13 @@ export 'fake_device.dart' show ble, usb;
 /// reports as present, the sessions held, the answers read off those, and a
 /// switch to RPC and disconnects that do nothing.
 ///
-/// A class that mixes this in declares its own dial - `connect`,
-/// [dialBleAddress], `openCli` - and can still declare any member here; its
-/// own wins. That is how `link_recovery_test.dart` counts the subscriptions on
-/// [sessionsStream] and `link_entries_test.dart` turns some ports away in
-/// [isFlipperDevice]. Whatever neither declares falls to [noSuchMethod], so a
-/// member the service starts reading throws rather than answering something
-/// made up.
+/// A class that mixes this in brings its own dial, if it has one -
+/// `connect`, [dialBleAddress], `openCli` - and can still declare any member
+/// here; its own wins. That is how `link_recovery_test.dart` counts the
+/// subscriptions on [sessionsStream] and `link_entries_test.dart` turns some
+/// ports away in [isFlipperDevice]. Whatever neither declares falls to
+/// [noSuchMethod], so a member the service starts reading throws rather than
+/// answering something made up.
 mixin LinkFeedFake implements FlipperClient {
   final _usbEvents = StreamController<void>.broadcast();
   final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();

@@ -11,16 +11,17 @@ import 'known_device_ids.dart';
 import 'link_autoconnect_test.dart' show FakeDialClient;
 import 'link_fixture.dart';
 
-/// Keeping a CLI channel across the link, which had no tests at all.
-///
-/// `grep holdCli test/` returned nothing before this file, in either
-/// direction: neither the restore that works nor the one that does not was
-/// asserted anywhere, which is most of why #461 reached a default build
-/// unnoticed.
-///
-/// The hold is what the remote CLI page runs inside. It is not a convenience:
-/// a channel that dies takes the terminal with it, and the user is looking at
-/// a cable that is still plugged in.
+// Keeping a CLI channel across the link, which had no tests at all.
+//
+// `grep holdCli test/` returned nothing before this file, in either
+// direction: neither the restore that works nor the one that does not was
+// asserted anywhere, which is most of why #461 reached a default build
+// unnoticed.
+//
+// The hold is what the remote CLI page runs inside. It is not a convenience:
+// a channel that dies takes the terminal with it, and the user is looking at
+// a cable that is still plugged in.
+
 /// A channel a test can kill without unplugging anything.
 ///
 /// That distinction is the whole subject here. A Flipper that detaches takes

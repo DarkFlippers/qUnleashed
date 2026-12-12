@@ -83,9 +83,9 @@ class DeviceSettings extends PrefsBackedSettings {
   }
 
   /// The retry is bounded here, unlike the other two: `LinkService`'s
-  /// `_reconcileOnce` awaits load() behind a 250ms debounce fired by cable
-  /// events, so a permanently broken store costs one platform round-trip per
-  /// plug rather than a loop.
+  /// `_reconcileOnce` awaits load() behind `LinkService.usbDebounce`, fired
+  /// by cable events, so a permanently broken store costs one platform
+  /// round-trip per plug rather than a loop.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(

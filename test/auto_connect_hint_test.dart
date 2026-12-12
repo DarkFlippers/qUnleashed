@@ -56,7 +56,8 @@ void main() {
         client.connectThrows = refusedWith;
         client.plugged();
       }
-      // Leaves no timer for the binding to find.
+      // Lets the reconcile run, so a refused dial has set the hint before the
+      // card is built.
       await settle();
     });
     return links;
