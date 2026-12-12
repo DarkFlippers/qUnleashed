@@ -33,8 +33,13 @@ void main() {
       }
     }
 
-    final nfc = [l10n.toolMifare, l10n.toolReaderKeys, l10n.toolUlcRecovery];
+    // The recoveries together, then the wizard.
+    final nfc = [l10n.toolMifare, l10n.toolUlcRecovery, l10n.toolReaderKeys];
     expectIn(l10n.toolsGroupNfc, nfc, held: true);
+    final tops = [
+      for (final tool in nfc) tester.getTopLeft(find.text(tool)).dy,
+    ];
+    expect(tops, orderedEquals([...tops]..sort()));
     expectIn(l10n.toolsGroupFileUtils, nfc, held: false);
     // Its keys are for RFID tags too.
     expectIn(l10n.toolsGroupFileUtils, [l10n.toolKeyDicts], held: true);

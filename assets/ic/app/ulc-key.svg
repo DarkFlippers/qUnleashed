@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 42" width="42" height="42">
+  <path fill="currentColor" d="M3,9H18V12H3Z"/>
+  <path fill="currentColor" d="M0,12H3V15H0Z"/>
+  <path fill="currentColor" d="M18,12H21V15H18Z"/>
+  <path fill="currentColor" d="M0,15H3V18H0Z"/>
+  <path fill="currentColor" d="M0,18H3V21H0Z"/>
+  <path fill="currentColor" d="M9,18H42V21H9Z"/>
+  <path fill="currentColor" d="M0,21H3V24H0Z"/>
+  <path fill="currentColor" d="M30,21H33V24H30Z"/>
+  <path fill="currentColor" d="M36,21H42V24H36Z"/>
+  <path fill="currentColor" d="M0,24H3V27H0Z"/>
+  <path fill="currentColor" d="M18,24H21V27H18Z"/>
+  <path fill="currentColor" d="M30,24H33V27H30Z"/>
+  <path fill="currentColor" d="M36,24H42V27H36Z"/>
+  <path fill="currentColor" d="M3,27H18V30H3Z"/>
+</svg>
