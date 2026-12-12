@@ -1,7 +1,8 @@
 // `settle()` is what some three hundred link-test waits stand on, and its
 // check is what stops a test asserting that something did not happen from
-// passing when nothing ran at all. #676. These pin both halves: it fails when
-// no reconcile ran while it waited, and it does not when one did.
+// passing when nothing ran at all. #676. These pin that it fails when no
+// reconcile ran while it waited, that it does not when one did, and that
+// `forReconcile: false` checks nothing.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';

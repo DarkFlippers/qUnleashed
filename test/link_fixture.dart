@@ -1,6 +1,8 @@
 // What the `LinkService` tests share: the feed half of a fake client, the
-// rewind of the settings the service reads, the wait for a reconcile, and -
-// re-exported from `fake_device.dart` - the devices they hand the service.
+// rewind of the settings the service reads, the builder that registers a
+// service for the wait (`linkServiceFor`), the wait for a reconcile, which
+// checks that one ran, and - re-exported from `fake_device.dart` - the devices
+// they hand the service.
 //
 // Shared rather than copied, because a copy goes wrong where no one file
 // shows it: a submodule signature is tracked once per copy, a fake keeps its
@@ -10,7 +12,8 @@
 //
 // A file keeps what it is about: its own dial - `connect`, `openCli`, what
 // parks and what throws - and its own way of building the service, which
-// closes over its own client.
+// closes over its own client and goes through `linkServiceFor`, so that
+// `settle()` has a service to check.
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
@@ -169,10 +172,11 @@ Future<void> rewindDeviceSettings({
 ///
 /// [LinkService.usbDebounce] and a margin for the reconcile itself, which
 /// awaits the settings, the USB enumeration and whatever the fake's dial
-/// does. Under two debounces, as long as the debounce exceeds the margin, so
-/// a reconcile that one schedules again has not run yet when this returns -
-/// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
-/// relies on exactly that.
+/// does. On time, that is under two debounces, as long as the debounce
+/// exceeds the margin; late, it is the margin past the pass's start. Either
+/// way a reconcile that the pass schedules again has not run yet when this
+/// returns - 'gets its turn once the cable has refused' in
+/// `link_autoconnect_test.dart` relies on exactly that.
 ///
 /// The margin covers the broadcast hop before the service starts its own
 /// debounce, then the reconcile's awaits: every link test passed at 5 ms
@@ -186,7 +190,7 @@ Future<void> rewindDeviceSettings({
 /// three hundred times, so each 50 ms here is about fifteen seconds of test
 /// time. If a link test turns flaky on CI, raise it here, not in the test -
 /// and keep it under [LinkService.usbDebounce], or the rescheduled pass the
-/// first paragraph describes lands before this returns.
+/// second paragraph describes lands before this returns.
 ///
 /// A real delay, not a fake clock's. A `testWidgets` body builds the service
 /// and calls this inside the same `WidgetTester.runAsync`, as
@@ -194,24 +198,23 @@ Future<void> rewindDeviceSettings({
 /// debounce runs on the fake clock, which this delay never advances; called
 /// outside it, this delay never completes.
 ///
-/// **It checks that a pass ran**, on the service [linkServiceFor] built, by
-/// [LinkService.passes]. A test asserting that something did not happen - not
-/// dialled, not let go - passes just as well when no reconcile ran at all: on
-/// a runner slower than the margin, or after a change that stops a pass being
-/// scheduled on that path. 35 link tests did, until this checked. A pass that
-/// is only late is waited for, up to two seconds, rather than failed: that is
-/// a slow runner, not a regression. #676.
+/// **It checks that a pass ran**, by [LinkService.passes] on the service this
+/// test built with [linkServiceFor]. A test asserting that something did not
+/// happen - not dialled, not let go - passes just as well when no reconcile
+/// ran at all: on a runner slower than the margin, or after a change that
+/// stops a pass being scheduled on that path. #676 measured 35 such tests. A
+/// pass that is only late is polled for until it starts, every 20 ms for up
+/// to two seconds, and then given the margin past its start, as one on time
+/// is: that is a slow runner, not a regression.
 ///
 /// [forReconcile] false is for a wait that is for something else - a cancel
-/// landing, a Bluetooth wait answered no, the second of two waits after a
-/// dial fails, a loop in which only some rounds reconcile. Nothing is checked
-/// then.
+/// landing, an open landing after its hold was let go, a Bluetooth wait
+/// answered no, the second of two waits after a dial or a CLI reopen fails, a
+/// loop in which only some rounds reconcile. Nothing is checked then.
 Future<void> settle({bool forReconcile = true}) async {
   final service = _watched;
   final before = service?.passes;
-  await Future<void>.delayed(
-    LinkService.usbDebounce + const Duration(milliseconds: 150),
-  );
+  await Future<void>.delayed(LinkService.usbDebounce + _margin);
   if (!forReconcile) return;
   if (service == null || before == null) {
     fail(
@@ -219,8 +222,11 @@ Future<void> settle({bool forReconcile = true}) async {
       'linkServiceFor',
     );
   }
-  for (var i = 0; service.passes == before && i < 100; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+  if (service.passes == before) {
+    for (var i = 0; service.passes == before && i < 100; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    if (service.passes != before) await Future<void>.delayed(_margin);
   }
   expect(
     service.passes,
@@ -232,9 +238,14 @@ Future<void> settle({bool forReconcile = true}) async {
   );
 }
 
+const _margin = Duration(milliseconds: 150);
+
 /// [LinkService.forTest] for [client], remembered as the service [settle]
-/// checks.
-LinkService linkServiceFor(FlipperClient client) =>
-    _watched = LinkService.forTest(client);
+/// checks until this test ends. Called twice in one test, as a relaunch is,
+/// the later service is the one checked.
+LinkService linkServiceFor(FlipperClient client) {
+  addTearDown(() => _watched = null);
+  return _watched = LinkService.forTest(client);
+}
 
 LinkService? _watched;
