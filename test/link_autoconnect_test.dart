@@ -80,17 +80,9 @@ FlipperSessionInfo connecting(FlipperDevice device) => FlipperSessionInfo(
   active: true,
 );
 
-class FakeDialClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  List<FlipperDevice> present = const [];
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
+/// The feed from [LinkFeedFake], plus a dial a case can watch, refuse or hold
+/// in flight, and Bluetooth waits a case answers.
+class FakeDialClient with LinkFeedFake {
   /// Every dial attempt, in order, as `usb:id` or `ble:id`.
   final dialled = <String>[];
 
@@ -109,62 +101,12 @@ class FakeDialClient implements FlipperClient {
   /// The parked Bluetooth dial, which `disconnectDevice` aborts.
   Completer<FlipperDevice>? _bleInFlight;
 
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  void plugged() => _usbEvents.add(null);
-
-  /// Reports the sessions the client now holds, which is also what tells the
-  /// service a USB link is one the app is holding.
-  void reportSessions(List<FlipperSessionInfo> now) {
-    sessions = now;
-    _sessions.add(now);
-  }
-
-  @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
-  Stream<List<FlipperSessionInfo>> get sessionsStream => _sessions.stream;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => present;
-
   /// What [isConnecting] answers: a connect in flight that the service did
   /// not start, which makes the reconcile stand back.
   bool connecting = false;
 
   @override
   bool get isConnecting => connecting;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
-
-  @override
-  FlipperDevice? get connectedDevice =>
-      sessions.where((s) => s.connected).map((s) => s.device).firstOrNull;
-
-  @override
-  FlipperDevice? get connectingDevice => null;
-
-  @override
-  bool isFlipperDevice(FlipperDevice device) => true;
-
-  @override
-  String? getNameOf(FlipperDevice device) => null;
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => present;
 
   @override
   Future<FlipperDevice> connect(FlipperDevice device) async {
@@ -186,11 +128,7 @@ class FakeDialClient implements FlipperClient {
   }
 
   @override
-  Future<FlipperDevice> connectBleAddress(
-    String address, {
-    String? name,
-    Duration timeout = FlipperClient.bleAddressConnectTimeout,
-  }) async {
+  Future<FlipperDevice> dialBleAddress(String address) async {
     dialled.add('ble:$address');
     // Honours [parkConnect] like `connect` does, and it has to: the remembered
     // dial is the one path that reaches `_autoDial`'s catch on a cancel, so a
@@ -231,12 +169,6 @@ class FakeDialClient implements FlipperClient {
     return wait;
   }
 
-  @override
-  Future<void> switchToRpcMode() async {}
-
-  @override
-  Future<void> disconnect() async {}
-
   /// Every `disconnectDevice`, as `link:id`.
   final disconnects = <String>[];
 
@@ -256,9 +188,6 @@ class FakeDialClient implements FlipperClient {
     }
     await Future<void>.delayed(Duration.zero);
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// A wait the case answers. `implements` rather than the real class, whose

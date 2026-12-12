@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
@@ -58,64 +56,18 @@ FlipperSessionInfo held(
   active: active,
 );
 
-class FakeLinkClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  /// Everything the platform reports, USB and BLE alike. `_refreshUsb` filters
-  /// it down, which is one of the things worth pinning.
-  List<FlipperDevice> present = const [];
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
+/// The feed from [LinkFeedFake], with no dial at all: these cases are about
+/// what the list shows. `_refreshUsb` filtering [present] down is one of the
+/// things worth pinning, hence [isFlipperDevice].
+class FakeLinkClient with LinkFeedFake {
   /// Names the client learnt from a device, which win over the discovered one.
   final Map<String, String> names = {};
-
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  /// A cable event, which is what drives a re-enumeration.
-  void plugged() => _usbEvents.add(null);
-
-  @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
-  Stream<List<FlipperSessionInfo>> get sessionsStream => _sessions.stream;
-
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => present;
-
-  @override
-  bool get isConnecting => false;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
 
   @override
   bool isFlipperDevice(FlipperDevice device) => !device.id.startsWith('other');
 
   @override
   String? getNameOf(FlipperDevice device) => names[device.id];
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => present;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {

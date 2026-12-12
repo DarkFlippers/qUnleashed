@@ -1,10 +1,131 @@
-// What the `LinkService` tests share, in one place.
+// What the `LinkService` tests share: the feed half of a fake client, and the
+// wait for a reconcile.
 //
-// Shared rather than copied, because a copy fails in a way no single file
-// shows. A number written out in five files has no path back to what it was
-// derived from: raise the debounce below and five files go flaky at once,
-// with nothing in any of them that names it. #468.
+// Shared rather than copied, for what #468 found the copies doing. Each fake
+// that answered `connectBleAddress` wrote out flipperlib's signature, default
+// timeout and all, so a change in the submodule was an edit per file. Three
+// fakes carried one feed under three names, where an edit to one is invisible
+// from the others and the names go on claiming they match. And 400 ms in five
+// files had no path back to the debounce it was derived from.
+//
+// A file keeps what it is about: its own dial - `connect`, `openCli`, what
+// parks and what throws - and its own `serviceWith`, which closes over its own
+// client.
+import 'dart:async';
+
+import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:qunleashed/services/connection/link_service.dart';
+
+/// The half of a fake [FlipperClient] that no [LinkService] test is about: the
+/// four streams the service subscribes to in `start`, what the platform
+/// reports as present, the sessions held, the answers read off those, and a
+/// teardown that does nothing.
+///
+/// A class that mixes this in declares its own dial - `connect`,
+/// [dialBleAddress], `openCli` - and can still declare any member here; its
+/// own wins. That is how `link_recovery_test.dart` counts the subscriptions on
+/// [sessionsStream] and `link_entries_test.dart` turns some ports away in
+/// [isFlipperDevice]. Whatever neither declares falls to [noSuchMethod], so a
+/// member the service starts reading throws rather than answering something
+/// made up.
+mixin LinkFeedFake implements FlipperClient {
+  final _usbEvents = StreamController<void>.broadcast();
+  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
+  final _connection = StreamController<FlipperConnectionState>.broadcast();
+  final _heard = StreamController<FlipperDevice>.broadcast();
+
+  /// Everything the platform reports, USB and BLE alike: [devices] and
+  /// [refreshUsbOnly] both answer it, and `_refreshUsb` filters it down.
+  List<FlipperDevice> present = const [];
+
+  @override
+  List<FlipperSessionInfo> sessions = const [];
+
+  Future<void> close() async {
+    await _usbEvents.close();
+    await _sessions.close();
+    await _connection.close();
+    await _heard.close();
+  }
+
+  /// A cable event, which is what drives a re-enumeration.
+  void plugged() => _usbEvents.add(null);
+
+  /// Reports the sessions the client now holds, which is also what tells the
+  /// service a USB link is one the app is holding.
+  void reportSessions(List<FlipperSessionInfo> now) {
+    sessions = now;
+    _sessions.add(now);
+  }
+
+  /// A link changing state, as [connectionStream] carries it.
+  void reportLink(FlipperConnectionState state) => _connection.add(state);
+
+  /// The radio hearing [device], as [bleHeard] carries it.
+  void reportHeard(FlipperDevice device) => _heard.add(device);
+
+  @override
+  Stream<void> get usbEvents => _usbEvents.stream;
+
+  @override
+  Stream<List<FlipperSessionInfo>> get sessionsStream => _sessions.stream;
+
+  @override
+  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
+
+  @override
+  Stream<FlipperDevice> get bleHeard => _heard.stream;
+
+  @override
+  List<FlipperDevice> get devices => present;
+
+  @override
+  Future<List<FlipperDevice>> refreshUsbOnly() async => present;
+
+  @override
+  bool get isConnecting => false;
+
+  @override
+  bool get isConnected => sessions.any((s) => s.connected);
+
+  @override
+  FlipperDevice? get connectedDevice =>
+      sessions.where((s) => s.connected).map((s) => s.device).firstOrNull;
+
+  @override
+  FlipperDevice? get connectingDevice => null;
+
+  @override
+  bool isFlipperDevice(FlipperDevice device) => true;
+
+  @override
+  String? getNameOf(FlipperDevice device) => null;
+
+  /// flipperlib's signature, written once: what the dial does is
+  /// [dialBleAddress]. No fake here reads [name] or [timeout].
+  @override
+  Future<FlipperDevice> connectBleAddress(
+    String address, {
+    String? name,
+    Duration timeout = FlipperClient.bleAddressConnectTimeout,
+  }) => dialBleAddress(address);
+
+  /// What a Bluetooth dial to [address] does in this fake. Undeclared, it
+  /// falls to [noSuchMethod]: `link_entries_test.dart`'s fake dials nothing.
+  Future<FlipperDevice> dialBleAddress(String address);
+
+  @override
+  Future<void> switchToRpcMode() async {}
+
+  @override
+  Future<void> disconnect() async {}
+
+  @override
+  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Lets [LinkService]'s reconcile debounce run out, and the reconcile behind
 /// it.

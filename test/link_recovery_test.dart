@@ -7,6 +7,8 @@ import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'link_fixture.dart';
+
 /// Waiting for a Flipper to come back, and remembering whether one is there.
 ///
 /// Two things `LinkService` does that nothing else can: it holds the wait that
@@ -73,33 +75,11 @@ FlipperConnectionState dropped(
   connecting: connecting,
 );
 
-class FakeReturnClient implements FlipperClient {
-  final _usbEvents = StreamController<void>.broadcast();
-  final _sessions = StreamController<List<FlipperSessionInfo>>.broadcast();
-  final _connection = StreamController<FlipperConnectionState>.broadcast();
-  final _heard = StreamController<FlipperDevice>.broadcast();
-
-  @override
-  List<FlipperSessionInfo> sessions = const [];
-
-  Future<void> close() async {
-    await _usbEvents.close();
-    await _sessions.close();
-    await _connection.close();
-    await _heard.close();
-  }
-
-  void plugged() => _usbEvents.add(null);
-
-  void reportSessions(List<FlipperSessionInfo> now) {
-    sessions = now;
-    _sessions.add(now);
-  }
-
-  void reportLink(FlipperConnectionState state) => _connection.add(state);
-
-  void reportHeard(FlipperDevice device) => _heard.add(device);
-
+/// The feed from [LinkFeedFake], with the session stream counted, a Bluetooth
+/// dial that always reaches its Flipper, and a switch to RPC that can fail.
+/// Nothing is ever [present]: the cases here hand the service sessions and
+/// radio sightings, not an enumeration.
+class FakeReturnClient with LinkFeedFake {
   int _watchers = 0;
 
   /// How many subscriptions are open on the session stream.
@@ -110,16 +90,13 @@ class FakeReturnClient implements FlipperClient {
   int get sessionWatchers => _watchers;
 
   @override
-  Stream<void> get usbEvents => _usbEvents.stream;
-
-  @override
   Stream<List<FlipperSessionInfo>> get sessionsStream {
     StreamSubscription<List<FlipperSessionInfo>>? inner;
     late final StreamController<List<FlipperSessionInfo>> out;
     out = StreamController<List<FlipperSessionInfo>>(
       onListen: () {
         _watchers++;
-        inner = _sessions.stream.listen(out.add, onError: out.addError);
+        inner = super.sessionsStream.listen(out.add, onError: out.addError);
       },
       onCancel: () async {
         _watchers--;
@@ -129,63 +106,19 @@ class FakeReturnClient implements FlipperClient {
     return out.stream;
   }
 
-  @override
-  Stream<FlipperConnectionState> get connectionStream => _connection.stream;
-
-  @override
-  Stream<FlipperDevice> get bleHeard => _heard.stream;
-
-  @override
-  List<FlipperDevice> get devices => const [];
-
-  @override
-  bool get isConnecting => false;
-
-  @override
-  bool get isConnected => sessions.any((s) => s.connected);
-
-  @override
-  FlipperDevice? get connectedDevice =>
-      sessions.where((s) => s.connected).map((s) => s.device).firstOrNull;
-
-  @override
-  FlipperDevice? get connectingDevice => null;
-
-  @override
-  Future<void> disconnect() async {}
-
-  @override
-  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {}
-
-  @override
-  bool isFlipperDevice(FlipperDevice device) => true;
-
-  @override
-  String? getNameOf(FlipperDevice device) => null;
-
-  @override
-  Future<List<FlipperDevice>> refreshUsbOnly() async => const [];
-
   /// Raised by the next `switchToRpcMode`, which is where a link that drops
   /// under a dial fails: `LinkService.connect` awaits the dial and then the
   /// switch, and nothing is holding the transport open in between.
   Object? rpcSwitchThrows;
 
   @override
-  Future<FlipperDevice> connectBleAddress(
-    String address, {
-    String? name,
-    Duration timeout = FlipperClient.bleAddressConnectTimeout,
-  }) async => ble(address);
+  Future<FlipperDevice> dialBleAddress(String address) async => ble(address);
 
   @override
   Future<void> switchToRpcMode() async {
     final failure = rpcSwitchThrows;
     if (failure != null) throw failure;
   }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
