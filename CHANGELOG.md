@@ -58,3 +58,4 @@
 - Dependencies: **Take the minor and patch updates, which fix the Windows scan crash and the SVG crash flood** (by @mishamyte | PR #644 | Fixes #445, #513, #643)
 - Android: **Take geolocator 14, so location can start again after the app's window closes, without restarting the app** (by @mishamyte | PR #648 | Fixes #647)
 - Android: **Dropping a file into Files from an app that will not say what it holds no longer closes the app** (by @mishamyte | PR #663 | Fixes #646)
+- Android: **After the app's window closes, the Flipper and the map get the phone's current position again, not its last one** (by @mishamyte | PR #664 | Fixes #649)

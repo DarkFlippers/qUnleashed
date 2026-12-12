@@ -1,4 +1,5 @@
 import '../../../services/guarded.dart';
+import '../../../services/location/position_feed.dart';
 import '../../../services/localization/l10n.dart';
 
 import 'dart:async';
@@ -29,6 +30,7 @@ class FlipperMapPage extends StatefulWidget {
   const FlipperMapPage({
     super.key,
     required this.client,
+    required this.positions,
     this.focusPinPath,
     this.pickLocationFor,
   });
@@ -36,6 +38,10 @@ class FlipperMapPage extends StatefulWidget {
   /// The Flipper a pin is read from and written back to. Required rather
   /// than defaulted, for the reason in [FileManagerPage]. ADR 0002.
   final FlipperClient client;
+
+  /// Where the phone's position comes from: the app's one stream, shared with
+  /// the Flipper's GPS feed. #649.
+  final PositionFeed positions;
 
   final String? focusPinPath;
   final MapPickTarget? pickLocationFor;
@@ -82,8 +88,10 @@ class _FlipperMapPageState extends State<FlipperMapPage> {
   @override
   void initState() {
     super.initState();
-    _controller = MapToolController(client: widget.client)
-      ..addListener(_onChanged);
+    _controller = MapToolController(
+      client: widget.client,
+      positions: widget.positions,
+    )..addListener(_onChanged);
     _settings.addListener(_onChanged);
     unawaited(guarded('[Map] load settings', _settings.load));
     _openedInPickMode = widget.pickLocationFor != null;

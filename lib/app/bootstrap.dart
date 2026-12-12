@@ -10,6 +10,7 @@ import '../services/connection/foreground_service.dart';
 import '../services/connection/link_service.dart';
 import '../services/connection/notification_service.dart';
 import '../services/guarded.dart';
+import '../services/location/position_feed.dart';
 import '../services/notifications/push_service.dart';
 import '../services/permissions/center.dart';
 import '../services/rpc/gps/geolocator_gps_provider.dart';
@@ -18,7 +19,10 @@ import '../services/rpc/network/network_responder.dart';
 
 /// genuinely unexpected runtime errors (IO, OS permission denials), not a
 /// substitute for correct per-platform configuration.
-void bootstrapAmbientServices(PermissionCenter permissions) {
+void bootstrapAmbientServices(
+  PermissionCenter permissions,
+  PositionFeed positions,
+) {
   final client = FlipperOneClient().get();
 
   // Starts watching for the user coming back from system settings, so a
@@ -27,6 +31,8 @@ void bootstrapAmbientServices(PermissionCenter permissions) {
   // screen to update, and a bare unit test has no `WidgetsBinding` to add an
   // observer to - which is the trap `localization/controller.dart` is in. #351.
   permissions.install();
+  // Hears the app come back, to reopen a stream that went quiet while away.
+  positions.install();
 
   // One read at startup, so a standing denial is known before the user walks
   // into the surface it affects. Reads only - no probe raises a prompt, which
@@ -66,7 +72,7 @@ void bootstrapAmbientServices(PermissionCenter permissions) {
   );
 
   // Answers GPS requests from custom firmware apps with the phone's location.
-  final gps = GeolocatorGpsProvider();
+  final gps = GeolocatorGpsProvider(positions: positions);
   client.attachGpsResponder(gps);
 
   // Desktop raises the prompt at launch instead of mid-request: there the ask

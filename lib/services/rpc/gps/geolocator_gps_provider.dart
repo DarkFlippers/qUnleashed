@@ -8,17 +8,22 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart' as ph;
 
 import '../../guarded.dart';
+import '../../location/position_feed.dart';
 import '../../logging.dart';
 import 'gnss_satellites.dart';
 import 'gps_responder.dart';
 
 class GeolocatorGpsProvider implements GpsLocationProvider {
-  GeolocatorGpsProvider({GnssSatelliteSource? gnss})
+  GeolocatorGpsProvider({required this._positions, GnssSatelliteSource? gnss})
     : _gnss = gnss ?? GnssSatelliteSource();
 
   static const Duration _gnssPollInterval = Duration(seconds: 2);
 
   final GnssSatelliteSource _gnss;
+
+  /// Shared with the map, which is why it is not opened here: see
+  /// [PositionFeed] for what a second subscription to the platform did.
+  final PositionFeed _positions;
 
   @override
   Future<GpsReadiness> ensureReady() async {
@@ -102,10 +107,17 @@ class GeolocatorGpsProvider implements GpsLocationProvider {
         _gnssPollInterval,
         (_) => unawaited(guarded('[GPS] poll GNSS status', _gnss.poll)),
       );
-      positionSub =
-          Geolocator.getPositionStream(
-            locationSettings: _locationSettings(frequencyHz),
-          ).listen(
+      positionSub = _positions
+          .watch(
+            // Background: on iOS fixes keep coming with the phone in a
+            // pocket, and on Android a quiet stream is still reopened while
+            // the app is off screen - the Flipper goes on asking either way.
+            PositionDemand(
+              interval: gpsInterval(frequencyHz),
+              background: true,
+            ),
+          )
+          .listen(
             (position) => controller.add(_toFix(position)),
             onError: controller.addError,
           );
@@ -130,23 +142,10 @@ class GeolocatorGpsProvider implements GpsLocationProvider {
     return _toFix(position);
   }
 
-  LocationSettings _locationSettings(int frequencyHz) {
-    const accuracy = LocationAccuracy.high;
-    final interval = frequencyHz > 0
-        ? Duration(milliseconds: (1000 / frequencyHz).round())
-        : null;
-    if (Platform.isAndroid) {
-      return AndroidSettings(accuracy: accuracy, intervalDuration: interval);
-    }
-    if (Platform.isIOS || Platform.isMacOS) {
-      return AppleSettings(
-        accuracy: accuracy,
-        allowBackgroundLocationUpdates: true,
-        showBackgroundLocationIndicator: true,
-      );
-    }
-    return const LocationSettings(accuracy: accuracy);
-  }
+  @override
+  Duration? fixLifetime(int frequencyHz) => _positions.reopensWhenSilent
+      ? PositionFeed.silenceLimit(gpsInterval(frequencyHz))
+      : null;
 
   GpsFix _toFix(Position position) => GpsFix(
     latitude: position.latitude,

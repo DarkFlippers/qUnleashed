@@ -22,6 +22,7 @@ import '../../browser/share_remote_file.dart';
 import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
+import '../../../../services/location/scope.dart';
 import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
 import '../../../devices/device_scope.dart';
@@ -511,6 +512,7 @@ class KeyActionsSheet {
       MaterialPageRoute(
         builder: (_) => FlipperMapPage(
           client: DeviceScope.clientOf(context),
+          positions: PositionFeedScope.of(context),
           focusPinPath: path,
         ),
       ),
@@ -524,6 +526,7 @@ class KeyActionsSheet {
       MaterialPageRoute(
         builder: (_) => FlipperMapPage(
           client: DeviceScope.clientOf(context),
+          positions: PositionFeedScope.of(context),
           pickLocationFor: MapPickTarget(
             localPath: path,
             remotePath: k.remotePath,

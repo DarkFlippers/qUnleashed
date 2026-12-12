@@ -16,6 +16,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/pages/archive/map/controller.dart';
 import 'package:qunleashed/services/logging.dart';
 
@@ -75,7 +76,10 @@ void main() {
   });
 
   MapToolController controller() {
-    final controller = MapToolController(client: _NoFlipper());
+    final controller = MapToolController(
+      client: _NoFlipper(),
+      positions: PositionFeed(),
+    );
     addTearDown(controller.dispose);
     return controller;
   }
@@ -158,12 +162,86 @@ void main() {
       onListen: (sink) => sink.success(_position(50.002, 30.004)),
     );
     final map = controller();
+    // Waited for rather than pumped a fixed number of turns: the fix reaches
+    // the controller through the position feed and the channel mock, and how
+    // many event-loop turns that takes is theirs, not what this pins.
+    final streamed = Completer<void>();
+    map.addListener(() {
+      if (map.userPosition?.latitude == 50.002 && !streamed.isCompleted) {
+        streamed.complete();
+      }
+    });
 
     await map.requestLocation();
-    await pumpEventQueue();
+    await streamed.future.timeout(const Duration(seconds: 5));
 
     expect(map.userPosition?.latitude, 50.002);
     expect(map.hasFreshFix, isTrue);
+  });
+
+  // The position feed reports every fix, where the map used to ask the
+  // platform for a five-metre filter (#649). It applies the filter itself,
+  // because the page rebuilds on each position it takes.
+  //
+  // Measured from the fix the map holds: not from the last one streamed,
+  // which a slow walk would keep within five metres of for ever, and not from
+  // the last known position, which is somewhere else.
+  test(
+    'a streamed fix within five metres of the fresh one is not taken',
+    () async {
+      late MockStreamHandlerEventSink stream;
+      final listening = Completer<void>();
+      mockGeolocator(
+        onCurrent: () async => _position(50.001, 30),
+        onListen: (sink) {
+          stream = sink;
+          listening.complete();
+        },
+      );
+      final map = controller();
+      final held = <double?>[];
+      final marker = Completer<void>();
+      map.addListener(() {
+        held.add(map.userPosition?.latitude);
+        if (map.userPosition?.latitude == 50.002 && !marker.isCompleted) {
+          marker.complete();
+        }
+      });
+
+      await map.requestLocation();
+      await listening.future.timeout(const Duration(seconds: 5));
+      // Three steps of three metres north.
+      stream.success(_position(50.001027, 30));
+      stream.success(_position(50.001054, 30));
+      stream.success(_position(50.001081, 30));
+      // Far off, so that its arrival says the three before it were seen.
+      stream.success(_position(50.002, 30));
+      await marker.future.timeout(const Duration(seconds: 5));
+
+      expect(held, isNot(contains(50.001027)));
+      expect(held, isNot(contains(50.001081)));
+      expect(held, containsAllInOrder([50.001054, 50.002]));
+    },
+  );
+
+  // The filter is against a fresh fix only. The last known position can be
+  // hours old, and a streamed fix beside it is still the first fresh one.
+  test('a streamed fix beside the last known position replaces it', () async {
+    mockGeolocator(
+      onCurrent: () async =>
+          throw PlatformException(code: 'ERROR', message: 'no receiver'),
+      onListen: (sink) => sink.success(_position(50.00001, 30)),
+    );
+    final map = controller();
+    final streamed = Completer<void>();
+    map.addListener(() {
+      if (map.hasFreshFix && !streamed.isCompleted) streamed.complete();
+    });
+
+    await map.requestLocation();
+    await streamed.future.timeout(const Duration(seconds: 5));
+
+    expect(map.userPosition?.latitude, 50.00001);
   });
 
   // The status turns granted before the wait for the current position, so a

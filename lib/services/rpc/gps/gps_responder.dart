@@ -39,33 +39,66 @@ class GpsFix {
 
 enum GpsReadiness { ready, notSupported, disabled, permissionDenied, unknown }
 
+/// The time between fixes at [frequencyHz], which is at least one: the
+/// responder clamps what the Flipper asks for.
+Duration gpsInterval(int frequencyHz) =>
+    Duration(milliseconds: (1000 / frequencyHz).round());
+
 abstract class GpsLocationProvider {
   Future<GpsReadiness> ensureReady();
 
   Stream<GpsFix> watch(int frequencyHz);
 
   Future<GpsFix?> current();
+
+  /// How long a fix from [watch] still describes where the phone is when no
+  /// newer one has come, or null when it does until a newer one comes.
+  ///
+  /// Null where the platform reports movement, so a quiet stream means the
+  /// phone has not moved. A duration where it reports at a fixed rate, so a
+  /// quiet stream means it has stopped, and its last fix is a position the
+  /// phone may have left. #649.
+  Duration? fixLifetime(int frequencyHz);
 }
 
+/// Sends the provider's fixes on at no more than [_hz] a second, and repeats
+/// the last one every [_heartbeat] while no new one comes, for as long as it
+/// is still current.
+///
+/// Repeated because the firmware's example GPS app gives up on a stream that
+/// sends nothing for five seconds (`GPS_STREAM_TIMEOUT_MS` in
+/// `applications/examples/example_gps/gps_stream.c`), and
+/// a phone standing still on a platform that reports movement sends nothing.
+/// For as long as it is current because on Android a quiet stream has
+/// stopped, and the repeat would tell the Flipper the phone is where it was.
+///
+/// Timed with timers rather than a stopwatch, so a test's fake clock drives
+/// all of it.
 class _GpsStreamPump {
   _GpsStreamPump({
     required this._provider,
     required this._hz,
     required this._onFix,
-  });
+  }) : _lifetime = _provider.fixLifetime(_hz);
 
   static const Duration _heartbeat = Duration(seconds: 2);
 
   final GpsLocationProvider _provider;
   final int _hz;
   final void Function(GpsFix) _onFix;
+  final Duration? _lifetime;
 
   StreamSubscription<GpsFix>? _sub;
-  Timer? _flushTimer;
-  Timer? _heartbeatTimer;
+
+  /// Running from each send until the next may go: a fix that arrives in the
+  /// meantime waits in [_pending], and only the latest is sent.
+  Timer? _cooldown;
+  Timer? _beat;
+
+  /// Running from each fix the provider gives until [_lifetime] has passed.
+  Timer? _current;
+  bool _stale = false;
   GpsFix? _pending;
-  GpsFix? _lastSent;
-  final Stopwatch _sinceEmit = Stopwatch();
 
   void start() {
     _sub = _provider
@@ -77,28 +110,20 @@ class _GpsStreamPump {
           onError: (Object error) =>
               LogService.warn('[GPS] location stream error: $error'),
         );
-    _heartbeatTimer = Timer.periodic(_heartbeat, (_) {
-      final fix = _lastSent;
-      if (fix != null && _sinceEmit.elapsed >= _heartbeat) _emit(fix);
-    });
   }
-
-  Duration get _interval => Duration(milliseconds: (1000 / _hz).round());
 
   void _onPosition(GpsFix fix) {
     _pending = fix;
-    final interval = _interval;
-    final elapsed = _sinceEmit.elapsed;
-    if (!_sinceEmit.isRunning || elapsed >= interval) {
-      _flushTimer?.cancel();
-      _flush();
-    } else {
-      _flushTimer ??= Timer(interval - elapsed, _flush);
+    _stale = false;
+    final lifetime = _lifetime;
+    if (lifetime != null) {
+      _current?.cancel();
+      _current = Timer(lifetime, () => _stale = true);
     }
+    if (_cooldown == null) _flush();
   }
 
   void _flush() {
-    _flushTimer = null;
     final fix = _pending;
     if (fix == null) return;
     _pending = null;
@@ -106,18 +131,25 @@ class _GpsStreamPump {
   }
 
   void _emit(GpsFix fix) {
-    _lastSent = fix;
-    _sinceEmit
-      ..reset()
-      ..start();
+    _cooldown?.cancel();
+    _cooldown = Timer(gpsInterval(_hz), () {
+      _cooldown = null;
+      _flush();
+    });
+    _beat?.cancel();
+    _beat = Timer(_heartbeat, () {
+      if (!_stale) _emit(fix);
+    });
     _onFix(fix);
   }
 
   Future<void> stop() async {
-    _flushTimer?.cancel();
-    _flushTimer = null;
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
+    _cooldown?.cancel();
+    _cooldown = null;
+    _beat?.cancel();
+    _beat = null;
+    _current?.cancel();
+    _current = null;
     await _sub?.cancel();
     _sub = null;
   }

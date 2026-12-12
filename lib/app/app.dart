@@ -7,6 +7,8 @@ import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
 import '../services/app_update/controller.dart';
 import '../services/localization/controller.dart';
+import '../services/location/position_feed.dart';
+import '../services/location/scope.dart';
 import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
 import '../services/telemetry/settings.dart';
@@ -24,6 +26,7 @@ class QUnleashedApp extends StatefulWidget {
     required this.client,
     required this.diagnostics,
     required this.permissions,
+    required this.positions,
     this.navigatorObservers = const [],
     this.device,
     this.appUpdate,
@@ -47,6 +50,12 @@ class QUnleashedApp extends StatefulWidget {
   /// records two of them and runs in `widgetMain()` where this widget never
   /// exists. #351.
   final PermissionCenter permissions;
+
+  /// The app's one position stream, on its way to the map through
+  /// [PositionFeedScope]. The Flipper's GPS feed listens to the same object,
+  /// which `bootstrapAmbientServices` hands it: one subscription is what lets
+  /// the two share settings and a reopen reach the platform. #649.
+  final PositionFeed positions;
 
   /// Watchers of every push and pop, which is how reporting learns which
   /// screen a transaction belongs to.
@@ -149,7 +158,10 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               notifier: widget.diagnostics,
               child: PermissionScope(
                 notifier: widget.permissions,
-                child: _withAppUpdate(_withSnow(child!)),
+                child: PositionFeedScope(
+                  feed: widget.positions,
+                  child: _withAppUpdate(_withSnow(child!)),
+                ),
               ),
             ),
           ),

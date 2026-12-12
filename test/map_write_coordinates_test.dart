@@ -5,6 +5,7 @@ import 'package:flipperlib/flipperlib.dart' hide File;
 // client to size its frames, so a fake has to answer it by name.
 import 'package:flipperlib/src/transport/transport.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/pages/archive/map/controller.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
@@ -124,7 +125,10 @@ void main() {
       keptLines.where((l) => l.contains(fragment));
 
   Future<bool> move(_WritingFlipper client, {String? remotePath}) =>
-      MapToolController(client: client).writeCoordinates(
+      MapToolController(
+        client: client,
+        positions: PositionFeed(),
+      ).writeCoordinates(
         localPath: local.path,
         remotePath: remotePath,
         latitude: 50.45,
