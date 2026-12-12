@@ -175,7 +175,7 @@ Future<void> rewindDeviceSettings({
 ///
 /// The margin is 50 ms. It covers the broadcast hop before the service starts
 /// its own debounce, then the reconcile's awaits: every link test passed at 5
-/// ms locally, and some fail at 2. The rest is for a slower runner and the
+/// ms locally, and some failed at 2. The rest is for a slower runner and the
 /// first reconcile in a file, which pays for compiling the service. Kept small
 /// because the link files wait this out some two hundred times between them.
 /// If a link test turns flaky on CI, raise it here, not in the test.

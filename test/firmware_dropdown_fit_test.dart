@@ -73,8 +73,9 @@ void main() {
   /// every cold open - `firmwareLoading` while the directory is in flight,
   /// then `firmwareUnavailable` if it never arrives.
   ///
-  /// From an empty tree each time, which the bisection depends on;
-  /// `pump_fresh.dart` says why.
+  /// From an empty tree each time, or the overflow check at each width the
+  /// bisection walks through goes quiet after the first; `pump_fresh.dart`
+  /// says why.
   ///
   /// `SettingsDropdown` is `@visibleForTesting` and takes its strings as
   /// plain `String`s, so the localization delegates `pumpFresh` wires up go

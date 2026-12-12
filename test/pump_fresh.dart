@@ -38,8 +38,8 @@ final ThemeData fitTheme = buildAppTheme(
 ///
 /// Localized, at [locale] or the binding's: `context.l10n` falls back to the
 /// global locale without a scope, so a locale sweep with no delegates runs in
-/// English every time. A widget that takes its strings as arguments does not
-/// read them.
+/// English every time. A widget that takes its strings as arguments never
+/// reads the delegates.
 ///
 /// The scaler goes in `MaterialApp.builder`, above every route. A harness that
 /// needs that slot for something else - `firmware_card_fit_test.dart`, whose
