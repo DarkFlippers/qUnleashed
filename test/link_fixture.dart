@@ -166,12 +166,19 @@ Future<void> rewindDeviceSettings({
 /// Lets [LinkService]'s reconcile debounce run out, and the reconcile behind
 /// it.
 ///
-/// [LinkService.usbDebounce] and 150 ms for the reconcile itself, which
+/// [LinkService.usbDebounce] and a margin for the reconcile itself, which
 /// awaits the settings, the USB enumeration and whatever the fake's dial
-/// does. Under two debounces, as long as the debounce exceeds that 150 ms, so
+/// does. Under two debounces, as long as the debounce exceeds the margin, so
 /// a reconcile that one schedules again has not run yet when this returns -
 /// 'gets its turn once the cable has refused' in `link_autoconnect_test.dart`
 /// relies on exactly that.
+///
+/// The margin is 50 ms. Every link test passed at 20 ms locally, so the rest
+/// is for a slower runner and the first reconcile in a file, which pays for
+/// compiling the service. It was 150 ms, and the link files wait out this
+/// delay a few hundred times between them: the cut took the whole suite from
+/// 161 s to 142 s on one machine. If a link test turns flaky on CI, raise it
+/// here, not in the test.
 ///
 /// A real delay, not a fake clock's. A `testWidgets` body builds the service
 /// and calls this inside the same `WidgetTester.runAsync`, as
@@ -179,5 +186,5 @@ Future<void> rewindDeviceSettings({
 /// debounce runs on the fake clock, which this delay never advances; called
 /// outside it, this delay never completes.
 Future<void> settle() => Future<void>.delayed(
-  LinkService.usbDebounce + const Duration(milliseconds: 150),
+  LinkService.usbDebounce + const Duration(milliseconds: 50),
 );
