@@ -53,9 +53,7 @@ void main() {
       await expectLater(theme.loadThemeMode(), completes);
 
       expect(theme.themeMode, before);
-      final kept = keptLines
-          .where((l) => l.contains('[AppTheme] load failed'))
-          .toList();
+      final kept = keptAbout('[AppTheme] load failed');
       expect(kept, hasLength(1));
       expect(kept.single, contains('could not be opened'));
     });
@@ -96,9 +94,7 @@ void main() {
       await expectLater(locale.loadLocale(), completes);
 
       expect(locale.locale, isNull, reason: 'still following the system');
-      final kept = keptLines
-          .where((l) => l.contains('[Locale] load failed'))
-          .toList();
+      final kept = keptAbout('[Locale] load failed');
       expect(kept, hasLength(1));
       expect(kept.single, contains('could not be opened'));
     });
@@ -243,9 +239,7 @@ void main() {
         before,
         reason: 'nothing was touched',
       );
-      final kept = keptLines
-          .where((l) => l.contains('[Assembler] load failed'))
-          .toList();
+      final kept = keptAbout('[Assembler] load failed');
       expect(kept, hasLength(1));
       expect(kept.single, contains('could not be opened'));
     });
@@ -262,9 +256,7 @@ void main() {
 
         await expectLater(assembler.loadSettings(), completes);
 
-        final kept = keptLines
-            .where((l) => l.contains('[Assembler] status failed'))
-            .toList();
+        final kept = keptAbout('[Assembler] status failed');
         expect(kept, hasLength(1));
         expect(kept.single, contains('ufbt_state.json'));
       },

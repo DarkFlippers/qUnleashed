@@ -174,9 +174,7 @@ void main() {
       // And it says so at a level a release build keeps. Costing only itself
       // is the whole claim, so the count matters as much as the message: a
       // read that gave up on the rest of the walk would be one entry too.
-      final kept = keptLines
-          .where((l) => l.contains('[UpdateSettings]'))
-          .toList();
+      final kept = keptAbout('[UpdateSettings]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('"firmware.update.unlshd.channel"'));
     });
