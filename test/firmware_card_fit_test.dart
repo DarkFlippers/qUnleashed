@@ -96,11 +96,9 @@ void main() {
 
   /// Pumps the card at [width] and [scale] and returns what it threw.
   ///
-  /// **From an empty tree every time**, because a `RenderFlex` reports its
-  /// overflow once per render object and `pumpWidget` reuses elements - so a
-  /// second overflowing size in one case would throw nothing and read as a
-  /// pass. `pump_fresh.dart` has the rest, and the next paragraph is why this
-  /// file pumps the empty tree itself rather than calling `pumpFresh`.
+  /// **From an empty tree every time**, for the reason `pump_fresh.dart` gives;
+  /// the next paragraph is why this file pumps it itself rather than calling
+  /// `pumpFresh`.
   ///
   /// The scaler goes on inside `home` rather than through `MaterialApp.builder`
   /// because `wrapWithDevice` already uses that slot, for `DeviceScope`.

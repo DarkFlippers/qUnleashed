@@ -230,9 +230,7 @@ void main() {
           );
         }
         expect(map.loaded, isTrue, reason: 'one key, not the read');
-        final kept = keptLines
-            .where((l) => l.contains('[MapSettings]'))
-            .toList();
+        final kept = keptAbout('[MapSettings]');
         expect(kept, hasLength(1));
         expect(kept.single, contains(bad));
       });
@@ -272,9 +270,7 @@ void main() {
 
         expect(snapshot(), defaults);
         expect(map.loaded, isFalse);
-        final kept = keptLines
-            .where((l) => l.contains('[MapSettings] load failed'))
-            .toList();
+        final kept = keptAbout('[MapSettings] load failed');
         expect(kept, hasLength(1));
         expect(kept.single, contains('could not be opened'));
         // The entry goes through LogService.describe, so it carries whatever
@@ -396,9 +392,7 @@ void main() {
           );
         }
         expect(widgets.loaded, isTrue, reason: 'one key, not the read');
-        final kept = keptLines
-            .where((l) => l.contains('[HomeWidgetSettings]'))
-            .toList();
+        final kept = keptAbout('[HomeWidgetSettings]');
         expect(kept, hasLength(1));
         expect(kept.single, contains(bad));
       });
@@ -413,9 +407,7 @@ void main() {
 
       await widgets.load();
 
-      final kept = keptLines
-          .where((l) => l.contains('[HomeWidgetSettings]'))
-          .toList();
+      final kept = keptAbout('[HomeWidgetSettings]');
       expect(kept, hasLength(1));
       expect(kept.single, contains('ignored 2'));
       expect(
@@ -434,9 +426,7 @@ void main() {
 
         expect(snapshot(), defaults);
         expect(widgets.loaded, isFalse);
-        final kept = keptLines
-            .where((l) => l.contains('[HomeWidgetSettings] load failed'))
-            .toList();
+        final kept = keptAbout('[HomeWidgetSettings] load failed');
         expect(kept, hasLength(1));
         expect(kept.single, contains('could not be opened'));
         // The entry goes through LogService.describe, so it carries whatever

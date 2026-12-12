@@ -23,14 +23,8 @@ import 'pump_fresh.dart';
 /// ellipsizes instead, and this file is what says it does: every column set in
 /// `lib/` at every width a window can be.
 void main() {
-  late QAppColors colors;
-
-  setUp(() {
-    colors = buildAppTheme(
-      Brightness.dark,
-      const Color(0xFFCC241D),
-    ).extension<QAppColors>()!;
-  });
+  // The colours of the theme the header is rendered in.
+  final colors = fitTheme.extension<QAppColors>()!;
 
   /// Builds [cols] as a header at [width] and returns whatever it threw.
   Future<Object?> render(
