@@ -60,7 +60,8 @@ void main() {
       findsOneWidget,
       reason: 'the filled mark is on the chosen row',
     );
-    // The mark for "any number of these", which six of the seven pickers drew.
+    // The mark for "any number of these", which six of the seven rows it
+    // replaced drew.
     expect(find.byIcon(Icons.check_circle), findsNothing);
   });
 
@@ -100,9 +101,10 @@ void main() {
     semantics.dispose();
   });
 
-  // On iOS and macOS `checked` is not enough: VoiceOver reads no value for a
-  // node in a mutually exclusive group, so the chosen row has to be
-  // `selected` and the others have to say they are not.
+  // On iOS `checked` is not enough: VoiceOver reads no value for a node in a
+  // mutually exclusive group, so the chosen row has to be `selected` and the
+  // others have to say they are not. macOS gets the same flags because
+  // `RawRadio` sets them there too.
   testWidgets(
     'says which option is chosen to VoiceOver too',
     (tester) async {

@@ -13,13 +13,15 @@ import '../theme/theme.dart';
 /// The row is the content only. Whatever holds it - a `GroupedCard`, a
 /// dialog's `InkWell` - takes the tap, so this has no `onTap`.
 ///
-/// It is announced as one of a group, chosen or not. The mark is an [Icon],
-/// which says nothing to a screen reader, so before this a picker read out its
-/// options and never which one was chosen. The flags are the ones `RawRadio`
-/// sets, per platform: TalkBack reads `checked` in a mutually exclusive group
-/// as a radio button, but VoiceOver reads no value for such a node and takes
-/// its selected trait from `selected` alone - so on Apple platforms the state
-/// goes there too, and an unchosen row says so in a hint.
+/// It is marked as one option of a mutually exclusive group, chosen or not.
+/// The mark is an [Icon], which says nothing to a screen reader, so before
+/// this a picker read out its options and never which one was chosen. The
+/// flags are the ones `RawRadio` sets, per platform: TalkBack reads `checked`
+/// in a mutually exclusive group as a radio button, but VoiceOver on iOS reads
+/// no value for such a node and takes its selected trait from `selected`
+/// alone - so there the state goes in `selected` too, and an unchosen row says
+/// so in a hint. `RawRadio` does the same on macOS, where the engine already
+/// exposes `checked` as the radio's value, and so does this.
 class ChoiceRow extends StatelessWidget {
   const ChoiceRow({
     super.key,
