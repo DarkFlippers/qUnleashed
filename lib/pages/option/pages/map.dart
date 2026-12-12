@@ -206,12 +206,12 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
                 ),
               ),
               const SizedBox(height: 2),
+              // Whole, as in [_valueRow]: two tile URLs that share a prefix
+              // read as one once both are cut. #472.
               Text(
                 provider.isCustom && _settings.customUrl.isNotEmpty
                     ? _settings.customUrl
                     : provider.description,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.textMuted, fontSize: 12),
               ),
             ],
@@ -303,10 +303,12 @@ class _MapSettingsPageState extends State<MapSettingsPage> {
                 ),
               ),
               const SizedBox(height: 2),
+              // Whole, however many lines it takes. A value cut to one line
+              // is #425's problem: two that share a prefix, such as two tile
+              // URLs on one server, read as the same value once both are cut,
+              // and the user cannot tell which is set. #472.
               Text(
                 value,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: colors.textMuted, fontSize: 12),
               ),
             ],

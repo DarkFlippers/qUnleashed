@@ -30,56 +30,60 @@ class DeviceActionsRow extends StatelessWidget {
         final buttonWidth =
             (constraints.maxWidth - _spacing * (buttonCount - 1)) / buttonCount;
         final horizontal = buttonWidth >= _minWideButtonWidth;
-        final buttonHeight = horizontal ? 72.0 : buttonWidth;
-
-        return Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
-                  iconAsset: 'assets/ic/app/controller.svg',
-                  label: context.l10n.deviceActionRemote,
-                  iconColor: colors.accent,
-                  textColor: colors.textPrimary,
-                  horizontal: horizontal,
-                  onTap: onRemoteControl,
+        // A floor, not a height: at a large text size a stacked label needs
+        // more than the square, and the row grows to hold it rather than the
+        // label overflowing the button's bottom. `IntrinsicHeight` sizes the
+        // row to the tallest button, never below the floor, and every button
+        // fills that height, so a label that wraps in one button does not
+        // leave the row ragged. #666. `stretch` says so; each button's
+        // `Center` would take the whole height without it.
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: horizontal ? 72.0 : buttonWidth,
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _DeviceActionButton(
+                    iconAsset: 'assets/ic/app/controller.svg',
+                    label: context.l10n.deviceActionRemote,
+                    iconColor: colors.accent,
+                    textColor: colors.textPrimary,
+                    horizontal: horizontal,
+                    onTap: onRemoteControl,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: _spacing),
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
-                  iconAsset: 'assets/ic/device/ring.svg',
-                  label: context.l10n.deviceActionPlayAlert,
-                  iconColor: onPlayAlert == null
-                      ? colors.textMuted
-                      : colors.accent,
-                  textColor: onPlayAlert == null
-                      ? colors.textMuted
-                      : colors.textPrimary,
-                  horizontal: horizontal,
-                  onTap: onPlayAlert,
+                const SizedBox(width: _spacing),
+                Expanded(
+                  child: _DeviceActionButton(
+                    iconAsset: 'assets/ic/device/ring.svg',
+                    label: context.l10n.deviceActionPlayAlert,
+                    iconColor: onPlayAlert == null
+                        ? colors.textMuted
+                        : colors.accent,
+                    textColor: onPlayAlert == null
+                        ? colors.textMuted
+                        : colors.textPrimary,
+                    horizontal: horizontal,
+                    onTap: onPlayAlert,
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: _spacing),
-            Expanded(
-              child: SizedBox(
-                height: buttonHeight,
-                child: _DeviceActionButton(
-                  iconAsset: 'assets/ic/device/syncing.svg',
-                  label: context.l10n.deviceActionReboot,
-                  iconColor: colors.accent,
-                  textColor: colors.textPrimary,
-                  horizontal: horizontal,
-                  onTap: onReboot,
+                const SizedBox(width: _spacing),
+                Expanded(
+                  child: _DeviceActionButton(
+                    iconAsset: 'assets/ic/device/syncing.svg',
+                    label: context.l10n.deviceActionReboot,
+                    iconColor: colors.accent,
+                    textColor: colors.textPrimary,
+                    horizontal: horizontal,
+                    onTap: onReboot,
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );
@@ -129,7 +133,7 @@ class _DeviceActionButton extends StatelessWidget {
                       // width and it overflows the button instead of ending
                       // in its ellipsis. Loose, so a label that fits keeps
                       // its own width and the pair stays centred. #562.
-                      Flexible(child: _buildLabel(maxLines: 1)),
+                      Flexible(child: _buildLabel()),
                     ],
                   )
                 : Column(
@@ -137,7 +141,7 @@ class _DeviceActionButton extends StatelessWidget {
                     children: [
                       _buildIcon(),
                       const SizedBox(height: DeviceActionsRow._contentSpacing),
-                      _buildLabel(maxLines: 2),
+                      _buildLabel(),
                     ],
                   ),
           ),
@@ -156,12 +160,18 @@ class _DeviceActionButton extends StatelessWidget {
     );
   }
 
-  Widget _buildLabel({required int maxLines}) {
+  /// One line ending in an ellipsis beside the icon (#562); whole under it,
+  /// however many lines, since the row grows to hold it (#666).
+  Widget _buildLabel() {
     return Text(
       label,
-      maxLines: maxLines,
+      maxLines: horizontal ? 1 : null,
       textAlign: TextAlign.center,
-      overflow: TextOverflow.ellipsis,
+      // Only with the line limit. With none, the engine treats an ellipsis as
+      // a limit of one line and cuts any label that wraps - "Play Alert" in a
+      // 100-wide button at a text scale of 2 becomes "Play …" - whatever
+      // `TextPainter.ellipsis` says about the first line wider than the width.
+      overflow: horizontal ? TextOverflow.ellipsis : null,
       style: TextStyle(
         color: textColor,
         fontSize: 14,
