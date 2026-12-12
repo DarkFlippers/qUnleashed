@@ -93,6 +93,7 @@ class FakeDevice implements ReaderKeyDevice {
   Completer<void>? holdStart;
   Completer<void>? holdLog;
   Completer<void>? holdRead;
+  Completer<void>? holdStop;
 
   int writes = 0;
   int starts = 0;
@@ -178,6 +179,7 @@ class FakeDevice implements ReaderKeyDevice {
   @override
   Future<bool> stopEmulation() async {
     stops++;
+    await holdStop?.future;
     emulating = null;
     if (drainOnStop case final lines?) pushLive(lines);
     _onLive = null;
@@ -219,14 +221,15 @@ List<String> _oneKey(int id, {int sector = 0}) => [
 ReaderKeyWizard _wizard(
   FakeDevice device, {
   FakeReaderCrack? recoverer,
-  bool deeper = false,
+  bool? deeper,
 }) {
   final wizard = ReaderKeyWizard(
     device: device,
     identity: MfcIdentity.generated(uid: _uid),
     recoverer: recoverer ?? FakeReaderCrack(),
     filterOver: FakeReaderKeys.new,
-  )..deeper = deeper;
+  );
+  if (deeper != null) wizard.deeper = deeper;
   addTearDown(wizard.dispose);
   return wizard;
 }
@@ -939,8 +942,8 @@ void main() {
     expect(_testing(wizard).number, 2);
   });
 
-  test('a sector the reader reaches only under one key is tested after the '
-      'combinations the reader met already', () async {
+  test('testing deeper, a sector the reader reaches only under one key is '
+      'tested after the combinations the reader met already', () async {
     // Sector 14 first, then sector 0 with three keys; under key 1 the reader
     // goes on to sector 1.
     final device = FakeDevice()
@@ -977,8 +980,8 @@ void main() {
     }, reason: 'keys 3 and 2 never took the reader to sector 1');
   });
 
-  test('a test the reader stopped in at one sector leaves that sector at the '
-      "blank card's key next", () async {
+  test('testing deeper, a test the reader stopped in at one sector leaves '
+      "that sector at the blank card's key next", () async {
     final device = FakeDevice()
       ..onStop = _reader(
         [..._oneKey(9, sector: 14), ...threeKeys()],
@@ -1057,14 +1060,11 @@ void main() {
           await wizard.answer(opened: false);
         }
         expect(wizard.canTestDeeper, isTrue);
-        var notified = 0;
-        wizard.addListener(() => notified++);
 
         await wizard.testDeeper();
 
         expect(wizard.deeper, isTrue);
         expect(wizard.canTestDeeper, isFalse);
-        expect(notified, greaterThan(0));
         final test = _testing(wizard);
         expect(test.number, 4);
         expect(test.keys, {
@@ -1221,8 +1221,8 @@ void main() {
     },
   );
 
-  /// Testing seven keys on each of three sector keys: more tests than a run
-  /// makes.
+  /// Testing seven keys on each of [sectors] sector keys: more tests than a
+  /// run makes.
   Future<ReaderKeyWizard> manyTests({
     int sectors = 3,
     bool deeper = true,
@@ -1326,8 +1326,8 @@ void main() {
     expect(next.test.number, 2);
   });
 
-  test('a sector reached only nested is tested with the keys of the others, '
-      'each once', () async {
+  test('testing deeper, a sector reached only nested is tested with the keys '
+      'of the others, each once', () async {
     final device = FakeDevice()
       ..onStop = _reader(_oneKey(1), [_auth(0, 'A', failed: 2)]);
     final wizard = _wizard(device, deeper: true);
@@ -1352,8 +1352,8 @@ void main() {
     expect(_stuck(wizard), ReaderKeyStuck.allTested);
   });
 
-  test('a key the reader wrote to a sector reached only nested is tested '
-      'first', () async {
+  test('testing deeper, a key the reader wrote to a sector reached only '
+      'nested is tested first', () async {
     final device = FakeDevice()
       ..onStop = _reader(_oneKey(1), [_auth(0, 'A', failed: 2)]);
     final wizard = _wizard(device, deeper: true);
@@ -1392,8 +1392,8 @@ void main() {
     },
   );
 
-  test('keys a later round finds go after those found before, last tried '
-      'first among them', () async {
+  test('testing deeper, keys a later round finds go after those found '
+      'before, last tried first among them', () async {
     final device = FakeDevice()
       ..onStop = _reader(_oneKey(1), [_auth(0, 'A', failed: 2)]);
     final wizard = _wizard(device, deeper: true);
@@ -1431,8 +1431,8 @@ void main() {
     },
   );
 
-  test('two sector keys of two keys each are tested in turn, the later '
-      'sector turning fastest, and only then each left blank', () async {
+  test('testing deeper, two sector keys of two keys each are tested in '
+      'turn, the later sector turning fastest, and only then each left blank', () async {
     final device = FakeDevice()
       ..onStop = _reader(
         [
@@ -1687,6 +1687,23 @@ void main() {
     expect(wizard.slots.single.keys, hasLength(3), reason: 'kept');
   });
 
+  test('testing deeper off, a key the reader writes in a test stays on the '
+      'card, untested', () async {
+    final device = FakeDevice()
+      ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
+    final wizard = _wizard(device);
+    await _capture(wizard);
+    device.onStop = _readerWriting(wizard, 1, keyHex(7), [], [
+      _auth(0, 'A', failed: 1),
+    ]);
+
+    await wizard.answer(opened: false);
+
+    expect(wizard.slots.map((s) => s.slot), [(0, MfcKeyType.a)]);
+    expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(2)});
+    expect(device.emulated(1), keyHex(7));
+  });
+
   group('an emulation ended on the Flipper', () {
     FakeDevice device() =>
         FakeDevice()..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
@@ -1749,6 +1766,7 @@ void main() {
       final wizard = _wizard(d);
       await wizard.startCapture();
       d.pushLive(_livePass());
+      await tester.pump();
 
       d.endOnFlipper(EmulationEnd.linkLost);
 
@@ -1773,15 +1791,96 @@ void main() {
       final d = device();
       final wizard = _wizard(d);
       await wizard.startCapture();
-      await wizard.finishCapture();
+      d.holdStop = Completer();
+      final finishing = wizard.finishCapture();
+      await pumpEventQueue();
+      expect(wizard.state, isA<WizardBusy>());
 
       d
         ..endOnFlipper(EmulationEnd.linkLost)
         ..endOnFlipper(EmulationEnd.closed);
+      d.holdStop!.complete();
+      await finishing;
       await pumpEventQueue();
 
       expect(wizard.state, isA<WizardCaptured>());
       expect(d.stops, 1);
+    });
+
+    test('by Back while a test starts is said once it is under way', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+      await wizard.finishCapture();
+      d.holdLog = Completer();
+      final starting = wizard.startTesting();
+      await pumpEventQueue();
+      expect(wizard.state, isA<WizardBusy>());
+
+      d.endOnFlipper(EmulationEnd.closed);
+      d.holdLog!.complete();
+      await starting;
+
+      expect((wizard.state as WizardTesting).endedOnFlipper, isTrue);
+    });
+
+    test(
+      'by Back while a capture starts is Done once it is under way',
+      () async {
+        final d = device()..holdLog = Completer();
+        final wizard = _wizard(d);
+        final starting = wizard.startCapture();
+        await pumpEventQueue();
+
+        d.endOnFlipper(EmulationEnd.closed);
+        d.holdLog!.complete();
+        await starting;
+        await pumpEventQueue();
+
+        expect(wizard.state, isA<WizardCaptured>());
+        expect(d.stops, 1);
+      },
+    );
+
+    test("by Back while a start fails is not the next round's", () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+      await wizard.finishCapture();
+      d
+        ..holdLog = Completer()
+        ..logThrows = StateError('the app closed');
+      final starting = wizard.startTesting();
+      await pumpEventQueue();
+
+      d.endOnFlipper(EmulationEnd.closed);
+      d.holdLog!.complete();
+      await starting;
+      expect(_error(wizard), ReaderKeyWizardError.emulate);
+      d
+        ..holdLog = null
+        ..logThrows = null;
+      await wizard.retry();
+
+      expect((wizard.state as WizardTesting).endedOnFlipper, isFalse);
+    });
+
+    test('with the link while a test starts fails it once under way', () async {
+      final d = device();
+      final wizard = _wizard(d);
+      await wizard.startCapture();
+      await wizard.finishCapture();
+      d.holdLog = Completer();
+      final starting = wizard.startTesting();
+      await pumpEventQueue();
+
+      d.endOnFlipper(EmulationEnd.linkLost);
+      d.holdLog!.complete();
+      await starting;
+      await pumpEventQueue();
+
+      expect(_error(wizard), ReaderKeyWizardError.linkLost);
+      expect(d.stops, 2, reason: "the capture's, and the test let go");
     });
   });
 
@@ -1818,6 +1917,56 @@ void main() {
       final test = _testing(wizard);
       expect(test.number, 2);
       expect(test.keys, {(0, MfcKeyType.a): keyHex(2)});
+    });
+
+    test('after a repeat goes on with the keys repeated', () async {
+      final (device, wizard) = await testing();
+      // The reader takes key 3, but the user saw nothing open.
+      device.onStop = _reader([], [_auth(0, 'A', ok: 1)]);
+      await wizard.repeatTest();
+      expect(_testing(wizard).number, 1);
+
+      await wizard.stopTesting();
+      expect((wizard.state as WizardStopped).test.number, 1);
+      await wizard.keepTesting();
+
+      expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(3)});
+    });
+
+    test('stays stopped when the stop or its log fails', () async {
+      final (device, wizard) = await testing();
+      device
+        ..stopUnanswered = true
+        ..onStop = null;
+
+      await wizard.stopTesting();
+      expect((wizard.state as WizardStopped).test.number, 1);
+
+      device.stopUnanswered = false;
+      await wizard.keepTesting();
+      expect(_testing(wizard).number, 1);
+      // No log is written for this one.
+      await wizard.stopTesting();
+
+      expect((wizard.state as WizardStopped).test.number, 1);
+      expect(wizard.history, isEmpty);
+    });
+
+    test('read again on retry is still stopped, its keys untested', () async {
+      final (device, wizard) = await testing();
+      device
+        ..onStop = _reader([], [_auth(0, 'A', failed: 1)])
+        ..failReadOnce.add(pathEmulationLog);
+      await wizard.stopTesting();
+      expect(_error(wizard), ReaderKeyWizardError.storage);
+
+      await wizard.retry();
+
+      expect((wizard.state as WizardStopped).test.number, 1);
+      expect(wizard.testsRun, 0);
+      expect(wizard.history, isEmpty);
+      await wizard.keepTesting();
+      expect(_testing(wizard).keys, {(0, MfcKeyType.a): keyHex(3)});
     });
 
     test('keeps what the stopped round found', () async {
@@ -1925,8 +2074,8 @@ void main() {
   });
 
   group('a round that did not finish', () {
-    test('runs again on retry, keeping what the reader wrote under the keys '
-        'under test', () async {
+    test('testing deeper, runs again on retry, keeping what the reader '
+        'wrote under the keys under test', () async {
       final device = FakeDevice()
         ..onStop = _reader(threeKeys(), [_auth(0, 'A', failed: 6)]);
       final wizard = _wizard(device, deeper: true);

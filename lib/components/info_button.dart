@@ -38,12 +38,12 @@ class InfoButton extends StatelessWidget {
         final colors = context.appColors;
         unawaited(
           guarded(
-            '[InfoButton] $tooltip',
+            '[InfoButton] show',
             () => showDialog<void>(
               context: context,
               builder: (dialog) => AlertDialog(
                 title: Text(title, style: TextStyle(color: colors.dialogText)),
-                // A reading width: a desktop window would stretch it to 1200.
+                // A reading width: AlertDialog sizes to its text's one-line width.
                 content: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: Column(

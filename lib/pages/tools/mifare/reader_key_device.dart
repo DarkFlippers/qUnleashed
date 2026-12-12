@@ -203,12 +203,17 @@ class FlipperReaderKeyDevice implements ReaderKeyDevice {
   @override
   Future<bool> stopEmulation() async {
     final ranToDone = _emulate.isRunning;
+    // This round's: a start waiting on this stop has set its own by the end.
+    final live = _live;
+    final link = _link;
     try {
       // The app sends its last auths as it closes, before it answers.
       await _emulate.stop();
     } finally {
-      await _endLive();
-      await _endWatch();
+      if (identical(_live, live)) _live = null;
+      if (identical(_link, link)) _link = null;
+      await live?.cancel();
+      await link?.cancel();
     }
     return _closedThere || (ranToDone && _emulate.exitConfirmed);
   }

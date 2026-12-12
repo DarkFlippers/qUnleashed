@@ -823,9 +823,43 @@ void main() {
     expect(find.text(l10n.rkwCaptureAgain), findsOneWidget);
   });
 
-  testWidgets("a test leaving a sector at the blank card's key marks it", (
-    tester,
-  ) async {
+  testWidgets("a finished test's key the reader never got to is a muted chip, "
+      'unmarked', (tester) async {
+    final h = await _started(
+      tester,
+      setUp: (d) => d.onStop = readerRound(
+        [...threeKeys(), line(9, 9, sector: 14, uid: _cuid)],
+        [authLine(0, 'A', failed: 6), authLine(14, 'A', failed: 2)],
+      ),
+    );
+    await tester.tap(find.text(l10n.rkwDone));
+    await _settle(tester);
+    await tester.tap(find.text(l10n.rkwStartTesting));
+    await _settle(tester);
+    // Refused at 14A, the reader never went on to 0A.
+    h.device.onStop = readerRound(const [], [authLine(14, 'A', failed: 1)]);
+    await tester.tap(find.text(l10n.rkwNotOpened));
+    await _settle(tester);
+
+    final chip = find
+        .ancestor(
+          of: find.text('0A ${keyHex(3)}'),
+          matching: find.byType(Container),
+        )
+        .first;
+    final colors = tester.element(chip).appColors;
+    final tint = (tester.widget<Container>(chip).decoration! as BoxDecoration)
+        .color!
+        .withValues(alpha: 1);
+    expect(tint, colors.textMuted);
+    expect(
+      find.descendant(of: chip, matching: find.byType(Icon)),
+      findsNothing,
+    );
+  });
+
+  testWidgets("testing deeper, a test leaving a sector at the blank card's "
+      "key shows it as that sector's last key", (tester) async {
     final h = await _started(
       tester,
       setUp: (d) => d.onStop = readerRound(
@@ -1012,7 +1046,9 @@ void main() {
     );
 
     testWidgets('once the tests ran out, Test deeper goes on, and a finished '
-        "test marks what the reader made of each key", (tester) async {
+        "test's keys are chips in the colour of what the reader made of each", (
+      tester,
+    ) async {
       final h = await _testing(tester);
       h.device.onStop = onToSector1();
       await tester.tap(find.text(l10n.rkwNotOpened));
@@ -1027,8 +1063,8 @@ void main() {
       Finder mark(String label) =>
           find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label);
       expect(find.text('1A FFFFFFFFFFFF'), findsOneWidget);
-      expect(mark(l10n.rkwKeyAccepted), findsOneWidget);
-      expect(mark(l10n.rkwKeyRefused), findsNWidgets(3));
+      expect(mark(l10n.rkwSlotAccepted), findsOneWidget);
+      expect(mark(l10n.rkwSlotRefused), findsNWidgets(3));
       final colors = tester.element(find.text(l10n.rkwHistoryTitle)).appColors;
       Color chip(String label) {
         final box = find.ancestor(
@@ -1039,8 +1075,8 @@ void main() {
         return (decoration! as BoxDecoration).color!.withValues(alpha: 1);
       }
 
-      expect(chip(l10n.rkwKeyAccepted), colors.success);
-      expect(chip(l10n.rkwKeyRefused), colors.danger);
+      expect(chip(l10n.rkwSlotAccepted), colors.success);
+      expect(chip(l10n.rkwSlotRefused), colors.danger);
 
       await tester.tap(find.text(l10n.rkwTestDeeper));
       await _settle(tester);

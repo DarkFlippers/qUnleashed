@@ -92,6 +92,17 @@ void main() {
       );
     });
 
+    // Back on the Flipper closed the app: no scene is left to press.
+    test('says so at once when the app closed on the Flipper', () async {
+      await service.start(key());
+      client.closeApp();
+      await pumpEventQueue();
+      client.calls.clear();
+
+      expect(await service.sendPress(), isFalse);
+      expect(client.calls, isNot(contains('appButtonPress')));
+    });
+
     // The queue must keep its contract while carrying the answer: a failed
     // command cannot strand the ones behind it.
     test('does not stop the command behind it running', () async {

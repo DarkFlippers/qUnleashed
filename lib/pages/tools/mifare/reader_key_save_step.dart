@@ -40,7 +40,7 @@ class _OpenedStep extends StatefulWidget {
   /// Saves the card to a path; saved already, moves it there.
   final Future<ReaderKeySave> Function(String path) onSave;
 
-  /// Keep testing, or capture again once no test is left.
+  /// Keep testing, Test deeper, or Capture again once no test is left.
   final ({String label, VoidCallback onPressed})? next;
 
   @override

@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../components/cardlist.dart';
 import '../../../components/check_line.dart';
 import '../../../components/format.dart';
 import '../../../components/hex_slots.dart';
@@ -34,8 +35,8 @@ typedef DumpPicker = Future<({String name, String text})?> Function(
   BuildContext context,
 );
 
-/// Classic for registration: a card's UID in - typed, a saved dump's or read off the
-/// card - and a card the reader opens to out.
+/// Classic for registration: a card's UID in - typed, a saved dump's or read
+/// off the card - and a card the reader opens to out.
 class ReaderKeyWizardPage extends StatefulWidget {
   const ReaderKeyWizardPage({
     super.key,

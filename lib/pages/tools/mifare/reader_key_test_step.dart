@@ -239,8 +239,6 @@ class _ReachedLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colors = context.appColors;
     final line = {
       for (final MapEntry(key: slot, value: key) in keys.entries)
         slot: (key: key, verdict: reached[slot]?.verdict),
@@ -254,55 +252,67 @@ class _ReachedLine extends StatelessWidget {
       children: [
         for (final slot in line.keys.toList()..sort(compareReaderSlots))
           if (line[slot] case (:final key, :final verdict)?)
-            Container(
-              padding: EdgeInsets.fromLTRB(verdict == null ? 8 : 6, 3, 8, 3),
-              decoration: BoxDecoration(
-                color: switch (verdict) {
-                  ReaderKeyVerdict.accepted => colors.success,
-                  ReaderKeyVerdict.refused => colors.danger,
-                  null => colors.textMuted,
-                }.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 5,
-                children: [
-                  if (verdict != null)
-                    verdict == ReaderKeyVerdict.accepted
-                        ? Icon(
-                            Icons.check_rounded,
-                            size: 14,
-                            color: colors.success,
-                            semanticLabel: l10n.rkwKeyAccepted,
-                          )
-                        : Icon(
-                            Icons.close_rounded,
-                            size: 14,
-                            color: colors.danger,
-                            semanticLabel: l10n.rkwKeyRefused,
-                          ),
-                  Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${_slotShort(context, slot)} ',
-                          style: TextStyle(color: colors.textSecondary),
-                        ),
-                        TextSpan(text: key),
-                      ],
-                    ),
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      color: colors.textPrimary,
-                      fontSize: 12.5,
-                      height: 1.3,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            _KeyChip(slot: slot, keyHex: key, verdict: verdict),
       ],
+    );
+  }
+}
+
+/// The key the card held for [slot], tinted by what the reader made of it:
+/// muted, unmarked, where it never got to it.
+class _KeyChip extends StatelessWidget {
+  const _KeyChip({required this.slot, required this.keyHex, this.verdict});
+
+  final ReaderSlot slot;
+  final String keyHex;
+  final ReaderKeyVerdict? verdict;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = context.appColors;
+    final (tint, mark) = switch (verdict) {
+      ReaderKeyVerdict.accepted => (
+        colors.success,
+        (Icons.check_rounded, l10n.rkwSlotAccepted),
+      ),
+      ReaderKeyVerdict.refused => (
+        colors.danger,
+        (Icons.close_rounded, l10n.rkwSlotRefused),
+      ),
+      null => (colors.textMuted, null),
+    };
+    return Container(
+      padding: EdgeInsets.fromLTRB(mark == null ? 8 : 6, 3, 8, 3),
+      decoration: BoxDecoration(
+        color: tint.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          if (mark case (final icon, final label)?)
+            Icon(icon, size: 14, color: tint, semanticLabel: label),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '${_slotShort(context, slot)} ',
+                  style: TextStyle(color: colors.textSecondary),
+                ),
+                TextSpan(text: keyHex),
+              ],
+            ),
+            style: TextStyle(
+              fontFamily: 'monospace',
+              color: colors.textPrimary,
+              fontSize: 12.5,
+              height: 1.3,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -483,8 +493,8 @@ class _TestRow extends StatelessWidget {
   }
 }
 
-/// What the run learnt of each sector key the reader tried: its keys, or why
-/// there are none.
+/// What the tests combine for each sector key the reader tried, the captures'
+/// alone unless testing deeper: its keys, or why there are none.
 class _SlotsScreen extends StatelessWidget {
   const _SlotsScreen({required this.identity, required this.slots});
 

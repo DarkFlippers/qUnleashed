@@ -212,60 +212,53 @@ class _DeeperOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    return Material(
-      color: colors.card,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onChanged(!value),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
-          child: Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return GroupedCard(
+      onTap: () => onChanged(!value),
+      padding: const EdgeInsets.fromLTRB(16, 8, 12, 12),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          l10n.rkwTestDeeper,
-                          style: TextStyle(
-                            color: colors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        InfoButton(
-                          tooltip: l10n.rkwTestDeeperInfo,
-                          title: l10n.rkwTestDeeper,
-                          lead: const _DeeperModes(),
-                          body: l10n.rkwTestDeeperBody,
-                          compact: true,
-                        ),
-                      ],
-                    ),
                     Text(
-                      value ? l10n.rkwDeeperOn : l10n.rkwDeeperOff,
+                      l10n.rkwTestDeeper,
                       style: TextStyle(
-                        color: colors.textMuted,
-                        fontSize: 12,
-                        height: 1.3,
+                        color: colors.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
                       ),
+                    ),
+                    InfoButton(
+                      tooltip: l10n.rkwTestDeeperInfo,
+                      title: l10n.rkwTestDeeper,
+                      lead: const _DeeperModes(),
+                      body: l10n.rkwTestDeeperBody,
+                      compact: true,
                     ),
                   ],
                 ),
-              ),
-              Switch(
-                value: value,
-                activeThumbColor: colors.accent,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: onChanged,
-              ),
-            ],
+                Text(
+                  value ? l10n.rkwDeeperOn : l10n.rkwDeeperOff,
+                  style: TextStyle(
+                    color: colors.textMuted,
+                    fontSize: 12,
+                    height: 1.3,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
+          Switch(
+            value: value,
+            activeThumbColor: colors.accent,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            onChanged: onChanged,
+          ),
+        ],
       ),
     );
   }

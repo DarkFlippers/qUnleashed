@@ -23,6 +23,9 @@ class _Client extends FakeAppClient {
 
   final bool connecting;
   final sizes = <String, int>{};
+
+  /// Holds the answer to `appExit` until completed, when set: a slow stop.
+  Completer<void>? exitHeld;
   final _events = StreamController<FlipperConnectionState>.broadcast();
 
   @override
@@ -55,6 +58,7 @@ class _Client extends FakeAppClient {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
+    if (request.hasAppExitRequest()) await exitHeld?.future;
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
       calls.add('storageStat($path)');
@@ -314,6 +318,31 @@ void main() {
       await pumpEventQueue();
       expect(lines, hasLength(1));
       expect(device.isLive, isFalse);
+    });
+
+    test('of a start waiting on the last stop is its own once that stop '
+        'ends', () async {
+      final device = FlipperReaderKeyDevice(client);
+      await device.startEmulation('/ext/nfc/x.nfc', onLive: (_) {});
+      client.exitHeld = Completer();
+      // As after the link went: nobody waits for this stop.
+      final stopping = device.stopEmulation();
+      await pumpEventQueue();
+      final lines = <String>[];
+      final starting = device.startEmulation(
+        '/ext/nfc/x.nfc',
+        onLive: lines.add,
+      );
+      await pumpEventQueue();
+
+      client.exitHeld!.complete();
+      await stopping;
+      await starting;
+      client.push('Sec 0 key A ok\n');
+      await pumpEventQueue();
+
+      expect(device.isLive, isTrue);
+      expect(lines, ['Sec 0 key A ok\n']);
     });
 
     test('hands on the auths that come as the dump loads', () async {

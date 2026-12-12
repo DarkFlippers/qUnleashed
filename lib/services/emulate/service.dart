@@ -113,8 +113,12 @@ class EmulateService {
       _closedThere = _client
           .appStateStream()
           .where((s) => s.state == AppState.APP_CLOSED)
-          // The link's errors are the link's to report.
-          .listen((_) => _closedOnFlipper(onClosed), onError: (Object _) {});
+          .listen(
+            (_) => _closedOnFlipper(onClosed),
+            // The link's errors are the link's to report.
+            onError: (Object e) =>
+                LogService.info('[Emulate] watch for APP_CLOSED failed: $e'),
+          );
     } else if (_stopFuture == null) {
       // Failed with nothing open: no stop is coming to let these go.
       _release();
@@ -128,9 +132,7 @@ class EmulateService {
     // The close a stop asked for: it is not running by then.
     if (!_running) return;
     LogService.info('[Emulate] the app closed on the Flipper');
-    _running = false;
-    // Not reset by a start: the next press would take itself for sent.
-    _txHeld = false;
+    _markStopped();
     _activeKey = null;
     _release();
     onClosed?.call();
@@ -498,9 +500,7 @@ class EmulateService {
   Future<void> _doStopOnDevice() async {
     try {
       if (!_running) return;
-      _running = false;
-      _txHeld = false;
-      _sceneLoaded = false;
+      _markStopped();
 
       // The handler goes on at creation, not at the await below. `_safeExit`
       // sits between the two and spans event-loop turns, and a future that
@@ -531,6 +531,14 @@ class EmulateService {
       _release();
       _stopFuture = null;
     }
+  }
+
+  /// Nothing runs, so nothing is keyed or loaded.
+  void _markStopped() {
+    _running = false;
+    // Not reset by a start: the next press would take itself for sent.
+    _txHeld = false;
+    _sceneLoaded = false;
   }
 
   /// Lets go of the session a start bound, and of the link and the app it

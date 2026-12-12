@@ -1,6 +1,6 @@
-// Reading the card held to the Flipper for Classic for registration: the NFC app is
-// opened over RPC with no file, sent "read_uid", and answers with one line
-// once a card is there. The app is closed again however the read ends: left
+// Reading the card held to the Flipper for Classic for registration: the NFC
+// app is opened over RPC with no file, sent "read_uid", and answers with one
+// line once a card is there. The app is closed again however the read ends: left
 // open, the capture after it would find the Flipper busy.
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';

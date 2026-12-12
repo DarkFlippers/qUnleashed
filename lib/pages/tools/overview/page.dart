@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../../components/cardlist.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
+import '../../../theme/colors/category.dart';
 import '../../../theme/theme.dart';
 import '../../../services/assembler/controller.dart';
 import '../paint/manager/page.dart';
@@ -30,8 +31,8 @@ import '../../../services/connection/link_service.dart';
 class ToolsPage extends StatelessWidget {
   const ToolsPage({super.key, this.pickDump});
 
-  /// Where Classic for registration picks a saved dump from: the archive, which the
-  /// shell owns (ADR 0006).
+  /// Where Classic for registration picks a saved dump from: the archive,
+  /// which the shell owns (ADR 0006).
   final DumpPicker? pickDump;
 
   /// [localReady] is whether this computer can compile right now, which is
@@ -86,20 +87,20 @@ class ToolsPage extends StatelessWidget {
     ToolGroup(
       header: ToolCardHeader(
         iconAsset: 'assets/ic/fileformat/nfc.svg',
-        iconColor: const Color(0xFF34C7A4),
+        iconColor: ArchiveCategoryColor.nfc.color,
         title: s.toolsGroupNfc,
       ),
       items: [
         ToolItemModel(
           iconAsset: 'assets/ic/app/mifare-key.svg',
-          iconColor: const Color(0xFF34C7A4),
+          iconColor: ArchiveCategoryColor.nfc.color,
           title: s.toolMifare,
           description: s.toolMifareSubtitle,
           routeBuilder: _buildRecoverPage,
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/app/ulc-key.svg',
-          iconColor: const Color(0xFF34C7A4),
+          iconColor: ArchiveCategoryColor.nfc.color,
           title: s.toolUlcRecovery,
           description: s.toolUlcRecoverySubtitle,
           routeBuilder: _buildUlcPage,
@@ -107,7 +108,7 @@ class ToolsPage extends StatelessWidget {
         ),
         ToolItemModel(
           iconAsset: 'assets/ic/app/reader.svg',
-          iconColor: const Color(0xFF34C7A4),
+          iconColor: ArchiveCategoryColor.nfc.color,
           title: s.toolReaderKeys,
           description: s.toolReaderKeysSubtitle,
           routeBuilder: (context) => ReaderKeyWizardPage(
