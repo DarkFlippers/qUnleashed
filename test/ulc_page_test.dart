@@ -325,7 +325,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('does not prove the card is genuine'),
+      find.textContaining('does not prove the tag is genuine'),
       findsOneWidget,
     );
   });
@@ -353,7 +353,7 @@ void main() {
     await tester.pumpWidget(_app(UlcFakeClient(), FakeUlcRecoverer()));
     await tester.pumpAndSettle();
 
-    expect(find.text('No cards waiting on this Flipper'), findsOneWidget);
+    expect(find.text('No tags waiting on this Flipper'), findsOneWidget);
     expect(find.textContaining('Recover Key'), findsOneWidget);
   });
 }

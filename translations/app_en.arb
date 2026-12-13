@@ -3794,7 +3794,7 @@
 
   "toolsGroupNfc": "NFC",
   "@toolsGroupNfc": {
-    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
+    "description": "Heading of the tool group for NFC tags: recovering their keys and making one a reader accepts. NFC is a technology name; leave it as is."
   },
 
   "toolsGroupFileUtils": "File utils",
@@ -3804,7 +3804,7 @@
 
   "toolMifare": "Recover MIFARE Keys",
   "@toolMifare": {
-    "description": "Tool that recovers card keys from Flipper log files. MIFARE is a card technology name."
+    "description": "Tool that recovers tag keys from Flipper log files. MIFARE is an NFC technology name; leave it as is."
   },
 
   "toolMifareSubtitle": "Recover keys from .mfkey32.log + .nested.log",
@@ -4705,12 +4705,12 @@
 
   "mfAttackFailed": "Recovery failed for this sector key.",
   "@mfAttackFailed": {
-    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a tag's nonces. The run carries on with the other sector keys and saves the keys it found."
   },
 
   "mfAttackUnavailable": "Key recovery is unavailable on this build.",
   "@mfAttackUnavailable": {
-    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the tag or the collected data."
   },
 
   "mfLogAllDropped": "None of the {count} line(s) in the tag log could be read. Collect the nonces again on the device.",
@@ -4733,7 +4733,7 @@
     }
   },
 
-  "mfNoCandidates": "No candidate keys could be generated for {keys}, so nothing was written for this card. Re-collect those nonces on the device.",
+  "mfNoCandidates": "No candidate keys could be generated for {keys}, so nothing was written for this tag. Re-collect those nonces on the device.",
   "@mfNoCandidates": {
     "description": "Note when no candidate keys could be built. {keys} names the affected sector keys.",
     "placeholders": {
@@ -4801,12 +4801,12 @@
     "description": "Note when the candidate generator is missing from the build."
   },
 
-  "mfOutOfMemory": "Not enough memory to build the candidate list for this card — collect fewer sectors at a time.",
+  "mfOutOfMemory": "Not enough memory to build the candidate list for this tag — collect fewer sectors at a time.",
   "@mfOutOfMemory": {
     "description": "Note when candidate generation ran out of memory."
   },
 
-  "mfCandidatesFailed": "Candidate generation failed for this card; nothing was written.",
+  "mfCandidatesFailed": "Candidate generation failed for this tag; nothing was written.",
   "@mfCandidatesFailed": {
     "description": "Note when candidate generation failed for an unknown reason."
   },
@@ -4837,27 +4837,27 @@
 
   "mfSourceReader": "Reader",
   "@mfSourceReader": {
-    "description": "Group heading for keys captured while the Flipper emulated a card against a reader."
+    "description": "Group heading for keys captured while the Flipper emulated a tag at a reader."
   },
 
-  "mfSourceReaderHint": "Keys a reader used against your emulated card · .mfkey32.log",
+  "mfSourceReaderHint": "Keys a reader used against your emulated tag · .mfkey32.log",
   "@mfSourceReaderHint": {
     "description": "Explanation of the Reader group. The file name is literal."
   },
 
-  "mfSourceCard": "Card",
+  "mfSourceCard": "Tag",
   "@mfSourceCard": {
-    "description": "Group heading for keys recovered from a card that was scanned."
+    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."
   },
 
-  "mfSourceCardHint": "Keys recovered from a card you scanned · .nested.log",
+  "mfSourceCardHint": "Keys recovered from a tag you scanned · .nested.log",
   "@mfSourceCardHint": {
-    "description": "Explanation of the Card group. The file name is literal."
+    "description": "Explanation of the Tag group. The file name is literal."
   },
 
-  "mfCardTitle": "Card {cuid}",
+  "mfCardTitle": "Tag {cuid}",
   "@mfCardTitle": {
-    "description": "Heading of the result group for one card, named by its identifier.",
+    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label.",
     "placeholders": {
       "cuid": {
         "type": "String"
@@ -4867,12 +4867,12 @@
 
   "mfKindWeakNested": "weak nested",
   "@mfKindWeakNested": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
 
   "mfKindStaticNonce": "static nonce",
   "@mfKindStaticNonce": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
 
   "mfKindCorruptLog": "unreadable log lines",
@@ -4895,12 +4895,12 @@
 
   "mfTagAlreadyInDict": "already in dict",
   "@mfTagAlreadyInDict": {
-    "description": "Tag on a recovered key that the key dictionary already held. Lowercase."
+    "description": "Badge on a recovered key that the key dictionary already held. Lowercase."
   },
 
   "mfTagNew": "new",
   "@mfTagNew": {
-    "description": "Tag on a key that was not in the dictionary before. Lowercase."
+    "description": "Badge on a key that was not in the dictionary before. Lowercase."
   },
 
   "mfCandidateKeys": "{count} candidate keys → {file}",
@@ -4916,13 +4916,13 @@
     }
   },
 
-  "mfCandidateExplainer": "Possible keys for this card — the correct ones are among them.",
+  "mfCandidateExplainer": "Possible keys for this tag — the correct ones are among them.",
   "@mfCandidateExplainer": {
     "description": "Explanation under a candidate key dictionary result."
   },
-  "mfVerifyOnDevice": "Now read the same card on your Flipper. It tries these candidates against the card itself, which can take several minutes per card.",
+  "mfVerifyOnDevice": "Now read the same tag on your Flipper so it can try these candidates. That can take several minutes per tag.",
   "@mfVerifyOnDevice": {
-    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical card."
+    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical tag."
   },
   "mfCandidatesAlso": "{base} · candidate keys saved too",
   "@mfCandidatesAlso": {
@@ -4978,7 +4978,7 @@
   },
   "mfCandidatesStopped": "Stopped before the candidate keys were saved.",
   "@mfCandidatesStopped": {
-    "description": "Summary row for a card whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
+    "description": "Summary row for a tag whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
   },
   "mfStoppedNothingYet": "Stopped before any key was attempted.",
   "@mfStoppedNothingYet": {
@@ -5062,7 +5062,7 @@
     }
   },
 
-  "mfErrorNoLogs": "No .mfkey32.log or .nested.log found. Collect nonces on the device (emulate a card against a reader, or read a card with a known key), then sync and retry.",
+  "mfErrorNoLogs": "No .mfkey32.log or .nested.log found. Collect nonces on the device (emulate a tag at a reader, or read a tag with a known key), then sync and retry.",
   "@mfErrorNoLogs": {
     "description": "Error shown when the Flipper carries no nonce logs. The file names are literal."
   },
@@ -9084,35 +9084,35 @@
   "toolUlcRecovery": "Recover Ultralight-C Keys",
   "@toolUlcRecovery": {"description": "Title of the Ultralight-C key recovery tool on the tools overview page."},
 
-  "toolUlcRecoverySubtitle": "Find the key of a counterfeit card the Flipper read",
-  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool."},
+  "toolUlcRecoverySubtitle": "Find the key of a counterfeit tag the Flipper read",
+  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
 
   "ulcTitle": "Recover Ultralight-C Keys",
   "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
 
-  "ulcCardsTitle": "Cards waiting",
-  "@ulcCardsTitle": {"description": "Header above the list of cards the Flipper has collected challenges for."},
+  "ulcCardsTitle": "Tags waiting",
+  "@ulcCardsTitle": {"description": "Header above the list of tags the Flipper has collected challenges for."},
 
-  "ulcNoCards": "No cards waiting on this Flipper",
+  "ulcNoCards": "No tags waiting on this Flipper",
   "@ulcNoCards": {"description": "Shown when the device holds no Ultralight-C challenge files."},
 
-  "ulcNoCardsHint": "Read an Ultralight-C card in the NFC app, then choose Recover Key. Until you send the key back, the card has no key on it - so it is best to finish in one sitting.",
-  "@ulcNoCardsHint": {"description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."},
+  "ulcNoCardsHint": "Read an Ultralight-C tag in the NFC app, then choose Recover Key. Until you send the key back, the tag has no key on it - so it is best to finish in one sitting.",
+  "@ulcNoCardsHint": {"description": "Hint under the empty tag list, naming the firmware action that creates these files and saying once what it costs."},
 
-  "ulcRefreshed": "{count, plural, =0{No cards waiting} one{1 card waiting} other{{count} cards waiting}}",
-  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the cards found.", "placeholders": {"count": {"type": "int"}}},
+  "ulcRefreshed": "{count, plural, =0{No tags waiting} one{1 tag waiting} other{{count} tags waiting}}",
+  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the tags in the Tags waiting list. The =0 form is deliberate here: keep it.", "placeholders": {"count": {"type": "int"}}},
 
   "ulcRestoreWaiting": "Key ready to restore",
-  "@ulcRestoreWaiting": {"description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."},
+  "@ulcRestoreWaiting": {"description": "Line under a tag's UID in the Tags waiting list: its key is already recovered and waiting on the Flipper, so the next step is on the Flipper (read the tag in the NFC app and choose Finish Key Recovery), not another search."},
 
-  "ulcCard": "Card",
-  "@ulcCard": {"description": "Label for the card''s UID."},
+  "ulcCard": "Tag",
+  "@ulcCard": {"description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
 
   "ulcChip": "Chip",
   "@ulcChip": {"description": "Label for the counterfeit chip the firmware identified."},
 
   "ulcGenerator": "Generator",
-  "@ulcGenerator": {"description": "Label for which nonce generator the card''s challenges come from."},
+  "@ulcGenerator": {"description": "Label for which nonce generator the tag's challenges come from."},
 
   "ulcCollected": "Collected",
   "@ulcCollected": {"description": "Row label for how many challenges the file carries."},
@@ -9145,9 +9145,9 @@
   "@ulcStopCancel": {"description": "Button that dismisses the stop dialog."},
 
   "ulcBack": "Back to the list",
-  "@ulcBack": {"description": "Button that closes the open card."},
+  "@ulcBack": {"description": "Button under an opened tag's details that closes them and shows the Tags waiting list again."},
 
-  "ulcLoading": "Reading the card''s challenges...",
+  "ulcLoading": "Reading the tag''s challenges...",
   "@ulcLoading": {"description": "Shown while a challenge file is being read off the device."},
 
   "ulcSearchStep": "Search {step} of {total}",
@@ -9172,12 +9172,12 @@
   "@ulcStopping": {"description": "Shown between a stop being asked for and the engine returning."},
 
   "ulcKeyFound": "Key recovered",
-  "@ulcKeyFound": {"description": "Header of the result card once all sixteen bytes are in."},
+  "@ulcKeyFound": {"description": "Header of the result panel once all sixteen bytes are in."},
 
   "ulcTook": "Found in {time}",
   "@ulcTook": {"description": "How long the recovery took, as m:ss.", "placeholders": {"time": {"type": "String"}}},
 
-  "ulcParityNote": "The lowest bit of every byte is clear. The card ignores those bits, so this key works on it - it is just not written exactly the way the card''s own key is.",
+  "ulcParityNote": "The lowest bit of every byte is clear. The tag ignores those bits, so this key works on it - it is just not written exactly the way the tag''s own key is.",
   "@ulcParityNote": {"description": "Explains why the recovered key is not literally the original."},
 
   "ulcRetryDict": "Add it to the dictionary again",
@@ -9188,7 +9188,7 @@
   "ulcSaved": "Written to {path}",
   "@ulcSaved": {"description": "Confirms where the restore file was written.", "placeholders": {"path": {"type": "String"}}},
 
-  "ulcSavedHint": "Read the card in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the card, proves it, and then clears both files.",
+  "ulcSavedHint": "Read the tag in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the tag, proves it, and then clears both files.",
   "@ulcSavedHint": {"description": "Tells the user what to do on the device once the key has been sent."},
 
   "ulcDictAdded": "Added to the Ultralight-C dictionary",
@@ -9209,28 +9209,28 @@
   "ulcErrUid": "The UID in that file is missing or malformed.",
   "@ulcErrUid": {"description": "Error for a challenge file whose UID field is unusable."},
 
-  "ulcErrUidMismatch": "That file holds a different card''s UID, so it was renamed or copied. The key it produced would belong to another card.",
+  "ulcErrUidMismatch": "That file holds a different tag''s UID, so it was renamed or copied. The key it produced would belong to another tag.",
   "@ulcErrUidMismatch": {"description": "Error for a challenge file whose contents do not match its name."},
 
   "ulcErrWiped": "That file does not say how much of the key was collected.",
   "@ulcErrWiped": {"description": "Error for a challenge file with a missing or impossible page count."},
 
-  "ulcErrNonce": "One of the card''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
+  "ulcErrNonce": "One of the tag''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
   "@ulcErrNonce": {"description": "Error for a challenge file with a missing, short or all-zero nonce."},
 
-  "ulcErrUnfinished": "This card is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
-  "@ulcErrUnfinished": {"description": "Error for a card whose challenge collection was interrupted."},
+  "ulcErrUnfinished": "This tag is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
+  "@ulcErrUnfinished": {"description": "Error for a tag whose challenge collection was interrupted."},
 
-  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the card is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
-  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."},
+  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the tag is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
+  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the tag's nonces. The second sentence matters: the app must not tell a user their tag is genuine."},
 
-  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same card. Collect them again.",
+  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same tag. Collect them again.",
   "@ulcErrNothingMatched": {"description": "Error when an exhaustive search found no key."},
 
   "ulcErrNothingMatchedLate": "Searched everything for this part of the key and found nothing, which means an earlier part was wrong. All four parts have been dropped, so starting again searches from the beginning.",
   "@ulcErrNothingMatchedLate": {"description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."},
 
-  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this card to recover. Read it in the NFC app and choose Recover Key again.",
+  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this tag to recover. Read it in the NFC app and choose Recover Key again.",
   "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
 
   "ulcErrEngineFault": "The recovery engine is not available in this build.",
@@ -9243,7 +9243,7 @@
   "@ulcErrDict": {"description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."},
 
   "ulcNotConnected": "This Flipper is no longer connected. Reconnect to send the key.",
-  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."},
+  "@ulcNotConnected": {"description": "Shown under the buttons when the link the tag list was read over has gone, so nothing can be written."},
 
   "settingsAppUpdatesTitle": "App updates",
   "@settingsAppUpdatesTitle": {
@@ -10005,7 +10005,7 @@
   },
 
   "toolReaderKeys": "Classic for registration",
-  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Throughout this tool, a tag is any NFC tag: a card, a key fob or a sticker. Use your language's general word for an NFC tag, not the one for a card."},
+  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
 
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a tag at it",
   "@toolReaderKeysSubtitle": {"description": "One-line description under Classic for registration (toolReaderKeys) on the Tools page. 'it' is the reader."},
@@ -10178,7 +10178,7 @@
   "@rkwCardType": {"description": "A tag type. size is Mini, 1K, 2K or 4K.", "placeholders": {"size": {"type": "String"}}},
 
   "rkwStepCard": "Tag",
-  "@rkwStepCard": {"description": "First of the wizard's steps, a noun: the NFC tag the Flipper will be, picked in this step."},
+  "@rkwStepCard": {"description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
 
   "rkwStepCardDone": "Tag {uid}",
   "@rkwStepCardDone": {"description": "The first step once done. uid is the tag's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
