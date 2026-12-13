@@ -132,8 +132,15 @@ void main() {
         .map((r) => r.enabled);
     expect(enabled(), everyElement(isTrue));
 
-    final hold = Completer<void>();
-    final build = controller.runBuild('test', () => hold.future);
+    // Started on the real zone, so that a failure below still lets the
+    // teardown end the build: the assembler is one for the whole file, and a
+    // build left running on the fake zone fails the tests after this too.
+    late Completer<void> hold;
+    late Future<void> build;
+    await tester.runAsync(() async {
+      hold = Completer<void>();
+      build = controller.runBuild('test', () => hold.future);
+    });
     addTearDown(() {
       if (!hold.isCompleted) hold.complete();
     });

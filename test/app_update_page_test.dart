@@ -219,6 +219,12 @@ void main() {
         reason: 'and the row draws it chosen',
       );
       expect(drawnChosen(tester, find.text(l10n.appUpdateChannelDev)), isFalse);
+      // Nothing to install now and nothing on offer, but not busy: the rows
+      // follow `busy` alone, not whether an update is available. #682.
+      expect(
+        drawnEnabled(tester, find.text(l10n.appUpdateChannelStable)),
+        isTrue,
+      );
       // 0.18.1 is the release, older than this dev build of 0.18.2.
       expect(find.text(l10n.appUpdateUpToDate), findsOneWidget);
     });

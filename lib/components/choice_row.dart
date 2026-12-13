@@ -49,8 +49,7 @@ class ChoiceRow extends StatelessWidget {
 
   /// False while the list cannot be chosen from, as Flibler's and App
   /// updates' are while they are busy. Taking no tap then is the holder's to
-  /// arrange; this draws the row faded, as the selectable tile in
-  /// `pages/option/pages/widgets.dart` is, and announces it as disabled. An
+  /// arrange; this draws the row faded and announces it as disabled. An
   /// `InkWell` with no tap drops the action and says nothing of it, so without
   /// this a screen reader read the option like any other. #682.
   final bool enabled;
