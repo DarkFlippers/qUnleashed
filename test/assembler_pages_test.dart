@@ -5,6 +5,7 @@ import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/pages/flibler/page.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
@@ -123,7 +124,11 @@ void main() {
     final controller = AssemblerController.instance;
     await controller.loadSettings();
     await _pumpPage(tester, AssemblerSettingsPage(remote: _StubRemote()));
-    expect(drawnEnabled(tester, find.text('Build server')), isTrue);
+    // Every list on the page: where the assembler runs, the backend alone.
+    Iterable<bool> enabled() => tester
+        .widgetList<ChoiceRow>(find.byType(ChoiceRow))
+        .map((r) => r.enabled);
+    expect(enabled(), everyElement(isTrue));
 
     final hold = Completer<void>();
     final build = controller.runBuild('test', () => hold.future);
@@ -132,15 +137,15 @@ void main() {
     });
     await tester.pump();
     expect(controller.busy, isTrue, reason: 'premise');
-    expect(drawnEnabled(tester, find.text('Automatic')), isFalse);
-    expect(drawnEnabled(tester, find.text('Build server')), isFalse);
+    expect(enabled(), isNotEmpty);
+    expect(enabled(), everyElement(isFalse));
 
     await tester.runAsync(() async {
       hold.complete();
       await build;
     });
     await tester.pump();
-    expect(drawnEnabled(tester, find.text('Build server')), isTrue);
+    expect(enabled(), everyElement(isTrue));
   });
 
   testWidgets('settings page offers a build backend choice', (tester) async {
