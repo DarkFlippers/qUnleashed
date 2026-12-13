@@ -229,6 +229,8 @@ void main() {
       installer.gate = Completer<void>();
       final c = await started(tester);
       await show(tester, c, const AppUpdatesSettingsPage());
+      final stable = find.text(l10n.appUpdateChannelStable);
+      expect(drawnEnabled(tester, stable), isTrue);
 
       await tester.runAsync(() async {
         await tester.tap(find.text(l10n.appUpdateInstall));
@@ -236,6 +238,11 @@ void main() {
       });
       await tester.pump();
       expect(c.busy, isTrue);
+      expect(
+        drawnEnabled(tester, stable),
+        isFalse,
+        reason: 'nor is a channel, and the row says so: #682',
+      );
       final check = tester.widget<OutlinedButton>(
         find.ancestor(
           of: find.text(l10n.appUpdateCheckNow),

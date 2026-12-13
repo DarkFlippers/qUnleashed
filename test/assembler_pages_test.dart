@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dartufbt/dartufbt.dart';
@@ -111,6 +112,35 @@ void main() {
 
     controller.setChannel(UfbtUpdateChannel.release);
     expect(tester.takeException(), isNull);
+  });
+
+  // A choice made mid-build is refused - `GroupedCardList` gets no tap - so
+  // the rows have to look and read as unavailable until it ends. #682.
+  testWidgets('settings page shows its choices unavailable during a build', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(const {});
+    final controller = AssemblerController.instance;
+    await controller.loadSettings();
+    await _pumpPage(tester, AssemblerSettingsPage(remote: _StubRemote()));
+    expect(drawnEnabled(tester, find.text('Build server')), isTrue);
+
+    final hold = Completer<void>();
+    final build = controller.runBuild('test', () => hold.future);
+    addTearDown(() {
+      if (!hold.isCompleted) hold.complete();
+    });
+    await tester.pump();
+    expect(controller.busy, isTrue, reason: 'premise');
+    expect(drawnEnabled(tester, find.text('Automatic')), isFalse);
+    expect(drawnEnabled(tester, find.text('Build server')), isFalse);
+
+    await tester.runAsync(() async {
+      hold.complete();
+      await build;
+    });
+    await tester.pump();
+    expect(drawnEnabled(tester, find.text('Build server')), isTrue);
   });
 
   testWidgets('settings page offers a build backend choice', (tester) async {
