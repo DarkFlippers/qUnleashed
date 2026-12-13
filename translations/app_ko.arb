@@ -212,25 +212,25 @@
   "@diagnosticsShareTitle": {
     "description": "Label of the switch that decides whether errors and crashes are sent to the developers. On by default. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
-  "diagnosticsShareSubtitle": "오류와 충돌은 수정될 수 있도록 자동으로 전송됩니다. 카드 데이터, 키, 캡처는 절대 전송되지 않습니다.",
+  "diagnosticsShareSubtitle": "오류와 충돌은 수정될 수 있도록 자동으로 전송됩니다. 태그 데이터, 키, 캡처는 절대 전송되지 않습니다.",
   "@diagnosticsShareSubtitle": {
-    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles card dumps, keys and radio captures, and the user has no way to verify the claim themselves."
+    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
   "diagnosticsReplayTitle": "화면 녹화 포함",
   "@diagnosticsReplayTitle": {
     "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. On by default, and only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
   },
-  "diagnosticsReplaySubtitle": "녹화는 앱이 열려 있는 동안 계속 실행되며, 문제가 생길 때만 기기를 떠납니다. 카드 바이트, 신호 그래프, Flipper 화면은 녹화에서 가려집니다.",
+  "diagnosticsReplaySubtitle": "녹화는 앱이 열려 있는 동안 계속 실행되며, 문제가 생길 때만 기기를 떠납니다. 태그 바이트, 신호 그래프, Flipper 화면은 녹화에서 가려집니다.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
   "diagnosticsNoticeTitle": "실패 내용은 개발자와 공유됩니다",
   "@diagnosticsNoticeTitle": {
     "description": "Heading of the one-time notice shown on the first launch, and once more for people already using the app when sharing was added. States the fact rather than asking a question, because reporting is already on while the notice is on screen - it is a notice, not a consent prompt."
   },
-  "diagnosticsNoticeBody": "문제가 생기면 오류와 충돌이 앱 버전 및 해당 빌드 정보와 함께 자동으로 전송됩니다. Android와 iOS에서는 화면 녹화도 함께 전송됩니다. 카드 데이터, 키, 캡처, 위치는 그 녹화에서 가려지며 절대 전송되지 않습니다. 지금 끄거나 언제든지 설정 → 진단에서 끌 수 있습니다.",
+  "diagnosticsNoticeBody": "문제가 생기면 오류와 충돌이 앱 버전 및 해당 빌드 정보와 함께 자동으로 전송됩니다. Android와 iOS에서는 화면 녹화도 함께 전송됩니다. 태그 데이터, 키, 캡처, 위치는 그 녹화에서 가려지며 절대 전송되지 않습니다. 지금 끄거나 언제든지 설정 → 진단에서 끌 수 있습니다.",
   "@diagnosticsNoticeBody": {
-    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead."
+    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead. Tag data is what the app reads off NFC and RFID tags."
   },
   "diagnosticsNoticeTurnOff": "끄기",
   "@diagnosticsNoticeTurnOff": {
@@ -3132,7 +3132,7 @@
   },
   "toolsGroupNfc": "NFC",
   "@toolsGroupNfc": {
-    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
+    "description": "Heading of the tool group for NFC tags: recovering their keys and making one a reader accepts. NFC is a technology name; leave it as is."
   },
   "toolsGroupFileUtils": "파일 도구",
   "@toolsGroupFileUtils": {
@@ -3140,7 +3140,7 @@
   },
   "toolMifare": "MIFARE 키 복구",
   "@toolMifare": {
-    "description": "Tool that recovers card keys from Flipper log files. MIFARE is a card technology name."
+    "description": "Tool that recovers tag keys from Flipper log files. MIFARE is an NFC technology name; leave it as is."
   },
   "toolMifareSubtitle": ".mfkey32.log + .nested.log에서 키를 복구합니다",
   "@toolMifareSubtitle": {
@@ -3894,11 +3894,11 @@
   },
   "mfAttackFailed": "이 섹터 키의 복구에 실패했습니다.",
   "@mfAttackFailed": {
-    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a tag's nonces. The run carries on with the other sector keys and saves the keys it found."
   },
   "mfAttackUnavailable": "이 빌드에서는 키 복구를 사용할 수 없습니다.",
   "@mfAttackUnavailable": {
-    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the tag or the collected data."
   },
   "mfLogAllDropped": "태그 로그의 {count}개 줄을 모두 읽을 수 없었습니다. 기기에서 논스를 다시 수집하세요.",
   "@mfLogAllDropped": {
@@ -3918,7 +3918,7 @@
       }
     }
   },
-  "mfNoCandidates": "{keys}에 대한 후보 키를 생성할 수 없어 이 카드에는 아무것도 기록하지 않았습니다. 기기에서 해당 논스를 다시 수집하세요.",
+  "mfNoCandidates": "{keys}에 대한 후보 키를 생성할 수 없어 이 태그에는 아무것도 기록하지 않았습니다. 기기에서 해당 논스를 다시 수집하세요.",
   "@mfNoCandidates": {
     "description": "Note when no candidate keys could be built. {keys} names the affected sector keys.",
     "placeholders": {
@@ -3979,11 +3979,11 @@
   "@mfCandidatesUnavailable": {
     "description": "Note when the candidate generator is missing from the build."
   },
-  "mfOutOfMemory": "이 카드의 후보 목록을 만들 메모리가 부족합니다 — 한 번에 더 적은 섹터를 수집하세요.",
+  "mfOutOfMemory": "이 태그의 후보 목록을 만들 메모리가 부족합니다 — 한 번에 더 적은 섹터를 수집하세요.",
   "@mfOutOfMemory": {
     "description": "Note when candidate generation ran out of memory."
   },
-  "mfCandidatesFailed": "이 카드의 후보 생성에 실패했으며 아무것도 기록되지 않았습니다.",
+  "mfCandidatesFailed": "이 태그의 후보 생성에 실패했으며 아무것도 기록되지 않았습니다.",
   "@mfCandidatesFailed": {
     "description": "Note when candidate generation failed for an unknown reason."
   },
@@ -4009,23 +4009,23 @@
   },
   "mfSourceReader": "리더",
   "@mfSourceReader": {
-    "description": "Group heading for keys captured while the Flipper emulated a card against a reader."
+    "description": "Group heading for keys captured while the Flipper emulated a tag at a reader."
   },
-  "mfSourceReaderHint": "리더가 에뮬레이션된 카드에 사용한 키 · .mfkey32.log",
+  "mfSourceReaderHint": "리더가 에뮬레이션된 태그에 사용한 키 · .mfkey32.log",
   "@mfSourceReaderHint": {
     "description": "Explanation of the Reader group. The file name is literal."
   },
-  "mfSourceCard": "카드",
+  "mfSourceCard": "태그",
   "@mfSourceCard": {
-    "description": "Group heading for keys recovered from a card that was scanned."
+    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "mfSourceCardHint": "스캔한 카드에서 복구한 키 · .nested.log",
+  "mfSourceCardHint": "스캔한 태그에서 복구한 키 · .nested.log",
   "@mfSourceCardHint": {
-    "description": "Explanation of the Card group. The file name is literal."
+    "description": "Explanation of the Tag group. The file name is literal."
   },
-  "mfCardTitle": "카드 {cuid}",
+  "mfCardTitle": "태그 {cuid}",
   "@mfCardTitle": {
-    "description": "Heading of the result group for one card, named by its identifier.",
+    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card.",
     "placeholders": {
       "cuid": {
         "type": "String"
@@ -4034,11 +4034,11 @@
   },
   "mfKindWeakNested": "weak nested",
   "@mfKindWeakNested": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
   "mfKindStaticNonce": "static nonce",
   "@mfKindStaticNonce": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
   "mfKindCorruptLog": "읽을 수 없는 로그 줄",
   "@mfKindCorruptLog": {
@@ -4058,11 +4058,11 @@
   },
   "mfTagAlreadyInDict": "사전에 이미 있음",
   "@mfTagAlreadyInDict": {
-    "description": "Tag on a recovered key that the key dictionary already held. Lowercase."
+    "description": "Badge on a recovered key that the key dictionary already held. Lowercase."
   },
   "mfTagNew": "신규",
   "@mfTagNew": {
-    "description": "Tag on a key that was not in the dictionary before. Lowercase."
+    "description": "Badge on a key that was not in the dictionary before. Lowercase."
   },
   "mfCandidateKeys": "후보 키 {count}개 → {file}",
   "@mfCandidateKeys": {
@@ -4076,13 +4076,13 @@
       }
     }
   },
-  "mfCandidateExplainer": "이 카드에 가능한 키입니다 — 올바른 키가 그 안에 있습니다.",
+  "mfCandidateExplainer": "이 태그에 가능한 키입니다 — 올바른 키가 그 안에 있습니다.",
   "@mfCandidateExplainer": {
     "description": "Explanation under a candidate key dictionary result."
   },
-  "mfVerifyOnDevice": "이제 Flipper로 같은 카드를 읽으세요. 기기가 이 후보들을 카드에 직접 대조하며, 카드마다 몇 분이 걸릴 수 있습니다.",
+  "mfVerifyOnDevice": "이제 Flipper로 같은 태그를 읽어 이 후보들을 시도하게 하세요. 태그마다 몇 분이 걸릴 수 있습니다.",
   "@mfVerifyOnDevice": {
-    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical card."
+    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical tag."
   },
   "mfCandidatesAlso": "{base} · 후보 키도 저장됨",
   "@mfCandidatesAlso": {
@@ -4138,7 +4138,7 @@
   },
   "mfCandidatesStopped": "후보 키를 저장하기 전에 중지되었습니다.",
   "@mfCandidatesStopped": {
-    "description": "Summary row for a card whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
+    "description": "Summary row for a tag whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
   },
   "mfStoppedNothingYet": "키를 하나도 시도하기 전에 중지되었습니다.",
   "@mfStoppedNothingYet": {
@@ -4212,7 +4212,7 @@
       }
     }
   },
-  "mfErrorNoLogs": ".mfkey32.log 또는 .nested.log를 찾을 수 없습니다. 기기에서 논스를 수집한 뒤(리더에 카드를 에뮬레이션하거나 알려진 키로 카드를 읽기) 동기화하고 다시 시도하세요.",
+  "mfErrorNoLogs": ".mfkey32.log 또는 .nested.log를 찾을 수 없습니다. 기기에서 논스를 수집한 뒤(리더에 태그를 에뮬레이션하거나 알려진 키로 태그를 읽기) 동기화하고 다시 시도하세요.",
   "@mfErrorNoLogs": {
     "description": "Error shown when the Flipper carries no nonce logs. The file names are literal."
   },
@@ -7581,29 +7581,29 @@
   "@toolUlcRecovery": {
     "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
   },
-  "toolUlcRecoverySubtitle": "Flipper가 읽은 위조 카드의 키를 찾습니다",
+  "toolUlcRecoverySubtitle": "Flipper가 읽은 위조 태그의 키를 찾습니다",
   "@toolUlcRecoverySubtitle": {
-    "description": "One-line description of the Ultralight-C key recovery tool."
+    "description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
   "ulcTitle": "Ultralight-C 키 복구",
   "@ulcTitle": {
     "description": "Title of the Ultralight-C key recovery page."
   },
-  "ulcCardsTitle": "대기 중인 카드",
+  "ulcCardsTitle": "대기 중인 태그",
   "@ulcCardsTitle": {
-    "description": "Header above the list of cards the Flipper has collected challenges for."
+    "description": "Header above the list of tags the Flipper has collected challenges for."
   },
-  "ulcNoCards": "이 Flipper에 대기 중인 카드가 없습니다",
+  "ulcNoCards": "이 Flipper에 대기 중인 태그가 없습니다",
   "@ulcNoCards": {
     "description": "Shown when the device holds no Ultralight-C challenge files."
   },
-  "ulcNoCardsHint": "NFC 앱에서 Ultralight-C 카드를 읽은 뒤 \"Recover Key\"를 선택하세요. 키를 다시 보내기 전까지 카드에는 키가 없으므로 한 번에 끝내는 것이 좋습니다.",
+  "ulcNoCardsHint": "NFC 앱에서 Ultralight-C 태그를 읽은 뒤 \"Recover Key\"를 선택하세요. 키를 다시 보내기 전까지 태그에는 키가 없으므로 한 번에 끝내는 것이 좋습니다.",
   "@ulcNoCardsHint": {
-    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+    "description": "Hint under the empty tag list, naming the firmware action that creates these files and saying once what it costs."
   },
-  "ulcRefreshed": "{count, plural, =0{대기 중인 카드가 없습니다} other{대기 중인 카드 {count}개}}",
+  "ulcRefreshed": "{count, plural, =0{대기 중인 태그가 없습니다} other{대기 중인 태그 {count}개}}",
   "@ulcRefreshed": {
-    "description": "Toast after a manual refresh, counting the cards found.",
+    "description": "Toast after a manual refresh, counting the tags in the Tags waiting list. The =0 form is deliberate here: keep it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -7612,11 +7612,11 @@
   },
   "ulcRestoreWaiting": "복원할 키 준비됨",
   "@ulcRestoreWaiting": {
-    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+    "description": "Line under a tag's UID in the Tags waiting list: its key is already recovered and waiting on the Flipper, so the next step is on the Flipper (read the tag in the NFC app and choose Finish Key Recovery), not another search."
   },
-  "ulcCard": "카드",
+  "ulcCard": "태그",
   "@ulcCard": {
-    "description": "Label for the card''s UID."
+    "description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
   "ulcChip": "칩",
   "@ulcChip": {
@@ -7624,7 +7624,7 @@
   },
   "ulcGenerator": "생성기",
   "@ulcGenerator": {
-    "description": "Label for which nonce generator the card''s challenges come from."
+    "description": "Label for which nonce generator the tag's challenges come from."
   },
   "ulcCollected": "수집됨",
   "@ulcCollected": {
@@ -7673,9 +7673,9 @@
   },
   "ulcBack": "목록으로",
   "@ulcBack": {
-    "description": "Button that closes the open card."
+    "description": "Button under an opened tag's details that closes them and shows the Tags waiting list again."
   },
-  "ulcLoading": "카드의 챌린지를 읽는 중...",
+  "ulcLoading": "태그의 챌린지를 읽는 중...",
   "@ulcLoading": {
     "description": "Shown while a challenge file is being read off the device."
   },
@@ -7740,7 +7740,7 @@
   },
   "ulcKeyFound": "키 복구됨",
   "@ulcKeyFound": {
-    "description": "Header of the result card once all sixteen bytes are in."
+    "description": "Header of the result panel once all sixteen bytes are in."
   },
   "ulcTook": "{time} 만에 찾음",
   "@ulcTook": {
@@ -7751,7 +7751,7 @@
       }
     }
   },
-  "ulcParityNote": "모든 바이트의 최하위 비트가 0입니다. 카드는 이 비트를 무시하므로 이 키는 카드에서 작동합니다. 다만 카드 자체의 키와 정확히 같은 형태로 기록된 것은 아닙니다.",
+  "ulcParityNote": "모든 바이트의 최하위 비트가 0입니다. 태그는 이 비트를 무시하므로 이 키는 태그에서 작동합니다. 다만 태그 자체의 키와 정확히 같은 형태로 기록된 것은 아닙니다.",
   "@ulcParityNote": {
     "description": "Explains why the recovered key is not literally the original."
   },
@@ -7772,7 +7772,7 @@
       }
     }
   },
-  "ulcSavedHint": "NFC 앱에서 카드를 읽고 \"Finish Key Recovery\"를 선택하세요. Flipper가 키를 카드에 기록하고 확인한 뒤 두 파일을 모두 지웁니다.",
+  "ulcSavedHint": "NFC 앱에서 태그를 읽고 \"Finish Key Recovery\"를 선택하세요. Flipper가 키를 태그에 기록하고 확인한 뒤 두 파일을 모두 지웁니다.",
   "@ulcSavedHint": {
     "description": "Tells the user what to do on the device once the key has been sent."
   },
@@ -7800,7 +7800,7 @@
   "@ulcErrUid": {
     "description": "Error for a challenge file whose UID field is unusable."
   },
-  "ulcErrUidMismatch": "해당 파일에는 다른 카드의 UID가 들어 있으므로 이름이 바뀌었거나 복사된 파일입니다. 이 파일로 얻은 키는 다른 카드의 것입니다.",
+  "ulcErrUidMismatch": "해당 파일에는 다른 태그의 UID가 들어 있으므로 이름이 바뀌었거나 복사된 파일입니다. 이 파일로 얻은 키는 다른 태그의 것입니다.",
   "@ulcErrUidMismatch": {
     "description": "Error for a challenge file whose contents do not match its name."
   },
@@ -7808,19 +7808,19 @@
   "@ulcErrWiped": {
     "description": "Error for a challenge file with a missing or impossible page count."
   },
-  "ulcErrNonce": "카드의 챌린지 중 하나가 없거나 손상되었습니다. 다시 수집하세요. 손상된 챌린지는 키를 못 찾는 대신 잘못된 키를 만듭니다.",
+  "ulcErrNonce": "태그의 챌린지 중 하나가 없거나 손상되었습니다. 다시 수집하세요. 손상된 챌린지는 키를 못 찾는 대신 잘못된 키를 만듭니다.",
   "@ulcErrNonce": {
     "description": "Error for a challenge file with a missing, short or all-zero nonce."
   },
-  "ulcErrUnfinished": "이 카드는 아직 수집이 끝나지 않았습니다. NFC 앱에서 카드를 읽고 \"Recover Key\"를 다시 선택해 수집을 마치세요.",
+  "ulcErrUnfinished": "이 태그는 아직 수집이 끝나지 않았습니다. NFC 앱에서 태그를 읽고 \"Recover Key\"를 다시 선택해 수집을 마치세요.",
   "@ulcErrUnfinished": {
-    "description": "Error for a card whose challenge collection was interrupted."
+    "description": "Error for a tag whose challenge collection was interrupted."
   },
-  "ulcErrNoGenerator": "이 챌린지는 이 앱이 아는 어떤 생성기와도 일치하지 않습니다. 그렇다고 카드가 정품이라는 뜻은 아닙니다. 아직 알려지지 않은 위조 카드나 잘못 수집된 챌린지도 똑같이 보입니다. 다시 수집해 보세요.",
+  "ulcErrNoGenerator": "이 챌린지는 이 앱이 아는 어떤 생성기와도 일치하지 않습니다. 그렇다고 태그가 정품이라는 뜻은 아닙니다. 아직 알려지지 않은 위조 태그나 잘못 수집된 챌린지도 똑같이 보입니다. 다시 수집해 보세요.",
   "@ulcErrNoGenerator": {
-    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+    "description": "Error when neither known LFSR explains the tag's nonces. The second sentence matters: the app must not tell a user their tag is genuine."
   },
-  "ulcErrNothingMatched": "모든 범위를 검색했지만 아무것도 찾지 못했습니다. 챌린지가 모두 같은 카드에서 나온 것이 아닐 가능성이 높습니다. 다시 수집하세요.",
+  "ulcErrNothingMatched": "모든 범위를 검색했지만 아무것도 찾지 못했습니다. 챌린지가 모두 같은 태그에서 나온 것이 아닐 가능성이 높습니다. 다시 수집하세요.",
   "@ulcErrNothingMatched": {
     "description": "Error when an exhaustive search found no key."
   },
@@ -7828,7 +7828,7 @@
   "@ulcErrNothingMatchedLate": {
     "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
   },
-  "ulcErrZeroKey": "모든 검색이 0으로만 된 키를 반환했으므로 이 카드에는 복구할 키가 남아 있지 않습니다. NFC 앱에서 카드를 읽고 \"Recover Key\"를 다시 선택하세요.",
+  "ulcErrZeroKey": "모든 검색이 0으로만 된 키를 반환했으므로 이 태그에는 복구할 키가 남아 있지 않습니다. NFC 앱에서 태그를 읽고 \"Recover Key\"를 다시 선택하세요.",
   "@ulcErrZeroKey": {
     "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
   },
@@ -7846,7 +7846,7 @@
   },
   "ulcNotConnected": "이 Flipper는 더 이상 연결되어 있지 않습니다. 키를 보내려면 다시 연결하세요.",
   "@ulcNotConnected": {
-    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+    "description": "Shown under the buttons when the link the tag list was read over has gone, so nothing can be written."
   },
   "settingsAppUpdatesTitle": "앱 업데이트",
   "@settingsAppUpdatesTitle": {
@@ -8576,15 +8576,15 @@
   },
   "toolReaderKeys": "등록용 Classic",
   "@toolReaderKeys": {
-    "description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."
+    "description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "toolReaderKeysSubtitle": "리더에 카드를 에뮬레이션해 리더가 사용하는 키를 찾습니다",
+  "toolReaderKeysSubtitle": "리더에 태그를 에뮬레이션해 리더가 사용하는 키를 찾습니다",
   "@toolReaderKeysSubtitle": {
-    "description": "One-line description of the reader-key tool."
+    "description": "One-line description under Classic for registration (toolReaderKeys) on the Tools page. 'it' is the reader."
   },
-  "rkwUidLabel": "카드 UID",
+  "rkwUidLabel": "태그 UID",
   "@rkwUidLabel": {
-    "description": "Label of the field for the card's UID."
+    "description": "Label of the field for the tag's UID."
   },
   "rkwUidInvalid": "{count, plural, other{16진수로 {count}바이트를 입력하세요}}",
   "@rkwUidInvalid": {
@@ -8595,17 +8595,30 @@
       }
     }
   },
+  "rkwUidCascade": "이 UID를 가진 태그는 없습니다: 리더는 이 88을 UID가 더 이어진다는 뜻으로 받아들입니다",
+  "@rkwUidCascade": {
+    "description": "Error under the UID once every digit is typed, when the UID has the byte 88 (hex) first, or fourth of seven. A reader reads 88 there as the ISO 14443 cascade tag, a marker saying more of the UID follows. 'tag' in the message is the NFC tag; 'its 88' is the UID's byte 88."
+  },
+  "rkwUidClipboardNoUid": "{count, plural, other{클립보드에 {count}바이트 UID가 없습니다}}",
+  "@rkwUidClipboardNoUid": {
+    "description": "Error under the UID's cells on Android and iOS, after Paste (or Ctrl/Cmd+V) found no text on the clipboard, or no text that is exactly one UID of this many bytes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "rkwStart": "캡처 시작",
   "@rkwStart": {
-    "description": "Button that starts emulating a blank card with the UID at the reader."
+    "description": "Button that starts emulating a blank tag with the UID at the reader."
   },
   "rkwSourceTyped": "UID 입력",
   "@rkwSourceTyped": {
-    "description": "Segment: the card's UID is typed in."
+    "description": "Segment: the tag's UID is typed in."
   },
   "rkwSourceDump": "저장된 덤프",
   "@rkwSourceDump": {
-    "description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."
+    "description": "Segment: the tag's UID, ATQA, SAK and type come from a dump saved on the Flipper."
   },
   "rkwDumpChoose": "덤프 선택",
   "@rkwDumpChoose": {
@@ -8613,27 +8626,27 @@
   },
   "rkwDumpNone": "먼저 덤프를 선택하세요",
   "@rkwDumpNone": {
-    "description": "Error shown when capture is started with no saved dump chosen."
+    "description": "Beside Start capture, which stays disabled, while Saved dump is chosen and no dump is picked yet."
   },
-  "rkwSourceRead": "카드 읽기",
+  "rkwSourceRead": "태그 읽기",
   "@rkwSourceRead": {
-    "description": "Source of the card's UID: read off a card held to the Flipper."
+    "description": "Segment, beside Enter UID and Saved dump: the tag's UID is read off a tag held to the Flipper. Read is a verb, like Enter in Enter UID."
   },
-  "rkwReadCard": "카드 읽기",
+  "rkwReadCard": "태그 읽기",
   "@rkwReadCard": {
-    "description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."
+    "description": "Button that has the Flipper read the UID, ATQA and SAK of a tag held to it."
   },
-  "rkwReadHold": "카드를 Flipper 뒷면에 대세요",
+  "rkwReadHold": "태그를 Flipper 뒷면에 대세요",
   "@rkwReadHold": {
-    "description": "Shown while the Flipper waits for a card to read."
+    "description": "Shown while the Flipper waits for a tag to read."
   },
-  "rkwReadNone": "먼저 카드를 읽으세요",
+  "rkwReadNone": "먼저 태그를 읽으세요",
   "@rkwReadNone": {
-    "description": "Error when the capture is started with no card read."
+    "description": "Beside Start capture, which stays disabled, while Read tag is chosen and no tag has been read yet."
   },
-  "rkwReadNotClassic": "MIFARE Classic 카드가 아닙니다(SAK {sak}). 다른 카드를 읽으세요.",
+  "rkwReadNotClassic": "MIFARE Classic 태그가 아닙니다(SAK {sak}). 다른 태그를 읽으세요.",
   "@rkwReadNotClassic": {
-    "description": "The card read is of another kind.",
+    "description": "The tag read is of another kind.",
     "placeholders": {
       "sak": {
         "type": "String",
@@ -8641,13 +8654,13 @@
       }
     }
   },
-  "rkwReadFirmware": "이 Flipper의 펌웨어는 이 도구에서 카드를 읽을 수 없습니다. 펌웨어를 업데이트하거나 UID를 입력하세요.",
+  "rkwReadFirmware": "이 Flipper의 펌웨어는 이 도구에서 태그를 읽을 수 없습니다. 펌웨어를 업데이트하거나 UID를 입력하세요.",
   "@rkwReadFirmware": {
-    "description": "The firmware refused the request to read a card."
+    "description": "The firmware refused the request to read a tag."
   },
   "rkwReadFailed": "읽는 중에 Flipper가 응답을 멈췄습니다. 연결되어 있는지 확인하고 다시 시도하세요.",
   "@rkwReadFailed": {
-    "description": "Reading a card failed for another reason."
+    "description": "Reading a tag failed for another reason."
   },
   "rkwDumpPickTitle": "저장된 덤프 선택",
   "@rkwDumpPickTitle": {
@@ -8669,27 +8682,27 @@
   "@rkwDumpPickNoMatch": {
     "description": "Shown when no saved dump matches the search."
   },
-  "rkwDumpUnreadable": "{name}의 카드를 읽을 수 없습니다",
+  "rkwDumpUnreadable": "{name}의 태그를 읽을 수 없습니다",
   "@rkwDumpUnreadable": {
-    "description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.",
+    "description": "Shown when a picked dump's file cannot be opened, or has no readable UID, ATQA, SAK or type. name is the dump's name.",
     "placeholders": {
       "name": {
         "type": "String",
-        "example": "Office card"
+        "example": "Office door"
       }
     }
   },
   "rkwHoldStill": "Flipper를 리더에 대고 움직이지 마세요",
   "@rkwHoldStill": {
-    "description": "Instruction shown while the Flipper emulates the blank card at the reader."
+    "description": "Instruction shown while the Flipper emulates the blank tag at the reader."
   },
-  "rkwHoldStillHint": "지금 Flipper는 빈 카드이므로 리더가 시도하는 키는 실패하고 기록됩니다. 리더가 같은 키를 두 번 시도하면 그 키가 복구됩니다. 리더가 시도를 멈추면 \"완료\"를 탭하세요.",
+  "rkwHoldStillHint": "지금 Flipper는 빈 태그이므로 리더가 시도하는 키는 실패하고 기록됩니다. 리더가 같은 키를 두 번 시도하면 그 키가 복구됩니다. 리더가 시도를 멈추면 \"완료\"를 탭하세요.",
   "@rkwHoldStillHint": {
     "description": "Explanation under the instruction to hold the Flipper still."
   },
-  "rkwLiveHint": "카드처럼 평평하게 대고 움직이지 마세요. 리더가 키를 두 번 모두 시도한 뒤 {seconds}초 동안 새로운 것이 없으면 캡처가 저절로 멈춥니다.",
+  "rkwLiveHint": "리더에 평평하게 대고 있으세요. 리더가 키를 두 번 모두 시도한 뒤 {seconds}초 동안 새로운 것이 없으면 캡처가 저절로 멈춥니다.",
   "@rkwLiveHint": {
-    "description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.",
+    "description": "Under the capture heading (rkwHoldStill), when the Flipper reports the reader's tries as they happen. 'it' is the Flipper.",
     "placeholders": {
       "seconds": {
         "type": "int"
@@ -8721,13 +8734,13 @@
   "@rkwLiveNoKeys": {
     "description": "No key recovered yet in a capture."
   },
-  "rkwCardHeading": "Flipper가 될 카드를 선택하세요",
+  "rkwCardHeading": "Flipper가 될 태그를 선택하세요",
   "@rkwCardHeading": {
     "description": "Heading of the wizard's first step."
   },
   "rkwUidFrom": "UID 출처",
   "@rkwUidFrom": {
-    "description": "Label over the choice of where the card's UID comes from."
+    "description": "Label over the choice of where the tag's UID comes from."
   },
   "rkwUidDigits": "16진수 {digits}자리 중 {typed}자리",
   "@rkwUidDigits": {
@@ -8750,9 +8763,9 @@
       }
     }
   },
-  "rkwStartReady": "Flipper가 이 카드로 응답합니다",
+  "rkwStartReady": "Flipper가 이 태그로 응답합니다",
   "@rkwStartReady": {
-    "description": "Beside Start capture once there is a card."
+    "description": "Beside Start capture once there is a tag."
   },
   "rkwStartNeedUid": "먼저 16진수 {digits}자리를 모두 입력하세요",
   "@rkwStartNeedUid": {
@@ -8771,17 +8784,17 @@
   "@rkwDumpChange": {
     "description": "Button that picks another saved dump."
   },
-  "rkwReadIntro": "카드를 Flipper 뒷면에 평평하게 댄 뒤 읽으세요. 카드의 UID, ATQA, SAK, 유형만 사용합니다.",
+  "rkwReadIntro": "태그를 Flipper 뒷면에 댄 뒤 읽으세요. 태그의 UID, ATQA, SAK, 유형만 사용합니다.",
   "@rkwReadIntro": {
-    "description": "Before a card is read for its UID."
+    "description": "Before a tag is read for its UID."
   },
-  "rkwReading": "카드를 읽는 중",
+  "rkwReading": "태그를 읽는 중",
   "@rkwReading": {
-    "description": "While the Flipper reads the card held to it."
+    "description": "While the Flipper reads the tag held to it."
   },
-  "rkwReadDone": "{type} 카드를 읽었습니다",
+  "rkwReadDone": "{type} 태그를 읽었습니다",
   "@rkwReadDone": {
-    "description": "After a card was read. type is a card type, such as MIFARE Classic 1K.",
+    "description": "After a tag was read. Read is past tense, unlike the Read a tag button. type is a tag type, such as MIFARE Classic 1K.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -8790,15 +8803,15 @@
   },
   "rkwReadAgain": "다시 읽기",
   "@rkwReadAgain": {
-    "description": "Button that reads another card."
+    "description": "Button that reads another tag."
   },
   "rkwScreenCardCaption": "리더가 보게 될 카드",
   "@rkwScreenCardCaption": {
-    "description": "Caption of the screen showing the card the Flipper will emulate."
+    "description": "Caption of the screen showing the tag the Flipper will emulate."
   },
   "rkwScreenBlankOf": "빈 {type}",
   "@rkwScreenBlankOf": {
-    "description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.",
+    "description": "The tag the Flipper emulates, by type: Blank MIFARE Classic 1K.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -8807,7 +8820,7 @@
   },
   "rkwScreenBlankKeys": "모든 섹터에 {key}",
   "@rkwScreenBlankKeys": {
-    "description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.",
+    "description": "The keys of the blank tag the Flipper emulates. key is FFFFFFFFFFFF.",
     "placeholders": {
       "key": {
         "type": "String"
@@ -8816,7 +8829,7 @@
   },
   "rkwScreenWaitUid": "16진수 {digits}자리 대기 중",
   "@rkwScreenWaitUid": {
-    "description": "On the card screen while the typed UID is not complete.",
+    "description": "On the screen showing the tag the Flipper will emulate while the typed UID is not complete.",
     "placeholders": {
       "digits": {
         "type": "int"
@@ -8825,53 +8838,53 @@
   },
   "rkwScreenWaitDump": "덤프 대기 중",
   "@rkwScreenWaitDump": {
-    "description": "On the card screen until a saved dump is chosen."
+    "description": "On the screen showing the tag the Flipper will emulate until a saved dump is chosen."
   },
-  "rkwScreenWaitCard": "카드 대기 중",
+  "rkwScreenWaitCard": "태그 대기 중",
   "@rkwScreenWaitCard": {
-    "description": "On the card screen until a card is read."
+    "description": "On the screen showing the tag the Flipper will emulate until a tag is read."
   },
   "rkwScreenFromDump": "{name}의 카드 식별 정보입니다. 키와 데이터는 Flipper에 그대로 있습니다.",
   "@rkwScreenFromDump": {
-    "description": "On the card screen: the card's identity comes from a saved dump.",
+    "description": "On the screen showing the tag the Flipper will emulate: the tag's identity comes from a saved dump.",
     "placeholders": {
       "name": {
         "type": "String"
       }
     }
   },
-  "rkwScreenFromRead": "카드에서 읽었습니다. 키와 데이터는 읽지 않습니다.",
+  "rkwScreenFromRead": "태그에서 읽었습니다. 키와 데이터는 읽지 않습니다.",
   "@rkwScreenFromRead": {
-    "description": "On the card screen: the card's identity was read off a card."
+    "description": "On the screen showing the tag the Flipper will emulate: its UID, ATQA and SAK were read off a real tag held to the Flipper. 'the tag' and 'Its' in the message are that real tag."
   },
   "rkwFactAtqa": "ATQA",
   "@rkwFactAtqa": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwFactSak": "SAK",
   "@rkwFactSak": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwFactKeys": "키",
   "@rkwFactKeys": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwCardType": "MIFARE Classic {size}",
   "@rkwCardType": {
-    "description": "A card type. size is Mini, 1K, 2K or 4K.",
+    "description": "A tag type. size is Mini, 1K, 2K or 4K.",
     "placeholders": {
       "size": {
         "type": "String"
       }
     }
   },
-  "rkwStepCard": "카드",
+  "rkwStepCard": "태그",
   "@rkwStepCard": {
-    "description": "First of the wizard's steps."
+    "description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "rkwStepCardDone": "카드 {uid}",
+  "rkwStepCardDone": "태그 {uid}",
   "@rkwStepCardDone": {
-    "description": "The first step once done. uid is the card's UID in hex.",
+    "description": "The first step once done. uid is the tag's UID in hex.",
     "placeholders": {
       "uid": {
         "type": "String"
@@ -8899,7 +8912,7 @@
   "@rkwStepSave": {
     "description": "Fourth of the wizard's steps."
   },
-  "rkwStageEmulating": "Flipper가 빈 카드로 동작 중",
+  "rkwStageEmulating": "Flipper가 빈 태그로 동작 중",
   "@rkwStageEmulating": {
     "description": "Capture status on firmware that does not report the reader's tries."
   },
@@ -8979,7 +8992,7 @@
       }
     }
   },
-  "rkwCapturedHint": "이제 Flipper가 이 키들을 가진 카드가 되어 한 번에 한 조합씩 시도합니다. 조합마다 리더에 대고 열렸는지 알려 주세요.",
+  "rkwCapturedHint": "이제 Flipper가 이 키들을 가진 태그가 되어 한 번에 한 조합씩 시도합니다. 조합마다 리더에 대고 열렸는지 알려 주세요.",
   "@rkwCapturedHint": {
     "description": "Under the heading once a capture found keys."
   },
@@ -9003,17 +9016,17 @@
   "@rkwDeeperOff": {
     "description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."
   },
-  "rkwDeeperOn": "테스트 중에 리더가 시도하는 섹터와 키도 사용하며, 테스트로 열리기 전까지는 각 섹터에 빈 카드의 키도 사용합니다.",
+  "rkwDeeperOn": "테스트 중에 리더가 시도하는 섹터와 키도 사용하며, 테스트로 열리기 전까지는 각 섹터에 빈 태그의 키도 사용합니다.",
   "@rkwDeeperOn": {
     "description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."
   },
   "rkwModeOff": "꺼짐",
   "@rkwModeOff": {
-    "description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."
+    "description": "Classic for registration: the small badge for a switch turned off, in the (i) of Test deeper."
   },
   "rkwModeOn": "켜짐",
   "@rkwModeOn": {
-    "description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."
+    "description": "Classic for registration: the small badge for a switch turned on, in the (i) of Test deeper."
   },
   "rkwScreenEmulating": "에뮬레이션 중",
   "@rkwScreenEmulating": {
@@ -9070,7 +9083,7 @@
       }
     }
   },
-  "rkwOpenedHint": "이 키를 보관하려면 카드를 저장하고, 리더를 여는 다른 키 조합을 찾으려면 테스트를 계속하세요.",
+  "rkwOpenedHint": "이 키를 보관하려면 태그를 저장하고, 리더를 여는 다른 키 조합을 찾으려면 테스트를 계속하세요.",
   "@rkwOpenedHint": {
     "description": "Under rkwOpenedHeading."
   },
@@ -9147,7 +9160,7 @@
   },
   "rkwScreenTestKeys": "테스트 중인 키",
   "@rkwScreenTestKeys": {
-    "description": "Title of the keys the Flipper's card holds for a test."
+    "description": "Title of the keys the Flipper's tag holds for a test."
   },
   "rkwKeyOf": "키 {index}/{count}",
   "@rkwKeyOf": {
@@ -9218,17 +9231,17 @@
   "@rkwCrackFailed": {
     "description": "Result: the key recovery engine failed on this sector."
   },
-  "rkwSave": "카드 저장",
+  "rkwSave": "태그 저장",
   "@rkwSave": {
-    "description": "Button that saves the learnt card to the Flipper's NFC folder."
+    "description": "Button that saves the learnt tag to the Flipper's NFC folder."
   },
-  "rkwCardNameLabel": "카드 이름",
+  "rkwCardNameLabel": "태그 이름",
   "@rkwCardNameLabel": {
-    "description": "Label of the field for the name the card is saved under on the Flipper."
+    "description": "Label of the field for the name the tag is saved under on the Flipper."
   },
   "rkwSaved": "{name}(으)로 저장했습니다",
   "@rkwSaved": {
-    "description": "Heading once the card is saved. name is the card's name, without .nfc.",
+    "description": "Heading once the tag is saved. name is the tag's name, without .nfc.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -9237,7 +9250,7 @@
   },
   "rkwSavedHint": "Flipper만으로 사용하려면: NFC, Saved, {name}, Emulate.",
   "@rkwSavedHint": {
-    "description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.",
+    "description": "Under the saved heading: the Flipper's own menus that emulate the saved tag. name is the tag's name.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -9246,27 +9259,27 @@
   },
   "rkwSavedDone": "완료",
   "@rkwSavedDone": {
-    "description": "Button once the card is saved: leaves the wizard."
+    "description": "Button once the tag is saved: leaves the wizard."
   },
   "rkwRename": "이름 바꾸기",
   "@rkwRename": {
-    "description": "Button: saves the card under another name, and the old file goes."
+    "description": "Button: saves the tag under another name, and the old file goes."
   },
   "rkwStepSaved": "저장됨",
   "@rkwStepSaved": {
-    "description": "Last step's label once the card is saved."
+    "description": "Last step's label once the tag is saved."
   },
   "rkwScreenOpenedKeys": "리더를 연 키",
   "@rkwScreenOpenedKeys": {
     "description": "Title over the sector keys the reader opened to, on the panel beside the save step."
   },
-  "rkwSaveExists": "같은 이름의 카드가 이미 Flipper에 있습니다. 다른 이름을 선택하세요.",
+  "rkwSaveExists": "같은 이름의 태그가 이미 Flipper에 있습니다. 다른 이름을 선택하세요.",
   "@rkwSaveExists": {
     "description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."
   },
   "rkwErrorEmulate": "Flipper가 에뮬레이션을 시작하지 않았거나 응답을 멈췄습니다. 연결되어 있는지 확인하고 다시 시도하세요.",
   "@rkwErrorEmulate": {
-    "description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."
+    "description": "Error: the Flipper refused to emulate the tag, or the link failed as emulation started."
   },
   "rkwErrorStorage": "Flipper의 SD 카드를 읽거나 쓸 수 없습니다. Flipper가 아직 연결되어 있는지 확인하세요.",
   "@rkwErrorStorage": {
@@ -9276,7 +9289,7 @@
   "@rkwErrorNoLog": {
     "description": "Error: the firmware saved no emulation log."
   },
-  "rkwErrorFirmware": "이 Flipper의 펌웨어는 리더가 에뮬레이션된 카드에 하는 동작을 보고할 수 없습니다. 이 도구를 사용하려면 펌웨어를 업데이트하세요.",
+  "rkwErrorFirmware": "이 Flipper의 펌웨어는 리더가 에뮬레이션된 태그에 하는 동작을 보고할 수 없습니다. 이 도구를 사용하려면 펌웨어를 업데이트하세요.",
   "@rkwErrorFirmware": {
     "description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."
   },
@@ -9292,9 +9305,9 @@
   "@rkwErrorLinkLost": {
     "description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."
   },
-  "rkwErrorShadow": "리더가 남긴 상태의 카드를 읽을 수 없습니다. 뒤로 돌아가 다시 시작하세요.",
+  "rkwErrorShadow": "리더가 남긴 상태의 태그를 읽을 수 없습니다. 뒤로 돌아가 다시 시작하세요.",
   "@rkwErrorShadow": {
-    "description": "Error: the card file the reader changed on the Flipper could not be read."
+    "description": "Error: the file in which the Flipper keeps the emulated tag, as the reader changed it, could not be read."
   },
   "rkwErrorEngine": "이 버전의 앱은 키를 복구할 수 없습니다.",
   "@rkwErrorEngine": {
@@ -9302,15 +9315,15 @@
   },
   "rkwStarting": "Flipper를 준비하는 중",
   "@rkwStarting": {
-    "description": "Shown while the app uploads the card to the Flipper and starts emulating it."
+    "description": "Shown while the app uploads the tag to the Flipper and starts emulating it."
   },
   "rkwErrorBusy": "Flipper에서 다른 앱이 열려 있습니다. 앱을 닫고 다시 시도하세요.",
   "@rkwErrorBusy": {
     "description": "Error: the Flipper refused to emulate because another app runs on it."
   },
-  "rkwErrorUnreadable": "Flipper가 이 앱이 카드와 대응시킬 수 없는 인증을 보고했습니다. 앱을 업데이트하고 다시 시도하세요.",
+  "rkwErrorUnreadable": "Flipper가 이 앱이 태그와 대응시킬 수 없는 인증을 보고했습니다. 앱을 업데이트하고 다시 시도하세요.",
   "@rkwErrorUnreadable": {
-    "description": "Error: the emulation log has auth-count lines, none of them readable as this card's."
+    "description": "Error: the emulation log has auth-count lines, none of them readable as this tag's."
   },
   "rkwUidLengthLabel": "UID 길이",
   "@rkwUidLengthLabel": {
@@ -9334,9 +9347,9 @@
       }
     }
   },
-  "rkwTestHint": "카드를 대듯이 Flipper를 리더에 대세요.",
+  "rkwTestHint": "태그를 대듯이 Flipper를 리더에 대세요.",
   "@rkwTestHint": {
-    "description": "Under the test heading."
+    "description": "Under the test heading. 'as you would the tag' means as you would hold the tag at the reader."
   },
   "rkwTestEnded": "종료되기 전에 리더가 열렸는지 알려 주거나, 테스트를 반복해 다시 에뮬레이션하세요.",
   "@rkwTestEnded": {
@@ -9364,7 +9377,7 @@
   },
   "rkwCaptureAgain": "다시 캡처",
   "@rkwCaptureAgain": {
-    "description": "Button: emulate a blank card again to record the reader's keys."
+    "description": "Button: emulate a blank tag again to record the reader's keys."
   },
   "rkwAllTested": "{count, plural, other{테스트 {count}개 중 열린 것이 없습니다.}} 다시 캡처하면서 Flipper를 더 오래 대고 있으세요. 리더가 시도할 키가 더 있을 수 있습니다.",
   "@rkwAllTested": {
