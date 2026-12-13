@@ -7,7 +7,7 @@ import '../../theme/theme.dart';
 /// One key of an on-screen hex pad. It fills the width it is given, so a row
 /// of them sits in [Expanded]s.
 ///
-/// The hex editor's keypad and [HexPad] are both built from it, so the two
+/// The hex editor's keypad and `HexPad` are both built from it, so the two
 /// pads share a key's shape, colours and press feedback: a digit is raised
 /// above the surface the pad sits on, an action is only outlined, so what
 /// types and what moves or deletes read apart.
@@ -65,6 +65,14 @@ class HexPadKey extends StatefulWidget {
 
 class _HexPadKeyState extends State<HexPadKey> {
   Timer? _repeat;
+
+  @override
+  void didUpdateWidget(HexPadKey old) {
+    super.didUpdateWidget(old);
+    // The hold's detector leaves with either, and a recognizer disposed
+    // mid-hold reports no end: the repeat would outlive the finger.
+    if (!widget.repeats || widget.onPressed == null) _release();
+  }
 
   @override
   void dispose() {

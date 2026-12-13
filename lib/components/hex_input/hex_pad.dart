@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/localization/l10n.dart';
+import '../../theme/theme.dart';
 import 'hex_input_controller.dart';
 import 'hex_pad_key.dart';
 
@@ -9,11 +10,10 @@ import 'hex_pad_key.dart';
 ///
 /// On a phone held upright it is four rows of four digits - 0-3, 4-7, 8-B,
 /// C-F, so where a digit is follows from its value - beside a column of the
-/// four actions; each key is then about 57 × 52 dp on a 360 dp phone. Ten
-/// keys to a row, the way the hex editor's pad is laid out, they were 28 dp
-/// wide there, under the 48 dp a finger needs. From [wideFrom] - a phone held
-/// sideways, a tablet - two rows of ten are that wide anyway, and half as
-/// tall.
+/// four actions; each key is then about 57 × 52 dp on a 360 dp phone. Ten to
+/// a row, as the hex editor has them, a key there is under 32 dp wide, short
+/// of the 48 dp a finger needs. From [wideFrom] - a phone held sideways, a
+/// tablet - ten to a row are 52 dp square, in half the height.
 class HexPad extends StatelessWidget {
   const HexPad({super.key, required this.controller});
 
@@ -26,6 +26,13 @@ class HexPad extends StatelessWidget {
   /// they are tall.
   static const double wideFrom = 10 * _keyHeight + 9 * _gap;
 
+  /// Android and iOS type hex on the pad; a desktop, its keyboard to hand, in
+  /// a text field.
+  static bool replacesKeyboardOn(TargetPlatform platform) => switch (platform) {
+    TargetPlatform.android || TargetPlatform.iOS => true,
+    _ => false,
+  };
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -35,34 +42,39 @@ class HexPad extends StatelessWidget {
       fontSize: 22,
       onPressed: () => controller.type(value),
     );
-    final back = HexPadKey.action(
-      icon: Icons.backspace_outlined,
-      tooltip: l10n.keyDictsClearDigitBefore,
+    Widget action(
+      IconData icon,
+      String tooltip,
+      VoidCallback onPressed, {
+      bool repeats = false,
+    }) => HexPadKey.action(
+      icon: icon,
+      tooltip: tooltip,
       height: _keyHeight,
       iconSize: 24,
+      repeats: repeats,
+      onPressed: onPressed,
+    );
+    final back = action(
+      Icons.backspace_outlined,
+      l10n.keyDictsClearDigitBefore,
+      controller.backspace,
       repeats: true,
-      onPressed: controller.backspace,
     );
-    final left = HexPadKey.action(
-      icon: Icons.arrow_back_rounded,
-      tooltip: l10n.keyDictsPreviousDigit,
-      height: _keyHeight,
-      iconSize: 24,
-      onPressed: () => controller.move(-1),
+    final left = action(
+      Icons.arrow_back_rounded,
+      l10n.keyDictsPreviousDigit,
+      () => controller.move(-1),
     );
-    final right = HexPadKey.action(
-      icon: Icons.arrow_forward_rounded,
-      tooltip: l10n.keyDictsNextDigit,
-      height: _keyHeight,
-      iconSize: 24,
-      onPressed: () => controller.move(1),
+    final right = action(
+      Icons.arrow_forward_rounded,
+      l10n.keyDictsNextDigit,
+      () => controller.move(1),
     );
-    final paste = HexPadKey.action(
-      icon: Icons.content_paste_rounded,
-      tooltip: l10n.keyDictsPaste,
-      height: _keyHeight,
-      iconSize: 24,
-      onPressed: controller.paste,
+    final paste = action(
+      Icons.content_paste_rounded,
+      l10n.keyDictsPaste,
+      controller.paste,
     );
     Widget row(List<Widget> keys) => Row(
       spacing: _gap,
@@ -107,6 +119,37 @@ class HexPad extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// [HexPad] docked at the bottom of a page, as a keyboard is.
+class HexPadDock extends StatelessWidget {
+  const HexPadDock({super.key, required this.controller});
+
+  final HexInputController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.card,
+        border: Border(top: BorderSide(color: colors.divider)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Center(
+            // On a tablet, keys a finger reaches without crossing the screen.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: HexPad(controller: controller),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

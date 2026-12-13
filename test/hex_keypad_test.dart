@@ -1,7 +1,7 @@
-// The hex editor's on-screen keypad. Its keys are the shared HexPadKey the
-// key dictionaries' sheet is built from too, so a change made to the key for
-// one pad is pinned here for the other: digits typed into the document, an
-// action greyed until it can run, a mode key that shows when it is on.
+// The hex editor's on-screen keypad. Its keys are the HexPadKey that HexPad
+// is built from too, so a change made to the key for that pad is pinned here
+// for this one: digits typed into the document, an action greyed until it can
+// run, a mode key that shows when it is on.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
@@ -9,6 +9,8 @@ import 'package:qunleashed/pages/archive/editor/hex/document.dart';
 import 'package:qunleashed/pages/archive/editor/hex/keypad.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
+
+import 'hex_input_helpers.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -28,9 +30,7 @@ Future<void> _pump(
   ),
 );
 
-Finder _digit(int value) => find.byWidgetPredicate(
-  (widget) => widget is HexPadKey && widget.value == value,
-);
+const _digit = hexPadKey;
 
 /// The colour [tooltip]'s action icon is drawn in.
 Color? _iconColor(WidgetTester tester, String tooltip) => tester

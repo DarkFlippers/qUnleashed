@@ -14,17 +14,17 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/app/routes.dart';
-import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
-import 'package:qunleashed/components/navigation.dart';
-import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
+import 'package:qunleashed/components/navigation.dart';
+import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'hex_input_helpers.dart';
 import 'key_dict_fakes.dart';
 import 'view_size.dart';
 
@@ -180,28 +180,10 @@ Future<void> _moveToTop(WidgetTester tester) async {
 }
 
 /// The key sheet's hex pad key for [digit], one of 0-9 and A-F.
-Finder _padKey(String digit) {
-  final value = int.parse(digit, radix: 16);
-  return find.byWidgetPredicate(
-    (widget) => widget is HexPadKey && widget.value == value,
-  );
-}
+Finder _padKey(String digit) => hexPadKey(int.parse(digit, radix: 16));
 
-/// Types [digits] on the key sheet's hex pad, a press for each.
-Future<void> _typeOnPad(WidgetTester tester, String digits) async {
-  for (final digit in digits.split('')) {
-    await tester.tap(_padKey(digit));
-  }
-  await tester.pump();
-}
-
-/// The key sheet's cell for digit [index].
-Finder _cell(int index) => find
-    .descendant(
-      of: find.byType(HexCellsView),
-      matching: find.byType(GestureDetector),
-    )
-    .at(index);
+const _typeOnPad = typeOnHexPad;
+const _cell = hexCell;
 
 /// Types [key] over the key the edit sheet opened with, from its first cell.
 Future<void> _retypeOnPad(WidgetTester tester, String key) async {
@@ -209,37 +191,7 @@ Future<void> _retypeOnPad(WidgetTester tester, String key) async {
   await _typeOnPad(tester, key);
 }
 
-/// Has the clipboard hold [text], or no text for null, and returns how many
-/// times it was read.
-///
-/// [refused] is a paste the user did not allow, the way iOS answers it: no
-/// text, though the clipboard holds some. [fails] has the platform throw.
-ValueNotifier<int> _clipboard(
-  WidgetTester tester,
-  String? text, {
-  bool refused = false,
-  bool fails = false,
-}) {
-  final reads = ValueNotifier(0);
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-    if (fails && call.method.startsWith('Clipboard.')) {
-      throw PlatformException(code: 'clipboard', message: 'no access');
-    }
-    switch (call.method) {
-      case 'Clipboard.getData':
-        reads.value++;
-        return refused || text == null ? null : {'text': text};
-      case 'Clipboard.hasStrings':
-        return {'value': refused || text != null};
-    }
-    return null;
-  });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
-  return reads;
-}
+const _clipboard = fakeClipboard;
 
 /// Presses the hex pad's Paste with the clipboard as [_clipboard] sets it.
 Future<void> _pasteOnPad(

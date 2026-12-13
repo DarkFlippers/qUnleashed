@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 5. Three are the shim's:
+/// `components` is 6. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the five surfaces

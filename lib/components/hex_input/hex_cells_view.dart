@@ -16,7 +16,7 @@ class HexCellsView extends StatelessWidget {
     this.group = 4,
     this.fill,
     this.onTap,
-  });
+  }) : assert(group > 0);
 
   final HexInputController controller;
 
@@ -24,9 +24,9 @@ class HexCellsView extends StatelessWidget {
   final String label;
   final int group;
 
-  /// An empty cell's surface; the page's background, under a sheet's card,
-  /// if null. On a page that background is the page itself, so a page gives
-  /// its card.
+  /// The surface of every cell but the cursor's. Null is the app's
+  /// background, which stands out on a sheet's card; a page, being that
+  /// background, passes its card.
   final Color? fill;
   final VoidCallback? onTap;
 
@@ -90,10 +90,19 @@ class HexCellsView extends StatelessWidget {
 
     // One node for the whole value, read as its digits with a dot for each
     // empty cell. It does not say where the cursor is, and the cells are not
-    // targets of their own.
+    // targets of their own: with [onTap], a screen reader's double tap is a
+    // tap at the cursor, which may otherwise land between two cells.
+    final tap = onTap;
     return Semantics(
       excludeSemantics: true,
       label: label,
+      button: tap != null,
+      onTap: tap == null
+          ? null
+          : () {
+              controller.moveTo(cells.cursor);
+              tap();
+            },
       value: [for (var i = 0; i < cells.length; i++) cells.digitAt(i) ?? '·']
           .join(),
       child: Column(

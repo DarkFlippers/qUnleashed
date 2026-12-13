@@ -19,11 +19,11 @@ enum HexPasteMiss {
   unreadable,
 }
 
-/// [HexCells] being typed into, shared by the cells' view and [HexPad] - which
+/// [HexCells] being typed into, shared by the cells' view and `HexPad` - which
 /// may sit apart, the pad docked at the bottom of a page.
 ///
-/// Every edit takes the keyboard back to the cells' [focus], for a pad key
-/// pressed from a hardware keyboard after Tab.
+/// Every edit but a resize takes the keyboard back to the cells' [focus], for
+/// a pad key pressed from a hardware keyboard after Tab.
 class HexInputController extends ChangeNotifier {
   HexInputController(
     int length, {
@@ -42,9 +42,9 @@ class HexInputController extends ChangeNotifier {
   HexCells _cells;
   HexPasteMiss? _pasteMiss;
 
-  /// Counts what was done to the cells - digits, backspaces, cursor moves,
-  /// though not a paste's own fill - so a paste can tell they were touched
-  /// while it waited for the clipboard.
+  /// Counts what was done to the cells - digits, backspaces, cursor moves, a
+  /// resize, though not a paste's own fill - so a paste can tell they were
+  /// touched while it waited for the clipboard.
   int _edits = 0;
   bool _disposed = false;
 
@@ -73,31 +73,30 @@ class HexInputController extends ChangeNotifier {
   /// kept in it.
   void resize(int length) {
     if (length == _cells.length) return;
-    _edits++;
-    _pasteMiss = null;
-    _cells = _cells.resized(length);
-    notifyListeners();
+    _edit(() => _cells = _cells.resized(length), takeFocus: false);
   }
 
   /// Runs [change] on the cells, and drops what a paste said: it was about
   /// the clipboard, and the value has moved on since.
-  void _edit(void Function() change) {
+  void _edit(void Function() change, {bool takeFocus = true}) {
+    change();
     _edits++;
     _pasteMiss = null;
-    change();
     notifyListeners();
-    focus.requestFocus();
+    if (takeFocus) focus.requestFocus();
   }
 
   /// Fills the cells from the clipboard, from the pad's Paste or Ctrl/Cmd+V.
   void paste() {
     focus.requestFocus();
+    final edits = _edits;
     unawaited(
       guarded(
         '$area paste',
-        _paste,
+        () => _paste(edits),
         onFailure: (_) {
-          if (_disposed) return;
+          // As a paste that read the clipboard: what was typed since is newer.
+          if (_disposed || edits != _edits) return;
           _pasteMiss = HexPasteMiss.unreadable;
           notifyListeners();
         },
@@ -105,8 +104,7 @@ class HexInputController extends ChangeNotifier {
     );
   }
 
-  Future<void> _paste() async {
-    final edits = _edits;
+  Future<void> _paste(int edits) async {
     String? text;
     var unreadable = false;
     try {

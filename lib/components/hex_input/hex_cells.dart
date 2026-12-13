@@ -2,7 +2,7 @@ import '../../services/key_dicts/key_dict_document.dart';
 
 /// A value of fixed length - a key, a password, a UID - typed one hex digit
 /// at a time into a row of cells: the input on Android and iOS, where
-/// [HexPad] stands in for the keyboard.
+/// `HexPad` stands in for the keyboard.
 ///
 /// Typing writes the digit under the cursor and moves on, so a typo anywhere
 /// is fixed by moving onto it and typing the right digit. Nothing ever shifts:
@@ -17,7 +17,9 @@ import '../../services/key_dicts/key_dict_document.dart';
 /// already, and one added after seven of twelve digits would be a wrong key
 /// nobody was told about.
 class HexCells {
-  HexCells(this.length) : _digits = List<String?>.filled(length, null);
+  HexCells(this.length)
+    : assert(length > 0),
+      _digits = List<String?>.filled(length, null);
 
   /// Cells holding as much of [text] as can be the start of a value: all of
   /// it when it is one, its digits when it is hex and short, and none

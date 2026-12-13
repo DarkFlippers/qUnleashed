@@ -3,14 +3,19 @@
 // rows of four digits beside a column of actions while it is narrow, two rows
 // of ten once ten fit at full size - and that a held backspace goes on
 // deleting, as a phone keyboard's does.
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/hex_input/hex_input_controller.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
 import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
+
+import 'hex_input_helpers.dart';
 
 Future<HexInputController> _pump(WidgetTester tester, double width) async {
   final controller = HexInputController(12, area: '[Test]');
@@ -33,9 +38,7 @@ Future<HexInputController> _pump(WidgetTester tester, double width) async {
   return controller;
 }
 
-Finder _digit(int value) => find.byWidgetPredicate(
-  (widget) => widget is HexPadKey && widget.value == value,
-);
+const _digit = hexPadKey;
 
 const _backspace = 'Clear the digit before';
 
@@ -121,6 +124,98 @@ void main() {
     await hold.up();
     await tester.pump(HexPadKey.repeatEvery * 3);
     expect(controller.cells.filled, 4, reason: 'none once let go');
+  });
+
+  testWidgets('a held backspace stops when the hold is cancelled', (
+    tester,
+  ) async {
+    final controller = await _pump(tester, 320);
+    for (var i = 0; i < 9; i++) {
+      await tester.tap(_digit(0xA));
+    }
+    await tester.pump();
+
+    final hold = await tester.startGesture(
+      tester.getCenter(find.byTooltip(_backspace)),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 10));
+    expect(controller.cells.filled, 8);
+    await hold.cancel();
+    await tester.pump(HexPadKey.repeatEvery * 3);
+    expect(controller.cells.filled, 8);
+  });
+
+  testWidgets('a key turned off mid-hold stops repeating, and stays stopped '
+      'once it is back on', (tester) async {
+    var presses = 0;
+    var enabled = true;
+    late StateSetter setEnabled;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, Colors.orange),
+        home: Scaffold(
+          body: Center(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                setEnabled = setState;
+                return SizedBox(
+                  width: 60,
+                  child: HexPadKey.action(
+                    icon: Icons.backspace_outlined,
+                    tooltip: _backspace,
+                    repeats: true,
+                    onPressed: enabled ? () => presses++ : null,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final hold = await tester.startGesture(
+      tester.getCenter(find.byType(HexPadKey)),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 10));
+    expect(presses, 1);
+    setEnabled(() => enabled = false);
+    await tester.pump();
+    setEnabled(() => enabled = true);
+    await tester.pump(HexPadKey.repeatEvery * 3);
+    expect(presses, 1, reason: 'no finger on it as far as it knows');
+    await hold.up();
+  });
+
+  testWidgets('a paste gives way to a resize made while it read the '
+      'clipboard, and a resize drops what a paste said', (tester) async {
+    final controller = await _pump(tester, 320);
+    final answer = Completer<Object?>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
+      return switch (call.method) {
+        'Clipboard.getData' => answer.future,
+        _ => Future.value(),
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    controller.paste();
+    await tester.pump();
+    controller.resize(14);
+    answer.complete({'text': '04A1B2C3D4E5'});
+    await tester.pump();
+    expect(controller.cells.filled, 0, reason: 'the paste was for 12');
+    expect(controller.pasteMiss, isNull);
+
+    fakeClipboard(tester, 'not hex');
+    controller.paste();
+    await tester.pump();
+    expect(controller.pasteMiss, HexPasteMiss.noValue);
+    controller.resize(8);
+    expect(controller.pasteMiss, isNull, reason: 'it was about 14 digits');
   });
 
   testWidgets('a digit is raised above the pad, an action only outlined', (

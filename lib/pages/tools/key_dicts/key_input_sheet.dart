@@ -210,10 +210,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     final colors = context.appColors;
     final l10n = context.l10n;
     final total = widget.kind.keyChars;
-    final pad = switch (Theme.of(context).platform) {
-      TargetPlatform.android || TargetPlatform.iOS => true,
-      _ => false,
-    };
+    final pad = HexPad.replacesKeyboardOn(Theme.of(context).platform);
 
     final String? key;
     final int digits;

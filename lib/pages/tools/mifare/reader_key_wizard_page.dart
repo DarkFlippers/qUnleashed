@@ -89,11 +89,14 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     area: '[ReaderKeyWizard]',
     focusLabel: 'uid cells',
   )..addListener(_uidTyped);
-  final _uidCellsKey = GlobalKey();
 
   /// The hex pad is up at the bottom of the page. A tap on a cell puts it
-  /// there; the UID's last digit, Back and a tap on the page put it away.
+  /// there; the UID's last digit, Back, a tap on the page or another source
+  /// put it away.
   bool _padOpen = false;
+
+  /// Only the last digit going in puts the pad away: a full UID reopened for
+  /// a fix keeps it.
   bool _uidComplete = false;
 
   _UidSource _source = _UidSource.typed;
@@ -118,11 +121,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     super.dispose();
   }
 
-  /// Android and iOS type the UID on the hex pad, a desktop in a text field.
-  bool get _onPad => switch (Theme.of(context).platform) {
-    TargetPlatform.android || TargetPlatform.iOS => true,
-    _ => false,
-  };
+  bool get _onPad => HexPad.replacesKeyboardOn(Theme.of(context).platform);
 
   /// The card in the source shown; null until there is one.
   MfcIdentity? get _identity => switch (_source) {
@@ -147,23 +146,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   }
 
   void _openPad() {
-    if (_padOpen) return;
-    setState(() => _padOpen = true);
-    // The pad takes the bottom of the page, where the cells may have been.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final cells = _uidCellsKey.currentContext;
-      if (cells == null || !cells.mounted) return;
-      unawaited(
-        guarded(
-          '[ReaderKeyWizard] show the UID',
-          () => Scrollable.ensureVisible(
-            cells,
-            duration: const Duration(milliseconds: 200),
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          ),
-        ),
-      );
-    });
+    if (!_padOpen) setState(() => _padOpen = true);
   }
 
   void _closePad() {
@@ -173,6 +156,9 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   void _begin() {
     // Enter and a tap in one frame: a second wizard would emulate unseen.
     if (_wizard != null) return;
+    // A read still closing holds the Flipper's NFC app, and Enter does not
+    // wait for Start to be offered.
+    if (_reader != null) return;
     final identity = _identity;
     if (identity == null) return;
     if (!widget.client.isConnected) {
@@ -243,13 +229,15 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final wizard = _wizard;
-    final onPad = _onPad;
-    final padUp =
-        wizard == null && onPad && _source == _UidSource.typed && _padOpen;
-    // Back puts the pad away before it leaves the page, as it does a
-    // keyboard.
+    final platform = Theme.of(context).platform;
+    // Only a cell opens it, and another source closes it.
+    final padUp = wizard == null && _padOpen;
+    // Android's Back puts the pad away before it leaves the page, as it does
+    // a keyboard; the app bar's arrow still leaves, and so does iOS's swipe.
+    final backClosesPad = padUp && platform == TargetPlatform.android;
+    final navigator = Navigator.of(context);
     return PopScope(
-      canPop: !padUp,
+      canPop: !backClosesPad,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _closePad();
       },
@@ -258,6 +246,9 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
         appBar: AppBar(
           backgroundColor: colors.accent,
           foregroundColor: colors.onAccent,
+          leading: backClosesPad && navigator.canPop()
+              ? BackButton(onPressed: navigator.pop)
+              : null,
           title: Text(context.l10n.toolReaderKeys),
         ),
         body: wizard == null
@@ -269,10 +260,10 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: padUp ? _closePad : null,
-                      child: _cardStep(onPad),
+                      child: _cardStep(HexPad.replacesKeyboardOn(platform)),
                     ),
                   ),
-                  if (padUp) _UidPadDock(controller: _uidCells),
+                  if (padUp) HexPadDock(controller: _uidCells),
                 ],
               )
             : ListenableBuilder(
@@ -289,9 +280,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     listenable: Listenable.merge([_uid, _uidCells]),
     builder: (context, _) => _CardStep(
       controller: _uid,
-      uidCells: _uidCells,
-      uidCellsKey: _uidCellsKey,
-      onPad: onPad,
+      uidCells: onPad ? _uidCells : null,
       onOpenPad: _openPad,
       // Read at the key press, not at the last build: a hardware Enter can
       // come in the frame of the UID's last digit.
@@ -335,14 +324,25 @@ final _uidSeparators = RegExp(r'[\s:]');
 String _uidDigits(String text) => text.replaceAll(_uidSeparators, '');
 
 /// [length] bytes of hex, spaces and colons allowed between them; null
-/// otherwise, or for the cascade tag 0x88 where a reader reads it as one
-/// (`nfc_data_generator.c` never makes such a UID).
+/// otherwise, or for a UID with a cascade tag.
 @visibleForTesting
 List<int>? parseUid(String text, {required int length}) {
   final uid = compactHexBytes(_uidDigits(text));
   if (uid == null || uid.length != length) return null;
-  if (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88)) return null;
-  return uid;
+  return MfcIdentity.hasCascadeTag(uid) ? null : uid;
+}
+
+/// Why [text] is no card's UID of [digits] hex digits, once that many are
+/// typed: not hex, too long, or a cascade tag. Null while it is typed, and
+/// for a card's.
+String? _uidRefusal(L10n l10n, String text, int digits) {
+  final hex = _uidDigits(text);
+  if (hex.length < digits) return null;
+  final uid = compactHexBytes(hex);
+  if (uid == null || uid.length * 2 != digits) {
+    return l10n.rkwUidInvalid(digits ~/ 2);
+  }
+  return MfcIdentity.hasCascadeTag(uid) ? l10n.rkwUidCascade : null;
 }
 
 /// Step 1: the card the Flipper is to be - its UID typed, a saved dump's, or
@@ -351,8 +351,6 @@ class _CardStep extends StatelessWidget {
   const _CardStep({
     required this.controller,
     required this.uidCells,
-    required this.uidCellsKey,
-    required this.onPad,
     required this.onOpenPad,
     required this.onSubmitUid,
     required this.source,
@@ -374,10 +372,9 @@ class _CardStep extends StatelessWidget {
   /// The UID typed on a desktop.
   final TextEditingController controller;
 
-  /// The UID typed on Android and iOS, where [onPad].
-  final HexInputController uidCells;
-  final GlobalKey uidCellsKey;
-  final bool onPad;
+  /// The UID typed on the hex pad, on Android and iOS; null on a desktop,
+  /// which types it into [controller].
+  final HexInputController? uidCells;
   final VoidCallback onOpenPad;
 
   /// Starts with the UID typed on the pad, if it is a card's.
@@ -445,7 +442,7 @@ class _CardStep extends StatelessWidget {
               selected: {source},
               onSelectionChanged: (s) => onSource(s.single),
               // A third of a phone has no room for the tick as well: "Enter
-              // UID" took two lines. The fill says which is chosen.
+              // UID" would take two lines. The fill says which is chosen.
               showSelectedIcon: false,
             ),
           ),
@@ -470,10 +467,9 @@ class _CardStep extends StatelessWidget {
                   ),
                 ),
               ),
-              if (onPad)
+              if (uidCells case final cells?)
                 _UidCells(
-                  key: uidCellsKey,
-                  controller: uidCells,
+                  controller: cells,
                   digits: digits,
                   ready: identity != null,
                   onTap: onOpenPad,
@@ -521,7 +517,7 @@ class _CardStep extends StatelessWidget {
       ),
       end: _CardScreen(
         identity: identity,
-        typed: onPad ? uidCells.cells.typed : _uidDigits(controller.text),
+        typed: uidCells?.cells.typed ?? _uidDigits(controller.text),
         slots: source == _UidSource.typed ? length : null,
         waiting: switch (source) {
           _UidSource.typed => l10n.rkwScreenWaitUid(digits),
@@ -656,10 +652,7 @@ class _UidField extends StatelessWidget {
         helperStyle: TextStyle(
           color: ready ? colors.success : colors.textSecondary,
         ),
-        // All of them typed and still no card: not hex, or a cascade tag.
-        errorText: !ready && typed >= digits
-            ? l10n.rkwUidInvalid(digits ~/ 2)
-            : null,
+        errorText: _uidRefusal(l10n, controller.text, digits),
       ),
       onSubmitted: (_) => onSubmitted?.call(),
     );
@@ -670,7 +663,6 @@ class _UidField extends StatelessWidget {
 /// bytes, counting them as they come.
 class _UidCells extends StatelessWidget {
   const _UidCells({
-    super.key,
     required this.controller,
     required this.digits,
     required this.ready,
@@ -692,13 +684,11 @@ class _UidCells extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
-    final typed = controller.cells.filled;
+    final filled = controller.cells.filled;
     final error = switch (controller.pasteMiss) {
       HexPasteMiss.noValue => l10n.rkwUidClipboardNoUid(digits ~/ 2),
       HexPasteMiss.unreadable => l10n.keyDictsClipboardUnreadable,
-      // All of them typed and still no card: a cascade tag.
-      null when !ready && typed == digits => l10n.rkwUidInvalid(digits ~/ 2),
-      null => null,
+      null => _uidRefusal(l10n, controller.cells.typed, digits),
     };
     return HexCellsKeyboard(
       controller: controller,
@@ -713,15 +703,32 @@ class _UidCells extends StatelessWidget {
               controller: controller,
               label: l10n.rkwUidLabel,
               group: 2,
-              // On the page's background, the sheet's cell colour is the page.
               fill: colors.card,
-              onTap: onTap,
+              onTap: () {
+                onTap();
+                // The pad comes up over the bottom of the page, where the
+                // cells may be.
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!context.mounted) return;
+                  unawaited(
+                    guarded(
+                      '[ReaderKeyWizard] show the UID',
+                      () => Scrollable.ensureVisible(
+                        context,
+                        duration: const Duration(milliseconds: 200),
+                        alignmentPolicy:
+                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                      ),
+                    ),
+                  );
+                });
+              },
             ),
             Text(
               error ??
                   (ready
                       ? l10n.rkwUidReady(digits)
-                      : l10n.rkwUidDigits(typed, digits)),
+                      : l10n.rkwUidDigits(filled, digits)),
               style: TextStyle(
                 color: error != null
                     ? colors.danger
@@ -732,37 +739,6 @@ class _UidCells extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The UID's hex pad, docked at the bottom of the page as a keyboard is.
-class _UidPadDock extends StatelessWidget {
-  const _UidPadDock({required this.controller});
-
-  final HexInputController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.card,
-        border: Border(top: BorderSide(color: colors.divider)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Center(
-            // On a tablet, keys a finger reaches without crossing the screen.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: HexPad(controller: controller),
-            ),
-          ),
         ),
       ),
     );
