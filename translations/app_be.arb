@@ -212,25 +212,25 @@
   "@diagnosticsShareTitle": {
     "description": "Label of the switch that decides whether errors and crashes are sent to the developers. On by default. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
-  "diagnosticsShareSubtitle": "Памылкі і збоі адсылаюцца аўтаматычна, каб іх можна было выправіць. Даныя карт, ключы і захопы не адсылаюцца ніколі.",
+  "diagnosticsShareSubtitle": "Памылкі і збоі адсылаюцца аўтаматычна, каб іх можна было выправіць. Даныя метак, ключы і захопы не адсылаюцца ніколі.",
   "@diagnosticsShareSubtitle": {
-    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles card dumps, keys and radio captures, and the user has no way to verify the claim themselves."
+    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
   "diagnosticsReplayTitle": "Дадаваць запіс экрана",
   "@diagnosticsReplayTitle": {
     "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. On by default, and only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
   },
-  "diagnosticsReplaySubtitle": "Запіс ідзе ўвесь час, пакуль праграма адкрытая, і пакідае вашу прыладу толькі тады, калі нешта ідзе не так. Байты карт, графікі сігналаў і экран Flipper з яго схаваныя.",
+  "diagnosticsReplaySubtitle": "Запіс ідзе ўвесь час, пакуль праграма адкрытая, і пакідае вашу прыладу толькі тады, калі нешта ідзе не так. Байты метак, графікі сігналаў і экран Flipper з яго схаваныя.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
   "diagnosticsNoticeTitle": "Збоі адсылаюцца распрацоўшчыкам",
   "@diagnosticsNoticeTitle": {
     "description": "Heading of the one-time notice shown on the first launch, and once more for people already using the app when sharing was added. States the fact rather than asking a question, because reporting is already on while the notice is on screen - it is a notice, not a consent prompt."
   },
-  "diagnosticsNoticeBody": "Калі нешта ідзе не так, памылка і збой адсылаюцца самі, разам з версіяй праграмы і зборкай, з якой яна паходзіць. На Android і iOS разам з імі адсылаецца запіс экрана. Даныя карт, ключы, захопы і ваша месцазнаходжанне схаваныя з гэтага запісу і не адсылаюцца ніколі. Вы можаце адключыць гэта зараз ці ў любы момант у Налады → Дыягностыка.",
+  "diagnosticsNoticeBody": "Калі нешта ідзе не так, памылка і збой адсылаюцца самі, разам з версіяй праграмы і зборкай, з якой яна паходзіць. На Android і iOS разам з імі адсылаецца запіс экрана. Даныя метак, ключы, захопы і ваша месцазнаходжанне схаваныя з гэтага запісу і не адсылаюцца ніколі. Вы можаце адключыць гэта зараз ці ў любы момант у Налады → Дыягностыка.",
   "@diagnosticsNoticeBody": {
-    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead."
+    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead. Tag data is what the app reads off NFC and RFID tags."
   },
   "diagnosticsNoticeTurnOff": "Адключыць",
   "@diagnosticsNoticeTurnOff": {
@@ -3132,7 +3132,7 @@
   },
   "toolsGroupNfc": "NFC",
   "@toolsGroupNfc": {
-    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
+    "description": "Heading of the tool group for NFC tags: recovering their keys and making one a reader accepts. NFC is a technology name; leave it as is."
   },
   "toolsGroupFileUtils": "Праца з файламі",
   "@toolsGroupFileUtils": {
@@ -3140,7 +3140,7 @@
   },
   "toolMifare": "Аднаўленне ключоў MIFARE",
   "@toolMifare": {
-    "description": "Tool that recovers card keys from Flipper log files. MIFARE is a card technology name."
+    "description": "Tool that recovers tag keys from Flipper log files. MIFARE is an NFC technology name; leave it as is."
   },
   "toolMifareSubtitle": "Аднаўленне ключоў з .mfkey32.log + .nested.log",
   "@toolMifareSubtitle": {
@@ -3894,13 +3894,13 @@
   },
   "mfAttackFailed": "Не ўдалося аднавіць гэты ключ сектара.",
   "@mfAttackFailed": {
-    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a tag's nonces. The run carries on with the other sector keys and saves the keys it found."
   },
   "mfAttackUnavailable": "Аднаўленне ключоў недаступнае ў гэтай зборцы.",
   "@mfAttackUnavailable": {
-    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the tag or the collected data."
   },
-  "mfLogAllDropped": "Ні аднаго з {count} радкоў журнала карты не ўдалося прачытаць. Сабярыце нонсы на прыладзе нанова.",
+  "mfLogAllDropped": "Ні аднаго з {count} радкоў журнала меткі не ўдалося прачытаць. Сабярыце нонсы на прыладзе нанова.",
   "@mfLogAllDropped": {
     "description": "Note when the whole nonce log file was unreadable.",
     "placeholders": {
@@ -3909,7 +3909,7 @@
       }
     }
   },
-  "mfLogPartlyDropped": "{count} радкоў журнала карты не ўдалося прачытаць, яны прапушчаны, таму гэтыя ключы сектароў не атакаваліся.",
+  "mfLogPartlyDropped": "{count} радкоў журнала меткі не ўдалося прачытаць, яны прапушчаны, таму гэтыя ключы сектароў не атакаваліся.",
   "@mfLogPartlyDropped": {
     "description": "Note when part of the nonce log file was unreadable.",
     "placeholders": {
@@ -3918,7 +3918,7 @@
       }
     }
   },
-  "mfNoCandidates": "Для {keys} не ўдалося згенераваць кандыдатаў, таму для гэтай карты нічога не запісана. Сабярыце гэтыя нонсы на прыладзе нанова.",
+  "mfNoCandidates": "Для {keys} не ўдалося згенераваць кандыдатаў, таму для гэтай меткі нічога не запісана. Сабярыце гэтыя нонсы на прыладзе нанова.",
   "@mfNoCandidates": {
     "description": "Note when no candidate keys could be built. {keys} names the affected sector keys.",
     "placeholders": {
@@ -3979,11 +3979,11 @@
   "@mfCandidatesUnavailable": {
     "description": "Note when the candidate generator is missing from the build."
   },
-  "mfOutOfMemory": "Не хапае памяці, каб пабудаваць спіс кандыдатаў для гэтай карты — збірайце менш сектароў за раз.",
+  "mfOutOfMemory": "Не хапае памяці, каб пабудаваць спіс кандыдатаў для гэтай меткі — збірайце менш сектароў за раз.",
   "@mfOutOfMemory": {
     "description": "Note when candidate generation ran out of memory."
   },
-  "mfCandidatesFailed": "Генерацыя кандыдатаў для гэтай карты не ўдалася; нічога не запісана.",
+  "mfCandidatesFailed": "Генерацыя кандыдатаў для гэтай меткі не ўдалася; нічога не запісана.",
   "@mfCandidatesFailed": {
     "description": "Note when candidate generation failed for an unknown reason."
   },
@@ -4009,23 +4009,23 @@
   },
   "mfSourceReader": "Счытвальнік",
   "@mfSourceReader": {
-    "description": "Group heading for keys captured while the Flipper emulated a card against a reader."
+    "description": "Group heading for keys captured while the Flipper emulated a tag at a reader."
   },
-  "mfSourceReaderHint": "Ключы, якімі счытвальнік звяртаўся да вашай эмуляванай карты · .mfkey32.log",
+  "mfSourceReaderHint": "Ключы, якімі счытвальнік звяртаўся да вашай эмуляванай меткі · .mfkey32.log",
   "@mfSourceReaderHint": {
     "description": "Explanation of the Reader group. The file name is literal."
   },
-  "mfSourceCard": "Карта",
+  "mfSourceCard": "Метка",
   "@mfSourceCard": {
-    "description": "Group heading for keys recovered from a card that was scanned."
+    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "mfSourceCardHint": "Ключы, адноўленыя з прачытанай вамі карты · .nested.log",
+  "mfSourceCardHint": "Ключы, адноўленыя з прачытанай вамі меткі · .nested.log",
   "@mfSourceCardHint": {
-    "description": "Explanation of the Card group. The file name is literal."
+    "description": "Explanation of the Tag group. The file name is literal."
   },
-  "mfCardTitle": "Карта {cuid}",
+  "mfCardTitle": "Метка {cuid}",
   "@mfCardTitle": {
-    "description": "Heading of the result group for one card, named by its identifier.",
+    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card.",
     "placeholders": {
       "cuid": {
         "type": "String"
@@ -4034,11 +4034,11 @@
   },
   "mfKindWeakNested": "слабы nested",
   "@mfKindWeakNested": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
   "mfKindStaticNonce": "статычны нонс",
   "@mfKindStaticNonce": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
   "mfKindCorruptLog": "нечытальныя радкі журнала",
   "@mfKindCorruptLog": {
@@ -4058,11 +4058,11 @@
   },
   "mfTagAlreadyInDict": "ужо ў словніку",
   "@mfTagAlreadyInDict": {
-    "description": "Tag on a recovered key that the key dictionary already held. Lowercase."
+    "description": "Badge on a recovered key that the key dictionary already held. Lowercase."
   },
   "mfTagNew": "новы",
   "@mfTagNew": {
-    "description": "Tag on a key that was not in the dictionary before. Lowercase."
+    "description": "Badge on a key that was not in the dictionary before. Lowercase."
   },
   "mfCandidateKeys": "{count} кандыдатаў ключоў → {file}",
   "@mfCandidateKeys": {
@@ -4076,13 +4076,13 @@
       }
     }
   },
-  "mfCandidateExplainer": "Магчымыя ключы для гэтай карты — правільныя сярод іх.",
+  "mfCandidateExplainer": "Магчымыя ключы для гэтай меткі — правільныя сярод іх.",
   "@mfCandidateExplainer": {
     "description": "Explanation under a candidate key dictionary result."
   },
-  "mfVerifyOnDevice": "Цяпер прачытайце тую ж карту на сваім Flipper. Ён правярае гэтых кандыдатаў на самой карце, што можа заняць некалькі хвілін на карту.",
+  "mfVerifyOnDevice": "Цяпер прачытайце тую ж метку на сваім Flipper, каб ён праверыў гэтых кандыдатаў. Гэта можа заняць некалькі хвілін на метку.",
   "@mfVerifyOnDevice": {
-    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical card."
+    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical tag."
   },
   "mfCandidatesAlso": "{base} · кандыдаты ключоў таксама захаваны",
   "@mfCandidatesAlso": {
@@ -4138,7 +4138,7 @@
   },
   "mfCandidatesStopped": "Спынена да захавання кандыдатаў ключоў.",
   "@mfCandidatesStopped": {
-    "description": "Summary row for a card whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
+    "description": "Summary row for a tag whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
   },
   "mfStoppedNothingYet": "Спынена да таго, як быў выпрабаваны хоць адзін ключ.",
   "@mfStoppedNothingYet": {
@@ -4212,7 +4212,7 @@
       }
     }
   },
-  "mfErrorNoLogs": "Не знойдзена .mfkey32.log ці .nested.log. Сабярыце нонсы на прыладзе (эмулюйце карту перад счытвальнікам ці прачытайце карту з вядомым ключом), потым сінхранізуйце і паўтарыце.",
+  "mfErrorNoLogs": "Не знойдзена .mfkey32.log ці .nested.log. Сабярыце нонсы на прыладзе (эмулюйце метку перад счытвальнікам ці прачытайце метку з вядомым ключом), потым сінхранізуйце і паўтарыце.",
   "@mfErrorNoLogs": {
     "description": "Error shown when the Flipper carries no nonce logs. The file names are literal."
   },
@@ -7581,29 +7581,29 @@
   "@toolUlcRecovery": {
     "description": "Title of the Ultralight-C key recovery tool on the tools overview page."
   },
-  "toolUlcRecoverySubtitle": "Пошук ключа падробнай карты, прачытанай Flipper",
+  "toolUlcRecoverySubtitle": "Пошук ключа падробнай меткі, прачытанай Flipper",
   "@toolUlcRecoverySubtitle": {
-    "description": "One-line description of the Ultralight-C key recovery tool."
+    "description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
   "ulcTitle": "Аднаўленне ключоў Ultralight-C",
   "@ulcTitle": {
     "description": "Title of the Ultralight-C key recovery page."
   },
-  "ulcCardsTitle": "Карты ў чарзе",
+  "ulcCardsTitle": "Меткі ў чарзе",
   "@ulcCardsTitle": {
-    "description": "Header above the list of cards the Flipper has collected challenges for."
+    "description": "Header above the list of tags the Flipper has collected challenges for."
   },
-  "ulcNoCards": "На гэтым Flipper няма карт у чарзе",
+  "ulcNoCards": "На гэтым Flipper няма метак у чарзе",
   "@ulcNoCards": {
     "description": "Shown when the device holds no Ultralight-C challenge files."
   },
-  "ulcNoCardsHint": "Прачытайце карту Ultralight-C у праграме NFC і выберыце «Recover Key». Пакуль вы не адашлеце ключ назад, на карце няма ключа, таму лепш скончыць за адзін раз.",
+  "ulcNoCardsHint": "Прачытайце метку Ultralight-C у праграме NFC і выберыце «Recover Key». Пакуль вы не адашлеце ключ назад, на метцы няма ключа, таму лепш скончыць за адзін раз.",
   "@ulcNoCardsHint": {
-    "description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."
+    "description": "Hint under the empty tag list, naming the firmware action that creates these files and saying once what it costs."
   },
-  "ulcRefreshed": "{count, plural, =0{Няма карт у чарзе} one{{count} карта ў чарзе} few{{count} карты ў чарзе} many{{count} карт у чарзе} other{{count} карты ў чарзе}}",
+  "ulcRefreshed": "{count, plural, =0{Няма метак у чарзе} one{{count} метка ў чарзе} few{{count} меткі ў чарзе} many{{count} метак у чарзе} other{{count} меткі ў чарзе}}",
   "@ulcRefreshed": {
-    "description": "Toast after a manual refresh, counting the cards found.",
+    "description": "Toast after a manual refresh, counting the tags in the Tags waiting list. The =0 form is deliberate here: keep it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -7612,11 +7612,11 @@
   },
   "ulcRestoreWaiting": "Ключ гатовы да аднаўлення",
   "@ulcRestoreWaiting": {
-    "description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."
+    "description": "Line under a tag's UID in the Tags waiting list: its key is already recovered and waiting on the Flipper, so the next step is on the Flipper (read the tag in the NFC app and choose Finish Key Recovery), not another search."
   },
-  "ulcCard": "Карта",
+  "ulcCard": "Метка",
   "@ulcCard": {
-    "description": "Label for the card''s UID."
+    "description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
   "ulcChip": "Чып",
   "@ulcChip": {
@@ -7624,7 +7624,7 @@
   },
   "ulcGenerator": "Генератар",
   "@ulcGenerator": {
-    "description": "Label for which nonce generator the card''s challenges come from."
+    "description": "Label for which nonce generator the tag's challenges come from."
   },
   "ulcCollected": "Сабрана",
   "@ulcCollected": {
@@ -7673,9 +7673,9 @@
   },
   "ulcBack": "Да спіса",
   "@ulcBack": {
-    "description": "Button that closes the open card."
+    "description": "Button under an opened tag's details that closes them and shows the Tags waiting list again."
   },
-  "ulcLoading": "Чытанне выклікаў карты...",
+  "ulcLoading": "Чытанне выклікаў меткі...",
   "@ulcLoading": {
     "description": "Shown while a challenge file is being read off the device."
   },
@@ -7740,7 +7740,7 @@
   },
   "ulcKeyFound": "Ключ адноўлены",
   "@ulcKeyFound": {
-    "description": "Header of the result card once all sixteen bytes are in."
+    "description": "Header of the result panel once all sixteen bytes are in."
   },
   "ulcTook": "Знойдзены за {time}",
   "@ulcTook": {
@@ -7751,7 +7751,7 @@
       }
     }
   },
-  "ulcParityNote": "Малодшы біт кожнага байта скінуты. Карта ігнаруе гэтыя біты, таму ключ на ёй працуе — проста запісаны не зусім так, як уласны ключ карты.",
+  "ulcParityNote": "Малодшы біт кожнага байта скінуты. Метка ігнаруе гэтыя біты, таму ключ на ёй працуе — проста запісаны не зусім так, як уласны ключ меткі.",
   "@ulcParityNote": {
     "description": "Explains why the recovered key is not literally the original."
   },
@@ -7772,7 +7772,7 @@
       }
     }
   },
-  "ulcSavedHint": "Прачытайце карту ў праграме NFC і выберыце «Finish Key Recovery». Flipper запіша ключ на карту, праверыць яго, а потым выдаліць абодва файлы.",
+  "ulcSavedHint": "Прачытайце метку ў праграме NFC і выберыце «Finish Key Recovery». Flipper запіша ключ на метку, праверыць яго, а потым выдаліць абодва файлы.",
   "@ulcSavedHint": {
     "description": "Tells the user what to do on the device once the key has been sent."
   },
@@ -7800,7 +7800,7 @@
   "@ulcErrUid": {
     "description": "Error for a challenge file whose UID field is unusable."
   },
-  "ulcErrUidMismatch": "У гэтым файле UID іншай карты, значыць, яго перайменавалі або скапіявалі. Атрыманы з яго ключ належаў бы іншай карце.",
+  "ulcErrUidMismatch": "У гэтым файле UID іншай меткі, значыць, яго перайменавалі або скапіявалі. Атрыманы з яго ключ належаў бы іншай метцы.",
   "@ulcErrUidMismatch": {
     "description": "Error for a challenge file whose contents do not match its name."
   },
@@ -7808,19 +7808,19 @@
   "@ulcErrWiped": {
     "description": "Error for a challenge file with a missing or impossible page count."
   },
-  "ulcErrNonce": "Аднаго з выклікаў карты няма або ён пашкоджаны. Сабярыце іх зноў — пашкоджаны выклік дае няправільны ключ, а не адсутнасць ключа.",
+  "ulcErrNonce": "Аднаго з выклікаў меткі няма або ён пашкоджаны. Сабярыце іх зноў — пашкоджаны выклік дае няправільны ключ, а не адсутнасць ключа.",
   "@ulcErrNonce": {
     "description": "Error for a challenge file with a missing, short or all-zero nonce."
   },
-  "ulcErrUnfinished": "Гэтая карта апрацавана толькі часткова. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key», каб скончыць збор.",
+  "ulcErrUnfinished": "Гэтая метка апрацавана толькі часткова. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key», каб скончыць збор.",
   "@ulcErrUnfinished": {
-    "description": "Error for a card whose challenge collection was interrupted."
+    "description": "Error for a tag whose challenge collection was interrupted."
   },
-  "ulcErrNoGenerator": "Гэтыя выклікі не адпавядаюць ніводнаму генератару, вядомаму праграме. Гэта не даказвае, што карта арыгінальная: падробка невядомага тыпу або няправільна сабраныя выклікі выглядаюць аднолькава. Паспрабуйце сабраць іх зноў.",
+  "ulcErrNoGenerator": "Гэтыя выклікі не адпавядаюць ніводнаму генератару, вядомаму праграме. Гэта не даказвае, што метка арыгінальная: падробка невядомага тыпу або няправільна сабраныя выклікі выглядаюць аднолькава. Паспрабуйце сабраць іх зноў.",
   "@ulcErrNoGenerator": {
-    "description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."
+    "description": "Error when neither known LFSR explains the tag's nonces. The second sentence matters: the app must not tell a user their tag is genuine."
   },
-  "ulcErrNothingMatched": "Праверана ўсё, але нічога не знойдзена, таму выклікі, верагодна, не з адной карты. Сабярыце іх зноў.",
+  "ulcErrNothingMatched": "Праверана ўсё, але нічога не знойдзена, таму выклікі, верагодна, не з адной меткі. Сабярыце іх зноў.",
   "@ulcErrNothingMatched": {
     "description": "Error when an exhaustive search found no key."
   },
@@ -7828,7 +7828,7 @@
   "@ulcErrNothingMatchedLate": {
     "description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."
   },
-  "ulcErrZeroKey": "Кожны пошук вярнуў ключ з адных нулёў, таму на гэтай карце не засталося ключа для аднаўлення. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key».",
+  "ulcErrZeroKey": "Кожны пошук вярнуў ключ з адных нулёў, таму на гэтай метцы не засталося ключа для аднаўлення. Прачытайце яе ў праграме NFC і зноў выберыце «Recover Key».",
   "@ulcErrZeroKey": {
     "description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."
   },
@@ -7846,7 +7846,7 @@
   },
   "ulcNotConnected": "Гэты Flipper больш не падлучаны. Падлучыцеся зноў, каб адаслаць ключ.",
   "@ulcNotConnected": {
-    "description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."
+    "description": "Shown under the buttons when the link the tag list was read over has gone, so nothing can be written."
   },
   "settingsAppUpdatesTitle": "Абнаўленні праграмы",
   "@settingsAppUpdatesTitle": {
@@ -8576,15 +8576,15 @@
   },
   "toolReaderKeys": "Classic для рэгістрацыі",
   "@toolReaderKeys": {
-    "description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."
+    "description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "toolReaderKeysSubtitle": "Пошук ключоў вашага счытвальніка праз эмуляцыю карты перад ім",
+  "toolReaderKeysSubtitle": "Пошук ключоў вашага счытвальніка праз эмуляцыю меткі перад ім",
   "@toolReaderKeysSubtitle": {
-    "description": "One-line description of the reader-key tool."
+    "description": "One-line description under Classic for registration (toolReaderKeys) on the Tools page. 'it' is the reader."
   },
-  "rkwUidLabel": "UID карты",
+  "rkwUidLabel": "UID меткі",
   "@rkwUidLabel": {
-    "description": "Label of the field for the card's UID."
+    "description": "Label of the field for the tag's UID."
   },
   "rkwUidInvalid": "{count, plural, one{Увядзіце {count} байт у hex} few{Увядзіце {count} байты ў hex} many{Увядзіце {count} байтаў у hex} other{Увядзіце {count} байта ў hex}}",
   "@rkwUidInvalid": {
@@ -8595,17 +8595,30 @@
       }
     }
   },
+  "rkwUidCascade": "Ніводная метка не мае такога UID: счытвальнік успрымае яго 88 як знак, што UID працягваецца",
+  "@rkwUidCascade": {
+    "description": "Error under the UID once every digit is typed, when the UID has the byte 88 (hex) first, or fourth of seven. A reader reads 88 there as the ISO 14443 cascade tag, a marker saying more of the UID follows. 'tag' in the message is the NFC tag; 'its 88' is the UID's byte 88."
+  },
+  "rkwUidClipboardNoUid": "{count, plural, one{У буферы абмену няма UID з {count} байта} few{У буферы абмену няма UID з {count} байтаў} many{У буферы абмену няма UID з {count} байтаў} other{У буферы абмену няма UID з {count} байта}}",
+  "@rkwUidClipboardNoUid": {
+    "description": "Error under the UID's cells on Android and iOS, after Paste (or Ctrl/Cmd+V) found no text on the clipboard, or no text that is exactly one UID of this many bytes.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "rkwStart": "Пачаць захоп",
   "@rkwStart": {
-    "description": "Button that starts emulating a blank card with the UID at the reader."
+    "description": "Button that starts emulating a blank tag with the UID at the reader."
   },
   "rkwSourceTyped": "Увесці UID",
   "@rkwSourceTyped": {
-    "description": "Segment: the card's UID is typed in."
+    "description": "Segment: the tag's UID is typed in."
   },
   "rkwSourceDump": "Захаваны дамп",
   "@rkwSourceDump": {
-    "description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."
+    "description": "Segment: the tag's UID, ATQA, SAK and type come from a dump saved on the Flipper."
   },
   "rkwDumpChoose": "Выбраць дамп",
   "@rkwDumpChoose": {
@@ -8613,27 +8626,27 @@
   },
   "rkwDumpNone": "Спярша выберыце дамп",
   "@rkwDumpNone": {
-    "description": "Error shown when capture is started with no saved dump chosen."
+    "description": "Beside Start capture, which stays disabled, while Saved dump is chosen and no dump is picked yet."
   },
-  "rkwSourceRead": "Прачытаць карту",
+  "rkwSourceRead": "Прачытаць метку",
   "@rkwSourceRead": {
-    "description": "Source of the card's UID: read off a card held to the Flipper."
+    "description": "Segment, beside Enter UID and Saved dump: the tag's UID is read off a tag held to the Flipper. Read is a verb, like Enter in Enter UID."
   },
-  "rkwReadCard": "Прачытаць карту",
+  "rkwReadCard": "Прачытаць метку",
   "@rkwReadCard": {
-    "description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."
+    "description": "Button that has the Flipper read the UID, ATQA and SAK of a tag held to it."
   },
-  "rkwReadHold": "Прыкладзіце карту да задняй панэлі Flipper",
+  "rkwReadHold": "Прыкладзіце метку да задняй панэлі Flipper",
   "@rkwReadHold": {
-    "description": "Shown while the Flipper waits for a card to read."
+    "description": "Shown while the Flipper waits for a tag to read."
   },
-  "rkwReadNone": "Спярша прачытайце карту",
+  "rkwReadNone": "Спярша прачытайце метку",
   "@rkwReadNone": {
-    "description": "Error when the capture is started with no card read."
+    "description": "Beside Start capture, which stays disabled, while Read tag is chosen and no tag has been read yet."
   },
-  "rkwReadNotClassic": "Гэта не карта MIFARE Classic (SAK {sak}). Прачытайце іншую карту.",
+  "rkwReadNotClassic": "Гэта не метка MIFARE Classic (SAK {sak}). Прачытайце іншую метку.",
   "@rkwReadNotClassic": {
-    "description": "The card read is of another kind.",
+    "description": "The tag read is of another kind.",
     "placeholders": {
       "sak": {
         "type": "String",
@@ -8641,13 +8654,13 @@
       }
     }
   },
-  "rkwReadFirmware": "Прашыўка гэтага Flipper не ўмее чытаць карту для гэтага інструмента. Абнавіце прашыўку ці ўвядзіце UID.",
+  "rkwReadFirmware": "Прашыўка гэтага Flipper не ўмее чытаць метку для гэтага інструмента. Абнавіце прашыўку ці ўвядзіце UID.",
   "@rkwReadFirmware": {
-    "description": "The firmware refused the request to read a card."
+    "description": "The firmware refused the request to read a tag."
   },
   "rkwReadFailed": "Flipper перастаў адказваць падчас чытання. Праверце, ці ён падлучаны, і паспрабуйце зноў.",
   "@rkwReadFailed": {
-    "description": "Reading a card failed for another reason."
+    "description": "Reading a tag failed for another reason."
   },
   "rkwDumpPickTitle": "Выбар захаванага дампа",
   "@rkwDumpPickTitle": {
@@ -8669,27 +8682,27 @@
   "@rkwDumpPickNoMatch": {
     "description": "Shown when no saved dump matches the search."
   },
-  "rkwDumpUnreadable": "Не ўдалося прачытаць карту з «{name}»",
+  "rkwDumpUnreadable": "Не ўдалося прачытаць метку з «{name}»",
   "@rkwDumpUnreadable": {
-    "description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.",
+    "description": "Shown when a picked dump's file cannot be opened, or has no readable UID, ATQA, SAK or type. name is the dump's name.",
     "placeholders": {
       "name": {
         "type": "String",
-        "example": "Office card"
+        "example": "Office door"
       }
     }
   },
   "rkwHoldStill": "Прыкладзіце Flipper да счытвальніка і трымайце нерухома",
   "@rkwHoldStill": {
-    "description": "Instruction shown while the Flipper emulates the blank card at the reader."
+    "description": "Instruction shown while the Flipper emulates the blank tag at the reader."
   },
-  "rkwHoldStillHint": "Цяпер Flipper — чыстая карта, таму ключы, якія спрабуе счытвальнік, не падыходзяць і запісваюцца. Ключ аднаўляецца, як толькі счытвальнік паспрабуе яго двойчы. Націсніце «Готова», калі счытвальнік спыніць спробы.",
+  "rkwHoldStillHint": "Цяпер Flipper — чыстая метка, таму ключы, якія спрабуе счытвальнік, не падыходзяць і запісваюцца. Ключ аднаўляецца, як толькі счытвальнік паспрабуе яго двойчы. Націсніце «Готова», калі счытвальнік спыніць спробы.",
   "@rkwHoldStillHint": {
     "description": "Explanation under the instruction to hold the Flipper still."
   },
-  "rkwLiveHint": "Трымайце яго нерухома і роўна, як карту. Захоп спыніцца сам, калі счытвальнік двойчы перабярэ свае ключы і на працягу {seconds} с не з''явіцца нічога новага.",
+  "rkwLiveHint": "Трымайце яго роўна, ушчыльную да счытвальніка. Захоп спыніцца сам, калі счытвальнік двойчы перабярэ свае ключы і на працягу {seconds} с не з''явіцца нічога новага.",
   "@rkwLiveHint": {
-    "description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.",
+    "description": "Under the capture heading (rkwHoldStill), when the Flipper reports the reader's tries as they happen. 'it' is the Flipper.",
     "placeholders": {
       "seconds": {
         "type": "int"
@@ -8721,13 +8734,13 @@
   "@rkwLiveNoKeys": {
     "description": "No key recovered yet in a capture."
   },
-  "rkwCardHeading": "Выберыце карту, якой стане Flipper",
+  "rkwCardHeading": "Выберыце метку, якой стане Flipper",
   "@rkwCardHeading": {
     "description": "Heading of the wizard's first step."
   },
   "rkwUidFrom": "Крыніца UID",
   "@rkwUidFrom": {
-    "description": "Label over the choice of where the card's UID comes from."
+    "description": "Label over the choice of where the tag's UID comes from."
   },
   "rkwUidDigits": "{typed} з {digits} лічбаў hex",
   "@rkwUidDigits": {
@@ -8750,9 +8763,9 @@
       }
     }
   },
-  "rkwStartReady": "Flipper адказвае як гэтая карта",
+  "rkwStartReady": "Flipper адказвае як гэтая метка",
   "@rkwStartReady": {
-    "description": "Beside Start capture once there is a card."
+    "description": "Beside Start capture once there is a tag."
   },
   "rkwStartNeedUid": "Спярша ўвядзіце ўсе {digits} лічбаў hex",
   "@rkwStartNeedUid": {
@@ -8771,17 +8784,17 @@
   "@rkwDumpChange": {
     "description": "Button that picks another saved dump."
   },
-  "rkwReadIntro": "Прыкладзіце карту роўна да задняй панэлі Flipper і прачытайце яе. Выкарыстоўваюцца толькі яе UID, ATQA, SAK і тып.",
+  "rkwReadIntro": "Прыкладзіце метку да задняй панэлі Flipper і прачытайце яе. Выкарыстоўваюцца толькі яе UID, ATQA, SAK і тып.",
   "@rkwReadIntro": {
-    "description": "Before a card is read for its UID."
+    "description": "Before a tag is read for its UID."
   },
-  "rkwReading": "Чытанне карты",
+  "rkwReading": "Чытанне меткі",
   "@rkwReading": {
-    "description": "While the Flipper reads the card held to it."
+    "description": "While the Flipper reads the tag held to it."
   },
-  "rkwReadDone": "Прачытана карта {type}",
+  "rkwReadDone": "Прачытана метка {type}",
   "@rkwReadDone": {
-    "description": "After a card was read. type is a card type, such as MIFARE Classic 1K.",
+    "description": "After a tag was read. Read is past tense, unlike the Read a tag button. type is a tag type, such as MIFARE Classic 1K.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -8790,15 +8803,15 @@
   },
   "rkwReadAgain": "Прачытаць зноў",
   "@rkwReadAgain": {
-    "description": "Button that reads another card."
+    "description": "Button that reads another tag."
   },
   "rkwScreenCardCaption": "Што ўбачыць счытвальнік",
   "@rkwScreenCardCaption": {
-    "description": "Caption of the screen showing the card the Flipper will emulate."
+    "description": "Caption of the screen showing the tag the Flipper will emulate."
   },
   "rkwScreenBlankOf": "Чыстая карта {type}",
   "@rkwScreenBlankOf": {
-    "description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.",
+    "description": "The tag the Flipper emulates, by type: Blank MIFARE Classic 1K.",
     "placeholders": {
       "type": {
         "type": "String"
@@ -8807,7 +8820,7 @@
   },
   "rkwScreenBlankKeys": "{key} у кожным сектары",
   "@rkwScreenBlankKeys": {
-    "description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.",
+    "description": "The keys of the blank tag the Flipper emulates. key is FFFFFFFFFFFF.",
     "placeholders": {
       "key": {
         "type": "String"
@@ -8816,7 +8829,7 @@
   },
   "rkwScreenWaitUid": "Чаканне {digits} лічбаў hex",
   "@rkwScreenWaitUid": {
-    "description": "On the card screen while the typed UID is not complete.",
+    "description": "On the screen showing the tag the Flipper will emulate while the typed UID is not complete.",
     "placeholders": {
       "digits": {
         "type": "int"
@@ -8825,53 +8838,53 @@
   },
   "rkwScreenWaitDump": "Чаканне дампа",
   "@rkwScreenWaitDump": {
-    "description": "On the card screen until a saved dump is chosen."
+    "description": "On the screen showing the tag the Flipper will emulate until a saved dump is chosen."
   },
-  "rkwScreenWaitCard": "Чаканне карты",
+  "rkwScreenWaitCard": "Чаканне меткі",
   "@rkwScreenWaitCard": {
-    "description": "On the card screen until a card is read."
+    "description": "On the screen showing the tag the Flipper will emulate until a tag is read."
   },
   "rkwScreenFromDump": "Ідэнтыфікатары з «{name}». Ключы і даныя дампа застаюцца на Flipper.",
   "@rkwScreenFromDump": {
-    "description": "On the card screen: the card's identity comes from a saved dump.",
+    "description": "On the screen showing the tag the Flipper will emulate: the tag's identity comes from a saved dump.",
     "placeholders": {
       "name": {
         "type": "String"
       }
     }
   },
-  "rkwScreenFromRead": "Прачытана з карты. Яе ключы і даныя не чытаюцца.",
+  "rkwScreenFromRead": "Прачытана з меткі. Яе ключы і даныя не чытаюцца.",
   "@rkwScreenFromRead": {
-    "description": "On the card screen: the card's identity was read off a card."
+    "description": "On the screen showing the tag the Flipper will emulate: its UID, ATQA and SAK were read off a real tag held to the Flipper. 'the tag' and 'Its' in the message are that real tag."
   },
   "rkwFactAtqa": "ATQA",
   "@rkwFactAtqa": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwFactSak": "SAK",
   "@rkwFactSak": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwFactKeys": "Ключы",
   "@rkwFactKeys": {
-    "description": "Row label on the card screen."
+    "description": "Row label on the screen showing the tag the Flipper will emulate."
   },
   "rkwCardType": "MIFARE Classic {size}",
   "@rkwCardType": {
-    "description": "A card type. size is Mini, 1K, 2K or 4K.",
+    "description": "A tag type. size is Mini, 1K, 2K or 4K.",
     "placeholders": {
       "size": {
         "type": "String"
       }
     }
   },
-  "rkwStepCard": "Карта",
+  "rkwStepCard": "Метка",
   "@rkwStepCard": {
-    "description": "First of the wizard's steps."
+    "description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
-  "rkwStepCardDone": "Карта {uid}",
+  "rkwStepCardDone": "Метка {uid}",
   "@rkwStepCardDone": {
-    "description": "The first step once done. uid is the card's UID in hex.",
+    "description": "The first step once done. uid is the tag's UID in hex.",
     "placeholders": {
       "uid": {
         "type": "String"
@@ -8899,7 +8912,7 @@
   "@rkwStepSave": {
     "description": "Fourth of the wizard's steps."
   },
-  "rkwStageEmulating": "Flipper эмулюе чыстую карту",
+  "rkwStageEmulating": "Flipper эмулюе чыстую метку",
   "@rkwStageEmulating": {
     "description": "Capture status on firmware that does not report the reader's tries."
   },
@@ -8979,7 +8992,7 @@
       }
     }
   },
-  "rkwCapturedHint": "Далей Flipper стане картай з гэтымі ключамі, па адной камбінацыі за раз. Прыкладвайце яго да счытвальніка з кожнай і адзначайце, ці адчынілася.",
+  "rkwCapturedHint": "Далей Flipper стане меткай з гэтымі ключамі, па адной камбінацыі за раз. Прыкладвайце яго да счытвальніка з кожнай і адзначайце, ці адчынілася.",
   "@rkwCapturedHint": {
     "description": "Under the heading once a capture found keys."
   },
@@ -9003,17 +9016,17 @@
   "@rkwDeeperOff": {
     "description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."
   },
-  "rkwDeeperOn": "Таксама сектары і ключы, якія счытвальнік спрабуе падчас тэстаў, а пакуль ніводзін тэст не адчыніць, — ключ чыстай карты ў кожным сектары.",
+  "rkwDeeperOn": "Таксама сектары і ключы, якія счытвальнік спрабуе падчас тэстаў, а пакуль ніводзін тэст не адчыніць, — ключ чыстай меткі ў кожным сектары.",
   "@rkwDeeperOn": {
     "description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."
   },
   "rkwModeOff": "Выключана",
   "@rkwModeOff": {
-    "description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."
+    "description": "Classic for registration: the small badge for a switch turned off, in the (i) of Test deeper."
   },
   "rkwModeOn": "Уключана",
   "@rkwModeOn": {
-    "description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."
+    "description": "Classic for registration: the small badge for a switch turned on, in the (i) of Test deeper."
   },
   "rkwScreenEmulating": "Эмуляцыя",
   "@rkwScreenEmulating": {
@@ -9070,7 +9083,7 @@
       }
     }
   },
-  "rkwOpenedHint": "Захавайце карту з гэтымі ключамі або працягніце тэсціраванне, каб знайсці іншы набор, які таксама адчыняе.",
+  "rkwOpenedHint": "Захавайце метку з гэтымі ключамі або працягніце тэсціраванне, каб знайсці іншы набор, які таксама адчыняе.",
   "@rkwOpenedHint": {
     "description": "Under rkwOpenedHeading."
   },
@@ -9147,7 +9160,7 @@
   },
   "rkwScreenTestKeys": "Ключы гэтага тэсту",
   "@rkwScreenTestKeys": {
-    "description": "Title of the keys the Flipper's card holds for a test."
+    "description": "Title of the keys the Flipper's tag holds for a test."
   },
   "rkwKeyOf": "ключ {index} з {count}",
   "@rkwKeyOf": {
@@ -9218,17 +9231,17 @@
   "@rkwCrackFailed": {
     "description": "Result: the key recovery engine failed on this sector."
   },
-  "rkwSave": "Захаваць карту",
+  "rkwSave": "Захаваць метку",
   "@rkwSave": {
-    "description": "Button that saves the learnt card to the Flipper's NFC folder."
+    "description": "Button that saves the learnt tag to the Flipper's NFC folder."
   },
-  "rkwCardNameLabel": "Назва карты",
+  "rkwCardNameLabel": "Назва меткі",
   "@rkwCardNameLabel": {
-    "description": "Label of the field for the name the card is saved under on the Flipper."
+    "description": "Label of the field for the name the tag is saved under on the Flipper."
   },
   "rkwSaved": "Захавана як «{name}»",
   "@rkwSaved": {
-    "description": "Heading once the card is saved. name is the card's name, without .nfc.",
+    "description": "Heading once the tag is saved. name is the tag's name, without .nfc.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -9237,7 +9250,7 @@
   },
   "rkwSavedHint": "Каб карыстацца ёю на самім Flipper: NFC, Saved, {name}, Emulate.",
   "@rkwSavedHint": {
-    "description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.",
+    "description": "Under the saved heading: the Flipper's own menus that emulate the saved tag. name is the tag's name.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -9246,27 +9259,27 @@
   },
   "rkwSavedDone": "Готова",
   "@rkwSavedDone": {
-    "description": "Button once the card is saved: leaves the wizard."
+    "description": "Button once the tag is saved: leaves the wizard."
   },
   "rkwRename": "Перайменаваць",
   "@rkwRename": {
-    "description": "Button: saves the card under another name, and the old file goes."
+    "description": "Button: saves the tag under another name, and the old file goes."
   },
   "rkwStepSaved": "Захавана",
   "@rkwStepSaved": {
-    "description": "Last step's label once the card is saved."
+    "description": "Last step's label once the tag is saved."
   },
   "rkwScreenOpenedKeys": "Ключы, якія адчынілі",
   "@rkwScreenOpenedKeys": {
     "description": "Title over the sector keys the reader opened to, on the panel beside the save step."
   },
-  "rkwSaveExists": "Карта з такой назвай ужо ёсць на Flipper. Выберыце іншую назву.",
+  "rkwSaveExists": "Метка з такой назвай ужо ёсць на Flipper. Выберыце іншую назву.",
   "@rkwSaveExists": {
     "description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."
   },
   "rkwErrorEmulate": "Flipper не пачаў эмуляцыю або перастаў адказваць. Праверце, ці ён падлучаны, і паспрабуйце зноў.",
   "@rkwErrorEmulate": {
-    "description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."
+    "description": "Error: the Flipper refused to emulate the tag, or the link failed as emulation started."
   },
   "rkwErrorStorage": "Не ўдалося прачытаць ці запісаць SD-карту Flipper. Праверце, ці Flipper усё яшчэ падлучаны.",
   "@rkwErrorStorage": {
@@ -9276,7 +9289,7 @@
   "@rkwErrorNoLog": {
     "description": "Error: the firmware saved no emulation log."
   },
-  "rkwErrorFirmware": "Прашыўка гэтага Flipper не ўмее паведамляць, што счытвальнік робіць з эмуляванай картай. Абнавіце прашыўку, каб карыстацца гэтым інструментам.",
+  "rkwErrorFirmware": "Прашыўка гэтага Flipper не ўмее паведамляць, што счытвальнік робіць з эмуляванай меткай. Абнавіце прашыўку, каб карыстацца гэтым інструментам.",
   "@rkwErrorFirmware": {
     "description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."
   },
@@ -9292,9 +9305,9 @@
   "@rkwErrorLinkLost": {
     "description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."
   },
-  "rkwErrorShadow": "Не ўдалося прачытаць карту ў тым стане, у якім яе пакінуў счытвальнік. Вярніцеся назад і пачніце нанова.",
+  "rkwErrorShadow": "Не ўдалося прачытаць метку ў тым стане, у якім яе пакінуў счытвальнік. Вярніцеся назад і пачніце нанова.",
   "@rkwErrorShadow": {
-    "description": "Error: the card file the reader changed on the Flipper could not be read."
+    "description": "Error: the file in which the Flipper keeps the emulated tag, as the reader changed it, could not be read."
   },
   "rkwErrorEngine": "Гэтая версія праграмы не можа аднаўляць ключы.",
   "@rkwErrorEngine": {
@@ -9302,15 +9315,15 @@
   },
   "rkwStarting": "Падрыхтоўка Flipper",
   "@rkwStarting": {
-    "description": "Shown while the app uploads the card to the Flipper and starts emulating it."
+    "description": "Shown while the app uploads the tag to the Flipper and starts emulating it."
   },
   "rkwErrorBusy": "На Flipper адкрыта іншая праграма. Закрыйце яе і паспрабуйце зноў.",
   "@rkwErrorBusy": {
     "description": "Error: the Flipper refused to emulate because another app runs on it."
   },
-  "rkwErrorUnreadable": "Flipper паведаміў пра аўтэнтыфікацыі, якія праграма не можа супаставіць з картай. Абнавіце праграму і паспрабуйце зноў.",
+  "rkwErrorUnreadable": "Flipper паведаміў пра аўтэнтыфікацыі, якія праграма не можа супаставіць з меткай. Абнавіце праграму і паспрабуйце зноў.",
   "@rkwErrorUnreadable": {
-    "description": "Error: the emulation log has auth-count lines, none of them readable as this card's."
+    "description": "Error: the emulation log has auth-count lines, none of them readable as this tag's."
   },
   "rkwUidLengthLabel": "Даўжыня UID",
   "@rkwUidLengthLabel": {
@@ -9334,9 +9347,9 @@
       }
     }
   },
-  "rkwTestHint": "Прыкладзіце Flipper да счытвальніка, як прыкладалі б карту.",
+  "rkwTestHint": "Прыкладзіце Flipper да счытвальніка, як прыкладалі б метку.",
   "@rkwTestHint": {
-    "description": "Under the test heading."
+    "description": "Under the test heading. 'as you would the tag' means as you would hold the tag at the reader."
   },
   "rkwTestEnded": "Пазначце, ці адчыніў счытвальнік да завяршэння эмуляцыі, або паўтарыце тэст, каб эмуляваць зноў.",
   "@rkwTestEnded": {
@@ -9364,7 +9377,7 @@
   },
   "rkwCaptureAgain": "Паўтарыць захоп",
   "@rkwCaptureAgain": {
-    "description": "Button: emulate a blank card again to record the reader's keys."
+    "description": "Button: emulate a blank tag again to record the reader's keys."
   },
   "rkwAllTested": "{count, plural, one{{count} тэст не адчыніў.} few{Ніводзін з {count} тэстаў не адчыніў.} many{Ніводзін з {count} тэстаў не адчыніў.} other{Ніводзін з {count} тэстаў не адчыніў.}} Паўтарыце захоп і патрымайце Flipper каля счытвальніка даўжэй: магчыма, ён спрабуе і іншыя ключы.",
   "@rkwAllTested": {
