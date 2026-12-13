@@ -23,8 +23,9 @@ class BuiltFile {
     buildApi: apiIn(response.headers),
   );
 
-  /// One downloaded from Archivarius, whose protocol (v0) signs nothing.
-  /// Named so that an unchecked download says so where it is made.
+  /// One downloaded from the official Flipper catalog, which sends no
+  /// artifact signature headers. Named so an unchecked download says so
+  /// where it is made.
   const BuiltFile.unsigned(this.bytes, {required this.buildApi});
 
   /// One built on this machine: its own `.fapmeta` says what it was built
@@ -38,7 +39,7 @@ class BuiltFile {
   }
 
   /// What our servers send that API in, with every built file they hand
-  /// out. Archivarius does not.
+  /// out. The official catalog does not.
   static const apiHeader = 'x-qu-build-api';
 
   /// The API the headers of a response name, or null when they name none.
@@ -49,7 +50,7 @@ class BuiltFile {
 
   final List<int> bytes;
 
-  /// Null for a file from Archivarius, which does not say, and for one built
-  /// here whose `.fapmeta` cannot be read.
+  /// Null when the server does not send the build API and for one built here
+  /// whose `.fapmeta` cannot be read.
   final String? buildApi;
 }

@@ -154,7 +154,7 @@ class CatalogV0Api extends _CatalogProtocol {
     {'target': target, 'api': api},
   );
 
-  Future<List<int>> fetchFapBuild(
+  Future<BuiltFile> fetchFapBuild(
     String versionId, {
     void Function(int receivedBytes, int? totalBytes)? onProgress,
     String? apiOverride,
@@ -166,11 +166,19 @@ class CatalogV0Api extends _CatalogProtocol {
         'AppsCatalogApi.target / .api must be set before fetching builds',
       );
     }
-    return AppHttp.getBytes(
-      buildDownloadUri(versionId, target: t, api: a),
+    final uri = buildDownloadUri(versionId, target: t, api: a);
+    final response = await AppHttp.getBytesWithHeaders(
+      uri,
       headers: {io.HttpHeaders.userAgentHeader: userAgent},
       onProgress: onProgress,
     );
+    if (server == CatalogServer.official) {
+      return BuiltFile.unsigned(
+        response.bytes,
+        buildApi: BuiltFile.apiIn(response.headers),
+      );
+    }
+    return BuiltFile.fromSignedResponse(uri, response, keys: signingKeys);
   }
 
   Uri sourceBundleUri(String versionId) =>
@@ -181,10 +189,12 @@ class CatalogV0Api extends _CatalogProtocol {
     void Function(int receivedBytes, int? totalBytes)? onProgress,
   }) async {
     final uri = sourceBundleUri(versionId);
-    return AppHttp.getBytes(
+    final response = await AppHttp.getBytesWithHeaders(
       uri,
       headers: {io.HttpHeaders.userAgentHeader: userAgent},
       onProgress: onProgress,
     );
+    if (server == CatalogServer.official) return response.bytes;
+    return verifySignedArtifact(uri, response, keys: signingKeys);
   }
 }

@@ -84,14 +84,15 @@ CI passes from the `QU_SIGNING_KEYS` repository secret through
 and the key rotation. A missing header, a body that does not match its digest
 and a signature that does not verify all fail the installation. A build made
 without keys and a kid the build does not list are refused with different
-messages: the first can install nothing from a v1 catalog, the second is a
+messages: the first can install nothing from a signed catalog, the second is a
 server signing with a key this build was not given.
 
-v0 downloads are not signed, because Archivarius's protocol has no signature,
-and are used unchecked; a build fetched over v0 is a `BuiltFile.unsigned`. The Flibler build server's
-`GET /api/v1/builds/{id}/artifact` is checked like a catalog download
-(`BuiltFile.fromSignedResponse`) and needs the same three headers as well as
-`X-QU-Build-Api`; without them it is refused as unsigned.
+v0 build files and source bundles are checked against the same signature
+headers. The sole exception is the original Flipper Devices catalog at
+`catalog.flipperzero.one`: its current build response has no signature headers,
+so its build is represented as a `BuiltFile.unsigned`. The Flibler build
+server's `GET /api/v1/builds/{id}/artifact` is checked the same way and also
+needs `X-QU-Build-Api`; without the signature headers it is refused as unsigned.
 
 `test/fixtures/catalog/v1.json` contains responses exported from this server's
 FastAPI test client with its real views and schema validation. The only rewritten

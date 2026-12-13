@@ -563,9 +563,9 @@ class AppsCatalogApi {
     return _v0.buildDownloadUri(versionId, target: target, api: api);
   }
 
-  /// The file and, from our servers, the API it was built for; Archivarius
-  /// does not say. A 404 is an [AppHttpException]; on v1, one for a version
-  /// the catalog has replaced since is [CatalogVersionGoneException].
+  /// The file and, from our servers, the API it was built for; the official
+  /// catalog does not say. A 404 is an [AppHttpException]; on v1, one for a
+  /// version the catalog has replaced since is [CatalogVersionGoneException].
   Future<BuiltFile> fetchFapBuild(
     String versionId, {
     void Function(int receivedBytes, int? totalBytes)? onProgress,
@@ -578,13 +578,10 @@ class AppsCatalogApi {
           onProgress: onProgress,
           apiOverride: apiOverride,
         )
-      : BuiltFile.unsigned(
-          await _v0.fetchFapBuild(
-            versionId,
-            onProgress: onProgress,
-            apiOverride: apiOverride,
-          ),
-          buildApi: null,
+      : _v0.fetchFapBuild(
+          versionId,
+          onProgress: onProgress,
+          apiOverride: apiOverride,
         );
 
   /// As [fetchFapBuild], for a menu style.
