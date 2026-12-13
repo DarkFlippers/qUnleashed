@@ -115,8 +115,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // A choice made mid-build is refused - `GroupedCardList` gets no tap - so
-  // the rows have to look and read as unavailable until it ends. #682.
+  // A choice made mid-build is refused - each card gets no tap - so the rows
+  // have to look and read as unavailable until it ends. #682.
   testWidgets('settings page shows its choices unavailable during a build', (
     tester,
   ) async {
@@ -124,7 +124,9 @@ void main() {
     final controller = AssemblerController.instance;
     await controller.loadSettings();
     await _pumpPage(tester, AssemblerSettingsPage(remote: _StubRemote()));
-    // Every list on the page: where the assembler runs, the backend alone.
+    // Every row on the page. `flutter test` runs on a desktop, where
+    // `AssemblerController.isSupported` adds the SDK channel and source lists
+    // to the backend's, so all three are here.
     Iterable<bool> enabled() => tester
         .widgetList<ChoiceRow>(find.byType(ChoiceRow))
         .map((r) => r.enabled);

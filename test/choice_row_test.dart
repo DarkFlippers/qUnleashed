@@ -2,7 +2,9 @@
 //
 // `ChoiceRow` replaced seven hand-rolled rows (#472), so what is pinned here
 // is what every picker gets: a radio rather than a check circle, a chosen
-// option a screen reader can name, and a subtitle that is never cut.
+// option a screen reader can name, a subtitle that is never cut, and an
+// option that looks and reads as unavailable while its list cannot be chosen
+// from.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';

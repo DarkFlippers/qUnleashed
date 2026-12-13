@@ -1,4 +1,5 @@
-// Which way a picker's row is drawn, for a test that taps one.
+// How a picker's row is drawn - chosen or not, available or not - read from
+// the row, for a page's own test.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/choice_row.dart';
 
@@ -12,7 +13,9 @@ bool drawnChosen(WidgetTester tester, Finder label) =>
     _rowOf(tester, label).selected;
 
 /// Whether the [ChoiceRow] holding [label] is drawn as one that can be
-/// chosen, for a page whose list goes unavailable while it is busy. #682.
+/// chosen, for a page whose list goes unavailable while it is busy. Reads
+/// `enabled` rather than the opacity or the semantics, so how an unavailable
+/// row looks stays `choice_row_test.dart`'s business. #682.
 bool drawnEnabled(WidgetTester tester, Finder label) =>
     _rowOf(tester, label).enabled;
 
