@@ -84,6 +84,14 @@ Where your language normally transliterates a name of this kind, say so in a
 Crowdin comment rather than deciding alone. It is better settled once, for
 everyone.
 
+## Tag, not card
+
+The English says **tag** for the NFC or RFID object the Flipper reads or
+emulates, whatever its shape: a card, a key fob or a sticker. Use your
+language's usual word for an NFC tag, not the word for a card or for a label.
+A key name that still says `Card`, such as `mfSourceCard`, means the same tag:
+it is kept only so its translations stay linked. **SD card** stays a card.
+
 ## Context is already there
 
 All 1456 strings carry a description saying where the string appears and what it
