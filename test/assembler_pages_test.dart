@@ -66,7 +66,7 @@ void _expectOneOf(List<String> labels) {
 
 /// A settings page at a desktop window, settled.
 ///
-/// The four cases below differ in the page and in nothing else about getting
+/// The cases below differ in the page and in nothing else about getting
 /// it on screen.
 Future<void> _pumpPage(WidgetTester tester, Widget page) async {
   sizeView(tester, const Size(900, 1600));
