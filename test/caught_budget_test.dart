@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 5. Three are the shim's:
+/// `components` is 6. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the five surfaces
@@ -324,6 +324,13 @@ import 'ratchet.dart';
 /// transaction capped near a megabyte, and since #594 the CLI's Copy all
 /// hands it a whole scrollback, so the refusal arrives exactly when the
 /// payload is biggest. Once per copy the user asked for, with the length.
+///
+/// **The sixth is `hex_input_controller.dart`'s** - *the clipboard could not
+/// be read* for a paste into hex cells: the hex pad's Paste, or Ctrl/Cmd+V,
+/// in a key dictionary's key or Classic for registration's UID. The platform
+/// threw, so nothing went in; the cells say they could not read it, the line
+/// says why, under the area's own tag. Once per paste asked for: a held
+/// Ctrl+V reads once. It came from `pages/tools` with the hex input (#679).
 ///
 /// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
 /// which lived in `storage/paths.dart` when it was written and moved to
@@ -645,11 +652,8 @@ const Map<String, int> kBudget = {
   // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
   //    so nothing was pasted. Once per paste the user asked for (#594).
   //
-  // 28. `_KeyInputSheetState._paste`, the same for a key: the hex pad's Paste,
-  //    or Ctrl/Cmd+V, could not read the clipboard - the platform threw - so
-  //    no key went in. The sheet says it could not read it; the line says
-  //    why. Once per paste asked for: a held Ctrl+V reads once.
-  'pages/tools': 28,
+  // The key sheet's paste moved to `components` with the hex input (#679).
+  'pages/tools': 27,
   'pages/flibler': 0,
   'pages/apps': 1,
   // `FirmwareInstaller` when the Flipper refuses to stage the update it was
@@ -660,7 +664,7 @@ const Map<String, int> kBudget = {
   // raised as an error instead. Nothing was flashed, and the exception
   // carries no stack. Once per install (#617).
   'pages/devices': 1,
-  'components': 5,
+  'components': 6,
 };
 
 const String kAdr = 'docs/adr/0013-observability-with-sentry.md';

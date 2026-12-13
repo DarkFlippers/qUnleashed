@@ -10018,6 +10018,12 @@
   "rkwUidInvalid": "{count, plural, other{Enter {count} bytes in hex}}",
   "@rkwUidInvalid": {"description": "Error under the UID field.", "placeholders": {"count": {"type": "int"}}},
 
+  "rkwUidCascade": "No card has this UID: a reader takes its 88 for the cascade tag",
+  "@rkwUidCascade": {"description": "Error under the UID once every digit is typed, when the UID has the byte 88 (hex) first, or fourth of seven: there a reader reads 88 as the cascade tag, which says more of the UID follows, so no card can have this UID. 'Cascade tag' is the ISO 14443 term."},
+
+  "rkwUidClipboardNoUid": "{count, plural, other{No {count}-byte UID on the clipboard}}",
+  "@rkwUidClipboardNoUid": {"description": "Error under the UID's cells on Android and iOS, after Paste (or Ctrl/Cmd+V) found no text on the clipboard, or no text that is exactly one UID of this many bytes.", "placeholders": {"count": {"type": "int"}}},
+
   "rkwStart": "Start capture",
   "@rkwStart": {"description": "Button that starts emulating a blank card with the UID at the reader."},
 

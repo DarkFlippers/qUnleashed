@@ -77,6 +77,12 @@ class MfcIdentity {
   /// The UID as one run of upper-case hex, as file names carry it.
   String get uidHex => fileHex(uid, separator: '');
 
+  /// [uid] has 0x88 where a cascade level starts, which a reader reads as
+  /// the cascade tag: no card has it (`nfc_data_generator.c` never makes
+  /// one).
+  static bool hasCascadeTag(List<int> uid) =>
+      uid.isNotEmpty && (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88));
+
   /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
   /// Throws [ArgumentError] for a 2K, which has no generator to follow.
   factory MfcIdentity.generated({
