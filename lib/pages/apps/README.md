@@ -87,12 +87,15 @@ without keys and a kid the build does not list are refused with different
 messages: the first can install nothing from a signed catalog, the second is a
 server signing with a key this build was not given.
 
-v0 build files and source bundles are checked against the same signature
-headers. The sole exception is the original Flipper Devices catalog at
-`catalog.flipperzero.one`: its current build response has no signature headers,
-so its build is represented as a `BuiltFile.unsigned`. The Flibler build
-server's `GET /api/v1/builds/{id}/artifact` is checked the same way and also
-needs `X-QU-Build-Api`; without the signature headers it is refused as unsigned.
+v0 build files and source bundles from other servers are checked against the
+same signature headers. The original Flipper Devices catalog at
+`catalog.flipperzero.one` does not digitally sign files. Its FAP builds are
+checked against the `fap_hash` in that version's `current_build` metadata. This
+is a SHA-256 integrity check, not a digital signature; the resulting file is
+represented as a `BuiltFile.unsigned`. Official source bundles do not have a
+`fap_hash`. The Flibler build server's `GET /api/v1/builds/{id}/artifact` is
+checked the same way and also needs `X-QU-Build-Api`; without the signature
+headers it is refused as unsigned.
 
 `test/fixtures/catalog/v1.json` contains responses exported from this server's
 FastAPI test client with its real views and schema validation. The only rewritten

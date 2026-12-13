@@ -158,6 +158,7 @@ class CatalogV0Api extends _CatalogProtocol {
     String versionId, {
     void Function(int receivedBytes, int? totalBytes)? onProgress,
     String? apiOverride,
+    String? expectedFapHash,
   }) async {
     final t = target;
     final a = apiOverride ?? api;
@@ -173,6 +174,26 @@ class CatalogV0Api extends _CatalogProtocol {
       onProgress: onProgress,
     );
     if (server == CatalogServer.official) {
+      final expected = expectedFapHash?.trim().toLowerCase() ?? '';
+      if (expected.isEmpty) {
+        throw CatalogBuildHashException(
+          CatalogBuildHashFault.missing,
+          uri.toString(),
+        );
+      }
+      if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(expected)) {
+        throw CatalogBuildHashException(
+          CatalogBuildHashFault.malformed,
+          uri.toString(),
+        );
+      }
+      final actual = hashes.sha256.convert(response.bytes).toString();
+      if (actual != expected) {
+        throw CatalogBuildHashException(
+          CatalogBuildHashFault.mismatch,
+          uri.toString(),
+        );
+      }
       return BuiltFile.unsigned(
         response.bytes,
         buildApi: BuiltFile.apiIn(response.headers),

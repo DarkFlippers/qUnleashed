@@ -41,8 +41,9 @@ class AppSdk {
 class AppBuild {
   final String id;
   final AppSdk? sdk;
+  final String? fapHash;
 
-  const AppBuild({required this.id, this.sdk});
+  const AppBuild({required this.id, this.sdk, this.fapHash});
 
   factory AppBuild.fromJson(Map<String, dynamic> json) {
     return AppBuild(
@@ -50,6 +51,7 @@ class AppBuild {
       sdk: json['sdk'] is Map<String, dynamic>
           ? AppSdk.fromJson(json['sdk'] as Map<String, dynamic>)
           : null,
+      fapHash: json['fap_hash'] is String ? json['fap_hash'] as String : null,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'dart:io' as io;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' as hashes;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../../services/assembler/built_file.dart';
@@ -174,6 +175,15 @@ class CatalogNeedsV1Exception implements Exception {
   String toString() =>
       'CatalogNeedsV1Exception(${search ? 'search' : family?.name ?? sort?.name} '
       'needs /api/v1, $server)';
+}
+
+enum CatalogBuildHashFault { missing, malformed, mismatch }
+
+class CatalogBuildHashException implements Exception {
+  const CatalogBuildHashException(this.fault, this.url);
+
+  final CatalogBuildHashFault fault;
+  final String url;
 }
 
 class CatalogSearch {
@@ -570,6 +580,7 @@ class AppsCatalogApi {
     String versionId, {
     void Function(int receivedBytes, int? totalBytes)? onProgress,
     String? apiOverride,
+    String? expectedFapHash,
     CatalogFamily family = CatalogFamily.apps,
   }) async => hasV1
       ? _v1.fetchBuild(
@@ -582,6 +593,7 @@ class AppsCatalogApi {
           versionId,
           onProgress: onProgress,
           apiOverride: apiOverride,
+          expectedFapHash: expectedFapHash,
         );
 
   /// As [fetchFapBuild], for a menu style.

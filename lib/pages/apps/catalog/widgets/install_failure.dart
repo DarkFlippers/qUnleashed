@@ -9,6 +9,8 @@ import '../../../../services/signing/artifact_signature.dart';
 import '../../data/catalog_api.dart'
     show
         AppsCatalogException,
+        CatalogBuildHashException,
+        CatalogBuildHashFault,
         CatalogNeedsV1Exception,
         CatalogVersionGoneException;
 
@@ -17,6 +19,11 @@ import '../../data/catalog_api.dart'
 /// with the button back where it was and nothing said leaves the user to
 /// guess.
 String installFailureText(L10n s, Object failure) => switch (failure) {
+  CatalogBuildHashException(:final fault) => switch (fault) {
+    CatalogBuildHashFault.mismatch => s.appsErrorDownloadDamaged,
+    CatalogBuildHashFault.missing ||
+    CatalogBuildHashFault.malformed => s.appsErrorCatalogResponse,
+  },
   ArtifactSignatureException(:final fault) => switch (fault) {
     ArtifactSignatureFault.unknownKey => s.appsSignatureUnknownKey,
     ArtifactSignatureFault.noKeysInBuild => s.appsSignatureNoKeysInBuild,

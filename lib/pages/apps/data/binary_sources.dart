@@ -85,6 +85,7 @@ class CatalogBinarySource implements AppBinarySource {
       final file = await api.fetchFapBuild(
         version.id,
         onProgress: report,
+        expectedFapHash: version.currentBuild?.fapHash,
         family: family,
       );
       return BuiltFile(
@@ -100,6 +101,7 @@ class CatalogBinarySource implements AppBinarySource {
           version.id,
           onProgress: report,
           apiOverride: appApi,
+          expectedFapHash: version.currentBuild?.fapHash,
           family: family,
         );
         return BuiltFile(file.bytes, buildApi: file.buildApi ?? appApi);

@@ -23,9 +23,8 @@ class BuiltFile {
     buildApi: apiIn(response.headers),
   );
 
-  /// One downloaded from the official Flipper catalog, which sends no
-  /// artifact signature headers. Named so an unchecked download says so
-  /// where it is made.
+  /// One downloaded from the official Flipper catalog, which does not
+  /// digitally sign artifacts. Its `fap_hash` is checked before construction.
   const BuiltFile.unsigned(this.bytes, {required this.buildApi});
 
   /// One built on this machine: its own `.fapmeta` says what it was built
