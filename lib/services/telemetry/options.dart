@@ -23,7 +23,7 @@ import 'package:xterm/xterm.dart' show TerminalView;
 // the pages, which puts the SDK outside this folder and breaks §2's import
 // rule and the test that holds it.
 //
-// A masking rule that stops matching is silent and streams card bytes, so the
+// A masking rule that stops matching is silent and streams tag bytes, so the
 // rules are checked in `test/telemetry_lifecycle_test.dart` rather than
 // trusted.
 import '../../components/sensitive_surface.dart';
@@ -170,7 +170,7 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // goes on the scope. So the screen is captured continuously into a rolling
   // buffer the native SDK discards unless an error arrives. What makes that an
   // acceptable default is the masking below, which runs at capture time - the
-  // buffer never holds card bytes to begin with - and §1's switch, which is
+  // buffer never holds tag bytes to begin with - and §1's switch, which is
   // how a user says no to it. The Diagnostics subtitle says so in those terms;
   // it is the one place the user is told, so the two must not drift.
   //

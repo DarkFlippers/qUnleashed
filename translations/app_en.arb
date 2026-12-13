@@ -266,9 +266,9 @@
     "description": "Label of the switch that decides whether errors and crashes are sent to the developers. On by default. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
 
-  "diagnosticsShareSubtitle": "Errors and crashes are sent automatically so they can be fixed. No card data, keys or captures are ever sent.",
+  "diagnosticsShareSubtitle": "Errors and crashes are sent automatically so they can be fixed. No tag data, keys or captures are ever sent.",
   "@diagnosticsShareSubtitle": {
-    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles card dumps, keys and radio captures, and the user has no way to verify the claim themselves."
+    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
 
   "diagnosticsReplayTitle": "Include a replay of the screen",
@@ -276,9 +276,9 @@
     "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. On by default, and only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
   },
 
-  "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Card bytes, signal plots and the Flipper screen are hidden from it.",
+  "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Tag bytes, signal plots and the Flipper screen are hidden from it.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
 
   "diagnosticsNoticeTitle": "Failures are shared with the developers",
@@ -286,9 +286,9 @@
     "description": "Heading of the one-time notice shown on the first launch, and once more for people already using the app when sharing was added. States the fact rather than asking a question, because reporting is already on while the notice is on screen - it is a notice, not a consent prompt."
   },
 
-  "diagnosticsNoticeBody": "When something goes wrong, the error and the crash are sent by themselves, with the app version and the build it came from. On Android and iOS a recording of the screen goes with them. Card data, keys, captures and your location are hidden from that recording and are never sent. You can turn this off now or at any time in Settings \u2192 Diagnostics.",
+  "diagnosticsNoticeBody": "When something goes wrong, the error and the crash are sent by themselves, with the app version and the build it came from. On Android and iOS a recording of the screen goes with them. Tag data, keys, captures and your location are hidden from that recording and are never sent. You can turn this off now or at any time in Settings \u2192 Diagnostics.",
   "@diagnosticsNoticeBody": {
-    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead."
+    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead. Tag data is what the app reads off NFC and RFID tags."
   },
 
   "diagnosticsNoticeTurnOff": "Turn it off",
@@ -3794,7 +3794,7 @@
 
   "toolsGroupNfc": "NFC",
   "@toolsGroupNfc": {
-    "description": "Heading of the tool group for NFC cards: recovering their keys and making one a reader accepts."
+    "description": "Heading of the tool group for NFC tags: recovering their keys and making one a reader accepts. NFC is a technology name; leave it as is."
   },
 
   "toolsGroupFileUtils": "File utils",
@@ -3804,7 +3804,7 @@
 
   "toolMifare": "Recover MIFARE Keys",
   "@toolMifare": {
-    "description": "Tool that recovers card keys from Flipper log files. MIFARE is a card technology name."
+    "description": "Tool that recovers tag keys from Flipper log files. MIFARE is an NFC technology name; leave it as is."
   },
 
   "toolMifareSubtitle": "Recover keys from .mfkey32.log + .nested.log",
@@ -4705,12 +4705,12 @@
 
   "mfAttackFailed": "Recovery failed for this sector key.",
   "@mfAttackFailed": {
-    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a card's nonces. The run carries on with the other sector keys and saves the keys it found."
+    "description": "Note on a summary row when the attack on one sector key failed with an error - the attack on the lines a reader left, or the nested attack on a tag's nonces. The run carries on with the other sector keys and saves the keys it found."
   },
 
   "mfAttackUnavailable": "Key recovery is unavailable on this build.",
   "@mfAttackUnavailable": {
-    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the card or the collected data."
+    "description": "Note on a summary row when the attack engine for this sector key is missing from this build of the app, so the key could not be attacked. A problem with the app, not with the tag or the collected data."
   },
 
   "mfLogAllDropped": "None of the {count} line(s) in the tag log could be read. Collect the nonces again on the device.",
@@ -4733,7 +4733,7 @@
     }
   },
 
-  "mfNoCandidates": "No candidate keys could be generated for {keys}, so nothing was written for this card. Re-collect those nonces on the device.",
+  "mfNoCandidates": "No candidate keys could be generated for {keys}, so nothing was written for this tag. Re-collect those nonces on the device.",
   "@mfNoCandidates": {
     "description": "Note when no candidate keys could be built. {keys} names the affected sector keys.",
     "placeholders": {
@@ -4801,12 +4801,12 @@
     "description": "Note when the candidate generator is missing from the build."
   },
 
-  "mfOutOfMemory": "Not enough memory to build the candidate list for this card — collect fewer sectors at a time.",
+  "mfOutOfMemory": "Not enough memory to build the candidate list for this tag — collect fewer sectors at a time.",
   "@mfOutOfMemory": {
     "description": "Note when candidate generation ran out of memory."
   },
 
-  "mfCandidatesFailed": "Candidate generation failed for this card; nothing was written.",
+  "mfCandidatesFailed": "Candidate generation failed for this tag; nothing was written.",
   "@mfCandidatesFailed": {
     "description": "Note when candidate generation failed for an unknown reason."
   },
@@ -4837,27 +4837,27 @@
 
   "mfSourceReader": "Reader",
   "@mfSourceReader": {
-    "description": "Group heading for keys captured while the Flipper emulated a card against a reader."
+    "description": "Group heading for keys captured while the Flipper emulated a tag at a reader."
   },
 
-  "mfSourceReaderHint": "Keys a reader used against your emulated card · .mfkey32.log",
+  "mfSourceReaderHint": "Keys a reader used against your emulated tag · .mfkey32.log",
   "@mfSourceReaderHint": {
     "description": "Explanation of the Reader group. The file name is literal."
   },
 
-  "mfSourceCard": "Card",
+  "mfSourceCard": "Tag",
   "@mfSourceCard": {
-    "description": "Group heading for keys recovered from a card that was scanned."
+    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
 
-  "mfSourceCardHint": "Keys recovered from a card you scanned · .nested.log",
+  "mfSourceCardHint": "Keys recovered from a tag you scanned · .nested.log",
   "@mfSourceCardHint": {
-    "description": "Explanation of the Card group. The file name is literal."
+    "description": "Explanation of the Tag group. The file name is literal."
   },
 
-  "mfCardTitle": "Card {cuid}",
+  "mfCardTitle": "Tag {cuid}",
   "@mfCardTitle": {
-    "description": "Heading of the result group for one card, named by its identifier.",
+    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card.",
     "placeholders": {
       "cuid": {
         "type": "String"
@@ -4867,12 +4867,12 @@
 
   "mfKindWeakNested": "weak nested",
   "@mfKindWeakNested": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
 
   "mfKindStaticNonce": "static nonce",
   "@mfKindStaticNonce": {
-    "description": "Attack kind label. Lowercase, it appears inside a bracketed tag."
+    "description": "Attack kind label. Lowercase, it appears inside the bracketed label after a key."
   },
 
   "mfKindCorruptLog": "unreadable log lines",
@@ -4895,12 +4895,12 @@
 
   "mfTagAlreadyInDict": "already in dict",
   "@mfTagAlreadyInDict": {
-    "description": "Tag on a recovered key that the key dictionary already held. Lowercase."
+    "description": "Badge on a recovered key that the key dictionary already held. Lowercase."
   },
 
   "mfTagNew": "new",
   "@mfTagNew": {
-    "description": "Tag on a key that was not in the dictionary before. Lowercase."
+    "description": "Badge on a key that was not in the dictionary before. Lowercase."
   },
 
   "mfCandidateKeys": "{count} candidate keys → {file}",
@@ -4916,13 +4916,13 @@
     }
   },
 
-  "mfCandidateExplainer": "Possible keys for this card — the correct ones are among them.",
+  "mfCandidateExplainer": "Possible keys for this tag — the correct ones are among them.",
   "@mfCandidateExplainer": {
     "description": "Explanation under a candidate key dictionary result."
   },
-  "mfVerifyOnDevice": "Now read the same card on your Flipper. It tries these candidates against the card itself, which can take several minutes per card.",
+  "mfVerifyOnDevice": "Now read the same tag on your Flipper so it can try these candidates. That can take several minutes per tag.",
   "@mfVerifyOnDevice": {
-    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical card."
+    "description": "Footer on the result screen telling the user that candidate dictionaries still have to be verified by the Flipper against the physical tag."
   },
   "mfCandidatesAlso": "{base} · candidate keys saved too",
   "@mfCandidatesAlso": {
@@ -4978,7 +4978,7 @@
   },
   "mfCandidatesStopped": "Stopped before the candidate keys were saved.",
   "@mfCandidatesStopped": {
-    "description": "Summary row for a card whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
+    "description": "Summary row for a tag whose candidate-dictionary upload was interrupted by the user pressing Stop. The partial file is removed from the device and the dictionary is rebuilt on the next run."
   },
   "mfStoppedNothingYet": "Stopped before any key was attempted.",
   "@mfStoppedNothingYet": {
@@ -5062,7 +5062,7 @@
     }
   },
 
-  "mfErrorNoLogs": "No .mfkey32.log or .nested.log found. Collect nonces on the device (emulate a card against a reader, or read a card with a known key), then sync and retry.",
+  "mfErrorNoLogs": "No .mfkey32.log or .nested.log found. Collect nonces on the device (emulate a tag at a reader, or read a tag with a known key), then sync and retry.",
   "@mfErrorNoLogs": {
     "description": "Error shown when the Flipper carries no nonce logs. The file names are literal."
   },
@@ -9084,35 +9084,35 @@
   "toolUlcRecovery": "Recover Ultralight-C Keys",
   "@toolUlcRecovery": {"description": "Title of the Ultralight-C key recovery tool on the tools overview page."},
 
-  "toolUlcRecoverySubtitle": "Find the key of a counterfeit card the Flipper read",
-  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool."},
+  "toolUlcRecoverySubtitle": "Find the key of a counterfeit tag the Flipper read",
+  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "ulcTitle": "Recover Ultralight-C Keys",
   "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
 
-  "ulcCardsTitle": "Cards waiting",
-  "@ulcCardsTitle": {"description": "Header above the list of cards the Flipper has collected challenges for."},
+  "ulcCardsTitle": "Tags waiting",
+  "@ulcCardsTitle": {"description": "Header above the list of tags the Flipper has collected challenges for."},
 
-  "ulcNoCards": "No cards waiting on this Flipper",
+  "ulcNoCards": "No tags waiting on this Flipper",
   "@ulcNoCards": {"description": "Shown when the device holds no Ultralight-C challenge files."},
 
-  "ulcNoCardsHint": "Read an Ultralight-C card in the NFC app, then choose Recover Key. Until you send the key back, the card has no key on it - so it is best to finish in one sitting.",
-  "@ulcNoCardsHint": {"description": "Hint under the empty card list, naming the firmware action that creates these files and saying once what it costs."},
+  "ulcNoCardsHint": "Read an Ultralight-C tag in the NFC app, then choose Recover Key. Until you send the key back, the tag has no key on it - so it is best to finish in one sitting.",
+  "@ulcNoCardsHint": {"description": "Hint under the empty tag list, naming the firmware action that creates these files and saying once what it costs."},
 
-  "ulcRefreshed": "{count, plural, =0{No cards waiting} one{1 card waiting} other{{count} cards waiting}}",
-  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the cards found.", "placeholders": {"count": {"type": "int"}}},
+  "ulcRefreshed": "{count, plural, =0{No tags waiting} one{1 tag waiting} other{{count} tags waiting}}",
+  "@ulcRefreshed": {"description": "Toast after a manual refresh, counting the tags in the Tags waiting list. The =0 form is deliberate here: keep it.", "placeholders": {"count": {"type": "int"}}},
 
   "ulcRestoreWaiting": "Key ready to restore",
-  "@ulcRestoreWaiting": {"description": "Tag on a card that already has a recovered key waiting on the device, so it needs a tap on the Flipper rather than another crack."},
+  "@ulcRestoreWaiting": {"description": "Line under a tag's UID in the Tags waiting list: its key is already recovered and waiting on the Flipper, so the next step is on the Flipper (read the tag in the NFC app and choose Finish Key Recovery), not another search."},
 
-  "ulcCard": "Card",
-  "@ulcCard": {"description": "Label for the card''s UID."},
+  "ulcCard": "Tag",
+  "@ulcCard": {"description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "ulcChip": "Chip",
   "@ulcChip": {"description": "Label for the counterfeit chip the firmware identified."},
 
   "ulcGenerator": "Generator",
-  "@ulcGenerator": {"description": "Label for which nonce generator the card''s challenges come from."},
+  "@ulcGenerator": {"description": "Label for which nonce generator the tag's challenges come from."},
 
   "ulcCollected": "Collected",
   "@ulcCollected": {"description": "Row label for how many challenges the file carries."},
@@ -9145,9 +9145,9 @@
   "@ulcStopCancel": {"description": "Button that dismisses the stop dialog."},
 
   "ulcBack": "Back to the list",
-  "@ulcBack": {"description": "Button that closes the open card."},
+  "@ulcBack": {"description": "Button under an opened tag's details that closes them and shows the Tags waiting list again."},
 
-  "ulcLoading": "Reading the card''s challenges...",
+  "ulcLoading": "Reading the tag''s challenges...",
   "@ulcLoading": {"description": "Shown while a challenge file is being read off the device."},
 
   "ulcSearchStep": "Search {step} of {total}",
@@ -9172,12 +9172,12 @@
   "@ulcStopping": {"description": "Shown between a stop being asked for and the engine returning."},
 
   "ulcKeyFound": "Key recovered",
-  "@ulcKeyFound": {"description": "Header of the result card once all sixteen bytes are in."},
+  "@ulcKeyFound": {"description": "Header of the result panel once all sixteen bytes are in."},
 
   "ulcTook": "Found in {time}",
   "@ulcTook": {"description": "How long the recovery took, as m:ss.", "placeholders": {"time": {"type": "String"}}},
 
-  "ulcParityNote": "The lowest bit of every byte is clear. The card ignores those bits, so this key works on it - it is just not written exactly the way the card''s own key is.",
+  "ulcParityNote": "The lowest bit of every byte is clear. The tag ignores those bits, so this key works on it - it is just not written exactly the way the tag''s own key is.",
   "@ulcParityNote": {"description": "Explains why the recovered key is not literally the original."},
 
   "ulcRetryDict": "Add it to the dictionary again",
@@ -9188,7 +9188,7 @@
   "ulcSaved": "Written to {path}",
   "@ulcSaved": {"description": "Confirms where the restore file was written.", "placeholders": {"path": {"type": "String"}}},
 
-  "ulcSavedHint": "Read the card in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the card, proves it, and then clears both files.",
+  "ulcSavedHint": "Read the tag in the NFC app and choose Finish Key Recovery. The Flipper writes the key onto the tag, proves it, and then clears both files.",
   "@ulcSavedHint": {"description": "Tells the user what to do on the device once the key has been sent."},
 
   "ulcDictAdded": "Added to the Ultralight-C dictionary",
@@ -9209,28 +9209,28 @@
   "ulcErrUid": "The UID in that file is missing or malformed.",
   "@ulcErrUid": {"description": "Error for a challenge file whose UID field is unusable."},
 
-  "ulcErrUidMismatch": "That file holds a different card''s UID, so it was renamed or copied. The key it produced would belong to another card.",
+  "ulcErrUidMismatch": "That file holds a different tag''s UID, so it was renamed or copied. The key it produced would belong to another tag.",
   "@ulcErrUidMismatch": {"description": "Error for a challenge file whose contents do not match its name."},
 
   "ulcErrWiped": "That file does not say how much of the key was collected.",
   "@ulcErrWiped": {"description": "Error for a challenge file with a missing or impossible page count."},
 
-  "ulcErrNonce": "One of the card''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
+  "ulcErrNonce": "One of the tag''s challenges is missing or damaged. Collect them again - a damaged challenge gives a wrong key rather than no key.",
   "@ulcErrNonce": {"description": "Error for a challenge file with a missing, short or all-zero nonce."},
 
-  "ulcErrUnfinished": "This card is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
-  "@ulcErrUnfinished": {"description": "Error for a card whose challenge collection was interrupted."},
+  "ulcErrUnfinished": "This tag is only part way through. Read it in the NFC app and choose Recover Key again to finish collecting.",
+  "@ulcErrUnfinished": {"description": "Error for a tag whose challenge collection was interrupted."},
 
-  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the card is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
-  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the card''s nonces. The second sentence matters: the app must not tell a user their card is genuine."},
+  "ulcErrNoGenerator": "These challenges do not match any generator this app knows. That does not prove the tag is genuine - an uncatalogued counterfeit, or challenges collected wrong, look the same. Try collecting them again.",
+  "@ulcErrNoGenerator": {"description": "Error when neither known LFSR explains the tag's nonces. The second sentence matters: the app must not tell a user their tag is genuine."},
 
-  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same card. Collect them again.",
+  "ulcErrNothingMatched": "Searched everything and found nothing, so the challenges are probably not all from the same tag. Collect them again.",
   "@ulcErrNothingMatched": {"description": "Error when an exhaustive search found no key."},
 
   "ulcErrNothingMatchedLate": "Searched everything for this part of the key and found nothing, which means an earlier part was wrong. All four parts have been dropped, so starting again searches from the beginning.",
   "@ulcErrNothingMatchedLate": {"description": "Error when a later step of the walk found nothing, which indicts the step before it rather than the challenge file."},
 
-  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this card to recover. Read it in the NFC app and choose Recover Key again.",
+  "ulcErrZeroKey": "Every search came back with a key of all zeros, so there is no key left on this tag to recover. Read it in the NFC app and choose Recover Key again.",
   "@ulcErrZeroKey": {"description": "Error when all four sweeps confirm an all-zero key, which authenticates but is not a recovery."},
 
   "ulcErrEngineFault": "The recovery engine is not available in this build.",
@@ -9243,7 +9243,7 @@
   "@ulcErrDict": {"description": "Error when the restore file landed and the dictionary write did not. Says the job is done, because it is."},
 
   "ulcNotConnected": "This Flipper is no longer connected. Reconnect to send the key.",
-  "@ulcNotConnected": {"description": "Shown under the buttons when the link the card list was read over has gone, so nothing can be written."},
+  "@ulcNotConnected": {"description": "Shown under the buttons when the link the tag list was read over has gone, so nothing can be written."},
 
   "settingsAppUpdatesTitle": "App updates",
   "@settingsAppUpdatesTitle": {
@@ -10005,63 +10005,63 @@
   },
 
   "toolReaderKeys": "Classic for registration",
-  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic card a door reader accepts, to register it there, by emulating a card at the reader and testing the keys it tries. Classic is short for MIFARE Classic."},
+  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
-  "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a card at it",
-  "@toolReaderKeysSubtitle": {"description": "One-line description of the reader-key tool."},
+  "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a tag at it",
+  "@toolReaderKeysSubtitle": {"description": "One-line description under Classic for registration (toolReaderKeys) on the Tools page. 'it' is the reader."},
 
 
-  "rkwUidLabel": "Card UID",
-  "@rkwUidLabel": {"description": "Label of the field for the card's UID."},
+  "rkwUidLabel": "Tag UID",
+  "@rkwUidLabel": {"description": "Label of the field for the tag's UID."},
 
 
   "rkwUidInvalid": "{count, plural, other{Enter {count} bytes in hex}}",
   "@rkwUidInvalid": {"description": "Error under the UID field.", "placeholders": {"count": {"type": "int"}}},
 
-  "rkwUidCascade": "No card has this UID: a reader takes its 88 for the cascade tag",
-  "@rkwUidCascade": {"description": "Error under the UID once every digit is typed, when the UID has the byte 88 (hex) first, or fourth of seven: there a reader reads 88 as the cascade tag, which says more of the UID follows, so no card can have this UID. 'Cascade tag' is the ISO 14443 term."},
+  "rkwUidCascade": "No tag has this UID: a reader takes its 88 to mean more of the UID follows",
+  "@rkwUidCascade": {"description": "Error under the UID once every digit is typed, when the UID has the byte 88 (hex) first, or fourth of seven. A reader reads 88 there as the ISO 14443 cascade tag, a marker saying more of the UID follows. 'tag' in the message is the NFC tag; 'its 88' is the UID's byte 88."},
 
   "rkwUidClipboardNoUid": "{count, plural, other{No {count}-byte UID on the clipboard}}",
   "@rkwUidClipboardNoUid": {"description": "Error under the UID's cells on Android and iOS, after Paste (or Ctrl/Cmd+V) found no text on the clipboard, or no text that is exactly one UID of this many bytes.", "placeholders": {"count": {"type": "int"}}},
 
   "rkwStart": "Start capture",
-  "@rkwStart": {"description": "Button that starts emulating a blank card with the UID at the reader."},
+  "@rkwStart": {"description": "Button that starts emulating a blank tag with the UID at the reader."},
 
   "rkwSourceTyped": "Enter UID",
-  "@rkwSourceTyped": {"description": "Segment: the card's UID is typed in."},
+  "@rkwSourceTyped": {"description": "Segment: the tag's UID is typed in."},
 
   "rkwSourceDump": "Saved dump",
-  "@rkwSourceDump": {"description": "Segment: the card's UID, ATQA, SAK and type come from a dump saved on the Flipper."},
+  "@rkwSourceDump": {"description": "Segment: the tag's UID, ATQA, SAK and type come from a dump saved on the Flipper."},
 
   "rkwDumpChoose": "Choose a dump",
   "@rkwDumpChoose": {"description": "Button that opens the list of saved MIFARE Classic dumps."},
 
   "rkwDumpNone": "Choose a dump first",
-  "@rkwDumpNone": {"description": "Error shown when capture is started with no saved dump chosen."},
+  "@rkwDumpNone": {"description": "Beside Start capture, which stays disabled, while Saved dump is chosen and no dump is picked yet."},
 
 
 
-  "rkwSourceRead": "Read card",
-  "@rkwSourceRead": {"description": "Source of the card's UID: read off a card held to the Flipper."},
+  "rkwSourceRead": "Read tag",
+  "@rkwSourceRead": {"description": "Segment, beside Enter UID and Saved dump: the tag's UID is read off a tag held to the Flipper. Read is a verb, like Enter in Enter UID."},
 
-  "rkwReadCard": "Read a card",
-  "@rkwReadCard": {"description": "Button that has the Flipper read the UID, ATQA and SAK of a card held to it."},
+  "rkwReadCard": "Read a tag",
+  "@rkwReadCard": {"description": "Button that has the Flipper read the UID, ATQA and SAK of a tag held to it."},
 
-  "rkwReadHold": "Hold the card to the Flipper''s back",
-  "@rkwReadHold": {"description": "Shown while the Flipper waits for a card to read."},
+  "rkwReadHold": "Hold the tag to the Flipper''s back",
+  "@rkwReadHold": {"description": "Shown while the Flipper waits for a tag to read."},
 
 
-  "rkwReadNone": "Read a card first",
-  "@rkwReadNone": {"description": "Error when the capture is started with no card read."},
+  "rkwReadNone": "Read a tag first",
+  "@rkwReadNone": {"description": "Beside Start capture, which stays disabled, while Read tag is chosen and no tag has been read yet."},
 
-  "rkwReadNotClassic": "Not a MIFARE Classic card (SAK {sak}). Read another card.",
-  "@rkwReadNotClassic": {"description": "The card read is of another kind.", "placeholders": {"sak": {"type": "String", "example": "20"}}},
+  "rkwReadNotClassic": "Not a MIFARE Classic tag (SAK {sak}). Read another tag.",
+  "@rkwReadNotClassic": {"description": "The tag read is of another kind.", "placeholders": {"sak": {"type": "String", "example": "20"}}},
 
-  "rkwReadFirmware": "This Flipper''s firmware cannot read a card for this tool. Update the firmware, or enter the UID.",
-  "@rkwReadFirmware": {"description": "The firmware refused the request to read a card."},
+  "rkwReadFirmware": "This Flipper''s firmware cannot read a tag for this tool. Update the firmware, or enter the UID.",
+  "@rkwReadFirmware": {"description": "The firmware refused the request to read a tag."},
 
   "rkwReadFailed": "The Flipper stopped answering while reading. Check that it is connected and try again.",
-  "@rkwReadFailed": {"description": "Reading a card failed for another reason."},
+  "@rkwReadFailed": {"description": "Reading a tag failed for another reason."},
 
   "rkwDumpPickTitle": "Choose a saved dump",
   "@rkwDumpPickTitle": {"description": "Title of the list of saved MIFARE Classic dumps."},
@@ -10078,17 +10078,17 @@
   "rkwDumpPickNoMatch": "No dump matches",
   "@rkwDumpPickNoMatch": {"description": "Shown when no saved dump matches the search."},
 
-  "rkwDumpUnreadable": "Cannot read the card in {name}",
-  "@rkwDumpUnreadable": {"description": "Shown when a picked dump has no readable UID, ATQA, SAK or type.", "placeholders": {"name": {"type": "String", "example": "Office card"}}},
+  "rkwDumpUnreadable": "Cannot read the tag in {name}",
+  "@rkwDumpUnreadable": {"description": "Shown when a picked dump's file cannot be opened, or has no readable UID, ATQA, SAK or type. name is the dump's name.", "placeholders": {"name": {"type": "String", "example": "Office door"}}},
 
   "rkwHoldStill": "Hold the Flipper to the reader and keep it still",
-  "@rkwHoldStill": {"description": "Instruction shown while the Flipper emulates the blank card at the reader."},
+  "@rkwHoldStill": {"description": "Instruction shown while the Flipper emulates the blank tag at the reader."},
 
-  "rkwHoldStillHint": "The Flipper is a blank card now, so the keys the reader tries fail and are recorded. A key is recovered once the reader has tried it twice. Tap Done once the reader gives up.",
+  "rkwHoldStillHint": "The Flipper is a blank tag now, so the keys the reader tries fail and are recorded. A key is recovered once the reader has tried it twice. Tap Done once the reader gives up.",
   "@rkwHoldStillHint": {"description": "Explanation under the instruction to hold the Flipper still."},
 
-  "rkwLiveHint": "Keep it still, flat like a card. The capture stops by itself once the reader has gone through its keys twice and nothing new comes for {seconds} s.",
-  "@rkwLiveHint": {"description": "Under the capture heading, when the Flipper reports the reader's tries as they happen.", "placeholders": {"seconds": {"type": "int"}}},
+  "rkwLiveHint": "Keep it flat against the reader. The capture stops by itself once the reader has gone through its keys twice and nothing new comes for {seconds} s.",
+  "@rkwLiveHint": {"description": "Under the capture heading (rkwHoldStill), when the Flipper reports the reader's tries as they happen. 'it' is the Flipper.", "placeholders": {"seconds": {"type": "int"}}},
 
   "rkwLiveSearching": "Looking for the reader",
   "@rkwLiveSearching": {"description": "Capture status before the reader's first try."},
@@ -10105,11 +10105,11 @@
   "rkwLiveNoKeys": "None yet. A key shows once the reader has tried it twice.",
   "@rkwLiveNoKeys": {"description": "No key recovered yet in a capture."},
 
-  "rkwCardHeading": "Pick the card the Flipper will be",
+  "rkwCardHeading": "Pick the tag the Flipper will be",
   "@rkwCardHeading": {"description": "Heading of the wizard's first step."},
 
   "rkwUidFrom": "UID from",
-  "@rkwUidFrom": {"description": "Label over the choice of where the card's UID comes from."},
+  "@rkwUidFrom": {"description": "Label over the choice of where the tag's UID comes from."},
 
   "rkwUidDigits": "{typed} of {digits} hex digits",
   "@rkwUidDigits": {"description": "Under the UID field while it is not complete.", "placeholders": {"typed": {"type": "int"}, "digits": {"type": "int"}}},
@@ -10117,8 +10117,8 @@
   "rkwUidReady": "{digits} hex digits, ready",
   "@rkwUidReady": {"description": "Under the UID field once it is complete.", "placeholders": {"digits": {"type": "int"}}},
 
-  "rkwStartReady": "The Flipper answers as this card",
-  "@rkwStartReady": {"description": "Beside Start capture once there is a card."},
+  "rkwStartReady": "The Flipper answers as this tag",
+  "@rkwStartReady": {"description": "Beside Start capture once there is a tag."},
 
   "rkwStartNeedUid": "Type all {digits} hex digits first",
   "@rkwStartNeedUid": {"description": "Beside Start capture while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
@@ -10129,59 +10129,59 @@
   "rkwDumpChange": "Change",
   "@rkwDumpChange": {"description": "Button that picks another saved dump."},
 
-  "rkwReadIntro": "Hold the card flat against the back of the Flipper, then read it. Only its UID, ATQA, SAK and type are used.",
-  "@rkwReadIntro": {"description": "Before a card is read for its UID."},
+  "rkwReadIntro": "Hold the tag to the Flipper''s back, then read it. Only its UID, ATQA, SAK and type are used.",
+  "@rkwReadIntro": {"description": "Before a tag is read for its UID."},
 
-  "rkwReading": "Reading the card",
-  "@rkwReading": {"description": "While the Flipper reads the card held to it."},
+  "rkwReading": "Reading the tag",
+  "@rkwReading": {"description": "While the Flipper reads the tag held to it."},
 
-  "rkwReadDone": "Read a {type} card",
-  "@rkwReadDone": {"description": "After a card was read. type is a card type, such as MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
+  "rkwReadDone": "Read a {type} tag",
+  "@rkwReadDone": {"description": "After a tag was read. Read is past tense, unlike the Read a tag button. type is a tag type, such as MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
 
   "rkwReadAgain": "Read again",
-  "@rkwReadAgain": {"description": "Button that reads another card."},
+  "@rkwReadAgain": {"description": "Button that reads another tag."},
 
   "rkwScreenCardCaption": "What the reader will meet",
-  "@rkwScreenCardCaption": {"description": "Caption of the screen showing the card the Flipper will emulate."},
+  "@rkwScreenCardCaption": {"description": "Caption of the screen showing the tag the Flipper will emulate."},
 
 
   "rkwScreenBlankOf": "Blank {type}",
-  "@rkwScreenBlankOf": {"description": "The card the Flipper emulates, by type: Blank MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
+  "@rkwScreenBlankOf": {"description": "The tag the Flipper emulates, by type: Blank MIFARE Classic 1K.", "placeholders": {"type": {"type": "String"}}},
   "rkwScreenBlankKeys": "{key} in every sector",
-  "@rkwScreenBlankKeys": {"description": "The keys of the blank card the Flipper emulates. key is FFFFFFFFFFFF.", "placeholders": {"key": {"type": "String"}}},
+  "@rkwScreenBlankKeys": {"description": "The keys of the blank tag the Flipper emulates. key is FFFFFFFFFFFF.", "placeholders": {"key": {"type": "String"}}},
 
   "rkwScreenWaitUid": "Waiting for {digits} hex digits",
-  "@rkwScreenWaitUid": {"description": "On the card screen while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
+  "@rkwScreenWaitUid": {"description": "On the screen showing the tag the Flipper will emulate while the typed UID is not complete.", "placeholders": {"digits": {"type": "int"}}},
 
   "rkwScreenWaitDump": "Waiting for a dump",
-  "@rkwScreenWaitDump": {"description": "On the card screen until a saved dump is chosen."},
-  "rkwScreenWaitCard": "Waiting for a card",
-  "@rkwScreenWaitCard": {"description": "On the card screen until a card is read."},
+  "@rkwScreenWaitDump": {"description": "On the screen showing the tag the Flipper will emulate until a saved dump is chosen."},
+  "rkwScreenWaitCard": "Waiting for a tag",
+  "@rkwScreenWaitCard": {"description": "On the screen showing the tag the Flipper will emulate until a tag is read."},
   "rkwScreenFromDump": "Identity from {name}. Its keys and data stay on the Flipper.",
-  "@rkwScreenFromDump": {"description": "On the card screen: the card's identity comes from a saved dump.", "placeholders": {"name": {"type": "String"}}},
+  "@rkwScreenFromDump": {"description": "On the screen showing the tag the Flipper will emulate: the tag's identity comes from a saved dump.", "placeholders": {"name": {"type": "String"}}},
 
-  "rkwScreenFromRead": "Read from the card. Its keys and data are not read.",
-  "@rkwScreenFromRead": {"description": "On the card screen: the card's identity was read off a card."},
+  "rkwScreenFromRead": "Read from the tag. Its keys and data are not read.",
+  "@rkwScreenFromRead": {"description": "On the screen showing the tag the Flipper will emulate: its UID, ATQA and SAK were read off a real tag held to the Flipper. 'the tag' and 'Its' in the message are that real tag."},
 
 
   "rkwFactAtqa": "ATQA",
-  "@rkwFactAtqa": {"description": "Row label on the card screen."},
+  "@rkwFactAtqa": {"description": "Row label on the screen showing the tag the Flipper will emulate."},
 
   "rkwFactSak": "SAK",
-  "@rkwFactSak": {"description": "Row label on the card screen."},
+  "@rkwFactSak": {"description": "Row label on the screen showing the tag the Flipper will emulate."},
 
 
   "rkwFactKeys": "Keys",
-  "@rkwFactKeys": {"description": "Row label on the card screen."},
+  "@rkwFactKeys": {"description": "Row label on the screen showing the tag the Flipper will emulate."},
 
   "rkwCardType": "MIFARE Classic {size}",
-  "@rkwCardType": {"description": "A card type. size is Mini, 1K, 2K or 4K.", "placeholders": {"size": {"type": "String"}}},
+  "@rkwCardType": {"description": "A tag type. size is Mini, 1K, 2K or 4K.", "placeholders": {"size": {"type": "String"}}},
 
-  "rkwStepCard": "Card",
-  "@rkwStepCard": {"description": "First of the wizard's steps."},
+  "rkwStepCard": "Tag",
+  "@rkwStepCard": {"description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
-  "rkwStepCardDone": "Card {uid}",
-  "@rkwStepCardDone": {"description": "The first step once done. uid is the card's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
+  "rkwStepCardDone": "Tag {uid}",
+  "@rkwStepCardDone": {"description": "The first step once done. uid is the tag's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
 
   "rkwStepCapture": "Capture",
   "@rkwStepCapture": {"description": "Second of the wizard's steps."},
@@ -10195,7 +10195,7 @@
   "rkwStepSave": "Save",
   "@rkwStepSave": {"description": "Fourth of the wizard's steps."},
 
-  "rkwStageEmulating": "The Flipper is the blank card",
+  "rkwStageEmulating": "The Flipper is the blank tag",
   "@rkwStageEmulating": {"description": "Capture status on firmware that does not report the reader's tries."},
 
   "rkwStageAllFound": "Every key the reader tried is found",
@@ -10234,7 +10234,7 @@
   "rkwCapturedTitle": "{count, plural, one{Captured 1 key} other{Captured {count} keys}}",
   "@rkwCapturedTitle": {"description": "Heading once a capture found keys.", "placeholders": {"count": {"type": "int"}}},
 
-  "rkwCapturedHint": "Next, the Flipper becomes the card with these keys, one combination at a time. Tap the reader with each and say whether it opened.",
+  "rkwCapturedHint": "Next, the Flipper becomes the tag with these keys, one combination at a time. Tap the reader with each and say whether it opened.",
   "@rkwCapturedHint": {"description": "Under the heading once a capture found keys."},
 
   "rkwStartTesting": "Start testing",
@@ -10252,14 +10252,14 @@
   "rkwDeeperOff": "Only the keys the capture found. The fewest tests.",
   "@rkwDeeperOff": {"description": "Classic for registration: what the tests try with Test deeper off; under the switch while off, and beside Off in its (i)."},
 
-  "rkwDeeperOn": "Also the sectors and keys the tests show the reader trying, and until a test opens, a blank card''s key in each sector.",
+  "rkwDeeperOn": "Also the sectors and keys the tests show the reader trying, and until a test opens, a blank tag''s key in each sector.",
   "@rkwDeeperOn": {"description": "Classic for registration: what the tests try with Test deeper on; under the switch while on, and beside On in its (i)."},
 
   "rkwModeOff": "Off",
-  "@rkwModeOff": {"description": "Classic for registration: the tag for a switch turned off, in the (i) of Test deeper."},
+  "@rkwModeOff": {"description": "Classic for registration: the small badge for a switch turned off, in the (i) of Test deeper."},
 
   "rkwModeOn": "On",
-  "@rkwModeOn": {"description": "Classic for registration: the tag for a switch turned on, in the (i) of Test deeper."},
+  "@rkwModeOn": {"description": "Classic for registration: the small badge for a switch turned on, in the (i) of Test deeper."},
 
   "rkwScreenEmulating": "Emulating",
   "@rkwScreenEmulating": {"description": "Beside the screen's caption while the Flipper emulates."},
@@ -10282,7 +10282,7 @@
   "@rkwStepOpened": {"description": "The test step, once a test opened the reader.", "placeholders": {"number": {"type": "int"}}},
   "rkwOpenedHeading": "It opened on test {number}",
   "@rkwOpenedHeading": {"description": "Heading once the user said the reader opened.", "placeholders": {"number": {"type": "int"}}},
-  "rkwOpenedHint": "Save the card to keep these keys, or keep testing for another set that opens it too.",
+  "rkwOpenedHint": "Save the tag to keep these keys, or keep testing for another set that opens it too.",
   "@rkwOpenedHint": {"description": "Under rkwOpenedHeading."},
   "rkwVerdictWaiting": "Waiting for the reader",
   "@rkwVerdictWaiting": {"description": "During a test, before the reader has authenticated."},
@@ -10309,7 +10309,7 @@
   "rkwHistoryShut": "Did not open",
   "@rkwHistoryShut": {"description": "A test in the list: the reader did not open."},
   "rkwScreenTestKeys": "Keys under test",
-  "@rkwScreenTestKeys": {"description": "Title of the keys the Flipper's card holds for a test."},
+  "@rkwScreenTestKeys": {"description": "Title of the keys the Flipper's tag holds for a test."},
   "rkwKeyOf": "key {index} of {count}",
   "@rkwKeyOf": {"description": "Which of a sector key's keys to test this is.", "placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
   "rkwSlotAccepted": "Accepted",
@@ -10346,35 +10346,35 @@
   "rkwCrackFailed": "Recovering this key failed",
   "@rkwCrackFailed": {"description": "Result: the key recovery engine failed on this sector."},
 
-  "rkwSave": "Save card",
-  "@rkwSave": {"description": "Button that saves the learnt card to the Flipper's NFC folder."},
+  "rkwSave": "Save tag",
+  "@rkwSave": {"description": "Button that saves the learnt tag to the Flipper's NFC folder."},
 
-  "rkwCardNameLabel": "Card name",
-  "@rkwCardNameLabel": {"description": "Label of the field for the name the card is saved under on the Flipper."},
+  "rkwCardNameLabel": "Tag name",
+  "@rkwCardNameLabel": {"description": "Label of the field for the name the tag is saved under on the Flipper."},
 
   "rkwSaved": "Saved as {name}",
-  "@rkwSaved": {"description": "Heading once the card is saved. name is the card's name, without .nfc.", "placeholders": {"name": {"type": "String"}}},
+  "@rkwSaved": {"description": "Heading once the tag is saved. name is the tag's name, without .nfc.", "placeholders": {"name": {"type": "String"}}},
 
   "rkwSavedHint": "To use it with the Flipper alone: NFC, Saved, {name}, Emulate.",
-  "@rkwSavedHint": {"description": "Under the saved heading: the Flipper's own menus that emulate the saved card. name is the card's name.", "placeholders": {"name": {"type": "String"}}},
+  "@rkwSavedHint": {"description": "Under the saved heading: the Flipper's own menus that emulate the saved tag. name is the tag's name.", "placeholders": {"name": {"type": "String"}}},
 
   "rkwSavedDone": "Done",
-  "@rkwSavedDone": {"description": "Button once the card is saved: leaves the wizard."},
+  "@rkwSavedDone": {"description": "Button once the tag is saved: leaves the wizard."},
 
   "rkwRename": "Rename",
-  "@rkwRename": {"description": "Button: saves the card under another name, and the old file goes."},
+  "@rkwRename": {"description": "Button: saves the tag under another name, and the old file goes."},
 
   "rkwStepSaved": "Saved",
-  "@rkwStepSaved": {"description": "Last step's label once the card is saved."},
+  "@rkwStepSaved": {"description": "Last step's label once the tag is saved."},
 
   "rkwScreenOpenedKeys": "Keys that opened it",
   "@rkwScreenOpenedKeys": {"description": "Title over the sector keys the reader opened to, on the panel beside the save step."},
 
-  "rkwSaveExists": "A card with that name is already on the Flipper. Choose another name.",
+  "rkwSaveExists": "A tag with that name is already on the Flipper. Choose another name.",
   "@rkwSaveExists": {"description": "Error under the name field: a file of that name is already on the Flipper, and is never overwritten."},
 
   "rkwErrorEmulate": "The Flipper did not start emulating, or stopped answering. Check that it is connected and try again.",
-  "@rkwErrorEmulate": {"description": "Error: the Flipper refused to emulate the card, or the link failed as emulation started."},
+  "@rkwErrorEmulate": {"description": "Error: the Flipper refused to emulate the tag, or the link failed as emulation started."},
 
   "rkwErrorStorage": "Could not read or write the Flipper''s SD card. Check that the Flipper is still connected.",
   "@rkwErrorStorage": {"description": "Error: a file on the Flipper's SD card could not be read or written."},
@@ -10382,7 +10382,7 @@
   "rkwErrorNoLog": "The Flipper did not save what the reader did. Check that its SD card has free space, then try again.",
   "@rkwErrorNoLog": {"description": "Error: the firmware saved no emulation log."},
 
-  "rkwErrorFirmware": "This Flipper''s firmware cannot report what a reader does to an emulated card. Update the firmware to use this tool.",
+  "rkwErrorFirmware": "This Flipper''s firmware cannot report what a reader does to an emulated tag. Update the firmware to use this tool.",
   "@rkwErrorFirmware": {"description": "Error: the firmware refused the request to report the emulation, so it is too old for this tool."},
 
   "rkwErrorCutShort": "The Flipper''s report was cut short. Check that its SD card has free space.",
@@ -10394,20 +10394,20 @@
   "rkwErrorLinkLost": "The connection to the Flipper dropped, and the emulation ended with it. Reconnect the Flipper and try again.",
   "@rkwErrorLinkLost": {"description": "Error: the link to the Flipper went during an emulation round; retrying runs the round again."},
 
-  "rkwErrorShadow": "The card as the reader left it could not be read. Go back and start again.",
-  "@rkwErrorShadow": {"description": "Error: the card file the reader changed on the Flipper could not be read."},
+  "rkwErrorShadow": "The tag as the reader left it could not be read. Go back and start again.",
+  "@rkwErrorShadow": {"description": "Error: the file in which the Flipper keeps the emulated tag, as the reader changed it, could not be read."},
 
   "rkwErrorEngine": "This version of the app cannot recover keys.",
   "@rkwErrorEngine": {"description": "Error: the key recovery engine is not part of this build."},
 
   "rkwStarting": "Getting the Flipper ready",
-  "@rkwStarting": {"description": "Shown while the app uploads the card to the Flipper and starts emulating it."},
+  "@rkwStarting": {"description": "Shown while the app uploads the tag to the Flipper and starts emulating it."},
 
   "rkwErrorBusy": "Another app is open on the Flipper. Close it and try again.",
   "@rkwErrorBusy": {"description": "Error: the Flipper refused to emulate because another app runs on it."},
 
-  "rkwErrorUnreadable": "The Flipper reported auths this app cannot match to the card. Update the app and try again.",
-  "@rkwErrorUnreadable": {"description": "Error: the emulation log has auth-count lines, none of them readable as this card's."},
+  "rkwErrorUnreadable": "The Flipper reported auths this app cannot match to the tag. Update the app and try again.",
+  "@rkwErrorUnreadable": {"description": "Error: the emulation log has auth-count lines, none of them readable as this tag's."},
 
   "rkwUidLengthLabel": "UID length",
   "@rkwUidLengthLabel": {"description": "Label above the choice of a 4- or 7-byte UID."},
@@ -10418,8 +10418,8 @@
   "rkwTestTitle": "Test {number}: does the reader open?",
   "@rkwTestTitle": {"description": "Heading while the Flipper emulates one combination of recovered keys.", "placeholders": {"number": {"type": "int"}}},
 
-  "rkwTestHint": "Hold the Flipper to the reader as you would the card.",
-  "@rkwTestHint": {"description": "Under the test heading."},
+  "rkwTestHint": "Hold the Flipper to the reader as you would the tag.",
+  "@rkwTestHint": {"description": "Under the test heading. 'as you would the tag' means as you would hold the tag at the reader."},
 
   "rkwTestEnded": "Say whether the reader opened before it ended, or repeat the test to emulate it again.",
   "@rkwTestEnded": {"description": "Hint under a test's heading once the emulation was ended on the Flipper (Back pressed there) before the user answered."},
@@ -10441,7 +10441,7 @@
   "@rkwNoMoreTests": {"description": "Under the heading of a test that opened, once every later test was done and none of them opened."},
 
   "rkwCaptureAgain": "Capture again",
-  "@rkwCaptureAgain": {"description": "Button: emulate a blank card again to record the reader's keys."},
+  "@rkwCaptureAgain": {"description": "Button: emulate a blank tag again to record the reader's keys."},
 
   "rkwAllTested": "{count, plural, one{The one test did not open.} other{None of the {count} tests opened.}} Capture again and hold the Flipper there longer: the reader may have more keys to try.",
   "@rkwAllTested": {"description": "Shown when every combination the tests take was tested: the capture's keys alone unless testing deeper. Above Capture again, and Test deeper while it is off.", "placeholders": {"count": {"type": "int"}}},
