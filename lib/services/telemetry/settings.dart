@@ -49,7 +49,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// and iOS.
   ///
   /// What makes it still the right default is that the masking runs at capture
-  /// time, so the buffer never holds card bytes, a pulse plot or the device
+  /// time, so the buffer never holds tag bytes, a pulse plot or the device
   /// screen in the first place; the alternative is too few reports to find a
   /// fault on a handset nobody on the project owns. The user is told this in
   /// `diagnosticsReplaySubtitle` rather than left to infer it from the word

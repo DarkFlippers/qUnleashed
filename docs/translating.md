@@ -88,7 +88,7 @@ everyone.
 
 The English says **tag** for the NFC or RFID object the Flipper reads or
 emulates, whatever its shape: a card, a key fob or a sticker. Use your
-language's usual word for an NFC tag, not the word for a card or for a label.
+language's usual word for an NFC tag, not the word for a card.
 A key name that still says `Card`, such as `mfSourceCard`, means the same tag:
 it is kept only so its translations stay linked. **SD card** stays a card.
 

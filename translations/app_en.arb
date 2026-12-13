@@ -278,7 +278,7 @@
 
   "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Tag bytes, signal plots and the Flipper screen are hidden from it.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
 
   "diagnosticsNoticeTitle": "Failures are shared with the developers",
@@ -288,7 +288,7 @@
 
   "diagnosticsNoticeBody": "When something goes wrong, the error and the crash are sent by themselves, with the app version and the build it came from. On Android and iOS a recording of the screen goes with them. Tag data, keys, captures and your location are hidden from that recording and are never sent. You can turn this off now or at any time in Settings \u2192 Diagnostics.",
   "@diagnosticsNoticeBody": {
-    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead."
+    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead. Tag data is what the app reads off NFC and RFID tags."
   },
 
   "diagnosticsNoticeTurnOff": "Turn it off",
@@ -4847,7 +4847,7 @@
 
   "mfSourceCard": "Tag",
   "@mfSourceCard": {
-    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."
+    "description": "Group heading, a noun, paired with the Reader heading: keys recovered from a tag that was scanned. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."
   },
 
   "mfSourceCardHint": "Keys recovered from a tag you scanned · .nested.log",
@@ -4857,7 +4857,7 @@
 
   "mfCardTitle": "Tag {cuid}",
   "@mfCardTitle": {
-    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label.",
+    "description": "Heading of the result group for one tag, named by its identifier: a noun, not the verb 'to tag'. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card.",
     "placeholders": {
       "cuid": {
         "type": "String"
@@ -9085,7 +9085,7 @@
   "@toolUlcRecovery": {"description": "Title of the Ultralight-C key recovery tool on the tools overview page."},
 
   "toolUlcRecoverySubtitle": "Find the key of a counterfeit tag the Flipper read",
-  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
+  "@toolUlcRecoverySubtitle": {"description": "One-line description of the Ultralight-C key recovery tool. 'read' is past tense: a tag the Flipper has already read. A counterfeit is a clone chip, not a genuine NXP Ultralight-C. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "ulcTitle": "Recover Ultralight-C Keys",
   "@ulcTitle": {"description": "Title of the Ultralight-C key recovery page."},
@@ -9106,7 +9106,7 @@
   "@ulcRestoreWaiting": {"description": "Line under a tag's UID in the Tags waiting list: its key is already recovered and waiting on the Flipper, so the next step is on the Flipper (read the tag in the NFC app and choose Finish Key Recovery), not another search."},
 
   "ulcCard": "Tag",
-  "@ulcCard": {"description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
+  "@ulcCard": {"description": "Row label, a noun, beside the tag's UID in an opened tag's summary. Not the Chip row below it: Tag is the NFC tag, Chip the chip model inside it. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "ulcChip": "Chip",
   "@ulcChip": {"description": "Label for the counterfeit chip the firmware identified."},
@@ -10005,7 +10005,7 @@
   },
 
   "toolReaderKeys": "Classic for registration",
-  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
+  "@toolReaderKeys": {"description": "Name of the tool that makes a MIFARE Classic tag a door reader accepts, to register it there, by emulating a tag at the reader and testing the keys it tries. Classic is short for MIFARE Classic. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "toolReaderKeysSubtitle": "Find the keys your reader uses by emulating a tag at it",
   "@toolReaderKeysSubtitle": {"description": "One-line description under Classic for registration (toolReaderKeys) on the Tools page. 'it' is the reader."},
@@ -10178,7 +10178,7 @@
   "@rkwCardType": {"description": "A tag type. size is Mini, 1K, 2K or 4K.", "placeholders": {"size": {"type": "String"}}},
 
   "rkwStepCard": "Tag",
-  "@rkwStepCard": {"description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card or for a label."},
+  "@rkwStepCard": {"description": "First of the wizard's steps: the NFC tag the Flipper will be, picked in this step. Tag here is a noun: the NFC object, whatever its shape (a card, a key fob or a sticker). Use your language's usual word for an NFC tag, not the word for a card."},
 
   "rkwStepCardDone": "Tag {uid}",
   "@rkwStepCardDone": {"description": "The first step once done. uid is the tag's UID in hex.", "placeholders": {"uid": {"type": "String"}}},
