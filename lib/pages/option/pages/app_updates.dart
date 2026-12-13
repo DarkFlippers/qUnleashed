@@ -91,6 +91,7 @@ class _ChannelList extends StatelessWidget {
           title: title,
           subtitle: subtitle,
           selected: updates.channel == channel,
+          enabled: !updates.busy,
         );
       },
     );

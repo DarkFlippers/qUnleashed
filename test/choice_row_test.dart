@@ -2,7 +2,9 @@
 //
 // `ChoiceRow` replaced seven hand-rolled rows (#472), so what is pinned here
 // is what every picker gets: a radio rather than a check circle, a chosen
-// option a screen reader can name, and a subtitle that is never cut.
+// option a screen reader can name, a subtitle that is never cut, and an
+// option that looks and reads as unavailable while its list cannot be chosen
+// from.
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +23,7 @@ void main() {
     String subtitle = 'Tested releases',
     Size window = const Size(360, 600),
     double textScale = 1,
+    bool enabled = true,
   }) => pumpFresh(
     tester,
     window: window,
@@ -30,11 +33,12 @@ void main() {
         children: [
           GroupedCardList<String>(
             items: const ['Stable', 'Development'],
-            onTap: (_) => () {},
+            onTap: (_) => enabled ? () {} : null,
             itemBuilder: (context, item) => ChoiceRow(
               title: item,
               subtitle: item == 'Stable' ? subtitle : 'Every build',
               selected: item == 'Stable',
+              enabled: enabled,
             ),
           ),
         ],
@@ -79,6 +83,8 @@ void main() {
         isChecked: true,
         hasSelectedState: false,
         hint: '',
+        hasEnabledState: true,
+        isEnabled: true,
         isInMutuallyExclusiveGroup: true,
         hasTapAction: true,
       ),
@@ -181,6 +187,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, 'Development');
     expect(find.byType(ChoiceRow), findsNothing, reason: 'the dialog closed');
+  });
+
+  // Flibler's and App updates' lists while they are busy: the card takes no
+  // tap, and the row has to say so - an `InkWell` with none drops the action
+  // without marking anything disabled.
+  testWidgets('a row that cannot be chosen is faded, and says so', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpPicker(tester, enabled: false);
+
+    expect(
+      tester.getSemantics(find.text('Stable')),
+      isSemantics(
+        hasEnabledState: true,
+        isEnabled: false,
+        hasCheckedState: true,
+        isChecked: true,
+        isInMutuallyExclusiveGroup: true,
+        hasTapAction: false,
+      ),
+    );
+    double opacityOf(String label) => tester
+        .widget<Opacity>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(label),
+              matching: find.byType(ChoiceRow),
+            ),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .opacity;
+    expect(opacityOf('Stable'), lessThan(1));
+    expect(opacityOf('Development'), lessThan(1));
+
+    await pumpPicker(tester);
+    expect(opacityOf('Stable'), 1, reason: 'and whole once it can be');
+    semantics.dispose();
   });
 
   testWidgets('draws a long subtitle whole, on a phone at a large text size', (

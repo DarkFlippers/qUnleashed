@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:qunleashed/components/choice_row.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/pages/flibler/page.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
@@ -64,7 +66,7 @@ void _expectOneOf(List<String> labels) {
 
 /// A settings page at a desktop window, settled.
 ///
-/// The four cases below differ in the page and in nothing else about getting
+/// The cases below differ in the page and in nothing else about getting
 /// it on screen.
 Future<void> _pumpPage(WidgetTester tester, Widget page) async {
   sizeView(tester, const Size(900, 1600));
@@ -111,6 +113,48 @@ void main() {
 
     controller.setChannel(UfbtUpdateChannel.release);
     expect(tester.takeException(), isNull);
+  });
+
+  // A choice made mid-build is refused - each card gets no tap - so the rows
+  // have to look and read as unavailable until it ends. #682.
+  testWidgets('settings page shows its choices unavailable during a build', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(const {});
+    final controller = AssemblerController.instance;
+    await controller.loadSettings();
+    await _pumpPage(tester, AssemblerSettingsPage(remote: _StubRemote()));
+    // Every row on the page. `flutter test` runs on a desktop, where
+    // `AssemblerController.isSupported` adds the SDK channel and source lists
+    // to the backend's, so all three are here.
+    Iterable<bool> enabled() => tester
+        .widgetList<ChoiceRow>(find.byType(ChoiceRow))
+        .map((r) => r.enabled);
+    expect(enabled(), everyElement(isTrue));
+
+    // Started on the real zone, so that a failure below still lets the
+    // teardown end the build: the assembler is one for the whole file, and a
+    // build left running on the fake zone fails the tests after this too.
+    late Completer<void> hold;
+    late Future<void> build;
+    await tester.runAsync(() async {
+      hold = Completer<void>();
+      build = controller.runBuild('test', () => hold.future);
+    });
+    addTearDown(() {
+      if (!hold.isCompleted) hold.complete();
+    });
+    await tester.pump();
+    expect(controller.busy, isTrue, reason: 'premise');
+    expect(enabled(), isNotEmpty);
+    expect(enabled(), everyElement(isFalse));
+
+    await tester.runAsync(() async {
+      hold.complete();
+      await build;
+    });
+    await tester.pump();
+    expect(enabled(), everyElement(isTrue));
   });
 
   testWidgets('settings page offers a build backend choice', (tester) async {

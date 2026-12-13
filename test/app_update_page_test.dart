@@ -219,6 +219,12 @@ void main() {
         reason: 'and the row draws it chosen',
       );
       expect(drawnChosen(tester, find.text(l10n.appUpdateChannelDev)), isFalse);
+      // Nothing to install now and nothing on offer, but not busy: the rows
+      // follow `busy` alone, not whether an update is available. #682.
+      expect(
+        drawnEnabled(tester, find.text(l10n.appUpdateChannelStable)),
+        isTrue,
+      );
       // 0.18.1 is the release, older than this dev build of 0.18.2.
       expect(find.text(l10n.appUpdateUpToDate), findsOneWidget);
     });
@@ -229,6 +235,8 @@ void main() {
       installer.gate = Completer<void>();
       final c = await started(tester);
       await show(tester, c, const AppUpdatesSettingsPage());
+      final stable = find.text(l10n.appUpdateChannelStable);
+      expect(drawnEnabled(tester, stable), isTrue);
 
       await tester.runAsync(() async {
         await tester.tap(find.text(l10n.appUpdateInstall));
@@ -236,6 +244,11 @@ void main() {
       });
       await tester.pump();
       expect(c.busy, isTrue);
+      expect(
+        drawnEnabled(tester, stable),
+        isFalse,
+        reason: 'nor is a channel, and the row says so: #682',
+      );
       final check = tester.widget<OutlinedButton>(
         find.ancestor(
           of: find.text(l10n.appUpdateCheckNow),

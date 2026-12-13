@@ -29,6 +29,7 @@ class ChoiceRow extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     this.badge,
+    this.enabled = true,
   });
 
   final String title;
@@ -46,6 +47,13 @@ class ChoiceRow extends StatelessWidget {
   /// a provider that needs a key and has none yet.
   final Widget? badge;
 
+  /// False while the list cannot be chosen from, as Flibler's and App
+  /// updates' are while they are busy. Taking no tap then is the holder's to
+  /// arrange; this draws the row faded and announces it as disabled. An
+  /// `InkWell` with no tap drops the action and says nothing of it, so without
+  /// this a screen reader read the option like any other. #682.
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -55,51 +63,55 @@ class ChoiceRow extends StatelessWidget {
     };
     return Semantics(
       inMutuallyExclusiveGroup: true,
+      enabled: enabled,
       checked: selected,
       selected: apple ? selected : null,
       hint: apple && !selected
           ? WidgetsLocalizations.of(context).radioButtonUnselectedLabel
           : null,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: colors.textPrimary,
-                    fontSize: 14,
-                    height: 1.2,
-                    fontWeight: FontWeight.w500,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.35,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: colors.textPrimary,
+                      fontSize: 14,
+                      height: 1.2,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: colors.textMuted,
-                    fontSize: 12,
-                    height: 1.2,
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: colors.textMuted,
+                      fontSize: 12,
+                      height: 1.2,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (badge case final badge?)
-            Padding(padding: const EdgeInsets.only(left: 8), child: badge),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_off,
-              size: 22,
-              color: selected ? colors.accent : colors.textMuted,
+            if (badge case final badge?)
+              Padding(padding: const EdgeInsets.only(left: 8), child: badge),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                size: 22,
+                color: selected ? colors.accent : colors.textMuted,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

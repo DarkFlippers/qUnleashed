@@ -120,6 +120,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       title: _backendTitle(context.l10n, preference),
       subtitle: _backendSubtitle(context.l10n, preference),
       selected: _ctrl.preference == preference,
+      enabled: !_ctrl.busy,
     );
   }
 
@@ -161,6 +162,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
       title: _channelTitle(context.l10n, channel),
       subtitle: _channelSubtitle(context.l10n, channel),
       selected: _ctrl.channel == channel,
+      enabled: !_ctrl.busy,
     );
   }
 
@@ -174,6 +176,7 @@ class _AssemblerSettingsPageState extends State<AssemblerSettingsPage> {
                 : _ctrl.customIndexUrl)
           : source.url!,
       selected: _ctrl.sdkSource == source,
+      enabled: !_ctrl.busy,
     );
   }
 
