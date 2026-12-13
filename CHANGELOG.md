@@ -67,4 +67,4 @@
 - Fixed: **A map setting's value, such as a custom tile URL, is shown whole instead of cut to one line** (by @mishamyte | PR #671)
 - Settings: **A radio mark on every single-choice picker, and screen readers say which option is chosen** (by @mishamyte | PR #677 | Closes #472)
 - Settings: **A busy picker shows its options as unavailable, and a screen reader says so** (by @mishamyte | PR #683 | Closes #682)
-- Tools: **Classic for registration says tag instead of card** (by @mishamyte)
+- Tools: **Classic for registration says tag instead of card** (by @mishamyte | PR #684)
