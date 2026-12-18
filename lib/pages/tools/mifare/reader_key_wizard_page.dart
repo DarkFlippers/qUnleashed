@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import '../../../components/hex_input/hex_cells_view.dart';
 import '../../../components/hex_input/hex_input_controller.dart';
 import '../../../components/hex_input/hex_pad.dart';
 import '../../../components/hex_slots.dart';
+import '../../../components/icon.dart';
 import '../../../components/info_button.dart';
 import '../../../components/info_panel.dart';
 import '../../../components/key_cap.dart';
@@ -101,6 +103,9 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
 
   _UidSource _source = _UidSource.typed;
   int _uidLength = 4;
+
+  /// Rolls the die's UIDs. A UID is no secret: plain [Random] will do.
+  final _random = Random();
   _Dump? _dump;
   _Card? _card;
 
@@ -143,6 +148,24 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       setState(() => _padOpen = false);
     }
     _uidComplete = complete;
+  }
+
+  /// Puts a random UID in, one the firmware's generator could have made. On
+  /// the pad it counts as the last digit going in: it puts the pad away
+  /// unless the UID was already whole.
+  void _rollUid() {
+    final hex = fileHex(
+      MfcIdentity.randomUid(_uidLength, _random),
+      separator: '',
+    );
+    if (_onPad) {
+      _uidCells.fill(hex);
+    } else {
+      _uid.value = TextEditingValue(
+        text: hex,
+        selection: TextSelection.collapsed(offset: hex.length),
+      );
+    }
   }
 
   void _openPad() {
@@ -282,6 +305,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
       controller: _uid,
       uidCells: onPad ? _uidCells : null,
       onOpenPad: _openPad,
+      onRollUid: _rollUid,
       // Read at the key press, not at the last build: a hardware Enter can
       // come in the frame of the UID's last digit.
       onSubmitUid: _begin,
@@ -352,6 +376,7 @@ class _CardStep extends StatelessWidget {
     required this.controller,
     required this.uidCells,
     required this.onOpenPad,
+    required this.onRollUid,
     required this.onSubmitUid,
     required this.source,
     required this.length,
@@ -376,6 +401,9 @@ class _CardStep extends StatelessWidget {
   /// which types it into [controller].
   final HexInputController? uidCells;
   final VoidCallback onOpenPad;
+
+  /// Puts a random UID in.
+  final VoidCallback onRollUid;
 
   /// Starts with the UID typed on the pad, if it is a card's.
   final VoidCallback onSubmitUid;
@@ -473,6 +501,7 @@ class _CardStep extends StatelessWidget {
                   digits: digits,
                   ready: identity != null,
                   onTap: onOpenPad,
+                  onRoll: onRollUid,
                   onSubmitted: onSubmitUid,
                 )
               else
@@ -480,6 +509,7 @@ class _CardStep extends StatelessWidget {
                   controller: controller,
                   digits: digits,
                   ready: identity != null,
+                  onRoll: onRollUid,
                   onSubmitted: onStart,
                 ),
             ],
@@ -617,6 +647,7 @@ class _UidField extends StatelessWidget {
     required this.controller,
     required this.digits,
     required this.ready,
+    required this.onRoll,
     required this.onSubmitted,
   });
 
@@ -627,6 +658,7 @@ class _UidField extends StatelessWidget {
 
   /// The UID typed is a card's.
   final bool ready;
+  final VoidCallback onRoll;
   final VoidCallback? onSubmitted;
 
   @override
@@ -646,6 +678,7 @@ class _UidField extends StatelessWidget {
       decoration: InputDecoration(
         labelText: l10n.rkwUidLabel,
         hintText: digits == 8 ? '04A1B2C3' : '04A1B2C3D4E5F6',
+        suffixIcon: _RollUid(onRoll: onRoll),
         helperText: ready
             ? l10n.rkwUidReady(digits)
             : l10n.rkwUidDigits(typed, digits),
@@ -667,6 +700,7 @@ class _UidCells extends StatelessWidget {
     required this.digits,
     required this.ready,
     required this.onTap,
+    required this.onRoll,
     required this.onSubmitted,
   });
 
@@ -678,6 +712,7 @@ class _UidCells extends StatelessWidget {
   /// The UID typed is a card's.
   final bool ready;
   final VoidCallback onTap;
+  final VoidCallback onRoll;
   final VoidCallback? onSubmitted;
 
   @override
@@ -699,30 +734,39 @@ class _UidCells extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
           children: [
-            HexCellsView(
-              controller: controller,
-              label: l10n.rkwUidLabel,
-              group: 2,
-              fill: colors.card,
-              onTap: () {
-                onTap();
-                // The pad comes up over the bottom of the page, where the
-                // cells may be.
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!context.mounted) return;
-                  unawaited(
-                    guarded(
-                      '[ReaderKeyWizard] show the UID',
-                      () => Scrollable.ensureVisible(
-                        context,
-                        duration: const Duration(milliseconds: 200),
-                        alignmentPolicy:
-                            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-                      ),
-                    ),
-                  );
-                });
-              },
+            // The die at the cells' end, where a desktop's field has it.
+            Row(
+              spacing: 4,
+              children: [
+                Expanded(
+                  child: HexCellsView(
+                    controller: controller,
+                    label: l10n.rkwUidLabel,
+                    group: 2,
+                    fill: colors.card,
+                    onTap: () {
+                      onTap();
+                      // The pad comes up over the bottom of the page, where
+                      // the cells may be.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!context.mounted) return;
+                        unawaited(
+                          guarded(
+                            '[ReaderKeyWizard] show the UID',
+                            () => Scrollable.ensureVisible(
+                              context,
+                              duration: const Duration(milliseconds: 200),
+                              alignmentPolicy: ScrollPositionAlignmentPolicy
+                                  .keepVisibleAtEnd,
+                            ),
+                          ),
+                        );
+                      });
+                    },
+                  ),
+                ),
+                _RollUid(onRoll: onRoll),
+              ],
             ),
             Text(
               error ??
@@ -743,6 +787,27 @@ class _UidCells extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The die at the UID's end: a tap puts a random UID in.
+class _RollUid extends StatelessWidget {
+  const _RollUid({required this.onRoll});
+
+  final VoidCallback onRoll;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: context.l10n.rkwUidRandom,
+    onPressed: onRoll,
+    // The die is 13 cells across, so at 26 each cell is two whole points -
+    // the scale of the app's 14-cell icons at 28 - and its one-cell pips
+    // stay sharp.
+    icon: QIcon(
+      asset: 'assets/ic/action/dice.svg',
+      color: context.appColors.textPrimary,
+      size: 26,
+    ),
+  );
 }
 
 /// The saved dump picked, or the button to pick one.

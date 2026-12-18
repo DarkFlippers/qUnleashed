@@ -11,6 +11,7 @@
 // writes is load-bearing; [MfcDump.parse] is order-independent, and of a key
 // given twice takes the first, as the loader does.
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart';
 
@@ -82,6 +83,20 @@ class MfcIdentity {
   /// one).
   static bool hasCascadeTag(List<int> uid) =>
       uid.isNotEmpty && (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88));
+
+  /// A UID of [length] bytes, 4 or 7, rolled as the firmware's own generator
+  /// rolls one (`nfc_generate_mf_classic_uid`): NXP's 0x04 first and the rest
+  /// at random, the fourth byte of seven made odd so that it is never the
+  /// cascade tag. The firmware makes it odd in a 4-byte UID as well, where it
+  /// is the last byte and starts no cascade; here that byte stays whole.
+  static List<int> randomUid(int length, Random random) {
+    if (length != 4 && length != 7) {
+      throw ArgumentError.value(length, 'length', 'not 4 or 7 bytes');
+    }
+    final uid = [0x04, for (var i = 1; i < length; i++) random.nextInt(0x100)];
+    if (length == 7) uid[3] |= 0x01;
+    return uid;
+  }
 
   /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
   /// Throws [ArgumentError] for a 2K, which has no generator to follow.

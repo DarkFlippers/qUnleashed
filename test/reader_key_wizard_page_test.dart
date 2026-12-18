@@ -4,6 +4,7 @@
 // opened offers Save, which names the card once and never writes over another
 // file; and a failure that trying again cannot fix offers no retry.
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
@@ -34,6 +35,25 @@ import 'hex_input_helpers.dart';
 import 'view_size.dart';
 
 const _cuid = 0x11111111;
+
+/// The die at the UID's end.
+final _die = find.byTooltip(l10n.rkwUidRandom);
+
+/// A [Random] that rolls [byte] every time.
+class _Always implements Random {
+  _Always(this.byte);
+
+  final int byte;
+
+  @override
+  int nextInt(int max) => byte;
+
+  @override
+  bool nextBool() => throw UnimplementedError();
+
+  @override
+  double nextDouble() => throw UnimplementedError();
+}
 
 /// Sector 0 key A ending with [ok] and [failed], the reader making [lines].
 void Function(Map<String, String>) _reader(
@@ -298,6 +318,43 @@ void main() {
     expect(parseUid('04 A1 B2 88 C4 D5 E6', length: 7), isNull);
     expect(parseUid('04 88 B2 F3 C4 D5 E6', length: 7), hasLength(7));
   });
+
+  test("a random UID is rolled as the firmware's generator rolls one", () {
+    // 0x88 every roll: the cascade tag wherever a cascade could start.
+    final four = MfcIdentity.randomUid(4, _Always(0x88));
+    expect(four, [0x04, 0x88, 0x88, 0x88], reason: 'its last byte left whole');
+    final seven = MfcIdentity.randomUid(7, _Always(0x88));
+    expect(seven, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
+    for (final uid in [four, seven]) {
+      expect(MfcIdentity.hasCascadeTag(uid), isFalse, reason: '$uid');
+    }
+    expect(() => MfcIdentity.randomUid(5, Random()), throwsArgumentError);
+  });
+
+  for (final bytes in const [4, 7]) {
+    testWidgets(
+      'the die puts in a random $bytes-byte UID, and Start takes it',
+      (tester) async {
+        final h = _Harness();
+        addTearDown(h.client.close);
+        await tester.pumpWidget(h.page());
+        await tester.tap(find.text(l10n.rkwUidBytes(bytes)));
+        await tester.pump();
+
+        await tester.ensureVisible(_die);
+        await tester.tap(_die);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.rkwUidReady(bytes * 2)), findsOneWidget);
+        await tester.tap(find.text(l10n.rkwStart));
+        await _settle(tester);
+
+        final uid = h.built.single;
+        expect(uid, hasLength(bytes));
+        expect(uid.first, 0x04, reason: "NXP's, as the firmware's are");
+      },
+      variant: _everyInput,
+    );
+  }
 
   testWidgets('the UID counts its digits, and Start waits for all of them', (
     tester,
@@ -634,6 +691,27 @@ void main() {
         lessThanOrEqualTo(pad.top),
         reason: "the second row's last cell",
       );
+    });
+
+    testWidgets('rolled with the pad up, puts the pad away as its last digit '
+        'would', (tester) async {
+      final h = _Harness();
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '11');
+
+      await tester.ensureVisible(_die);
+      await tester.tap(_die);
+      await tester.pump();
+      expect(find.byType(HexPad), findsNothing, reason: 'Start in view');
+      expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+
+      await tester.tap(_uidCell(3));
+      await tester.pump();
+      await tester.ensureVisible(_die);
+      await tester.tap(_die);
+      await tester.pump();
+      expect(find.byType(HexPad), findsOneWidget, reason: 'full, not filled');
     });
 
     testWidgets('keeps its digits when its length changes', (tester) async {

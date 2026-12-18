@@ -218,6 +218,40 @@ void main() {
     expect(controller.pasteMiss, isNull, reason: 'it was about 14 digits');
   });
 
+  testWidgets('a fill is an edit: a paste reading the clipboard gives way to '
+      'it, and it drops what a paste said', (tester) async {
+    final controller = await _pump(tester, 320);
+    final answer = Completer<Object?>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
+      return switch (call.method) {
+        'Clipboard.getData' => answer.future,
+        _ => Future.value(),
+      };
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    controller.paste();
+    await tester.pump();
+    controller.fill('0411223344FF');
+    answer.complete({'text': '04A1B2C3D4E5'});
+    await tester.pump();
+    expect(controller.value, '0411223344FF', reason: 'the fill is newer');
+
+    fakeClipboard(tester, 'not hex');
+    controller.paste();
+    await tester.pump();
+    expect(controller.pasteMiss, HexPasteMiss.noValue);
+    controller.fill('04A1B2C3D4E5');
+    expect(controller.pasteMiss, isNull);
+    expect(controller.cells.cursor, 12, reason: 'past the last');
+
+    expect(() => controller.fill('04A1'), throwsArgumentError);
+    expect(controller.value, '04A1B2C3D4E5', reason: 'a refused fill');
+  });
+
   testWidgets('a digit is raised above the pad, an action only outlined', (
     tester,
   ) async {
