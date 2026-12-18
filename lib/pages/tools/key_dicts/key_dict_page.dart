@@ -552,9 +552,6 @@ class _KeyDictPageState extends State<KeyDictPage>
     final l10n = context.l10n;
     _undo = removed;
     _undoLeft = _controller.document;
-    // On the list rather than on a row: a row that had it, and went, would
-    // leave the keyboard with nothing that takes Ctrl+Z.
-    if (_listFocus.hasFocus) _listFocus.requestFocus();
     final gone = removed.lines;
     final String said;
     if (gone.length == 1) {
