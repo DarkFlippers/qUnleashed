@@ -157,7 +157,7 @@ void main() {
     });
 
     test('remove takes the line and leaves the comments', () {
-      final doc = base.removeAt(1);
+      final doc = base.removeEntries({1});
       expect(_keys(doc), ['A0A1A2A3A4A5', 'C0C1C2C3C4C5']);
       expect(
         doc.lines.where((l) => l.kind == KeyLineKind.comment),
@@ -228,7 +228,7 @@ void main() {
     test('restore puts a removed problem line back verbatim', () {
       final doc = _parse('A0A1A2A3A4A5\n  BADLINE_XYZ\n');
       final line = doc.entries[1];
-      final restored = doc.removeAt(1).restore(line, 1);
+      final restored = doc.removeEntries({1}).restore(line, 1);
       expect(restored.serialize(), doc.serialize());
     });
 

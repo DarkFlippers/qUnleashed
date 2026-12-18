@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../components/clipboard.dart';
+import '../../../components/key_cap.dart';
 import '../../../components/navigation.dart';
 import '../../../components/notification.dart';
+import '../../../components/selection.dart';
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/key_dict_document.dart';
 import '../../../services/localization/l10n.dart';
@@ -12,6 +17,7 @@ import '../../../theme/theme.dart';
 import 'clean_up_settings.dart';
 import 'key_dict_controller.dart';
 import 'key_input_sheet.dart';
+import 'kinds.dart';
 
 /// What the pages say when reading a list failed; [other] when it was
 /// neither the Flipper being busy nor the link being gone.
@@ -31,6 +37,12 @@ String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
 
 /// One dictionary: the user's list, which can be added to, reordered and
 /// deleted from, and the built-in list beside it, read-only.
+///
+/// Rows of the user's list can be selected, to copy, move or delete several
+/// at once. With a mouse and a keyboard - see [hasKeyboard] - that is a file
+/// manager's list: a click selects a row, Ctrl (⌘ on a Mac) and Shift add to
+/// it, a right-click opens a menu at the pointer, and Delete deletes. By touch
+/// a long press starts it, and a swipe deletes one row.
 ///
 /// The controller belongs to the overview, which read the list to count it and
 /// keeps any save still running when this page is left.
@@ -55,10 +67,34 @@ class KeyDictPage extends StatefulWidget {
   State<KeyDictPage> createState() => _KeyDictPageState();
 }
 
-class _KeyDictPageState extends State<KeyDictPage> {
+/// Whether this platform's command key is ⌘ rather than Ctrl.
+bool get _commandIsMeta =>
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// [key] with the command modifier: Ctrl+[key], or ⌘[key] on a Mac.
+SingleActivator _command(LogicalKeyboardKey key) =>
+    SingleActivator(key, control: !_commandIsMeta, meta: _commandIsMeta);
+
+class _KeyDictPageState extends State<KeyDictPage>
+    with ListSelection<KeyDictPage>, SingleTickerProviderStateMixin {
   KeyDictController get _controller => widget.controller;
   final _search = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'KeyDictPage search');
   String _query = '';
+
+  late final TabController _tabs;
+
+  /// Where the list's keyboard shortcuts live - Delete above all - so that
+  /// they never reach the search field, where those keys edit the text.
+  final _listFocus = FocusNode(debugLabel: 'KeyDictPage list');
+
+  /// The selection's id of each line: see [_id].
+  final _ids = Expando<String>('KeyDictPage line id');
+  int _nextId = 0;
+
+  /// The row a Shift+click selects from: the last one clicked without Shift.
+  KeyLine? _anchor;
 
   /// This page's own, so an Undo never outlives it: under the app's, a bar
   /// still up when the page is left would stay up on the page below, and put
@@ -66,8 +102,8 @@ class _KeyDictPageState extends State<KeyDictPage> {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   /// The delete the bar offers to undo, so that the bar goes once its Undo
-  /// would do nothing.
-  RemovedLine? _undo;
+  /// would do nothing. Ctrl+Z undoes it too.
+  RemovedLines? _undo;
 
   /// What the controller last said, so that a change of it is told once: a
   /// save failure for the notice, a link that went.
@@ -90,6 +126,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
   @override
   void initState() {
     super.initState();
+    _tabs = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.onSystem ? 1 : 0,
+    )..addListener(_onTab);
     _lastSaveFailed = _saveFailed;
     _lastConnected = _controller.connected;
     _controller.addListener(_onChanged);
@@ -116,13 +157,25 @@ class _KeyDictPageState extends State<KeyDictPage> {
   @override
   void dispose() {
     _controller.removeListener(_onChanged);
+    _tabs.dispose();
     _search.dispose();
+    _searchFocus.dispose();
+    _listFocus.dispose();
     super.dispose();
+  }
+
+  /// The selection is the user list's, and goes when the other tab is shown:
+  /// a bar over the system list would act on rows nobody can see.
+  void _onTab() {
+    if (_tabs.index != 0) exitSelection();
   }
 
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
+    // A list read again is lines this page has not seen, none of them
+    // selected: the bar would stay up over nothing.
+    if (selectionMode && _selectedLines.isEmpty) exitSelection();
     final undo = _undo;
     if (undo != null && !_controller.canRestore(undo)) {
       _undo = null;
@@ -197,9 +250,11 @@ class _KeyDictPageState extends State<KeyDictPage> {
     _controller.add(result.key, top: result.top);
   }
 
-  Future<void> _edit(int at, KeyLine line) async {
+  Future<void> _edit(KeyLine line) async {
     final doc = _controller.document;
     if (doc == null) return;
+    final at = doc.entries.indexOf(line);
+    if (at < 0) return;
     final result = await showKeyInputSheet(
       context,
       kind: _controller.kind,
@@ -215,22 +270,276 @@ class _KeyDictPageState extends State<KeyDictPage> {
     _controller.replace(at, result.key);
   }
 
-  void _delete(KeyLine line) {
-    final removed = _controller.remove(line);
+  /// The selection's id for [line]. Its own for as long as the line object
+  /// lives, which is across every edit - each carries the line objects over -
+  /// and not across a read of the file, which makes new ones. Two copies of a
+  /// key are two lines, so two ids.
+  String _id(KeyLine line) => _ids[line] ??= '${_nextId++}';
+
+  bool _isSelected(KeyLine line) {
+    final id = _ids[line];
+    return id != null && isSelected(id);
+  }
+
+  /// The selected lines of the list as it is now, top first - those the
+  /// search hides included, as the title's count says.
+  List<KeyLine> get _selectedLines => [
+    if (selectionMode)
+      for (final line in _controller.document?.entries ?? const <KeyLine>[])
+        if (_isSelected(line)) line,
+  ];
+
+  /// Where in [doc]'s entries the rows on screen are: those the search finds.
+  List<int> _shownAt(KeyDictDocument doc) => [
+    for (final (i, line) in doc.entries.indexed)
+      if (_matches(line.key ?? normalizeKeyInput(line.text))) i,
+  ];
+
+  /// A click on a row with a mouse: selects it alone, or with Ctrl (⌘ on a
+  /// Mac) adds it or takes it out. With Shift, it selects every row on screen
+  /// from the last row clicked without Shift to this one.
+  void _click(KeyLine line) {
+    _listFocus.requestFocus();
+    final keyboard = HardwareKeyboard.instance;
+    final adding = _commandIsMeta
+        ? keyboard.isMetaPressed
+        : keyboard.isControlPressed;
+    if (keyboard.isShiftPressed && _selectRange(line, adding: adding)) return;
+    _anchor = line;
+    if (adding) {
+      toggleSelect(_id(line));
+    } else {
+      enterSelection(_id(line));
+    }
+  }
+
+  /// Selects the rows on screen from [_anchor] to [line], both included: in
+  /// place of the selection, or [adding] to it. False when the anchor is not
+  /// on screen, for the click to be taken as one without Shift.
+  bool _selectRange(KeyLine line, {required bool adding}) {
+    final doc = _controller.document;
+    final anchor = _anchor;
+    if (doc == null || anchor == null) return false;
+    final shown = [for (final i in _shownAt(doc)) doc.entries[i]];
+    final from = shown.indexOf(anchor);
+    final to = shown.indexOf(line);
+    if (from < 0 || to < 0) return false;
+    if (!adding) exitSelection();
+    setAllSelected([
+      for (final line in shown.sublist(min(from, to), max(from, to) + 1))
+        _id(line),
+    ], selected: true);
+    return true;
+  }
+
+  /// A long press, by touch: starts a selection with the row, or adds it to
+  /// the one there is or takes it out.
+  void _press(KeyLine line) {
+    if (selectionMode) {
+      toggleSelect(_id(line));
+    } else {
+      enterSelection(_id(line));
+    }
+  }
+
+  /// Selects every row on screen, or none when they all are already.
+  void _toggleAll() {
+    final doc = _controller.document;
+    if (doc == null) return;
+    final ids = [for (final i in _shownAt(doc)) _id(doc.entries[i])];
+    if (allSelected(ids)) {
+      exitSelection();
+    } else {
+      setAllSelected(ids, selected: true);
+    }
+  }
+
+  void _selectAll() {
+    final doc = _controller.document;
+    if (doc == null) return;
+    setAllSelected([
+      for (final i in _shownAt(doc)) _id(doc.entries[i]),
+    ], selected: true);
+  }
+
+  /// Deletes the selection, from the bar or the keyboard. Not while the
+  /// Flipper is away: nothing is saved until it is back.
+  void _deleteSelected() {
+    final lines = _selectedLines;
+    if (lines.isEmpty || !_controller.connected) return;
+    _delete(lines);
+  }
+
+  /// Puts back what the Undo bar offers, from the keyboard - also once the
+  /// bar has gone, while it can still be put back.
+  void _undoDelete() {
+    final undo = _undo;
+    if (undo == null) return;
+    _undo = null;
+    _messenger.currentState?.hideCurrentSnackBar();
+    _controller.restore(undo);
+  }
+
+  /// Copies the keys of [lines], one a line; a line that is not a key is left
+  /// out.
+  void _copy(List<KeyLine> lines) {
+    final keys = [for (final line in lines) ?line.key];
+    if (keys.isEmpty) return;
+    unawaited(
+      guarded(
+        '[KeyDict] copy keys',
+        () => copyTextToClipboard(
+          context,
+          keys.join('\n'),
+          message: context.l10n.commonCopied,
+        ),
+      ),
+    );
+  }
+
+  /// Moves [lines] to the top of the list or to the bottom, keeping their
+  /// order.
+  void _moveTo(List<KeyLine> lines, {required bool top}) {
+    for (final (n, line) in lines.indexed) {
+      final entries = _controller.document?.entries;
+      if (entries == null) return;
+      final at = entries.indexOf(line);
+      if (at >= 0) _controller.move(at, top ? n : entries.length - 1);
+    }
+  }
+
+  /// What a row's menu, or the menu a right-click opens on the selection,
+  /// offers for [lines].
+  List<PopupMenuEntry<_RowAction>> _menuItems(List<KeyLine> lines) {
+    final l10n = context.l10n;
+    final entries = _controller.document?.entries ?? const <KeyLine>[];
+    // Nothing is saved until the Flipper is back, so no edit is offered.
+    final editable = _controller.connected;
+    final many = lines.length > 1;
+    final at = lines.length == 1 ? entries.indexOf(lines.single) : -1;
+    final materialL10n = MaterialLocalizations.of(context);
+
+    PopupMenuItem<_RowAction> item(
+      _RowAction action,
+      String label, [
+      String? shortcut,
+    ]) => PopupMenuItem(
+      value: action,
+      child: shortcut == null || !hasKeyboard
+          ? Text(label)
+          : Row(
+              spacing: 24,
+              children: [
+                Expanded(child: Text(label)),
+                KeyCap(shortcut),
+              ],
+            ),
+    );
+
+    // One row is offered only the moves that move it; several, both.
+    return [
+      if (editable && (many || at > 0))
+        item(_RowAction.top, l10n.keyDictsMoveTop),
+      if (editable && (many || (at >= 0 && at < entries.length - 1)))
+        item(_RowAction.bottom, l10n.keyDictsMoveBottom),
+      if (editable && at >= 0) item(_RowAction.edit, l10n.keyDictsEdit),
+      if (lines.any((line) => line.key != null))
+        item(
+          _RowAction.copy,
+          l10n.commonCopy,
+          _commandIsMeta ? '⌘C' : '${materialL10n.keyboardKeyControl}+C',
+        ),
+      if (editable && lines.isNotEmpty)
+        item(
+          _RowAction.delete,
+          l10n.commonDelete,
+          _commandIsMeta ? '⌫' : materialL10n.keyboardKeyDelete,
+        ),
+    ];
+  }
+
+  void _run(_RowAction action, List<KeyLine> lines) {
+    switch (action) {
+      case _RowAction.top:
+        _moveTo(lines, top: true);
+      case _RowAction.bottom:
+        _moveTo(lines, top: false);
+      case _RowAction.edit:
+        unawaited(guarded('[KeyDict] edit a key', () => _edit(lines.single)));
+      case _RowAction.copy:
+        _copy(lines);
+      case _RowAction.delete:
+        _delete(lines);
+    }
+  }
+
+  /// The menu a right-click opens at [at], on the selection when [line] is
+  /// in it and otherwise on [line] alone, which it selects - as a file
+  /// manager does.
+  Future<void> _contextMenu(KeyLine line, Offset at) async {
+    _listFocus.requestFocus();
+    if (!_isSelected(line)) {
+      _anchor = line;
+      enterSelection(_id(line));
+    }
+    final lines = _selectedLines;
+    final items = _menuItems(lines);
+    if (items.isEmpty) return;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final local = overlay.globalToLocal(at);
+    // As far from either edge as from the other, so that the menu opens from
+    // the pointer in the reading direction, as a desktop's does: a popup menu
+    // otherwise grows towards the side with more room, as from a button, and
+    // a click right of the middle opened it to the left of the pointer.
+    final edge = Directionality.of(context) == TextDirection.rtl
+        ? overlay.size.width - local.dx
+        : local.dx;
+    final action = await showMenu<_RowAction>(
+      context: context,
+      position: RelativeRect.fromLTRB(edge, local.dy, edge, local.dy),
+      items: items,
+    );
+    // The lines it was opened on, which a list read again while it was open
+    // no longer holds: then each action finds none of them, and does nothing.
+    if (action != null && mounted) _run(action, lines);
+  }
+
+  /// The keys the user list takes while it has the keyboard.
+  Map<ShortcutActivator, VoidCallback> get _listKeys => {
+    const SingleActivator(LogicalKeyboardKey.delete): _deleteSelected,
+    const SingleActivator(LogicalKeyboardKey.backspace): _deleteSelected,
+    const SingleActivator(LogicalKeyboardKey.escape): exitSelection,
+    _command(LogicalKeyboardKey.keyA): _selectAll,
+    _command(LogicalKeyboardKey.keyC): () => _copy(_selectedLines),
+    _command(LogicalKeyboardKey.keyZ): _undoDelete,
+  };
+
+  /// Deletes [lines], as one edit, and offers to undo it.
+  void _delete(List<KeyLine> lines) {
+    final removed = _controller.remove(lines);
     if (removed == null) return;
     final l10n = context.l10n;
     _undo = removed;
-    // Cleared first: one Undo at a time, for the last key to go, rather than a
+    final gone = removed.lines;
+    final String said;
+    if (gone.length == 1) {
+      final line = gone.single.line;
+      said = l10n.keyDictsDeletedKey(
+        line.key == null ? line.text.trim() : groupKey(line.key!),
+      );
+    } else if (_controller.kind == KeyDictKind.t5577) {
+      said = l10n.keyDictsDeletedPasswords(gone.length);
+    } else {
+      said = l10n.keyDictsDeletedKeys(gone.length);
+    }
+    // Cleared first: one Undo at a time, for the last delete, rather than a
     // queue of them each waiting out the one before.
     _messenger.currentState
       ?..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            l10n.keyDictsDeletedKey(
-              line.key == null ? line.text.trim() : groupKey(line.key!),
-            ),
-          ),
+          content: Text(said),
           duration: const Duration(seconds: 5),
           // A bar with an action stays until it is acted on unless told
           // otherwise - which is right for a screen reader, that has to find
@@ -304,90 +613,151 @@ class _KeyDictPageState extends State<KeyDictPage> {
     final l10n = context.l10n;
     final doc = _controller.document;
     final builtIn = _controller.builtIn;
+    final selected = _selectedLines;
 
-    return ScaffoldMessenger(
-      key: _messenger,
-      child: DefaultTabController(
-        length: 2,
-        initialIndex: widget.onSystem ? 1 : 0,
-        child: Scaffold(
-          backgroundColor: colors.background,
-          appBar: AppBar(
-            backgroundColor: colors.accent,
-            foregroundColor: colors.onAccent,
-            title: Text(_controller.kind.title(l10n)),
-            actions: [
-              _SaveIndicator(controller: _controller),
-              if (doc != null && _controller.connected)
-                IconButton(
-                  tooltip: l10n.keyDictsCleanUp,
-                  icon: const Icon(Icons.cleaning_services_outlined),
-                  onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
-                ),
-            ],
-            bottom: TabBar(
-              labelColor: colors.onAccent,
-              unselectedLabelColor: colors.onAccent.withValues(alpha: 0.7),
-              indicatorColor: colors.onAccent,
-              tabs: [
-                Tab(text: l10n.keyDictsTabUser(doc?.entries.length ?? 0)),
-                Tab(
-                  text: builtIn == null || _controller.builtInMissing
-                      ? l10n.keyDictsTabSystem
-                      : l10n.keyDictsTabSystemCount(builtIn.length),
-                ),
-              ],
-            ),
-          ),
-          floatingActionButton: doc == null || !_controller.connected
-              ? null
-              : FloatingActionButton(
-                  tooltip: l10n.keyDictsAdd,
-                  backgroundColor: colors.accent,
-                  foregroundColor: colors.onAccent,
-                  onPressed: () => guarded('[KeyDict] add a key', _add),
-                  child: const Icon(Icons.add),
-                ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (value) =>
-                      setState(() => _query = normalizeKeyInput(value)),
-                  style: TextStyle(color: colors.textPrimary),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    hintText: l10n.keyDictsSearch,
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _query.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: l10n.commonClear,
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() {
-                              _search.clear();
-                              _query = '';
-                            }),
-                          ),
-                  ),
-                ),
+    // Back clears a selection before it leaves the page, as in Files.
+    return PopScope(
+      canPop: !selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) exitSelection();
+      },
+      child: ScaffoldMessenger(
+        key: _messenger,
+        child: CallbackShortcuts(
+          bindings: {
+            _command(LogicalKeyboardKey.keyF): _searchFocus.requestFocus,
+          },
+          child: Scaffold(
+            backgroundColor: colors.background,
+            appBar: AppBar(
+              backgroundColor: colors.accent,
+              foregroundColor: colors.onAccent,
+              leading: selectionMode
+                  ? CloseButton(onPressed: exitSelection)
+                  : null,
+              title: Text(
+                selectionMode
+                    ? l10n.selectedCount(selected.length)
+                    : _controller.kind.title(l10n),
               ),
-              Expanded(
-                // Built only when shown: the built-in list runs to thousands
-                // of keys, and is filtered afresh at every keystroke.
-                child: TabBarView(
+              actions: [
+                _SaveIndicator(controller: _controller),
+                if (selectionMode) ...[
+                  _selectAllButton(l10n),
+                  IconButton(
+                    tooltip: l10n.commonCopy,
+                    icon: const Icon(Icons.copy_rounded),
+                    onPressed: selected.any((line) => line.key != null)
+                        ? () => _copy(selected)
+                        : null,
+                  ),
+                  IconButton(
+                    tooltip: l10n.commonDelete,
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: _controller.connected ? _deleteSelected : null,
+                  ),
+                ] else if (doc != null && _controller.connected)
+                  IconButton(
+                    tooltip: l10n.keyDictsCleanUp,
+                    icon: const Icon(Icons.cleaning_services_outlined),
+                    onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
+                  ),
+              ],
+              bottom: TabBar(
+                controller: _tabs,
+                labelColor: colors.onAccent,
+                unselectedLabelColor: colors.onAccent.withValues(alpha: 0.7),
+                indicatorColor: colors.onAccent,
+                tabs: [
+                  Tab(text: l10n.keyDictsTabUser(doc?.entries.length ?? 0)),
+                  Tab(
+                    text: builtIn == null || _controller.builtInMissing
+                        ? l10n.keyDictsTabSystem
+                        : l10n.keyDictsTabSystemCount(builtIn.length),
+                  ),
+                ],
+              ),
+            ),
+            floatingActionButton:
+                doc == null || !_controller.connected || selectionMode
+                ? null
+                : FloatingActionButton(
+                    // No flight: there is no other to fly to, and a selection
+                    // ended just before Back leaves the one going out still
+                    // in the tree beside the one coming in, under one tag.
+                    heroTag: null,
+                    tooltip: l10n.keyDictsAdd,
+                    backgroundColor: colors.accent,
+                    foregroundColor: colors.onAccent,
+                    onPressed: () => guarded('[KeyDict] add a key', _add),
+                    child: const Icon(Icons.add),
+                  ),
+            // A column a key can be read across on a wide window: stretched
+            // to it, a row's menu sat a screen away from its key.
+            body: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxWidth),
+                child: Column(
                   children: [
-                    Builder(builder: _yours),
-                    Builder(builder: _builtIn),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: TextField(
+                        controller: _search,
+                        focusNode: _searchFocus,
+                        onChanged: (value) =>
+                            setState(() => _query = normalizeKeyInput(value)),
+                        style: TextStyle(color: colors.textPrimary),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          hintText: l10n.keyDictsSearch,
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          suffixIcon: _query.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: l10n.commonClear,
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () => setState(() {
+                                    _search.clear();
+                                    _query = '';
+                                  }),
+                                ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      // Built only when shown: the built-in list runs to
+                      // thousands of keys, and is filtered afresh at every
+                      // keystroke.
+                      child: TabBarView(
+                        controller: _tabs,
+                        children: [
+                          Builder(builder: _yours),
+                          Builder(builder: _builtIn),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  static const _maxWidth = 720.0;
+
+  /// All, or None once every row on screen is selected.
+  Widget _selectAllButton(L10n l10n) {
+    final doc = _controller.document;
+    final all =
+        doc != null &&
+        allSelected([for (final i in _shownAt(doc)) _id(doc.entries[i])]);
+    return IconButton(
+      tooltip: all ? l10n.selectNone : l10n.selectAll,
+      icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
+      onPressed: _toggleAll,
     );
   }
 
@@ -421,45 +791,75 @@ class _KeyDictPageState extends State<KeyDictPage> {
     // A row is its line object, which every edit carries over: two copies of
     // one key are two rows, and a swiped one never hands its spent Dismissible
     // to the copy that slides up into its place.
-    Widget row(int i, {required bool reorderable}) => _EntryRow(
-      key: ObjectKey(entries[i]),
-      line: entries[i],
-      index: i,
-      count: entries.length,
-      reorderable: reorderable,
-      editable: editable,
-      duplicate: duplicate[i],
-      alsoBuiltIn:
-          entries[i].key != null && _controller.isBuiltIn(entries[i].key!),
-      onDelete: () => _delete(entries[i]),
-      onEdit: () => guarded('[KeyDict] edit a key', () => _edit(i, entries[i])),
-      onMove: (to) => _controller.move(i, to),
-    );
-
-    if (_query.isNotEmpty) {
-      final shown = [
-        for (var i = 0; i < entries.length; i++)
-          if (_matches(entries[i].key ?? normalizeKeyInput(entries[i].text))) i,
-      ];
-      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
-      // No drag handles under a filter: a row dropped between two others that
-      // are not next to each other in the list has no position to go to.
-      return ListView.builder(
-        padding: const EdgeInsets.only(bottom: 88),
-        itemCount: shown.length,
-        itemBuilder: (_, n) => row(shown[n], reorderable: false),
+    Widget row(int i, {required bool reorderable}) {
+      final line = entries[i];
+      return _EntryRow(
+        key: ObjectKey(line),
+        line: line,
+        index: i,
+        reorderable: reorderable,
+        duplicate: duplicate[i],
+        alsoBuiltIn: line.key != null && _controller.isBuiltIn(line.key!),
+        selectionMode: selectionMode,
+        selected: _isSelected(line),
+        // A mouse has right-click and Delete, and drags to select text
+        // rather than to throw rows away; and while rows are being picked a
+        // swipe would delete one the selection may not hold.
+        swipe: editable && !selectionMode && !hasKeyboard,
+        onDelete: () => _delete([line]),
+        onTap: hasKeyboard
+            ? () => _click(line)
+            : selectionMode
+            ? () => toggleSelect(_id(line))
+            : null,
+        onLongPress: hasKeyboard ? null : () => _press(line),
+        onSecondaryTapDown: (details) => unawaited(
+          guarded(
+            '[KeyDict] open the row menu',
+            () => _contextMenu(line, details.globalPosition),
+          ),
+        ),
+        // Nothing to offer on a line that is not a key while it is not
+        // editable; and while selecting, the bar acts and the rows do not.
+        menu: selectionMode || (!editable && line.key == null)
+            ? null
+            : () => _menuItems([line]),
+        onAction: (action) => _run(action, [line]),
       );
     }
 
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.only(bottom: 88),
-      itemCount: entries.length,
-      onReorderItem: _controller.move,
-      // The same list while the Flipper is away, without its handles: another
-      // kind of list in its place would start again from the top, at every
-      // drop of the link and every return.
-      itemBuilder: (_, i) => row(i, reorderable: editable),
+    // The list's own keys, while it has the keyboard: taken from the start
+    // with a keyboard, and by any click on a row.
+    Widget keyboard(Widget list) => CallbackShortcuts(
+      bindings: _listKeys,
+      child: Focus(focusNode: _listFocus, autofocus: hasKeyboard, child: list),
+    );
+
+    if (_query.isNotEmpty) {
+      final shown = _shownAt(doc);
+      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
+      // No drag handles under a filter: a row dropped between two others that
+      // are not next to each other in the list has no position to go to.
+      return keyboard(
+        ListView.builder(
+          padding: const EdgeInsets.only(bottom: 88),
+          itemCount: shown.length,
+          itemBuilder: (_, n) => row(shown[n], reorderable: false),
+        ),
+      );
+    }
+
+    return keyboard(
+      ReorderableListView.builder(
+        buildDefaultDragHandles: false,
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: entries.length,
+        onReorderItem: _controller.move,
+        // The same list while the Flipper is away, without its handles:
+        // another kind of list in its place would start again from the top,
+        // at every drop of the link and every return.
+        itemBuilder: (_, i) => row(i, reorderable: editable),
+      ),
     );
   }
 
@@ -534,35 +934,46 @@ class _EntryRow extends StatelessWidget {
     super.key,
     required this.line,
     required this.index,
-    required this.count,
     required this.reorderable,
-    required this.editable,
     required this.duplicate,
     required this.alsoBuiltIn,
+    required this.selectionMode,
+    required this.selected,
+    required this.swipe,
     required this.onDelete,
-    required this.onEdit,
-    required this.onMove,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onSecondaryTapDown,
+    required this.menu,
+    required this.onAction,
   });
 
   final KeyLine line;
   final int index;
-  final int count;
   final bool reorderable;
-
-  /// Whether the row can be moved, edited or deleted: not while the Flipper
-  /// is away. It can still be copied.
-  final bool editable;
   final bool duplicate;
   final bool alsoBuiltIn;
+  final bool selectionMode;
+  final bool selected;
+
+  /// Whether a swipe deletes the row: by touch, while it is editable and no
+  /// rows are being picked.
+  final bool swipe;
   final VoidCallback onDelete;
-  final VoidCallback onEdit;
-  final ValueChanged<int> onMove;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final GestureTapDownCallback onSecondaryTapDown;
+
+  /// What the row's own menu offers; no menu when null.
+  final List<PopupMenuEntry<_RowAction>> Function()? menu;
+  final PopupMenuItemSelected<_RowAction> onAction;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final l10n = context.l10n;
     final key = line.key;
+    final menu = this.menu;
 
     final Widget? subtitle;
     if (line.kind == KeyLineKind.problem) {
@@ -585,9 +996,29 @@ class _EntryRow extends StatelessWidget {
       subtitle = null;
     }
 
+    // By touch a selection is ticks, in place of the handles: a row is picked
+    // by a tap then, not moved. A mouse keeps the handles, and the tint says
+    // what is selected, as in a file manager.
+    final Widget? leading;
+    if (selectionMode && !hasKeyboard) {
+      leading = Icon(
+        selected
+            ? Icons.check_circle_rounded
+            : Icons.radio_button_unchecked_rounded,
+        color: selected ? colors.accent : colors.textMuted,
+      );
+    } else if (reorderable) {
+      leading = ReorderableDragStartListener(
+        index: index,
+        child: Icon(Icons.drag_handle, color: colors.textMuted),
+      );
+    } else {
+      leading = null;
+    }
+
     return Dismissible(
       key: ObjectKey(line),
-      direction: editable ? DismissDirection.endToStart : DismissDirection.none,
+      direction: swipe ? DismissDirection.endToStart : DismissDirection.none,
       onDismissed: (_) => onDelete(),
       background: Container(
         alignment: Alignment.centerRight,
@@ -595,78 +1026,30 @@ class _EntryRow extends StatelessWidget {
         color: colors.danger,
         child: Icon(Icons.delete_outline, color: colors.onAccent),
       ),
-      child: Material(
-        color: colors.background,
-        child: ListTile(
-          dense: true,
-          leading: reorderable
-              ? ReorderableDragStartListener(
-                  index: index,
-                  child: Icon(Icons.drag_handle, color: colors.textMuted),
-                )
-              : null,
-          title: _KeyText(
-            key == null ? line.text : groupKey(key),
-            problem: key == null,
+      child: GestureDetector(
+        onSecondaryTapDown: onSecondaryTapDown,
+        child: Material(
+          color: colors.background,
+          child: ListTile(
+            dense: true,
+            selected: selected,
+            selectedTileColor: colors.accent.withValues(alpha: 0.12),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            leading: leading,
+            title: _KeyText(
+              key == null ? line.text : groupKey(key),
+              problem: key == null,
+            ),
+            subtitle: subtitle,
+            trailing: menu == null
+                ? null
+                : PopupMenuButton<_RowAction>(
+                    icon: Icon(Icons.more_vert, color: colors.textMuted),
+                    onSelected: onAction,
+                    itemBuilder: (_) => menu(),
+                  ),
           ),
-          subtitle: subtitle,
-          // Nothing to offer on a line that is not a key, while it is not
-          // editable.
-          trailing: !editable && key == null
-              ? null
-              : PopupMenuButton<_RowAction>(
-                  icon: Icon(Icons.more_vert, color: colors.textMuted),
-                  onSelected: (action) {
-                    switch (action) {
-                      case _RowAction.top:
-                        onMove(0);
-                      case _RowAction.bottom:
-                        onMove(count - 1);
-                      case _RowAction.edit:
-                        onEdit();
-                      case _RowAction.copy:
-                        unawaited(
-                          guarded(
-                            '[KeyDict] copy a key',
-                            () => copyTextToClipboard(
-                              context,
-                              key!,
-                              message: l10n.commonCopied,
-                            ),
-                          ),
-                        );
-                      case _RowAction.delete:
-                        onDelete();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    if (editable && index > 0)
-                      PopupMenuItem(
-                        value: _RowAction.top,
-                        child: Text(l10n.keyDictsMoveTop),
-                      ),
-                    if (editable && index < count - 1)
-                      PopupMenuItem(
-                        value: _RowAction.bottom,
-                        child: Text(l10n.keyDictsMoveBottom),
-                      ),
-                    if (editable)
-                      PopupMenuItem(
-                        value: _RowAction.edit,
-                        child: Text(l10n.keyDictsEdit),
-                      ),
-                    if (key != null)
-                      PopupMenuItem(
-                        value: _RowAction.copy,
-                        child: Text(l10n.commonCopy),
-                      ),
-                    if (editable)
-                      PopupMenuItem(
-                        value: _RowAction.delete,
-                        child: Text(l10n.commonDelete),
-                      ),
-                  ],
-                ),
         ),
       ),
     );

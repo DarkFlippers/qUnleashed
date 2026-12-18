@@ -9770,6 +9770,24 @@
       }
     }
   },
+  "keyDictsDeletedKeys": "{count, plural, one{Deleted {count} key} other{Deleted {count} keys}}",
+  "@keyDictsDeletedKeys": {
+    "description": "Bar at the bottom of the screen after several selected keys were deleted at once, beside an Undo button that puts them all back. Always more than one.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "keyDictsDeletedPasswords": "{count, plural, one{Deleted {count} password} other{Deleted {count} passwords}}",
+  "@keyDictsDeletedPasswords": {
+    "description": "Bar at the bottom of the screen after several selected T5577 passwords were deleted at once, beside an Undo button that puts them all back. Always more than one.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsUndo": "Undo",
   "@keyDictsUndo": {
     "description": "Button on the bar shown after a key was deleted, that puts the key back."

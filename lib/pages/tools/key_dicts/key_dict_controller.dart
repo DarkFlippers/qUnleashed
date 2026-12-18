@@ -142,14 +142,15 @@ enum KeyDictSave {
   failed,
 }
 
-/// A line [KeyDictController.remove] took out, for
-/// [KeyDictController.restore] to put back.
+/// The lines one [KeyDictController.remove] took out, for
+/// [KeyDictController.restore] to put back: each with its place in
+/// [KeyDictDocument.entries] before the delete, top first.
 ///
 /// Carries which read of the file it came from, so that an Undo tapped after
 /// the file was reloaded under it does nothing: the reload already brought the
-/// line back if the delete never reached the Flipper, and putting it back
-/// again would write it twice.
-typedef RemovedLine = ({KeyLine line, int at, int generation});
+/// lines back if the delete never reached the Flipper, and putting them back
+/// again would write them twice.
+typedef RemovedLines = ({List<({KeyLine line, int at})> lines, int generation});
 
 /// The entries a clean-up takes out of the user dictionary, by why: their
 /// indexes in [KeyDictDocument.entries].
@@ -223,7 +224,7 @@ class KeyDictController extends ChangeNotifier {
   /// not touched, and the MD5 check of the next one is all it needs.
   ({KeyDictDocument doc, String md5})? _attempt;
 
-  /// Counts the reads of the user's file; see [RemovedLine].
+  /// Counts the reads of the user's file; see [RemovedLines].
   int _generation = 0;
 
   /// Whether the recovery tools' copy of this dictionary was on the card when
@@ -536,31 +537,46 @@ class KeyDictController extends ChangeNotifier {
     _edit(doc.insertKey(key, top ? 0 : doc.entries.length));
   }
 
-  /// Removes [line], found by identity rather than by its place: two deletes
-  /// can land before the list is built again, and by the second its place may
-  /// hold another key. Returns what [restore] needs; null when [line] is gone,
-  /// or while the list may not be edited - see [_editable].
-  RemovedLine? remove(KeyLine line) {
+  /// Removes [lines], as one edit, each found by identity rather than by its
+  /// place: two deletes can land before the list is built again, and by the
+  /// second its place may hold another key. Returns what [restore] needs; null
+  /// when none of [lines] is in the list any more, or while the list may not
+  /// be edited - see [_editable].
+  RemovedLines? remove(Iterable<KeyLine> lines) {
     final doc = _editable;
     if (doc == null) return null;
-    final at = doc.entries.indexWhere((entry) => identical(entry, line));
-    if (at < 0) return null;
-    _edit(doc.removeAt(at));
-    return (line: line, at: at, generation: _generation);
+    // By identity, as [KeyLine] compares anyway: two copies of a key are two
+    // lines, and only the ones handed over go.
+    final wanted = Set<KeyLine>.identity()..addAll(lines);
+    final removed = [
+      for (final (at, line) in doc.entries.indexed)
+        if (wanted.contains(line)) (line: line, at: at),
+    ];
+    if (removed.isEmpty) return null;
+    _edit(doc.removeEntries({for (final r in removed) r.at}));
+    return (lines: removed, generation: _generation);
   }
 
   /// Whether [removed] can still be put back: not once the list was read
-  /// again under it, see [RemovedLine].
-  bool canRestore(RemovedLine removed) =>
+  /// again under it, see [RemovedLines].
+  bool canRestore(RemovedLines removed) =>
       _editable != null && removed.generation == _generation;
 
-  /// Puts back a line [remove] returned - unless the file has been read again
-  /// since, or the line is back already.
-  void restore(RemovedLine removed) {
+  /// Puts back the lines [remove] returned, each where it was - unless the
+  /// file has been read again since. A line that is back already stays where
+  /// it is.
+  void restore(RemovedLines removed) {
     final doc = _editable;
     if (doc == null || !canRestore(removed)) return;
-    if (doc.lines.any((line) => identical(line, removed.line))) return;
-    _edit(doc.restore(removed.line, removed.at.clamp(0, doc.entries.length)));
+    final present = Set<KeyLine>.identity()..addAll(doc.lines);
+    var next = doc;
+    // Top first: each goes back to the place it had among the others, so the
+    // ones above it have to be back already.
+    for (final (:line, :at) in removed.lines) {
+      if (present.contains(line)) continue;
+      next = next.restore(line, at.clamp(0, next.entries.length));
+    }
+    if (!identical(next, doc)) _edit(next);
   }
 
   void move(int from, int to) {

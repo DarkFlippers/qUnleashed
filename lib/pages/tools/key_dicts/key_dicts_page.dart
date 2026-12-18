@@ -334,10 +334,14 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final only = _only;
     final shown = only == null ? null : controllers?[only];
 
+    final holding = _unsettled || _leaving;
     return PopScope(
-      canPop: !_unsettled && !_leaving,
+      canPop: !holding,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(guarded('[KeyDict] leave the tool', _leave));
+        // Not when it was not this that held the Back: a dictionary shown
+        // alone holds it too, while rows are selected, to clear them first.
+        if (didPop || !holding) return;
+        unawaited(guarded('[KeyDict] leave the tool', _leave));
       },
       // Kept up when the link goes, as the page is when opened from the rows:
       // it says so itself, and stops taking edits. Keyed by its controller: a

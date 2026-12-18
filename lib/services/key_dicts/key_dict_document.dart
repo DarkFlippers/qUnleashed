@@ -282,13 +282,8 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Removes entry number [at], and nothing else - not the comment above it.
-  KeyDictDocument removeAt(int at) {
-    final next = [...lines]..removeAt(_entryLines[at]);
-    return KeyDictDocument._(keyChars, next);
-  }
-
-  /// Without the entries [at] names - a clean-up, in one edit. Comments stay.
+  /// Without the entries [at] names, in one edit: a delete of one or more,
+  /// or a clean-up. Comments stay, the one above a removed entry too.
   KeyDictDocument removeEntries(Set<int> at) {
     if (at.isEmpty) return this;
     final drop = {for (final i in at) _entryLines[i]};
@@ -317,7 +312,7 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Puts back a line [removeAt] took out, as entry [at].
+  /// Puts back a line [removeEntries] took out, as entry [at].
   KeyDictDocument restore(KeyLine line, int at) {
     final next = [...lines];
     next.insert(_insertionLine(next, at), line);
