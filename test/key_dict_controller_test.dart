@@ -1124,7 +1124,10 @@ void main() {
       final controller = await _loaded(device);
       final [_, b, c, _] = controller.document!.entries;
 
+      var edits = 0;
+      controller.addListener(() => edits++);
       final removed = controller.remove([c, b])!;
+      expect(edits, 1, reason: 'one edit for the two');
       expect(_keys(controller), [_a, _d]);
       expect(
         [for (final r in removed.lines) r.at],
@@ -1135,7 +1138,9 @@ void main() {
       expect(device.text(_user), '# mine\n$_a\n$_d\n');
       expect(device.count('replace'), 1, reason: 'one write for the two');
 
+      edits = 0;
       controller.restore(removed);
+      expect(edits, 1, reason: 'one edit for the two');
       expect(_keys(controller), [_a, _b, _c, _d]);
       await tester.pump(_second);
       expect(device.text(_user), '# mine\n$_a\n$_b\n$_c\n$_d\n');
@@ -1150,12 +1155,16 @@ void main() {
       final [a, b, _] = controller.document!.entries;
 
       final both = controller.remove([a, b])!;
-      final one = controller.remove([b]);
-      expect(one, isNull, reason: 'gone already');
+      expect(controller.remove([b]), isNull, reason: 'gone already');
       controller.restore(both);
+      // A moved to the bottom, and only B gone again: A stays where it is
+      // now, and B goes back to the second row, where it was.
+      controller.move(0, 2);
+      controller.remove([b]);
+      expect(_keys(controller), [_c, _a]);
       controller.restore(both);
 
-      expect(_keys(controller), [_a, _b, _c], reason: 'each once');
+      expect(_keys(controller), [_c, _b, _a]);
       controller.dispose();
     });
 

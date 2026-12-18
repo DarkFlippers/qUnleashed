@@ -9,22 +9,23 @@
 //
 // So the thing worth holding is not the guard - `list_selection_test.dart` and
 // `archive_bulk_outlives_page_test.dart` hold that between them - but the
-// *sharing*. A fifth page that wrote its own selection would pass every other
+// *sharing*. A sixth page that wrote its own selection would pass every other
 // test in this suite: no budget moves, both of those files still pass, and the
 // new page's exit would be unguarded exactly where nothing looks.
 //
 // **What it keys off is the row's own parameter.** Every selection surface in
-// the app is built from one of the four row widgets that take
+// the app is built from one of the five row widgets that take
 // `selectionMode` - `filelist/table.dart`, `browser/widgets/file_table.dart`,
-// `browser/widgets/file_row.dart` and the key dictionaries' `_EntryRow` - so
-// a page that shows a selection passes that argument, and a page that passes
-// it has to take the state from `ListSelection`. Twelve of those arguments
-// sit in `lib/` today: eleven in the five pages, and one in
-// `ArchiveKeyTable`, which forwards the page's flag to the column header.
+// `browser/widgets/file_row.dart`, the favourites' `_FapTableRow` and the key
+// dictionaries' `_EntryRow` - so a page that shows a selection passes that
+// argument, and a page that passes it has to take the state from
+// `ListSelection`. Twelve of those arguments sit in `lib/` today: eleven in
+// the five pages, and one in `ArchiveKeyTable`, which forwards the page's
+// flag to the column header.
 //
 // The blind spot is a page whose rows learn about a selection some other way:
-// a positional argument, a differently named one, or a fifth row widget. It
-// is empty today and a fifth row widget would be the thing to look at.
+// a positional argument, a differently named one, or a sixth row widget. It
+// is empty today and a sixth row widget would be the thing to look at.
 //
 // A forwarder is not an owner: a widget handed this flag and passing it to
 // its own child is handing on what its parent gave it. `ArchiveKeyTable` is
@@ -46,7 +47,7 @@ import 'ratchet.dart';
 /// The mixin every multi-select in `lib/` takes its state from.
 const String kSelectionMixin = 'ListSelection';
 
-/// The argument the three row widgets take, and the token this whole rule
+/// The argument the row widgets take, and the token this whole rule
 /// reads.
 ///
 /// Named once because it is the rule's weak point: renaming this parameter

@@ -9715,6 +9715,15 @@
   "@keyDictsSearch": {
     "description": "Hint in the search field above a key list."
   },
+  "keyDictsSelected": "{count} selected",
+  "@keyDictsSelected": {
+    "description": "Heading of the bar shown while rows of the user's key dictionary are selected, counting them. The rows are keys, or for T5577 passwords. With a mouse a click selects a row, so this is often on screen on a computer.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "keyDictsSearchBoth": "Search both dictionaries",
   "@keyDictsSearchBoth": {
     "description": "Hint in the search field in the title bar, on a window wide enough to show the user and the system dictionary side by side. It filters both lists."
@@ -9784,7 +9793,7 @@
   },
   "keyDictsDeletedKeys": "{count, plural, one{Deleted {count} key} other{Deleted {count} keys}}",
   "@keyDictsDeletedKeys": {
-    "description": "Bar at the bottom of the screen after several selected keys were deleted at once, beside an Undo button that puts them all back. Always more than one.",
+    "description": "Bar at the bottom of the screen after several selected keys were deleted at once, beside an Undo button that puts them all back. Always more than one, but the 'one' form is still needed in a language where 21, 31... take it.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -9793,7 +9802,7 @@
   },
   "keyDictsDeletedPasswords": "{count, plural, one{Deleted {count} password} other{Deleted {count} passwords}}",
   "@keyDictsDeletedPasswords": {
-    "description": "Bar at the bottom of the screen after several selected T5577 passwords were deleted at once, beside an Undo button that puts them all back. Always more than one.",
+    "description": "Bar at the bottom of the screen after several selected T5577 passwords were deleted at once, beside an Undo button that puts them all back. Always more than one, but the 'one' form is still needed in a language where 21, 31... take it.",
     "placeholders": {
       "count": {
         "type": "int"

@@ -23,7 +23,7 @@ import 'package:flutter/widgets.dart';
 /// selected row across a refresh, which is the opposite of what the pages do
 /// with a selection - all of them read theirs back out of the *current* list.
 ///
-/// `test/selection_guard_test.dart` is what keeps a fifth page that *shows* a
+/// `test/selection_guard_test.dart` is what keeps a sixth page that *shows* a
 /// selection from writing its own; a page whose rows learn about one some
 /// other way is the blind spot that file names.
 mixin ListSelection<T extends StatefulWidget> on State<T> {
@@ -42,7 +42,8 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   ///
   /// The cost is that a toolbar cannot arm the mode before the first row is
   /// picked. No page does: each enters with its first row, by long press - or
-  /// in the key dictionaries, with a mouse, by a click.
+  /// in the key dictionaries, with a mouse, by a click, a right-click or
+  /// Ctrl+A.
   bool get selectionMode => _selected.isNotEmpty;
 
   /// How many ids are selected, for the "N selected" titles.
@@ -64,11 +65,13 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
 
   /// Starts selecting, with [id] as the only thing selected.
   ///
-  /// Clears first, which is the browser's spelling of it: its long press calls
-  /// this whether a selection is up or not, and then it means "this one row".
-  /// On the other three the clear is a no-op, because their long press reaches
-  /// here only while browsing - `selectionMode ? toggleSelect : enterSelection`
-  /// at every one of those call sites.
+  /// Clears first, and two pages count on it: the browser's long press calls
+  /// this whether a selection is up or not, and then it means "this one row";
+  /// so do a click in the key dictionaries, and a right-click on a row the
+  /// selection does not hold. On the three archive pages the clear is a
+  /// no-op, because their long press reaches here only while browsing -
+  /// `selectionMode ? toggleSelect : enterSelection` at every one of those
+  /// call sites.
   void enterSelection(String id) {
     setState(() {
       _selected

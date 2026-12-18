@@ -44,9 +44,10 @@ String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
 ///
 /// Rows of the user's list can be selected, to copy, move or delete several
 /// at once. With a mouse and a keyboard - see [hasKeyboard] - that is a file
-/// manager's list: a click selects a row, Ctrl (⌘ on a Mac) and Shift add to
-/// it, a right-click opens a menu at the pointer, and Delete deletes. By touch
-/// a long press starts it, and a swipe deletes one row.
+/// manager's list: a click selects a row, Ctrl (⌘ on a Mac) adds a row to it
+/// or takes one out, Shift selects every row from the last one clicked, a
+/// right-click opens a menu at the pointer, and Delete deletes. By touch a
+/// long press starts it, and a swipe deletes one row.
 ///
 /// The controller belongs to the overview, which read the list to count it and
 /// keeps any save still running when this page is left.
@@ -56,6 +57,7 @@ class KeyDictPage extends StatefulWidget {
     required this.controller,
     required this.cleanUpSettings,
     this.onSystem = false,
+    this.onBackHeld,
   });
 
   final KeyDictController controller;
@@ -66,6 +68,13 @@ class KeyDictPage extends StatefulWidget {
 
   /// Whether it opens on the system dictionary's tab rather than the user's.
   final bool onSystem;
+
+  /// Told as the page builds whether a Back would clear its selection rather
+  /// than leave. For a page that shows this one on its own route and holds
+  /// Back there too: Flutter tells every hold on a route of every Back, in no
+  /// order either can count on, and what this says is what the Back found.
+  /// It is called while building, so it may only note the value.
+  final ValueSetter<bool>? onBackHeld;
 
   @override
   State<KeyDictPage> createState() => _KeyDictPageState();
@@ -106,8 +115,14 @@ class _KeyDictPageState extends State<KeyDictPage>
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   /// The delete the bar offers to undo, so that the bar goes once its Undo
-  /// would do nothing. Ctrl+Z undoes it too.
+  /// would do nothing.
   RemovedLines? _undo;
+
+  /// The list [_undo] left, for Ctrl+Z: it undoes the delete only while that
+  /// is still the last edit. After another - its own Undo from the bar
+  /// included - it would put keys back that the user has since moved past,
+  /// edited or cleaned up, where nobody may be looking.
+  KeyDictDocument? _undoLeft;
 
   /// What the controller last said, so that a change of it is told once: a
   /// save failure for the notice, a link that went.
@@ -174,6 +189,11 @@ class _KeyDictPageState extends State<KeyDictPage>
     if (_tabs.index != 0) exitSelection();
   }
 
+  /// Shows the user list's tab, as a selection starts. With two panes there
+  /// are no tabs on screen, and the one a narrower window had left would come
+  /// back, under the selection, once the window is narrow again.
+  void _onUserTab() => _tabs.index = 0;
+
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
@@ -185,6 +205,7 @@ class _KeyDictPageState extends State<KeyDictPage>
       _undo = null;
       _messenger.currentState?.hideCurrentSnackBar();
     }
+    if (!identical(_controller.document, _undoLeft)) _undoLeft = null;
     final saveFailed = _saveFailed;
     final connected = _controller.connected;
     if (saveFailed && !_lastSaveFailed) {
@@ -311,6 +332,7 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// from the last row clicked without Shift to this one.
   void _click(KeyLine line) {
     _listFocus.requestFocus();
+    _onUserTab();
     final keyboard = HardwareKeyboard.instance;
     final adding = _commandIsMeta
         ? keyboard.isMetaPressed
@@ -346,6 +368,7 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// A long press, by touch: starts a selection with the row, or adds it to
   /// the one there is or takes it out.
   void _press(KeyLine line) {
+    _onUserTab();
     if (selectionMode) {
       toggleSelect(_id(line));
     } else {
@@ -363,7 +386,10 @@ class _KeyDictPageState extends State<KeyDictPage>
     }
   }
 
-  void _selectAll() => setAllSelected(_shownIds, selected: true);
+  void _selectAll() {
+    _onUserTab();
+    setAllSelected(_shownIds, selected: true);
+  }
 
   /// Deletes the selection, from the bar or the keyboard. Not while the
   /// Flipper is away: nothing is saved until it is back.
@@ -374,10 +400,10 @@ class _KeyDictPageState extends State<KeyDictPage>
   }
 
   /// Puts back what the Undo bar offers, from the keyboard - also once the
-  /// bar has gone, while it can still be put back.
+  /// bar has gone, while the delete is still the last edit: see [_undoLeft].
   void _undoDelete() {
     final undo = _undo;
-    if (undo == null) return;
+    if (undo == null || _undoLeft == null) return;
     _undo = null;
     _messenger.currentState?.hideCurrentSnackBar();
     _controller.restore(undo);
@@ -481,6 +507,7 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// manager does.
   Future<void> _contextMenu(KeyLine line, Offset at) async {
     _listFocus.requestFocus();
+    _onUserTab();
     if (!_isSelected(line)) {
       _anchor = line;
       enterSelection(_id(line));
@@ -524,6 +551,10 @@ class _KeyDictPageState extends State<KeyDictPage>
     if (removed == null) return;
     final l10n = context.l10n;
     _undo = removed;
+    _undoLeft = _controller.document;
+    // On the list rather than on a row: a row that had it, and went, would
+    // leave the keyboard with nothing that takes Ctrl+Z.
+    if (_listFocus.hasFocus) _listFocus.requestFocus();
     final gone = removed.lines;
     final String said;
     if (gone.length == 1) {
@@ -637,7 +668,11 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// Where the Undo bar floats with two panes: in the user's, over the rows
   /// it puts back, rather than across the window under both. Null with one
   /// list, for the bar's own place.
-  EdgeInsetsGeometry? get _undoBarMargin {
+  ///
+  /// Resolved here: a SnackBar resolves its margin left to right, whatever
+  /// the reading direction, and the user's pane is the right one in a
+  /// right-to-left one.
+  EdgeInsets? get _undoBarMargin {
     final width = MediaQuery.sizeOf(context).width;
     if (width < _twoPanesFrom) return null;
     final row = min(width, _twoPanesMaxWidth);
@@ -649,7 +684,7 @@ class _KeyDictPageState extends State<KeyDictPage>
       0,
       width - start - pane + inset,
       _paneGap + inset,
-    );
+    ).resolve(Directionality.of(context));
   }
 
   @override
@@ -661,9 +696,13 @@ class _KeyDictPageState extends State<KeyDictPage>
     final selected = _selectedLines;
     final twoPanes = _twoPanes;
 
-    // Back clears a selection before it leaves the page, as in Files.
+    // By touch, Back clears a selection before it leaves the page, as it
+    // does in the app's Files. With a mouse a click selects, so a selection
+    // is nearly always up, and Back leaves as a file manager's does.
+    final holdsBack = selectionMode && !hasKeyboard;
+    widget.onBackHeld?.call(holdsBack);
     return PopScope(
-      canPop: !selectionMode,
+      canPop: !holdsBack,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) exitSelection();
       },
@@ -685,7 +724,7 @@ class _KeyDictPageState extends State<KeyDictPage>
                         : null,
                     title: Text(
                       selectionMode
-                          ? l10n.selectedCount(selected.length)
+                          ? l10n.keyDictsSelected(selected.length)
                           : _controller.kind.title(l10n),
                     ),
                     actions: [
@@ -925,7 +964,9 @@ class _KeyDictPageState extends State<KeyDictPage>
             children: [
               CloseButton(onPressed: exitSelection),
               const SizedBox(width: 4),
-              Expanded(child: _PaneTitle(l10n.selectedCount(selected.length))),
+              Expanded(
+                child: _PaneTitle(l10n.keyDictsSelected(selected.length)),
+              ),
               _paneAction(
                 all ? Icons.deselect_rounded : Icons.select_all_rounded,
                 all ? l10n.selectNone : l10n.selectAll,
@@ -1032,8 +1073,17 @@ class _KeyDictPageState extends State<KeyDictPage>
     }
     if (doc == null) return const SizedBox.shrink();
 
+    // The list's own keys, while it has the keyboard: taken from the start
+    // with a keyboard, and by any click on a row. Around a hint too: a delete
+    // that empties the list, or a search, would otherwise take Ctrl+Z with
+    // the rows.
+    Widget keyboard(Widget list) => CallbackShortcuts(
+      bindings: _listKeys,
+      child: Focus(focusNode: _listFocus, autofocus: hasKeyboard, child: list),
+    );
+
     final entries = doc.entries;
-    if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty);
+    if (entries.isEmpty) return keyboard(_Hint(l10n.keyDictsEmpty));
 
     // Nothing is saved until the Flipper is back, so no edit is offered.
     final editable = _controller.connected;
@@ -1059,8 +1109,8 @@ class _KeyDictPageState extends State<KeyDictPage>
         alsoBuiltIn: line.key != null && _controller.isBuiltIn(line.key!),
         selectionMode: selectionMode,
         selected: _isSelected(line),
-        // A mouse has right-click and Delete, and drags to select text
-        // rather than to throw rows away; and while rows are being picked a
+        // A mouse has right-click and Delete, and a drag with it is not
+        // expected to throw a row away; and while rows are being picked a
         // swipe would delete one the selection may not hold.
         swipe: editable && !selectionMode && !hasKeyboard,
         onDelete: () => _delete([line]),
@@ -1077,7 +1127,8 @@ class _KeyDictPageState extends State<KeyDictPage>
           ),
         ),
         // Nothing to offer on a line that is not a key while it is not
-        // editable; and while selecting, the bar acts and the rows do not.
+        // editable; and while selecting, the bar and the right-click menu
+        // act on the selection, which a row's own menu would not.
         menu: selectionMode || (!editable && line.key == null)
             ? null
             : () => _menuItems([line]),
@@ -1085,16 +1136,9 @@ class _KeyDictPageState extends State<KeyDictPage>
       );
     }
 
-    // The list's own keys, while it has the keyboard: taken from the start
-    // with a keyboard, and by any click on a row.
-    Widget keyboard(Widget list) => CallbackShortcuts(
-      bindings: _listKeys,
-      child: Focus(focusNode: _listFocus, autofocus: hasKeyboard, child: list),
-    );
-
     if (_query.isNotEmpty) {
       final shown = _shownAt(doc);
-      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
+      if (shown.isEmpty) return keyboard(_Hint(l10n.keyDictsNoMatch));
       // No drag handles under a filter: a row dropped between two others that
       // are not next to each other in the list has no position to go to.
       return keyboard(
@@ -1215,8 +1259,7 @@ class _EntryRow extends StatelessWidget {
 
   final KeyLine line;
 
-  /// What the row stands on, and paints over the swipe's red with until it
-  /// moves.
+  /// What the row stands on: a pane's card, or the page.
   final Color surface;
   final int index;
   final bool reorderable;
