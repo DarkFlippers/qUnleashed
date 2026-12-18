@@ -57,7 +57,8 @@ class KeyDictPage extends StatefulWidget {
     required this.controller,
     required this.cleanUpSettings,
     this.onSystem = false,
-    this.onBackHeld,
+    this.leaveHeld = false,
+    this.onLeave,
   });
 
   final KeyDictController controller;
@@ -69,12 +70,12 @@ class KeyDictPage extends StatefulWidget {
   /// Whether it opens on the system dictionary's tab rather than the user's.
   final bool onSystem;
 
-  /// Told as the page builds whether a Back would clear its selection rather
-  /// than leave. For a page that shows this one on its own route and holds
-  /// Back there too: Flutter tells every hold on a route of every Back, in no
-  /// order either can count on, and what this says is what the Back found.
-  /// It is called while building, so it may only note the value.
-  final ValueSetter<bool>? onBackHeld;
+  /// Whether a page that shows this one on its own route holds Back: then
+  /// this page holds it in its stead, and tells [onLeave] of a Back it does
+  /// not take itself to clear a selection. One hold on the route, so that one
+  /// Back does one thing: Flutter tells every hold on a route of every Back.
+  final bool leaveHeld;
+  final VoidCallback? onLeave;
 
   @override
   State<KeyDictPage> createState() => _KeyDictPageState();
@@ -114,15 +115,18 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// back a key from a list nobody is looking at.
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
-  /// The delete the bar offers to undo, so that the bar goes once its Undo
-  /// would do nothing.
-  RemovedLines? _undo;
+  /// The user pane's, with two panes: the Undo bar floats in it, over the
+  /// rows it puts back, rather than across the window under both.
+  final _paneMessenger = GlobalKey<ScaffoldMessengerState>();
 
-  /// The list [_undo] left, for Ctrl+Z: it undoes the delete only while that
-  /// is still the last edit. After another - its own Undo from the bar
-  /// included - it would put keys back that the user has since moved past,
-  /// edited or cleaned up, where nobody may be looking.
-  KeyDictDocument? _undoLeft;
+  void _hideUndoBar() {
+    _messenger.currentState?.hideCurrentSnackBar();
+    _paneMessenger.currentState?.hideCurrentSnackBar();
+  }
+
+  /// The delete the bar offers to undo, so that the bar goes once its Undo
+  /// would do nothing. Ctrl+Z undoes it too, while it is still the last edit.
+  RemovedLines? _undo;
 
   /// What the controller last said, so that a change of it is told once: a
   /// save failure for the notice, a link that went.
@@ -189,23 +193,35 @@ class _KeyDictPageState extends State<KeyDictPage>
     if (_tabs.index != 0) exitSelection();
   }
 
-  /// Shows the user list's tab, as a selection starts. With two panes there
-  /// are no tabs on screen, and the one a narrower window had left would come
-  /// back, under the selection, once the window is narrow again.
-  void _onUserTab() => _tabs.index = 0;
+  /// Whether the last build had two panes: see [didChangeDependencies].
+  bool? _hadTwoPanes;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // With two panes there are no tabs on screen: a window narrowed under a
+    // selection shows the user list's, not the one a narrower window left.
+    final twoPanes = _twoPanes;
+    if ((_hadTwoPanes ?? false) && !twoPanes && selectionMode) {
+      _tabs.index = 0;
+    }
+    _hadTwoPanes = twoPanes;
+  }
 
   void _onChanged() {
     if (!mounted) return;
     setState(() {});
     // A list read again is lines this page has not seen, none of them
     // selected: the bar would stay up over nothing.
-    if (selectionMode && _selectedLines.isEmpty) exitSelection();
+    if (selectionMode &&
+        !(_controller.document?.entries.any(_isSelected) ?? false)) {
+      exitSelection();
+    }
     final undo = _undo;
     if (undo != null && !_controller.canRestore(undo)) {
       _undo = null;
-      _messenger.currentState?.hideCurrentSnackBar();
+      _hideUndoBar();
     }
-    if (!identical(_controller.document, _undoLeft)) _undoLeft = null;
     final saveFailed = _saveFailed;
     final connected = _controller.connected;
     if (saveFailed && !_lastSaveFailed) {
@@ -332,7 +348,6 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// from the last row clicked without Shift to this one.
   void _click(KeyLine line) {
     _listFocus.requestFocus();
-    _onUserTab();
     final keyboard = HardwareKeyboard.instance;
     final adding = _commandIsMeta
         ? keyboard.isMetaPressed
@@ -368,7 +383,6 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// A long press, by touch: starts a selection with the row, or adds it to
   /// the one there is or takes it out.
   void _press(KeyLine line) {
-    _onUserTab();
     if (selectionMode) {
       toggleSelect(_id(line));
     } else {
@@ -386,10 +400,7 @@ class _KeyDictPageState extends State<KeyDictPage>
     }
   }
 
-  void _selectAll() {
-    _onUserTab();
-    setAllSelected(_shownIds, selected: true);
-  }
+  void _selectAll() => setAllSelected(_shownIds, selected: true);
 
   /// Deletes the selection, from the bar or the keyboard. Not while the
   /// Flipper is away: nothing is saved until it is back.
@@ -400,12 +411,14 @@ class _KeyDictPageState extends State<KeyDictPage>
   }
 
   /// Puts back what the Undo bar offers, from the keyboard - also once the
-  /// bar has gone, while the delete is still the last edit: see [_undoLeft].
+  /// bar has gone, but only while the delete is still the last edit: after
+  /// another, its own Undo from the bar included, it would put back keys the
+  /// user has since moved past, edited or cleaned up.
   void _undoDelete() {
     final undo = _undo;
-    if (undo == null || _undoLeft == null) return;
+    if (undo == null || !_controller.isLastEdit(undo)) return;
     _undo = null;
-    _messenger.currentState?.hideCurrentSnackBar();
+    _hideUndoBar();
     _controller.restore(undo);
   }
 
@@ -424,17 +437,6 @@ class _KeyDictPageState extends State<KeyDictPage>
         ),
       ),
     );
-  }
-
-  /// Moves [lines] to the top of the list or to the bottom, keeping their
-  /// order.
-  void _moveTo(List<KeyLine> lines, {required bool top}) {
-    for (final (n, line) in lines.indexed) {
-      final entries = _controller.document?.entries;
-      if (entries == null) return;
-      final at = entries.indexOf(line);
-      if (at >= 0) _controller.move(at, top ? n : entries.length - 1);
-    }
   }
 
   /// What a row's menu, or the menu a right-click opens on the selection,
@@ -490,9 +492,9 @@ class _KeyDictPageState extends State<KeyDictPage>
   void _run(_RowAction action, List<KeyLine> lines) {
     switch (action) {
       case _RowAction.top:
-        _moveTo(lines, top: true);
+        _controller.moveToEnd(lines, top: true);
       case _RowAction.bottom:
-        _moveTo(lines, top: false);
+        _controller.moveToEnd(lines, top: false);
       case _RowAction.edit:
         unawaited(guarded('[KeyDict] edit a key', () => _edit(lines.single)));
       case _RowAction.copy:
@@ -507,7 +509,6 @@ class _KeyDictPageState extends State<KeyDictPage>
   /// manager does.
   Future<void> _contextMenu(KeyLine line, Offset at) async {
     _listFocus.requestFocus();
-    _onUserTab();
     if (!_isSelected(line)) {
       _anchor = line;
       enterSelection(_id(line));
@@ -551,7 +552,6 @@ class _KeyDictPageState extends State<KeyDictPage>
     if (removed == null) return;
     final l10n = context.l10n;
     _undo = removed;
-    _undoLeft = _controller.document;
     final gone = removed.lines;
     final String said;
     if (gone.length == 1) {
@@ -564,38 +564,38 @@ class _KeyDictPageState extends State<KeyDictPage>
     } else {
       said = l10n.keyDictsDeletedKeys(gone.length);
     }
-    final margin = _undoBarMargin;
+    final inPane = _paneMessenger.currentState;
     // Cleared first: one Undo at a time, for the last delete, rather than a
     // queue of them each waiting out the one before.
-    _messenger.currentState
-      ?..clearSnackBars()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(said),
-          behavior: margin == null ? null : SnackBarBehavior.floating,
-          margin: margin,
-          // Over a pane that is the bar's own colour: told apart from it.
-          backgroundColor: margin == null
-              ? null
-              : context.appColors.dialogBackground,
-          shape: margin == null
-              ? null
-              : RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: context.appColors.divider),
-                ),
-          duration: const Duration(seconds: 5),
-          // A bar with an action stays until it is acted on unless told
-          // otherwise - which is right for a screen reader, that has to find
-          // the button, and only for one.
-          persist: MediaQuery.accessibleNavigationOf(context),
-          action: _IconAction(
-            icon: Icons.undo_rounded,
-            label: l10n.keyDictsUndo,
-            onPressed: () => _controller.restore(removed),
-          ),
+    _messenger.currentState?.clearSnackBars();
+    inPane?.clearSnackBars();
+    (inPane ?? _messenger.currentState)?.showSnackBar(
+      SnackBar(
+        content: Text(said),
+        behavior: inPane == null ? null : SnackBarBehavior.floating,
+        margin: inPane == null ? null : const EdgeInsets.all(12),
+        // Over a pane that is the bar's own colour: told apart from it.
+        backgroundColor: inPane == null
+            ? null
+            : context.appColors.dialogBackground,
+        shape: inPane == null
+            ? null
+            : RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+                side: BorderSide(color: context.appColors.divider),
+              ),
+        duration: const Duration(seconds: 5),
+        // A bar with an action stays until it is acted on unless told
+        // otherwise - which is right for a screen reader, that has to find
+        // the button, and only for one.
+        persist: MediaQuery.accessibleNavigationOf(context),
+        action: _IconAction(
+          icon: Icons.undo_rounded,
+          label: l10n.keyDictsUndo,
+          onPressed: () => _controller.restore(removed),
         ),
-      );
+      ),
+    );
   }
 
   /// Asks what to take out of the user dictionary, takes it, and says how
@@ -662,34 +662,20 @@ class _KeyDictPageState extends State<KeyDictPage>
 
   bool get _twoPanes => MediaQuery.sizeOf(context).width >= _twoPanesFrom;
 
-  /// Where the Undo bar floats with two panes: in the user's, over the rows
-  /// it puts back, rather than across the window under both. Null with one
-  /// list, for the bar's own place.
-  ///
-  /// Resolved here: a SnackBar resolves its margin left to right, whatever
-  /// the reading direction, and the user's pane is the right one in a
-  /// right-to-left one.
-  EdgeInsets? get _undoBarMargin {
-    final width = MediaQuery.sizeOf(context).width;
-    if (width < _twoPanesFrom) return null;
-    final row = min(width, _twoPanesMaxWidth);
-    final start = (width - row) / 2 + _paneGap;
-    final pane = (row - 3 * _paneGap) / 2;
-    const inset = 12.0;
-    return EdgeInsetsDirectional.fromSTEB(
-      start + inset,
-      0,
-      width - start - pane + inset,
-      _paneGap + inset,
-    ).resolve(Directionality.of(context));
-  }
+  /// Whether the user list can be added to or cleaned up: read, and with the
+  /// Flipper there to save to.
+  bool get _canEdit => _controller.document != null && _controller.connected;
+
+  /// The system list's count, for its tab or its pane: none until it is read,
+  /// or when it is missing.
+  int? get _systemCount =>
+      _controller.builtInMissing ? null : _controller.builtIn?.length;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final l10n = context.l10n;
     final doc = _controller.document;
-    final builtIn = _controller.builtIn;
     final selected = _selectedLines;
     final twoPanes = _twoPanes;
 
@@ -697,11 +683,12 @@ class _KeyDictPageState extends State<KeyDictPage>
     // does in the app's Files. With a mouse a click selects, so a selection
     // is nearly always up, and Back leaves as a file manager's does.
     final holdsBack = selectionMode && !hasKeyboard;
-    widget.onBackHeld?.call(holdsBack);
     return PopScope(
-      canPop: !holdsBack,
+      canPop: !holdsBack && !widget.leaveHeld,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) exitSelection();
+        if (didPop) return;
+        exitSelection();
+        if (!holdsBack) widget.onLeave?.call();
       },
       child: ScaffoldMessenger(
         key: _messenger,
@@ -726,23 +713,14 @@ class _KeyDictPageState extends State<KeyDictPage>
                     ),
                     actions: [
                       _SaveIndicator(controller: _controller),
-                      if (selectionMode) ...[
-                        _selectAllButton(l10n),
-                        IconButton(
-                          tooltip: l10n.commonCopy,
-                          icon: const Icon(Icons.copy_rounded),
-                          onPressed: selected.any((line) => line.key != null)
-                              ? () => _copy(selected)
-                              : null,
-                        ),
-                        IconButton(
-                          tooltip: l10n.commonDelete,
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: _controller.connected
-                              ? _deleteSelected
-                              : null,
-                        ),
-                      ] else if (doc != null && _controller.connected)
+                      if (selectionMode)
+                        for (final action in _selectionActions(l10n, selected))
+                          IconButton(
+                            tooltip: action.label,
+                            icon: Icon(action.icon),
+                            onPressed: action.onPressed,
+                          )
+                      else if (_canEdit)
                         IconButton(
                           tooltip: l10n.keyDictsCleanUp,
                           icon: const Icon(Icons.cleaning_services_outlined),
@@ -762,19 +740,16 @@ class _KeyDictPageState extends State<KeyDictPage>
                           text: l10n.keyDictsTabUser(doc?.entries.length ?? 0),
                         ),
                         Tab(
-                          text: builtIn == null || _controller.builtInMissing
-                              ? l10n.keyDictsTabSystem
-                              : l10n.keyDictsTabSystemCount(builtIn.length),
+                          text: switch (_systemCount) {
+                            final count? => l10n.keyDictsTabSystemCount(count),
+                            null => l10n.keyDictsTabSystem,
+                          },
                         ),
                       ],
                     ),
                   ),
             // With two panes, Add is in the user's.
-            floatingActionButton:
-                twoPanes ||
-                    doc == null ||
-                    !_controller.connected ||
-                    selectionMode
+            floatingActionButton: twoPanes || !_canEdit || selectionMode
                 ? null
                 : FloatingActionButton(
                     // No flight: there is no other to fly to, and a selection
@@ -788,7 +763,7 @@ class _KeyDictPageState extends State<KeyDictPage>
                     child: const Icon(Icons.add),
                   ),
             body: twoPanes
-                ? _panes(l10n)
+                ? _panes(l10n, selected)
                 // A column a key can be read across: stretched to the window,
                 // a row's menu sat a screen away from its key.
                 : Center(
@@ -915,7 +890,7 @@ class _KeyDictPageState extends State<KeyDictPage>
 
   /// Both lists, side by side: the user's, which the selection belongs to,
   /// and the system's.
-  Widget _panes(L10n l10n) => Center(
+  Widget _panes(L10n l10n, List<KeyLine> selected) => Center(
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _twoPanesMaxWidth),
       child: Padding(
@@ -926,8 +901,15 @@ class _KeyDictPageState extends State<KeyDictPage>
           children: [
             Expanded(
               child: _Pane(
-                header: _userHeading(l10n),
-                child: Builder(builder: _yours),
+                header: _userHeading(l10n, selected),
+                child: ScaffoldMessenger(
+                  key: _paneMessenger,
+                  child: Scaffold(
+                    backgroundColor: Colors.transparent,
+                    resizeToAvoidBottomInset: false,
+                    body: Builder(builder: _yours),
+                  ),
+                ),
               ),
             ),
             Expanded(
@@ -944,12 +926,9 @@ class _KeyDictPageState extends State<KeyDictPage>
 
   /// The user pane's heading, with what acts on the list beside it - or,
   /// while rows are selected, the selection's bar in its place.
-  Widget _userHeading(L10n l10n) {
+  Widget _userHeading(L10n l10n, List<KeyLine> selected) {
     final colors = context.appColors;
-    final doc = _controller.document;
     if (selectionMode) {
-      final selected = _selectedLines;
-      final all = allSelected(_shownIds);
       return ColoredBox(
         color: Color.alphaBlend(
           colors.accent.withValues(alpha: 0.2),
@@ -964,23 +943,8 @@ class _KeyDictPageState extends State<KeyDictPage>
               Expanded(
                 child: _PaneTitle(l10n.keyDictsSelected(selected.length)),
               ),
-              _paneAction(
-                all ? Icons.deselect_rounded : Icons.select_all_rounded,
-                all ? l10n.selectNone : l10n.selectAll,
-                _toggleAll,
-              ),
-              _paneAction(
-                Icons.copy_rounded,
-                l10n.commonCopy,
-                selected.any((line) => line.key != null)
-                    ? () => _copy(selected)
-                    : null,
-              ),
-              _paneAction(
-                Icons.delete_outline,
-                l10n.commonDelete,
-                _controller.connected ? _deleteSelected : null,
-              ),
+              for (final action in _selectionActions(l10n, selected))
+                _paneAction(action.icon, action.label, action.onPressed),
             ],
           ),
         ),
@@ -993,10 +957,10 @@ class _KeyDictPageState extends State<KeyDictPage>
           Expanded(
             child: _PaneTitle(
               l10n.keyDictsUserPane,
-              count: doc?.entries.length,
+              count: _controller.document?.entries.length,
             ),
           ),
-          if (doc != null && _controller.connected) ...[
+          if (_canEdit) ...[
             _paneAction(
               Icons.cleaning_services_outlined,
               l10n.keyDictsCleanUp,
@@ -1018,16 +982,10 @@ class _KeyDictPageState extends State<KeyDictPage>
     );
   }
 
-  Widget _systemHeading(L10n l10n) {
-    final keys = _controller.builtIn;
-    return Padding(
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
-      child: _PaneTitle(
-        l10n.keyDictsSystemPane,
-        count: _controller.builtInMissing ? null : keys?.length,
-      ),
-    );
-  }
+  Widget _systemHeading(L10n l10n) => Padding(
+    padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
+    child: _PaneTitle(l10n.keyDictsSystemPane, count: _systemCount),
+  );
 
   /// A button in a pane's heading, its label beside its icon: there is room
   /// for both there.
@@ -1041,17 +999,48 @@ class _KeyDictPageState extends State<KeyDictPage>
         label: Text(label),
       );
 
-  /// All, or None once every row on screen is selected.
-  Widget _selectAllButton(L10n l10n) {
+  /// What the selection's bar offers for [selected]: All, or None once every
+  /// row on screen is selected; Copy, when one of them is a key; and Delete,
+  /// while the Flipper is there to save to. As icons over one list, labelled
+  /// in the user pane's heading.
+  List<({IconData icon, String label, VoidCallback? onPressed})>
+  _selectionActions(L10n l10n, List<KeyLine> selected) {
     final all = allSelected(_shownIds);
-    return IconButton(
-      tooltip: all ? l10n.selectNone : l10n.selectAll,
-      icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),
-      onPressed: _toggleAll,
-    );
+    return [
+      (
+        icon: all ? Icons.deselect_rounded : Icons.select_all_rounded,
+        label: all ? l10n.selectNone : l10n.selectAll,
+        onPressed: _toggleAll,
+      ),
+      (
+        icon: Icons.copy_rounded,
+        label: l10n.commonCopy,
+        onPressed: selected.any((line) => line.key != null)
+            ? () => _copy(selected)
+            : null,
+      ),
+      (
+        icon: Icons.delete_outline,
+        label: l10n.commonDelete,
+        onPressed: _controller.connected ? _deleteSelected : null,
+      ),
+    ];
   }
 
-  Widget _yours(BuildContext context) {
+  /// The user list with the keys it takes while it has the keyboard: taken
+  /// from the start with a keyboard, and by any click on a row. Around every
+  /// state of it - empty, or a search that matches nothing, too - so that a
+  /// delete that leaves no row on screen does not take Ctrl+Z with them.
+  Widget _yours(BuildContext context) => CallbackShortcuts(
+    bindings: _listKeys,
+    child: Focus(
+      focusNode: _listFocus,
+      autofocus: hasKeyboard,
+      child: _userList(context),
+    ),
+  );
+
+  Widget _userList(BuildContext context) {
     final l10n = context.l10n;
     final doc = _controller.document;
 
@@ -1070,17 +1059,8 @@ class _KeyDictPageState extends State<KeyDictPage>
     }
     if (doc == null) return const SizedBox.shrink();
 
-    // The list's own keys, while it has the keyboard: taken from the start
-    // with a keyboard, and by any click on a row. Around a hint too: a delete
-    // that empties the list, or a search, would otherwise take Ctrl+Z with
-    // the rows.
-    Widget keyboard(Widget list) => CallbackShortcuts(
-      bindings: _listKeys,
-      child: Focus(focusNode: _listFocus, autofocus: hasKeyboard, child: list),
-    );
-
     final entries = doc.entries;
-    if (entries.isEmpty) return keyboard(_Hint(l10n.keyDictsEmpty));
+    if (entries.isEmpty) return _Hint(l10n.keyDictsEmpty);
 
     // Nothing is saved until the Flipper is back, so no edit is offered.
     final editable = _controller.connected;
@@ -1109,8 +1089,9 @@ class _KeyDictPageState extends State<KeyDictPage>
         // A mouse has right-click and Delete, and a drag with it is not
         // expected to throw a row away; and while rows are being picked a
         // swipe would delete one the selection may not hold.
-        swipe: editable && !selectionMode && !hasKeyboard,
-        onDelete: () => _delete([line]),
+        onSwipe: editable && !selectionMode && !hasKeyboard
+            ? () => _delete([line])
+            : null,
         onTap: hasKeyboard
             ? () => _click(line)
             : selectionMode
@@ -1135,29 +1116,25 @@ class _KeyDictPageState extends State<KeyDictPage>
 
     if (_query.isNotEmpty) {
       final shown = _shownAt(doc);
-      if (shown.isEmpty) return keyboard(_Hint(l10n.keyDictsNoMatch));
+      if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
       // No drag handles under a filter: a row dropped between two others that
       // are not next to each other in the list has no position to go to.
-      return keyboard(
-        ListView.builder(
-          padding: const EdgeInsets.only(bottom: 88),
-          itemCount: shown.length,
-          itemBuilder: (_, n) => row(shown[n], reorderable: false),
-        ),
+      return ListView.builder(
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: shown.length,
+        itemBuilder: (_, n) => row(shown[n], reorderable: false),
       );
     }
 
-    return keyboard(
-      ReorderableListView.builder(
-        buildDefaultDragHandles: false,
-        padding: const EdgeInsets.only(bottom: 88),
-        itemCount: entries.length,
-        onReorderItem: _controller.move,
-        // The same list while the Flipper is away, without its handles:
-        // another kind of list in its place would start again from the top,
-        // at every drop of the link and every return.
-        itemBuilder: (_, i) => row(i, reorderable: editable),
-      ),
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: entries.length,
+      onReorderItem: _controller.move,
+      // The same list while the Flipper is away, without its handles:
+      // another kind of list in its place would start again from the top,
+      // at every drop of the link and every return.
+      itemBuilder: (_, i) => row(i, reorderable: editable),
     );
   }
 
@@ -1245,8 +1222,7 @@ class _EntryRow extends StatelessWidget {
     required this.alsoBuiltIn,
     required this.selectionMode,
     required this.selected,
-    required this.swipe,
-    required this.onDelete,
+    required this.onSwipe,
     required this.onTap,
     required this.onLongPress,
     required this.onSecondaryTapDown,
@@ -1265,10 +1241,9 @@ class _EntryRow extends StatelessWidget {
   final bool selectionMode;
   final bool selected;
 
-  /// Whether a swipe deletes the row: by touch, while it is editable and no
-  /// rows are being picked.
-  final bool swipe;
-  final VoidCallback onDelete;
+  /// What a swipe does, deleting the row: by touch, while it is editable and
+  /// no rows are being picked. No swipe when null.
+  final VoidCallback? onSwipe;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final GestureTapDownCallback onSecondaryTapDown;
@@ -1327,8 +1302,10 @@ class _EntryRow extends StatelessWidget {
 
     return Dismissible(
       key: ObjectKey(line),
-      direction: swipe ? DismissDirection.endToStart : DismissDirection.none,
-      onDismissed: (_) => onDelete(),
+      direction: onSwipe == null
+          ? DismissDirection.none
+          : DismissDirection.endToStart,
+      onDismissed: (_) => onSwipe?.call(),
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.symmetric(horizontal: 20),

@@ -149,8 +149,13 @@ enum KeyDictSave {
 /// Carries which read of the file it came from, so that an Undo tapped after
 /// the file was reloaded under it does nothing: the reload already brought the
 /// lines back if the delete never reached the Flipper, and putting them back
-/// again would write them twice.
-typedef RemovedLines = ({List<({KeyLine line, int at})> lines, int generation});
+/// again would write them twice. And the list the delete left, for
+/// [KeyDictController.isLastEdit].
+typedef RemovedLines = ({
+  List<({KeyLine line, int at})> lines,
+  int generation,
+  KeyDictDocument left,
+});
 
 /// The entries a clean-up takes out of the user dictionary, by why: their
 /// indexes in [KeyDictDocument.entries].
@@ -553,14 +558,21 @@ class KeyDictController extends ChangeNotifier {
         if (wanted.contains(line)) (line: line, at: at),
     ];
     if (removed.isEmpty) return null;
-    _edit(doc.removeEntries({for (final r in removed) r.at}));
-    return (lines: removed, generation: _generation);
+    final left = doc.removeEntries({for (final r in removed) r.at});
+    _edit(left);
+    return (lines: removed, generation: _generation, left: left);
   }
 
   /// Whether [removed] can still be put back: not once the list was read
   /// again under it, see [RemovedLines].
   bool canRestore(RemovedLines removed) =>
       _editable != null && removed.generation == _generation;
+
+  /// Whether [removed] is still the last edit: no other since, its own
+  /// restore included. An undo from the keyboard asks this, as an undo of the
+  /// last thing done; the bar's own Undo only [canRestore].
+  bool isLastEdit(RemovedLines removed) =>
+      canRestore(removed) && identical(_doc, removed.left);
 
   /// Puts back the lines [remove] returned, each where it was - unless the
   /// file has been read again since. A line that is back already stays where
@@ -569,20 +581,34 @@ class KeyDictController extends ChangeNotifier {
     final doc = _editable;
     if (doc == null || !canRestore(removed)) return;
     final present = Set<KeyLine>.identity()..addAll(doc.lines);
-    var next = doc;
     // Top first: each goes back to the place it had among the others, so the
     // ones above it have to be back already.
-    for (final (:line, :at) in removed.lines) {
-      if (present.contains(line)) continue;
-      next = next.restore(line, at.clamp(0, next.entries.length));
-    }
-    if (!identical(next, doc)) _edit(next);
+    final missing = [
+      for (final r in removed.lines)
+        if (!present.contains(r.line)) r,
+    ];
+    if (missing.isNotEmpty) _edit(doc.restoreEntries(missing));
   }
 
   void move(int from, int to) {
     final doc = _editable;
     if (doc == null || from == to) return;
     _edit(doc.move(from, to));
+  }
+
+  /// Moves [lines] to the top of the list or to the bottom, keeping their
+  /// order, as one edit. Each is found by identity, as in [remove]; one no
+  /// longer in the list stays out of it.
+  void moveToEnd(Iterable<KeyLine> lines, {required bool top}) {
+    final doc = _editable;
+    if (doc == null) return;
+    final wanted = Set<KeyLine>.identity()..addAll(lines);
+    final at = {
+      for (final (i, line) in doc.entries.indexed)
+        if (wanted.contains(line)) i,
+    };
+    final next = doc.moveEntries(at, top: top);
+    if (!identical(next, doc)) _edit(next);
   }
 
   void replace(int at, String key) {

@@ -118,11 +118,6 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
 
   bool _leaving = false;
 
-  /// Whether the dictionary shown alone held the last Back, to clear its
-  /// selection: see [KeyDictPage.onBackHeld]. That Back is the page's, and
-  /// does not leave the tool too.
-  bool _pageHeldBack = false;
-
   /// Whether the leave dialog is open, so that it is never shown twice.
   bool _asking = false;
 
@@ -340,29 +335,28 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final shown = only == null ? null : controllers?[only];
 
     final holding = _unsettled || _leaving;
-    if (shown == null) _pageHeldBack = false;
+    void leave() => unawaited(guarded('[KeyDict] leave the tool', _leave));
+    // Kept up when the link goes, as the page is when opened from the rows:
+    // it says so itself, and stops taking edits. Keyed by its controller: a
+    // listing on another Flipper hands it a new one, and the page's state
+    // follows the one it was built with. It holds Back for this too, as one
+    // hold on the route: two would both be told of one Back.
+    if (shown != null) {
+      return KeyDictPage(
+        key: ObjectKey(shown),
+        controller: shown,
+        cleanUpSettings: _cleanUp,
+        onSystem: _onSystem,
+        leaveHeld: holding,
+        onLeave: leave,
+      );
+    }
     return PopScope(
       canPop: !holding,
       onPopInvokedWithResult: (didPop, _) {
-        // Not when it was not this that held the Back, nor when a dictionary
-        // shown alone held it too, to clear its selection: both are told of
-        // it, and that Back is the page's.
-        if (didPop || !holding || _pageHeldBack) return;
-        unawaited(guarded('[KeyDict] leave the tool', _leave));
+        if (!didPop) leave();
       },
-      // Kept up when the link goes, as the page is when opened from the rows:
-      // it says so itself, and stops taking edits. Keyed by its controller: a
-      // listing on another Flipper hands it a new one, and the page's state
-      // follows the one it was built with.
-      child: shown != null
-          ? KeyDictPage(
-              key: ObjectKey(shown),
-              controller: shown,
-              cleanUpSettings: _cleanUp,
-              onSystem: _onSystem,
-              onBackHeld: (held) => _pageHeldBack = held,
-            )
-          : _overview(context, controllers),
+      child: _overview(context, controllers),
     );
   }
 

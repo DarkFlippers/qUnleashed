@@ -1114,6 +1114,22 @@ void main() {
     });
   });
 
+  group('moving several', () {
+    testWidgets('to the bottom keeps their order, as one edit', (tester) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n$_d\n'});
+      final controller = await _loaded(device);
+      final [a, b, _, _] = controller.document!.entries;
+      var edits = 0;
+      controller.addListener(() => edits++);
+
+      controller.moveToEnd([a, b], top: false);
+
+      expect(_keys(controller), [_c, _d, _a, _b]);
+      expect(edits, 1);
+      controller.dispose();
+    });
+  });
+
   group('undo', () {
     testWidgets('of several puts each back where it was, as one edit', (
       tester,
@@ -1165,6 +1181,24 @@ void main() {
       controller.restore(both);
 
       expect(_keys(controller), [_c, _b, _a]);
+      controller.dispose();
+    });
+
+    testWidgets('is the last edit until another, its own restore included', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_user: '$_a\n$_b\n$_c\n'});
+      final controller = await _loaded(device);
+
+      final first = controller.remove([controller.document!.entries[0]])!;
+      expect(controller.isLastEdit(first), isTrue);
+      controller.move(0, 1);
+      expect(controller.isLastEdit(first), isFalse, reason: 'a move since');
+      expect(controller.canRestore(first), isTrue, reason: "the bar's Undo");
+
+      final second = controller.remove([controller.document!.entries[0]])!;
+      controller.restore(second);
+      expect(controller.isLastEdit(second), isFalse, reason: 'put back');
       controller.dispose();
     });
 

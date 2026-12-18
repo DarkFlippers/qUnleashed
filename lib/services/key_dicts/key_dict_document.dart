@@ -303,6 +303,46 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
+  /// Moves the entries [at] names to the top of the list, or to the bottom,
+  /// in their order, as one edit: what moving each there in turn with [move]
+  /// does, in one pass. Comments do not move with them.
+  ///
+  /// To the top, they go directly above the first entry that is not moving,
+  /// and those above it already stay where they are. To the bottom, they go
+  /// directly after the place of the last entry.
+  KeyDictDocument moveEntries(Set<int> at, {required bool top}) {
+    if (at.isEmpty) return this;
+    final moving = {for (final i in at) _entryLines[i]};
+    final int anchor;
+    final List<KeyLine> block;
+    if (top) {
+      anchor = _entryLines.firstWhere(
+        (i) => !moving.contains(i),
+        orElse: () => -1,
+      );
+      if (anchor < 0) return this;
+      moving.removeWhere((i) => i < anchor);
+      if (moving.isEmpty) return this;
+      block = [
+        for (final i in _entryLines)
+          if (moving.contains(i)) lines[i],
+      ];
+    } else {
+      anchor = _entryLines.last;
+      block = [
+        for (final i in _entryLines)
+          if (moving.contains(i)) lines[i],
+      ];
+    }
+    return KeyDictDocument._(keyChars, [
+      for (var i = 0; i < lines.length; i++) ...[
+        if (top && i == anchor) ...block,
+        if (!moving.contains(i)) lines[i],
+        if (!top && i == anchor) ...block,
+      ],
+    ]);
+  }
+
   /// Puts [key] in place of entry [at] - a typo fixed, or a problem line
   /// turned into the key it was meant to be.
   KeyDictDocument replaceAt(int at, String key) {
@@ -312,10 +352,31 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Puts back a line [removeEntries] took out, as entry [at].
-  KeyDictDocument restore(KeyLine line, int at) {
-    final next = [...lines];
-    next.insert(_insertionLine(next, at), line);
+  /// Puts back lines [removeEntries] took out, each as entry `at` - [lines]
+  /// in ascending `at`, top first - in one pass: what putting each back in
+  /// turn would do, directly above the entry that takes its place, or after
+  /// the last entry when `at` is past the end.
+  KeyDictDocument restoreEntries(List<({KeyLine line, int at})> lines) {
+    if (lines.isEmpty) return this;
+    final next = <KeyLine>[];
+    var pending = 0;
+    var entries = 0;
+    var afterLastEntry = -1;
+    for (final line in this.lines) {
+      if (line.isEntry) {
+        while (pending < lines.length && lines[pending].at <= entries) {
+          next.add(lines[pending++].line);
+          entries++;
+        }
+        entries++;
+      }
+      next.add(line);
+      if (line.isEntry) afterLastEntry = next.length;
+    }
+    // Past the last entry: after it, or at the end of a file with none.
+    next.insertAll(afterLastEntry < 0 ? next.length : afterLastEntry, [
+      for (final r in lines.skip(pending)) r.line,
+    ]);
     return KeyDictDocument._(keyChars, next);
   }
 
