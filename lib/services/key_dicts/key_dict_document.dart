@@ -304,12 +304,14 @@ final class KeyDictDocument {
   }
 
   /// Moves the entries [at] names to the top of the list, or to the bottom,
-  /// in their order, as one edit: what moving each there in turn with [move]
-  /// does, in one pass. Comments do not move with them.
+  /// in their order, as one edit: what moving them one by one, top first,
+  /// with [move] does - the n-th to entry n, or each to the bottom - in one
+  /// pass. Comments do not move with them.
   ///
   /// To the top, they go directly above the first entry that is not moving,
   /// and those above it already stay where they are. To the bottom, they go
-  /// directly after the place of the last entry.
+  /// directly after the place of the last entry, whether or not that one
+  /// moves. Itself when nothing moves, so that no edit is counted.
   KeyDictDocument moveEntries(Set<int> at, {required bool top}) {
     if (at.isEmpty) return this;
     final moving = {for (final i in at) _entryLines[i]};
@@ -334,13 +336,19 @@ final class KeyDictDocument {
           if (moving.contains(i)) lines[i],
       ];
     }
-    return KeyDictDocument._(keyChars, [
+    final next = [
       for (var i = 0; i < lines.length; i++) ...[
         if (top && i == anchor) ...block,
         if (!moving.contains(i)) lines[i],
         if (!top && i == anchor) ...block,
       ],
-    ]);
+    ];
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], lines[i])) {
+        return KeyDictDocument._(keyChars, next);
+      }
+    }
+    return this;
   }
 
   /// Puts [key] in place of entry [at] - a typo fixed, or a problem line
@@ -352,20 +360,26 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Puts back lines [removeEntries] took out, each as entry `at` - [lines]
-  /// in ascending `at`, top first - in one pass: what putting each back in
-  /// turn would do, directly above the entry that takes its place, or after
-  /// the last entry when `at` is past the end.
-  KeyDictDocument restoreEntries(List<({KeyLine line, int at})> lines) {
-    if (lines.isEmpty) return this;
+  /// Puts back entries [removeEntries] took out, each as entry `at`, in one
+  /// pass: what putting them back one by one, top first, would do - each
+  /// directly above the entry now at `at`, or after the last entry when `at`
+  /// is past the end. One that is here already stays where it is: a line is
+  /// in a document once. Itself when none is missing.
+  KeyDictDocument restoreEntries(Iterable<({KeyLine line, int at})> removed) {
+    final present = Set<KeyLine>.identity()..addAll(lines);
+    final missing = [
+      for (final r in removed)
+        if (!present.contains(r.line)) r,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    if (missing.isEmpty) return this;
     final next = <KeyLine>[];
     var pending = 0;
     var entries = 0;
     var afterLastEntry = -1;
-    for (final line in this.lines) {
+    for (final line in lines) {
       if (line.isEntry) {
-        while (pending < lines.length && lines[pending].at <= entries) {
-          next.add(lines[pending++].line);
+        while (pending < missing.length && missing[pending].at <= entries) {
+          next.add(missing[pending++].line);
           entries++;
         }
         entries++;
@@ -375,7 +389,7 @@ final class KeyDictDocument {
     }
     // Past the last entry: after it, or at the end of a file with none.
     next.insertAll(afterLastEntry < 0 ? next.length : afterLastEntry, [
-      for (final r in lines.skip(pending)) r.line,
+      for (final r in missing.skip(pending)) r.line,
     ]);
     return KeyDictDocument._(keyChars, next);
   }

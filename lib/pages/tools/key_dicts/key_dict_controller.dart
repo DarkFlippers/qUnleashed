@@ -580,14 +580,8 @@ class KeyDictController extends ChangeNotifier {
   void restore(RemovedLines removed) {
     final doc = _editable;
     if (doc == null || !canRestore(removed)) return;
-    final present = Set<KeyLine>.identity()..addAll(doc.lines);
-    // Top first: each goes back to the place it had among the others, so the
-    // ones above it have to be back already.
-    final missing = [
-      for (final r in removed.lines)
-        if (!present.contains(r.line)) r,
-    ];
-    if (missing.isNotEmpty) _edit(doc.restoreEntries(missing));
+    final next = doc.restoreEntries(removed.lines);
+    if (!identical(next, doc)) _edit(next);
   }
 
   void move(int from, int to) {
@@ -596,8 +590,8 @@ class KeyDictController extends ChangeNotifier {
     _edit(doc.move(from, to));
   }
 
-  /// Moves [lines] to the top of the list or to the bottom, keeping their
-  /// order, as one edit. Each is found by identity, as in [remove]; one no
+  /// Moves [lines] to the top of the list or to the bottom, in the order they
+  /// have in it, as one edit. Each is found by identity, as in [remove]; one no
   /// longer in the list stays out of it.
   void moveToEnd(Iterable<KeyLine> lines, {required bool top}) {
     final doc = _editable;

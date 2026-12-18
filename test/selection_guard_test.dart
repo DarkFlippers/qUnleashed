@@ -15,9 +15,9 @@
 //
 // **What it keys off is the row's own parameter.** Every selection surface in
 // the app is built from one of the five row widgets that take
-// `selectionMode` - `filelist/table.dart`, `browser/widgets/file_table.dart`,
-// `browser/widgets/file_row.dart`, the favourites' `_FapTableRow` and the key
-// dictionaries' `_EntryRow` - so a page that shows a selection passes that
+// `selectionMode` - `ArchiveTableRow`, `FileTableRow`, `FileGridTile`, the
+// favourites' `_FapTableRow` and the key dictionaries' `_EntryRow` - so a
+// page that shows a selection passes that
 // argument, and a page that passes it has to take the state from
 // `ListSelection`. Twelve of those arguments sit in `lib/` today: eleven in
 // the five pages, and one in `ArchiveKeyTable`, which forwards the page's

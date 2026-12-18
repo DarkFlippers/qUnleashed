@@ -281,7 +281,7 @@ void main() {
     });
 
     test('several put back at once land where putting each back in turn '
-        'puts them, also into a list edited since', () {
+        'puts them, also into a list with fewer lines since', () {
       final random = Random(2);
       for (var round = 0; round < 500; round++) {
         final doc = _randomDoc(random);
@@ -304,6 +304,38 @@ void main() {
           reason: '${left.serialize()}putting back $removed',
         );
       }
+    });
+
+    test('one put back past the end goes after the last key, above a '
+        'comment below it', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n# tail\n');
+      final c = doc.entries[2];
+      final left = doc.removeEntries({2}).removeEntries({1});
+      expect(
+        left.restoreEntries([(line: c, at: 2)]).serialize(),
+        'A0A1A2A3A4A5\nC0C1C2C3C4C5\n# tail\n',
+      );
+    });
+
+    test('putting back skips a line already back, in any order given', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n');
+      final [a, b, c] = doc.entries;
+      final left = doc.removeEntries({0, 2});
+      final back = left.restoreEntries([
+        (line: c, at: 2),
+        (line: b, at: 1),
+        (line: a, at: 0),
+      ]);
+      expect(back.serialize(), doc.serialize());
+      expect(back.lines.where((l) => identical(l, b)), hasLength(1));
+      expect(identical(back.restoreEntries([(line: a, at: 0)]), back), isTrue);
+    });
+
+    test('a move that moves nothing is no edit', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n');
+      expect(identical(doc.moveEntries({1, 2}, top: false), doc), isTrue);
+      expect(identical(doc.moveEntries({0, 1}, top: true), doc), isTrue);
+      expect(identical(doc.moveEntries({0, 2}, top: false), doc), isFalse);
     });
 
     test('keys holds every key once', () {

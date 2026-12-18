@@ -347,8 +347,7 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
         controller: shown,
         cleanUpSettings: _cleanUp,
         onSystem: _onSystem,
-        leaveHeld: holding,
-        onLeave: leave,
+        onLeave: holding ? leave : null,
       );
     }
     return PopScope(
