@@ -2468,6 +2468,21 @@ void main() {
       await tester.pump(const Duration(seconds: 6));
     }, variant: windows);
 
+    testWidgets('a row\'s menu shows while the keyboard is in its row', (
+      tester,
+    ) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      final menu = find.byIcon(Icons.more_vert);
+      expect(opacity(tester, menu), 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(opacity(tester, menu), 1);
+    }, variant: windows);
+
     testWidgets('by touch a row\'s menu stays shown', (tester) async {
       sizeView(tester, wide);
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
