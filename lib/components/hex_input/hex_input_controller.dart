@@ -43,7 +43,7 @@ class HexInputController extends ChangeNotifier {
   HexPasteMiss? _pasteMiss;
 
   /// Counts what was done to the cells - digits, backspaces, cursor moves, a
-  /// resize, though not a paste's own fill - so a paste can tell they were
+  /// resize, a [fill], though not a paste's own fill - so a paste can tell they were
   /// touched while it waited for the clipboard.
   int _edits = 0;
   bool _disposed = false;

@@ -14,6 +14,7 @@ import 'package:qunleashed/components/check_line.dart';
 import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
 import 'package:qunleashed/components/hex_slots.dart';
+import 'package:qunleashed/components/icon.dart';
 import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/key_cap.dart';
 import 'package:qunleashed/components/step_strip.dart';
@@ -39,14 +40,20 @@ const _cuid = 0x11111111;
 /// The die at the UID's end.
 final _die = find.byTooltip(l10n.rkwUidRandom);
 
-/// A [Random] that rolls [byte] every time.
-class _Always implements Random {
-  _Always(this.byte);
+/// A [Random] that rolls [bytes] in turn, round and round, and keeps what
+/// each roll was asked to stay under.
+class _Rolls implements Random {
+  _Rolls(this.bytes);
 
-  final int byte;
+  final List<int> bytes;
+  final bounds = <int>[];
+  var _rolled = 0;
 
   @override
-  int nextInt(int max) => byte;
+  int nextInt(int max) {
+    bounds.add(max);
+    return bytes[_rolled++ % bytes.length];
+  }
 
   @override
   bool nextBool() => throw UnimplementedError();
@@ -94,8 +101,15 @@ class _FakeCardReader implements CardReader {
 }
 
 class _Harness {
-  _Harness({FakeReaderCrack? recoverer, this.pickDump, this.overHome = false})
-    : recoverer = recoverer ?? FakeReaderCrack();
+  _Harness({
+    FakeReaderCrack? recoverer,
+    this.pickDump,
+    this.overHome = false,
+    this.random,
+  }) : recoverer = recoverer ?? FakeReaderCrack();
+
+  /// What the die rolls with; the page's own [Random] if null.
+  final Random? random;
 
   /// The page pushed over a home page, as the app opens it.
   final bool overHome;
@@ -121,6 +135,7 @@ class _Harness {
   Widget wizard() => ReaderKeyWizardPage(
     client: client,
     pickDump: pickDump,
+    random: random,
     readerFor: () {
       final reader = _FakeCardReader();
       readers.add(reader);
@@ -321,21 +336,33 @@ void main() {
 
   test("a random UID is rolled as the firmware's generator rolls one", () {
     // 0x88 every roll: the cascade tag wherever a cascade could start.
-    final four = MfcIdentity.randomUid(4, _Always(0x88));
-    expect(four, [0x04, 0x88, 0x88, 0x88], reason: 'its last byte left whole');
-    final seven = MfcIdentity.randomUid(7, _Always(0x88));
-    expect(seven, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
-    for (final uid in [four, seven]) {
-      expect(MfcIdentity.hasCascadeTag(uid), isFalse, reason: '$uid');
+    final four = _Rolls(const [0x88]);
+    expect(MfcIdentity.randomUid(4, four), [0x04, 0x88, 0x88, 0x89]);
+    final seven = _Rolls(const [0x88]);
+    final uid = MfcIdentity.randomUid(7, seven);
+    expect(uid, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
+    expect(MfcIdentity.hasCascadeTag(uid), isFalse);
+    expect([...four.bounds, ...seven.bounds], everyElement(0x100));
+    // Made odd, not turned: an odd byte stays as it was rolled.
+    for (final byte in const [0x89, 0xFF]) {
+      expect(
+        MfcIdentity.randomUid(7, _Rolls([byte]))[3],
+        byte,
+        reason: '$byte',
+      );
     }
     expect(() => MfcIdentity.randomUid(5, Random()), throwsArgumentError);
   });
 
   for (final bytes in const [4, 7]) {
     testWidgets(
-      'the die puts in a random $bytes-byte UID, and Start takes it',
+      'the die puts in a random $bytes-byte UID, another over it, and Start '
+      'takes the last',
       (tester) async {
-        final h = _Harness();
+        // Two UIDs' worth of rolls, of either length.
+        final h = _Harness(
+          random: _Rolls([for (var i = 1; i <= 12; i++) i * 0x11]),
+        );
         addTearDown(h.client.close);
         await tester.pumpWidget(h.page());
         await tester.tap(find.text(l10n.rkwUidBytes(bytes)));
@@ -343,14 +370,25 @@ void main() {
 
         await tester.ensureVisible(_die);
         await tester.tap(_die);
-        await tester.pumpAndSettle();
+        await tester.pump();
         expect(find.text(l10n.rkwUidReady(bytes * 2)), findsOneWidget);
+        await tester.tap(_die);
+        await tester.pump();
+        final field = find.byType(TextField);
+        if (field.evaluate().isNotEmpty) {
+          expect(
+            tester.widget<TextField>(field).controller!.selection,
+            TextSelection.collapsed(offset: bytes * 2),
+            reason: 'the caret after the UID, as typing it leaves it',
+          );
+        }
         await tester.tap(find.text(l10n.rkwStart));
         await _settle(tester);
 
-        final uid = h.built.single;
-        expect(uid, hasLength(bytes));
-        expect(uid.first, 0x04, reason: "NXP's, as the firmware's are");
+        expect(h.built.single, switch (bytes) {
+          4 => [0x04, 0x44, 0x55, 0x67],
+          _ => [0x04, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC],
+        }, reason: "the second roll, NXP's 0x04 first");
       },
       variant: _everyInput,
     );
@@ -695,7 +733,7 @@ void main() {
 
     testWidgets('rolled with the pad up, puts the pad away as its last digit '
         'would', (tester) async {
-      final h = _Harness();
+      final h = _Harness(random: _Rolls(const [0x11, 0x22, 0x33, 0x44, 0x55]));
       addTearDown(h.client.close);
       await tester.pumpWidget(h.page());
       await _typeUid(tester, '11');
@@ -704,7 +742,7 @@ void main() {
       await tester.tap(_die);
       await tester.pump();
       expect(find.byType(HexPad), findsNothing, reason: 'Start in view');
-      expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+      expect(_uidOnScreen('04 11 22 33'), findsOneWidget);
 
       await tester.tap(_uidCell(3));
       await tester.pump();
@@ -712,6 +750,26 @@ void main() {
       await tester.tap(_die);
       await tester.pump();
       expect(find.byType(HexPad), findsOneWidget, reason: 'full, not filled');
+      expect(_uidOnScreen('04 44 55 11'), findsOneWidget, reason: 'rolled');
+    });
+
+    testWidgets('Enter on the die rolls, rather than starting with the UID '
+        'it replaces', (tester) async {
+      final h = _Harness(random: _Rolls(const [0x22, 0x33, 0x44]));
+      addTearDown(h.client.close);
+      await tester.pumpWidget(h.page());
+      await _typeUid(tester, '11 11 11 11');
+
+      // Where Tab from the cells takes a hardware keyboard.
+      Focus.of(
+        tester.element(find.descendant(of: _die, matching: find.byType(QIcon))),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+
+      expect(h.built, isEmpty);
+      expect(_uidOnScreen('04 22 33 45'), findsOneWidget);
     });
 
     testWidgets('keeps its digits when its length changes', (tester) async {

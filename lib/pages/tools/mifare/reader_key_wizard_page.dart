@@ -49,6 +49,7 @@ class ReaderKeyWizardPage extends StatefulWidget {
     this.pickDump,
     this.readerFor,
     this.wizardFor,
+    this.random,
   });
 
   /// The wizard binds whichever Flipper this has in front of the user when
@@ -66,6 +67,10 @@ class ReaderKeyWizardPage extends StatefulWidget {
   /// Builds the wizard for a card, the page owning and disposing it. A seam
   /// for tests; without one the wizard drives [client].
   final ReaderKeyWizard Function(MfcIdentity identity)? wizardFor;
+
+  /// Rolls the die's UIDs. A seam for tests; without one, a [Random] of the
+  /// page's own.
+  final Random? random;
 
   @override
   State<ReaderKeyWizardPage> createState() => _ReaderKeyWizardPageState();
@@ -93,19 +98,19 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   )..addListener(_uidTyped);
 
   /// The hex pad is up at the bottom of the page. A tap on a cell puts it
-  /// there; the UID's last digit, Back, a tap on the page or another source
-  /// put it away.
+  /// there; the UID's last digit - typed, or the die's - Back, a tap on the
+  /// page or another source put it away.
   bool _padOpen = false;
 
-  /// Only the last digit going in puts the pad away: a full UID reopened for
-  /// a fix keeps it.
+  /// Only the last digit going in, typed or rolled, puts the pad away: a
+  /// full UID reopened for a fix keeps it.
   bool _uidComplete = false;
 
   _UidSource _source = _UidSource.typed;
   int _uidLength = 4;
 
   /// Rolls the die's UIDs. A UID is no secret: plain [Random] will do.
-  final _random = Random();
+  late final _random = widget.random ?? Random();
   _Dump? _dump;
   _Card? _card;
 
@@ -725,20 +730,22 @@ class _UidCells extends StatelessWidget {
       HexPasteMiss.unreadable => l10n.keyDictsClipboardUnreadable,
       null => _uidRefusal(l10n, controller.cells.typed, digits),
     };
-    return HexCellsKeyboard(
-      controller: controller,
-      onSubmit: onSubmitted,
-      child: _Labelled(
-        label: l10n.rkwUidLabel,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
-          children: [
-            // The die at the cells' end, where a desktop's field has it.
-            Row(
-              spacing: 4,
-              children: [
-                Expanded(
+    return _Labelled(
+      label: l10n.rkwUidLabel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 6,
+        children: [
+          // The die at the cells' end, where a desktop's field has it, and
+          // outside the cells' keys: Enter on the die rolls, rather than
+          // starting with the UID it was about to replace.
+          Row(
+            spacing: 4,
+            children: [
+              Expanded(
+                child: HexCellsKeyboard(
+                  controller: controller,
+                  onSubmit: onSubmitted,
                   child: HexCellsView(
                     controller: controller,
                     label: l10n.rkwUidLabel,
@@ -765,25 +772,25 @@ class _UidCells extends StatelessWidget {
                     },
                   ),
                 ),
-                _RollUid(onRoll: onRoll),
-              ],
-            ),
-            Text(
-              error ??
-                  (ready
-                      ? l10n.rkwUidReady(digits)
-                      : l10n.rkwUidDigits(filled, digits)),
-              style: TextStyle(
-                color: error != null
-                    ? colors.danger
-                    : ready
-                    ? colors.success
-                    : colors.textSecondary,
-                fontSize: 12,
               ),
+              _RollUid(onRoll: onRoll),
+            ],
+          ),
+          Text(
+            error ??
+                (ready
+                    ? l10n.rkwUidReady(digits)
+                    : l10n.rkwUidDigits(filled, digits)),
+            style: TextStyle(
+              color: error != null
+                  ? colors.danger
+                  : ready
+                  ? colors.success
+                  : colors.textSecondary,
+              fontSize: 12,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -799,9 +806,8 @@ class _RollUid extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: context.l10n.rkwUidRandom,
     onPressed: onRoll,
-    // The die is 13 cells across, so at 26 each cell is two whole points -
-    // the scale of the app's 14-cell icons at 28 - and its one-cell pips
-    // stay sharp.
+    // The die is 13 cells across: at 26 each cell is two points, as the
+    // 14-cell key icons are at 28 in Key Dictionaries.
     icon: QIcon(
       asset: 'assets/ic/action/dice.svg',
       color: context.appColors.textPrimary,

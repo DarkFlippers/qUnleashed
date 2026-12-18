@@ -221,7 +221,7 @@ void main() {
   testWidgets('a fill is an edit: a paste reading the clipboard gives way to '
       'it, and it drops what a paste said', (tester) async {
     final controller = await _pump(tester, 320);
-    final answer = Completer<Object?>();
+    var answer = Completer<Object?>();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
       return switch (call.method) {
@@ -240,6 +240,19 @@ void main() {
     await tester.pump();
     expect(controller.value, '0411223344FF', reason: 'the fill is newer');
 
+    // A refused fill is no edit: it changes nothing, and a paste reading the
+    // clipboard still lands.
+    answer = Completer<Object?>();
+    controller.paste();
+    await tester.pump();
+    var heard = 0;
+    controller.addListener(() => heard++);
+    expect(() => controller.fill('04A1'), throwsArgumentError);
+    expect(heard, 0);
+    answer.complete({'text': 'FFEEDDCCBBAA'});
+    await tester.pump();
+    expect(controller.value, 'FFEEDDCCBBAA');
+
     fakeClipboard(tester, 'not hex');
     controller.paste();
     await tester.pump();
@@ -247,9 +260,6 @@ void main() {
     controller.fill('04A1B2C3D4E5');
     expect(controller.pasteMiss, isNull);
     expect(controller.cells.cursor, 12, reason: 'past the last');
-
-    expect(() => controller.fill('04A1'), throwsArgumentError);
-    expect(controller.value, '04A1B2C3D4E5', reason: 'a refused fill');
   });
 
   testWidgets('a digit is raised above the pad, an action only outlined', (

@@ -69,4 +69,4 @@
 - Settings: **A radio mark on every single-choice picker, and screen readers say which option is chosen** (by @mishamyte | PR #677 | Closes #472)
 - Settings: **A busy picker shows its options as unavailable, and a screen reader says so** (by @mishamyte | PR #683 | Closes #682)
 - Wording: **The NFC tools and Diagnostics say tag instead of card** (by @mishamyte | PR #684)
-- Tools: **A dice button at the end of the UID in Classic for registration puts in a random UID** (by @mishamyte | PR #693)
+- Tools: **A dice button puts a random UID into Classic for registration** (by @mishamyte | PR #693)
