@@ -109,7 +109,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   _UidSource _source = _UidSource.typed;
   int _uidLength = 4;
 
-  /// Rolls the die's UIDs. A UID is no secret: plain [Random] will do.
+  /// A UID is no secret: plain [Random] will do.
   late final _random = widget.random ?? Random();
   _Dump? _dump;
   _Card? _card;
@@ -730,6 +730,35 @@ class _UidCells extends StatelessWidget {
       HexPasteMiss.unreadable => l10n.keyDictsClipboardUnreadable,
       null => _uidRefusal(l10n, controller.cells.typed, digits),
     };
+    final cells = HexCellsKeyboard(
+      controller: controller,
+      onSubmit: onSubmitted,
+      child: HexCellsView(
+        controller: controller,
+        label: l10n.rkwUidLabel,
+        group: 2,
+        fill: colors.card,
+        onTap: () {
+          onTap();
+          // The pad comes up over the bottom of the page, where the cells may
+          // be.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            unawaited(
+              guarded(
+                '[ReaderKeyWizard] show the UID',
+                () => Scrollable.ensureVisible(
+                  context,
+                  duration: const Duration(milliseconds: 200),
+                  alignmentPolicy:
+                      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+                ),
+              ),
+            );
+          });
+        },
+      ),
+    );
     return _Labelled(
       label: l10n.rkwUidLabel,
       child: Column(
@@ -742,37 +771,7 @@ class _UidCells extends StatelessWidget {
           Row(
             spacing: 4,
             children: [
-              Expanded(
-                child: HexCellsKeyboard(
-                  controller: controller,
-                  onSubmit: onSubmitted,
-                  child: HexCellsView(
-                    controller: controller,
-                    label: l10n.rkwUidLabel,
-                    group: 2,
-                    fill: colors.card,
-                    onTap: () {
-                      onTap();
-                      // The pad comes up over the bottom of the page, where
-                      // the cells may be.
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (!context.mounted) return;
-                        unawaited(
-                          guarded(
-                            '[ReaderKeyWizard] show the UID',
-                            () => Scrollable.ensureVisible(
-                              context,
-                              duration: const Duration(milliseconds: 200),
-                              alignmentPolicy: ScrollPositionAlignmentPolicy
-                                  .keepVisibleAtEnd,
-                            ),
-                          ),
-                        );
-                      });
-                    },
-                  ),
-                ),
-              ),
+              Expanded(child: cells),
               _RollUid(onRoll: onRoll),
             ],
           ),

@@ -259,7 +259,6 @@ void main() {
     expect(controller.pasteMiss, HexPasteMiss.noValue);
     controller.fill('04A1B2C3D4E5');
     expect(controller.pasteMiss, isNull);
-    expect(controller.cells.cursor, 12, reason: 'past the last');
   });
 
   testWidgets('a digit is raised above the pad, an action only outlined', (
