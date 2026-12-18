@@ -72,8 +72,9 @@ class HexInputController extends ChangeNotifier {
   /// Puts [value] in every cell, the cursor past the last, as an edit: a
   /// paste still reading the clipboard gives way to it. [value] is
   /// upper-case hex of the cells' length; anything else throws, changing
-  /// nothing.
-  void fill(String value) => _edit(() => _cells.fill(value));
+  /// nothing. Unlike a typed edit it leaves the keyboard where it is: a
+  /// button that filled the cells keeps it, so its Enter fills them again.
+  void fill(String value) => _edit(() => _cells.fill(value), takeFocus: false);
 
   /// Takes [length] digits from now on, each digit that still has a cell
   /// kept in it.

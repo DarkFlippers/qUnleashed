@@ -98,8 +98,8 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
   )..addListener(_uidTyped);
 
   /// The hex pad is up at the bottom of the page. A tap on a cell puts it
-  /// there; the UID's last digit - typed, or the die's - Back, a tap on the
-  /// page or another source put it away.
+  /// there; Back, a tap on the page, another source or the UID's last digit
+  /// going in, typed or rolled, put it away.
   bool _padOpen = false;
 
   /// Only the last digit going in, typed or rolled, puts the pad away: a
@@ -806,7 +806,7 @@ class _RollUid extends StatelessWidget {
     tooltip: context.l10n.rkwUidRandom,
     onPressed: onRoll,
     // The die is 13 cells across: at 26 each cell is two points, as the
-    // 14-cell key icons are at 28 in Key Dictionaries.
+    // 14-cell NFC and RFID icons are at 28 in Key Dictionaries.
     icon: QIcon(
       asset: 'assets/ic/action/dice.svg',
       color: context.appColors.textPrimary,

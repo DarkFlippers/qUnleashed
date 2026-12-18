@@ -88,7 +88,8 @@ class MfcIdentity {
   /// rolls one (`nfc_generate_mf_classic_uid`): NXP's 0x04 first, the rest at
   /// random, and the fourth byte made odd - in a 7-byte UID, so that it is
   /// never the cascade tag; in a 4-byte one, where it is the last byte, only
-  /// because the firmware does it too.
+  /// because the firmware does it too. Any other length throws an
+  /// [ArgumentError].
   static List<int> randomUid(int length, Random random) {
     if (length != 4 && length != 7) {
       throw ArgumentError.value(length, 'length', 'not 4 or 7 bytes');

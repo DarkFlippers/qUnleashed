@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:math' show Random;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/services.dart';
@@ -343,7 +344,7 @@ void main() {
     expect(uid, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
     expect(MfcIdentity.hasCascadeTag(uid), isFalse);
     expect([...four.bounds, ...seven.bounds], everyElement(0x100));
-    // Made odd, not turned: an odd byte stays as it was rolled.
+    // Set, not toggled: an odd byte stays as it was rolled.
     for (final byte in const [0x89, 0xFF]) {
       expect(
         MfcIdentity.randomUid(7, _Rolls([byte]))[3],
@@ -374,10 +375,12 @@ void main() {
         expect(find.text(l10n.rkwUidReady(bytes * 2)), findsOneWidget);
         await tester.tap(_die);
         await tester.pump();
-        final field = find.byType(TextField);
-        if (field.evaluate().isNotEmpty) {
+        if (defaultTargetPlatform == TargetPlatform.windows) {
           expect(
-            tester.widget<TextField>(field).controller!.selection,
+            tester
+                .widget<TextField>(find.byType(TextField))
+                .controller!
+                .selection,
             TextSelection.collapsed(offset: bytes * 2),
             reason: 'the caret after the UID, as typing it leaves it',
           );
@@ -749,27 +752,38 @@ void main() {
       await tester.ensureVisible(_die);
       await tester.tap(_die);
       await tester.pump();
-      expect(find.byType(HexPad), findsOneWidget, reason: 'full, not filled');
+      expect(
+        find.byType(HexPad),
+        findsOneWidget,
+        reason: 'already full: the roll is no last digit',
+      );
       expect(_uidOnScreen('04 44 55 11'), findsOneWidget, reason: 'rolled');
     });
 
-    testWidgets('Enter on the die rolls, rather than starting with the UID '
-        'it replaces', (tester) async {
-      final h = _Harness(random: _Rolls(const [0x22, 0x33, 0x44]));
+    testWidgets('Enter on the die rolls, and again, rather than starting '
+        'with the UID it replaces', (tester) async {
+      final h = _Harness(
+        random: _Rolls(const [0x22, 0x33, 0x44, 0x55, 0x66, 0x77]),
+      );
       addTearDown(h.client.close);
       await tester.pumpWidget(h.page());
       await _typeUid(tester, '11 11 11 11');
 
-      // Where Tab from the cells takes a hardware keyboard.
-      Focus.of(
-        tester.element(find.descendant(of: _die, matching: find.byType(QIcon))),
-      ).requestFocus();
+      // A hardware keyboard: Tab from the cells is the die.
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
+      final die = tester.element(
+        find.descendant(of: _die, matching: find.byType(QIcon)),
+      );
+      expect(Focus.of(die).hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      expect(_uidOnScreen('04 22 33 45'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
 
       expect(h.built, isEmpty);
-      expect(_uidOnScreen('04 22 33 45'), findsOneWidget);
+      expect(_uidOnScreen('04 55 66 77'), findsOneWidget);
     });
 
     testWidgets('keeps its digits when its length changes', (tester) async {
