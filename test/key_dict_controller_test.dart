@@ -1118,20 +1118,21 @@ void main() {
     testWidgets('of several puts each back where it was, as one edit', (
       tester,
     ) async {
-      // Two apart: each goes back to its own place among the rest.
+      // Two side by side: put back bottom first, the lower would land below
+      // the key that was under both.
       final device = FakeKeyDictDevice({_user: '# mine\n$_a\n$_b\n$_c\n$_d\n'});
       final controller = await _loaded(device);
-      final [_, b, _, d] = controller.document!.entries;
+      final [_, b, c, _] = controller.document!.entries;
 
-      final removed = controller.remove([d, b])!;
-      expect(_keys(controller), [_a, _c]);
+      final removed = controller.remove([c, b])!;
+      expect(_keys(controller), [_a, _d]);
       expect(
         [for (final r in removed.lines) r.at],
-        [1, 3],
+        [1, 2],
         reason: 'top first',
       );
       await tester.pump(_second);
-      expect(device.text(_user), '# mine\n$_a\n$_c\n');
+      expect(device.text(_user), '# mine\n$_a\n$_d\n');
       expect(device.count('replace'), 1, reason: 'one write for the two');
 
       controller.restore(removed);

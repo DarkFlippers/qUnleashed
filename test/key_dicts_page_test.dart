@@ -2152,8 +2152,8 @@ void main() {
       expect(device.count('replace'), 0);
     }, variant: windows);
 
-    testWidgets('Ctrl+A selects every row, Escape none, and Ctrl+C copies the '
-        'keys selected', (tester) async {
+    testWidgets('Ctrl+A selects every row, Escape none, Ctrl+C copies the keys '
+        'selected and Ctrl+F goes to the search box', (tester) async {
       final copied = _recordCopies(tester);
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
       await _pump(tester, device);
@@ -2169,6 +2169,13 @@ void main() {
       await _click(tester, _cShown, held: _commandKey);
       await _key(tester, LogicalKeyboardKey.keyC, held: _commandKey);
       expect(copied, ['$_a\n$_c']);
+
+      await _key(tester, LogicalKeyboardKey.keyF, held: _commandKey);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+        reason: 'Ctrl+F goes to the search box',
+      );
     }, variant: windows);
 
     testWidgets('Backspace in the search box edits the search, and deletes no '
