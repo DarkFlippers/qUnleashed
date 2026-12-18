@@ -15,15 +15,15 @@ import 'package:flutter/widgets.dart';
 /// which a test wants to hand it a different one of. This is view state that
 /// lives and dies with the `State` it sits on, nothing outside the page reads
 /// it, and a `ChangeNotifier` would buy an `AnimatedBuilder` and a `dispose`
-/// at each of the four pages to hold the same two fields.
+/// at each of the pages to hold the same two fields.
 ///
 /// Ids are strings and the page says what one is: the archive pages pass
-/// `ArchiveKey.id`, the browser an entry's name, and neither has to be known
-/// here. Holding the items themselves instead would pin a stale copy of every
+/// `ArchiveKey.id`, the browser an entry's name, the key dictionaries one of
+/// their own for each line, and none has to be known here. Holding the items themselves instead would pin a stale copy of every
 /// selected row across a refresh, which is the opposite of what the pages do
-/// with a selection - all four read theirs back out of the *current* list.
+/// with a selection - all of them read theirs back out of the *current* list.
 ///
-/// `test/selection_guard_test.dart` is what keeps a fifth page that *shows* a
+/// `test/selection_guard_test.dart` is what keeps a sixth page that *shows* a
 /// selection from writing its own; a page whose rows learn about one some
 /// other way is the blind spot that file names.
 mixin ListSelection<T extends StatefulWidget> on State<T> {
@@ -41,7 +41,9 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   /// cleared it in three places.
   ///
   /// The cost is that a toolbar cannot arm the mode before the first row is
-  /// picked. No page does: all four enter by long press.
+  /// picked. No page does: each enters with its first row, by long press - or
+  /// in the key dictionaries, with a mouse, by a click or a right-click, or
+  /// with every row on screen by Ctrl+A.
   bool get selectionMode => _selected.isNotEmpty;
 
   /// How many ids are selected, for the "N selected" titles.
@@ -63,11 +65,13 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
 
   /// Starts selecting, with [id] as the only thing selected.
   ///
-  /// Clears first, which is the browser's spelling of it: its long press calls
-  /// this whether a selection is up or not, and then it means "this one row".
-  /// On the other three the clear is a no-op, because their long press reaches
-  /// here only while browsing - `selectionMode ? toggleSelect : enterSelection`
-  /// at every one of those call sites.
+  /// Clears first, and two pages count on it: the browser's long press calls
+  /// this whether a selection is up or not, and then it means "this one row";
+  /// so do a click in the key dictionaries, and a right-click on a row the
+  /// selection does not hold. On the three archive overview pages, and for a
+  /// long press in the key dictionaries, the clear is a no-op, because their
+  /// long press reaches here only while browsing - `selectionMode ?
+  /// toggleSelect : enterSelection` at every one of those call sites.
   void enterSelection(String id) {
     setState(() {
       _selected

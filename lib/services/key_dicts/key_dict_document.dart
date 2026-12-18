@@ -282,13 +282,8 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Removes entry number [at], and nothing else - not the comment above it.
-  KeyDictDocument removeAt(int at) {
-    final next = [...lines]..removeAt(_entryLines[at]);
-    return KeyDictDocument._(keyChars, next);
-  }
-
-  /// Without the entries [at] names - a clean-up, in one edit. Comments stay.
+  /// Without the entries [at] names, in one edit: a delete of one or more,
+  /// or a clean-up. Comments stay, the one above a removed entry too.
   KeyDictDocument removeEntries(Set<int> at) {
     if (at.isEmpty) return this;
     final drop = {for (final i in at) _entryLines[i]};
@@ -308,6 +303,54 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
+  /// Moves the entries [at] names to the top of the list, or to the bottom,
+  /// in their order, as one edit: what moving them one by one, top first,
+  /// with [move] does - the n-th to entry n, or each to the bottom - in one
+  /// pass. Comments do not move with them.
+  ///
+  /// To the top, they go directly above the first entry that is not moving,
+  /// and those above it already stay where they are. To the bottom, they go
+  /// directly after the place of the last entry, whether or not that one
+  /// moves. Itself when nothing moves, so that no edit is counted.
+  KeyDictDocument moveEntries(Set<int> at, {required bool top}) {
+    if (at.isEmpty) return this;
+    final moving = {for (final i in at) _entryLines[i]};
+    final int anchor;
+    final List<KeyLine> block;
+    if (top) {
+      anchor = _entryLines.firstWhere(
+        (i) => !moving.contains(i),
+        orElse: () => -1,
+      );
+      if (anchor < 0) return this;
+      moving.removeWhere((i) => i < anchor);
+      if (moving.isEmpty) return this;
+      block = [
+        for (final i in _entryLines)
+          if (moving.contains(i)) lines[i],
+      ];
+    } else {
+      anchor = _entryLines.last;
+      block = [
+        for (final i in _entryLines)
+          if (moving.contains(i)) lines[i],
+      ];
+    }
+    final next = [
+      for (var i = 0; i < lines.length; i++) ...[
+        if (top && i == anchor) ...block,
+        if (!moving.contains(i)) lines[i],
+        if (!top && i == anchor) ...block,
+      ],
+    ];
+    for (var i = 0; i < next.length; i++) {
+      if (!identical(next[i], lines[i])) {
+        return KeyDictDocument._(keyChars, next);
+      }
+    }
+    return this;
+  }
+
   /// Puts [key] in place of entry [at] - a typo fixed, or a problem line
   /// turned into the key it was meant to be.
   KeyDictDocument replaceAt(int at, String key) {
@@ -317,10 +360,37 @@ final class KeyDictDocument {
     return KeyDictDocument._(keyChars, next);
   }
 
-  /// Puts back a line [removeAt] took out, as entry [at].
-  KeyDictDocument restore(KeyLine line, int at) {
-    final next = [...lines];
-    next.insert(_insertionLine(next, at), line);
+  /// Puts back entries [removeEntries] took out, each as entry `at`, in one
+  /// pass: what putting them back one by one, top first, would do - each
+  /// directly above the entry now at `at`, or after the last entry when `at`
+  /// is past the end. One that is here already stays where it is: a line is
+  /// in a document once. Itself when none is missing.
+  KeyDictDocument restoreEntries(Iterable<({KeyLine line, int at})> removed) {
+    final present = Set<KeyLine>.identity()..addAll(lines);
+    final missing = [
+      for (final r in removed)
+        if (!present.contains(r.line)) r,
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    if (missing.isEmpty) return this;
+    final next = <KeyLine>[];
+    var pending = 0;
+    var entries = 0;
+    var afterLastEntry = -1;
+    for (final line in lines) {
+      if (line.isEntry) {
+        while (pending < missing.length && missing[pending].at <= entries) {
+          next.add(missing[pending++].line);
+          entries++;
+        }
+        entries++;
+      }
+      next.add(line);
+      if (line.isEntry) afterLastEntry = next.length;
+    }
+    // Past the last entry: after it, or at the end of a file with none.
+    next.insertAll(afterLastEntry < 0 ? next.length : afterLastEntry, [
+      for (final r in missing.skip(pending)) r.line,
+    ]);
     return KeyDictDocument._(keyChars, next);
   }
 

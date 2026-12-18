@@ -9,6 +9,8 @@ import 'package:flipperlib/flipperlib.dart'
         FlipperConnectionState,
         FlipperMode,
         FlipperSessionBinding;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -66,10 +68,12 @@ const _ulcBuiltIn = '49454D4B41455242214E4143554F5946';
 const _a = 'A0A1A2A3A4A5';
 const _b = 'B0B1B2B3B4B5';
 const _c = 'C0C1C2C3C4C5';
+const _d = 'D0D1D2D3D4D5';
 
 const _aShown = 'A0A1 A2A3 A4A5';
 const _bShown = 'B0B1 B2B3 B4B5';
 const _cShown = 'C0C1 C2C3 C4C5';
+const _dShown = 'D0D1 D2D3 D4D5';
 
 const _reloaded =
     'This dictionary changed on the Flipper, so it was read again. Your '
@@ -170,6 +174,72 @@ Future<void> _pumpSteps(WidgetTester tester, int count, Duration step) async {
   for (var i = 0; i < count; i++) {
     await tester.pump(step);
   }
+}
+
+/// The key a click is held with to add a row to a selection: Cmd on a Mac,
+/// Ctrl elsewhere.
+LogicalKeyboardKey get _commandKey =>
+    defaultTargetPlatform == TargetPlatform.macOS
+    ? LogicalKeyboardKey.metaLeft
+    : LogicalKeyboardKey.controlLeft;
+
+/// Clicks the row showing [shown] with a mouse, [held] down if given.
+Future<void> _click(
+  WidgetTester tester,
+  String shown, {
+  LogicalKeyboardKey? held,
+}) async {
+  if (held != null) await tester.sendKeyDownEvent(held);
+  await tester.tap(find.text(shown), kind: PointerDeviceKind.mouse);
+  if (held != null) await tester.sendKeyUpEvent(held);
+  await tester.pump();
+}
+
+/// Presses [key], [held] down if given.
+Future<void> _key(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  LogicalKeyboardKey? held,
+}) async {
+  if (held != null) await tester.sendKeyDownEvent(held);
+  await tester.sendKeyEvent(key);
+  if (held != null) await tester.sendKeyUpEvent(held);
+  await tester.pump();
+}
+
+/// Right-clicks at [at], and waits out the menu opening.
+Future<void> _rightClick(WidgetTester tester, Offset at) async {
+  await tester.tapAt(
+    at,
+    kind: PointerDeviceKind.mouse,
+    buttons: kSecondaryMouseButton,
+  );
+  await _pumpSteps(tester, 5, const Duration(milliseconds: 100));
+}
+
+/// [shown] in the order the list has them, top first.
+List<String> _order(WidgetTester tester, List<String> shown) =>
+    [...shown]..sort(
+      (a, b) => tester
+          .getTopLeft(find.text(a))
+          .dy
+          .compareTo(tester.getTopLeft(find.text(b)).dy),
+    );
+
+/// What is put on the clipboard, each time.
+List<String> _recordCopies(WidgetTester tester) {
+  final copied = <String>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      copied.add((call.arguments as Map)['text'] as String);
+    }
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+  );
+  return copied;
 }
 
 Future<void> _moveToTop(WidgetTester tester) async {
@@ -1938,5 +2008,768 @@ void main() {
     );
     expect(find.text('MIFARE Classic'), findsOneWidget, reason: 'its title');
     expect(find.text('No Flipper connected'), findsOneWidget);
+  });
+  group('with a mouse and a keyboard', () {
+    final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    testWidgets('a click selects a row, Ctrl or Cmd adds another, and Delete '
+        'deletes both, with one Undo for the two', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      expect(find.text('1 selected'), findsOneWidget);
+      await _click(tester, _cShown, held: _commandKey);
+      expect(find.text('2 selected'), findsOneWidget);
+
+      await _key(tester, LogicalKeyboardKey.delete);
+      expect(find.text(_aShown), findsNothing);
+      expect(find.text(_cShown), findsNothing);
+      expect(find.text(_bShown), findsOneWidget);
+      expect(find.textContaining('selected'), findsNothing);
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      expect(find.text('Deleted 2 keys'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(_order(tester, [_cShown, _bShown, _aShown]), [
+        _aShown,
+        _bShown,
+        _cShown,
+      ], reason: 'each back where it was');
+      await tester.pump(const Duration(seconds: 6));
+      expect(device.count('replace'), 0, reason: 'nothing changed in the end');
+    }, variant: TargetPlatformVariant.desktop());
+
+    testWidgets('Shift+click selects the rows between, and Ctrl+Z puts a '
+        'delete back after its bar has gone', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n$_d\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _bShown);
+      await _click(tester, _dShown, held: LogicalKeyboardKey.shiftLeft);
+      expect(find.text('3 selected'), findsOneWidget);
+      // From the same row again, in place of the first range.
+      await _click(tester, _cShown, held: LogicalKeyboardKey.shiftLeft);
+      expect(find.text('2 selected'), findsOneWidget);
+
+      await _key(tester, LogicalKeyboardKey.delete);
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      expect(device.text(_mfc.user), '$_a\n$_d\n');
+      expect(find.text('Undo'), findsNothing, reason: 'the bar is gone');
+
+      await _key(tester, LogicalKeyboardKey.keyZ, held: _commandKey);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_a\n$_b\n$_c\n$_d\n');
+    }, variant: windows);
+
+    testWidgets('Ctrl+Z puts back a delete that left no row on screen, and '
+        'Ctrl+F still goes to the search box', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.keyA, held: _commandKey);
+      await _key(tester, LogicalKeyboardKey.delete);
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      expect(device.text(_mfc.user), '');
+      await _key(tester, LogicalKeyboardKey.keyZ, held: _commandKey);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'the whole list');
+
+      // The only row a search shows.
+      await tester.enterText(find.byType(TextField), 'B0');
+      await tester.pump();
+      await _click(tester, _bShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_a\n');
+      await _key(tester, LogicalKeyboardKey.keyZ, held: _commandKey);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'under a search');
+
+      await _click(tester, _bShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+      expect(find.text(_bShown), findsNothing, reason: 'no row on screen');
+      await _key(tester, LogicalKeyboardKey.keyF, held: _commandKey);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.pump(const Duration(seconds: 6));
+    }, variant: windows);
+
+    testWidgets('Ctrl+Z undoes a delete only while it is the last edit', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n$_d\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      await _rightClick(tester, tester.getCenter(find.text(_dShown)));
+      await tester.tap(find.text('Move to top'));
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_d\n$_b\n$_c\n');
+
+      await _key(tester, LogicalKeyboardKey.keyZ, held: _commandKey);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_d\n$_b\n$_c\n', reason: 'A stays gone');
+    }, variant: windows);
+
+    testWidgets('Ctrl+A under a search selects the rows it shows', (
+      tester,
+    ) async {
+      const a2 = 'A0A1A2A3A4FF';
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$a2\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.enterText(find.byType(TextField), 'A0A1');
+      await tester.pump();
+
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.keyA, held: _commandKey);
+      expect(find.text('2 selected'), findsOneWidget, reason: 'B is hidden');
+    }, variant: windows);
+
+    testWidgets('Move to bottom moves the selected rows, in their order', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n$_d\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+      await _click(tester, _cShown, held: _commandKey);
+
+      await _rightClick(tester, tester.getCenter(find.text(_cShown)));
+      await tester.tap(find.text('Move to bottom'));
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), '$_b\n$_d\n$_a\n$_c\n');
+      expect(find.text('2 selected'), findsOneWidget, reason: 'still picked');
+    }, variant: windows);
+
+    testWidgets('Back on a dictionary opened alone, with a save still out, '
+        'clears the selection and leaves once the save lands', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pumpBehind(tester, device, open: _mfc.user);
+      final hold = device.holdReplace = Completer<void>();
+      await _click(tester, _cShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+      await _click(tester, _aShown);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text('tools'), findsNothing, reason: 'waits for the save');
+
+      device.holdReplace = null;
+      hold.complete();
+      await _pumpSteps(tester, 10, const Duration(milliseconds: 300));
+      expect(device.text(_mfc.user), '$_a\n$_b\n');
+      expect(find.text('tools'), findsOneWidget, reason: 'left');
+    }, variant: windows);
+
+    testWidgets('Back leaves at once while rows are selected', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(_aShown), findsNothing, reason: 'left');
+    }, variant: windows);
+
+    testWidgets('Delete deletes nothing while the Flipper is away', (
+      tester,
+    ) async {
+      final client = _LinkClient();
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device, client: client);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+
+      await _setLink(tester, device, client, connected: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('OK'));
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+
+      expect(find.text(_aShown), findsOneWidget);
+      expect(find.text('1 selected'), findsOneWidget, reason: 'still picked');
+    }, variant: windows);
+
+    testWidgets('a right-click opens a menu at the pointer: on the selection '
+        'when the row is in it, and on that row alone when it is not', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+      await _click(tester, _bShown, held: _commandKey);
+
+      await _rightClick(tester, tester.getCenter(find.text(_cShown)));
+      expect(find.text('1 selected'), findsOneWidget, reason: 'C alone');
+      expect(find.text('Edit'), findsOneWidget, reason: 'one row');
+      await _key(tester, LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await _click(tester, _aShown);
+      await _click(tester, _bShown, held: _commandKey);
+      final at = tester.getCenter(find.text(_bShown));
+      await _rightClick(tester, at);
+      expect(find.text('Edit'), findsNothing, reason: 'two rows');
+      // Right of the middle: a popup menu would open to the left of it.
+      expect(at.dx, greaterThan(400));
+      final menu = tester.getTopLeft(find.text('Move to top'));
+      expect(
+        menu.dx,
+        greaterThan(at.dx),
+        reason: 'from the pointer, rightwards',
+      );
+      expect(menu.dx - at.dx, lessThan(40));
+      expect(menu.dy - at.dy, inInclusiveRange(0, 40), reason: 'and down');
+      await tester.tap(find.text('Delete'));
+      await _pumpSteps(tester, 5, const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_c\n');
+      await tester.pump(const Duration(seconds: 6));
+    }, variant: windows);
+
+    testWidgets('Move to top moves the selected rows, in their order', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n$_d\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _cShown);
+      await _click(tester, _dShown, held: LogicalKeyboardKey.shiftLeft);
+
+      await _rightClick(tester, tester.getCenter(find.text(_dShown)));
+      await tester.tap(find.text('Move to top'));
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(device.text(_mfc.user), '$_c\n$_d\n$_a\n$_b\n');
+      expect(find.text('2 selected'), findsOneWidget, reason: 'still picked');
+    }, variant: windows);
+
+    testWidgets('a swipe does not delete', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await tester.drag(
+        find.text(_aShown),
+        const Offset(-600, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await _pumpSteps(tester, 8, const Duration(milliseconds: 100));
+
+      expect(find.text(_aShown), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.count('replace'), 0);
+    }, variant: windows);
+
+    testWidgets('Ctrl+A selects every row, Escape none, Ctrl+C copies the keys '
+        'selected and Ctrl+F goes to the search box', (tester) async {
+      final copied = _recordCopies(tester);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.keyA, held: _commandKey);
+      expect(find.text('3 selected'), findsOneWidget);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(find.textContaining('selected'), findsNothing);
+
+      await _click(tester, _aShown);
+      await _click(tester, _cShown, held: _commandKey);
+      await _key(tester, LogicalKeyboardKey.keyC, held: _commandKey);
+      expect(copied, ['$_a\n$_c']);
+
+      await _key(tester, LogicalKeyboardKey.keyF, held: _commandKey);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
+        isTrue,
+        reason: 'Ctrl+F goes to the search box',
+      );
+    }, variant: windows);
+
+    testWidgets('Backspace in the search box edits the search, and deletes no '
+        'row selected', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+
+      await tester.tap(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), 'A0');
+      await _key(tester, LogicalKeyboardKey.backspace);
+
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'A',
+      );
+      expect(find.text(_aShown), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.count('replace'), 0);
+    }, variant: windows);
+  });
+
+  group('selecting by touch', () {
+    testWidgets('a long press starts a selection, a tap adds to it, and the '
+        "bar's Delete deletes them, with one Undo", (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.byIcon(Icons.drag_handle), findsNothing, reason: 'ticks');
+      await tester.tap(find.text(_cShown));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Delete'));
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      expect(find.text(_aShown), findsNothing);
+      expect(find.text(_cShown), findsNothing);
+      expect(find.text('Deleted 2 keys'), findsOneWidget);
+
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(_order(tester, [_cShown, _aShown, _bShown]), [
+        _aShown,
+        _bShown,
+        _cShown,
+      ]);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('a swipe deletes nothing while rows are selected', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+
+      // The drag goes to the tabs instead, as it does on a list with no
+      // swipe: to the System tab, which ends the selection.
+      await _swipe(tester, find.text(_bShown));
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.count('replace'), 0);
+
+      await tester.tap(find.textContaining('User'));
+      await tester.pumpAndSettle();
+      expect(find.text(_bShown), findsOneWidget);
+    });
+
+    testWidgets('T5577 passwords deleted together are called passwords', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_t5577.user: 'AABBCCDD\n11223344\n'});
+      await _pump(tester, device);
+      await _open(tester, 'T5577 passwords');
+
+      await tester.longPress(find.text('AABB CCDD'));
+      await tester.tap(find.text('1122 3344'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Delete'));
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+
+      expect(find.text('Deleted 2 passwords'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('Back clears a selection before it leaves the dictionary', (
+      tester,
+    ) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text(_aShown), findsOneWidget, reason: 'still open');
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(_aShown), findsNothing, reason: 'left');
+    });
+
+    testWidgets('Back on a dictionary opened alone clears its selection, and '
+        'does not leave the tool', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pumpBehind(tester, device, open: _mfc.user);
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text(_aShown), findsOneWidget, reason: 'not left');
+      expect(find.text('tools'), findsNothing);
+    });
+
+    testWidgets('on iOS a dictionary opened alone swipes back, except while a '
+        'save is out', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pumpBehind(tester, device, open: _mfc.user);
+      final hold = device.holdReplace = Completer<void>();
+      Future<void> swipeBack() async {
+        await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
+        await _pumpSteps(tester, 6, const Duration(milliseconds: 100));
+      }
+
+      // A Back that is held turns the edge swipe off: Flutter would rather
+      // not offer a gesture the page may refuse.
+      await _swipe(tester, find.text(_aShown));
+      await swipeBack();
+      expect(find.text(_bShown), findsOneWidget, reason: 'held for the save');
+
+      device.holdReplace = null;
+      hold.complete();
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_b\n');
+      await swipeBack();
+      expect(find.text('tools'), findsOneWidget, reason: 'nothing held now');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Back on a dictionary opened alone, with a save still out, '
+        'clears its selection, and does not leave the tool once the save '
+        'lands', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
+      await _pumpBehind(tester, device, open: _mfc.user);
+      await _swipe(tester, find.text(_cShown));
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+      expect(device.count('replace'), 0, reason: 'the save is still out');
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await _pumpSteps(tester, 10, const Duration(milliseconds: 300));
+
+      expect(find.text('1 selected'), findsNothing);
+      expect(find.text(_aShown), findsOneWidget, reason: 'not left');
+      expect(find.text('tools'), findsNothing);
+      expect(device.text(_mfc.user), '$_a\n$_b\n', reason: 'saved');
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('All under a search selects the rows it shows, None ends it, '
+        'and Copy takes only keys', (tester) async {
+      final copied = _recordCopies(tester);
+      const a2 = 'A0A1A2A3A4FF';
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n$a2\n  A0A1 misread\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.enterText(find.byType(TextField), 'A0A1');
+      await tester.pump();
+
+      await tester.longPress(find.text('  A0A1 misread'));
+      await tester.pump();
+      final copy = find.widgetWithIcon(IconButton, Icons.copy_rounded);
+      expect(
+        tester.widget<IconButton>(copy).onPressed,
+        isNull,
+        reason: 'no key',
+      );
+      await tester.tap(find.byTooltip('All'));
+      await tester.pump();
+      expect(find.text('3 selected'), findsOneWidget, reason: 'B is hidden');
+      await tester.tap(copy);
+      expect(copied, ['$_a\nA0A1A2A3A4FF']);
+      await tester.tap(find.byTooltip('None'));
+      await tester.pump();
+      expect(find.textContaining('selected'), findsNothing);
+
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+      await tester.tap(find.byTooltip('All'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Delete'));
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_b\n');
+      await tester.pump(const Duration(seconds: 6));
+    });
+
+    testWidgets('a swipe deletes its row even if the link goes before it has '
+        'closed up', (tester) async {
+      final client = _LinkClient();
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device, client: client);
+      await _open(tester, 'MIFARE Classic');
+
+      await tester.drag(find.text(_aShown), const Offset(-600, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      await _setLink(tester, device, client, connected: false);
+      await _pumpSteps(tester, 8, const Duration(milliseconds: 100));
+      expect(find.text('Deleted A0A1 A2A3 A4A5'), findsOneWidget);
+
+      await _setLink(tester, device, client, connected: true);
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      expect(device.text(_mfc.user), '$_b\n');
+    });
+
+    testWidgets('the System tab ends a selection', (tester) async {
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n',
+        _mfc.system: '$_b\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+
+      await tester.tap(find.textContaining('System'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('selected'), findsNothing);
+    });
+
+    testWidgets('a list read again under a selection ends it', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _moveToTop(tester);
+      await tester.longPress(find.text(_aShown));
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+
+      device.writeBehind(_mfc.user, '$_a\n$_c\n');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.text(_reloaded), findsOneWidget);
+      expect(find.textContaining('selected'), findsNothing);
+      await tester.pump(const Duration(seconds: 7));
+    });
+  });
+
+  group('on a window wide enough for both lists', () {
+    const wide = Size(1600, 1000);
+    final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    /// How visible the row button [button] is drawn.
+    double opacity(WidgetTester tester, Finder button) => tester
+        .widget<Opacity>(
+          find.ancestor(of: button, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+
+    testWidgets('shows both side by side, with one search through both, and '
+        'tabs again once the window is narrower', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n',
+        _mfc.system: '$_b\n$_c\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('User dictionary'), findsOneWidget);
+      expect(find.text('System dictionary'), findsOneWidget);
+      expect(find.text(_aShown), findsOneWidget);
+      expect(find.text(_bShown), findsNWidgets(2), reason: 'one in each');
+      expect(find.text(_cShown), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Clean up'), findsOneWidget);
+
+      expect(find.text('Search both dictionaries'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'B0B1');
+      await tester.pump();
+      expect(find.text(_bShown), findsNWidgets(2));
+      expect(find.text(_aShown), findsNothing);
+      expect(find.text(_cShown), findsNothing);
+
+      sizeView(tester, const Size(999, 700));
+      await tester.pump();
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.text('User dictionary'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.text(_bShown), findsOneWidget, reason: 'still searched');
+    });
+
+    testWidgets('the selection\'s bar is the user pane\'s heading, and the '
+        'Undo bar sits in that pane', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n$_c\n',
+        _mfc.system: '$_d\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      await _click(tester, _bShown, held: _commandKey);
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.text('MIFARE Classic'), findsOneWidget, reason: 'title bar');
+      expect(find.text('User dictionary'), findsNothing);
+      final pane = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('2 selected'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(
+        pane.right,
+        lessThan(tester.getRect(find.text(_dShown)).left),
+        reason: 'the bar is over the user list alone',
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await _pumpSteps(tester, 5, const Duration(milliseconds: 100));
+      expect(find.text('User dictionary'), findsOneWidget);
+      expect(find.text('Deleted 2 keys'), findsOneWidget);
+      // The bar's own Material: the SnackBar's box takes in its margin.
+      final bar = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(bar.left, greaterThan(pane.left));
+      expect(bar.right, lessThan(pane.right));
+      expect(bar.bottom, lessThan(pane.bottom));
+
+      await tester.tap(find.text('Undo'));
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      expect(device.text(_mfc.user), '$_a\n$_b\n$_c\n');
+    }, variant: windows);
+
+    testWidgets('a row\'s menu and a system key\'s Add show only under the '
+        'pointer', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n',
+        _mfc.system: '$_c\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      final menu = find.byIcon(Icons.more_vert);
+      final add = find.byIcon(Icons.playlist_add);
+      expect(opacity(tester, menu), 0);
+      expect(opacity(tester, add), 0);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text(_aShown)));
+      await tester.pump();
+      expect(opacity(tester, menu), 1);
+      expect(opacity(tester, add), 0);
+
+      await mouse.moveTo(tester.getCenter(find.text(_cShown)));
+      await tester.pump();
+      expect(opacity(tester, menu), 0);
+      expect(opacity(tester, add), 1);
+
+      await tester.tap(add, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(find.text(_cShown), findsNWidgets(2), reason: 'added to mine');
+      await tester.pump(const Duration(seconds: 6));
+    }, variant: windows);
+
+    testWidgets('a row\'s menu shows while the keyboard is in its row', (
+      tester,
+    ) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      final menu = find.byIcon(Icons.more_vert);
+      expect(opacity(tester, menu), 0);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(opacity(tester, menu), 1);
+    }, variant: windows);
+
+    testWidgets('a selection made beside the system list is on the user tab '
+        'once the window is narrow', (tester) async {
+      const narrow = Size(999, 700);
+      sizeView(tester, narrow);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n',
+        _mfc.system: '$_d\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await tester.tap(find.textContaining('System'));
+      await tester.pumpAndSettle();
+
+      sizeView(tester, wide);
+      await tester.pump();
+      await _click(tester, _aShown);
+      sizeView(tester, narrow);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.text(_aShown), findsOneWidget, reason: 'the rows it holds');
+      expect(find.text(_dShown), findsNothing);
+    }, variant: windows);
+
+    testWidgets('the Undo bar is up again under the one list once the window '
+        'is narrow', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      await _swipe(tester, find.text(_aShown));
+      expect(find.text('Undo'), findsOneWidget);
+
+      sizeView(tester, const Size(999, 700));
+      await tester.pump();
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      expect(find.text(_aShown), findsOneWidget, reason: 'put back');
+      await tester.pump(const Duration(seconds: 6));
+      expect(device.count('replace'), 0, reason: 'nothing changed in the end');
+    });
+
+    testWidgets('by touch a row\'s menu stays shown', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.more_vert),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+    });
   });
 }

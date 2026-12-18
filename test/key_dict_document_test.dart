@@ -6,6 +6,8 @@
 // only with `#` in column 0, the line is cut to the key's length before its
 // length is checked, and every pair of characters it keeps is parsed as a
 // byte: a pair that is not hex leaves the byte the pair before it parsed.
+import 'dart:math';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/key_dicts/key_dict_document.dart';
 
@@ -16,6 +18,27 @@ KeyDictDocument _parse(String text, {int keyChars = _mfc}) =>
 
 List<String?> _keys(KeyDictDocument doc) => [
   for (final line in doc.entries) line.key,
+];
+
+/// A dictionary of up to eight lines, keys and comments mixed.
+KeyDictDocument _randomDoc(Random random) {
+  final lines = [
+    for (var i = random.nextInt(9); i > 0; i--)
+      random.nextInt(3) == 0
+          ? '# note $i'
+          : random
+                .nextInt(1 << 32)
+                .toRadixString(16)
+                .padLeft(12, '0')
+                .toUpperCase(),
+  ];
+  return _parse(lines.isEmpty ? '' : '${lines.join('\n')}\n');
+}
+
+/// Some of [doc]'s entry indexes, ascending.
+List<int> _someEntries(Random random, KeyDictDocument doc) => [
+  for (var i = 0; i < doc.entries.length; i++)
+    if (random.nextBool()) i,
 ];
 
 void main() {
@@ -157,7 +180,7 @@ void main() {
     });
 
     test('remove takes the line and leaves the comments', () {
-      final doc = base.removeAt(1);
+      final doc = base.removeEntries({1});
       expect(_keys(doc), ['A0A1A2A3A4A5', 'C0C1C2C3C4C5']);
       expect(
         doc.lines.where((l) => l.kind == KeyLineKind.comment),
@@ -228,8 +251,91 @@ void main() {
     test('restore puts a removed problem line back verbatim', () {
       final doc = _parse('A0A1A2A3A4A5\n  BADLINE_XYZ\n');
       final line = doc.entries[1];
-      final restored = doc.removeAt(1).restore(line, 1);
+      final restored = doc.removeEntries({1}).restoreEntries([
+        (line: line, at: 1),
+      ]);
       expect(restored.serialize(), doc.serialize());
+    });
+
+    test('several moved to an end at once land where moving each in turn '
+        'puts them', () {
+      final random = Random(1);
+      for (var round = 0; round < 500; round++) {
+        final doc = _randomDoc(random);
+        final at = _someEntries(random, doc);
+        for (final top in [true, false]) {
+          var inTurn = doc;
+          for (final (n, line) in [
+            for (final i in at) doc.entries[i],
+          ].indexed) {
+            final from = inTurn.entries.indexOf(line);
+            inTurn = inTurn.move(from, top ? n : inTurn.entries.length - 1);
+          }
+          expect(
+            doc.moveEntries(at.toSet(), top: top).serialize(),
+            inTurn.serialize(),
+            reason: '${doc.serialize()}moving $at to the top: $top',
+          );
+        }
+      }
+    });
+
+    test('several put back at once land where putting each back in turn '
+        'puts them, also into a list with fewer lines since', () {
+      final random = Random(2);
+      for (var round = 0; round < 500; round++) {
+        final doc = _randomDoc(random);
+        final at = _someEntries(random, doc);
+        final removed = [for (final i in at) (line: doc.entries[i], at: i)];
+        var left = doc.removeEntries(at.toSet());
+        if (random.nextBool()) {
+          left = left.removeEntries(_someEntries(random, left).toSet());
+        }
+        var inTurn = left;
+        for (final (:line, :at) in removed) {
+          inTurn = inTurn.insertKey(
+            line.key!,
+            at.clamp(0, inTurn.entries.length),
+          );
+        }
+        expect(
+          left.restoreEntries(removed).serialize(),
+          inTurn.serialize(),
+          reason: '${left.serialize()}putting back $removed',
+        );
+      }
+    });
+
+    test('one put back past the end goes after the last key, above a '
+        'comment below it', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n# tail\n');
+      final c = doc.entries[2];
+      final left = doc.removeEntries({2}).removeEntries({1});
+      expect(
+        left.restoreEntries([(line: c, at: 2)]).serialize(),
+        'A0A1A2A3A4A5\nC0C1C2C3C4C5\n# tail\n',
+      );
+    });
+
+    test('putting back skips a line already back, in any order given', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n');
+      final [a, b, c] = doc.entries;
+      final left = doc.removeEntries({0, 2});
+      final back = left.restoreEntries([
+        (line: c, at: 2),
+        (line: b, at: 1),
+        (line: a, at: 0),
+      ]);
+      expect(back.serialize(), doc.serialize());
+      expect(back.lines.where((l) => identical(l, b)), hasLength(1));
+      expect(identical(back.restoreEntries([(line: a, at: 0)]), back), isTrue);
+    });
+
+    test('a move that moves nothing is no edit', () {
+      final doc = _parse('A0A1A2A3A4A5\nB0B1B2B3B4B5\nC0C1C2C3C4C5\n');
+      expect(identical(doc.moveEntries({1, 2}, top: false), doc), isTrue);
+      expect(identical(doc.moveEntries({0, 1}, top: true), doc), isTrue);
+      expect(identical(doc.moveEntries({0, 2}, top: false), doc), isFalse);
     });
 
     test('keys holds every key once', () {

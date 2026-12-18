@@ -9,22 +9,23 @@
 //
 // So the thing worth holding is not the guard - `list_selection_test.dart` and
 // `archive_bulk_outlives_page_test.dart` hold that between them - but the
-// *sharing*. A fifth page that wrote its own selection would pass every other
+// *sharing*. A sixth page that wrote its own selection would pass every other
 // test in this suite: no budget moves, both of those files still pass, and the
 // new page's exit would be unguarded exactly where nothing looks.
 //
 // **What it keys off is the row's own parameter.** Every selection surface in
-// the app is built from one of the three row widgets that take
-// `selectionMode` - `filelist/table.dart`, `browser/widgets/file_table.dart`
-// and `browser/widgets/file_row.dart` - so a page that shows a selection
-// passes that argument, and a page that passes it has to take the state from
-// `ListSelection`. Eleven of those arguments sit in `lib/` today: ten in the
-// four pages, and one in `ArchiveKeyTable`, which forwards the page's flag to
-// the column header.
+// the app is built from one of the five row widgets that take
+// `selectionMode` - `ArchiveTableRow`, `FileTableRow`, `FileGridTile`, the
+// favourites' `_FapTableRow` and the key dictionaries' `_EntryRow` - so a
+// page that shows a selection passes that
+// argument, and a page that passes it has to take the state from
+// `ListSelection`. Twelve of those arguments sit in `lib/` today: eleven in
+// the five pages, and one in `ArchiveKeyTable`, which forwards the page's
+// flag to the column header.
 //
 // The blind spot is a page whose rows learn about a selection some other way:
-// a positional argument, a differently named one, or a fourth row widget. It
-// is empty today and a fourth row widget would be the thing to look at.
+// a positional argument, a differently named one, or a sixth row widget. It
+// is empty today and a sixth row widget would be the thing to look at.
 //
 // A forwarder is not an owner: a widget handed this flag and passing it to
 // its own child is handing on what its parent gave it. `ArchiveKeyTable` is
@@ -46,7 +47,7 @@ import 'ratchet.dart';
 /// The mixin every multi-select in `lib/` takes its state from.
 const String kSelectionMixin = 'ListSelection';
 
-/// The argument the three row widgets take, and the token this whole rule
+/// The argument the row widgets take, and the token this whole rule
 /// reads.
 ///
 /// Named once because it is the rule's weak point: renaming this parameter
@@ -252,19 +253,20 @@ void main() {
   test('and the rule above still has a subject, on both its tokens', () {
     expect(
       sharing,
-      greaterThanOrEqualTo(4),
+      greaterThanOrEqualTo(5),
       reason:
-          'expected the four archive pages to mix $kSelectionMixin in, found '
+          'expected the four archive pages and the key dictionaries to mix '
+          '$kSelectionMixin in, found '
           '$sharing - a rule whose subject has left lib/ passes over anything',
     );
     // The half a rename would take out, and the reason this test reads two
     // numbers. The rule above counts `$kSelectionArgument` arguments, not
     // mixin clauses - so spelling that parameter `selecting:` across `lib/`
     // would leave it at zero for ever while the check above stayed green.
-    // Eleven today: ten in the pages, one in `ArchiveKeyTable`.
+    // Twelve today: eleven in the pages, one in `ArchiveKeyTable`.
     expect(
       arguments,
-      greaterThanOrEqualTo(10),
+      greaterThanOrEqualTo(11),
       reason:
           'expected the row widgets to still take $kSelectionArgument, found '
           '$arguments passed - renaming it makes the rule above a no-op',

@@ -334,23 +334,28 @@ class _KeyDictsPageState extends State<KeyDictsPage> {
     final only = _only;
     final shown = only == null ? null : controllers?[only];
 
+    final holding = _unsettled || _leaving;
+    void leave() => unawaited(guarded('[KeyDict] leave the tool', _leave));
+    // Kept up when the link goes, as the page is when opened from the rows:
+    // it says so itself, and stops taking edits. Keyed by its controller: a
+    // listing on another Flipper hands it a new one, and the page's state
+    // follows the one it was built with. It holds Back for this too, as one
+    // hold on the route: two would both be told of one Back.
+    if (shown != null) {
+      return KeyDictPage(
+        key: ObjectKey(shown),
+        controller: shown,
+        cleanUpSettings: _cleanUp,
+        onSystem: _onSystem,
+        onLeave: holding ? leave : null,
+      );
+    }
     return PopScope(
-      canPop: !_unsettled && !_leaving,
+      canPop: !holding,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) unawaited(guarded('[KeyDict] leave the tool', _leave));
+        if (!didPop) leave();
       },
-      // Kept up when the link goes, as the page is when opened from the rows:
-      // it says so itself, and stops taking edits. Keyed by its controller: a
-      // listing on another Flipper hands it a new one, and the page's state
-      // follows the one it was built with.
-      child: shown != null
-          ? KeyDictPage(
-              key: ObjectKey(shown),
-              controller: shown,
-              cleanUpSettings: _cleanUp,
-              onSystem: _onSystem,
-            )
-          : _overview(context, controllers),
+      child: _overview(context, controllers),
     );
   }
 
