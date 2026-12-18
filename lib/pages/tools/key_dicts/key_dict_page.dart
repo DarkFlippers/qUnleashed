@@ -38,6 +38,10 @@ String notSavedText(L10n l10n, KeyDictFailure? failure) => switch (failure) {
 /// One dictionary: the user's list, which can be added to, reordered and
 /// deleted from, and the built-in list beside it, read-only.
 ///
+/// On a window wide enough for both, the two lists are side by side, each in
+/// a pane with its own heading, and one search in the title bar goes through
+/// both. Narrower, they are two tabs.
+///
 /// Rows of the user's list can be selected, to copy, move or delete several
 /// at once. With a mouse and a keyboard - see [hasKeyboard] - that is a file
 /// manager's list: a click selects a row, Ctrl (⌘ on a Mac) and Shift add to
@@ -532,6 +536,7 @@ class _KeyDictPageState extends State<KeyDictPage>
     } else {
       said = l10n.keyDictsDeletedKeys(gone.length);
     }
+    final margin = _undoBarMargin;
     // Cleared first: one Undo at a time, for the last delete, rather than a
     // queue of them each waiting out the one before.
     _messenger.currentState
@@ -539,6 +544,18 @@ class _KeyDictPageState extends State<KeyDictPage>
       ..showSnackBar(
         SnackBar(
           content: Text(said),
+          behavior: margin == null ? null : SnackBarBehavior.floating,
+          margin: margin,
+          // Over a pane that is the bar's own colour: told apart from it.
+          backgroundColor: margin == null
+              ? null
+              : context.appColors.dialogBackground,
+          shape: margin == null
+              ? null
+              : RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(color: context.appColors.divider),
+                ),
           duration: const Duration(seconds: 5),
           // A bar with an action stays until it is acted on unless told
           // otherwise - which is right for a screen reader, that has to find
@@ -606,6 +623,35 @@ class _KeyDictPageState extends State<KeyDictPage>
     );
   }
 
+  /// From this width the two lists are side by side rather than two tabs.
+  static const _twoPanesFrom = 1000.0;
+
+  /// The widest the two panes, and the title bar's row above them, get: past
+  /// it the rest of the window is margin, on either side.
+  static const _twoPanesMaxWidth = 1400.0;
+
+  static const _paneGap = 24.0;
+
+  bool get _twoPanes => MediaQuery.sizeOf(context).width >= _twoPanesFrom;
+
+  /// Where the Undo bar floats with two panes: in the user's, over the rows
+  /// it puts back, rather than across the window under both. Null with one
+  /// list, for the bar's own place.
+  EdgeInsetsGeometry? get _undoBarMargin {
+    final width = MediaQuery.sizeOf(context).width;
+    if (width < _twoPanesFrom) return null;
+    final row = min(width, _twoPanesMaxWidth);
+    final start = (width - row) / 2 + _paneGap;
+    final pane = (row - 3 * _paneGap) / 2;
+    const inset = 12.0;
+    return EdgeInsetsDirectional.fromSTEB(
+      start + inset,
+      0,
+      width - start - pane + inset,
+      _paneGap + inset,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -613,6 +659,7 @@ class _KeyDictPageState extends State<KeyDictPage>
     final doc = _controller.document;
     final builtIn = _controller.builtIn;
     final selected = _selectedLines;
+    final twoPanes = _twoPanes;
 
     // Back clears a selection before it leaves the page, as in Files.
     return PopScope(
@@ -628,57 +675,70 @@ class _KeyDictPageState extends State<KeyDictPage>
           },
           child: Scaffold(
             backgroundColor: colors.background,
-            appBar: AppBar(
-              backgroundColor: colors.accent,
-              foregroundColor: colors.onAccent,
-              leading: selectionMode
-                  ? CloseButton(onPressed: exitSelection)
-                  : null,
-              title: Text(
-                selectionMode
-                    ? l10n.selectedCount(selected.length)
-                    : _controller.kind.title(l10n),
-              ),
-              actions: [
-                _SaveIndicator(controller: _controller),
-                if (selectionMode) ...[
-                  _selectAllButton(l10n),
-                  IconButton(
-                    tooltip: l10n.commonCopy,
-                    icon: const Icon(Icons.copy_rounded),
-                    onPressed: selected.any((line) => line.key != null)
-                        ? () => _copy(selected)
+            appBar: twoPanes
+                ? _wideTitleBar(l10n)
+                : AppBar(
+                    backgroundColor: colors.accent,
+                    foregroundColor: colors.onAccent,
+                    leading: selectionMode
+                        ? CloseButton(onPressed: exitSelection)
                         : null,
+                    title: Text(
+                      selectionMode
+                          ? l10n.selectedCount(selected.length)
+                          : _controller.kind.title(l10n),
+                    ),
+                    actions: [
+                      _SaveIndicator(controller: _controller),
+                      if (selectionMode) ...[
+                        _selectAllButton(l10n),
+                        IconButton(
+                          tooltip: l10n.commonCopy,
+                          icon: const Icon(Icons.copy_rounded),
+                          onPressed: selected.any((line) => line.key != null)
+                              ? () => _copy(selected)
+                              : null,
+                        ),
+                        IconButton(
+                          tooltip: l10n.commonDelete,
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: _controller.connected
+                              ? _deleteSelected
+                              : null,
+                        ),
+                      ] else if (doc != null && _controller.connected)
+                        IconButton(
+                          tooltip: l10n.keyDictsCleanUp,
+                          icon: const Icon(Icons.cleaning_services_outlined),
+                          onPressed: () =>
+                              guarded('[KeyDict] clean up', _cleanUp),
+                        ),
+                    ],
+                    bottom: TabBar(
+                      controller: _tabs,
+                      labelColor: colors.onAccent,
+                      unselectedLabelColor: colors.onAccent.withValues(
+                        alpha: 0.7,
+                      ),
+                      indicatorColor: colors.onAccent,
+                      tabs: [
+                        Tab(
+                          text: l10n.keyDictsTabUser(doc?.entries.length ?? 0),
+                        ),
+                        Tab(
+                          text: builtIn == null || _controller.builtInMissing
+                              ? l10n.keyDictsTabSystem
+                              : l10n.keyDictsTabSystemCount(builtIn.length),
+                        ),
+                      ],
+                    ),
                   ),
-                  IconButton(
-                    tooltip: l10n.commonDelete,
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: _controller.connected ? _deleteSelected : null,
-                  ),
-                ] else if (doc != null && _controller.connected)
-                  IconButton(
-                    tooltip: l10n.keyDictsCleanUp,
-                    icon: const Icon(Icons.cleaning_services_outlined),
-                    onPressed: () => guarded('[KeyDict] clean up', _cleanUp),
-                  ),
-              ],
-              bottom: TabBar(
-                controller: _tabs,
-                labelColor: colors.onAccent,
-                unselectedLabelColor: colors.onAccent.withValues(alpha: 0.7),
-                indicatorColor: colors.onAccent,
-                tabs: [
-                  Tab(text: l10n.keyDictsTabUser(doc?.entries.length ?? 0)),
-                  Tab(
-                    text: builtIn == null || _controller.builtInMissing
-                        ? l10n.keyDictsTabSystem
-                        : l10n.keyDictsTabSystemCount(builtIn.length),
-                  ),
-                ],
-              ),
-            ),
+            // With two panes, Add is in the user's.
             floatingActionButton:
-                doc == null || !_controller.connected || selectionMode
+                twoPanes ||
+                    doc == null ||
+                    !_controller.connected ||
+                    selectionMode
                 ? null
                 : FloatingActionButton(
                     // No flight: there is no other to fly to, and a selection
@@ -691,54 +751,35 @@ class _KeyDictPageState extends State<KeyDictPage>
                     onPressed: () => guarded('[KeyDict] add a key', _add),
                     child: const Icon(Icons.add),
                   ),
-            // A column a key can be read across on a wide window: stretched
-            // to it, a row's menu sat a screen away from its key.
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxWidth),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                      child: TextField(
-                        controller: _search,
-                        focusNode: _searchFocus,
-                        onChanged: (value) =>
-                            setState(() => _query = normalizeKeyInput(value)),
-                        style: TextStyle(color: colors.textPrimary),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: l10n.keyDictsSearch,
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          suffixIcon: _query.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: l10n.commonClear,
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () => setState(() {
-                                    _search.clear();
-                                    _query = '';
-                                  }),
-                                ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      // Built only when shown: the built-in list runs to
-                      // thousands of keys, and is filtered afresh at every
-                      // keystroke.
-                      child: TabBarView(
-                        controller: _tabs,
+            body: twoPanes
+                ? _panes(l10n)
+                // A column a key can be read across: stretched to the window,
+                // a row's menu sat a screen away from its key.
+                : Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: _maxWidth),
+                      child: Column(
                         children: [
-                          Builder(builder: _yours),
-                          Builder(builder: _builtIn),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                            child: _searchField(l10n),
+                          ),
+                          Expanded(
+                            // Built only when shown: the built-in list runs to
+                            // thousands of keys, and is filtered afresh at every
+                            // keystroke.
+                            child: TabBarView(
+                              controller: _tabs,
+                              children: [
+                                Builder(builder: _yours),
+                                Builder(builder: _builtIn),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
           ),
         ),
       ),
@@ -746,6 +787,221 @@ class _KeyDictPageState extends State<KeyDictPage>
   }
 
   static const _maxWidth = 600.0;
+
+  /// The search: above the list, or in the title bar when both lists are on
+  /// screen, where it goes through both.
+  Widget _searchField(L10n l10n, {bool inTitleBar = false}) {
+    final colors = context.appColors;
+    final ink = inTitleBar ? colors.onAccent : null;
+    // A field of its own on the bar's colour, rather than a line under text.
+    final border = inTitleBar
+        ? OutlineInputBorder(
+            borderRadius: BorderRadius.circular(20),
+            borderSide: BorderSide.none,
+          )
+        : null;
+    return TextField(
+      controller: _search,
+      focusNode: _searchFocus,
+      onChanged: (value) => setState(() => _query = normalizeKeyInput(value)),
+      style: TextStyle(color: ink ?? colors.textPrimary),
+      cursorColor: ink,
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: inTitleBar ? l10n.keyDictsSearchBoth : l10n.keyDictsSearch,
+        hintStyle: ink == null
+            ? null
+            : TextStyle(color: ink.withValues(alpha: 0.75)),
+        prefixIcon: Icon(Icons.search, size: 20, color: ink),
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: l10n.commonClear,
+                icon: Icon(Icons.close, size: 18, color: ink),
+                onPressed: () => setState(() {
+                  _search.clear();
+                  _query = '';
+                }),
+              ),
+        filled: inTitleBar ? true : null,
+        fillColor: inTitleBar ? Colors.black.withValues(alpha: 0.22) : null,
+        border: border,
+        enabledBorder: border,
+        focusedBorder: inTitleBar
+            ? border!.copyWith(borderSide: BorderSide(color: ink!, width: 1.5))
+            : null,
+      ),
+    );
+  }
+
+  /// The title bar over two panes: its row only as wide as theirs, so that
+  /// the title, the search and the save sit over the lists rather than at the
+  /// window's edges. The selection's bar is the user pane's heading, so this
+  /// one stays as it is.
+  PreferredSizeWidget _wideTitleBar(L10n l10n) {
+    final colors = context.appColors;
+    return AppBar(
+      backgroundColor: colors.accent,
+      foregroundColor: colors.onAccent,
+      automaticallyImplyLeading: false,
+      titleSpacing: 0,
+      title: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _twoPanesMaxWidth),
+          child: Padding(
+            // The buttons' own padding makes up the rest of the gutter.
+            padding: const EdgeInsets.symmetric(horizontal: _paneGap - 8),
+            child: Row(
+              children: [
+                if (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+                  const BackButton(),
+                const SizedBox(width: 8),
+                Text(_controller.kind.title(l10n)),
+                const SizedBox(width: 40),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 480),
+                      child: _searchField(l10n, inTitleBar: true),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                _SaveIndicator(controller: _controller),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Both lists, side by side: the user's, which the selection belongs to,
+  /// and the system's.
+  Widget _panes(L10n l10n) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _twoPanesMaxWidth),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(_paneGap, 20, _paneGap, _paneGap),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: _paneGap,
+          children: [
+            Expanded(
+              child: _Pane(
+                header: _userHeading(l10n),
+                child: Builder(builder: _yours),
+              ),
+            ),
+            Expanded(
+              child: _Pane(
+                header: _systemHeading(l10n),
+                child: Builder(builder: _builtIn),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// The user pane's heading, with what acts on the list beside it - or,
+  /// while rows are selected, the selection's bar in its place.
+  Widget _userHeading(L10n l10n) {
+    final colors = context.appColors;
+    final doc = _controller.document;
+    if (selectionMode) {
+      final selected = _selectedLines;
+      final all = allSelected(_shownIds);
+      return ColoredBox(
+        color: Color.alphaBlend(
+          colors.accent.withValues(alpha: 0.2),
+          colors.card,
+        ),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 12),
+          child: Row(
+            children: [
+              CloseButton(onPressed: exitSelection),
+              const SizedBox(width: 4),
+              Expanded(child: _PaneTitle(l10n.selectedCount(selected.length))),
+              _paneAction(
+                all ? Icons.deselect_rounded : Icons.select_all_rounded,
+                all ? l10n.selectNone : l10n.selectAll,
+                _toggleAll,
+              ),
+              _paneAction(
+                Icons.copy_rounded,
+                l10n.commonCopy,
+                selected.any((line) => line.key != null)
+                    ? () => _copy(selected)
+                    : null,
+              ),
+              _paneAction(
+                Icons.delete_outline,
+                l10n.commonDelete,
+                _controller.connected ? _deleteSelected : null,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 20, end: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: _PaneTitle(
+              l10n.keyDictsUserPane,
+              count: doc?.entries.length,
+            ),
+          ),
+          if (doc != null && _controller.connected) ...[
+            _paneAction(
+              Icons.cleaning_services_outlined,
+              l10n.keyDictsCleanUp,
+              () => guarded('[KeyDict] clean up', _cleanUp),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.onAccent,
+              ),
+              onPressed: () => guarded('[KeyDict] add a key', _add),
+              icon: const Icon(Icons.add),
+              label: Text(l10n.keyDictsAdd),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _systemHeading(L10n l10n) {
+    final keys = _controller.builtIn;
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 20),
+      child: _PaneTitle(
+        l10n.keyDictsSystemPane,
+        count: _controller.builtInMissing ? null : keys?.length,
+      ),
+    );
+  }
+
+  /// A button in a pane's heading, its label beside its icon: there is room
+  /// for both there.
+  Widget _paneAction(IconData icon, String label, VoidCallback? onPressed) =>
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: context.appColors.textPrimary,
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        label: Text(label),
+      );
 
   /// All, or None once every row on screen is selected.
   Widget _selectAllButton(L10n l10n) {
@@ -784,6 +1040,10 @@ class _KeyDictPageState extends State<KeyDictPage>
     // The Flipper tries a lower copy of a key too, and for nothing: wherever
     // the first did not open a sector, the same key will not either.
     final duplicate = doc.repeats;
+    // What the rows stand on: a pane's card, or the page.
+    final surface = _twoPanes
+        ? context.appColors.card
+        : context.appColors.background;
     // A row is its line object, which every edit carries over: two copies of
     // one key are two rows, and a swiped one never hands its spent Dismissible
     // to the copy that slides up into its place.
@@ -792,6 +1052,7 @@ class _KeyDictPageState extends State<KeyDictPage>
       return _EntryRow(
         key: ObjectKey(line),
         line: line,
+        surface: surface,
         index: i,
         reorderable: reorderable,
         duplicate: duplicate[i],
@@ -907,17 +1168,24 @@ class _KeyDictPageState extends State<KeyDictPage>
       itemBuilder: (_, n) {
         final key = shown[n];
         final mine = yours.contains(key);
-        return ListTile(
-          dense: true,
-          title: _KeyText(groupKey(key)),
-          subtitle: mine ? _Tag(l10n.keyDictsInUser) : null,
-          trailing: IconButton(
-            tooltip: l10n.keyDictsAddToUser,
-            icon: const Icon(Icons.playlist_add),
-            onPressed:
-                mine || _controller.document == null || !_controller.connected
-                ? null
-                : () => _addBuiltIn(key),
+        return _Hovered(
+          builder: (context, hovered) => ListTile(
+            dense: true,
+            title: _KeyText(groupKey(key)),
+            subtitle: mine ? _Tag(l10n.keyDictsInUser) : null,
+            trailing: _showOnHover(
+              hovered,
+              IconButton(
+                tooltip: l10n.keyDictsAddToUser,
+                icon: const Icon(Icons.playlist_add),
+                onPressed:
+                    mine ||
+                        _controller.document == null ||
+                        !_controller.connected
+                    ? null
+                    : () => _addBuiltIn(key),
+              ),
+            ),
           ),
         );
       },
@@ -929,6 +1197,7 @@ class _EntryRow extends StatelessWidget {
   const _EntryRow({
     super.key,
     required this.line,
+    required this.surface,
     required this.index,
     required this.reorderable,
     required this.duplicate,
@@ -945,6 +1214,10 @@ class _EntryRow extends StatelessWidget {
   });
 
   final KeyLine line;
+
+  /// What the row stands on, and paints over the swipe's red with until it
+  /// moves.
+  final Color surface;
   final int index;
   final bool reorderable;
   final bool duplicate;
@@ -1025,26 +1298,31 @@ class _EntryRow extends StatelessWidget {
       child: GestureDetector(
         onSecondaryTapDown: onSecondaryTapDown,
         child: Material(
-          color: colors.background,
-          child: ListTile(
-            dense: true,
-            selected: selected,
-            selectedTileColor: colors.accent.withValues(alpha: 0.12),
-            onTap: onTap,
-            onLongPress: onLongPress,
-            leading: leading,
-            title: _KeyText(
-              key == null ? line.text : groupKey(key),
-              problem: key == null,
+          color: surface,
+          child: _Hovered(
+            builder: (context, hovered) => ListTile(
+              dense: true,
+              selected: selected,
+              selectedTileColor: colors.accent.withValues(alpha: 0.12),
+              onTap: onTap,
+              onLongPress: onLongPress,
+              leading: leading,
+              title: _KeyText(
+                key == null ? line.text : groupKey(key),
+                problem: key == null,
+              ),
+              subtitle: subtitle,
+              trailing: menu == null
+                  ? null
+                  : _showOnHover(
+                      hovered,
+                      PopupMenuButton<_RowAction>(
+                        icon: Icon(Icons.more_vert, color: colors.textMuted),
+                        onSelected: onAction,
+                        itemBuilder: (_) => menu(),
+                      ),
+                    ),
             ),
-            subtitle: subtitle,
-            trailing: menu == null
-                ? null
-                : PopupMenuButton<_RowAction>(
-                    icon: Icon(Icons.more_vert, color: colors.textMuted),
-                    onSelected: onAction,
-                    itemBuilder: (_) => menu(),
-                  ),
           ),
         ),
       ),
@@ -1053,6 +1331,108 @@ class _EntryRow extends StatelessWidget {
 }
 
 enum _RowAction { top, bottom, edit, copy, delete }
+
+/// Builds a row with whether the pointer is over it or the keyboard is in
+/// it: see [_showOnHover].
+class _Hovered extends StatefulWidget {
+  const _Hovered({required this.builder});
+
+  final Widget Function(BuildContext context, bool hovered) builder;
+
+  @override
+  State<_Hovered> createState() => _HoveredState();
+}
+
+class _HoveredState extends State<_Hovered> {
+  var _pointer = false;
+  var _focus = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => _pointer = true),
+    onExit: (_) => setState(() => _pointer = false),
+    child: Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (focused) => setState(() => _focus = focused),
+      child: widget.builder(context, _pointer || _focus),
+    ),
+  );
+}
+
+/// A row's own button, shown with a mouse only on the row it points at, or
+/// the one the keyboard is in: on every row, a column of them was most of
+/// what a desktop list showed. Always by touch, which has no pointer. Hidden,
+/// it still takes a click and is still read aloud.
+Widget _showOnHover(bool hovered, Widget button) => hasKeyboard
+    ? Opacity(
+        opacity: hovered ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        child: button,
+      )
+    : button;
+
+/// One list on a window wide enough for two: a card, with its heading - or,
+/// for the user's, the selection's bar - above the rows.
+class _Pane extends StatelessWidget {
+  const _Pane({required this.header, required this.child});
+
+  final Widget header;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.card,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: 56, child: header),
+          Divider(height: 1, thickness: 1, color: colors.divider),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// A pane's title, and how many keys its list holds once that is known.
+class _PaneTitle extends StatelessWidget {
+  const _PaneTitle(this.title, {this.count});
+
+  final String title;
+  final int? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      spacing: 10,
+      children: [
+        Flexible(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.textPrimary,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        if (count != null)
+          Text(
+            '$count',
+            style: TextStyle(color: colors.textSecondary, fontSize: 14),
+          ),
+      ],
+    );
+  }
+}
 
 /// Where the user dictionary stands against the Flipper, as one icon in the
 /// title bar.

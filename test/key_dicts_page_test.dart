@@ -2337,4 +2337,150 @@ void main() {
       await tester.pump(const Duration(seconds: 7));
     });
   });
+
+  group('on a window wide enough for both lists', () {
+    const wide = Size(1600, 1000);
+    final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+    /// How visible the row button [button] is drawn.
+    double opacity(WidgetTester tester, Finder button) => tester
+        .widget<Opacity>(
+          find.ancestor(of: button, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+
+    testWidgets('shows both side by side, with one search through both, and '
+        'tabs again once the window is narrower', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n',
+        _mfc.system: '$_b\n$_c\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('User dictionary'), findsOneWidget);
+      expect(find.text('System dictionary'), findsOneWidget);
+      expect(find.text(_aShown), findsOneWidget);
+      expect(find.text(_bShown), findsNWidgets(2), reason: 'one in each');
+      expect(find.text(_cShown), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Clean up'), findsOneWidget);
+
+      expect(find.text('Search both dictionaries'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'B0B1');
+      await tester.pump();
+      expect(find.text(_bShown), findsNWidgets(2));
+      expect(find.text(_aShown), findsNothing);
+      expect(find.text(_cShown), findsNothing);
+
+      sizeView(tester, const Size(999, 700));
+      await tester.pump();
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.text('User dictionary'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.text(_bShown), findsOneWidget, reason: 'still searched');
+    });
+
+    testWidgets('the selection\'s bar is the user pane\'s heading, and the '
+        'Undo bar sits in that pane', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n$_b\n$_c\n',
+        _mfc.system: '$_d\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      await _click(tester, _aShown);
+      await _click(tester, _bShown, held: _commandKey);
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.text('MIFARE Classic'), findsOneWidget, reason: 'title bar');
+      expect(find.text('User dictionary'), findsNothing);
+      final pane = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('2 selected'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(
+        pane.right,
+        lessThan(tester.getRect(find.text(_dShown)).left),
+        reason: 'the bar is over the user list alone',
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+      await _pumpSteps(tester, 5, const Duration(milliseconds: 100));
+      expect(find.text('User dictionary'), findsOneWidget);
+      expect(find.text('Deleted 2 keys'), findsOneWidget);
+      // The bar's own Material: the SnackBar's box takes in its margin.
+      final bar = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(SnackBar),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(bar.left, greaterThan(pane.left));
+      expect(bar.right, lessThan(pane.right));
+      expect(bar.bottom, lessThan(pane.bottom));
+
+      await tester.tap(find.text('Undo'));
+      await _pumpSteps(tester, 8, const Duration(seconds: 1));
+      expect(device.text(_mfc.user), '$_a\n$_b\n$_c\n');
+    }, variant: windows);
+
+    testWidgets('a row\'s menu and a system key\'s Add show only under the '
+        'pointer', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({
+        _mfc.user: '$_a\n',
+        _mfc.system: '$_c\n',
+      });
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+      final menu = find.byIcon(Icons.more_vert);
+      final add = find.byIcon(Icons.playlist_add);
+      expect(opacity(tester, menu), 0);
+      expect(opacity(tester, add), 0);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.text(_aShown)));
+      await tester.pump();
+      expect(opacity(tester, menu), 1);
+      expect(opacity(tester, add), 0);
+
+      await mouse.moveTo(tester.getCenter(find.text(_cShown)));
+      await tester.pump();
+      expect(opacity(tester, menu), 0);
+      expect(opacity(tester, add), 1);
+
+      await tester.tap(add, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(find.text(_cShown), findsNWidgets(2), reason: 'added to mine');
+      await tester.pump(const Duration(seconds: 6));
+    }, variant: windows);
+
+    testWidgets('by touch a row\'s menu stays shown', (tester) async {
+      sizeView(tester, wide);
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+      await _pump(tester, device);
+      await _open(tester, 'MIFARE Classic');
+
+      expect(
+        find.ancestor(
+          of: find.byIcon(Icons.more_vert),
+          matching: find.byType(Opacity),
+        ),
+        findsNothing,
+      );
+    });
+  });
 }

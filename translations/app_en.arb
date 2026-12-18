@@ -9715,6 +9715,18 @@
   "@keyDictsSearch": {
     "description": "Hint in the search field above a key list."
   },
+  "keyDictsSearchBoth": "Search both dictionaries",
+  "@keyDictsSearchBoth": {
+    "description": "Hint in the search field in the title bar, on a window wide enough to show the user and the system dictionary side by side. It filters both lists."
+  },
+  "keyDictsUserPane": "User dictionary",
+  "@keyDictsUserPane": {
+    "description": "Heading over the user's own key list, on a window wide enough to show it beside the system dictionary. The number of keys in it follows."
+  },
+  "keyDictsSystemPane": "System dictionary",
+  "@keyDictsSystemPane": {
+    "description": "Heading over the firmware's built-in key list, which cannot be edited, shown beside the user dictionary on a wide window. The number of keys in it follows."
+  },
   "keyDictsNoMatch": "No keys match",
   "@keyDictsNoMatch": {
     "description": "Shown when the search matches nothing."
