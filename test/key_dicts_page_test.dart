@@ -2430,6 +2430,30 @@ void main() {
       expect(find.text('tools'), findsNothing);
     });
 
+    testWidgets('on iOS a dictionary opened alone swipes back, except while a '
+        'save is out', (tester) async {
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pumpBehind(tester, device, open: _mfc.user);
+      final hold = device.holdReplace = Completer<void>();
+      Future<void> swipeBack() async {
+        await tester.dragFrom(const Offset(5, 300), const Offset(500, 0));
+        await _pumpSteps(tester, 6, const Duration(milliseconds: 100));
+      }
+
+      // A Back that is held turns the edge swipe off: Flutter would rather
+      // not offer a gesture the page may refuse.
+      await _swipe(tester, find.text(_aShown));
+      await swipeBack();
+      expect(find.text(_bShown), findsOneWidget, reason: 'held for the save');
+
+      device.holdReplace = null;
+      hold.complete();
+      await tester.pump(const Duration(seconds: 2));
+      expect(device.text(_mfc.user), '$_b\n');
+      await swipeBack();
+      expect(find.text('tools'), findsOneWidget, reason: 'nothing held now');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('Back on a dictionary opened alone, with a save still out, '
         'clears its selection, and does not leave the tool once the save '
         'lands', (tester) async {
