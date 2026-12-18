@@ -21,7 +21,7 @@ import 'package:flutter/widgets.dart';
 /// `ArchiveKey.id`, the browser an entry's name, and neither has to be known
 /// here. Holding the items themselves instead would pin a stale copy of every
 /// selected row across a refresh, which is the opposite of what the pages do
-/// with a selection - all four read theirs back out of the *current* list.
+/// with a selection - all of them read theirs back out of the *current* list.
 ///
 /// `test/selection_guard_test.dart` is what keeps a fifth page that *shows* a
 /// selection from writing its own; a page whose rows learn about one some
@@ -41,7 +41,8 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   /// cleared it in three places.
   ///
   /// The cost is that a toolbar cannot arm the mode before the first row is
-  /// picked. No page does: all four enter by long press.
+  /// picked. No page does: each enters with its first row, by long press - or
+  /// in the key dictionaries, with a mouse, by a click.
   bool get selectionMode => _selected.isNotEmpty;
 
   /// How many ids are selected, for the "N selected" titles.

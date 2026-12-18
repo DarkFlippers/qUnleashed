@@ -14,17 +14,17 @@
 // new page's exit would be unguarded exactly where nothing looks.
 //
 // **What it keys off is the row's own parameter.** Every selection surface in
-// the app is built from one of the three row widgets that take
-// `selectionMode` - `filelist/table.dart`, `browser/widgets/file_table.dart`
-// and `browser/widgets/file_row.dart` - so a page that shows a selection
-// passes that argument, and a page that passes it has to take the state from
-// `ListSelection`. Eleven of those arguments sit in `lib/` today: ten in the
-// four pages, and one in `ArchiveKeyTable`, which forwards the page's flag to
-// the column header.
+// the app is built from one of the four row widgets that take
+// `selectionMode` - `filelist/table.dart`, `browser/widgets/file_table.dart`,
+// `browser/widgets/file_row.dart` and the key dictionaries' `_EntryRow` - so
+// a page that shows a selection passes that argument, and a page that passes
+// it has to take the state from `ListSelection`. Twelve of those arguments
+// sit in `lib/` today: eleven in the five pages, and one in
+// `ArchiveKeyTable`, which forwards the page's flag to the column header.
 //
 // The blind spot is a page whose rows learn about a selection some other way:
-// a positional argument, a differently named one, or a fourth row widget. It
-// is empty today and a fourth row widget would be the thing to look at.
+// a positional argument, a differently named one, or a fifth row widget. It
+// is empty today and a fifth row widget would be the thing to look at.
 //
 // A forwarder is not an owner: a widget handed this flag and passing it to
 // its own child is handing on what its parent gave it. `ArchiveKeyTable` is
@@ -252,19 +252,20 @@ void main() {
   test('and the rule above still has a subject, on both its tokens', () {
     expect(
       sharing,
-      greaterThanOrEqualTo(4),
+      greaterThanOrEqualTo(5),
       reason:
-          'expected the four archive pages to mix $kSelectionMixin in, found '
+          'expected the four archive pages and the key dictionaries to mix '
+          '$kSelectionMixin in, found '
           '$sharing - a rule whose subject has left lib/ passes over anything',
     );
     // The half a rename would take out, and the reason this test reads two
     // numbers. The rule above counts `$kSelectionArgument` arguments, not
     // mixin clauses - so spelling that parameter `selecting:` across `lib/`
     // would leave it at zero for ever while the check above stayed green.
-    // Eleven today: ten in the pages, one in `ArchiveKeyTable`.
+    // Twelve today: eleven in the pages, one in `ArchiveKeyTable`.
     expect(
       arguments,
-      greaterThanOrEqualTo(10),
+      greaterThanOrEqualTo(11),
       reason:
           'expected the row widgets to still take $kSelectionArgument, found '
           '$arguments passed - renaming it makes the rule above a no-op',

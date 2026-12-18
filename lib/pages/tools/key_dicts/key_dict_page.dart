@@ -295,6 +295,13 @@ class _KeyDictPageState extends State<KeyDictPage>
       if (_matches(line.key ?? normalizeKeyInput(line.text))) i,
   ];
 
+  /// The selection's ids of the rows on screen.
+  List<String> get _shownIds {
+    final doc = _controller.document;
+    if (doc == null) return const [];
+    return [for (final i in _shownAt(doc)) _id(doc.entries[i])];
+  }
+
   /// A click on a row with a mouse: selects it alone, or with Ctrl (⌘ on a
   /// Mac) adds it or takes it out. With Shift, it selects every row on screen
   /// from the last row clicked without Shift to this one.
@@ -326,8 +333,8 @@ class _KeyDictPageState extends State<KeyDictPage>
     if (from < 0 || to < 0) return false;
     if (!adding) exitSelection();
     setAllSelected([
-      for (final line in shown.sublist(min(from, to), max(from, to) + 1))
-        _id(line),
+      for (final row in shown.sublist(min(from, to), max(from, to) + 1))
+        _id(row),
     ], selected: true);
     return true;
   }
@@ -344,9 +351,7 @@ class _KeyDictPageState extends State<KeyDictPage>
 
   /// Selects every row on screen, or none when they all are already.
   void _toggleAll() {
-    final doc = _controller.document;
-    if (doc == null) return;
-    final ids = [for (final i in _shownAt(doc)) _id(doc.entries[i])];
+    final ids = _shownIds;
     if (allSelected(ids)) {
       exitSelection();
     } else {
@@ -354,13 +359,7 @@ class _KeyDictPageState extends State<KeyDictPage>
     }
   }
 
-  void _selectAll() {
-    final doc = _controller.document;
-    if (doc == null) return;
-    setAllSelected([
-      for (final i in _shownAt(doc)) _id(doc.entries[i]),
-    ], selected: true);
-  }
+  void _selectAll() => setAllSelected(_shownIds, selected: true);
 
   /// Deletes the selection, from the bar or the keyboard. Not while the
   /// Flipper is away: nothing is saved until it is back.
@@ -501,7 +500,7 @@ class _KeyDictPageState extends State<KeyDictPage>
       items: items,
     );
     // The lines it was opened on, which a list read again while it was open
-    // no longer holds: then each action finds none of them, and does nothing.
+    // no longer holds: then an edit finds none of them, and does nothing.
     if (action != null && mounted) _run(action, lines);
   }
 
@@ -746,14 +745,11 @@ class _KeyDictPageState extends State<KeyDictPage>
     );
   }
 
-  static const _maxWidth = 720.0;
+  static const _maxWidth = 600.0;
 
   /// All, or None once every row on screen is selected.
   Widget _selectAllButton(L10n l10n) {
-    final doc = _controller.document;
-    final all =
-        doc != null &&
-        allSelected([for (final i in _shownAt(doc)) _id(doc.entries[i])]);
+    final all = allSelected(_shownIds);
     return IconButton(
       tooltip: all ? l10n.selectNone : l10n.selectAll,
       icon: Icon(all ? Icons.deselect_rounded : Icons.select_all_rounded),

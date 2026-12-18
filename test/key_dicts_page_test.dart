@@ -2051,15 +2051,38 @@ void main() {
       await _click(tester, _bShown);
       await _click(tester, _dShown, held: LogicalKeyboardKey.shiftLeft);
       expect(find.text('3 selected'), findsOneWidget);
+      // From the same row again, in place of the first range.
+      await _click(tester, _cShown, held: LogicalKeyboardKey.shiftLeft);
+      expect(find.text('2 selected'), findsOneWidget);
 
       await _key(tester, LogicalKeyboardKey.delete);
       await _pumpSteps(tester, 8, const Duration(seconds: 1));
-      expect(device.text(_mfc.user), '$_a\n');
+      expect(device.text(_mfc.user), '$_a\n$_d\n');
       expect(find.text('Undo'), findsNothing, reason: 'the bar is gone');
 
       await _key(tester, LogicalKeyboardKey.keyZ, held: _commandKey);
       await tester.pump(const Duration(seconds: 2));
       expect(device.text(_mfc.user), '$_a\n$_b\n$_c\n$_d\n');
+    }, variant: windows);
+
+    testWidgets('Delete deletes nothing while the Flipper is away', (
+      tester,
+    ) async {
+      final client = _LinkClient();
+      final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});
+      await _pump(tester, device, client: client);
+      await _open(tester, 'MIFARE Classic');
+      await _click(tester, _aShown);
+
+      await _setLink(tester, device, client, connected: false);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('OK'));
+      await _pumpSteps(tester, 3, const Duration(milliseconds: 100));
+      await _click(tester, _aShown);
+      await _key(tester, LogicalKeyboardKey.delete);
+
+      expect(find.text(_aShown), findsOneWidget);
+      expect(find.text('1 selected'), findsOneWidget, reason: 'still picked');
     }, variant: windows);
 
     testWidgets('a right-click opens a menu at the pointer: on the selection '
@@ -2209,11 +2232,15 @@ void main() {
       await tester.longPress(find.text(_aShown));
       await tester.pump();
 
+      // The drag goes to the tabs instead, as it does on a list with no
+      // swipe: to the System tab, which ends the selection.
       await _swipe(tester, find.text(_bShown));
-
-      expect(find.text(_bShown, skipOffstage: false), findsOneWidget);
       await tester.pump(const Duration(seconds: 2));
       expect(device.count('replace'), 0);
+
+      await tester.tap(find.textContaining('User'));
+      await tester.pumpAndSettle();
+      expect(find.text(_bShown), findsOneWidget);
     });
 
     testWidgets('T5577 passwords deleted together are called passwords', (
