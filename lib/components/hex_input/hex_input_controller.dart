@@ -43,8 +43,8 @@ class HexInputController extends ChangeNotifier {
   HexPasteMiss? _pasteMiss;
 
   /// Counts what was done to the cells - digits, backspaces, cursor moves, a
-  /// resize, though not a paste's own fill - so a paste can tell they were
-  /// touched while it waited for the clipboard.
+  /// resize, a [fill], though not a paste's own fill - so a paste can tell they
+  /// were touched while it waited for the clipboard.
   int _edits = 0;
   bool _disposed = false;
 
@@ -68,6 +68,13 @@ class HexInputController extends ChangeNotifier {
 
   /// Puts the cursor on [cell].
   void moveTo(int cell) => _edit(() => _cells.moveTo(cell));
+
+  /// Puts [value] in every cell, the cursor past the last, as an edit: a
+  /// paste still reading the clipboard gives way to it. [value] is
+  /// upper-case hex of the cells' length; anything else throws, changing
+  /// nothing. Unlike a typed edit it leaves the keyboard where it is: a
+  /// button that filled the cells keeps it, so its Enter fills them again.
+  void fill(String value) => _edit(() => _cells.fill(value), takeFocus: false);
 
   /// Takes [length] digits from now on, each digit that still has a cell
   /// kept in it.

@@ -132,6 +132,10 @@ class HexCellsView extends StatelessWidget {
 /// Gives [controller]'s cells the keyboard: [child], the cells and what goes
 /// with them, takes its focus, and a hardware keyboard on a phone or tablet
 /// types into the cells as the pad does. Enter calls [onSubmit].
+///
+/// It hears the keys of anything focused inside [child] too, so [child]
+/// holds nothing that takes focus of its own: a button in it would have its
+/// Enter taken for [onSubmit].
 class HexCellsKeyboard extends StatelessWidget {
   const HexCellsKeyboard({
     super.key,
