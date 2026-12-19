@@ -8627,7 +8627,7 @@
   },
   "rkwUidRandom": "무작위 UID",
   "@rkwUidRandom": {
-    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID the Flipper's own generator could have made."
+    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID, one a real tag could have."
   },
   "rkwUidInvalid": "{count, plural, other{16진수로 {count}바이트를 입력하세요}}",
   "@rkwUidInvalid": {
