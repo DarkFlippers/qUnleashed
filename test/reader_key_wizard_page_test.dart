@@ -53,7 +53,12 @@ class _Rolls implements Random {
   @override
   int nextInt(int max) {
     bounds.add(max);
-    return bytes[_rolled++ % bytes.length];
+    // Under the bound, as a real Random's are.
+    return RangeError.checkValueInInterval(
+      bytes[_rolled++ % bytes.length],
+      0,
+      max - 1,
+    );
   }
 
   @override
@@ -361,10 +366,11 @@ void main() {
     // Every roll the first byte can have, each to a byte of its own.
     final firsts = <int>{};
     for (var roll = 0; roll < 0x100 - 3; roll++) {
-      final rolls = _Rolls([roll, 0x11, 0x22, 0x33]);
+      // After the first, any byte will do, and an even fourth stays even.
+      final rolls = _Rolls([roll, 0x08, 0x88, 0xF8]);
       final uid = MfcIdentity.randomUid(4, rolls);
       expect(rolls.bounds, [0x100 - 3, 0x100, 0x100, 0x100]);
-      expect(uid.sublist(1), [0x11, 0x22, 0x33], reason: 'rolled as they are');
+      expect(uid.sublist(1), [0x08, 0x88, 0xF8], reason: 'rolled as they are');
       firsts.add(uid.first);
     }
     expect(firsts, {
