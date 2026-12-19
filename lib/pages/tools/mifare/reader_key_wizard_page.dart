@@ -155,9 +155,9 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     _uidComplete = complete;
   }
 
-  /// Puts a random UID in, one the firmware's generator could have made. On
-  /// the pad it counts as the last digit going in: it puts the pad away
-  /// unless the UID was already whole.
+  /// Puts a random UID in, one a real tag could have. On the pad it counts
+  /// as the last digit going in: it puts the pad away unless the UID was
+  /// already whole.
   void _rollUid() {
     final hex = fileHex(
       MfcIdentity.randomUid(_uidLength, _random),

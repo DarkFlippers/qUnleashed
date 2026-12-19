@@ -335,24 +335,42 @@ void main() {
     expect(parseUid('04 88 B2 F3 C4 D5 E6', length: 7), hasLength(7));
   });
 
-  test("a random UID is rolled as the firmware's generator rolls one", () {
-    // 0x88 every roll: the cascade tag wherever a cascade could start.
-    final four = _Rolls(const [0x88]);
-    expect(MfcIdentity.randomUid(4, four), [0x04, 0x88, 0x88, 0x89]);
-    final seven = _Rolls(const [0x88]);
-    final uid = MfcIdentity.randomUid(7, seven);
-    expect(uid, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
-    expect(MfcIdentity.hasCascadeTag(uid), isFalse);
-    expect([...four.bounds, ...seven.bounds], everyElement(0x100));
-    // Set, not toggled: an odd byte stays as it was rolled.
-    for (final byte in const [0x89, 0xFF]) {
-      expect(
-        MfcIdentity.randomUid(7, _Rolls([byte]))[3],
-        byte,
-        reason: '$byte',
-      );
+  test(
+    "a random 7-byte UID is rolled as the firmware's generator rolls one",
+    () {
+      // 0x88 every roll: the cascade tag wherever a cascade could start.
+      final seven = _Rolls(const [0x88]);
+      final uid = MfcIdentity.randomUid(7, seven);
+      expect(uid, [0x04, 0x88, 0x88, 0x89, 0x88, 0x88, 0x88]);
+      expect(MfcIdentity.hasCascadeTag(uid), isFalse);
+      expect(seven.bounds, everyElement(0x100));
+      // Set, not toggled: an odd byte stays as it was rolled.
+      for (final byte in const [0x89, 0xFF]) {
+        expect(
+          MfcIdentity.randomUid(7, _Rolls([byte]))[3],
+          byte,
+          reason: '$byte',
+        );
+      }
+      expect(() => MfcIdentity.randomUid(5, Random()), throwsArgumentError);
+    },
+  );
+
+  test('a random 4-byte UID starts with any byte but 08, 88 and F8, each as '
+      'likely', () {
+    // Every roll the first byte can have, each to a byte of its own.
+    final firsts = <int>{};
+    for (var roll = 0; roll < 0x100 - 3; roll++) {
+      final rolls = _Rolls([roll, 0x11, 0x22, 0x33]);
+      final uid = MfcIdentity.randomUid(4, rolls);
+      expect(rolls.bounds, [0x100 - 3, 0x100, 0x100, 0x100]);
+      expect(uid.sublist(1), [0x11, 0x22, 0x33], reason: 'rolled as they are');
+      firsts.add(uid.first);
     }
-    expect(() => MfcIdentity.randomUid(5, Random()), throwsArgumentError);
+    expect(firsts, {
+      for (var byte = 0; byte < 0x100; byte++)
+        if (byte != 0x08 && byte != 0x88 && byte != 0xF8) byte,
+    });
   });
 
   for (final bytes in const [4, 7]) {
@@ -389,9 +407,9 @@ void main() {
         await _settle(tester);
 
         expect(h.built.single, switch (bytes) {
-          4 => [0x04, 0x44, 0x55, 0x67],
+          4 => [0x56, 0x66, 0x77, 0x88],
           _ => [0x04, 0x77, 0x88, 0x99, 0xAA, 0xBB, 0xCC],
-        }, reason: "the second roll, NXP's 0x04 first");
+        }, reason: 'the second roll');
       },
       variant: _everyInput,
     );
@@ -745,7 +763,7 @@ void main() {
       await tester.tap(_die);
       await tester.pump();
       expect(find.byType(HexPad), findsNothing, reason: 'Start in view');
-      expect(_uidOnScreen('04 11 22 33'), findsOneWidget);
+      expect(_uidOnScreen('12 22 33 44'), findsOneWidget);
 
       await tester.tap(_uidCell(3));
       await tester.pump();
@@ -757,7 +775,7 @@ void main() {
         findsOneWidget,
         reason: 'already full: the roll is no last digit',
       );
-      expect(_uidOnScreen('04 44 55 11'), findsOneWidget, reason: 'rolled');
+      expect(_uidOnScreen('56 11 22 33'), findsOneWidget, reason: 'rolled');
     });
 
     testWidgets('Enter on the die rolls, and again, rather than starting '
@@ -778,12 +796,12 @@ void main() {
       expect(Focus.of(die).hasPrimaryFocus, isTrue);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
-      expect(_uidOnScreen('04 22 33 45'), findsOneWidget);
+      expect(_uidOnScreen('23 33 44 55'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await _settle(tester);
 
       expect(h.built, isEmpty);
-      expect(_uidOnScreen('04 55 66 77'), findsOneWidget);
+      expect(_uidOnScreen('67 77 22 33'), findsOneWidget);
     });
 
     testWidgets('keeps its digits when its length changes', (tester) async {
