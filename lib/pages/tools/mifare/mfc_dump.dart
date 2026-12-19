@@ -84,20 +84,34 @@ class MfcIdentity {
   static bool hasCascadeTag(List<int> uid) =>
       uid.isNotEmpty && (uid[0] == 0x88 || (uid.length == 7 && uid[3] == 0x88));
 
-  /// A UID of [length] bytes, 4 or 7, rolled as the firmware's own generator
-  /// rolls one (`nfc_generate_mf_classic_uid`): NXP's 0x04 first, the rest at
-  /// random, and the fourth byte made odd - in a 7-byte UID, so that it is
-  /// never the cascade tag; in a 4-byte one, where it is the last byte, only
-  /// because the firmware does it too. Any other length throws an
-  /// [ArgumentError].
+  /// A random UID of [length] bytes, 4 or 7, one a real tag could have. Any
+  /// other length throws an [ArgumentError].
+  ///
+  /// A 7-byte UID is rolled as the firmware's own generator rolls one
+  /// (`nfc_generate_mf_classic_uid`): its first byte is the maker's, NXP's
+  /// 0x04, the rest are random, and the fourth is made odd so that it is
+  /// never the cascade tag. A 4-byte UID has no maker's byte, so all four are
+  /// random, the first one of [_firstsOfFour], each as likely.
   static List<int> randomUid(int length, Random random) {
-    if (length != 4 && length != 7) {
-      throw ArgumentError.value(length, 'length', 'not 4 or 7 bytes');
-    }
-    final uid = [0x04, for (var i = 1; i < length; i++) random.nextInt(0x100)];
-    uid[3] |= 0x01;
+    final uid = [
+      switch (length) {
+        7 => 0x04,
+        4 => _firstsOfFour[random.nextInt(_firstsOfFour.length)],
+        _ => throw ArgumentError.value(length, 'length', 'not 4 or 7 bytes'),
+      },
+      for (var i = 1; i < length; i++) random.nextInt(0x100),
+    ];
+    if (length == 7) uid[3] |= 0x01;
     return uid;
   }
+
+  /// What a 4-byte UID may start with: any byte but three (NXP AN10927,
+  /// Table 1). 0x08 says the other three are rolled again at every power-up,
+  /// 0x88 is the cascade tag, 0xF8 is reserved.
+  static final _firstsOfFour = [
+    for (var byte = 0; byte < 0x100; byte++)
+      if (byte != 0x08 && byte != 0x88 && byte != 0xF8) byte,
+  ];
 
   /// [uid] with the ATQA and SAK the firmware's own generator gives [type].
   /// Throws [ArgumentError] for a 2K, which has no generator to follow.

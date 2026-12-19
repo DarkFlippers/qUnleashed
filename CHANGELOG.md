@@ -70,3 +70,4 @@
 - Settings: **A busy picker shows its options as unavailable, and a screen reader says so** (by @mishamyte | PR #683 | Closes #682)
 - Wording: **The NFC tools and Diagnostics say tag instead of card** (by @mishamyte | PR #684)
 - Tools: **A dice button puts a random UID into Classic for registration** (by @mishamyte | PR #693)
+- Tools: **The die rolls the first byte of a 4-byte UID too** (by @mishamyte | PR #695)
