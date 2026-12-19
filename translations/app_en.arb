@@ -111,16 +111,6 @@
     "description": "Theme option: follow the device light/dark setting."
   },
 
-  "themeModeDark": "Always dark",
-  "@themeModeDark": {
-    "description": "Theme option: always use the dark theme."
-  },
-
-  "themeModeLight": "Always light",
-  "@themeModeLight": {
-    "description": "Theme option: always use the light theme."
-  },
-
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Title of the Settings screen, and tooltip of the button that opens it."
@@ -651,16 +641,6 @@
     "description": "Explanation under the \"Match system\" theme option."
   },
 
-  "themeModeDarkSubtitle": "Always use the dark theme.",
-  "@themeModeDarkSubtitle": {
-    "description": "Explanation under the \"Always dark\" theme option."
-  },
-
-  "themeModeLightSubtitle": "Always use the light theme.",
-  "@themeModeLightSubtitle": {
-    "description": "Explanation under the \"Always light\" theme option."
-  },
-
   "themeSnow": "Holiday snow",
   "@themeSnow": {
     "description": "Title of the switch on the Theme settings screen that lets snow fall over the whole app during the winter holidays."
@@ -669,6 +649,41 @@
   "themeSnowSubtitle": "Snow falls over the app during the winter holidays.",
   "@themeSnowSubtitle": {
     "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
+  },
+
+  "themePresetsTitle": "Presets",
+  "@themePresetsTitle": {
+    "description": "Title of the section on the Theme settings screen holding the four preset balls. Each ball is split into a brightness half over an accent half, and one tap sets both axes at once."
+  },
+
+  "themeAutoTitle": "Automatic",
+  "@themeAutoTitle": {
+    "description": "Title of the section on the Theme settings screen whose two rows hand each axis back to its automatic source: the accent to the connected firmware, the brightness to the device's light/dark setting. The two rows are independent - both can be chosen at once."
+  },
+
+  "themeAccentTitle": "Accent",
+  "@themeAccentTitle": {
+    "description": "Title of the section on the Theme settings screen holding the accent-colour balls: the two firmware colours first, then every Material primary colour."
+  },
+
+  "themeBrightnessDark": "Dark",
+  "@themeBrightnessDark": {
+    "description": "Brightness half of a preset ball's screen-reader label, for the dark presets. Composed as \"Dark, <accent>\"."
+  },
+
+  "themeBrightnessLight": "Light",
+  "@themeBrightnessLight": {
+    "description": "Brightness half of a preset ball's screen-reader label, for the light presets. Composed as \"Light, <accent>\"."
+  },
+
+  "themeAccentRed": "Red",
+  "@themeAccentRed": {
+    "description": "Accent half of a preset ball's screen-reader label, and the label of the Unleashed red accent ball."
+  },
+
+  "themeAccentOrange": "Orange",
+  "@themeAccentOrange": {
+    "description": "Accent half of a preset ball's screen-reader label, and the label of the Official firmware orange accent ball."
   },
 
   "appsModeAuto": "Automatic",

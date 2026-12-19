@@ -37,22 +37,77 @@ void main() {
   group('QAppThemeController.loadThemeMode', () {
     final theme = QAppThemeController.instance;
 
-    test('a stored mode comes back', () async {
+    // The controller is a singleton, so these run in an order that leaves
+    // each case a known state: the migration cases run first, while it
+    // still holds the defaults - both axes automatic.
+
+    test('an old firmware or system mode keeps both axes automatic', () async {
+      for (final mode in const ['firmware', 'system']) {
+        SharedPreferences.setMockInitialValues({'theme.mode': mode});
+
+        await theme.loadThemeMode();
+
+        expect(theme.brightnessChoice, QBrightness.system);
+        expect(theme.accentChoice.color, isNull);
+        expect(keptLines, isEmpty);
+      }
+    });
+
+    test('an old dark mode migrates onto the brightness axis', () async {
+      SharedPreferences.setMockInitialValues(const {'theme.mode': 'dark'});
+
+      await theme.loadThemeMode();
+
+      expect(theme.brightnessChoice, QBrightness.dark);
+      expect(
+        theme.accentChoice.color,
+        isNull,
+        reason: 'the accent was never one enum\'s to move',
+      );
+    });
+
+    test('an old light mode migrates the same way', () async {
       SharedPreferences.setMockInitialValues(const {'theme.mode': 'light'});
 
       await theme.loadThemeMode();
 
-      expect(theme.themeMode, QThemeMode.light);
+      expect(theme.brightnessChoice, QBrightness.light);
+      expect(theme.accentChoice.color, isNull);
+    });
+
+    test('stored axes come back', () async {
+      SharedPreferences.setMockInitialValues(const {
+        'theme.brightness': 'light',
+        'theme.accent': '0xFF589DFF',
+      });
+
+      await theme.loadThemeMode();
+
+      expect(theme.brightnessChoice, QBrightness.light);
+      expect(theme.accentChoice.color, const Color(0xFF589DFF));
       expect(keptLines, isEmpty);
+    });
+
+    test('an accent stored as the firmware comes back automatic', () async {
+      // The manual colour above must not survive: the axis reads its own
+      // key, and `firmware` hands it back to the firmware.
+      SharedPreferences.setMockInitialValues(const {
+        'theme.accent': 'firmware',
+      });
+
+      await theme.loadThemeMode();
+
+      expect(theme.accentChoice.color, isNull);
+      expect(theme.brightnessChoice, QBrightness.light, reason: 'untouched');
     });
 
     test('a store that will not open leaves what it had and says so', () async {
       useUnopenablePrefs();
-      final before = theme.themeMode;
+      final before = (theme.brightnessChoice, theme.accentChoice.color);
 
       await expectLater(theme.loadThemeMode(), completes);
 
-      expect(theme.themeMode, before);
+      expect((theme.brightnessChoice, theme.accentChoice.color), before);
       final kept = keptAbout('[AppTheme] load failed');
       expect(kept, hasLength(1));
       expect(kept.single, contains('could not be opened'));
@@ -62,16 +117,20 @@ void main() {
     // its widening is int-to-double only, so `0.0 is String` is false and
     // this falls through to the tally. Before, `99 as String?` threw out of
     // the cast and took the launch with it.
-    test('a wrong-typed mode is the default, named', () async {
-      SharedPreferences.setMockInitialValues(const {'theme.mode': 99});
-      final before = theme.themeMode;
+    test('a wrong-typed axis is the default, named', () async {
+      SharedPreferences.setMockInitialValues(const {
+        'theme.brightness': 99,
+        'theme.accent': 99,
+      });
+      final before = (theme.brightnessChoice, theme.accentChoice.color);
 
       await theme.loadThemeMode();
 
-      expect(theme.themeMode, before);
+      expect((theme.brightnessChoice, theme.accentChoice.color), before);
       final kept = keptAbout('[AppTheme]');
       expect(kept, hasLength(1));
-      expect(kept.single, contains('theme.mode'));
+      expect(kept.single, contains('theme.brightness'));
+      expect(kept.single, contains('theme.accent'));
     });
   });
 

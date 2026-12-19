@@ -123,7 +123,13 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   late QAppColors _colors;
 
-  Color get _activeColor => widget.entry.colors.primary;
+  /// The colour the button and the progress bar take when they are
+  /// actionable: the theme's accent, not the entry's own
+  /// [FirmwareColors.primary]. The firmware name on the slide is coloured
+  /// from the same accent, so the two cannot disagree - not even when the
+  /// selected theme is Dark or Light, where the accent follows the
+  /// brightness rather than the firmware on screen.
+  Color get _activeColor => _colors.accent;
   Color get _inactiveColor => _colors.textMuted;
 
   bool get _isCustom => widget.selectedChannelId == kCustomFirmwareChannelId;

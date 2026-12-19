@@ -112,8 +112,8 @@ void feedFails([Object error = const SocketException('down')]) =>
 ///
 /// The theme controller is in here because `FirmwareCard` drives it: a test
 /// that moves the active firmware leaves the next one starting on a different
-/// carousel page, with the arrow it wanted to press disabled. The theme mode
-/// leaks the same way, and `setThemeMode` early-returns on an unchanged mode,
+/// carousel page, with the arrow it wanted to press disabled. The theme axes
+/// leak the same way, and both setters early-return on an unchanged axis,
 /// so a later test expecting a notify would get none and pass vacuously.
 ///
 /// `flutter_test` answers an unreplaced request with a 400, so without the
@@ -146,11 +146,12 @@ void resetFirmwareState() {
   FirmwareRepository.instance.reset();
   QAppThemeController.instance.setActiveFirmware(QAppConfig.defaultFirmware);
   // Unawaited because this is a `void` reset and only the synchronous half -
-  // the mode and its notify - is what it is for. The tail writes `theme.mode`
-  // into the store installed at the top of this function, during this test,
-  // and the next reset wipes it again. Most runs write nothing at all:
-  // `setThemeMode` returns early on an unchanged mode.
-  unawaited(QAppThemeController.instance.setThemeMode(QThemeMode.firmware));
+  // both axes and their notifies - is what it is for. The tails write the two
+  // keys into the store installed at the top of this function, during this
+  // test, and the next reset wipes them again. Most runs write nothing at
+  // all: both setters return early on an unchanged axis.
+  unawaited(QAppThemeController.instance.setAccent(null));
+  unawaited(QAppThemeController.instance.setBrightness(QBrightness.system));
   PushService.instance.taps.value = null;
   fetchCalls = 0;
   forgetDirectories();

@@ -122,8 +122,16 @@ void main() {
 
     final row = find.text('Holiday snow');
 
+    // The automatic rows draw switches too, and they sit above this row, so
+    // "the switch" has to name its row - a bare `find.byType(Switch)` would
+    // read one of the automatic switches instead.
+    Finder snowSwitch() => find.descendant(
+      of: find.ancestor(of: row, matching: find.byType(Row)),
+      matching: find.byType(Switch),
+    );
+
     bool switchValue(WidgetTester tester) =>
-        tester.widget<Switch>(find.byType(Switch)).value;
+        tester.widget<Switch>(snowSwitch()).value;
 
     testWidgets('shows the switch, and a tap on the row moves it', (
       tester,
@@ -137,7 +145,7 @@ void main() {
       expect(settings.enabled, isFalse);
       expect(switchValue(tester), isFalse, reason: 'the switch redraws');
 
-      await tester.tap(find.byType(Switch));
+      await tester.tap(snowSwitch());
       await tester.pump();
       expect(settings.enabled, isTrue);
       expect(switchValue(tester), isTrue);
@@ -146,10 +154,11 @@ void main() {
     testWidgets('has no switch where nothing was handed down', (tester) async {
       await tester.pumpWidget(page());
       expect(row, findsNothing);
-      expect(find.byType(Switch), findsNothing);
-      // The four theme modes are all still there, one of them chosen.
-      expect(find.byIcon(Icons.radio_button_checked), findsOneWidget);
-      expect(find.byIcon(Icons.radio_button_off), findsNWidgets(3));
+      // The two automatic rows are the only switches on the page, and both
+      // of them are on - the defaults, one per axis.
+      final switches = tester.widgetList<Switch>(find.byType(Switch));
+      expect(switches, hasLength(2));
+      expect(switches.every((s) => s.value), isTrue);
     });
   });
 

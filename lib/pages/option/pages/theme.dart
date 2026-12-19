@@ -1,22 +1,136 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
-import '../../../components/choice_row.dart';
+import '../../../components/theme_swatch.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/snow/scope.dart';
 import '../../../theme/snow/settings.dart';
 import '../../../theme/theme.dart';
 
+/// The theme settings screen, one control per axis.
+///
+/// The theme is a pair of independent axes - brightness and accent. The
+/// screen opens with the two automatic sources, each its own switch: on
+/// follows the source, off freezes the value it was answering with as a
+/// manual one, so turning a switch off never throws the current theme away.
+/// Under them come the presets - split balls, a tap the one place that moves
+/// both axes at once, followed by two brightness-only balls that move the
+/// brightness axis alone so a hand-picked accent can sit over dark or light -
+/// and the accent, as filled balls. A manual tap on either axis clears the
+/// matching preset ball, because a pair of axes no preset draws must not
+/// leave a preset selected -
+/// [QAppThemeController.matchesPreset] is the single place that decides it.
 class ThemeSettingsPage extends StatelessWidget {
   const ThemeSettingsPage({super.key});
 
-  static String _subtitle(L10n s, QThemeMode mode) => switch (mode) {
-    QThemeMode.firmware => s.themeModeFirmwareSubtitle,
-    QThemeMode.system => s.themeModeSystemSubtitle,
-    QThemeMode.dark => s.themeModeDarkSubtitle,
-    QThemeMode.light => s.themeModeLightSubtitle,
+  // The two firmware colours, spelled out because the preset balls and the
+  // manual accent balls are built from them.
+  static const _flipperRed = Color(0xFFCC241D);
+  static const _flipperOrange = Color(0xFFFF8200);
+
+  // The card colour of each brightness, so a preset ball's light or dark
+  // half is the surface that brightness actually paints.
+  static const _darkSurface = Color(0xFF151515);
+  static const _lightSurface = Color(0xFFFFFFFF);
+
+  /// The four preset balls: light or dark over orange or red. The order
+  /// follows the firmwares - Unleashed red, Official orange.
+  static const _presets = <({QBrightness brightness, Color accent})>[
+    (brightness: QBrightness.light, accent: _flipperOrange),
+    (brightness: QBrightness.light, accent: _flipperRed),
+    (brightness: QBrightness.dark, accent: _flipperOrange),
+    (brightness: QBrightness.dark, accent: _flipperRed),
+  ];
+
+  /// The two brightness-only balls that follow the four preset balls: the
+  /// dark and the light surface, each drawn over the accent the theme is
+  /// answering with right now - a preview of the pair a tap would leave. A
+  /// tap moves the brightness axis and nothing else, which is the one control
+  /// that does next to the presets: a hand-picked accent over dark or light
+  /// has no preset ball to ride on.
+  static List<({QBrightness brightness, Color surface, String label})>
+  _brightnessChoices(L10n s) => [
+    (
+      brightness: QBrightness.dark,
+      surface: _darkSurface,
+      label: s.themeBrightnessDark,
+    ),
+    (
+      brightness: QBrightness.light,
+      surface: _lightSurface,
+      label: s.themeBrightnessLight,
+    ),
+  ];
+
+  /// The manual accent balls: the two firmware colours first - they are the
+  /// app's own identity - then every Material primary, so a hand-picked
+  /// accent is not limited to what the firmwares happen to ship.
+  static List<({Color accent, String label})> _accentChoices(L10n s) => [
+    (accent: _flipperRed, label: s.themeAccentRed),
+    (accent: _flipperOrange, label: s.themeAccentOrange),
+    for (final color in Colors.primaries)
+      (accent: color, label: _materialColorNames[color.toARGB32()] ?? 'Color'),
+  ];
+
+  /// Names for [Colors.primaries], keyed by ARGB - `MaterialColor` has no
+  /// name of its own, and a screen reader needs more than a hex value. The
+  /// two firmware colours are not in here: they are named in l10n and sit
+  /// ahead of the palette, so a screen reader hears the same pair first.
+  static const Map<int, String> _materialColorNames = {
+    0xFFF44336: 'Red',
+    0xFFE91E63: 'Pink',
+    0xFF9C27B0: 'Purple',
+    0xFF673AB7: 'Deep purple',
+    0xFF3F51B5: 'Indigo',
+    0xFF2196F3: 'Blue',
+    0xFF03A9F4: 'Light blue',
+    0xFF00BCD4: 'Cyan',
+    0xFF009688: 'Teal',
+    0xFF4CAF50: 'Green',
+    0xFF8BC34A: 'Light green',
+    0xFFCDDC39: 'Lime',
+    0xFFFFEB3B: 'Yellow',
+    0xFFFFC107: 'Amber',
+    0xFFFF9800: 'Orange',
+    0xFFFF5722: 'Deep orange',
+    0xFF795548: 'Brown',
+    0xFF9E9E9E: 'Grey',
+    0xFF607D8B: 'Blue grey',
   };
+
+  /// What a screen reader announces for a preset ball: the pair of axes it
+  /// sets, brightness first because that is the upper-left half.
+  static String _presetLabel(
+    L10n s,
+    ({QBrightness brightness, Color accent}) preset,
+  ) {
+    final brightness = preset.brightness == QBrightness.dark
+        ? s.themeBrightnessDark
+        : s.themeBrightnessLight;
+    final accent = preset.accent == _flipperRed
+        ? s.themeAccentRed
+        : s.themeAccentOrange;
+    return '$brightness, $accent';
+  }
+
+  /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
+  /// switch and the row both drop the future, and `persistSetting` not
+  /// rejecting is not something to depend on.
+  static Future<void> _setSnow(SnowSettings snow, bool next) => guarded(
+    '[Theme] turning snow ${next ? 'on' : 'off'}',
+    () => snow.setEnabled(next),
+  );
+
+  Widget _snowTile(BuildContext context, SnowSettings snow) {
+    return _switchRow(
+      context,
+      title: context.l10n.themeSnow,
+      subtitle: context.l10n.themeSnowSubtitle,
+      value: snow.enabled,
+      onToggle: () => _setSnow(snow, !snow.enabled),
+    );
+  }
 
   Widget _row(
     BuildContext context, {
@@ -59,25 +173,226 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
-  /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
-  /// switch and the row both drop the future, and `persistSetting` not
-  /// rejecting is not something to depend on.
-  static Future<void> _setSnow(SnowSettings snow, bool next) => guarded(
-    '[Theme] turning snow ${next ? 'on' : 'off'}',
-    () => snow.setEnabled(next),
-  );
-
-  Widget _snowTile(BuildContext context, SnowSettings snow) {
+  /// A settings row with a trailing [Switch]: the title and subtitle every
+  /// other row on this page uses, and the switch that says on/off. The holder
+  /// - a `GroupedCardList` - takes the row's tap, so tapping anywhere toggles
+  /// as much as tapping the switch itself.
+  ///
+  /// Both tap paths run [onToggle], which reads the live setting. The
+  /// [Switch]'s own `next` is deliberately not used: a tap that arrives
+  /// before the frame after the previous one reads a switch still holding the
+  /// old value, and answering it with that value re-sets an axis the setter
+  /// already moved - the early return eats the tap, and a switch whose frames
+  /// are slow enough to feel answers every other tap. One closure for both
+  /// paths keeps the two from disagreeing.
+  Widget _switchRow(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required bool value,
+    required VoidCallback onToggle,
+  }) {
     return _row(
       context,
-      title: context.l10n.themeSnow,
-      subtitle: context.l10n.themeSnowSubtitle,
+      title: title,
+      subtitle: subtitle,
       trailing: Switch(
-        value: snow.enabled,
+        value: value,
         activeThumbColor: context.appColors.accent,
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        onChanged: (next) => _setSnow(snow, next),
+        onChanged: (_) => onToggle(),
       ),
+    );
+  }
+
+  /// A titled card holding a wrapped row of balls, the shape both ball
+  /// sections take. The title is drawn the way every other section's is -
+  /// the same constants [GroupedCardList] uses - so the page reads as one
+  /// list of cards whichever kind each card is.
+  Widget _ballSection(
+    BuildContext context, {
+    required String title,
+    required List<Widget> balls,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: kGroupedHorizontalPadding,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: kGroupedTitlePadding,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: kGroupedTitleSize,
+                fontWeight: kGroupedTitleWeight,
+                color: context.appColors.textSecondary,
+              ),
+            ),
+          ),
+          GroupedCard(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Wrap(
+                alignment: WrapAlignment.start,
+                spacing: 4,
+                runSpacing: 4,
+                children: balls,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _presetsSection(BuildContext context, QAppThemeController controller) {
+    final l10n = context.l10n;
+    // A pair of axes a standard preset draws rings that preset's ball, and
+    // only that one - the brightness-only balls below stay unlit while one of
+    // the four matches, so exactly one ball ever carries the ring.
+    final presetMatched = _presets.any(
+      (preset) => controller.matchesPreset(
+        brightness: preset.brightness,
+        accent: preset.accent,
+      ),
+    );
+    return _ballSection(
+      context,
+      title: l10n.themePresetsTitle,
+      balls: [
+        for (final preset in _presets)
+          ThemeSwatch(
+            top: preset.brightness == QBrightness.dark
+                ? _darkSurface
+                : _lightSurface,
+            bottom: preset.accent,
+            selected: controller.matchesPreset(
+              brightness: preset.brightness,
+              accent: preset.accent,
+            ),
+            semanticLabel: _presetLabel(l10n, preset),
+            onTap: () => guarded(
+              '[Theme] applying a preset',
+              () => controller.applyPreset(
+                brightness: preset.brightness,
+                accent: preset.accent,
+              ),
+            ),
+          ),
+        for (final (:brightness, :surface, :label) in _brightnessChoices(l10n))
+          ThemeSwatch(
+            top: surface,
+            // The accent half previews the colour the theme answers with
+            // right now, so the ball shows the pair the tap would leave.
+            bottom: controller.accent,
+            selected:
+                !presetMatched && controller.brightnessChoice == brightness,
+            semanticLabel: label,
+            onTap: () => guarded(
+              '[Theme] setting the brightness',
+              () => controller.setBrightness(brightness),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _autoSection(BuildContext context, QAppThemeController controller) {
+    final l10n = context.l10n;
+    // One closure per axis, for both tap paths - the row's and the switch's -
+    // so they cannot disagree, and it toggles the live axis rather than the
+    // value a stale switch widget would compute. See `_switchRow`.
+    VoidCallback toggle(_AutoAxis axis) =>
+        () => _setAuto(controller, axis, !_isAuto(controller, axis));
+    return GroupedCardList<_AutoAxis>(
+      title: l10n.themeAutoTitle,
+      items: _AutoAxis.values,
+      // Tapping the row toggles its switch, the same as tapping the switch
+      // itself - the holder takes the row's tap.
+      onTap: toggle,
+      itemBuilder: (context, axis) => _switchRow(
+        context,
+        title: axis == _AutoAxis.accent
+            ? l10n.themeModeFirmware
+            : l10n.themeModeSystem,
+        subtitle: axis == _AutoAxis.accent
+            ? l10n.themeModeFirmwareSubtitle
+            : l10n.themeModeSystemSubtitle,
+        value: _isAuto(controller, axis),
+        onToggle: toggle(axis),
+      ),
+    );
+  }
+
+  /// Whether [axis] is answering to its automatic source right now: the
+  /// accent to the firmware, the brightness to the platform.
+  static bool _isAuto(QAppThemeController controller, _AutoAxis axis) =>
+      axis == _AutoAxis.accent
+      ? controller.accentChoice.color == null
+      : controller.brightnessChoice == QBrightness.system;
+
+  /// Puts [axis] on automatic ([follow]) or off it. Off freezes the value the
+  /// source was answering with as a manual one - the accent keeps the colour
+  /// the firmware was giving it, the brightness keeps the dark/light the
+  /// platform was giving it - so turning a switch off never throws the
+  /// current theme away. Both setters early-return on an unchanged axis, so
+  /// flipping the same way twice is a no-op. `guarded`, for the reason
+  /// `_setSnow` gives: the switch and the row both drop the future.
+  static void _setAuto(
+    QAppThemeController controller,
+    _AutoAxis axis,
+    bool follow,
+  ) {
+    switch (axis) {
+      case _AutoAxis.accent:
+        guarded(
+          follow
+              ? '[Theme] following the firmware accent'
+              : '[Theme] freezing the accent',
+          () => follow
+              ? controller.setAccent(null)
+              : controller.setAccent(controller.accent),
+        );
+      case _AutoAxis.brightness:
+        guarded(
+          follow
+              ? '[Theme] following the system brightness'
+              : '[Theme] freezing the brightness',
+          () => follow
+              ? controller.setBrightness(QBrightness.system)
+              : controller.setBrightness(
+                  controller.brightness == Brightness.dark
+                      ? QBrightness.dark
+                      : QBrightness.light,
+                ),
+        );
+    }
+  }
+
+  Widget _accentSection(BuildContext context, QAppThemeController controller) {
+    return _ballSection(
+      context,
+      title: context.l10n.themeAccentTitle,
+      balls: [
+        for (final (:accent, :label) in _accentChoices(context.l10n))
+          ThemeSwatch(
+            top: accent,
+            bottom: accent,
+            // Compared by value: the palette hands over `MaterialColor`s
+            // and the controller stores plain `Color`s, and `Color`'s `==`
+            // checks runtime types first.
+            selected:
+                controller.accentChoice.color?.toARGB32() == accent.toARGB32(),
+            semanticLabel: label,
+            onTap: () => guarded(
+              '[Theme] picking an accent',
+              () => controller.setAccent(accent),
+            ),
+          ),
+      ],
     );
   }
 
@@ -101,16 +416,11 @@ class ThemeSettingsPage extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.symmetric(vertical: 10),
             children: [
-              GroupedCardList<QThemeMode>(
-                items: QThemeMode.values,
-                onTap: (mode) =>
-                    () => controller.setThemeMode(mode),
-                itemBuilder: (context, mode) => ChoiceRow(
-                  title: mode.label,
-                  subtitle: _subtitle(context.l10n, mode),
-                  selected: controller.themeMode == mode,
-                ),
-              ),
+              _autoSection(context, controller),
+              const SizedBox(height: 10),
+              _presetsSection(context, controller),
+              const SizedBox(height: 10),
+              _accentSection(context, controller),
               if (snow != null) ...[
                 const SizedBox(height: 10),
                 GroupedCardList<SnowSettings>(
@@ -127,3 +437,8 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 }
+
+/// Which axis an automatic row's switch answers for. The two rows are
+/// independent - both can be on at once - so each is its own switch, not two
+/// states of one group.
+enum _AutoAxis { accent, brightness }

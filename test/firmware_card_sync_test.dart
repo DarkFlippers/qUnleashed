@@ -196,15 +196,17 @@ void main() {
 
   // The theme controller notifies for more than the active firmware, and the
   // card is only interested in that one.
-  testWidgets('a theme mode change does not fetch a directory', (tester) async {
+  testWidgets('a theme change on either axis does not fetch a directory', (
+    tester,
+  ) async {
     await pumpCard(tester);
     await tester.pump();
     forgetDirectories();
     final afterFirstBuild = fetchCalls;
 
-    await theme.setThemeMode(QThemeMode.light);
+    await theme.setBrightness(QBrightness.light);
     await tester.pump();
-    await theme.setThemeMode(QThemeMode.dark);
+    await theme.setAccent(const Color(0xFF589DFF));
     await tester.pump();
 
     expect(fetchCalls, afterFirstBuild);

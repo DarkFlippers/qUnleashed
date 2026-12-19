@@ -4,22 +4,57 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/settings/persist.dart';
 
 import '../components/config.dart';
-import '../services/localization/l10n.dart';
 import '../services/logging.dart';
 import '../services/prefs_reader.dart';
 
-enum QThemeMode {
-  firmware,
-  system,
-  dark,
-  light;
+/// The light/dark axis, and which source answers it.
+///
+/// One of the two independent axes of the theme. The other is the accent
+/// ([ThemeAccentChoice]); the settings screen draws each as its own controls,
+/// and [QAppThemeController.applyPreset] is the only place the two are set
+/// together - which is what a preset is.
+enum QBrightness { system, dark, light }
 
-  String get label => switch (this) {
-    QThemeMode.firmware => l10n.themeModeFirmware,
-    QThemeMode.system => l10n.themeModeSystem,
-    QThemeMode.dark => l10n.themeModeDark,
-    QThemeMode.light => l10n.themeModeLight,
+/// The accent axis: the firmware's own colour, or one picked by hand.
+///
+/// Two shapes with different equality, because `==` between them is what
+/// `setAccent`'s early return reads: re-picking the colour the firmware
+/// already answers with is a no-op, and so is re-picking the same manual
+/// colour. Value equality on [QThemeAccent.manual] makes the second hold;
+/// the two shapes never equal each other, which is what keeps the
+/// by-firmware half distinct from any manual colour.
+sealed class ThemeAccentChoice {
+  const ThemeAccentChoice();
+
+  /// The firmware's colour answers for the accent.
+  const factory ThemeAccentChoice.byFirmware() = ThemeAccentByFirmware;
+
+  /// A hand-picked colour.
+  const factory ThemeAccentChoice.manual(Color color) = ThemeAccentManual;
+
+  /// The picked colour, or null while the firmware answers for it.
+  Color? get color => switch (this) {
+    ThemeAccentByFirmware() => null,
+    ThemeAccentManual(:final color) => color,
   };
+}
+
+final class ThemeAccentByFirmware extends ThemeAccentChoice {
+  const ThemeAccentByFirmware() : super();
+}
+
+final class ThemeAccentManual extends ThemeAccentChoice {
+  const ThemeAccentManual(this.color) : super();
+
+  @override
+  final Color color;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeAccentManual && other.color == color;
+
+  @override
+  int get hashCode => color.hashCode;
 }
 
 class QAppThemeController extends ChangeNotifier with WidgetsBindingObserver {
@@ -28,33 +63,53 @@ class QAppThemeController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   static const String _prefThemeMode = 'theme.mode';
+  static const String _prefBrightness = 'theme.brightness';
+  static const String _prefAccent = 'theme.accent';
 
   static final QAppThemeController instance = QAppThemeController._();
 
   final FirmwareConfig _config = QAppConfig.firmware;
   FirmwareEntry _activeFirmware = QAppConfig.defaultFirmware;
-  QThemeMode _themeMode = QThemeMode.firmware;
+  QBrightness _brightness = QBrightness.system;
+  ThemeAccentChoice _accentChoice = const ThemeAccentChoice.byFirmware();
 
   FirmwareConfig get config => _config;
   FirmwareEntry get activeFirmware => _activeFirmware;
-  QThemeMode get themeMode => _themeMode;
+
+  /// The light/dark axis as the user left it: the stored choice, or the
+  /// automatic one.
+  QBrightness get brightnessChoice => _brightness;
+
+  /// The accent axis as the user left it: the firmware's colour, or a
+  /// picked one.
+  ThemeAccentChoice get accentChoice => _accentChoice;
+
+  /// Whether a preset on the settings screen matches the current pair of
+  /// axes. A combination no preset draws clears the preset balls, so the
+  /// selection never lies.
+  bool matchesPreset({
+    required QBrightness brightness,
+    required Color accent,
+  }) => _brightness == brightness && _accentChoice.color == accent;
 
   Brightness get brightness {
-    switch (_themeMode) {
-      case QThemeMode.firmware:
-        return _firmwareIsDark(_activeFirmware)
-            ? Brightness.dark
-            : Brightness.light;
-      case QThemeMode.system:
+    switch (_brightness) {
+      case QBrightness.system:
         return WidgetsBinding.instance.platformDispatcher.platformBrightness;
-      case QThemeMode.dark:
+      case QBrightness.dark:
         return Brightness.dark;
-      case QThemeMode.light:
+      case QBrightness.light:
         return Brightness.light;
     }
   }
 
+  /// The accent colour. [ThemeAccentChoice.byFirmware] keeps the old rule -
+  /// the first configured firmware whose darkness matches the current
+  /// brightness - so every build upgraded from before the axis existed draws
+  /// the same theme it drew before.
   Color get accent {
+    final chosen = _accentChoice.color;
+    if (chosen != null) return chosen;
     final wantDark = isDark;
     for (final firmware in _config.firmwares) {
       if (_firmwareIsDark(firmware) == wantDark) {
@@ -69,6 +124,15 @@ class QAppThemeController extends ChangeNotifier with WidgetsBindingObserver {
   static bool _firmwareIsDark(FirmwareEntry firmware) =>
       firmware.shortName.toLowerCase() == 'unlshd';
 
+  /// Reads both axes, and migrates the old one-enum `theme.mode` when the
+  /// new keys are absent.
+  ///
+  /// The migration maps the four old modes onto the new pair: `firmware` and
+  /// `system` become the automatic accent with a `system` brightness (the
+  /// brightness half of the old firmware mode is what the accent's own
+  /// fallback rule already does), `dark` and `light` set their brightness
+  /// and leave the accent to the firmware. A wrong-typed or unparseable
+  /// value keeps the default, exactly as today.
   Future<void> loadThemeMode() async {
     final PrefsReader reader;
     try {
@@ -88,33 +152,115 @@ class QAppThemeController extends ChangeNotifier with WidgetsBindingObserver {
       LogService.warn('[AppTheme] load failed: ${LogService.describe(e, st)}');
       return;
     }
-    final raw = reader.orNull<String>(_prefThemeMode);
-    reader.report('[AppTheme]');
-    if (raw == null) return;
-    for (final mode in QThemeMode.values) {
-      if (mode.name == raw) {
-        if (mode != _themeMode) {
-          _themeMode = mode;
-          notifyListeners();
+    var changed = false;
+    final brightnessKey = reader.orNull<String>(_prefBrightness);
+    if (brightnessKey != null) {
+      for (final value in QBrightness.values) {
+        if (value.name == brightnessKey) {
+          if (value != _brightness) {
+            _brightness = value;
+            changed = true;
+          }
+          break;
         }
-        return;
+      }
+    } else {
+      // The migration: an old `theme.mode` value, with no new keys written
+      // yet. A store that was opened but holds nothing is a first run, and
+      // a first run keeps the defaults without a log line.
+      final legacy = reader.orNull<String>(_prefThemeMode);
+      if (legacy != null) changed = _migrateLegacyMode(legacy) || changed;
+    }
+    final accentKey = reader.orNull<String>(_prefAccent);
+    if (accentKey != null) {
+      final parsed = _parseAccent(accentKey);
+      if (parsed != null) {
+        if (parsed != _accentChoice) {
+          _accentChoice = parsed;
+          changed = true;
+        }
       }
     }
+    reader.report('[AppTheme]');
+    if (changed) notifyListeners();
   }
 
-  Future<void> setThemeMode(QThemeMode mode) async {
-    if (mode == _themeMode) return;
-    _themeMode = mode;
+  /// Applies one of the old `theme.mode` values. Returns whether the state
+  /// moved, so the caller can batch the notifies.
+  bool _migrateLegacyMode(String mode) {
+    var changed = false;
+    switch (mode) {
+      case 'firmware':
+      case 'system':
+        // Both axes automatic - the defaults, so nothing moves. The old
+        // firmware mode's brightness-following is the accent fallback's
+        // own rule and keeps working for every upgraded build.
+        break;
+      case 'dark':
+        _brightness = QBrightness.dark;
+        changed = true;
+      case 'light':
+        _brightness = QBrightness.light;
+        changed = true;
+    }
+    return changed;
+  }
+
+  /// `'firmware'`, or an `0xAARRGGBB` hex colour. Null when neither.
+  static ThemeAccentChoice? _parseAccent(String raw) {
+    if (raw == 'firmware') return const ThemeAccentChoice.byFirmware();
+    if (!raw.startsWith('0x') || raw.length != 10) return null;
+    final value = int.tryParse(raw.substring(2), radix: 16);
+    if (value == null) return null;
+    return ThemeAccentChoice.manual(Color(value));
+  }
+
+  Future<void> setBrightness(QBrightness value) async {
+    if (value == _brightness) return;
+    _brightness = value;
     notifyListeners();
     await persistSetting(
-      _prefThemeMode,
-      (prefs) => prefs.setString(_prefThemeMode, mode.name),
+      _prefBrightness,
+      (prefs) => prefs.setString(_prefBrightness, value.name),
     );
   }
 
+  /// Sets the accent to [color]. `null` hands the accent back to the
+  /// firmware - [ThemeAccentChoice.byFirmware].
+  Future<void> setAccent(Color? color) async {
+    // Normalised to a plain `Color`: `Color`'s `==` compares runtime types,
+    // and the settings page hands over `MaterialColor`s from `Colors.primaries`.
+    // Stored as-is, the same tap would be a no-op before a restart and a
+    // change after one, because the reload decodes a plain `Color` back.
+    final next = color == null
+        ? const ThemeAccentChoice.byFirmware()
+        : ThemeAccentChoice.manual(Color(color.toARGB32()));
+    if (next == _accentChoice) return;
+    _accentChoice = next;
+    notifyListeners();
+    final raw = color == null ? 'firmware' : _encodeAccent(color);
+    await persistSetting(
+      _prefAccent,
+      (prefs) => prefs.setString(_prefAccent, raw),
+    );
+  }
+
+  /// Applies a preset: both axes at once, which is the one place on the
+  /// settings screen that moves both.
+  Future<void> applyPreset({
+    required QBrightness brightness,
+    required Color accent,
+  }) async {
+    await setBrightness(brightness);
+    await setAccent(accent);
+  }
+
+  static String _encodeAccent(Color color) =>
+      '0x${color.toARGB32().toRadixString(16).padLeft(8, '0')}'.toUpperCase();
+
   @override
   void didChangePlatformBrightness() {
-    if (_themeMode == QThemeMode.system) notifyListeners();
+    if (_brightness == QBrightness.system) notifyListeners();
   }
 
   /// Moves the app onto [firmware].
