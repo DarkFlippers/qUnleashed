@@ -8627,7 +8627,7 @@
   },
   "rkwUidRandom": "Nasumični UID",
   "@rkwUidRandom": {
-    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID the Flipper's own generator could have made."
+    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID, one a real tag could have."
   },
   "rkwUidInvalid": "{count, plural, one{Unesite {count} bajt u hex obliku} few{Unesite {count} bajta u hex obliku} other{Unesite {count} bajtova u hex obliku}}",
   "@rkwUidInvalid": {

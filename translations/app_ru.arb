@@ -8627,7 +8627,7 @@
   },
   "rkwUidRandom": "Случайный UID",
   "@rkwUidRandom": {
-    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID the Flipper's own generator could have made."
+    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID, one a real tag could have."
   },
   "rkwUidInvalid": "{count, plural, one{Введите {count} байт в hex} few{Введите {count} байта в hex} many{Введите {count} байт в hex} other{Введите {count} байта в hex}}",
   "@rkwUidInvalid": {
