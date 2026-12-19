@@ -8625,6 +8625,10 @@
   "@rkwUidLabel": {
     "description": "Label of the field for the tag's UID."
   },
+  "rkwUidRandom": "UID aléatoire",
+  "@rkwUidRandom": {
+    "description": "Tooltip, and what a screen reader says, of the dice button at the end of the UID field. A tap fills the field with a random UID the Flipper's own generator could have made."
+  },
   "rkwUidInvalid": "{count, plural, other{Saisissez {count} octets en hexadécimal}}",
   "@rkwUidInvalid": {
     "description": "Error under the UID field.",
