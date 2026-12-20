@@ -545,6 +545,42 @@ gate it.
 
 1. **Not collected:** `sendDefaultPii: false`; no screenshots, no view
    hierarchy; print breadcrumbs off, since `LogService` feeds Sentry directly.
+
+   **Amended 2026-12-20: Windows and Linux reports carry sentry-native's
+   installation ID** (#698). On Android, iOS and macOS every event carries
+   the native SDK's installation ID: sentry_flutter's
+   `LoadContextsIntegration` copies the native scope's user onto any event
+   with none, and sentry-android's `serializeScope` and sentry_flutter's
+   Swift plugin fill in an ID when that scope has no user. sentry-native's
+   binding loads no contexts, so nothing the Dart side sent from Windows or
+   Linux carried a user, and in 0.19.0's first day the span user counts
+   read 0 on either while 73 launches came in from Windows.
+
+   sentry-native had an ID all along. In 0.16.6, the version sentry_flutter
+   9.30.1 builds, it keeps a UUID in `<database>/installation_id` and uses it
+   as every session's distinct ID. Since 0.14.1 it also fills it in as
+   `user.id` on its own reports whenever their user has no `id`, and its
+   global scope starts with an empty user, so its crash reports have carried
+   it all along. `Telemetry.start` now reads that file once the SDK is up and
+   sets the same UUID as the scope's user, on those two platforms only. The
+   same value and not one of the app's own, because the scope sync hands the
+   user to sentry-native's `set_user`, which would replace both the crash
+   reports' user and the sessions' distinct ID with any other and count each
+   install twice. With this one neither changes. A file that is missing or
+   not in that shape leaves what the Dart side sends as it was, without a
+   user, and says so at `caught`.
+
+   What this depends on is sentry-native's file format, which its
+   `sentry_database.h` documents and which is not a public API: a UUID on
+   line 1, the DSN's public key on line 2. The reader checks the UUID's
+   shape rather than trusting the file, so a format change shows up as that
+   `caught` line and not as something else sent as the user. §7's bump to
+   10 is the moment to look again, and to check whether sentry-native has
+   since exposed the ID through its API, so the file read can go. 0.16.6
+   has no getter for it, and one for the scope's user would not do: the ID
+   is added to each event and never stored there. Set from Dart on
+   Android, iOS or macOS a user would replace the native one, which is why
+   the list is two platforms and not five.
 2. **One scrubber, client-side.** `_redact` moves to `telemetry/scrub.dart`
    and gains file names under `/ext` and `/int` (the extension survives),
    coordinates and URL query strings.

@@ -545,8 +545,17 @@ import 'ratchet.dart';
 /// again until a fix has come. The other is the stream ending, which
 /// geolocator's does not do by itself; it is reopened when a listener comes,
 /// or leaves while another remains.
+///
+/// The forty-fourth is `readNativeInstallId`, unable to read the installation
+/// ID sentry-native keeps in its database folder, which the Dart side puts on
+/// its reports from Windows and Linux (#698). Those reports still go, without
+/// a user, as every one of them did before - so nothing is broken that anyone
+/// should be told about, and this line is the only record of why a Windows or
+/// Linux install is missing from the user counts of what the Dart side sends.
+/// A sentry-native bump that changes the file's shape shows up here too. Once
+/// per start.
 const Map<String, int> kBudget = {
-  'services': 43,
+  'services': 44,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

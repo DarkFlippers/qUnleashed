@@ -9,6 +9,7 @@ import '../connection/connect_report.dart';
 import '../guarded.dart';
 import '../http/app_http.dart';
 import '../logging.dart';
+import 'install_id.dart';
 import 'options.dart';
 import 'plan.dart';
 import 'scrub.dart';
@@ -61,9 +62,11 @@ class Telemetry {
     String? dsn,
     SentryInit? init,
     SentryShutdown? shutdown,
+    Future<String?> Function()? nativeDatabasePath,
   }) : dsn = dsn ?? compiledDsn,
        _init = init ?? SentryFlutter.init,
-       _shutdown = shutdown ?? Sentry.close {
+       _shutdown = shutdown ?? Sentry.close,
+       _databasePath = nativeDatabasePath ?? _nativeDatabasePath {
     settings.addListener(_reconcile);
   }
 
@@ -99,6 +102,16 @@ class Telemetry {
   /// so the options block is checkable too rather than taken on trust.
   final SentryInit _init;
   final SentryShutdown _shutdown;
+
+  /// Where sentry-native keeps its database, [_nativeDatabasePath] unless a
+  /// test says otherwise.
+  ///
+  /// A seam because the install ID is read from that folder (#698). On a test
+  /// host the real one answers the test runner's own application support
+  /// folder - `flutter test` registers path_provider's Windows and Linux
+  /// implementations, which are Dart plugins - so a case could neither place
+  /// the file it reads nor be sure it is absent.
+  final Future<String?> Function() _databasePath;
 
   bool _running = false;
 
@@ -269,7 +282,7 @@ class Telemetry {
         shareLogs: settings.shareLogs,
         shareReplay: settings.shareReplay,
         stamp: await BuildIdentity.resolve(),
-        nativeDatabasePath: await _nativeDatabasePath(),
+        nativeDatabasePath: await _databasePath(),
       );
       final why = plan.why;
       if (why != null) {
@@ -286,6 +299,12 @@ class Telemetry {
       _replayRestartAimedAt = null;
       _wireSinks(on: true);
       await tagScope(plan);
+      // After `_init`, because sentry-native's init is what writes the file
+      // the ID is read from, and the scope it goes on is the one `_init` made.
+      if (installIdNeeded) {
+        final id = await readNativeInstallId(plan.nativeDatabasePath);
+        if (id != null) await nameInstall(id);
+      }
     } catch (e, st) {
       // `error`, not `warn`: a reporting feature that failed to come up is not
       // degraded-but-fine, and the line has to survive a release build.

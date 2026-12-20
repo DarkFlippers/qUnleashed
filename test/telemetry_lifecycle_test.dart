@@ -19,6 +19,8 @@
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart' show FlipperLogLevel, Log;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/widgets.dart' show SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
@@ -31,7 +33,9 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kept_lines.dart';
+import 'native_install_id.dart';
 import 'quiet_log.dart';
+import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
 /// Which seam each case reads, and why they are not all the same one.
@@ -257,12 +261,15 @@ void main() {
   Telemetry build({
     String dsn = 'https://key@o1.ingest.de.sentry.io/2',
     Future<void> Function(void Function(SentryFlutterOptions))? init,
+    Future<void> Function()? shutdown,
+    Future<String?> Function()? nativeDatabasePath,
   }) {
     final telemetry = Telemetry(
       settings: settings,
       dsn: dsn,
       init: init ?? sdk.init,
-      shutdown: sdk.close,
+      shutdown: shutdown ?? sdk.close,
+      nativeDatabasePath: nativeDatabasePath,
     );
     addTearDown(() async {
       await quietlyAsync(telemetry.closeForExit);
@@ -420,6 +427,100 @@ void main() {
         maskingRules(sdk.options!),
         containsAll([...kMaskedSurfaces, ...kUnmaskedSurfaces]),
       );
+    });
+  });
+
+  group('naming the install', () {
+    // #698, through a real hub: `start()` brings it up with the seam's `init`,
+    // and the report it then sends is read back. Reading only whether an ID
+    // was found would pass with the ID put nowhere, or on the hub before
+    // `_init` replaced it.
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    late CapturedSignals seen;
+
+    Future<void> realHub(void Function(SentryFlutterOptions) _) async =>
+        seen = await captureSignals();
+
+    /// A `nativeDatabasePath` seam that answers sentry-native's database
+    /// folder, with its `installation_id` as 0.16.6 writes it, or missing when
+    /// [withId] is false.
+    Future<String?> Function() database({bool withId = true}) {
+      final path = nativeDatabase(withId ? nativeIdFile : null);
+      return () async => path;
+    }
+
+    /// The user on a report sent after `start()`, by its message so that
+    /// anything else the wired sinks capture does not count.
+    Future<SentryUser?> userOnAReport() async {
+      await Sentry.captureMessage('[Test] after start');
+      return seen.events
+          .singleWhere((e) => e.message?.formatted == '[Test] after start')
+          .user;
+    }
+
+    // Which platforms need the ID is pinned for every platform by 'only
+    // Windows and Linux carry the ID from Dart' in
+    // `telemetry_install_id_test.dart`. These two take one platform from each
+    // side, to show `start()` asks `installIdNeeded`; the restart case below
+    // covers Linux.
+    test("Windows reports carry sentry-native's ID", () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final telemetry = build(init: realHub, nativeDatabasePath: database());
+
+      await telemetry.start();
+
+      expect(telemetry.running, isTrue);
+      expect((await userOnAReport())?.id, nativeId);
+    });
+
+    test('macOS reports get none from here', () async {
+      // Its native SDK puts its own on every event, and one set from Dart
+      // would replace it.
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final telemetry = build(init: realHub, nativeDatabasePath: database());
+
+      await telemetry.start();
+
+      expect(telemetry.running, isTrue, reason: 'or this proves nothing');
+      expect(await userOnAReport(), isNull);
+    });
+
+    test('no ID to read leaves reporting up, without a user', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final telemetry = build(
+        init: realHub,
+        nativeDatabasePath: database(withId: false),
+      );
+
+      await telemetry.start();
+
+      // The line it logs is `telemetry_install_id_test.dart`'s to check:
+      // `start()` has put its own sink over the recorder by then, as the doc
+      // on `onConsole` above describes.
+      expect(telemetry.running, isTrue);
+      expect(await userOnAReport(), isNull);
+    });
+
+    test('the hub a restart brings up is named again', () async {
+      // Every start makes a new hub with an empty scope, so the ID has to go
+      // on each one, not once per process.
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final telemetry = build(
+        init: realHub,
+        shutdown: Sentry.close,
+        nativeDatabasePath: database(),
+      );
+      await telemetry.start();
+
+      await settings.setShareLogs(false);
+      await pumpEventQueue();
+      expect(telemetry.running, isFalse);
+      await settings.setShareLogs(true);
+      await pumpEventQueue();
+
+      expect(telemetry.running, isTrue);
+      expect((await userOnAReport())?.id, nativeId);
     });
   });
 
