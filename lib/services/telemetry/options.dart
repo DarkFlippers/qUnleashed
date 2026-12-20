@@ -360,3 +360,17 @@ Future<void> tagScope(TelemetryPlan plan) async {
     }
   });
 }
+
+/// Puts sentry-native's installation ID on every report the Dart side sends,
+/// as the user Sentry counts. Windows and Linux only; `installIdNeeded` in
+/// `install_id.dart` says why not Android, iOS or macOS.
+///
+/// The ID alone. Nothing in the SDK adds a name or email to a user, and
+/// `sendDefaultPii = false` above keeps it from adding the IP address.
+///
+/// On the scope, which is synced to the native layer, so sentry-native's own
+/// `set_user` gets the same ID; `readNativeInstallId` says why that changes
+/// nothing there.
+Future<void> nameInstall(String id) async {
+  await Sentry.configureScope((scope) => scope.setUser(SentryUser(id: id)));
+}
