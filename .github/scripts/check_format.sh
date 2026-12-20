@@ -43,7 +43,7 @@ fi
 # Batched through xargs: the list is a few hundred paths, which overruns the
 # command-line limit on some hosts. xargs reports non-zero if any batch does.
 if ! git ls-files -z "${list[@]}" \
-     | xargs -0 -r -n 100 dart format "${mode[@]}" --; then
+     | xargs -0 -r -n 100 dart format ${mode[@]+"${mode[@]}"} --; then
   echo "::error::Dart formatting differs. Run .github/scripts/check_format.sh --write" >&2
   exit 1
 fi
