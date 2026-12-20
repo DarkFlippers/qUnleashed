@@ -656,9 +656,10 @@
     "description": "Title of the switch on the Theme settings screen that puts a festive hat on the app's launcher icon."
   },
 
-  "themeIconSubtitle": "The Unleashed icon wears a hat until January 14.",
+  "themeIconSubtitle":
+      "The icon follows the season on its own until an icon is picked above.",
   "@themeIconSubtitle": {
-    "description": "Explanation under the \"Holiday icon\" switch on the Theme settings screen. The hat is worn until January 14 and at no other time of the year; more icon variants are planned."
+    "description": "Explanation under the \"Holiday icon\" switch on the Theme settings screen. While the switch is on - the default - every launch puts the icon to the date: the festive hat through the winter, December 1 to the end of February by the phone's clock, and the shipped icon outside it; turning the switch on wears the seasonal icon at once, not at the next launch. A tap in the picker above turns the switch off, and the worn icon becomes a manual choice remembered across launches."
   },
 
   "themeIconUnleashed": "Unleashed",

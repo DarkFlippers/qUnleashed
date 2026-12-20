@@ -8,6 +8,7 @@ import 'package:qunleashed/pages/option/pages/theme.dart';
 import 'package:qunleashed/theme/icon/launcher.dart';
 import 'package:qunleashed/theme/icon/scope.dart';
 import 'package:qunleashed/theme/icon/settings.dart';
+import 'package:qunleashed/theme/snow/snowfall.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,9 +16,9 @@ import 'kept_lines.dart';
 import 'refusing_prefs.dart';
 import 'unopenable_prefs.dart';
 
-/// Remembering which launcher icon the user wants, the switch on the Theme
-/// screen that says so, and the one call site that puts the choice on every
-/// platform's launcher.
+/// Remembering which launcher icon the app wears and whether the clock
+/// decides it, the Theme screen's picker and switch, and the one call site
+/// that puts the worn icon on every platform's launcher.
 ///
 /// Not a `static final instance` - `_runApp` builds it (ADR 0002) - so each
 /// test builds its own and there is no state to `reset()` between them.
@@ -44,25 +45,55 @@ void main() {
     },
   );
 
-  test('the season default wears the hat through the holidays, and the '
-      'shipped icon outside them', () {
-    // The season is snow's window - December 1 to January 14, both ends
-    // included - and `isSnowSeason` owns the rule; these pin the boundary
-    // to it so a date edit on either side has to pass here too.
+  test('the season default wears the hat through the winter, and the '
+      'shipped icon outside it', () {
+    // The icon's winter is wider than snow's - December 1 through the end
+    // of February, both ends included - and `isIconSeason` owns the rule.
+    // The month test needs no leap-year branch: February ends when it
+    // ends, the 28th or the 29th, and these pin that on a common year and
+    // a leap one.
     expect(IconSettings.defaultIcon(DateTime(2026, 11, 30)), AppIcon.unleashed);
     expect(IconSettings.defaultIcon(DateTime(2026, 12, 1)), AppIcon.festive);
-    expect(IconSettings.defaultIcon(DateTime(2026, 12, 31)), AppIcon.festive);
-    expect(IconSettings.defaultIcon(DateTime(2027, 1, 14)), AppIcon.festive);
-    expect(IconSettings.defaultIcon(DateTime(2027, 1, 15)), AppIcon.unleashed);
+    expect(
+      IconSettings.defaultIcon(DateTime(2027, 1, 14)),
+      AppIcon.festive,
+      reason: 'past where the snow ends, the hat stays',
+    );
+    expect(IconSettings.defaultIcon(DateTime(2027, 1, 31)), AppIcon.festive);
+    expect(
+      IconSettings.defaultIcon(DateTime(2027, 2, 28)),
+      AppIcon.festive,
+      reason: 'the last day of a common February',
+    );
+    expect(
+      IconSettings.defaultIcon(DateTime(2028, 2, 29)),
+      AppIcon.festive,
+      reason: 'the last day of a leap February',
+    );
+    expect(IconSettings.defaultIcon(DateTime(2027, 3, 1)), AppIcon.unleashed);
+    expect(IconSettings.defaultIcon(DateTime(2028, 3, 1)), AppIcon.unleashed);
+  });
+
+  test("the hat's winter is wider than the snow's, on purpose", () {
+    // The two windows are separate functions so one moving does not move
+    // the other: a date between January 15 and the end of February wears
+    // the hat with no snow over it.
+    for (final date in [DateTime(2027, 1, 20), DateTime(2027, 2, 28)]) {
+      expect(isSnowSeason(date), isFalse);
+      expect(isIconSeason(date), isTrue);
+    }
+    expect(isSnowSeason(DateTime(2027, 1, 14)), isTrue);
+    expect(isIconSeason(DateTime(2027, 11, 30)), isFalse);
   });
 
   test('picking the hat, it stays picked at the next launch', () async {
-    await settings.setIcon(AppIcon.festive);
+    await settings.pickIcon(AppIcon.festive);
 
     final next = IconSettings();
     addTearDown(next.dispose);
     await next.load();
 
+    expect(next.autoSeason, isFalse, reason: 'the pick ended the automatic');
     expect(next.icon, AppIcon.festive);
     expect(keptLines, isEmpty);
   });
@@ -70,11 +101,12 @@ void main() {
   test('and back to the shipped one, it stays shipped', () async {
     SharedPreferences.setMockInitialValues(const <String, Object>{
       'theme.icon': 'festive',
+      'theme.icon.auto': false,
     });
     await settings.load();
     expect(settings.icon, AppIcon.festive);
 
-    await settings.setIcon(AppIcon.unleashed);
+    await settings.pickIcon(AppIcon.unleashed);
 
     final next = IconSettings();
     addTearDown(next.dispose);
@@ -82,20 +114,78 @@ void main() {
     expect(next.icon, AppIcon.unleashed);
   });
 
+  test('with the automatic on, the launch re-decides and the stored manual '
+      'icon is not the worn one', () async {
+    // The stored icon is what the last manual choice left behind. While
+    // the automatic is on - the default, nothing stored - the clock wears
+    // the icon instead, so the stored opposite is not what comes up.
+    final stored = IconSettings.defaultIcon(DateTime.now()) == AppIcon.festive
+        ? 'unleashed'
+        : 'festive';
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'theme.icon': stored,
+    });
+
+    await settings.load();
+
+    expect(settings.autoSeason, isTrue);
+    expect(settings.icon, IconSettings.defaultIcon(DateTime.now()));
+  });
+
+  test('turning the automatic on wears the seasonal icon at the tap', () async {
+    SharedPreferences.setMockInitialValues(const <String, Object>{
+      'theme.icon': 'unleashed',
+      'theme.icon.auto': false,
+    });
+    await settings.load();
+    expect(settings.icon, AppIcon.unleashed);
+
+    await settings.setAutoSeason(true);
+
+    expect(settings.autoSeason, isTrue);
+    expect(
+      settings.icon,
+      IconSettings.defaultIcon(DateTime.now()),
+      reason: 'on decides at the tap, not at the next launch',
+    );
+    final next = IconSettings();
+    addTearDown(next.dispose);
+    await next.load();
+    expect(next.autoSeason, isTrue);
+    expect(next.icon, IconSettings.defaultIcon(DateTime.now()));
+  });
+
+  test(
+    'tapping the worn icon while the automatic is on still turns it off',
+    () async {
+      // The choice is the point, not a change of icon: even when the worn
+      // icon is the one tapped, the tap ends the season's deciding.
+      final worn = settings.icon;
+      await settings.pickIcon(worn);
+      expect(settings.autoSeason, isFalse);
+      expect(settings.icon, worn);
+    },
+  );
+
   test('a change notifies, and re-stating the value does not', () async {
     var notified = 0;
     settings.addListener(() => notified++);
 
-    await settings.setIcon(AppIcon.unleashed);
+    final value = settings.icon == AppIcon.festive
+        ? AppIcon.unleashed
+        : AppIcon.festive;
+    await settings.pickIcon(value);
     expect(notified, 1);
 
-    await settings.setIcon(AppIcon.unleashed);
+    await settings.pickIcon(value);
     expect(notified, 1, reason: 'nothing changed, so nothing redraws');
   });
 
   test('the switch moves on the tap, not on the write', () async {
-    final pending = settings.setIcon(AppIcon.unleashed);
-    expect(settings.icon, AppIcon.unleashed);
+    final pending = settings.pickIcon(
+      settings.icon == AppIcon.festive ? AppIcon.unleashed : AppIcon.festive,
+    );
+    expect(settings.autoSeason, isFalse);
     await pending;
   });
 
@@ -104,6 +194,7 @@ void main() {
     // absence of a match is the same answer as absence of the key.
     SharedPreferences.setMockInitialValues(const <String, Object>{
       'theme.icon': 'christmas',
+      'theme.icon.auto': false,
     });
 
     await settings.load();
@@ -114,6 +205,7 @@ void main() {
   test('a value of the wrong type is the default, and says so', () async {
     SharedPreferences.setMockInitialValues(const <String, Object>{
       'theme.icon': 42,
+      'theme.icon.auto': false,
     });
 
     await settings.load();
@@ -135,13 +227,18 @@ void main() {
   test('a refused write says which setting did not stick', () async {
     useRefusingPrefs();
 
-    // The value to write is `unleashed`, not `festive`: in the holiday
-    // season `festive` is the default and so is not a change - the write
-    // would never run.
-    await settings.setIcon(AppIcon.unleashed);
+    // Both halves of the setting are written - the automatic and the icon
+    // are one choice - and both refusals are said, each naming itself.
+    final other = settings.icon == AppIcon.festive
+        ? AppIcon.unleashed
+        : AppIcon.festive;
+    await settings.pickIcon(other);
 
-    expect(settings.icon, AppIcon.unleashed);
-    expect(keptLines, [contains('"theme.icon" did not persist')]);
+    expect(settings.icon, other);
+    expect(keptLines, [
+      contains('"theme.icon.auto" did not persist'),
+      contains('"theme.icon" did not persist'),
+    ]);
   });
 
   group('the Theme screen', () {
@@ -223,7 +320,10 @@ void main() {
     testWidgets('shows the switch, and a tap on the row moves it', (
       tester,
     ) async {
-      final iconSettings = await loadedIcon(const {'theme.icon': 'unleashed'});
+      final iconSettings = await loadedIcon(const <String, Object>{
+        'theme.icon.auto': false,
+        'theme.icon': 'unleashed',
+      });
       final calls = recordLauncherCalls(tester);
 
       await tester.pumpWidget(page(icon: iconSettings));
@@ -232,24 +332,40 @@ void main() {
 
       await tester.tap(row);
       await tester.pump();
-      expect(iconSettings.icon, AppIcon.festive);
+      expect(iconSettings.autoSeason, isTrue);
+      expect(
+        iconSettings.icon,
+        IconSettings.defaultIcon(DateTime.now()),
+        reason: 'turning it on decides at once, not at the next launch',
+      );
       expect(switchValue(tester), isTrue, reason: 'the switch redraws');
 
       await tester.tap(iconSwitch());
       await tester.pump();
-      expect(iconSettings.icon, AppIcon.unleashed);
+      expect(iconSettings.autoSeason, isFalse);
       expect(switchValue(tester), isFalse);
+      expect(
+        iconSettings.icon,
+        IconSettings.defaultIcon(DateTime.now()),
+        reason: 'off freezes the worn icon, it does not throw it away',
+      );
 
-      expect(calls.map((c) => c.method), [
-        'changeIcon',
-        'resetIcon',
-      ], reason: 'the tap syncs the launcher with the new choice');
+      // Both taps sync the launcher with the worn icon - the seasonal one
+      // both times: on decides at the tap, off changes nothing.
+      final seasonalCall =
+          IconSettings.defaultIcon(DateTime.now()) == AppIcon.festive
+          ? 'changeIcon'
+          : 'resetIcon';
+      expect(calls.map((c) => c.method), [seasonalCall, seasonalCall]);
     });
 
-    testWidgets('the picker lists every icon, and a tap wears it', (
-      tester,
-    ) async {
-      final iconSettings = await loadedIcon(const {'theme.icon': 'unleashed'});
+    testWidgets('the picker lists every icon, a tap wears it and turns the '
+        'automatic off', (tester) async {
+      // The automatic on: the switch is on and the worn icon is the
+      // season's - whichever that is, the suite must not depend on it.
+      final iconSettings = await loadedIcon(const <String, Object>{
+        'theme.icon.auto': true,
+      });
       final calls = recordLauncherCalls(tester);
 
       await tester.pumpWidget(page(icon: iconSettings));
@@ -260,31 +376,48 @@ void main() {
       final festive = find.byKey(const ValueKey('icon-choice-festive'));
       expect(unleashed, findsOneWidget);
       expect(festive, findsOneWidget);
-      expect(ringColor(tester, 'unleashed'), accent);
-      expect(
-        ringColor(tester, 'festive'),
-        Colors.transparent,
-        reason: 'only the worn entry carries the ring',
-      );
+      expect(switchValue(tester), isTrue);
 
-      await tester.tap(festive);
-      await tester.pump();
-      expect(iconSettings.icon, AppIcon.festive);
-      expect(ringColor(tester, 'festive'), accent);
+      final seasonal = IconSettings.defaultIcon(DateTime.now());
+      final wornEntry = seasonal == AppIcon.festive ? festive : unleashed;
+      final otherEntry = seasonal == AppIcon.festive ? unleashed : festive;
+      final otherWire = seasonal == AppIcon.festive ? 'unleashed' : 'festive';
+      final picked = seasonal == AppIcon.festive
+          ? AppIcon.unleashed
+          : AppIcon.festive;
       expect(
-        ringColor(tester, 'unleashed'),
+        ringColor(tester, seasonal.wire),
+        accent,
+        reason: 'the worn entry carries the ring',
+      );
+      expect(ringColor(tester, otherWire), Colors.transparent);
+
+      await tester.tap(otherEntry);
+      await tester.pump();
+      expect(iconSettings.icon, picked);
+      expect(ringColor(tester, otherWire), accent);
+      expect(
+        ringColor(tester, wornEntry == festive ? 'festive' : 'unleashed'),
         Colors.transparent,
         reason: 'exactly one entry is ever ringed',
       );
+      expect(
+        iconSettings.autoSeason,
+        isFalse,
+        reason: 'a manual choice ends the automatic',
+      );
+      expect(
+        switchValue(tester),
+        isFalse,
+        reason: 'the switch turns itself off',
+      );
 
-      await tester.tap(unleashed);
-      await tester.pump();
-      expect(iconSettings.icon, AppIcon.unleashed);
-
-      expect(calls.map((c) => c.method), [
-        'changeIcon',
-        'resetIcon',
-      ], reason: 'each tap syncs the launcher with the worn icon');
+      expect(calls, hasLength(1));
+      expect(
+        calls.single.method,
+        otherWire == 'festive' ? 'changeIcon' : 'resetIcon',
+        reason: 'the tap syncs the launcher with the picked icon',
+      );
     });
 
     testWidgets('has no picker and no switch where nothing was handed down', (

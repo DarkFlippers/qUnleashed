@@ -125,16 +125,28 @@ class ThemeSettingsPage extends StatelessWidget {
     () => snow.setEnabled(next),
   );
 
-  /// `guarded`, for the reason `_setSnow` gives: the picker's taps and the
-  /// switch's both drop the future. It also syncs the launcher, because both
-  /// are places a user changes the icon and the desktops and the web wear
-  /// the change only for the session - the sync belongs with the write, not
-  /// only with the next launch.
-  static Future<void> _setIcon(IconSettings icon, AppIcon next) =>
-      guarded('[Theme] switching the app icon', () async {
-        await icon.setIcon(next);
+  /// `guarded`, for the reason `_setSnow` gives: both tap paths drop the
+  /// future. It also syncs the launcher, because both are places a user
+  /// changes the icon and the desktops and the web wear the change only for
+  /// the session - the sync belongs with the write, not only with the next
+  /// launch.
+  static Future<void> _pickIcon(IconSettings icon, AppIcon next) =>
+      guarded('[Theme] picking the app icon', () async {
+        await icon.pickIcon(next);
         await syncLauncherIcon(next);
       });
+
+  /// `guarded`, for the reason `_setSnow` gives. On means the season is
+  /// checked at the tap, so the sync runs with whatever the season wears -
+  /// off leaves the icon where it is and re-syncing it is a no-op the
+  /// platforms already answer.
+  static Future<void> _setAutoSeason(IconSettings icon, bool next) => guarded(
+    '[Theme] turning the seasonal icon ${next ? 'on' : 'off'}',
+    () async {
+      await icon.setAutoSeason(next);
+      await syncLauncherIcon(icon.icon);
+    },
+  );
 
   Widget _snowTile(BuildContext context, SnowSettings snow) {
     return _switchRow(
@@ -159,9 +171,11 @@ class ThemeSettingsPage extends StatelessWidget {
   /// carries the ring - the same selection mark the ball sections above use,
   /// so the page reads as one set of controls.
   ///
-  /// The "Holiday icon" switch below says the same thing in words. It stays
-  /// because today's only choice is an on/off, and a switch is the quickest
-  /// way to state one; the picker is what the planned variants will be
+  /// The picker is the full selector and works independently of the switch:
+  /// it lists every icon whatever the switch says or whatever the season is,
+  /// and a tap wears the icon and turns the switch below itself off - a
+  /// manual choice ends the season's deciding. The switch is what states
+  /// the automatic in words; the picker is what the planned variants will be
   /// picked from.
   Widget _iconPicker(BuildContext context, IconSettings icon) {
     return Padding(
@@ -184,7 +198,7 @@ class ThemeSettingsPage extends StatelessWidget {
                   semanticLabel: entry == AppIcon.festive
                       ? context.l10n.themeIconFestive
                       : context.l10n.themeIconUnleashed,
-                  onTap: () => _setIcon(icon, entry),
+                  onTap: () => _pickIcon(icon, entry),
                 ),
             ],
           ),
@@ -193,19 +207,19 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
-  /// The "Holiday icon" switch row, below the picker. It wears or un-wears
-  /// the hat - today's only choice - and the setting behind it is an enum,
-  /// not a bool, so the picker can grow without this row moving.
+  /// The "Holiday icon" switch row, below the picker. Its value is whether
+  /// the clock decides the icon: on - the default - every launch puts the
+  /// icon to the date, the hat through the winter and the shipped icon
+  /// outside it, and the tap decides at once instead of at the next launch;
+  /// off, the worn icon is frozen as a manual choice and only the picker
+  /// moves it. A tap in the picker turns the switch itself off.
   Widget _iconTile(BuildContext context, IconSettings icon) {
     return _switchRow(
       context,
       title: context.l10n.themeIcon,
       subtitle: context.l10n.themeIconSubtitle,
-      value: icon.icon == AppIcon.festive,
-      onToggle: () => _setIcon(
-        icon,
-        icon.icon == AppIcon.festive ? AppIcon.unleashed : AppIcon.festive,
-      ),
+      value: icon.autoSeason,
+      onToggle: () => _setAutoSeason(icon, !icon.autoSeason),
     );
   }
 
@@ -518,12 +532,7 @@ class ThemeSettingsPage extends StatelessWidget {
                 GroupedCardList<IconSettings>(
                   items: [icon],
                   onTap: (icon) =>
-                      () => _setIcon(
-                        icon,
-                        icon.icon == AppIcon.festive
-                            ? AppIcon.unleashed
-                            : AppIcon.festive,
-                      ),
+                      () => _setAutoSeason(icon, !icon.autoSeason),
                   itemBuilder: _iconTile,
                 ),
               ],
