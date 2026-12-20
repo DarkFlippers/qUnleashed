@@ -5,6 +5,7 @@
 import FlutterMacOS
 import Foundation
 
+import basic_icon_switcher
 import device_info_plus
 import file_picker_darwin
 import firebase_core
@@ -25,6 +26,7 @@ import url_launcher_macos
 import window_manager
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
+  IconSwitcherPlugin.register(with: registry.registrar(forPlugin: "IconSwitcherPlugin"))
   DeviceInfoPlusMacosPlugin.register(with: registry.registrar(forPlugin: "DeviceInfoPlusMacosPlugin"))
   FilePickerPlugin.register(with: registry.registrar(forPlugin: "FilePickerPlugin"))
   FLTFirebaseCorePlugin.register(with: registry.registrar(forPlugin: "FLTFirebaseCorePlugin"))

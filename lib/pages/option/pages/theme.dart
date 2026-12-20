@@ -4,6 +4,9 @@ import '../../../components/cardlist.dart';
 import '../../../components/theme_swatch.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
+import '../../../theme/icon/launcher.dart';
+import '../../../theme/icon/scope.dart';
+import '../../../theme/icon/settings.dart';
 import '../../../theme/snow/scope.dart';
 import '../../../theme/snow/settings.dart';
 import '../../../theme/theme.dart';
@@ -122,6 +125,17 @@ class ThemeSettingsPage extends StatelessWidget {
     () => snow.setEnabled(next),
   );
 
+  /// `guarded`, for the reason `_setSnow` gives: the picker's taps and the
+  /// switch's both drop the future. It also syncs the launcher, because both
+  /// are places a user changes the icon and the desktops and the web wear
+  /// the change only for the session - the sync belongs with the write, not
+  /// only with the next launch.
+  static Future<void> _setIcon(IconSettings icon, AppIcon next) =>
+      guarded('[Theme] switching the app icon', () async {
+        await icon.setIcon(next);
+        await syncLauncherIcon(next);
+      });
+
   Widget _snowTile(BuildContext context, SnowSettings snow) {
     return _switchRow(
       context,
@@ -129,6 +143,69 @@ class ThemeSettingsPage extends StatelessWidget {
       subtitle: context.l10n.themeSnowSubtitle,
       value: snow.enabled,
       onToggle: () => _setSnow(snow, !snow.enabled),
+    );
+  }
+
+  /// The preview image each entry of the picker draws. The picker itself is
+  /// [_iconPicker]; the paths sit beside it because only the picker reads
+  /// them.
+  static const Map<AppIcon, String> _iconPreviews = {
+    AppIcon.unleashed: 'assets/pic/app/app_icon_unleashed.png',
+    AppIcon.festive: 'assets/pic/app/app_icon_festive.png',
+  };
+
+  /// The icon picker: every icon the app can wear, each as its preview image
+  /// and nothing else. Tapping one makes it the worn icon, and the worn one
+  /// carries the ring - the same selection mark the ball sections above use,
+  /// so the page reads as one set of controls.
+  ///
+  /// The "Holiday icon" switch below says the same thing in words. It stays
+  /// because today's only choice is an on/off, and a switch is the quickest
+  /// way to state one; the picker is what the planned variants will be
+  /// picked from.
+  Widget _iconPicker(BuildContext context, IconSettings icon) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: kGroupedHorizontalPadding,
+      ),
+      child: GroupedCard(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          child: Wrap(
+            alignment: WrapAlignment.start,
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (final entry in AppIcon.values)
+                _IconChoice(
+                  key: ValueKey('icon-choice-${entry.wire}'),
+                  asset: _iconPreviews[entry]!,
+                  selected: icon.icon == entry,
+                  semanticLabel: entry == AppIcon.festive
+                      ? context.l10n.themeIconFestive
+                      : context.l10n.themeIconUnleashed,
+                  onTap: () => _setIcon(icon, entry),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The "Holiday icon" switch row, below the picker. It wears or un-wears
+  /// the hat - today's only choice - and the setting behind it is an enum,
+  /// not a bool, so the picker can grow without this row moving.
+  Widget _iconTile(BuildContext context, IconSettings icon) {
+    return _switchRow(
+      context,
+      title: context.l10n.themeIcon,
+      subtitle: context.l10n.themeIconSubtitle,
+      value: icon.icon == AppIcon.festive,
+      onToggle: () => _setIcon(
+        icon,
+        icon.icon == AppIcon.festive ? AppIcon.unleashed : AppIcon.festive,
+      ),
     );
   }
 
@@ -406,6 +483,7 @@ class ThemeSettingsPage extends StatelessWidget {
         // Null in a test that built no settings, and then there is no switch
         // to draw - see `SnowScope`.
         final snow = SnowScope.maybeOf(context);
+        final icon = IconScope.maybeOf(context);
         return Scaffold(
           backgroundColor: colors.background,
           appBar: AppBar(
@@ -430,10 +508,103 @@ class ThemeSettingsPage extends StatelessWidget {
                   itemBuilder: _snowTile,
                 ),
               ],
+              if (icon != null) ...[
+                const SizedBox(height: 10),
+                _iconPicker(context, icon),
+                // The switch is a separate card below the picker, at the gap
+                // one card in a list keeps from the next - they are one group
+                // saying the same thing twice.
+                const SizedBox(height: kGroupedGap),
+                GroupedCardList<IconSettings>(
+                  items: [icon],
+                  onTap: (icon) =>
+                      () => _setIcon(
+                        icon,
+                        icon.icon == AppIcon.festive
+                            ? AppIcon.unleashed
+                            : AppIcon.festive,
+                      ),
+                  itemBuilder: _iconTile,
+                ),
+              ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// One entry in the icon picker: the icon's preview image, tappable to make
+/// it the worn icon, ringed once worn. The picture is the whole label - a
+/// name beside it would be redundant - so a screen reader gets the name
+/// through [semanticLabel], and the entry reads as a radio's checked member
+/// through `checked`.
+///
+/// The ring is a transparent border while unchosen and the accent's while
+/// chosen, so the tap's frame never moves the picture sideways. The preview,
+/// the ring's gap and the ring itself fill the touch square exactly:
+/// [Image.asset]'s picture is [_previewSize], and the border and its padding
+/// bring the whole to [_touchTarget].
+class _IconChoice extends StatelessWidget {
+  const _IconChoice({
+    super.key,
+    required this.asset,
+    required this.selected,
+    required this.onTap,
+    required this.semanticLabel,
+  });
+
+  /// The preview image's asset path, declared under `assets/pic/app/`.
+  final String asset;
+
+  /// Whether this is the icon the launcher wears now.
+  final bool selected;
+
+  final VoidCallback onTap;
+
+  /// What a screen reader announces for this entry.
+  final String semanticLabel;
+
+  /// M3 foundations: at least 48dp of touch target whatever the drawn
+  /// preview is. 44 + 2 * (1 + 2.5) + 2 * 2.5 = 56.
+  static const double _touchTarget = 56;
+  static const double _previewSize = 44;
+  static const double _ringStroke = 2.5;
+  static const double _ringGap = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      button: true,
+      label: semanticLabel,
+      child: InkResponse(
+        onTap: onTap,
+        radius: _touchTarget / 2,
+        child: SizedBox.square(
+          dimension: _touchTarget,
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.all(_ringGap + _ringStroke),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: selected ? colors.accent : colors.transparent,
+                  width: _ringStroke,
+                ),
+              ),
+              child: Image.asset(
+                asset,
+                width: _previewSize,
+                height: _previewSize,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  basic_icon_switcher
   firebase_core
   flutter_libserialport
   geolocator_windows

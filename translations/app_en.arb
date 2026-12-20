@@ -651,6 +651,26 @@
     "description": "Explanation under the \"Holiday snow\" switch on the Theme settings screen. The snow falls from December 1 to January 14 and at no other time of the year, nor when the system asks for reduced motion."
   },
 
+  "themeIcon": "Holiday icon",
+  "@themeIcon": {
+    "description": "Title of the switch on the Theme settings screen that puts a festive hat on the app's launcher icon."
+  },
+
+  "themeIconSubtitle": "The Unleashed icon wears a hat until January 14.",
+  "@themeIconSubtitle": {
+    "description": "Explanation under the \"Holiday icon\" switch on the Theme settings screen. The hat is worn until January 14 and at no other time of the year; more icon variants are planned."
+  },
+
+  "themeIconUnleashed": "Unleashed",
+  "@themeIconUnleashed": {
+    "description": "What a screen reader announces for the Unleashed entry of the icon list on the Theme settings screen. The list itself draws preview images with no text beside them."
+  },
+
+  "themeIconFestive": "Festive",
+  "@themeIconFestive": {
+    "description": "What a screen reader announces for the Festive entry of the icon list on the Theme settings screen - the Unleashed icon wearing a holiday hat."
+  },
+
   "themePresetsTitle": "Presets",
   "@themePresetsTitle": {
     "description": "Title of the section on the Theme settings screen holding the four preset balls. Each ball is split into a brightness half over an accent half, and one tap sets both axes at once."

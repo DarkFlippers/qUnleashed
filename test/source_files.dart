@@ -57,8 +57,17 @@ List<String> _gitLsFiles(List<String> modes, List<String> pathspecs) {
       .toList();
 }
 
-/// Dart under `lib/` that git can see, tracked or not.
-List<String> dartFilesUnderLib() => gitVisibleFiles('lib/*.dart');
+/// Dart under `lib/` that git can see, tracked or not, except `lib/modules/`.
+///
+/// `lib/modules/` stays out on purpose: flipperlib and dartufbt are
+/// submodules, which `git ls-files` sees as gitlinks and never walks into,
+/// while the vendored `basic_icon_switcher` is a plain directory git **does**
+/// see. One filter covers both - each carries its own suite, and a budget
+/// counted over upstream code would break on any bump.
+List<String> dartFilesUnderLib() =>
+    gitVisibleFiles('lib/*.dart')
+        .where((path) => !path.startsWith('lib/modules/'))
+        .toList();
 
 /// Dart under `test/` that git can see, tracked or not.
 ///

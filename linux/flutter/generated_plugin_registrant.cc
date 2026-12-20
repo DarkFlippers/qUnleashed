@@ -6,6 +6,7 @@
 
 #include "generated_plugin_registrant.h"
 
+#include <basic_icon_switcher/icon_switcher_plugin.h>
 #include <flutter_libserialport/flutter_libserialport_plugin.h>
 #include <irondash_engine_context/irondash_engine_context_plugin.h>
 #include <pasteboard/pasteboard_plugin.h>
@@ -16,6 +17,9 @@
 #include <window_manager/window_manager_plugin.h>
 
 void fl_register_plugins(FlPluginRegistry* registry) {
+  g_autoptr(FlPluginRegistrar) basic_icon_switcher_registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "IconSwitcherPlugin");
+  icon_switcher_plugin_register_with_registrar(basic_icon_switcher_registrar);
   g_autoptr(FlPluginRegistrar) flutter_libserialport_registrar =
       fl_plugin_registry_get_registrar_for_plugin(registry, "FlutterLibserialportPlugin");
   flutter_libserialport_plugin_register_with_registrar(flutter_libserialport_registrar);

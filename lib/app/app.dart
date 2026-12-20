@@ -13,6 +13,8 @@ import '../services/permissions/center.dart';
 import '../services/permissions/scope.dart';
 import '../services/telemetry/settings.dart';
 import '../services/localization/l10n.dart';
+import '../theme/icon/scope.dart';
+import '../theme/icon/settings.dart';
 import '../theme/snow/scope.dart';
 import '../theme/snow/settings.dart';
 import '../theme/snow/snowfall.dart';
@@ -32,6 +34,7 @@ class QUnleashedApp extends StatefulWidget {
     this.appUpdate,
     this.rail,
     this.snow,
+    this.icon,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -97,6 +100,14 @@ class QUnleashedApp extends StatefulWidget {
   /// without it the rest of the year.
   final SnowSettings? snow;
 
+  /// Which launcher icon the user wants, read by `_runApp` before the first
+  /// frame and synced to the launcher there.
+  ///
+  /// Not built here when absent, like [snow]: without one the Theme screen
+  /// draws no switch for it, and a widget test that pumps the app gets the
+  /// shipped icon rather than a stored choice.
+  final IconSettings? icon;
+
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
 }
@@ -160,7 +171,7 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
                 notifier: widget.permissions,
                 child: PositionFeedScope(
                   feed: widget.positions,
-                  child: _withAppUpdate(_withSnow(child!)),
+                  child: _withAppUpdate(_withSnow(_withIcon(child!))),
                 ),
               ),
             ),
@@ -182,6 +193,17 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
       notifier: snow,
       child: Snowfall(settings: snow, child: child),
     );
+  }
+
+  /// Around what `MaterialApp` hands `builder`, for the same reason as
+  /// [_withSnow]: a pushed route is inside the scope too, and the Theme
+  /// screen reads the setting through `IconScope.maybeOf`. [QUnleashedApp.icon]
+  /// is set once, by `_runApp`, so whether this wraps [child] or not does
+  /// not change under it.
+  Widget _withIcon(Widget child) {
+    final icon = widget.icon;
+    if (icon == null) return child;
+    return IconScope(notifier: icon, child: child);
   }
 
   Widget _withAppUpdate(Widget child) {

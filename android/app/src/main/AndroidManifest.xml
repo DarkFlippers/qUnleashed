@@ -78,6 +78,23 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
+
+        <!-- The festive icon's entry point. `basic_icon_switcher` enables
+             this alias and disables MainActivity when the user picks the
+             hat, and the launcher then starts the app under the festive
+             icon; `Festive.kt` next to MainActivity.kt is the class it
+             names, empty because `targetActivity` carries the app. -->
+        <activity-alias
+            android:name=".Festive"
+            android:targetActivity=".MainActivity"
+            android:icon="@mipmap/ic_launcher_festive"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Home-screen key widgets: the provider draws them, the receiver
              serves taps on the shared Flutter engine. -->
         <receiver

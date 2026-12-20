@@ -30,6 +30,7 @@ likely to be proposed again.
 | [0017](0017-two-android-artifact-kinds.md) | Android artifacts | APKs and an App Bundle, so two R8 runs and both mappings uploaded; per-ABI APKs kept, for now |
 | [0018](0018-windows-installer-and-app-updates.md) | Windows installer and updates | per-user Inno Setup, the MSVC runtime beside the exe, an update check that reads `SHA256SUMS` rather than the API; winget for stable only, and its first step is manual |
 | [0019](0019-linux-packages.md) | Linux packages | a .deb, an .rpm, an Arch package and an AppImage per architecture from one script, each checked again after packaging; dependencies declared, EGL and GLES included; a udev rule for USB |
+| [0020](0020-the-macos-icon-goes-through-the-bundle.md) | The macOS launcher icon | the tile follows a file swap in the bundle - the probe's five steps, in the plugin's Swift; the plugin is vendored to carry it; no artwork in code |
 
 ## Reading order
 

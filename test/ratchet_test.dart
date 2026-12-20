@@ -65,10 +65,12 @@ void main() {
       expect(files.every((path) => path.endsWith('.dart')), isTrue);
     });
 
-    test('leaves the submodules out, since git sees them as gitlinks', () {
-      // flipperlib and dartufbt live under lib/modules and have their own
-      // suites. A ratchet that walked into them would count a budget nobody
-      // here can lower.
+    test('leaves lib/modules/ out, submodule or vendored package', () {
+      // flipperlib and dartufbt are submodules - git sees them as gitlinks
+      // and never walks in - and basic_icon_switcher is vendored there as a
+      // plain directory git **does** see. One filter covers both: each
+      // carries its own suite, and counting a budget over upstream code
+      // would break on any bump.
       expect(
         dartFilesUnderLib().where((path) => path.startsWith('lib/modules/')),
         isEmpty,

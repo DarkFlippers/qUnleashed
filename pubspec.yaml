@@ -214,6 +214,15 @@ dependencies:
   # widget's shape (sentry-dart#3960). 10.0 requires Swift Package Manager,
   # which this repository does not use, so moving is its own task. ADR 0013 §7.
   sentry_flutter: 9.30.1
+  # The only plugin that covers all six targets from one `changeIcon` call:
+  # iOS alternate icons, an Android activity-alias, a web favicon swap, and
+  # desktop window icons loaded from a Flutter asset. The per-platform
+  # mapping lives in `lib/theme/icon/launcher.dart`; the switch behind it is
+  # `IconSettings` on the Theme screen. Vendored at lib/modules/ like the
+  # other plugin forks - the macOS path is a fix to the plugin's own Swift
+  # (ADR 0020), not something an upstream version number can carry.
+  basic_icon_switcher:
+    path: lib/modules/basic_icon_switcher
 
 dev_dependencies:
   # Only `test/folder_pick_test.dart` imports this, and only to call the

@@ -19,6 +19,26 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>qUnleashed</string>
+	<!-- The festive hat, as an alternate icon. `basic_icon_switcher` calls
+	     `setAlternateIconName("Festive")`, which resolves through this key to
+	     the `Festive@1x/@2x/@3x.png` files in `Runner/App Icons/` - loose
+	     files, not the asset catalog, because that is what alternate icons
+	     read. -->
+	<key>CFBundleIcons</key>
+	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>Festive</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>Festive</string>
+				</array>
+				<key>UIPrerenderedIcon</key>
+				<false/>
+			</dict>
+		</dict>
+	</dict>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -33,6 +33,8 @@ import 'services/home_widget/settings.dart';
 import 'services/logging.dart';
 import 'services/telemetry/settings.dart';
 import 'services/telemetry/telemetry.dart';
+import 'theme/icon/launcher.dart';
+import 'theme/icon/settings.dart';
 import 'theme/snow/settings.dart';
 import 'theme/theme.dart';
 
@@ -378,6 +380,12 @@ Future<void> _runApp(AppCore core) async {
   // off would otherwise fall until the read lands, at every launch.
   final snow = SnowSettings();
   await snow.load();
+  // Read before the first frame, and for one more reason than the others:
+  // the launcher sync below runs with this, and the desktops and the web
+  // wear a switched icon only for the session - the saved choice has to be
+  // in hand before the first frame or the relaunch wears the default.
+  final icon = IconSettings();
+  await icon.load();
   // The one position stream the map and the Flipper's GPS feed both listen
   // to. Here and not in `_initCore`: `widgetMain()` answers no GPS request
   // and draws no map. Nothing opens until one of them listens. #649.
@@ -417,6 +425,7 @@ Future<void> _runApp(AppCore core) async {
         appUpdate: appUpdate,
         rail: rail,
         snow: snow,
+        icon: icon,
       ),
     ),
   );
@@ -424,6 +433,17 @@ Future<void> _runApp(AppCore core) async {
   // After the first frame is queued, so a slow network is never in front of
   // the window appearing. `start` never throws; `guarded` is for the label.
   unawaited(guarded('[AppUpdate] first check', appUpdate.start));
+  // The launcher wears what the setting says, at every launch: iOS and
+  // Android keep a switched icon themselves, but the desktops and the web
+  // wear it only for the session, so the saved choice is re-applied here
+  // rather than only on the toggle. `guarded` for the label - a failed sync
+  // costs one launch of the wrong icon, and the switch is already on screen
+  // either way.
+  unawaited(
+    guarded('[Icon] putting the launcher icon back', () {
+      return syncLauncherIcon(icon.icon);
+    }),
+  );
   // Here and not in _initCore: widgetMain() never reaches _runApp and has no
   // window to hook, and _initCore must never throw. See AppShutdown.
   await AppShutdown(

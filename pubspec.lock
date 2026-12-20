@@ -57,6 +57,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
+  basic_icon_switcher:
+    dependency: "direct main"
+    description:
+      path: "lib/modules/basic_icon_switcher"
+      relative: true
+    source: path
+    version: "1.0.1"
   bluez:
     dependency: transitive
     description:

@@ -3,6 +3,7 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+  basic_icon_switcher
   flutter_libserialport
   irondash_engine_context
   pasteboard
