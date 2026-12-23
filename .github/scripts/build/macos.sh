@@ -77,7 +77,7 @@ APP_EXECUTABLE="$BUILD_APP/Contents/MacOS/$APP_NAME"
 # anyway, logs nothing, and breaks long text in the middle of a word (#688).
 ICU_DATA="$BUILD_APP/Contents/Frameworks/FlutterMacOS.framework/Resources/icudtl.dat"
 if [[ ! -s "$ICU_DATA" ]]; then
-  echo "::error::Missing or empty: $ICU_DATA. Update icuDataPath in macos/Runner/MainFlutterWindow.swift." >&2
+  echo "::error::Missing or empty: $ICU_DATA. If Flutter moved or renamed it, update this path and icuDataPath in macos/Runner/MainFlutterWindow.swift." >&2
   exit 1
 fi
 

@@ -136,7 +136,8 @@ this bump:
   * Build on an Intel Mac with Impeller and look for torn transitions and
     stray glyphs in text. If they are gone, delete RendererPolicy and
     RendererDartProject, give MainFlutterWindow a plain FlutterViewController()
-    again, and delete this guard and their cases in RunnerTests with them.
+    again, and delete this guard, their cases in RunnerTests and the icudtl.dat
+    check in .github/scripts/build/macos.sh with them.
   * If they are not gone, check that FlutterDartProject_Internal.h still
     declares enableImpeller and ICUDataPath, that FlutterEngine.mm still reads
     both, and that FlutterDartProject.mm has no new lookup through
@@ -150,7 +151,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the engine is still handed the renderer policy', () {
-    final window = _read(_window);
+    final window = _codeOnly(_read(_window));
 
     // The one argument the whole workaround consists of.
     expect(
@@ -165,7 +166,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
     // And nothing bypasses it. A bare `FlutterViewController()` gets the
     // engine's own default, which is Impeller on every Mac.
     expect(
-      _codeOnly(window),
+      window,
       isNot(contains('FlutterViewController()')),
       reason:
           '$_window constructs a FlutterViewController without the '
@@ -175,7 +176,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the overridden selector is spelled out for Objective-C', () {
-    final window = _read(_window);
+    final window = _codeOnly(_read(_window));
 
     // Swift derives an @objc selector from the property name, and the engine
     // dispatches on the name in its private header. Renaming the Swift
