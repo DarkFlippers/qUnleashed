@@ -52,16 +52,16 @@ class FirmwareInstaller {
   /// different questions: the stream is what the screen follows, and the
   /// return is what the caller acts on afterwards.
   ///
-  /// Three outcomes reach a caller - [UpdateDone], [UpdateError] and
-  /// [UpdateWaitingForReconnect], the last being a DFU flash the user has to
-  /// power-cycle out of. Which of them happened used to be knowable only by
+  /// Four outcomes reach a caller - [UpdateDone], [UpdateError],
+  /// [UpdateDownloadFailed] and [UpdateWaitingForReconnect], the last being a
+  /// DFU flash the user has to power-cycle out of. Which of them happened used to be knowable only by
   /// inspecting the last state the button had seen, and that worked solely
   /// because `UpdateWaitingForReconnect` is terminal: one trailing emission
   /// anywhere and #118's latch came back silently, with every test still
   /// green. #132.
   ///
-  /// Never throws, as before: every failure inside arrives as an
-  /// [UpdateError], which is also why the caller's own try/catch around this
+  /// Never throws, as before: every failure inside arrives as one of the two
+  /// failed outcomes, which is also why the caller's own try/catch around this
   /// call could go.
   /// Timed as one operation - ADR 0013 §2 - and timed from **outside**
   /// `runTask`, so the span covers the wait in the request queue as well as
@@ -69,8 +69,8 @@ class FirmwareInstaller {
   /// behind a long file listing is exactly the case where the two differ.
   ///
   /// `trace.failed()` rather than a throw, because this method is documented
-  /// as never throwing: every fault arrives as an [UpdateError]. Without that
-  /// call every failed install would be a successful transaction, which is
+  /// as never throwing: every fault arrives as an outcome. Without that call
+  /// every failed install would be a successful transaction, which is
   /// worse than none - a real duration with a false verdict.
   ///
   /// `outcome` carries the state's type and nothing from inside it. The error
@@ -228,12 +228,10 @@ class FirmwareInstaller {
       return _report(onState, UpdateError(_refusalMessage(e)));
     } on FirmwareDownloadException catch (e, st) {
       // The user's network, at the level the list of versions failing the
-      // same way has. The cause is only here: the UI is given the sentence.
-      LogService.warn('$_tag update failed: $e\n$st');
-      return _report(
-        onState,
-        UpdateDownloadFailed(l10n.fwuDescDownloadFailed(e.host)),
-      );
+      // same way has. The cause is only here: the UI is given the server.
+      trace.failed('download');
+      LogService.warn('$_tag update failed: ${LogService.describe(e, st)}');
+      return _report(onState, UpdateDownloadFailed(e.host));
     } catch (e, st) {
       // error rather than the commentary helper: UpdateError hands the UI
       // e.toString() and no stack, so this is the only place the stack for

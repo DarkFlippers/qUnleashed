@@ -40,7 +40,11 @@ class RemoteFirmwareSource implements FirmwareSource {
     void Function(double progress) onProgress,
   ) async {
     final parser = parserForEntry(entry);
-    await _reaching(Uri.parse(parser.directoryUrl), parser.get);
+    await _reaching(
+      Uri.parse(parser.directoryUrl),
+      parser.get,
+      isNetwork: isDirectoryNetworkFailure,
+    );
 
     final version = parser.getLatestVersionById(channelId);
     if (version == null) {
@@ -68,12 +72,13 @@ class RemoteFirmwareSource implements FirmwareSource {
   /// saying. #687.
   static Future<void> _reaching(
     Uri uri,
-    Future<Object?> Function() request,
-  ) async {
+    Future<Object?> Function() request, {
+    bool Function(Object e) isNetwork = isNetworkFailure,
+  }) async {
     try {
       await request();
     } catch (e, st) {
-      if (!isNetworkFailure(e)) rethrow;
+      if (!isNetwork(e)) rethrow;
       Error.throwWithStackTrace(FirmwareDownloadException(uri.host, e), st);
     }
   }

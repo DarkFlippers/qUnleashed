@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../components/config.dart';
-import '../../../services/http/app_http.dart';
 import '../../../services/logging.dart';
 import 'directory.dart';
 
@@ -183,7 +182,7 @@ class FirmwareRepository extends ChangeNotifier {
   ///
   /// [press] numbers a press of retry, which is said every time: see [retry].
   void _recordFailure(String key, Object e, StackTrace st, {int? press}) {
-    final network = _isNetwork(e);
+    final network = isDirectoryNetworkFailure(e);
     final reason = '$e';
     final previous = _failed[key];
     _failed[key] = (reason: reason, network: network);
@@ -203,21 +202,4 @@ class FirmwareRepository extends ChangeNotifier {
       LogService.error(message);
     }
   }
-
-  /// Whether [e] is the user's network rather than the app's own doing.
-  ///
-  /// [isNetworkFailure], and one more.
-  ///
-  /// [FormatException] counts, which is the one judgement call here. A body
-  /// that will not parse as JSON at all is a captive portal or a proxy far
-  /// more often than a feed regression, because the feed is machine-generated.
-  /// A feed that really did change shape parses and then yields nothing the
-  /// reader can use, which arrives as a `FirmwareDirectoryUnreadable` - a type
-  /// kept deliberately outside this list, and outside `FormatException`, so
-  /// that it is filed as the app's own problem. Leave it out.
-  ///
-  /// Which of these reach here at all with a copy on disk: see
-  /// [FirmwareFetchState.failed].
-  static bool _isNetwork(Object e) =>
-      isNetworkFailure(e) || e is FormatException;
 }

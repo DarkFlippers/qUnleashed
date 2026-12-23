@@ -6,7 +6,6 @@ import 'package:crypto/crypto.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/components/config.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
@@ -17,6 +16,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
 import 'fake_device.dart';
+import 'firmware_fixture.dart' show channelJson, feed, unleashed, versionJson;
 import 'kept_lines.dart';
 import 'sentry_capture.dart';
 
@@ -690,35 +690,31 @@ void main() {
 
     setUp(() async {
       server = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
-      AppHttp.idleDeadline = const Duration(milliseconds: 300);
+      AppHttp.idleDeadline = const Duration(milliseconds: 50);
       addTearDown(() async {
         AppHttp.debugResetDeadlines();
         parser.clearCache();
         await server.close(force: true);
       });
       parser.seedCache(
-        FirmwareDirectory(
-          channels: [
-            FirmwareDirectoryChannel(
-              id: 'release',
-              title: 'Release',
-              description: '',
-              versions: [
-                FirmwareVersion(
-                  version: 'unlshd-098',
-                  changelog: '',
-                  files: [
-                    FirmwareFile(
-                      url: 'http://127.0.0.1:${server.port}/fw.tgz',
-                      target: 'f7',
-                      type: 'update_tgz',
-                      sha256: null,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+        FirmwareDirectoryReader().read(
+          feed([
+            channelJson('release', [
+              versionJson(
+                'unlshd-098',
+                files: [
+                  {
+                    'url': 'http://127.0.0.1:${server.port}/fw.tgz',
+                    'target': 'f7',
+                    'type': 'update_tgz',
+                    // The feed has to give one, and no build here arrives
+                    // for it to be checked against.
+                    'sha256': '0' * 64,
+                  },
+                ],
+              ),
+            ]),
+          ]),
         ),
       );
     });
@@ -729,12 +725,7 @@ void main() {
     ) {
       server.listen((request) => answer(request.response));
       return FirmwareInstaller.install(
-        source: RemoteFirmwareSource(
-          entry: QAppConfig.firmware.firmwares.firstWhere(
-            (f) => f.shortName == 'unlshd',
-          ),
-          channelId: 'release',
-        ),
+        source: RemoteFirmwareSource(entry: unleashed, channelId: 'release'),
         client: client,
         onState: states.add,
       );
@@ -751,8 +742,7 @@ void main() {
     test('names the server that went quiet, not the exception', () async {
       final outcome = await flashFromServer(stall);
 
-      expect(outcome, isA<UpdateDownloadFailed>());
-      expect(errorText(), l10n.fwuDescDownloadFailed('127.0.0.1'));
+      expect((outcome as UpdateDownloadFailed).host, '127.0.0.1');
       expect(client.uploaded, isEmpty);
     });
 
@@ -774,8 +764,8 @@ void main() {
 
       await flashFromServer(stall);
 
-      expect(sent.single.data['outcome'], 'UpdateDownloadFailed');
       expect(sent.single.status, isNot('ok'));
+      expect(sent.single.data['failure'], 'download');
     });
 
     // A CDN refusing the region, and one that cannot reach its own server.
@@ -801,24 +791,30 @@ void main() {
       });
 
       expect(outcome, isA<UpdateError>());
-      expect(outcome, isNot(isA<UpdateDownloadFailed>()));
       expect(keptLevelOf(keptAbout('update failed').single), KeptLevel.error);
     });
 
-    test('names the other server when the list is what failed', () async {
-      parser.clearCache();
-      final fetchJson = parser.fetchJson;
-      addTearDown(() => parser.fetchJson = fetchJson);
-      parser.fetchJson = (_) async => throw const io.SocketException('down');
+    // The second is a proxy's login page: not JSON, and for the list that is
+    // the network, as it is to the card's own fetch of it.
+    for (final error in const [
+      io.SocketException('down'),
+      FormatException('<html>'),
+    ]) {
+      test('names the other server when the list fails with a '
+          '${error.runtimeType}', () async {
+        parser.clearCache();
+        final fetchJson = parser.fetchJson;
+        addTearDown(() => parser.fetchJson = fetchJson);
+        parser.fetchJson = (_) async => throw error;
 
-      final outcome = await flashFromServer(stall);
+        final outcome = await flashFromServer(stall);
 
-      expect(outcome, isA<UpdateDownloadFailed>());
-      expect(
-        errorText(),
-        l10n.fwuDescDownloadFailed(Uri.parse(parser.directoryUrl).host),
-      );
-    });
+        expect(
+          (outcome as UpdateDownloadFailed).host,
+          Uri.parse(parser.directoryUrl).host,
+        );
+      });
+    }
 
     // An IOException as well, and nothing a VPN would help with.
     test('does not count a full disk', () {
