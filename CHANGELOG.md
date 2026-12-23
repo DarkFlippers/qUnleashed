@@ -2,3 +2,4 @@
 - Version: 0.19.1
 ## Other changes
 - Telemetry: **Reports from Windows and Linux carry the install ID, so their users are counted** (by @mishamyte | PR #699 | Closes #698)
+- Firmware: **A build that can't be downloaded says why on the card, suggests a VPN or proxy, and offers a file instead** (by @mishamyte | PR #701 | Closes #687)

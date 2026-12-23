@@ -6,10 +6,13 @@ import 'package:crypto/crypto.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/config.dart';
+import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
@@ -675,6 +678,148 @@ void main() {
       await flash(archiveOf(files));
 
       expect(errorText(), contains('link lost'));
+    });
+  });
+
+  // The button words these for the user and keeps them on the card, so what
+  // counts as one is decided here. Against a server rather than a source that
+  // throws: which failures a blocked network produces is the point. #687.
+  group('a build that cannot be downloaded', () {
+    final parser = UnleashedParser.instance;
+    late io.HttpServer server;
+
+    setUp(() async {
+      server = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
+      AppHttp.idleDeadline = const Duration(milliseconds: 300);
+      addTearDown(() async {
+        AppHttp.debugResetDeadlines();
+        parser.clearCache();
+        await server.close(force: true);
+      });
+      parser.seedCache(
+        FirmwareDirectory(
+          channels: [
+            FirmwareDirectoryChannel(
+              id: 'release',
+              title: 'Release',
+              description: '',
+              versions: [
+                FirmwareVersion(
+                  version: 'unlshd-098',
+                  changelog: '',
+                  files: [
+                    FirmwareFile(
+                      url: 'http://127.0.0.1:${server.port}/fw.tgz',
+                      target: 'f7',
+                      type: 'update_tgz',
+                      sha256: null,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    });
+
+    /// Installs the release build, with [answer] as the server's reply.
+    Future<UpdateState> flashFromServer(
+      Future<void> Function(io.HttpResponse response) answer,
+    ) {
+      server.listen((request) => answer(request.response));
+      return FirmwareInstaller.install(
+        source: RemoteFirmwareSource(
+          entry: QAppConfig.firmware.firmwares.firstWhere(
+            (f) => f.shortName == 'unlshd',
+          ),
+          channelId: 'release',
+        ),
+        client: client,
+        onState: states.add,
+      );
+    }
+
+    /// Every report in Sentry is this one: the server takes the connection,
+    /// answers, and then nothing more arrives.
+    Future<void> stall(io.HttpResponse response) async {
+      response.contentLength = 1024;
+      response.add(List.filled(16, 0));
+      await response.flush();
+    }
+
+    test('names the server that went quiet, not the exception', () async {
+      final outcome = await flashFromServer(stall);
+
+      expect(outcome, isA<UpdateDownloadFailed>());
+      expect(errorText(), l10n.fwuDescDownloadFailed('127.0.0.1'));
+      expect(client.uploaded, isEmpty);
+    });
+
+    // The user's network is an expected way to run this app; see
+    // `FirmwareRepository._recordFailure`, which rules the same for the list.
+    // The cause is only in this line, so it has to be all of it.
+    test('keeps the cause, at warn', () async {
+      await flashFromServer(stall);
+
+      final line = keptAbout('update failed').single;
+      expect(line, contains('from 127.0.0.1'));
+      expect(line, contains('TimeoutException'));
+      expect(line, contains('/fw.tgz'));
+      expect(keptLevelOf(line), KeptLevel.warning);
+    });
+
+    test('is still a failed install on its span', () async {
+      final sent = await captureTransactions();
+
+      await flashFromServer(stall);
+
+      expect(sent.single.data['outcome'], 'UpdateDownloadFailed');
+      expect(sent.single.status, isNot('ok'));
+    });
+
+    // A CDN refusing the region.
+    test('counts a server that refuses this network', () async {
+      final outcome = await flashFromServer((response) async {
+        response.statusCode = io.HttpStatus.forbidden;
+        await response.close();
+      });
+
+      expect(outcome, isA<UpdateDownloadFailed>());
+    });
+
+    // Gone for everybody, so a VPN is the wrong advice, and it is ours to
+    // hear about.
+    test('does not count a build that is not there', () async {
+      final outcome = await flashFromServer((response) async {
+        response.statusCode = io.HttpStatus.notFound;
+        await response.close();
+      });
+
+      expect(outcome, isA<UpdateError>());
+      expect(outcome, isNot(isA<UpdateDownloadFailed>()));
+      expect(keptLevelOf(keptAbout('update failed').single), KeptLevel.error);
+    });
+
+    test('names the other server when the list is what failed', () async {
+      parser.clearCache();
+      final fetchJson = parser.fetchJson;
+      addTearDown(() => parser.fetchJson = fetchJson);
+      parser.fetchJson = (_) async => throw const io.SocketException('down');
+
+      final outcome = await flashFromServer(stall);
+
+      expect(outcome, isA<UpdateDownloadFailed>());
+      expect(
+        errorText(),
+        l10n.fwuDescDownloadFailed(Uri.parse(parser.directoryUrl).host),
+      );
+    });
+
+    // An IOException as well, and nothing a VPN would help with.
+    test('does not count a full disk', () {
+      expect(isNetworkFailure(const io.FileSystemException('full')), isFalse);
+      expect(isNetworkFailure(const io.SocketException('down')), isTrue);
     });
   });
 

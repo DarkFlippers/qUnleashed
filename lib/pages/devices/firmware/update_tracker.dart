@@ -13,6 +13,9 @@ import 'update_state.dart';
 ///
 /// Keyed by the device and by the firmware entry that started the update, so
 /// what shows the progress is the button that would have started it.
+///
+/// A download that failed is held here too, until the next update on that
+/// device: see `_onState` in the button.
 class FirmwareUpdateTracker extends ChangeNotifier {
   FirmwareUpdateTracker._();
 

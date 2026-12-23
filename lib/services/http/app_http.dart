@@ -21,6 +21,29 @@ class AppHttpException implements Exception {
       'AppHttpException($statusCode, $url${body == null ? '' : ', $body'})';
 }
 
+/// Whether [e] is the network between the app and a server, rather than a
+/// fault of the app's own or of what the server holds.
+///
+/// [io.IOException] rather than `SocketException`, so a TLS handshake, a
+/// truncated response and a redirect loop are covered too: a stale root
+/// certificate or a skewed clock is somebody's network. A
+/// [io.FileSystemException] is one as well, and is not: a download that ran
+/// out of disk is no reason to send anybody after their connection.
+///
+/// An error status counts, except one saying the document is not there. A
+/// 403 or a 451 is the server or its CDN refusing this network or region,
+/// and a 5xx passes; a 404 or 410 is the document having moved, for every
+/// user at once, and no retry brings it back. A block page from the user's own
+/// network rarely poses as one: over HTTPS it fails the handshake, unless a
+/// proxy the OS trusts is inspecting the traffic - and those answer 403, or
+/// 200 with a page of HTML.
+bool isNetworkFailure(Object e) =>
+    (e is io.IOException && e is! io.FileSystemException) ||
+    e is TimeoutException ||
+    (e is AppHttpException && !_gone.contains(e.statusCode));
+
+const _gone = {io.HttpStatus.notFound, io.HttpStatus.gone};
+
 /// One finished HTTP exchange, for whoever is recording them.
 ///
 /// A value rather than a span, because `AppHttp` must not import the Sentry

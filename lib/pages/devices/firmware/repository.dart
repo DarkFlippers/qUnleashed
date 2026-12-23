@@ -207,9 +207,11 @@ class FirmwareRepository extends ChangeNotifier {
 
   /// Whether [e] is the user's network rather than the app's own doing.
   ///
-  /// [IOException] rather than `SocketException`, so a TLS handshake, a
-  /// truncated response and a redirect loop are covered too: a stale root
-  /// certificate or a skewed clock is somebody's network, not a broken feed.
+  /// [isNetworkFailure], and two more that a feed can fail with.
+  ///
+  /// [FileSystemException] is the disk cache failing around the request. It is
+  /// not the network, but it is not a broken feed either, and of the two this
+  /// is the answer that offers a retry.
   ///
   /// [FormatException] counts, which is the one judgement call here. A body
   /// that will not parse as JSON at all is a captive portal or a proxy far
@@ -219,20 +221,8 @@ class FirmwareRepository extends ChangeNotifier {
   /// kept deliberately outside this list, and outside `FormatException`, so
   /// that it is filed as the app's own problem. Leave it out.
   ///
-  /// An error status counts, except one saying the document is not there. A
-  /// 403 or a 451 is the server or its CDN refusing this network or region,
-  /// and a 5xx passes; a 404 or 410 is the feed having moved, for every user
-  /// at once, and no retry brings it back. A block page from the user's own
-  /// network rarely poses as one: over HTTPS it fails the handshake, unless a
-  /// proxy the OS trusts is inspecting the traffic - and those answer 403, or
-  /// 200 with a page of HTML, both counted here as the network. Which of
-  /// these reach here at all with a copy on disk: see
+  /// Which of these reach here at all with a copy on disk: see
   /// [FirmwareFetchState.failed].
   static bool _isNetwork(Object e) =>
-      e is IOException ||
-      e is TimeoutException ||
-      (e is AppHttpException && !_gone.contains(e.statusCode)) ||
-      e is FormatException;
-
-  static const _gone = {404, 410};
+      isNetworkFailure(e) || e is FileSystemException || e is FormatException;
 }

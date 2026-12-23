@@ -69,3 +69,14 @@ class UpdateError extends UpdateState {
   const UpdateError(this.message);
   final String message;
 }
+
+/// The build could not be fetched from its server, so nothing was sent to the
+/// Flipper.
+///
+/// Apart from the other errors because it is the one the user can act on from
+/// the card - another network, a VPN, a file - so [message] is a sentence
+/// that says so, and the card keeps it rather than only flashing it past in a
+/// toast. #687.
+class UpdateDownloadFailed extends UpdateError {
+  const UpdateDownloadFailed(super.message);
+}

@@ -226,6 +226,15 @@ class FirmwareInstaller {
         LogService.caught(line);
       }
       return _report(onState, UpdateError(_refusalMessage(e)));
+    } on FirmwareDownloadException catch (e, st) {
+      // The user's network, at the level the list of versions failing the
+      // same way has. The cause and its stack are only here: the UI is given
+      // the sentence.
+      LogService.warn('$_tag update failed: $e\n$st');
+      return _report(
+        onState,
+        UpdateDownloadFailed(l10n.fwuDescDownloadFailed(e.host)),
+      );
     } catch (e, st) {
       // error rather than the commentary helper: UpdateError hands the UI
       // e.toString() and no stack, so this is the only place the stack for

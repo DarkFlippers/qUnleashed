@@ -40,7 +40,7 @@ class RemoteFirmwareSource implements FirmwareSource {
     void Function(double progress) onProgress,
   ) async {
     final parser = parserForEntry(entry);
-    await parser.get();
+    await _reaching(Uri.parse(parser.directoryUrl), parser.get);
 
     final version = parser.getLatestVersionById(channelId);
     if (version == null) {
@@ -55,9 +55,27 @@ class RemoteFirmwareSource implements FirmwareSource {
     }
 
     final tgzPath = '$tmpDir/update.tgz';
-    await _download(tgzFile.url, tgzPath, onProgress);
+    final url = Uri.parse(tgzFile.url);
+    await _reaching(url, () => _download(url, tgzPath, onProgress));
     await _verifySha256(tgzPath, tgzFile.sha256);
     return tgzPath;
+  }
+
+  /// Runs [request], naming the server when the network is what failed it.
+  ///
+  /// The list of versions and the archives are on different hosts, and a
+  /// network can block one of them alone, so which one it was is worth
+  /// saying. #687.
+  static Future<void> _reaching(
+    Uri uri,
+    Future<Object?> Function() request,
+  ) async {
+    try {
+      await request();
+    } catch (e, st) {
+      if (!isNetworkFailure(e)) rethrow;
+      Error.throwWithStackTrace(FirmwareDownloadException(uri.host, e), st);
+    }
   }
 
   // This archive gets flashed to the device; a truncated or tampered download
@@ -78,12 +96,12 @@ class RemoteFirmwareSource implements FirmwareSource {
       sha256.convert(io.File(path).readAsBytesSync()).toString();
 
   static Future<void> _download(
-    String url,
+    Uri url,
     String savePath,
     void Function(double progress) onProgress,
   ) async {
     await AppHttp.downloadToFile(
-      Uri.parse(url),
+      url,
       savePath,
       onProgress: (received, total) {
         if (total != null && total > 0) onProgress(received / total);
@@ -111,6 +129,18 @@ class LocalFirmwareSource implements FirmwareSource {
     }
     return path;
   }
+}
+
+/// The build could not be fetched: the network between the app and [host]
+/// failed, or [host] is blocked on it.
+class FirmwareDownloadException implements Exception {
+  const FirmwareDownloadException(this.host, this.cause);
+
+  final String host;
+  final Object cause;
+
+  @override
+  String toString() => 'could not download from $host: $cause';
 }
 
 class FirmwareSourceException implements Exception {
