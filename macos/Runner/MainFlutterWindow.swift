@@ -75,22 +75,24 @@ enum RendererPolicy {
   }
 }
 
-/// Hands the engine `RendererPolicy`'s choice.
+/// Hands the engine `RendererPolicy`'s choice, and the Unicode data a subclass
+/// would otherwise lose.
 ///
-/// `enableImpeller` is declared only in the engine's private
-/// FlutterDartProject_Internal.h, where it reads the Info.plist key; a
-/// universal build has one Info.plist for both architectures, so the key
-/// cannot choose per Mac. Swift cannot see the declaration, hence no
-/// `override`, but the engine reads it through Objective-C dispatch and gets
-/// this one.
+/// The engine's own `enableImpeller` reads the Info.plist key; a universal
+/// build has one Info.plist for both architectures, so the key cannot choose
+/// per Mac. It and `ICUDataPath` are declared only in the engine's private
+/// FlutterDartProject_Internal.h. Swift cannot see them there, hence no
+/// `override`, but the engine reads both through Objective-C dispatch and gets
+/// these.
 ///
 /// Nothing runs RunnerTests: no job in `.github/workflows` invokes
 /// `xcodebuild test`, and `flutter build macos` builds this target and not
 /// that one. So the guard that actually fires on a Flutter upgrade is
-/// `test/macos_renderer_guard_test.dart`, which pins the SDK version and the
-/// one construction site below; RunnerTests is a check for whoever next opens
-/// Xcode. An engine that stops reading this selector is caught by neither -
-/// only by the upgrade that guard forces someone to look at.
+/// `test/macos_renderer_guard_test.dart`, which pins the SDK version, the one
+/// construction site above and both overrides; RunnerTests is a check for
+/// whoever next opens Xcode. An engine that stops reading either selector is
+/// caught by neither - only by the upgrade that guard forces someone to look
+/// at.
 final class RendererDartProject: FlutterDartProject {
 
   private let impellerEnabled: Bool
@@ -110,7 +112,8 @@ final class RendererDartProject: FlutterDartProject {
   /// subclass that is the app, and the file is in FlutterMacOS.framework. The
   /// getter then returns nil, the engine starts without the data, and long text
   /// breaks in the middle of a word on every Mac (#688). So look where the
-  /// engine's class lives.
+  /// engine's class lives. `.github/scripts/build/macos.sh` checks that the
+  /// file is there.
   @objc(ICUDataPath) var icuDataPath: String? {
     Bundle(for: FlutterDartProject.self).path(forResource: "icudtl.dat", ofType: nil)
   }
