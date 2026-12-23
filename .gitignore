@@ -28,6 +28,8 @@ lib/modules/flipengine
 # maintainer makes by hand wherever they ran `keytool`.
 *.jks
 *.keystore
+*.p12
+*.pfx
 
 # MacOS
 .DS_Store
