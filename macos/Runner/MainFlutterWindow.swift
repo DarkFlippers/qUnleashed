@@ -78,11 +78,9 @@ enum RendererPolicy {
 /// Hands the engine `RendererPolicy`'s choice, and the Unicode data a subclass
 /// would otherwise lose.
 ///
-/// The engine's own `enableImpeller` reads the Info.plist key; a universal
-/// build has one Info.plist for both architectures, so the key cannot choose
-/// per Mac. It and `ICUDataPath` are declared only in the engine's private
+/// Both getters are declared only in the engine's private
 /// FlutterDartProject_Internal.h. Swift cannot see them there, hence no
-/// `override`, but the engine reads both through Objective-C dispatch and gets
+/// `override`, but the engine reads them through Objective-C dispatch and gets
 /// these.
 ///
 /// Nothing runs RunnerTests: no job in `.github/workflows` invokes
@@ -102,18 +100,19 @@ final class RendererDartProject: FlutterDartProject {
     super.init(precompiledDartBundle: nil)
   }
 
-  // The selector is spelled out so renaming the Swift property for style
-  // cannot silently stop overriding the engine's.
+  // The engine's own getter reads the Info.plist key, and a universal build has
+  // one Info.plist for both architectures, so the key cannot choose per Mac.
+  // The selector is spelled out, here and below, so renaming the Swift property
+  // for style cannot silently stop overriding the engine's.
   @objc(enableImpeller) var enableImpeller: Bool { impellerEnabled }
 
   /// The Unicode data the engine breaks lines and finds words with.
   ///
-  /// The engine's own getter looks in the bundle of `[self class]`. For this
-  /// subclass that is the app, and the file is in FlutterMacOS.framework. The
-  /// getter then returns nil, the engine starts without the data, and long text
-  /// breaks in the middle of a word on every Mac (#688). So look where the
-  /// engine's class lives. `.github/scripts/build/macos.sh` checks that the
-  /// file is there.
+  /// The engine's own getter looks in the bundle of `[self class]`, which for
+  /// this subclass is the app, not FlutterMacOS.framework. It returns nil, the
+  /// engine starts anyway, and long text breaks in the middle of a word on
+  /// every Mac (#688). `.github/scripts/build/macos.sh` checks that the file is
+  /// there.
   @objc(ICUDataPath) var icuDataPath: String? {
     Bundle(for: FlutterDartProject.self).path(forResource: "icudtl.dat", ofType: nil)
   }

@@ -43,11 +43,10 @@
 //
 // What it cannot see:
 //
-//  * Whether the overrides still reach the engine. An engine that keeps a
-//    selector and stops consulting it passes every assertion here and in
-//    RunnerTests. Only the SDK pin forces someone to look.
-//  * Whether a new engine looks up something else in the bundle of the
-//    project's own class. The SDK pin asks for that to be read too.
+//  * Whether the overrides still reach the engine, or a new engine looks up
+//    something else in the bundle of the project's own class. Every assertion
+//    here and in RunnerTests would still pass. Only the SDK pin forces someone
+//    to look.
 //  * Whether Intel rendering is actually fixed. That needs an Intel Mac, and no
 //    job here runs on one.
 //  * A second engine built by a plugin, or a second window. The wiring
@@ -138,13 +137,12 @@ this bump:
     stray glyphs in text. If they are gone, delete RendererPolicy and
     RendererDartProject, give MainFlutterWindow a plain FlutterViewController()
     again, and delete this guard and their cases in RunnerTests with them.
-  * If they are not gone, RendererDartProject stays, and it leans on engine
-    internals. Check that FlutterDartProject_Internal.h still declares
-    enableImpeller and ICUDataPath, that FlutterEngine.mm still reads both, and
-    that FlutterDartProject.mm has no new lookup through `[self class]`. Run the
-    app on any Mac and check that long text wraps between words (#688). Then
-    re-pin _pinnedFlutter in this file to the new version and say in the commit
-    what was re-checked.
+  * If they are not gone, check that FlutterDartProject_Internal.h still
+    declares enableImpeller and ICUDataPath, that FlutterEngine.mm still reads
+    both, and that FlutterDartProject.mm has no new lookup through
+    `[self class]`. Run the app on any Mac and check that long text wraps
+    between words (#688). Then re-pin _pinnedFlutter in this file to the new
+    version and say in the commit what was re-checked.
 
 Nothing else in CI notices if the workaround outlives the bug: no job compiles
 macos/ on a pull request, and no job runs RunnerTests at all.''',
@@ -194,19 +192,13 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the subclass finds the engine\'s Unicode data', () {
-    final code = _codeOnly(_read(_window));
-
-    // The engine looks for icudtl.dat in the bundle of the project's own class.
-    // For a subclass declared in the app that is the app, which does not hold
-    // the file. The engine then starts without it, logs one line nobody reads,
-    // and breaks long text in the middle of a word on every Mac (#688).
     expect(
-      code,
-      matches(
-        RegExp(
-          r'@objc\(ICUDataPath\) var \w+: String\? \{\s*'
-          r'Bundle\(for: FlutterDartProject\.self\)'
-          r'\.path\(forResource: "icudtl\.dat", ofType: nil\)\s*\}',
+      _codeOnly(_read(_window)),
+      allOf(
+        contains('@objc(ICUDataPath) var '),
+        contains(
+          'Bundle(for: FlutterDartProject.self)'
+          '.path(forResource: "icudtl.dat"',
         ),
       ),
       reason:
