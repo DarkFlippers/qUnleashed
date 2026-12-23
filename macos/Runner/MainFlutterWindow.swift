@@ -103,4 +103,15 @@ final class RendererDartProject: FlutterDartProject {
   // The selector is spelled out so renaming the Swift property for style
   // cannot silently stop overriding the engine's.
   @objc(enableImpeller) var enableImpeller: Bool { impellerEnabled }
+
+  /// The Unicode data the engine breaks lines and finds words with.
+  ///
+  /// The engine's own getter looks in the bundle of `[self class]`. For this
+  /// subclass that is the app, and the file is in FlutterMacOS.framework. The
+  /// getter then returns nil, the engine starts without the data, and long text
+  /// breaks in the middle of a word on every Mac (#688). So look where the
+  /// engine's class lives.
+  @objc(ICUDataPath) var icuDataPath: String? {
+    Bundle(for: FlutterDartProject.self).path(forResource: "icudtl.dat", ofType: nil)
+  }
 }

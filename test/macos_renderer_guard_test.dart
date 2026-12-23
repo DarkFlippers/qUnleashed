@@ -181,6 +181,29 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
     );
   });
 
+  test('the subclass finds the engine\'s Unicode data', () {
+    final code = _codeOnly(_read(_window));
+
+    // The engine looks for icudtl.dat in the bundle of the project's own class.
+    // For a subclass declared in the app that is the app, which does not hold
+    // the file. The engine then starts without it, logs one line nobody reads,
+    // and breaks long text in the middle of a word on every Mac (#688).
+    expect(
+      code,
+      matches(
+        RegExp(
+          r'@objc\(ICUDataPath\) var \w+: String\? \{\s*'
+          r'Bundle\(for: FlutterDartProject\.self\)'
+          r'\.path\(forResource: "icudtl\.dat", ofType: nil\)\s*\}',
+        ),
+      ),
+      reason:
+          'RendererDartProject in $_window no longer points the engine at '
+          'icudtl.dat inside FlutterMacOS.framework, so line breaks fall in the '
+          'middle of words on every Mac. See #688.',
+    );
+  });
+
   test('no build commits a renderer choice for every Mac', () {
     var checked = 0;
     for (final path in _plistCarriers) {
