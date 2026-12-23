@@ -408,10 +408,11 @@ class FakeFlipperClient with FlipperRpcFake implements FlipperClient {
   @override
   Stream<FlipperConnectionState> get connectionStream => _connection.stream;
 
-  /// One Flipper for the fake's whole life, so the update tracker has a device
-  /// to hold the flash against.
+  /// One Flipper for the fake's whole life unless a test says otherwise, so the
+  /// update tracker has a device to hold the flash against. Null is a client
+  /// that has not connected to anything yet.
   @override
-  String? get scopedDeviceId => 'fake';
+  String? scopedDeviceId = 'fake';
 
   /// Nothing connected at construction, which is load-bearing twice over:
   /// `DeviceController` reads it once in its constructor, and

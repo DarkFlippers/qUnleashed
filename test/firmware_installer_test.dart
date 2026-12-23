@@ -6,14 +6,17 @@ import 'package:crypto/crypto.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 
 import 'fake_device.dart';
+import 'firmware_fixture.dart' show channelJson, feed, unleashed, versionJson;
 import 'kept_lines.dart';
 import 'sentry_capture.dart';
 
@@ -675,6 +678,188 @@ void main() {
       await flash(archiveOf(files));
 
       expect(errorText(), contains('link lost'));
+    });
+  });
+
+  // The button words these for the user and keeps them on the card, so what
+  // counts as one is decided here. Against a server rather than a source that
+  // throws: which failures a blocked network produces is the point. #687.
+  group('a build that cannot be downloaded', () {
+    final parser = UnleashedParser.instance;
+    late io.HttpServer server;
+
+    setUp(() async {
+      server = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        AppHttp.debugResetDeadlines();
+        parser.clearCache();
+        await server.close(force: true);
+      });
+    });
+
+    /// Lists the release build as being on [server], under [checksum].
+    void list({required String checksum}) => parser.seedCache(
+      FirmwareDirectoryReader().read(
+        feed([
+          channelJson('release', [
+            versionJson(
+              'unlshd-098',
+              files: [
+                {
+                  'url': 'http://127.0.0.1:${server.port}/fw.tgz',
+                  'target': 'f7',
+                  'type': 'update_tgz',
+                  'sha256': checksum,
+                },
+              ],
+            ),
+          ]),
+        ]),
+      ),
+    );
+
+    /// Installs the release build, with [answer] as the server's reply. The
+    /// default [checksum] is no file's.
+    Future<UpdateState> flashFromServer(
+      Future<void> Function(io.HttpResponse response) answer, {
+      String? checksum,
+    }) {
+      list(checksum: checksum ?? '0' * 64);
+      server.listen((request) => answer(request.response));
+      return FirmwareInstaller.install(
+        source: RemoteFirmwareSource(entry: unleashed, channelId: 'release'),
+        client: client,
+        onState: states.add,
+      );
+    }
+
+    /// What the build in the #687 report ran into every time: the server takes
+    /// the connection, answers, and then nothing more arrives.
+    ///
+    /// The deadline is cut here and not for the group, so that a slow machine
+    /// cannot run into it with a body that does arrive.
+    Future<void> stall(io.HttpResponse response) async {
+      AppHttp.idleDeadline = const Duration(milliseconds: 50);
+      response.contentLength = 1024;
+      response.add(List.filled(16, 0));
+      await response.flush();
+    }
+
+    test('names the server that went quiet, not the exception', () async {
+      final outcome = await flashFromServer(stall);
+
+      expect((outcome as UpdateDownloadFailed).host, '127.0.0.1');
+      expect(client.uploaded, isEmpty);
+    });
+
+    // The user's network is an expected way to run this app; see
+    // `FirmwareRepository._recordFailure`, which rules the same for the list.
+    // The cause is only in this line, so it has to be all of it.
+    test('keeps the cause, at warn', () async {
+      await flashFromServer(stall);
+
+      final line = keptAbout('update failed').single;
+      expect(line, contains('from 127.0.0.1'));
+      expect(line, contains('TimeoutException'));
+      expect(line, contains('/fw.tgz'));
+      expect(keptLevelOf(line), KeptLevel.warning);
+    });
+
+    test('is still a failed install on its span', () async {
+      final sent = await captureTransactions();
+
+      await flashFromServer(stall);
+
+      expect(sent.single.status, isNot('ok'));
+      expect(sent.single.data['failure'], 'download');
+    });
+
+    // A CDN refusing the region, and one that cannot reach its own server.
+    for (final status in [io.HttpStatus.forbidden, io.HttpStatus.badGateway]) {
+      test('counts a server that answers $status', () async {
+        final outcome = await flashFromServer((response) async {
+          response.statusCode = status;
+          await response.close();
+        });
+
+        expect(outcome, isA<UpdateDownloadFailed>());
+        // From where it was thrown, which a stall has no trace of.
+        expect(keptAbout('update failed').single, contains('downloadToFile'));
+      });
+    }
+
+    // Not on the server for any network, so a VPN is the wrong advice, and it
+    // is ours to hear about.
+    test('does not count a build that is not there', () async {
+      final outcome = await flashFromServer((response) async {
+        response.statusCode = io.HttpStatus.notFound;
+        await response.close();
+      });
+
+      expect(outcome, isA<UpdateError>());
+      expect(keptLevelOf(keptAbout('update failed').single), KeptLevel.error);
+    });
+
+    // The second is a proxy's login page: not JSON, and for the list that is
+    // the network, as it is to the card's own fetch of it.
+    for (final error in const [
+      io.SocketException('down'),
+      FormatException('<html>'),
+    ]) {
+      test('names the other server when the list fails with a '
+          '${error.runtimeType}', () async {
+        final fetchJson = parser.fetchJson;
+        addTearDown(() => parser.fetchJson = fetchJson);
+        parser.fetchJson = (_) async => throw error;
+
+        final outcome = await FirmwareInstaller.install(
+          source: RemoteFirmwareSource(entry: unleashed, channelId: 'release'),
+          client: client,
+          onState: states.add,
+        );
+
+        expect(
+          (outcome as UpdateDownloadFailed).host,
+          Uri.parse(parser.directoryUrl).host,
+        );
+      });
+    }
+
+    // Complete, and not the build: a proxy's login page, or a file damaged on
+    // the way. The checksum is all that keeps it off the Flipper.
+    test('does not count, or install, a file with another checksum', () async {
+      final path = archiveOf({
+        'update.fuf': 'manifest',
+        'flipper.bin': 'image',
+      });
+      final outcome = await flashFromServer((response) async {
+        response.add(io.File(path).readAsBytesSync());
+        await response.close();
+      });
+
+      expect(outcome, isA<UpdateError>());
+      expect(errorText(), l10n.firmwareErrorChecksum);
+      expect(client.uploaded, isEmpty);
+    });
+
+    // The control for the whole group: the same server, with nothing wrong.
+    test('is installed when it does arrive', () async {
+      final build = io.File(
+        archiveOf({'update.fuf': 'manifest', 'flipper.bin': 'image'}),
+      ).readAsBytesSync();
+      final outcome = await flashFromServer((response) async {
+        response.add(build);
+        await response.close();
+      }, checksum: '${sha256.convert(build)}');
+
+      expect(outcome, isA<UpdateDone>());
+      expect(client.uploaded, isNotEmpty);
+    });
+
+    // An IOException as well, and nothing a VPN would help with.
+    test('does not count a full disk', () {
+      expect(isNetworkFailure(const io.FileSystemException('full')), isFalse);
+      expect(isNetworkFailure(const io.SocketException('down')), isTrue);
     });
   });
 

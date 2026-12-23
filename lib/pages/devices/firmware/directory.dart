@@ -574,6 +574,23 @@ class FirmwareDirectoryReader {
       raw is Map<String, dynamic> ? raw : null;
 }
 
+/// Whether [e], out of [FirmwareParser.fetch], is the user's network rather than
+/// the app's own doing: [isNetworkFailure], and one more.
+///
+/// [FormatException] counts, which is the one judgement call here. A body
+/// that will not parse as JSON at all is a captive portal or a proxy far
+/// more often than a feed regression, because the feed is machine-generated.
+/// A feed that really did change shape parses and then yields nothing the
+/// reader can use, which arrives as a [FirmwareDirectoryUnreadable] - a type
+/// kept deliberately outside this list, and outside [FormatException], so
+/// that it is filed as the app's own problem. Leave it out.
+///
+/// Which of these reach the card with a copy on disk: see
+/// [FirmwareFetchState.failed]. An install has no deadline over its fetch, so
+/// a server that says nothing gives it the copy instead.
+bool isDirectoryNetworkFailure(Object e) =>
+    isNetworkFailure(e) || e is FormatException;
+
 FirmwareParser parserForEntry(FirmwareEntry entry) => switch (entry.shortName) {
   'ofw' => OfwParser.instance,
   'unlshd' => UnleashedParser.instance,

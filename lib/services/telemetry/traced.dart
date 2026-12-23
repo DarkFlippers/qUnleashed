@@ -29,8 +29,8 @@ abstract interface class TraceScope {
   /// Says the operation did not do what was asked, though nothing threw.
   ///
   /// Several of the operations §2 names return a failure instead of raising
-  /// one - `FirmwareInstaller.install` is documented as never throwing, every
-  /// fault arriving as an `UpdateError`. Without this, every failed install
+  /// one - `FirmwareInstaller.install` answers a failed install with the
+  /// `UpdateState` it ended on. Without this, every failed install
   /// would be a successful transaction, which is worse than no transaction:
   /// the duration would be real and the verdict would be a lie.
   ///

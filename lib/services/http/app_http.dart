@@ -21,6 +21,31 @@ class AppHttpException implements Exception {
       'AppHttpException($statusCode, $url${body == null ? '' : ', $body'})';
 }
 
+/// Whether [e] is the network between the app and a server, rather than a
+/// fault of the app's own or of what the server holds.
+///
+/// [io.IOException] rather than `SocketException`, so a TLS handshake, a
+/// truncated response and a redirect loop are covered too: a stale root
+/// certificate or a skewed clock is somebody's network. A
+/// [io.FileSystemException] is one as well, and is not: a download that ran
+/// out of disk is no reason to send anybody after their connection.
+///
+/// An error status counts, except one saying the document is not there. A
+/// 403 or a 451 is the server or its CDN refusing this network or region,
+/// and a 5xx passes; a 404 or 410 is about the document - a feed that moved, a
+/// build the server has since replaced - and no other network has it either. A
+/// block page from the user's own network rarely poses as one: over HTTPS it
+/// fails the handshake, unless a proxy the OS trusts is inspecting the traffic
+/// - and those answer 403, which counts, or 200 with a page of HTML, which
+/// this cannot see: that is a [FormatException] to whoever reads JSON, and a
+/// file that fails its checksum, or does not unpack, to whoever downloads one.
+bool isNetworkFailure(Object e) =>
+    (e is io.IOException && e is! io.FileSystemException) ||
+    e is TimeoutException ||
+    (e is AppHttpException && !_gone.contains(e.statusCode));
+
+const _gone = {io.HttpStatus.notFound, io.HttpStatus.gone};
+
 /// One finished HTTP exchange, for whoever is recording them.
 ///
 /// A value rather than a span, because `AppHttp` must not import the Sentry
@@ -540,8 +565,9 @@ class AppHttp {
         if (res.statusCode < 200 || res.statusCode >= 300) {
           // Cancelled rather than left unread: an unread body keeps its
           // connection open and out of the pool. Not read into the exception
-          // either - the firmware screen shows this error's text, and an
-          // error page's HTML is no message.
+          // either - this error's text is logged, and shown for a firmware's
+          // 404 or a failed infrared library download, and an error page's
+          // HTML is no message.
           await res.listen(null).cancel();
           throw AppHttpException(res.statusCode, uri.toString());
         }
