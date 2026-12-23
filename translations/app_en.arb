@@ -2723,7 +2723,7 @@
 
   "fwuDescDownloadFailed": "Couldn''t download the firmware from {host}. Check your connection, or try a VPN or proxy: some networks block this server.",
   "@fwuDescDownloadFailed": {
-    "description": "Shown in a toast, and then kept under the firmware button, when the chosen build could not be downloaded: no connection, a network or country that blocks the server, or a server that stopped answering. The button above it tries again. A link under it offers installing from a .tgz file instead.",
+    "description": "Shown in a toast, and then kept under the firmware button, when the chosen build could not be downloaded: no connection, a network or country that blocks the server, or a server that failed or stopped answering. {host} is the address of that server. The button above it tries again. A link under it offers installing from a .tgz file instead.",
     "placeholders": {
       "host": {
         "type": "String",
@@ -2757,7 +2757,7 @@
   },
   "fwuInstallFromFile": "Install from a .tgz file",
   "@fwuInstallFromFile": {
-    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read, or after the chosen build could not be downloaded. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "Reinstall {version}?",
   "@fwuReinstallTitle": {

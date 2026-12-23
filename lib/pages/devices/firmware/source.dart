@@ -63,8 +63,8 @@ class RemoteFirmwareSource implements FirmwareSource {
 
   /// Runs [request], naming the server when the network is what failed it.
   ///
-  /// The list of versions and the archives are on different hosts, and a
-  /// network can block one of them alone, so which one it was is worth
+  /// Unleashed keeps its list of versions and its archives on different hosts,
+  /// and a network can block one of them alone, so which one it was is worth
   /// saying. #687.
   static Future<void> _reaching(
     Uri uri,
@@ -131,8 +131,8 @@ class LocalFirmwareSource implements FirmwareSource {
   }
 }
 
-/// The build could not be fetched: the network between the app and [host]
-/// failed, or [host] is blocked on it.
+/// The build, or the list it is looked up in, could not be fetched: the
+/// network between the app and [host] failed, or blocks it.
 class FirmwareDownloadException implements Exception {
   const FirmwareDownloadException(this.host, this.cause);
 

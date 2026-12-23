@@ -32,11 +32,13 @@ class AppHttpException implements Exception {
 ///
 /// An error status counts, except one saying the document is not there. A
 /// 403 or a 451 is the server or its CDN refusing this network or region,
-/// and a 5xx passes; a 404 or 410 is the document having moved, for every
-/// user at once, and no retry brings it back. A block page from the user's own
-/// network rarely poses as one: over HTTPS it fails the handshake, unless a
-/// proxy the OS trusts is inspecting the traffic - and those answer 403, or
-/// 200 with a page of HTML.
+/// and a 5xx passes; a 404 or 410 is about the document - a feed that moved, a
+/// build the server has since replaced - and no other network has it either. A
+/// block page from the user's own network rarely poses as one: over HTTPS it
+/// fails the handshake, unless a proxy the OS trusts is inspecting the traffic
+/// - and those answer 403, which counts, or 200 with a page of HTML, which
+/// this cannot see: that is a [FormatException] to whoever reads JSON, and a
+/// file that does not unpack to whoever downloads one.
 bool isNetworkFailure(Object e) =>
     (e is io.IOException && e is! io.FileSystemException) ||
     e is TimeoutException ||
@@ -563,8 +565,8 @@ class AppHttp {
         if (res.statusCode < 200 || res.statusCode >= 300) {
           // Cancelled rather than left unread: an unread body keeps its
           // connection open and out of the pool. Not read into the exception
-          // either - the firmware screen shows this error's text, and an
-          // error page's HTML is no message.
+          // either - a firmware's 404 is shown with this error's text, the
+          // rest are logged with it, and an error page's HTML is no message.
           await res.listen(null).cancel();
           throw AppHttpException(res.statusCode, uri.toString());
         }

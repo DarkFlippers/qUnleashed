@@ -16,6 +16,9 @@ import 'update_state.dart';
 ///
 /// A download that failed is held here too, until the next update on that
 /// device: see `_onState` in the button.
+///
+/// Nothing is held for a Flipper with no id, which is one in DFU that has not
+/// been connected to since launch.
 class FirmwareUpdateTracker extends ChangeNotifier {
   FirmwareUpdateTracker._();
 

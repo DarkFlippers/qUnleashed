@@ -70,13 +70,20 @@ class UpdateError extends UpdateState {
   final String message;
 }
 
-/// The build could not be fetched from its server, so nothing was sent to the
-/// Flipper.
+/// The build, or the list of versions it is looked up in, could not be
+/// fetched, so nothing was sent to the Flipper.
 ///
 /// Apart from the other errors because it is the one the user can act on from
 /// the card - another network, a VPN, a file - so [message] is a sentence
 /// that says so, and the card keeps it rather than only flashing it past in a
 /// toast. #687.
 class UpdateDownloadFailed extends UpdateError {
-  const UpdateDownloadFailed(super.message);
+  const UpdateDownloadFailed(super.message, {this.reinstallOf});
+
+  /// The version on the Flipper, when it was being installed again; null for
+  /// an install of anything else. The button fills it in.
+  ///
+  /// Under NO UPDATE this is what tells a reinstall that failed, which has to
+  /// say so, from another build that failed and is no longer the question.
+  final String? reinstallOf;
 }

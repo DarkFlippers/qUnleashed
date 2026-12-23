@@ -740,8 +740,8 @@ void main() {
       );
     }
 
-    /// Every report in Sentry is this one: the server takes the connection,
-    /// answers, and then nothing more arrives.
+    /// What the build in the #687 report ran into every time: the server takes
+    /// the connection, answers, and then nothing more arrives.
     Future<void> stall(io.HttpResponse response) async {
       response.contentLength = 1024;
       response.add(List.filled(16, 0));
@@ -778,18 +778,22 @@ void main() {
       expect(sent.single.status, isNot('ok'));
     });
 
-    // A CDN refusing the region.
-    test('counts a server that refuses this network', () async {
-      final outcome = await flashFromServer((response) async {
-        response.statusCode = io.HttpStatus.forbidden;
-        await response.close();
+    // A CDN refusing the region, and one that cannot reach its own server.
+    for (final status in [io.HttpStatus.forbidden, io.HttpStatus.badGateway]) {
+      test('counts a server that answers $status', () async {
+        final outcome = await flashFromServer((response) async {
+          response.statusCode = status;
+          await response.close();
+        });
+
+        expect(outcome, isA<UpdateDownloadFailed>());
+        // From where it was thrown, which a stall has no trace of.
+        expect(keptAbout('update failed').single, contains('downloadToFile'));
       });
+    }
 
-      expect(outcome, isA<UpdateDownloadFailed>());
-    });
-
-    // Gone for everybody, so a VPN is the wrong advice, and it is ours to
-    // hear about.
+    // Not on the server for any network, so a VPN is the wrong advice, and it
+    // is ours to hear about.
     test('does not count a build that is not there', () async {
       final outcome = await flashFromServer((response) async {
         response.statusCode = io.HttpStatus.notFound;

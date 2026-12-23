@@ -94,8 +94,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// ordinary comparison takes over - so keeping outcomes in the shared tracker
   /// would leave a "done" sitting on the button for the rest of the run.
   ///
-  /// The one exception is [UpdateDownloadFailed], which is in both: see
-  /// [_onState].
+  /// The exception is [UpdateDownloadFailed], which the tracker keeps and this
+  /// does not: see [_onState].
   UpdateState? _outcome;
 
   UpdateState? get _updateState =>
@@ -198,9 +198,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             ),
           ),
           // Links rather than the button: installing what is already there,
-          // or a file while the update server cannot be used, is the
-          // exception, and the button keeps what most people came for - the
-          // answer NO UPDATE, or the RETRY that may yet get one. #614, #627.
+          // or a file while a server cannot be used, is the exception, and the
+          // button keeps what most people came for - the answer NO UPDATE, the
+          // RETRY that may yet get one, or the install once more. #614, #627,
+          // #687.
           if (state.link case final link?)
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
@@ -255,10 +256,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// Fetches the directory again, showing CHECKING until the answer is in.
   ///
-  /// What the last file install ended as stays: [_afterError] already
-  /// resolves a failure with no version to the base state, whatever the
-  /// fetch is doing, and a version that comes back changes the card's key
-  /// for this button, which replaces this State.
+  /// What the last install ended as stays: a failure with no version already
+  /// resolves to the base state, whatever the fetch is doing, and a version
+  /// that comes back changes the card's key for this button, which replaces
+  /// this State.
   ///
   /// The inline message goes. A repair from the file link in DFU that did not
   /// bring the Flipper back leaves "power-cycle it and try again", which a
@@ -322,7 +323,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   );
 
   /// Installs an archive the user picks, on a channel that is not custom -
-  /// offered while the list of versions cannot be fetched or read.
+  /// offered while the list of versions cannot be fetched or read, and once a
+  /// build could not be downloaded.
   ///
   /// The custom channel's path, without moving the selection to it: choosing
   /// a channel is remembered across launches, and the next one, with the
@@ -423,6 +425,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
     device?.setRecovering(true);
 
+    // Read before the wait, during which what this button offers can change.
+    final reinstallOf =
+        source.isRemote && _installAction() == InstallAction.noUpdate
+        ? widget.deviceVersion
+        : null;
+
     // Captured before the flash starts, and used for every report it makes:
     // the progress belongs to the Flipper being written, not to whichever one
     // the user is looking at by the time a frame of it arrives.
@@ -442,7 +450,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       final outcome = await (widget.install ?? FirmwareInstaller.install)(
         source: source,
         client: widget.client,
-        onState: (state) => _onState(target, state),
+        onState: (state) => _onState(target, state, reinstallOf: reinstallOf),
       );
       // The outcome decides this, not a prediction made at press time. It used
       // to be guarded on `_dfuOnly` read before the archive was fetched, but
@@ -532,19 +540,29 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     });
   }
 
-  void _onState(String? target, UpdateState state) {
+  void _onState(String? target, UpdateState state, {String? reinstallOf}) {
+    if (state is UpdateDownloadFailed) {
+      state = UpdateDownloadFailed(state.message, reinstallOf: reinstallOf);
+    }
     // Recorded whether or not this button is still on screen: the page is torn
     // down and rebuilt on every device switch, and a flash that kept reporting
     // only while its button happened to exist is how the progress used to go
     // missing.
     //
-    // A failed download stays there as well, for whichever button is on screen
-    // next. A server that is blocked rather than down takes the connection and
-    // then sends nothing, so the wait is thirty seconds long - and choosing
-    // another variant or swiping to the other firmware in that time replaces
-    // this State, after which the failure reached nobody: DOWNLOAD went back
-    // to INSTALL without a word. #687.
-    if (_isOutcome(state) && state is! UpdateDownloadFailed) {
+    // A failed download stays there as well, until the next install on that
+    // Flipper. A block often lets the connection through and then stalls it,
+    // so the wait is [AppHttp.idleDeadline] long - and choosing another variant
+    // or swiping to the other firmware in that time replaces this State, after
+    // which the failure reached nobody: DOWNLOAD went back to INSTALL without
+    // a word. #687.
+    //
+    // Only there, so that no button is left with a copy of its own once
+    // another has installed something - the card is still mounted under the
+    // changelog page. A Flipper in DFU that nobody has connected to since
+    // launch has no id for the tracker to hold it under, and is the one case
+    // that falls back to [_outcome].
+    final kept = state is UpdateDownloadFailed && target != null;
+    if (_isOutcome(state) && !kept) {
       _tracker.clear(target);
     } else {
       _tracker.publish(target, widget.entry.shortName, state);
@@ -552,7 +570,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (!mounted) return;
     setState(() {
       _inlineMessage = null;
-      _outcome = _isOutcome(state) ? state : null;
+      _outcome = _isOutcome(state) && !kept ? state : null;
     });
     if (state is UpdateError) {
       QNotification.show(
@@ -641,7 +659,32 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     );
   }
 
-  _ResolvedButtonState _baseState() {
+  /// The install of the selected channel's build, and what [failed] adds to
+  /// it: why the last one did not download, and a file as the way round it.
+  ///
+  /// The reason stays rather than going with its toast, because the button is
+  /// what the user is looking at when they wonder why nothing happened.
+  _ResolvedButtonState _offer(
+    String label,
+    String description, {
+    UpdateDownloadFailed? failed,
+  }) => _ResolvedButtonState(
+    label: label,
+    color: _activeColor,
+    description: _inlineMessage ?? failed?.message ?? description,
+    enabled: true,
+    link: failed == null
+        ? null
+        : (label: l10n.fwuInstallFromFile, onTap: _installFromFile),
+  );
+
+  /// What the button says with no update running.
+  ///
+  /// [failed] is the last download on this Flipper, when it failed. It is
+  /// said where the button offers an install that downloads, and nowhere else:
+  /// the custom channel downloads nothing, a RETRY is about the list of
+  /// versions, and a state with nothing to press has a reason of its own.
+  _ResolvedButtonState _baseState({UpdateDownloadFailed? failed}) {
     final description = _inlineMessage;
 
     if (!widget.client.isConnected && !_dfuPresent) {
@@ -671,12 +714,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         if (widget.fetchState.isLoading) return _checking();
         return _noVersion(l10n.fwuLabelNoFirmware);
       }
-      return _ResolvedButtonState(
-        label: l10n.fwuLabelRepair,
-        color: _activeColor,
-        description: description ?? l10n.fwuDescDfuMode,
-        enabled: true,
-      );
+      return _offer(l10n.fwuLabelRepair, l10n.fwuDescDfuMode, failed: failed);
     }
 
     if (widget.fetchState.isLoading || widget.deviceVersion == '-') {
@@ -688,6 +726,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
 
     return switch (_installAction()) {
+      // A reinstall, of the build that is still there. NO UPDATE would answer
+      // a question nobody asked, and its link is the one that just failed.
+      InstallAction.noUpdate
+          when failed?.reinstallOf != null &&
+              failed?.reinstallOf == widget.deviceVersion =>
+        _offer(l10n.fwuLabelInstall, l10n.fwuDescUpToDate, failed: failed),
       InstallAction.noUpdate => _ResolvedButtonState(
         label: l10n.fwuLabelNoUpdate,
         color: _inactiveColor,
@@ -712,17 +756,15 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             ? null
             : (label: l10n.fwuReinstall, onTap: _confirmReinstall),
       ),
-      InstallAction.update => _ResolvedButtonState(
-        label: l10n.fwuLabelUpdate,
-        color: _activeColor,
-        description: description ?? l10n.fwuDescNewer,
-        enabled: true,
+      InstallAction.update => _offer(
+        l10n.fwuLabelUpdate,
+        l10n.fwuDescNewer,
+        failed: failed,
       ),
-      InstallAction.install => _ResolvedButtonState(
-        label: l10n.fwuLabelInstall,
-        color: _activeColor,
-        description: description ?? l10n.fwuDescDiffers,
-        enabled: true,
+      InstallAction.install => _offer(
+        l10n.fwuLabelInstall,
+        l10n.fwuDescDiffers,
+        failed: failed,
       ),
     };
   }
@@ -784,7 +826,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         enabled: false,
       ),
       UpdateDone() => _baseState(),
-      UpdateDownloadFailed() => _afterFailedDownload(state),
+      UpdateDownloadFailed() => _baseState(failed: state),
       UpdateError() => _afterError(),
       UpdateIdle() => _baseState(),
     };
@@ -809,38 +851,6 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       color: _activeColor,
       description: base.description,
       enabled: true,
-    );
-  }
-
-  /// What a build that could not be downloaded leaves the button saying: the
-  /// install again, why it failed, and a file as the way round it.
-  ///
-  /// The reason stays until the next install rather than going with the toast,
-  /// because the button is what the user is looking at when they wonder why
-  /// nothing happened.
-  ///
-  /// Only where the button offers an install that downloads. The custom channel
-  /// does not, a RETRY for the list of versions stays one, and a base state
-  /// with nothing to press - no Flipper, or one that has since got the build
-  /// some other way - is the newer answer. The exception is NO UPDATE in the
-  /// State that started the install: there the failed one was a reinstall,
-  /// from the link this replaces.
-  _ResolvedButtonState _afterFailedDownload(UpdateDownloadFailed failure) {
-    final base = _baseState();
-    final startedHere = _outcome is UpdateDownloadFailed;
-    if (_isCustom ||
-        widget.latestVersion == null ||
-        (!widget.client.isConnected && !_dfuPresent) ||
-        (!base.enabled && !startedHere)) {
-      return base;
-    }
-    final after = _afterError();
-    return _ResolvedButtonState(
-      label: after.label,
-      color: after.color,
-      description: failure.message,
-      enabled: after.enabled,
-      link: (label: l10n.fwuInstallFromFile, onTap: _installFromFile),
     );
   }
 

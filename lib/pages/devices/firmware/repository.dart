@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -207,11 +206,7 @@ class FirmwareRepository extends ChangeNotifier {
 
   /// Whether [e] is the user's network rather than the app's own doing.
   ///
-  /// [isNetworkFailure], and two more that a feed can fail with.
-  ///
-  /// [FileSystemException] is the disk cache failing around the request. It is
-  /// not the network, but it is not a broken feed either, and of the two this
-  /// is the answer that offers a retry.
+  /// [isNetworkFailure], and one more.
   ///
   /// [FormatException] counts, which is the one judgement call here. A body
   /// that will not parse as JSON at all is a captive portal or a proxy far
@@ -224,5 +219,5 @@ class FirmwareRepository extends ChangeNotifier {
   /// Which of these reach here at all with a copy on disk: see
   /// [FirmwareFetchState.failed].
   static bool _isNetwork(Object e) =>
-      isNetworkFailure(e) || e is FileSystemException || e is FormatException;
+      isNetworkFailure(e) || e is FormatException;
 }

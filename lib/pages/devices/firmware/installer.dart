@@ -228,8 +228,7 @@ class FirmwareInstaller {
       return _report(onState, UpdateError(_refusalMessage(e)));
     } on FirmwareDownloadException catch (e, st) {
       // The user's network, at the level the list of versions failing the
-      // same way has. The cause and its stack are only here: the UI is given
-      // the sentence.
+      // same way has. The cause is only here: the UI is given the sentence.
       LogService.warn('$_tag update failed: $e\n$st');
       return _report(
         onState,
