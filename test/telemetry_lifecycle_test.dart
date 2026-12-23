@@ -459,6 +459,22 @@ void main() {
           .user;
     }
 
+    /// Waits for a start made by the switch, whose future nobody holds, to
+    /// name the install.
+    ///
+    /// Against a clock and not `pumpEventQueue()`: the ID is read from a real
+    /// file, and no number of event-loop turns covers a disk. `running` is up
+    /// before that read, so it cannot be what this waits for. An ID that never
+    /// comes is left for the caller's `expect` to report.
+    Future<void> untilNamed() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      SentryUser? user;
+      while (user == null && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await Sentry.configureScope((scope) => user = scope.user);
+      }
+    }
+
     // Which platforms need the ID is pinned for every platform by 'only
     // Windows and Linux carry the ID from Dart' in
     // `telemetry_install_id_test.dart`. These two take one platform from each
@@ -517,7 +533,7 @@ void main() {
       await pumpEventQueue();
       expect(telemetry.running, isFalse);
       await settings.setShareLogs(true);
-      await pumpEventQueue();
+      await untilNamed();
 
       expect(telemetry.running, isTrue);
       expect((await userOnAReport())?.id, nativeId);
