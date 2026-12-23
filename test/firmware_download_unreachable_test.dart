@@ -238,6 +238,23 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  // Nothing was started, so nothing has changed.
+  testWidgets('stays when no file is picked', (tester) async {
+    FilePickerPlatform.instance = StubFilePicker();
+    await show(tester, button());
+    await failDownload(tester);
+
+    await tester.tap(find.text(l10n.fwuInstallFromFile));
+    await tester.pump();
+    await tester.pump();
+
+    expect(installed, hasLength(1), reason: 'the control: none was started');
+    expect(find.text(_reason), findsOneWidget);
+    expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
+
+    await closeDevice(tester, device);
+  });
+
   // An ordinary failure is about that install, and says nothing about the next
   // one: it goes with its toast, as it did.
   testWidgets('another failure is not kept', (tester) async {
@@ -440,7 +457,32 @@ void main() {
 
       expect(find.text(_reason), findsOneWidget);
       expect(_progress(tester).text, _install);
-      expect(_progress(tester).onPressed, isNotNull);
+
+      // From the button this time, not from the link.
+      await failDownload(tester);
+
+      expect(installed, hasLength(2), reason: 'the control: it was pressed');
+      expect(find.text(_reason), findsOneWidget);
+      expect(_progress(tester).text, _install);
+
+      await closeDevice(tester, device);
+    });
+
+    // A network that blocks both servers. The reinstall link is hidden then,
+    // so this is the only way left to a file.
+    testWidgets('is still said once the list cannot be fetched either', (
+      tester,
+    ) async {
+      await show(tester, upToDate());
+      await reinstall(tester);
+      await end(tester, _failed);
+      await drainToast(tester);
+
+      await show(tester, upToDate(fetchState: FirmwareFetchState.failed));
+
+      expect(_progress(tester).text, _install);
+      expect(find.text(_reason), findsOneWidget);
+      expect(find.text(l10n.fwuInstallFromFile), findsOneWidget);
 
       await closeDevice(tester, device);
     });

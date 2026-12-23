@@ -690,39 +690,41 @@ void main() {
 
     setUp(() async {
       server = await io.HttpServer.bind(io.InternetAddress.loopbackIPv4, 0);
-      AppHttp.idleDeadline = const Duration(milliseconds: 50);
       addTearDown(() async {
         AppHttp.debugResetDeadlines();
         parser.clearCache();
         await server.close(force: true);
       });
-      parser.seedCache(
-        FirmwareDirectoryReader().read(
-          feed([
-            channelJson('release', [
-              versionJson(
-                'unlshd-098',
-                files: [
-                  {
-                    'url': 'http://127.0.0.1:${server.port}/fw.tgz',
-                    'target': 'f7',
-                    'type': 'update_tgz',
-                    // The feed has to give one, and no build here arrives
-                    // for it to be checked against.
-                    'sha256': '0' * 64,
-                  },
-                ],
-              ),
-            ]),
-          ]),
-        ),
-      );
     });
 
-    /// Installs the release build, with [answer] as the server's reply.
+    /// Lists the release build as being on [server], under [checksum].
+    void list({required String checksum}) => parser.seedCache(
+      FirmwareDirectoryReader().read(
+        feed([
+          channelJson('release', [
+            versionJson(
+              'unlshd-098',
+              files: [
+                {
+                  'url': 'http://127.0.0.1:${server.port}/fw.tgz',
+                  'target': 'f7',
+                  'type': 'update_tgz',
+                  'sha256': checksum,
+                },
+              ],
+            ),
+          ]),
+        ]),
+      ),
+    );
+
+    /// Installs the release build, with [answer] as the server's reply. The
+    /// default [checksum] is no file's.
     Future<UpdateState> flashFromServer(
-      Future<void> Function(io.HttpResponse response) answer,
-    ) {
+      Future<void> Function(io.HttpResponse response) answer, {
+      String? checksum,
+    }) {
+      list(checksum: checksum ?? '0' * 64);
       server.listen((request) => answer(request.response));
       return FirmwareInstaller.install(
         source: RemoteFirmwareSource(entry: unleashed, channelId: 'release'),
@@ -733,7 +735,11 @@ void main() {
 
     /// What the build in the #687 report ran into every time: the server takes
     /// the connection, answers, and then nothing more arrives.
+    ///
+    /// The deadline is cut here and not for the group, so that a slow machine
+    /// cannot run into it with a body that does arrive.
     Future<void> stall(io.HttpResponse response) async {
+      AppHttp.idleDeadline = const Duration(milliseconds: 50);
       response.contentLength = 1024;
       response.add(List.filled(16, 0));
       await response.flush();
@@ -802,12 +808,15 @@ void main() {
     ]) {
       test('names the other server when the list fails with a '
           '${error.runtimeType}', () async {
-        parser.clearCache();
         final fetchJson = parser.fetchJson;
         addTearDown(() => parser.fetchJson = fetchJson);
         parser.fetchJson = (_) async => throw error;
 
-        final outcome = await flashFromServer(stall);
+        final outcome = await FirmwareInstaller.install(
+          source: RemoteFirmwareSource(entry: unleashed, channelId: 'release'),
+          client: client,
+          onState: states.add,
+        );
 
         expect(
           (outcome as UpdateDownloadFailed).host,
@@ -815,6 +824,37 @@ void main() {
         );
       });
     }
+
+    // Complete, and not the build: a proxy's login page, or a file damaged on
+    // the way. The checksum is all that keeps it off the Flipper.
+    test('does not count, or install, a file with another checksum', () async {
+      final path = archiveOf({
+        'update.fuf': 'manifest',
+        'flipper.bin': 'image',
+      });
+      final outcome = await flashFromServer((response) async {
+        response.add(io.File(path).readAsBytesSync());
+        await response.close();
+      });
+
+      expect(outcome, isA<UpdateError>());
+      expect(errorText(), l10n.firmwareErrorChecksum);
+      expect(client.uploaded, isEmpty);
+    });
+
+    // The control for the whole group: the same server, with nothing wrong.
+    test('is installed when it does arrive', () async {
+      final build = io.File(
+        archiveOf({'update.fuf': 'manifest', 'flipper.bin': 'image'}),
+      ).readAsBytesSync();
+      final outcome = await flashFromServer((response) async {
+        response.add(build);
+        await response.close();
+      }, checksum: '${sha256.convert(build)}');
+
+      expect(outcome, isA<UpdateDone>());
+      expect(client.uploaded, isNotEmpty);
+    });
 
     // An IOException as well, and nothing a VPN would help with.
     test('does not count a full disk', () {
