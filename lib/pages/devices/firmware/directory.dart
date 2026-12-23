@@ -585,8 +585,9 @@ class FirmwareDirectoryReader {
 /// kept deliberately outside this list, and outside [FormatException], so
 /// that it is filed as the app's own problem. Leave it out.
 ///
-/// Which of these reach a caller at all with a copy on disk: see
-/// [FirmwareFetchState.failed].
+/// Which of these reach the card with a copy on disk: see
+/// [FirmwareFetchState.failed]. An install has no deadline over its fetch, so
+/// a server that says nothing gives it the copy instead.
 bool isDirectoryNetworkFailure(Object e) =>
     isNetworkFailure(e) || e is FormatException;
 

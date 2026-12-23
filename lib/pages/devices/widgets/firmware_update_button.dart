@@ -94,8 +94,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// ordinary comparison takes over - so keeping outcomes in the shared tracker
   /// would leave a "done" sitting on the button for the rest of the run.
   ///
-  /// The exception is [UpdateDownloadFailed], which the tracker keeps and this
-  /// does not: see [_onState].
+  /// The exception is [UpdateDownloadFailed], which the tracker keeps instead,
+  /// and this only when there is no device id: see [_onState].
   UpdateState? _outcome;
 
   UpdateState? get _updateState =>
@@ -106,8 +106,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       state is UpdateError ||
       state is UpdateDownloadFailed;
 
-  /// The last download on this Flipper, when it failed and nothing has been
-  /// installed since.
+  /// The last install on this Flipper, when it was of this firmware and did not
+  /// download. Starting another clears it.
   UpdateDownloadFailed? get _failedDownload => switch (_updateState) {
     final UpdateDownloadFailed failed => failed,
     _ => null,
@@ -527,10 +527,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       _outcome = null;
       _inlineMessage = l10n.fwuRecoveryNoReconnect;
     });
-    // The two other failures in this widget get a six-second red toast: an
-    // aborted install in _onPressed, an UpdateError in _onState. A device that
-    // was flashed and did not come back is the worst of the three, and it was
-    // the only one reported in 12px muted grey.
+    // The other failures in this widget get a six-second red toast: an aborted
+    // install in _startUpdate, an UpdateError or an UpdateDownloadFailed in
+    // _onState. A device that was flashed and did not come back is the worst of
+    // them, and it was the only one reported in 12px muted grey.
     QNotification.show(
       context,
       message: l10n.fwuRecoveryNoReconnect,

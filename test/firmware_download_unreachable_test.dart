@@ -381,7 +381,7 @@ void main() {
     // Installed from a file on another computer, say. The failure is still
     // the last thing that happened here, and is no longer about anything.
     testWidgets('once the Flipper has the build', (tester) async {
-      await show(tester, button());
+      await show(tester, button(variant: UnleashedVariant.base));
       await failDownload(tester);
 
       await show(tester, upToDate());

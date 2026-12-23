@@ -17,8 +17,9 @@ import 'update_state.dart';
 /// A download that failed is held here too, until the next update on that
 /// device: see `_onState` in the button.
 ///
-/// Nothing is held for a Flipper with no id, which is one in DFU that has not
-/// been connected to since launch.
+/// Nothing is held until a Flipper has been connected since launch, because the
+/// client has no id before that. After it, a Flipper in DFU is held under the
+/// id of the last one connected.
 class FirmwareUpdateTracker extends ChangeNotifier {
   FirmwareUpdateTracker._();
 

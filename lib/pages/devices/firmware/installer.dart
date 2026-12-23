@@ -45,7 +45,8 @@ class FirmwareInstaller {
   /// Nothing here gives up when the user switches. Half a firmware is worse
   /// than an old one, so a flash that has begun finishes where it began; what a
   /// switch changes is only which screen is entitled to show its progress, and
-  /// that is [UpdateState.deviceId]'s job.
+  /// that is `FirmwareUpdateTracker`'s job.
+  ///
   /// Flashes [source], and hands back the state it ended on.
   ///
   /// Returned as well as published through [onState], because the two answer
@@ -54,24 +55,26 @@ class FirmwareInstaller {
   ///
   /// Four outcomes reach a caller - [UpdateDone], [UpdateError],
   /// [UpdateDownloadFailed] and [UpdateWaitingForReconnect], the last being a
-  /// DFU flash the user has to power-cycle out of. Which of them happened used to be knowable only by
-  /// inspecting the last state the button had seen, and that worked solely
-  /// because `UpdateWaitingForReconnect` is terminal: one trailing emission
-  /// anywhere and #118's latch came back silently, with every test still
-  /// green. #132.
+  /// DFU flash the user has to power-cycle out of. Which of them happened used
+  /// to be knowable only by inspecting the last state the button had seen, and
+  /// that worked solely because `UpdateWaitingForReconnect` is terminal: one
+  /// trailing emission anywhere and #118's latch came back silently, with every
+  /// test still green. #132.
   ///
-  /// Never throws, as before: every failure inside arrives as one of the two
-  /// failed outcomes, which is also why the caller's own try/catch around this
-  /// call could go.
+  /// A failure of the install arrives as one of the two failed outcomes. The
+  /// temp directory is made before the try that sees to that, so a full disk or
+  /// an unwritable temp path still throws, and the button's catch around this
+  /// call is for that.
+  ///
   /// Timed as one operation - ADR 0013 §2 - and timed from **outside**
   /// `runTask`, so the span covers the wait in the request queue as well as
   /// the install. The user is waiting for both, and a background-priority task
   /// behind a long file listing is exactly the case where the two differ.
   ///
-  /// `trace.failed()` rather than a throw, because this method is documented
-  /// as never throwing: every fault arrives as an outcome. Without that call
-  /// every failed install would be a successful transaction, which is
-  /// worse than none - a real duration with a false verdict.
+  /// `trace.failed()` rather than a throw, because a failed install is an
+  /// outcome here and not an exception. Without that call every one of them
+  /// would be a successful transaction, which is worse than none - a real
+  /// duration with a false verdict.
   ///
   /// `outcome` carries the state's type and nothing from inside it. The error
   /// text is a localised, user-facing string that may name a file.
