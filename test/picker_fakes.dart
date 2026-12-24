@@ -166,19 +166,22 @@ class StubFilePicker extends FilePickerPlatform {
   /// How many times one of the four methods below was called.
   int calls = 0;
 
-  /// The arguments the last `getDirectoryPath` was given, which the desktop
-  /// path has to forward and the mobile one drops.
+  /// The title the last `getDirectoryPath` was given, which the desktop path
+  /// has to forward and the mobile one drops.
   String? title;
+
+  /// The folder the last picker was told to open in, whichever of the four.
   String? initial;
 
-  /// Counts the call, waits out [gate] and throws [failure], then answers
-  /// [value].
+  /// Counts the call and keeps its [from], waits out [gate] and throws
+  /// [failure], then answers [value].
   ///
-  /// The four overrides below differ by that one expression; without this the
-  /// next thing added to the sequence - `gate` was the last - is four edits
-  /// with nothing checking that they agree.
-  Future<T> _answer<T>(T value) async {
+  /// The four overrides below differ by little else; without this the next
+  /// thing added to the sequence - [initial] was the last - is four edits with
+  /// nothing checking that they agree.
+  Future<T> _answer<T>(T value, {required String? from}) async {
     calls++;
+    initial = from;
     if (gate != null) await gate!.future;
     if (failure != null) throw failure!;
     return value;
@@ -194,8 +197,7 @@ class StubFilePicker extends FilePickerPlatform {
     WebOptions webOptions = const WebOptions(),
   }) {
     title = dialogTitle;
-    initial = initialDirectory;
-    return _answer(folder);
+    return _answer(folder, from: initialDirectory);
   }
 
   @override
@@ -211,7 +213,7 @@ class StubFilePicker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) => _answer(files);
+  }) => _answer(files, from: initialDirectory);
 
   @override
   Future<PlatformFile?> pickFile({
@@ -226,7 +228,7 @@ class StubFilePicker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) => _answer(files.isEmpty ? null : files.first);
+  }) => _answer(files.isEmpty ? null : files.first, from: initialDirectory);
 
   @override
   Future<Uri?> saveFile({
@@ -243,6 +245,6 @@ class StubFilePicker extends FilePickerPlatform {
     WebOptions webOptions = const WebOptions(),
   }) {
     savedBytes = bytes;
-    return _answer(saved);
+    return _answer(saved, from: initialDirectory);
   }
 }

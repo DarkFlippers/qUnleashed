@@ -555,12 +555,17 @@ import 'ratchet.dart';
 /// A sentry-native bump that changes the file's shape shows up here too. Once
 /// per start.
 ///
-/// The forty-fifth is `_probeServer`, whose build server did not answer. The
+/// The forty-fifth is the fourth in `storage/picker_memory.dart`:
+/// `folderAnswers`, for a folder on the network that did not answer (#489).
+/// The picker opens in the next candidate, which looks exactly like the app
+/// having forgotten the folder. At most once per such folder and pick.
+///
+/// The forty-sixth is `_probeServer`, whose build server did not answer. The
 /// catalog then offers no builds from source and does not say why, and what it
 /// printed instead reached no log at all (#357). At most once in five minutes,
 /// which is how long the answer is kept, and only while the catalog asks.
 const Map<String, int> kBudget = {
-  'services': 45,
+  'services': 46,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

@@ -24,13 +24,16 @@ import '../logging.dart';
 /// picker's scan fails for the reasons a dial does while connecting to
 /// nothing.
 enum ConnectAttempt {
-  /// A gesture: the picker, the device list, the CLI page's channel.
+  /// A gesture: the picker, the device list, or opening the terminal or the
+  /// device logs. Retry on those two pages is [auto].
   manual,
 
   /// Something the app started: `LinkService`'s debounced auto-dial, its CLI
-  /// restore, or the home-screen widget's cold link. No gesture is behind any
-  /// of them, and the first two show the device page's hint rather than a
-  /// dialog.
+  /// restore, or the home-screen widget's cold link. None of them shows a
+  /// dialog: a failed auto-dial is the device page's hint, and a failed restore
+  /// is said on the page that holds the CLI. No gesture is behind any of
+  /// them but a restore asked for with Retry, which is the same attempt again
+  /// and counted with the ones before it.
   auto,
 
   /// The picker's own scan.
@@ -65,14 +68,16 @@ ConnectFailureSink? connectFailureSink;
 /// **Called from the `catch`, not from the dialog that shows the failure.**
 /// `showConnectionFailedDialog` looks like the one place every one of these
 /// passes through, and it is not: it is skipped when the widget is gone, it is
-/// not on the auto paths at all - those become the device page's hint, or
-/// nothing at all in the headless isolate - and `AutoConnectHintCard`
+/// not on the auto paths at all - those become the device page's hint, a line
+/// on the page that holds the CLI, or nothing at all in the headless
+/// isolate - and `AutoConnectHintCard`
 /// classifies inside `build`, so a report hung off the classifier there would
 /// fire on every rebuild, which is the shape of #135/#136.
 ///
 /// **A cancel is not a failure.** Three of the call sites swallow one before
-/// they reach here (`LinkService._cancelledAndSaidSo`) and `_autoDial` checks
-/// `_userDisconnectedKey` for the same reason; a user who calls off a dial
+/// they reach here (`LinkService._cancelledAndSaidSo`) and
+/// `LinkService._reportAutoFailure` checks `_userDisconnectedKey` for the same
+/// reason; a user who calls off a dial
 /// must not produce a count, and over BLE would otherwise produce an issue
 /// titled after the library's own abort sentinel.
 ///
@@ -102,7 +107,8 @@ void reportConnectFailure(
     // `classifyConnectError` calls `toString()` on it, which `guarded` already
     // documents as real enough to catch, and the sink is somebody else's code.
     // Neither may cost the caller its own failure handling - every call site
-    // is a `catch` that still has a user waiting on a dialog or a hint.
+    // is a `catch` that still has a user waiting on a dialog, a hint or a line
+    // on the page that holds the CLI.
     //
     // **The line carries what survived, not just what broke.** Two of the call
     // sites have no `LogService` line of their own, so for them this is the

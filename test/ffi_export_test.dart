@@ -13,18 +13,23 @@
 // That fix is two tokens in a macro and five source entries in two pbxproj
 // files, and nothing else in the tree notices if either goes. The release job
 // checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
-// runs on a tag, on a machine this project does not have, after a full Xcode
-// build - so it is the backstop. These are the checks that can run on every PR
-// on Linux, which is where a "simplification" of the macro would be caught.
+// runs on no pull request, on a machine this project does not have, after a
+// full Xcode build - so it is the backstop. These are the checks that can run
+// on every PR on Linux, which is where a "simplification" of the macro would
+// be caught.
+//
+// It also holds the native libraries to one list: `native.dart`, the CMake
+// files, the Podfiles and the two release scripts (#341). That group has its
+// own note.
 //
 // What it cannot see:
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the hardnested pod is still embedded in the bundle. It is wired
-//    through CocoaPods rather than the pbxproj, and a Podfile that still names
-//    the pod says nothing about what ends up in the app.
-//  * A fifth entry point added to the C without a Dart caller, or the reverse.
+//  * Whether the hardnested, faaccrack and ulcbrute pods end up embedded in
+//    the bundle. They are wired through CocoaPods rather than the pbxproj, and
+//    all this reads is that the Podfiles name them.
+//  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.
 import 'dart:io';
@@ -32,6 +37,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'native_sources.dart';
+import 'source_files.dart';
 
 /// The bridges whose exported symbols Dart resolves at runtime. They all share
 /// the macro, so they all carry the same risk the day one of them stops being
@@ -107,6 +113,122 @@ void main() {
           );
         });
       }
+    }
+  });
+
+  // #341. The app opens its libraries by name in `native.dart`, the CMake files
+  // and the Podfiles name them again, and the two release scripts look for each
+  // one in a build. The scripts read `native.dart` themselves but run on no pull
+  // request, so this is what holds all of it to one list before a merge.
+  group('the native libraries the app opens', () {
+    /// How both scripts find them. The same text in `sed` and in PowerShell.
+    const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
+    // One per line, as `linux.sh` takes it. `windows.ps1` takes every match.
+    final opened = [
+      for (final line in File(nativeBindingPath).readAsLinesSync())
+        if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
+    ];
+
+    Set<String> named(String path, String within, String name) {
+      final text = File(path)
+          .readAsStringSync()
+          // An entry that is commented out is not there.
+          .replaceAll(RegExp('[ \t]*#.*'), '');
+      final block = RegExp(within, multiLine: true).allMatches(text);
+      return {
+        for (final found in block)
+          for (final match in RegExp(name).allMatches(found.group(0)!))
+            match.group(1)!,
+      };
+    }
+
+    test('are all found by the pattern the release scripts use', () {
+      final calls = [
+        for (final path in dartFilesUnderLib())
+          for (final _ in 'openNativeLibrary('.allMatches(
+            File(path).readAsStringSync(),
+          ))
+            path,
+      ];
+      expect(
+        calls,
+        List.filled(opened.length + 1, nativeBindingPath),
+        reason:
+            'each call has to be in $nativeBindingPath, on a line of its own '
+            'with the name written out: the release scripts refuse to build '
+            'over one they cannot read there, and never see one in another '
+            'file',
+      );
+    });
+
+    // A list kept by hand in a script goes stale without a word, at a release
+    // too: the script checks only what it lists. Both missed ulcbrute that way.
+    for (final script in ['linux.sh', 'windows.ps1']) {
+      test('are read off $nativeBindingPath by $script', () {
+        final code = File('.github/scripts/build/$script')
+            .readAsLinesSync()
+            .where((line) => !line.trimLeft().startsWith('#'))
+            .join('\n');
+        expect(code, contains(pattern));
+        for (final library in opened) {
+          final name = library.replaceFirst('qunleashed_', '');
+          expect(code, isNot(contains(name)));
+        }
+      });
+    }
+
+    test('are all built', () {
+      final directories = named(
+        'lib/modules/cpp/CMakeLists.txt',
+        r'^add_subdirectory\(.*\)$',
+        r'\((\w+)\)',
+      );
+      expect({
+        for (final directory in directories)
+          ...named(
+            'lib/modules/cpp/$directory/CMakeLists.txt',
+            r'^add_library\(\w+ SHARED',
+            r'\((\w+) ',
+          ),
+      }, unorderedEquals(opened));
+    });
+
+    test('are all built for Android', () {
+      // Gradle has no list of its own, only the path of the file above, and
+      // nothing at a release looks for the libraries in an APK.
+      final gradle = File('android/app/build.gradle.kts')
+          .readAsStringSync()
+          .replaceAll(RegExp('//.*'), '');
+      expect(gradle, contains('file("../../lib/modules/cpp/CMakeLists.txt")'));
+    });
+
+    for (final platform in ['ios', 'macos']) {
+      // mfkey32 is compiled into Runner itself: the group above.
+      test('are all pods of the $platform app, but for mfkey32', () {
+        expect(
+          named('$platform/Podfile', r"^ *pod 'qunleashed_.*$", r"'(\w+)'"),
+          unorderedEquals(
+            opened.where((library) => library != 'qunleashed_mfkey32'),
+          ),
+        );
+      });
+    }
+
+    for (final (platform, bundled) in [
+      ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),
+      ('windows', r'-E copy_if_different[^)]*\)'),
+    ]) {
+      final runner = '$platform/runner/CMakeLists.txt';
+      test('are all built before the $platform app, and bundled with it', () {
+        expect(
+          named(runner, r'^add_dependencies\(.*\)$', r' (qunleashed_\w+)\)'),
+          unorderedEquals(opened),
+        );
+        expect(
+          named(runner, bundled, r'\$<TARGET_FILE:(\w+)>'),
+          unorderedEquals(opened),
+        );
+      });
     }
   });
 

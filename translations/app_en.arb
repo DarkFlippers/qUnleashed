@@ -3976,7 +3976,7 @@
 
   "cliStartFailed": "[could not open the CLI session: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened, either at first or when the app tried to get a lost one back. Until a later attempt works the terminal accepts no input and no log arrives; if it was a lost session and the app has stopped trying, a bar with cliStalled and a Retry button appears above. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3987,6 +3987,11 @@
   "cliDisconnected": "[disconnected]",
   "@cliDisconnected": {
     "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
+  },
+
+  "cliStalled": "The app stopped trying to reconnect. Tap Retry, or unplug the Flipper and plug it in again.",
+  "@cliStalled": {
+    "description": "Shown in a bar at the top of the CLI terminal and the device logs page, next to a Retry button, when the USB session was lost, the cable is still in, and the app will not reconnect by itself, usually because its attempt failed. The bar goes away while a new attempt runs, and comes back if that one fails too. \"Retry\" in the text is that button's label (commonRetry), so use the same word for both."
   },
 
   "cliSendCtrlC": "Send Ctrl+C",

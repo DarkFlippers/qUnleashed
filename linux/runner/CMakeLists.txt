@@ -34,11 +34,9 @@ add_dependencies(${BINARY_NAME} qunleashed_ulcbrute)
 # Its own variable, not `PLUGIN_BUNDLED_LIBRARIES`, which is what this used to
 # append to. That does not survive: `flutter/generated_plugins.cmake` carries a
 # bare `set(PLUGIN_BUNDLED_LIBRARIES)` before its own loops, which clears it,
-# and the parent includes that file *after* this subdirectory - so all three
+# and the parent includes that file *after* this subdirectory - so the
 # libraries were dropped before the install step read the list, and no Linux
-# release has ever carried them. `DynamicLibrary.open` then fails and MIFARE and SubGHz seed
-# recovery raise `NativeEngineUnavailable`, which is exactly the "packaging
-# fault" its doc comment was written for.
+# release before 0.17.0 carried them (#338).
 #
 # Windows never had this because `windows/runner/CMakeLists.txt` copies the
 # DLLs into the bundle with a POST_BUILD command instead of going through

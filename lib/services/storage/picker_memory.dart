@@ -83,25 +83,53 @@ bool get _remembers {
   }
 }
 
+/// Whether a control that opens a picker has to refuse a second tap itself:
+/// on the desktops, where [pickerStart] can take seconds and Windows would open
+/// a second dialog.
+///
+/// Not on a phone, where the plugin allows one picker at a time. On iOS the
+/// second tap is also what frees it: a picker swiped away while it was still
+/// appearing answers nobody, and only the next request ends the first.
+bool get refusesSecondTap => _remembers;
+
 /// The folder a picker for [place] should open in, or null for the system's
 /// own choice.
 ///
-/// The folder [place] was last used in, while it still exists; otherwise the
-/// first of [firstFoldersFor] that does. Null on Android and iOS, where
-/// nothing is passed down, and when no candidate exists at all.
+/// The folder [place] was last used in, while it still exists - and answers,
+/// if it may be on the network; otherwise the first of [firstFoldersFor] that
+/// does. Null on Android and iOS, where nothing is passed down, and when no
+/// candidate does either.
 ///
 /// **Never throws**: it runs on the way to a picker the user tapped for, and
 /// a picker that opens in the wrong folder is better than one that does not
-/// open. Each step that touches a platform reports its own failure.
+/// open. A setting or a system folder that cannot be read, and a folder on the
+/// network that did not answer, each keep a line; one that is only gone does
+/// not.
+///
+/// It can take seconds, so a caller checks `mounted` before it opens its
+/// picker, and refuses a second tap meanwhile ([refusesSecondTap]).
 ///
 /// The checks are `existsSync` on purpose. They are a stat each, and the
 /// async form never completes under the fake clock a widget test runs on, so
-/// every page test that reaches a picker on a desktop would hang.
-Future<String?> pickerStart(PickerPlace place) async {
+/// every page test that reaches a picker on a desktop would hang. The
+/// exception is a folder [networkLimit] gives a limit: [answers] asks about
+/// that one on another isolate.
+Future<String?> pickerStart(
+  PickerPlace place, {
+  @visibleForTesting
+  Future<bool> Function(PickerPlace place, String folder, Duration limit)
+      answers =
+      folderAnswers,
+}) async {
   if (!_remembers) return null;
-  final last = await _lastFolder(place);
-  if (last != null && _isFolder(last)) return last;
   final home = desktopHomeDirectory();
+  Future<bool> opens(String folder) async {
+    final limit = networkLimit(folder, home);
+    return limit == null ? _isFolder(folder) : answers(place, folder, limit);
+  }
+
+  final last = await _lastFolder(place);
+  if (last != null && await opens(last)) return last;
   // One switch rather than a test per argument, so a fourth `_FirstFolder`
   // is a compile error here instead of silently getting neither input.
   final (downloads, xdgPictures) = switch (place._first) {
@@ -120,7 +148,8 @@ Future<String?> pickerStart(PickerPlace place) async {
     xdgPictures: xdgPictures,
   );
   for (final candidate in candidates) {
-    if (_isFolder(candidate)) return candidate;
+    // Not [last] again: it has just been waited for.
+    if (candidate != last && await opens(candidate)) return candidate;
   }
   return null;
 }
@@ -225,21 +254,83 @@ String? parseXdgUserDir(String contents, String name, String home) {
   return null;
 }
 
+/// How long to wait for [path] to answer, or null to check it on this isolate
+/// like a local folder.
+///
+/// Two seconds for a Windows share by name (`\\nas\files`). Ten for what may be
+/// this computer and only slow to wake: a WSL distribution, which starts when
+/// it is asked, and a drive other than the one [home] is on. That drive may be
+/// a share mapped to a letter or a disk that has to spin up, and only a system
+/// call tells which. With no [home] to compare with, that is every drive.
+///
+/// A share mounted into a folder is not recognised - the usual way on Linux
+/// and macOS - and neither is one on the drive [home] is on.
+@visibleForTesting
+Duration? networkLimit(String path, String? home) {
+  if (path.startsWith(r'\\')) {
+    final wsl = RegExp(r'^\\\\wsl(\$|\.localhost)\\', caseSensitive: false);
+    return Duration(seconds: wsl.hasMatch(path) ? 10 : 2);
+  }
+  final drive = _driveOf(path);
+  if (drive == null || drive == _driveOf(home)) return null;
+  return const Duration(seconds: 10);
+}
+
+/// The drive letter [path] starts with, in lower case, or null.
+String? _driveOf(String? path) =>
+    path != null && path.length > 1 && path[1] == ':'
+    ? path[0].toLowerCase()
+    : null;
+
+/// Whether [path] is a folder, asked off the UI isolate and given up on after
+/// [limit]. Never throws.
+///
+/// Windows waits out its own connect timeout for a share whose machine does
+/// not answer: the `existsSync` took 27 s, and froze the app when it ran on
+/// the UI isolate (#489). Handing the folder over unchecked is worse: the
+/// picker plugin resolves it before it opens, which took 48 s for the same
+/// share and then failed the pick.
+///
+/// Giving up leaves [check] running on the other isolate, blocked in the
+/// system call until that returns.
+@visibleForTesting
+Future<bool> folderAnswers(
+  PickerPlace place,
+  String path,
+  Duration limit, {
+  bool Function(String path) check = _exists,
+}) async {
+  try {
+    return await compute(check, path).timeout(limit);
+  } catch (e) {
+    // It took too long, or the system refused the path, which is usually a
+    // machine Windows could not reach.
+    // `caught`, as for a store that will not read: the picker opens somewhere
+    // else, and this is what says why. Without the path, which names the
+    // user's own machines and is in the exception's own text.
+    final why = e is io.FileSystemException ? e.osError ?? e.message : e;
+    LogService.caught(
+      '[Picker] a folder for the ${place.name} picker did not answer: $why',
+    );
+    return false;
+  }
+}
+
+/// Throws for a share whose machine cannot be reached, among others: see
+/// [_isFolder].
+bool _exists(String path) => io.Directory(path).existsSync();
+
 /// Whether [path] is a folder that exists. Never throws.
 ///
 /// `existsSync` answers false for a drive letter that is gone, but it
 /// *throws* for a path the OS calls malformed - `ERROR_INVALID_NAME` on
 /// Windows for a name with a reserved character, `EACCES` on Linux when a
-/// parent directory cannot be searched. Both arrive here from a folder a
-/// user picked once and a `caught` would fire on every launch after, so the
-/// catch is silent: a folder the picker cannot open is exactly what false
-/// means, and the next candidate is tried either way.
-///
-/// This catch is what makes [pickerStart]'s never-throws contract true. Its
-/// absence used to be the one unguarded platform call in this file.
+/// parent directory cannot be searched. Either would log again on every pick,
+/// so the catch is silent: a folder the picker cannot open is exactly what
+/// false means, and the next candidate is tried either way.
 bool _isFolder(String path) {
   try {
-    return io.Directory(path).existsSync();
+    return _exists(path);
   } catch (_) {
     return false;
   }
@@ -266,6 +357,11 @@ Future<String?> _lastFolder(PickerPlace place) async {
   }
 }
 
+/// The folder the system names as Downloads, or null.
+///
+/// Asked on the UI isolate, so one redirected to a share that is off may still
+/// freeze the app: the plugin passes `KF_FLAG_DEFAULT`, and Windows then looks
+/// for the folder before it names it. Not measured.
 Future<String?> _knownDownloads(PickerPlace place) async {
   try {
     return (await getDownloadsDirectory())?.path;
