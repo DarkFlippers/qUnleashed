@@ -50,7 +50,7 @@ void main() {
 
     expect(controller.captureWarnings, contains(contains('4010149Z')));
     expect(
-      keptLines.singleWhere((l) => l.contains('[Seed] one.txt')),
+      keptAbout('[Seed] one.txt').single,
       endsWith('unreadable hop; no key; repeated hop'),
     );
   });

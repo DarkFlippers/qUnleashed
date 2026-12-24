@@ -465,9 +465,7 @@ void _widthGroup() {
 
       // As it is sent: the scrubber takes a dictionary's file name, and the
       // line has to say which dictionary it was all the same.
-      final line = Scrub.outbound(
-        keptLines.singleWhere((l) => l.contains('not treated')),
-      );
+      final line = Scrub.outbound(keptAbout('not treated').single);
       expect(line, contains('mf_classic_dict_user: 6 line(s)'));
       expect(line, endsWith('the first of length 11, 32, 1, 1, 1'));
       expect(line, isNot(contains(short)));

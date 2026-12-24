@@ -8,6 +8,8 @@
 // every rule here has a case for what it takes out *and* a case for what it
 // must leave alone.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/archive/category.dart';
+import 'package:qunleashed/services/storage/paths.dart' show kDevicesFolderName;
 import 'package:qunleashed/services/telemetry/scrub.dart';
 
 void main() {
@@ -147,10 +149,14 @@ void main() {
             "write /ext/nfc/Bob's car/<name>.txt failed",
         'write /ext/nfc/Home, work/front gate.txt failed':
             'write /ext/nfc/Home, work/<name>.txt failed',
-        // The one folder that is not kept whole. It reads as a file, and the
-        // round that takes it is not the last.
+        // The one folder that is not kept whole: it reads as a file.
         'write /ext/subghz/v.beta pack/front gate.txt failed':
             'write /ext/subghz/<name>.beta pack/<name>.txt failed',
+        // Two paths on one line, and nothing between them that ends the first.
+        'rename /ext/a/x.txt to /ext/My Folder/y.txt: refused':
+            'rename /ext/a/<name>.txt to /ext/My Folder/<name>.txt: refused',
+        'moving /ext/nfc to /ext/My Folder/x.txt failed':
+            'moving /ext/nfc to /ext/My Folder/<name>.txt failed',
       };
       for (final MapEntry(key: line, value: sent) in lines.entries) {
         test(line, () => expect(Scrub.outbound(line), sent));
@@ -210,20 +216,6 @@ void main() {
       );
     });
 
-    test('two paths on one line both lose their file', () {
-      expect(
-        Scrub.outbound('rename /ext/a/x.txt to /ext/My Folder/y.txt: refused'),
-        'rename /ext/a/<name>.txt to /ext/My Folder/<name>.txt: refused',
-      );
-    });
-
-    test('a folder first and a file after it keeps the folder', () {
-      expect(
-        Scrub.outbound('moving /ext/nfc to /ext/My Folder/x.txt failed'),
-        'moving /ext/nfc to /ext/My Folder/<name>.txt failed',
-      );
-    });
-
     test('/int is covered as well as /ext', () {
       expect(Scrub.outbound('/int/Secret.txt'), '/int/<name>.txt');
     });
@@ -254,15 +246,29 @@ void main() {
       );
     });
 
-    test('goes from a badusb folder, whose scripts are only .txt', () {
-      expect(
-        Scrub.outbound('read /data/Devices/Ubl4te/badusb/home wifi.txt failed'),
-        'read /data/Devices/Ubl4te/badusb/<name>.txt failed',
-      );
-      expect(
-        Scrub.outbound(r'read D:\Devices\Ubl4te\badusb\home wifi.txt failed'),
-        r'read D:\Devices\Ubl4te\badusb\<name>.txt failed',
-      );
+    test("goes from the app's copy of a Flipper, whatever kind it is", () {
+      // Every category, because a script is a `.txt` or a `.js` and neither is
+      // an extension the rule for files anywhere can claim.
+      for (final category in ArchiveCategory.values) {
+        for (final dir in category.flipperDirs) {
+          for (final extension in category.extensions) {
+            final folder = '/data/$kDevicesFolderName/Ubl4te/$dir';
+            expect(
+              Scrub.outbound('read $folder/my own.$extension failed'),
+              'read $folder/<name>.$extension failed',
+            );
+          }
+        }
+      }
+    });
+
+    test('goes from a script folder picked from anywhere', () {
+      for (final dir in ArchiveCategory.badusb.flipperDirs) {
+        expect(
+          Scrub.outbound('read D:\\scripts\\$dir\\home wifi.txt failed'),
+          'read D:\\scripts\\$dir\\<name>.txt failed',
+        );
+      }
     });
 
     test('and every other file keeps its name', () {

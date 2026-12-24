@@ -586,12 +586,13 @@ gate it.
    coordinates and URL query strings.
 
    **Amended 2026-12-24: the file names it was missing.** A month of reports
-   still held thousands of them. A folder with a space in it matched nothing,
+   still held some. A folder with a space in it matched nothing,
    so the file behind it left whole; a comma, an apostrophe or a dot let part
    of a name out; and a copy in the phone's or the computer's own storage was
    not looked at, having no `/ext` in front. A name now runs to what ends a
-   path in a message - a colon, a quote, ` failed`, the end of the line - and a
-   file with one of the Flipper's own extensions loses its name wherever it is.
+   path in a message - a colon, a quote, ` failed`, the end of the line - and
+   the app's own copies count as the Flipper's. A file with one of the
+   Flipper's extensions loses its name wherever it is.
    Folders stay, as they were meant to. The user's own address goes too, in the
    one sentence that quotes it (`rate limit exceeded for <address>`); any other
    address in a message is the far end's, and stays.

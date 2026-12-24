@@ -23,7 +23,15 @@ const seedCaptureExtension = '.txt';
 /// before it is not a fault - the capture is better off without it - and is
 /// reported because the hop count on screen would otherwise disagree with the
 /// file for no visible reason. The drop site says the rest.
-typedef SeedCaptureParse = ({SeedCapture? capture, List<String> skipped});
+///
+/// `reasons` is the same list for the log, which is sent: what was wrong with
+/// each line and not what the line said. The user is told that captures are
+/// never sent, and a line of one is a piece of one.
+typedef SeedCaptureParse = ({
+  SeedCapture? capture,
+  List<String> skipped,
+  List<String> reasons,
+});
 
 /// Reads the capture files the `seed_capturer` app writes.
 ///
@@ -60,6 +68,12 @@ class SeedCaptureFormat {
   /// with `skipped` saying why.
   static SeedCaptureParse parse(String text) {
     final skipped = <String>[];
+    final reasons = <String>[];
+    void skip(String reason, [String? line]) {
+      skipped.add(line == null ? reason : '$reason: $line');
+      reasons.add(reason);
+    }
+
     final fields = <String, String>{};
     final hops = <int>[];
     // Hop lines that parsed, duplicates included; see the cross-check below.
@@ -71,7 +85,7 @@ class SeedCaptureFormat {
 
       final colon = line.indexOf(':');
       if (colon <= 0) {
-        skipped.add('no key: "$line"');
+        skip('no key', '"$line"');
         continue;
       }
       final key = line.substring(0, colon).trim();
@@ -83,7 +97,7 @@ class SeedCaptureFormat {
       if (key == 'Hop') {
         final hop = _hex(value);
         if (hop == null) {
-          skipped.add('unreadable hop: "$value"');
+          skip('unreadable hop', '"$value"');
           continue;
         }
         hopLines++;
@@ -107,20 +121,22 @@ class SeedCaptureFormat {
           // direction break the engine has to see. Named rather than silent,
           // because a capture app writing every press twice is worth seeing.
           // #289
-          skipped.add('repeated hop: "$value"');
+          skip('repeated hop', '"$value"');
           continue;
         }
         hops.add(hop);
         continue;
       }
       if (fields.containsKey(key) && fields[key] != value) {
-        skipped.add('$key given twice: "${fields[key]}" then "$value"');
+        skip('$key given twice', '"${fields[key]}" then "$value"');
         // A second Fix is two remotes in one file. Keeping the first and
         // merging both sets of hops produces a capture whose hops are not all
         // from one remote, which sweeps the whole space and ends on "nothing
         // matched" - the one answer this feature is careful not to give
         // wrongly. Refused rather than attacked.
-        if (key == 'Fix') return (capture: null, skipped: skipped);
+        if (key == 'Fix') {
+          return (capture: null, skipped: skipped, reasons: reasons);
+        }
         continue;
       }
       fields[key] = value;
@@ -130,8 +146,8 @@ class SeedCaptureFormat {
     // was being accepted and attacked.
     final fileType = fields['Filetype'];
     if (fileType != _fileType) {
-      skipped.add('not a seed capture: Filetype "${fileType ?? ''}"');
-      return (capture: null, skipped: skipped);
+      skip('not a seed capture: Filetype "${fileType ?? ''}"');
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     // The version is the capture app's own statement that the layout changed.
@@ -141,17 +157,17 @@ class SeedCaptureFormat {
     // user to re-record a remote that was never the problem.
     final version = int.tryParse(fields['Version'] ?? '');
     if (version != _fileVersion) {
-      skipped.add(
+      skip(
         'capture is version ${fields['Version'] ?? '?'}, '
         'this build reads version $_fileVersion',
       );
-      return (capture: null, skipped: skipped);
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     final fix = _hex(fields['Fix']);
     if (fix == null) {
-      skipped.add('no usable Fix');
-      return (capture: null, skipped: skipped);
+      skip('no usable Fix');
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     final manufacturer = SeedManufacturer.fromLabel(
@@ -162,26 +178,26 @@ class SeedCaptureFormat {
       // search uses, so picking one would not fail - it would sweep the whole
       // space and report that no seed exists, which is the one answer a user
       // must not be given wrongly.
-      skipped.add('unknown Manufacturer "${fields['Manufacturer'] ?? ''}"');
-      return (capture: null, skipped: skipped);
+      skip('unknown Manufacturer "${fields['Manufacturer'] ?? ''}"');
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     final protocol = fields['Protocol'];
     if (protocol != null && protocol != manufacturer.protocol.inFile) {
-      skipped.add(
+      skip(
         'file says Protocol "$protocol" for '
         '${manufacturer.label}, which this build pairs with '
         '"${manufacturer.protocol.inFile}"',
       );
-      return (capture: null, skipped: skipped);
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     if (hops.length < SeedCapture.minHops) {
-      skipped.add(
+      skip(
         'only ${hops.length} hop(s); at least '
         '${SeedCapture.minHops} are needed',
       );
-      return (capture: null, skipped: skipped);
+      return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     // The declared count is a cross-check, not the source of truth: the `Hop`
@@ -197,7 +213,7 @@ class SeedCaptureFormat {
     // "found 4".
     final declared = int.tryParse(fields['Hops'] ?? '');
     if (declared != null && declared != hopLines) {
-      skipped.add('file says $declared hop lines, read $hopLines');
+      skip('file says $declared hop lines, read $hopLines');
     }
 
     return (
@@ -209,6 +225,7 @@ class SeedCaptureFormat {
         preset: fields['Preset'],
       ),
       skipped: skipped,
+      reasons: reasons,
     );
   }
 

@@ -393,14 +393,7 @@ class SeedController extends ChangeNotifier {
         // warn, not info: info const-folds away in release, so a file whose
         // hops were half dropped would otherwise reach a user as "no seed
         // found" with nothing anywhere saying why.
-        //
-        // The page shows each remark whole. What is sent leaves out the lines
-        // themselves, which are the capture, and the user is told that
-        // captures are never sent.
-        final remarks = parsed.skipped
-            .join('; ')
-            .replaceAllMapped(RegExp('(no key|hop): "[^"]*"'), (m) => m[1]!);
-        LogService.warn('[Seed] ${file.name}: $remarks');
+        LogService.warn('[Seed] ${file.name}: ${parsed.reasons.join('; ')}');
       }
       if (parsed.capture == null) _error = SeedFailure.unreadableCapture;
     } catch (e) {

@@ -18,6 +18,7 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart';
 
+import '../../components/path.dart' show basename;
 import '../logging.dart';
 
 /// Which dictionary to work on.
@@ -548,7 +549,7 @@ class KeyDictStorage {
         // The dictionary's name without its extension, because with one the
         // scrubber takes it for the user's own file, and which dictionary it
         // is says whether the app or an edit put the line there.
-        final name = path.split('/').last.replaceFirst('.nfc', '');
+        final name = basename(path).replaceFirst('.nfc', '');
         LogService.caught(
           '[KeyDict] $name: ${skippedLengths.length} line(s) are not '
           '${paths.keyChars} hex characters and are not treated as keys, '
