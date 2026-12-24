@@ -195,6 +195,8 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _startEdit() {
+    // Picked in a menu that was open when the list changed under this row.
+    if (!mounted) return;
     _renameCtrl.text = widget.entry.name;
     setState(() => _editing = true);
   }

@@ -19,7 +19,8 @@ import '../controller.dart';
 import 'file_type.dart';
 
 /// Shared callbacks for a directory entry, threaded into both the list row and
-/// the grid tile so the action set stays identical across view modes.
+/// the grid tile so the action set stays the same across view modes, but for
+/// Rename, which needs the row's editor.
 class FileEntryActions {
   const FileEntryActions({
     this.onDelete,
@@ -216,8 +217,8 @@ class FileGridTile extends StatelessWidget {
   final bool selectionMode;
   final bool selected;
 
-  /// What a right-click offers in place of [actions] while this row is part of
-  /// a selection, and null while it is not.
+  /// What a right-click offers in place of [actions] while this tile is part
+  /// of a selection, and null while it is not.
   final ActionsBuilder? selectionActions;
   final double? progress;
   final VoidCallback? onCancel;

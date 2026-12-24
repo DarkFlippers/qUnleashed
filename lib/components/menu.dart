@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 
-/// Opens [items] as a menu at the pointer, [at] being where it is on the
-/// screen, and answers what was picked.
+/// Opens [items] as a menu at the pointer, [at] being its global position, and
+/// answers what was picked.
 ///
 /// As far from either edge as from the other, so that the menu opens from the
 /// pointer in the reading direction, as a desktop's does: a popup menu

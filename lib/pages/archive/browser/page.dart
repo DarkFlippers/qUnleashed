@@ -127,8 +127,8 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   /// Opens a non-directory entry in whichever viewer suits it, once.
   ///
-  /// Both doors come through here. There are two - the row tap and the actions
-  /// sheet's Edit - and Edit used to repeat this dispatch inline and never touch
+  /// Both doors come through here. There are two - the row tap, and Edit in the
+  /// row's actions - and Edit used to repeat this dispatch inline and never touch
   /// [_opening], so "a path is opened once" held on one of them and not the
   /// other.
   Future<void> _openFile(RemoteEntry e) async {
@@ -488,10 +488,10 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// True when every one of [items] is a `.fap`, which is the only case where
   /// batch icon indexing makes sense.
   ///
-  /// Asks about the list the sheet is built from rather than about the
+  /// Asks about the list the actions are built from rather than about the
   /// selection: `_selectedEntries` drops a pending row, so a selection of one
-  /// can arrive here empty - and `every` over nothing is true, which would put
-  /// the entry in the sheet over no files at all.
+  /// can arrive here empty - and `every` over nothing is true, which would
+  /// offer the entry over no files at all.
   static bool _allFap(List<RemoteEntry> items) =>
       items.isNotEmpty && items.every((e) => !e.isDir && e.extension == 'fap');
 
