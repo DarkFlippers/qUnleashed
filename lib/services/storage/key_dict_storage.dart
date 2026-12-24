@@ -62,8 +62,9 @@ typedef KeyDictPaths = ({
   /// Used to decide what counts as a key of this dictionary. Four dictionaries
   /// live in the same folder with the same extension, and a 12-character
   /// line in the Ultralight-C file would otherwise be deduplicated against and
-  /// counted as a key the card might accept. Entry at a time with a line naming
-  /// what was skipped, per `docs/adr/0005-tolerant-decoding.md`.
+  /// counted as a key the card might accept. Entry at a time, per
+  /// `docs/adr/0005-tolerant-decoding.md`, with one log line that counts what
+  /// was skipped and gives its width, never its text.
   ///
   /// Skipped for *deduplication*, not dropped: the line is still written back,
   /// verbatim and in place. The two things a wrong-width line can be are
@@ -541,12 +542,17 @@ class KeyDictStorage {
         // write-back still carries them.
         //
         // The width and never the line. This is sent, and a key short of one
-        // character is a key to anybody willing to try sixteen: the app tells
-        // the user that keys never leave the device.
+        // character is a couple of hundred guesses from being the key, while
+        // `diagnosticsShareSubtitle` tells the user that keys are never sent.
+        //
+        // The dictionary's name without its extension, because with one the
+        // scrubber takes it for the user's own file, and which dictionary it
+        // is says whether the app or an edit put the line there.
+        final name = path.split('/').last.replaceFirst('.nfc', '');
         LogService.caught(
-          '[KeyDict] $path: ${skippedLengths.length} line(s) are not '
+          '[KeyDict] $name: ${skippedLengths.length} line(s) are not '
           '${paths.keyChars} hex characters and are not treated as keys, '
-          'of length ${skippedLengths.take(5).join(', ')}',
+          'the first of length ${skippedLengths.take(5).join(', ')}',
         );
       }
       return (keys: keys, lines: lines, read: _Read.ok);

@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart'
     show FlipperRpcStorageNotExistException, Main;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 
 import 'kept_lines.dart';
 
@@ -450,7 +451,8 @@ void _widthGroup() {
       recordKeptLines();
       const short = 'A0A1A2A3A4A';
       final device = _device({
-        mfClassicKeyDict.user: 'FFFFFFFFFFFF\n$short\n${'B' * 32}\n',
+        mfClassicKeyDict.user:
+            'FFFFFFFFFFFF\n$short\n${'B' * 32}\n${'C\n' * 4}',
       });
       final storage = KeyDictStorage.withSeams(
         paths: mfClassicKeyDict,
@@ -461,9 +463,13 @@ void _widthGroup() {
 
       await storage.load();
 
-      final line = keptLines.singleWhere((l) => l.contains('not treated'));
-      expect(line, contains('2 line(s)'));
-      expect(line, endsWith('of length 11, 32'));
+      // As it is sent: the scrubber takes a dictionary's file name, and the
+      // line has to say which dictionary it was all the same.
+      final line = Scrub.outbound(
+        keptLines.singleWhere((l) => l.contains('not treated')),
+      );
+      expect(line, contains('mf_classic_dict_user: 6 line(s)'));
+      expect(line, endsWith('the first of length 11, 32, 1, 1, 1'));
       expect(line, isNot(contains(short)));
       expect(line, isNot(contains('BBBB')));
     });

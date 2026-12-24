@@ -45,6 +45,13 @@ void main() {
       );
     });
 
+    test('a quoted name with an apostrophe in it goes in full too', () {
+      expect(
+        Scrub.outbound('[Seed] refused "Bob\'s gate.sub": tooLong'),
+        '[Seed] refused "<name>.sub": tooLong',
+      );
+    });
+
     test('an unquoted multi-word name keeps everything but its last word', () {
       // The documented under-reach. Nothing delimits the start of a bare
       // multi-word name, and allowing spaces made the rule swallow whole
@@ -125,39 +132,75 @@ void main() {
       );
     });
 
-    group('a folder that is not one plain word still loses the file in it', () {
-      // The folder is kept and the file is not, whatever the folder is
-      // called. Each of these used to leave with the file name whole: a
-      // folder pattern that stops at a character stops the match, and a file
-      // name behind a slash is one no other rule looks at.
-      const kept = {
-        'a space': '/ext/subghz/UberGuidoZ Flipper main Sub-GHz/Fans',
-        'a dot': '/ext/subghz/v1.2',
-        'a dot and a space': '/ext/subghz/v1.2 pack/Gates',
-        'an apostrophe': "/ext/nfc/Bob's car",
-        'a comma': '/ext/nfc/Home, work',
+    group('whatever the folder is called, it stays and the file goes', () {
+      // A folder pattern that stops at a character stops the match, and a file
+      // name behind a slash is one no other rule looked at: `b_up.sub` under
+      // `My Folder` left whole.
+      const lines = {
+        'write /ext/subghz/My Folder/b_up.txt failed':
+            'write /ext/subghz/My Folder/<name>.txt failed',
+        'write /ext/subghz/v1.2/front gate.txt failed':
+            'write /ext/subghz/v1.2/<name>.txt failed',
+        'write /ext/subghz/v1.2 pack/Gates/front gate.txt failed':
+            'write /ext/subghz/v1.2 pack/Gates/<name>.txt failed',
+        "write /ext/nfc/Bob's car/front gate.txt failed":
+            "write /ext/nfc/Bob's car/<name>.txt failed",
+        'write /ext/nfc/Home, work/front gate.txt failed':
+            'write /ext/nfc/Home, work/<name>.txt failed',
+        // The one folder that is not kept whole. It reads as a file, and the
+        // round that takes it is not the last.
+        'write /ext/subghz/v.beta pack/front gate.txt failed':
+            'write /ext/subghz/<name>.beta pack/<name>.txt failed',
       };
-      for (final MapEntry(key: what, value: folder) in kept.entries) {
-        test(what, () {
-          final out = Scrub.outbound('write $folder/front gate.sub failed');
-          expect(out, isNot(contains('gate')));
-          expect(out, endsWith('/<name>.sub failed'));
+      for (final MapEntry(key: line, value: sent) in lines.entries) {
+        test(line, () => expect(Scrub.outbound(line), sent));
+      }
+    });
+
+    group('whatever the file is called, all of it goes', () {
+      // `.txt`, which no other rule claims: a card extension would be taken
+      // from here by the rule for files anywhere, and prove nothing.
+      for (final name in const [
+        "Bob's car",
+        "Під'їзд Олени",
+        "Dogs' door",
+        'Home, wifi password',
+        'old; do not use',
+        '433.92 garage',
+        'J.Smith badge',
+      ]) {
+        test(name, () {
+          expect(
+            Scrub.outbound('write /ext/badusb/$name.txt failed: refused'),
+            'write /ext/badusb/<name>.txt failed: refused',
+          );
         });
       }
 
-      test('and the folder is what is kept', () {
+      test('at the longest a name can be', () {
+        final name = 'gate ' * 50;
         expect(
-          Scrub.outbound('write /ext/subghz/My Folder/b_up.sub failed'),
-          'write /ext/subghz/My Folder/<name>.sub failed',
+          Scrub.outbound('write /ext/badusb/$name.txt failed'),
+          'write /ext/badusb/<name>.txt failed',
         );
       });
     });
 
-    test('an apostrophe inside a name does not cut it in half', () {
-      expect(
-        Scrub.outbound("write /ext/subghz/Bob's car.sub failed"),
-        'write /ext/subghz/<name>.sub failed',
-      );
+    group('and the rest of the message stays', () {
+      // What ends a path: ` failed`, a colon, a quote, the end of the line.
+      // Each line is a folder and then something that looks like a file.
+      for (final line in const [
+        'listing /ext/nfc failed, see notes.txt',
+        'listing /ext/nfc: see notes.txt',
+        'listing "/ext/nfc" beside notes.txt',
+        'listing /ext/nfc failed (package:qunleashed/services/logging.dart:12)',
+        'listing /ext/nfc failed, see /usr/lib/libusb.so',
+        'listing /ext/nfc\nsee /usr/lib/libusb.so',
+        'read /ext/nfc 3/7 files in 2.5 s',
+        'list /ext/subghz, HTTP/1.1 503',
+      ]) {
+        test(line, () => expect(Scrub.outbound(line), line));
+      }
     });
 
     test('a quote around a path still ends it', () {
@@ -169,45 +212,80 @@ void main() {
 
     test('two paths on one line both lose their file', () {
       expect(
-        Scrub.outbound('rename /ext/a/x.sub to /ext/My Folder/y.sub: refused'),
-        'rename /ext/a/<name>.sub to /ext/My Folder/<name>.sub: refused',
+        Scrub.outbound('rename /ext/a/x.txt to /ext/My Folder/y.txt: refused'),
+        'rename /ext/a/<name>.txt to /ext/My Folder/<name>.txt: refused',
       );
     });
 
     test('a folder first and a file after it keeps the folder', () {
       expect(
-        Scrub.outbound('moving /ext/nfc to /ext/My Folder/x.nfc failed'),
-        'moving /ext/nfc to /ext/My Folder/<name>.nfc failed',
+        Scrub.outbound('moving /ext/nfc to /ext/My Folder/x.txt failed'),
+        'moving /ext/nfc to /ext/My Folder/<name>.txt failed',
       );
     });
 
     test('/int is covered as well as /ext', () {
-      expect(Scrub.outbound('/int/Secret.nfc'), '/int/<name>.nfc');
+      expect(Scrub.outbound('/int/Secret.txt'), '/int/<name>.txt');
     });
+  });
 
-    test('a sentence after a directory is not read as a filename', () {
-      // The directory rule allows spaces in the stem, so the clause
-      // separators are what bound it: without them `nfc failed, see notes`
-      // reads as one filename and the whole sentence disappears into
-      // `<name>.txt`. `.txt` is also off the bare-name allow-list, so nothing
-      // here is touched at all.
+  // The app keeps copies of what it reads, and uploads what the user picks, so
+  // the same names turn up in paths that are not the Flipper's. These went out
+  // whole, or with only their last word gone.
+  group("a Flipper's file in the phone's or the computer's storage", () {
+    test('goes whole, both times the exception names it', () {
+      const folder = '/storage/emulated/0/Download/Fz blandad/IRDB';
       expect(
-        Scrub.outbound('listing /ext/nfc failed, see notes.txt'),
-        'listing /ext/nfc failed, see notes.txt',
+        Scrub.outbound(
+          "read local $folder/BEOLINK, 5000 (v2).ir failed: "
+          "PathNotFoundException: Cannot open file, path = "
+          "'$folder/BEOLINK, 5000 (v2).ir' (OS Error: No such file)",
+        ),
+        "read local $folder/<name>.ir failed: "
+        "PathNotFoundException: Cannot open file, path = "
+        "'$folder/<name>.ir' (OS Error: No such file)",
       );
     });
 
-    test('a path somewhere else is left alone', () {
-      // The rule is about the Flipper's two filesystems, not about every
-      // slash in every message. The home-directory rule handles the host's
-      // own.
-      expect(Scrub.outbound('/usr/lib/libusb.so'), '/usr/lib/libusb.so');
+    test('goes from a Windows path, and says it was under a home', () {
+      expect(
+        Scrub.outbound(r'reading C:\Users\Myte\Docs\Office badge.NFC failed'),
+        r'reading ~\Docs\<name>.NFC failed',
+      );
+    });
+
+    test('goes from a badusb folder, whose scripts are only .txt', () {
+      expect(
+        Scrub.outbound('read /data/Devices/Ubl4te/badusb/home wifi.txt failed'),
+        'read /data/Devices/Ubl4te/badusb/<name>.txt failed',
+      );
+      expect(
+        Scrub.outbound(r'read D:\Devices\Ubl4te\badusb\home wifi.txt failed'),
+        r'read D:\Devices\Ubl4te\badusb\<name>.txt failed',
+      );
+    });
+
+    test('and every other file keeps its name', () {
+      for (final line in const [
+        '/usr/lib/libusb.so',
+        "rename to '/data/user/0/com.x/files/http_cache/9f3f.body' failed",
+        'see /home/ci/CMakeLists.txt',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
+    });
+
+    test('a file on a server keeps its name', () {
+      // Published, not the user's, and which one could not be fetched is the
+      // whole report.
+      const line = 'GET https://example.com/irdb/TVs/Samsung.ir failed: 503';
+      expect(Scrub.outbound(line), line);
     });
   });
 
   group('the address a server quotes back', () {
     test('goes, whichever kind it is', () {
-      for (final address in ['203.0.113.7', '2001:db8::8a2e:370:7334']) {
+      for (final address in ['203.0.113.7', '2001:DB8::8a2e:370:7334']) {
         expect(
           Scrub.outbound(
             '{"message":"API rate limit exceeded for $address. (But here is '
@@ -220,8 +298,12 @@ void main() {
     });
 
     test('a rate limit that names no address is left as it is', () {
-      const line = 'API rate limit exceeded for user ID 1234.';
-      expect(Scrub.outbound(line), line);
+      for (final line in const [
+        'API rate limit exceeded for user ID 1234.',
+        'rate limit exceeded for a while',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
     });
 
     test('the server that could not be reached stays', () {
@@ -427,7 +509,7 @@ void main() {
     test('and is still replaced when it is a real path', () {
       Scrub.debugUseHomes(['/root']);
 
-      expect(Scrub.outbound('could not clear /root/x.ir'), contains('~/x.ir'));
+      expect(Scrub.outbound('could not clear /root/x.so'), contains('~/x.so'));
     });
 
     // On Windows under Git Bash both environment keys hold the same string.

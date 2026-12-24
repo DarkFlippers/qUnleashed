@@ -585,9 +585,20 @@ gate it.
    and gains file names under `/ext` and `/int` (the extension survives),
    coordinates and URL query strings.
 
+   **Amended 2026-12-24: the file names it was missing.** A month of reports
+   still held thousands of them. A folder with a space in it matched nothing,
+   so the file behind it left whole; a comma, an apostrophe or a dot let part
+   of a name out; and a copy in the phone's or the computer's own storage was
+   not looked at, having no `/ext` in front. A name now runs to what ends a
+   path in a message - a colon, a quote, ` failed`, the end of the line - and a
+   file with one of the Flipper's own extensions loses its name wherever it is.
+   Folders stay, as they were meant to. The user's own address goes too, in the
+   one sentence that quotes it (`rate limit exceeded for <address>`); any other
+   address in a message is the far end's, and stays.
+
    **Amended: two rules were removed.** It also held known Flipper names and
-   long hex runs, and both are gone. A Flipper's name is generated rather
-   than a person's, and a UID, a key, a MAC or a serial is the thing a report
+   long hex runs, and both are gone. A Flipper's name is generated unless its
+   owner changed it, and a UID, a key, a MAC or a serial is the thing a report
    about this app has to contain - `recovered <hex> for sector 3` is not a
    report, it is the shape of one. §6.4's masks were opened for the same
    facts in the same change, with one exception §6.4 argues: a recovered key
@@ -720,6 +731,13 @@ gate it.
    is still taken by `_flipperExtensions`. What the hex rule actually carried
    away was BLE addresses, serials, the `device info` dump, commit SHAs and
    the FAAC fix.
+
+   **It stopped holding for a while, outside the folder that was measured.**
+   #517's dictionary reader, in `lib/services/storage/`, logged a line of the
+   wrong width as it stood, and one short of a character is a key in all but
+   name; the seed tool did the same with a capture line it could not read. Both
+   now say what was wrong and not what it said. Measuring this again means all
+   of `lib/`.
 
    So the sentence is true because of what the app happens to log, where it
    used to be true because a rule enforced it. That is a real weakening and

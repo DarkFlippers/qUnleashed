@@ -33,8 +33,10 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 /// become `<hex>`. The project looked at both and decided they are not worth
 /// hiding: a Flipper's name is generated unless its owner changed it, and a
 /// key or a UID is the thing the app exists to recover and the thing a bug
-/// report about it has to contain. A report that says what went wrong on screen beside a log
-/// that says `<hex>` was the worst of both.
+/// report about it has to contain. A report that says what went wrong on
+/// screen beside a log that says `<hex>` was the worst of both. That is what
+/// this lets through, not leave for a call site to log a key: the user is told
+/// that keys are never sent, and §6.4 is what holds the call sites to it.
 ///
 /// **The replay does not follow all the way**, and the exception matters
 /// before the rest is read as a principle: a recovered key and a card UID
@@ -149,6 +151,24 @@ abstract final class Scrub {
     r'(\bhttps?://[^\s"\x27<>?]*)\?[^\s"\x27<>]*',
   );
 
+  /// One character of a file or folder name inside a path.
+  ///
+  /// What FAT, and so the Flipper's card, cannot hold in a name ends it. That
+  /// is also what a message puts straight after a path: a colon, a quote, the
+  /// end of the line. The one thing it can put there that a name could hold is
+  /// ` failed`, so that ends a name as well, or `listing /ext/nfc failed, see
+  /// notes.txt` would read `nfc failed, see notes` as a file name and lose the
+  /// sentence.
+  ///
+  /// **Everything else belongs to the name**: spaces, commas, dots, and an
+  /// apostrophe in any alphabet. Each of those has been a clause boundary here,
+  /// and each let the user's own words out - `Office` of `Office badge.nfc`,
+  /// all of `Home, wifi.txt` and `Під'їзд.txt`. Prose that follows a path with
+  /// none of the three between them is taken for part of the name, and that is
+  /// the side to be wrong on: a lost word can be asked for, a sent name cannot
+  /// be taken back.
+  static const String _inName = r'(?:(?! failed\b)[^/\\\n"<>:|*?])';
+
   /// A *file* under `/ext` or `/int`: the directories, then the name, then the
   /// extension.
   ///
@@ -158,42 +178,31 @@ abstract final class Scrub {
   /// `Office badge.nfc`, a dictionary named after a UID, a `.sub` named after
   /// a gate.
   ///
-  /// Three things make this tighter than it looks.
+  /// `badusb` counts as a root too, wherever it is. Those scripts are `.txt`,
+  /// which [_flipperExtensions] cannot claim, and the copies the app keeps on
+  /// the phone or computer have no `/ext` in front of them.
   ///
-  /// The extension is **required**, not optional, which is what tells a file
-  /// from a directory. Every format the Flipper stores has one, and matching a
-  /// bare `/ext/subghz` would replace the diagnostic half and keep nothing.
+  /// The extension is **required**, which is what tells a file from a
+  /// directory: matching a bare `/ext/subghz` would replace the diagnostic half
+  /// and keep nothing. It has to start with a letter, so that `3/7 files in
+  /// 2.5 s` and `HTTP/1.1` are not files. The *last* one ends the name, because
+  /// a name can hold a dot of its own: `433.92 garage.txt`.
   ///
-  /// The name may contain **spaces**, because real ones do - `Office
-  /// badge.nfc`. An earlier version excluded whitespace and so matched only up
-  /// to the space, leaving a last segment with no dot in it and redacting
-  /// nothing at all. That is the kind of failure that looks like it works.
-  ///
-  /// Since the name may hold spaces, the clause separators are what bound it:
-  /// `,;:` and the quotes. Without them `listing /ext/nfc failed, see
-  /// notes.txt` would read `nfc failed, see notes` as one filename and eat the
-  /// sentence. An apostrophe between two letters is not a quote, so `Bob's
-  /// car.sub` goes whole. A comma still cuts a name: `Home, gate.sub` keeps
-  /// its `Home`.
-  ///
-  /// **The folders may hold anything a folder can be called**, which is wider
-  /// than the name on purpose. They used to stop at whitespace, so a file
-  /// under `UberGuidoZ Flipper main Sub-GHz` matched nothing here and left
-  /// whole - over five thousand lines of it in a month. A folder is kept
-  /// either way, so reading prose as one costs nothing but a file named later
-  /// on the same line.
+  /// The number of folders is capped only to bound the work: without it each
+  /// path on a line is matched against the whole rest of the line.
   static final RegExp _flipperFile = RegExp(
-    r'(/(?:ext|int)(?:/(?:[^/\n"<>:]|<name>)+)*?/)'
-    r'((?:[^/\n"\x27<>,;:]|(?<=\w)\x27(?=\w)){1,255}?)'
-    r'(\.[A-Za-z0-9]{1,8})(?![A-Za-z0-9/])',
+    '((?:/(?:ext|int)|[/\\\\]badusb)'
+    '(?:[/\\\\](?:$_inName|<name>){1,255}){0,20}?[/\\\\])'
+    '$_inName{1,255}'
+    r'(\.[A-Za-z][A-Za-z0-9]{0,7})(?![A-Za-z0-9])',
   );
 
   /// Replaces every file name [_flipperFile] finds, until it finds none.
   ///
-  /// More than once because a folder can look like a file: `v1.2 pack` is a
+  /// More than once because a folder can look like a file: `v.beta pack` is a
   /// name and an extension as far as the pattern can tell, and the match that
   /// takes it leaves the real file behind it untouched. The next round reads
-  /// `<name>.2 pack` as a folder and reaches the file. Every round turns at
+  /// `<name>.beta pack` as a folder and reaches the file. Every round turns at
   /// least one name into `<name>`, which the pattern cannot match as a name
   /// again, so this ends.
   static String _flipperFiles(String msg) {
@@ -201,19 +210,19 @@ abstract final class Scrub {
     while (true) {
       final next = out.replaceAllMapped(
         _flipperFile,
-        (m) => '${m[1]}<name>${m[3]}',
+        (m) => '${m[1]}<name>${m[2]}',
       );
       if (next == out) return out;
       out = next;
     }
   }
 
-  /// The extensions the Flipper stores, for [_bareFile].
+  /// The extensions the Flipper stores, for the rules with no `/ext` to go by.
   ///
   /// An allow-list rather than `\.[a-z]+`, because these patterns match a
-  /// filename with **no directory in front of it** - so anything looser would
-  /// also rewrite `main.dart`, `pubspec.yaml` and every sentence ending in a
-  /// word with a dot in it.
+  /// filename **wherever it is** - so anything looser would also rewrite
+  /// `main.dart`, `pubspec.yaml` and every sentence ending in a word with a
+  /// dot in it.
   ///
   /// **`txt` and `log` are deliberately absent**, though the Flipper stores
   /// both. They are too ordinary to claim bare: `CMakeLists.txt` is not a
@@ -222,8 +231,8 @@ abstract final class Scrub {
   /// written with their path, and [_flipperFile] takes any extension once a
   /// `/ext` or `/int` directory is in front of it.
   ///
-  /// Only these two rules consult the list; [_flipperFile] does not, because
-  /// the directory is the evidence there.
+  /// [_flipperFile] does not consult the list, because the directory is the
+  /// evidence there.
   static const List<String> _flipperExtensions = [
     'nfc',
     'sub',
@@ -240,23 +249,44 @@ abstract final class Scrub {
     'u2f',
   ];
 
+  /// A Flipper file at the end of a path that is not the Flipper's: the copy in
+  /// the phone's or the computer's own storage, or a file being uploaded.
+  ///
+  /// `path = '/storage/emulated/0/Download/Office badge.nfc'` is how one
+  /// arrives. The separator in front says where the name starts, so it goes
+  /// whole, which [_bareFile] cannot do. Anything that is not a card, a remote
+  /// or an app stays - `http_cache/9f3f.body.tmp` is the app's own file, and
+  /// which one failed is the report.
+  ///
+  /// The first alternative is a URL, matched so that it is passed over: a file
+  /// on a server is named by whoever published it, and which one could not be
+  /// fetched is the report again.
+  static final RegExp _hostFile = RegExp(
+    'https?://[^\\s"\\x27<>]*|'
+    '(?<=[/\\\\])$_inName{1,255}?'
+    '(\\.(?:${_flipperExtensions.join('|')}))(?![-\\w])',
+    caseSensitive: false,
+  );
+
   /// A Flipper file named without its directory, **in quotes**.
   ///
   /// The quotes are what make a multi-word name safe to match: they delimit
   /// the stem, so spaces inside it cannot run backwards across the sentence.
-  /// `[Seed] refused "Garage gate.sub"` is the shape this is for.
+  /// `[Seed] refused "Garage gate.sub"` is the shape this is for. Only the
+  /// quote that opened it closes it, so `"Bob's gate.sub"` goes whole.
   static final RegExp _quotedFile = RegExp(
-    '(["\\x27])([^"\\x27/\\n]{1,64}?)\\.(${_flipperExtensions.join('|')})\\1',
+    '(["\\x27])((?:(?!\\1)[^"/\\n]){1,255}?)'
+    '\\.(${_flipperExtensions.join('|')})\\1',
     caseSensitive: false,
   );
 
   /// A Flipper file named without its directory and without quotes.
   ///
-  /// [_flipperFile] requires the `/ext` or `/int` prefix, which is how
+  /// The path rules need a separator in front of the name, which is how
   /// `[Archive] restore Office badge.nfc failed` went out with the name
   /// intact - the directory case working is what made the gap easy to miss.
   ///
-  /// **No spaces in the stem, unlike the other two rules**, and that is a
+  /// **No spaces in the stem, unlike the other rules**, and that is a
   /// deliberate under-reach. A bare unquoted name has nothing delimiting its
   /// start: allowing spaces made `listing /ext/nfc failed, see notes.txt`
   /// match from `failed,` onwards and swallow the clause. There is no pattern
@@ -271,10 +301,6 @@ abstract final class Scrub {
   /// rule takes"; that rule is gone, and the class doc now argues the
   /// opposite valuation, so the comparison went with it.)
   static final RegExp _bareFile = RegExp(
-    // A backslash ends the stem as well as a slash: without it the rule
-    // swallowed the `~` that [paths] had just left behind, so
-    // `~\\dict.nfc` came out as `<name>.nfc` and the message lost the one
-    // marker saying a home directory had been there.
     '(?<![-\\w/.])([^\\s/\\\\"\\x27<>,;:]{1,64}?)'
     '\\.(${_flipperExtensions.join('|')})'
     '(?![-\\w])',
@@ -330,10 +356,11 @@ abstract final class Scrub {
 
   /// The user's own address, quoted back by a server that is refusing them.
   ///
-  /// GitHub answers an unauthenticated burst with `API rate limit exceeded for
-  /// 203.0.113.7`, the infrared library reports that body with the failure,
-  /// and the address then sat in the log text - where Sentry's "do not store
-  /// IP addresses" does not look, because it is prose by then.
+  /// GitHub answers whoever is over its hourly limit with `API rate limit
+  /// exceeded for 203.0.113.7`, the infrared library and the apps catalogue
+  /// report that body with the failure, and the address then sat in the log
+  /// text - where Sentry's "Prevent Storing of IP Addresses" does not look,
+  /// because it is prose by then.
   ///
   /// **This sentence and not every address.** The other ones a message carries
   /// are the far end's - `Connection refused, address = 104.21.4.1` - and
@@ -346,11 +373,8 @@ abstract final class Scrub {
 
   /// [msg] made fit to leave the device.
   ///
-  /// §6.2's whole list. One ordering constraint went with the hex rule, which
-  /// ran last so that it could not eat pieces of a path before the pattern
-  /// that knew what they were had looked at them. The others stand, and the
-  /// comments inside say so: [_paths] before [_bareFile], and [_quotedFile]
-  /// before [_bareFile].
+  /// §6.2's whole list, in an order that matters only among the file rules; the
+  /// comment inside says how.
   ///
   /// Every rule replaces rather than drops. A scrubber that returned null on
   /// something it did not recognise would lose exactly the failures nobody has
@@ -358,11 +382,14 @@ abstract final class Scrub {
   static String outbound(String msg) {
     var out = _paths(msg);
     out = out.replaceAllMapped(_query, (m) => '${m[1]}?<query>');
+    // The path rules first, so that the two after them only ever see a file
+    // nobody named a directory for. Quoted before bare: it is the stricter
+    // match, and running it second would find nothing left to quote.
+    out = out.replaceAllMapped(
+      _hostFile,
+      (m) => m[1] == null ? m[0]! : '<name>${m[1]}',
+    );
     out = _flipperFiles(out);
-    // After the path rule, which has already replaced the stems it owns - so
-    // these only ever see a filename nobody named a directory for. Quoted
-    // first: it is the stricter match, and running it second would find
-    // nothing left to quote.
     out = out.replaceAllMapped(
       _quotedFile,
       (m) => '${m[1]}<name>.${m[3]}${m[1]}',

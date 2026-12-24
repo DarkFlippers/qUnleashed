@@ -34,6 +34,27 @@ Future<SeedController> _searched(
 }
 
 void main() {
+  test('a line of the capture that would not read is not in the log', () async {
+    // Sent with every other kept line, and the user is told that captures are
+    // not. The page still shows the line, which is where it can be acted on.
+    recordKeptLines();
+    final flipper = SeedFakeClient()
+      ..folder['one.txt'] = seedCaptureFixture.replaceFirst(
+        'Hop: 40101499\n',
+        'Hop: 4010149Z\nHop: A1F9C88F\n29389EF\n',
+      );
+    final controller = await openedSeedController(
+      flipper,
+      recoverer: FoundRecoverer(),
+    );
+
+    expect(controller.captureWarnings, contains(contains('4010149Z')));
+    expect(
+      keptLines.singleWhere((l) => l.contains('[Seed] one.txt')),
+      endsWith('unreadable hop; no key; repeated hop'),
+    );
+  });
+
   group('a recovery that can be saved', () {
     test('is blocked by nothing', () async {
       final controller = await _searched(
