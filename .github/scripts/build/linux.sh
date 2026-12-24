@@ -160,7 +160,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # The runner and our own FFI libraries, not merely "something in the bundle".
 # The runner alone would be the weakest possible check: it is the one target
 # whose debug information survives a partial regression, because it is the
-# closest to where the flag is set. The three in `lib/modules/cpp` are most of
+# closest to where the flag is set. The ones in `lib/modules/cpp` are most of
 # what a native crash is.
 #
 # What this does NOT catch, so nobody assumes it does: appending `-g` before C
@@ -172,10 +172,17 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # `libapp.so` and `libflutter_linux_gtk.so` are deliberately not here: the
 # first is the Dart AOT snapshot and the second a prebuilt engine, and neither
 # is built by this tree.
+#
+# The libraries are read off `native.dart`, which is what the app opens, and
+# not off the CMake files: one deleted from those would drop out of its own
+# check. They used to be named here, and a fourth library shipped with nothing
+# looking at it (#341). `test/ffi_export_test.dart` holds this pattern, the one
+# in `windows.ps1` and the CMake files to the same list on every pull request.
 required_images=("$BUILD_DIR/$APP_NAME")
-for lib in mfkey32 hardnested faaccrack; do
-  required_images+=("$BUILD_DIR/lib/libqunleashed_$lib.so")
-done
+while IFS= read -r lib; do
+  required_images+=("$BUILD_DIR/lib/lib$lib.so")
+done < <(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" \
+  "$ROOT_DIR/lib/services/native.dart")
 
 # Three outcomes, not two, because sending someone to the wrong file is what
 # the absent/undebuggable split exists to stop: gone from the bundle, there but
@@ -186,12 +193,14 @@ done
 # different causes and the first version of this guard conflated them: it said
 # "no .debug_info" about three libraries that were not in the bundle at all,
 # and cost an afternoon of looking for a stripping step that did not exist.
-# A floor on the list itself. Nothing can empty it as the code stands, but the
-# only thing between an empty list and a green run is the `echo` below - and a
-# log line as the last word on a failure is the shape CLAUDE.md names.
-if (( ${#required_images[@]} < 4 )); then
+# A floor on the list itself: the runner and the four libraries there are. A
+# pattern that stops matching `native.dart` leaves the runner alone, and the
+# only thing between that and a green run is the `echo` below - and a log line
+# as the last word on a failure is the shape CLAUDE.md names.
+if (( ${#required_images[@]} < 5 )); then
   echo "::error::The required-images list has ${#required_images[@]} entries and" >&2
-  echo "::error::should have at least 4. Refusing to report a green bundle." >&2
+  echo "::error::should have at least 5: does openNativeLibrary in" >&2
+  echo "::error::lib/services/native.dart still read the way this script expects?" >&2
   exit 1
 fi
 

@@ -110,6 +110,91 @@ void main() {
     }
   });
 
+  // #341. The libraries are named in the opener below and in three CMake files,
+  // and the two release scripts check a build for each one. The scripts used to
+  // carry names of their own, so a fourth library shipped with nothing looking
+  // at it. They read the opener now, and run on a tag; this runs on every pull
+  // request, and is what says that the same list is everywhere it has to be.
+  group('the native libraries the app opens', () {
+    /// How both scripts find them. The same text in `sed` and in PowerShell.
+    const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
+    final opened = [
+      for (final match in RegExp(
+        pattern,
+      ).allMatches(File(nativeBindingPath).readAsStringSync()))
+        match.group(1)!,
+    ];
+
+    Set<String> named(String path, String within, String name) {
+      final text = File(path).readAsStringSync().replaceAll('\r\n', '\n');
+      final block = RegExp(within, multiLine: true).allMatches(text);
+      return {
+        for (final found in block)
+          for (final match in RegExp(name).allMatches(found.group(0)!))
+            match.group(1)!,
+      };
+    }
+
+    test('are all found by the pattern the release scripts use', () {
+      final calls = <String>[];
+      for (final entity in Directory('lib').listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final path = entity.path.replaceAll(r'\', '/');
+        // The submodules, where another package has a function by this name.
+        if (path.contains('lib/modules/')) continue;
+        final found = 'openNativeLibrary('
+            .allMatches(entity.readAsStringSync())
+            .length;
+        calls.addAll(List.filled(found, path));
+      }
+      expect(
+        calls,
+        List.filled(opened.length + 1, nativeBindingPath),
+        reason:
+            'every call but the definition, on one line and in this file, or '
+            'the scripts look for one library fewer than the app opens',
+      );
+      expect(opened, hasLength(greaterThanOrEqualTo(4)));
+    });
+
+    for (final script in ['linux.sh', 'windows.ps1']) {
+      test('are what $script looks for', () {
+        expect(
+          File('.github/scripts/build/$script').readAsStringSync(),
+          contains(pattern),
+        );
+      });
+    }
+
+    test('are all built', () {
+      expect(
+        named(
+          'lib/modules/cpp/CMakeLists.txt',
+          r'^add_subdirectory\(.*\)$',
+          r'\((\w+)\)',
+        ).map((directory) => 'qunleashed_$directory'),
+        unorderedEquals(opened),
+      );
+    });
+
+    for (final (platform, bundled) in [
+      ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),
+      ('windows', r'-E copy_if_different[^)]*\)'),
+    ]) {
+      final runner = '$platform/runner/CMakeLists.txt';
+      test('are all built before the $platform app, and bundled with it', () {
+        expect(
+          named(runner, r'^add_dependencies\(.*\)$', r' (qunleashed_\w+)\)'),
+          unorderedEquals(opened),
+        );
+        expect(
+          named(runner, bundled, r'\$<TARGET_FILE:(\w+)>'),
+          unorderedEquals(opened),
+        );
+      });
+    }
+  });
+
   test('every native lookup reports a missing symbol the same way', () {
     // lookupFunction signals a missing symbol with a bare ArgumentError, which
     // this codebase cannot tell apart from an FFI allocation failure or a

@@ -81,29 +81,31 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # The runner AND our own FFI libraries, by name. The runner alone would be the
 # weakest possible check: it lands here from the linker's default and would
 # still be here with `CMAKE_PDB_OUTPUT_DIRECTORY` deleted, so a guard that
-# names only it passes while every plugin PDB is missing. The three in
+# names only it passes while every plugin PDB is missing. The ones in
 # `lib/modules/cpp` are most of what a desktop crash is.
+#
+# They are read off `native.dart`, for the reason `linux.sh` gives, and with the
+# same floor: a pattern that stops matching must not leave a check of nothing.
 #
 # What this does NOT catch, so nobody assumes it does: appending `/Zi` before
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
 # produces a PDB. Every file this loop names is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
 # can see; only `enable_language(C)` prevents it.
-$ExpectedPdbs = @("$AppName.pdb")
-foreach ($lib in @("mfkey32", "hardnested", "faaccrack")) {
-    $ExpectedPdbs += "${AppName}_$lib.pdb"
+$NativeDart = Join-Path $RootDir "lib\services\native.dart"
+$FfiLibraries = @(Select-String -Path $NativeDart -Pattern "openNativeLibrary\('([A-Za-z0-9_]+)'\)" | ForEach-Object { $_.Matches[0].Groups[1].Value })
+if ($FfiLibraries.Count -lt 4) {
+    throw "Found $($FfiLibraries.Count) native libraries in $NativeDart and there are at least 4. Does openNativeLibrary still read the way this script expects? (#341)"
 }
+$ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
 # different route than their PDBs: the DLLs via the POST_BUILD
 # `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
 # `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
-# passes on all four files while the libraries themselves are gone - Sentry
+# passes on every file while the libraries themselves are gone - Sentry
 # would hold symbols for a DLL that does not ship and the app would fail to
 # load it. That is #338 on the other platform, and nothing else would catch it.
-$ExpectedDlls = @()
-foreach ($lib in @("mfkey32", "hardnested", "faaccrack")) {
-    $ExpectedDlls += "${AppName}_$lib.dll"
-}
+$ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
     throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"

@@ -154,7 +154,7 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# The three `lib/modules/cpp` libraries, which are not Flutter plugins and so
+# The `lib/modules/cpp` libraries, which are not Flutter plugins and so
 # are not in the list above. They used to append to it from
 # `runner/CMakeLists.txt`, but `flutter/generated_plugins.cmake` clears that
 # variable and is included after this subdirectory - so they were silently
@@ -169,9 +169,9 @@ endforeach(bundled_library)
 # runs `flutter build linux` at all.
 if(NOT QUNLEASHED_FFI_LIBRARIES)
   message(FATAL_ERROR
-    "QUNLEASHED_FFI_LIBRARIES is empty, so the mfkey32, hardnested and "
-    "faaccrack libraries would not be installed into the bundle and the app "
-    "could not load them. See runner/CMakeLists.txt. (#338)")
+    "QUNLEASHED_FFI_LIBRARIES is empty, so the lib/modules/cpp libraries "
+    "would not be installed into the bundle and the app could not load them. "
+    "See runner/CMakeLists.txt. (#338)")
 endif()
 foreach(ffi_library ${QUNLEASHED_FFI_LIBRARIES})
   install(FILES "${ffi_library}"
