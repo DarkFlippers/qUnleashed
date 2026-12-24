@@ -256,7 +256,7 @@
     "description": "Title of the Diagnostics screen and of its tile on the Settings screen. Holds the switch for sharing failures with the developers and, on Android and iOS, the one for the screen recording."
   },
 
-  "settingsDiagnosticsSubtitle": "Choose what is shared when something fails",
+  "settingsDiagnosticsSubtitle": "Choose what is shared with the developers",
   "@settingsDiagnosticsSubtitle": {
     "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
@@ -276,14 +276,14 @@
     "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. Only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
   },
 
-  "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Tag bytes, signal plots and the Flipper screen are hidden from it.",
+  "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open. It leaves your device only if an error happens, from 30 seconds before it until you close the app. Tag bytes, signal plots and the Flipper screen are hidden from it.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, which part of it leaves the device and when, and what stays hidden even then. The first two must survive translation: nothing is sent while nothing fails, and the first error sends the 30 seconds before it and everything after it until the app is closed. The third is a promise three masking rules keep rather than a reassurance. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
 
   "diagnosticsOffNotStored": "Your choice could not be saved, so this may be on again the next time you open the app.",
   "@diagnosticsOffNotStored": {
-    "description": "Error shown when the user turned off sharing or the screen recording, or tapped \"Don't allow\" in the window that asks, and the phone would not store the choice. It is off for now and can come back at the next launch, which the user has to know: they asked for something not to be sent."
+    "description": "Error shown when the user turned off sharing or the screen recording, or tapped \"Don't allow\" in the window that asks, and an older choice may still be stored on the phone or computer. It is off for now and can come back at the next launch, which the user has to know: they asked for something not to be sent."
   },
 
   "diagnosticsConsentTitle": "Help us catch bugs?",
@@ -321,9 +321,9 @@
     "description": "Heading of the third row in the window, beside a switch. Shown on Android and iOS only, where a recording is possible. The switch starts off."
   },
 
-  "diagnosticsConsentRecording": "Records while the app is open, sent only with an error. Keys and maps are hidden.",
+  "diagnosticsConsentRecording": "Records while the app is open. Sent only if an error happens, from 30 seconds before it until you close the app. Keys and maps are hidden.",
   "@diagnosticsConsentRecording": {
-    "description": "Explains the switch beside it. Three facts, and the first must survive translation: recording is continuous, it leaves the device only together with an error, and keys and maps are covered in it. A user reading only the second would think nothing is recorded until something breaks."
+    "description": "Explains the switch beside it. Three facts, and all must survive translation: recording is continuous; nothing is sent until an error happens, and then the 30 seconds before it and everything after it until the app is closed; keys and maps are covered in it."
   },
 
   "diagnosticsConsentAllow": "Allow",
@@ -353,12 +353,12 @@
 
   "diagnosticsConsentOnWithRecording": "Reports are on, with screen recording.",
   "@diagnosticsConsentOnWithRecording": {
-    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was left on."
+    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was turned on."
   },
 
   "diagnosticsConsentOnWithoutRecording": "Reports are on, without screen recording.",
   "@diagnosticsConsentOnWithoutRecording": {
-    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was turned off."
+    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was left off."
   },
 
   "diagnosticsConsentOffTitle": "OK, no reports are sent",

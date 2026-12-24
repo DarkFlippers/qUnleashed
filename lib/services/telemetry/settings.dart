@@ -14,10 +14,12 @@ import '../settings/store.dart';
 /// which sends nothing and is asked at the next launch, and the two values are
 /// the two buttons. Settings → Diagnostics moves the same key.
 ///
-/// It replaced a pair, `diagnostics.share_logs` and
-/// `diagnostics.notice_shown`, which are left on the disk unread. An answer
-/// given under those was given to a notice that said sharing was already on,
-/// so it is asked again - once, of everybody, whatever it was.
+/// It replaced `diagnostics.share_logs` and `diagnostics.notice_shown`, which
+/// are left on the disk unread. An answer given under those was given to a
+/// notice that said sharing was already on, so it is asked again - once, of
+/// everybody, whatever it was. The recording has a new key for the same
+/// reason: `diagnostics.share_replay` can hold a yes from that time, and only
+/// one given to this question may start a recording.
 ///
 /// Constructed rather than a `static final instance`, unlike the three
 /// preference stores it is a sibling of. Those are the legacy shape CLAUDE.md
@@ -26,7 +28,7 @@ import '../settings/store.dart';
 /// three would be a task of its own.
 class DiagnosticsSettings extends PrefsBackedSettings {
   static const String _consentKey = 'diagnostics.consent';
-  static const String _replayKey = 'diagnostics.share_replay';
+  static const String _replayKey = 'diagnostics.record_screen';
 
   /// Whether replay can record on this platform at all.
   ///
@@ -66,7 +68,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// Whether anything may be sent. False without an answer.
   bool get shareLogs => _consent ?? false;
 
-  /// Whether a replay of the seconds before a failure goes with it.
+  /// Whether the screen is recorded, for a replay to go with a failure.
   ///
   /// Subordinate to [shareLogs] rather than independent of it: with sharing
   /// off the SDK is not running, so nothing is recorded and there is nothing
@@ -74,7 +76,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// out in that state rather than showing a control that does nothing.
   ///
   /// **False when nothing is stored**, for the same reason [shareLogs] is. A
-  /// recording is only *sent* when something already failed, but it is *made*
+  /// recording is only *sent* once something has failed, but it is *made*
   /// the whole time the app is open: `onErrorSampleRate` above zero starts the
   /// native recorder at init and the frames go into a rolling buffer. So it
   /// needs an answer of its own, and [answer] stores one either way.
@@ -97,9 +99,9 @@ class DiagnosticsSettings extends PrefsBackedSettings {
 
     // An answer that beat the read keeps. A store that would not open at
     // launch leaves the read free to be tried again, and once the window is up
-    // the next to try it is `Telemetry.start`, from inside the notification that **Allow**
-    // was tapped - before the answer has reached the disk. Reading then would
-    // put the question back over the answer.
+    // the next to try it is `Telemetry.start`, from inside the notification
+    // that **Allow** was tapped - before the answer has reached the disk.
+    // Reading then would put the question back over the answer.
     if (chosen) return;
     _consent = consent;
     _shareReplay = shareReplay;
@@ -132,7 +134,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   ///
   /// One call and one notification, because `Telemetry` starts from the
   /// notification: told of the consent first and of the recording second, it
-  /// would bring the recorder up for somebody who had just switched it off.
+  /// would bring the SDK up without the recorder and restart it at once.
   ///
   /// The recording is stored before the consent for the same reason at the
   /// next launch. A process that dies between the two, or a store that takes

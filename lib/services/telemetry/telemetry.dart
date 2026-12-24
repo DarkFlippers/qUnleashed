@@ -271,7 +271,7 @@ class Telemetry {
   /// setting that falls back - it is an app that never appears, on either
   /// path. CLAUDE.md. Two known throws are covered rather than guessed at:
   /// `SentryFlutter.init` raises `ArgumentError` on an empty DSN, which
-  /// [TelemetryPlan.enabled] prevents reaching, and the native init can fail
+  /// [TelemetryPlan.why] prevents reaching, and the native init can fail
   /// on a platform where the plugin is not registered, which the catch takes.
   ///
   /// Called after `LogService.initialize()`, so the handlers that are already
@@ -508,6 +508,10 @@ class Telemetry {
   /// again, since it compares the setting against that flag. The user asked
   /// for reporting to stop; if it did not, that has to be visible rather than
   /// asserted.
+  ///
+  /// It is visible for what [_shutdown] throws, and a native close that fails
+  /// is not among it: `NativeSdkIntegration` catches that one and tells only
+  /// the SDK's own logger (9.30.1).
   Future<void> _tearDown() async {
     try {
       await _shutdown();
@@ -760,9 +764,8 @@ class Telemetry {
   ///
   /// **An event with a message, and deliberately not an exception event.**
   /// `ReplayEventProcessor` keys on an event with a non-empty `exceptions`
-  /// list: it flushes the replay buffer on both platforms, and on iOS it also
-  /// converts the session to a recorded one, so the rest of the run keeps
-  /// uploading. This sink stands against every `guarded()` call site in the
+  /// list: it flushes the replay buffer and converts the session to a recorded
+  /// one, so the rest of the run keeps uploading, up to an hour of it. This sink stands against every `guarded()` call site in the
   /// app - around a hundred and fifty of them - so as an exception event it
   /// made every handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which

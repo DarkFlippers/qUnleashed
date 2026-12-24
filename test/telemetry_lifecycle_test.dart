@@ -1,8 +1,8 @@
 // `Telemetry.start`, `stop` and the switch that drives them — ADR 0013 §1.
 //
 // None of this could run before. `QU_SENTRY_DSN` is a `String.fromEnvironment`
-// and no `--dart-define` reaches `flutter test`, so `TelemetryPlan.enabled`
-// was false in every run and `start()` returned at its own guard. Three
+// and no `--dart-define` reaches `flutter test`, so `TelemetryPlan.why`
+// named a reason in every run and `start()` returned at its own guard. Three
 // blocking bugs shipped in that blind spot and a review found all three:
 //
 //  * the `_reconcile` listener went on inside `start()`'s success block and
@@ -523,7 +523,7 @@ void main() {
     test('the replay switch off leaves the error rate at zero', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
         ...answeredYes,
-        'diagnostics.share_replay': false,
+        'diagnostics.record_screen': false,
       });
 
       await build().start();
@@ -541,7 +541,7 @@ void main() {
       // would be the one missing from the build that starts recording.
       SharedPreferences.setMockInitialValues(<String, Object>{
         ...answeredYes,
-        'diagnostics.share_replay': false,
+        'diagnostics.record_screen': false,
       });
 
       await build().start();
@@ -895,7 +895,7 @@ void main() {
       // the only one a user who switched replay off ever exercises again.
       SharedPreferences.setMockInitialValues(<String, Object>{
         ...answeredYes,
-        'diagnostics.share_replay': false,
+        'diagnostics.record_screen': false,
       });
       final telemetry = build();
       await telemetry.start();
@@ -997,7 +997,7 @@ void main() {
       // replay branch deleted.
       SharedPreferences.setMockInitialValues(<String, Object>{
         'diagnostics.consent': false,
-        'diagnostics.share_replay': false,
+        'diagnostics.record_screen': false,
       });
       final telemetry = build();
       await telemetry.start();

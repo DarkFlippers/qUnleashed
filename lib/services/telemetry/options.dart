@@ -168,7 +168,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // zero `isEnabled` is true, and `replayStarted` calls `_replayRecorder.start`
   // unconditionally; `replayIsBuffering` only decides whether the replay id
   // goes on the scope. So the screen is captured continuously into a rolling
-  // buffer the native SDK discards unless an error arrives. What makes that an
+  // buffer the native SDK discards unless an error arrives - and the first one
+  // sends the last 30 seconds of it and then everything that follows, until the
+  // session ends or an hour is up. There is no option to send only the buffer:
+  // `BufferCaptureStrategy.convert` on Android, `startFullReplay` on iOS. What
+  // makes that an
   // acceptable thing to offer is the masking below, which runs at capture time -
   // the buffer never holds tag bytes to begin with - and §1's switch, which
   // starts off and is how a user says yes to it. The user is told in two places,
@@ -235,7 +239,7 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // Without these a replay records card dumps, the live device screen, decoded
   // radio captures and the user's location: the most sensitive content the app
   // holds, in the one feature that sends pictures. Both
-  // `diagnosticsShareSubtitle` and §1's one-time notice promise the user that
+  // `diagnosticsShareSubtitle` and §1's window promise the user that
   // captures and their location are never sent, so this is not only §6.4's
   // gate, it is whether those two sentences are true.
   //

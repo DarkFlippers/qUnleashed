@@ -113,8 +113,16 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
       context.showNotification(
         context.l10n.diagnosticsOffNotStored,
         type: QNotificationType.error,
+        duration: const Duration(seconds: 6),
       );
     });
+  }
+
+  void _setReplay(bool next) {
+    // A finger that was already on the row when the answer was given: what is
+    // stored is what the switch said then, and the thanks say it back.
+    if (_answer != null) return;
+    setState(() => _replay = next);
   }
 
   @override
@@ -271,7 +279,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
           divider,
           MergeSemantics(
             child: InkWell(
-              onTap: () => setState(() => _replay = !_replay),
+              onTap: () => _setReplay(!_replay),
               child: _Row(
                 icon: Icons.videocam,
                 title: l10n.diagnosticsConsentRecordingTitle,
@@ -280,7 +288,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                   value: _replay,
                   activeThumbColor: colors.accent,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  onChanged: (next) => setState(() => _replay = next),
+                  onChanged: _setReplay,
                 ),
               ),
             ),

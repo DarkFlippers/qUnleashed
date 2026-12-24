@@ -225,7 +225,7 @@ void main() {
       // the other with it.
       expect(lastSettings!.shareLogs, isTrue);
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('diagnostics.share_replay'), isFalse);
+      expect(prefs.getBool('diagnostics.record_screen'), isFalse);
     });
 
     testWidgets('goes away when sharing is turned off', (tester) async {

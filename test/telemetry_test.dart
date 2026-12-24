@@ -60,14 +60,11 @@ TelemetryPlan _plan({
 void main() {
   group('whether anything is sent', () {
     test('a DSN and a yes is the only combination that reports', () {
-      expect(_plan().enabled, isTrue);
       expect(_plan().why, isNull);
     });
 
     test('no DSN compiled in says so rather than failing', () {
-      final plan = _plan(dsn: '');
-      expect(plan.enabled, isFalse);
-      expect(plan.why, contains('no DSN'));
+      expect(_plan(dsn: '').why, contains('no DSN'));
     });
 
     test('the switch off is reported as the switch, not as a missing DSN', () {
@@ -75,17 +72,13 @@ void main() {
       // a DSN to, which is every local run, and the other is the user's
       // answer. A single "not reporting" would make a developer go looking
       // for a define they had already passed.
-      final plan = _plan(consent: false);
-      expect(plan.enabled, isFalse);
-      expect(plan.why, contains('Settings'));
+      expect(_plan(consent: false).why, contains('Settings'));
     });
 
     test('a user nobody has asked is told apart from one who said no', () {
       // Both send nothing. What differs is what somebody reading the log of a
       // silent build should do about it.
-      final plan = _plan(consent: null);
-      expect(plan.enabled, isFalse);
-      expect(plan.why, contains('not answered'));
+      expect(_plan(consent: null).why, contains('not answered'));
     });
 
     test('no DSN wins over the answer, because it is the cheaper one', () {
@@ -280,7 +273,7 @@ void main() {
       expect(seen, [(true, false)]);
       expect(await onDisk(), {
         'diagnostics.consent': true,
-        'diagnostics.share_replay': false,
+        'diagnostics.record_screen': false,
       });
     });
 
@@ -297,7 +290,7 @@ void main() {
         expect(settings.shareReplay, isFalse);
         expect(await onDisk(), {
           'diagnostics.consent': true,
-          'diagnostics.share_replay': false,
+          'diagnostics.record_screen': false,
         });
       },
     );
@@ -312,6 +305,16 @@ void main() {
       expect(await onDisk(), {'diagnostics.consent': true});
     });
 
+    test('a yes to a recording from before the question starts none', () async {
+      // Reached in Settings, with the window gone and nothing answered in it.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = await read({'diagnostics.share_replay': true});
+
+      await settings.setShareLogs(true);
+
+      expect(settings.shareReplay, isFalse);
+    });
+
     test('a consent nobody gave the recording to does not record', () async {
       final settings = await read({'diagnostics.consent': true});
       expect(settings.shareLogs, isTrue);
@@ -322,8 +325,8 @@ void main() {
         'or the next launch would record who said no', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;
       useRefusingPrefs({
-        'diagnostics.share_replay': true,
-      }, 'diagnostics.share_replay');
+        'diagnostics.record_screen': true,
+      }, 'diagnostics.record_screen');
       final settings = DiagnosticsSettings();
       await settings.load();
 
@@ -331,14 +334,14 @@ void main() {
       expect(settings.answerLost, isTrue);
 
       SharedPreferences.resetStatic();
-      expect(await onDisk(), {'diagnostics.share_replay': true});
+      expect(await onDisk(), {'diagnostics.record_screen': true});
     });
 
     test(
       'a no is stored even where its recording choice was refused',
       () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
-        useRefusingPrefs(answeredYes, 'diagnostics.share_replay');
+        useRefusingPrefs(answeredYes, 'diagnostics.record_screen');
         final settings = DiagnosticsSettings();
 
         await settings.answer(allow: false, replay: false);
@@ -397,7 +400,7 @@ void main() {
     test('no recording without sharing, whatever is stored', () async {
       final settings = await read({
         'diagnostics.consent': false,
-        'diagnostics.share_replay': true,
+        'diagnostics.record_screen': true,
       });
       expect(settings.shareReplay, isFalse);
       // The choice itself is kept for when sharing is turned on again.

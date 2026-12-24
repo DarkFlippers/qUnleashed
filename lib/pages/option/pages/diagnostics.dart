@@ -89,6 +89,7 @@ class DiagnosticsSettingsPage extends StatelessWidget {
     context.showNotification(
       context.l10n.diagnosticsOffNotStored,
       type: QNotificationType.error,
+      duration: const Duration(seconds: 6),
     );
   });
 

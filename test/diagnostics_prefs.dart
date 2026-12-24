@@ -15,7 +15,7 @@ const Map<String, Object> answeredNo = {'diagnostics.consent': false};
 /// Said yes, with the recording left on.
 const Map<String, Object> answeredYes = {
   'diagnostics.consent': true,
-  'diagnostics.share_replay': true,
+  'diagnostics.record_screen': true,
 };
 
 /// Everything the store holds, by key.

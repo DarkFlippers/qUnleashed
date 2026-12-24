@@ -276,7 +276,7 @@ void main() {
     expect(settings.shareReplay, isFalse);
     expect(await onDisk(), {
       'diagnostics.consent': false,
-      'diagnostics.share_replay': false,
+      'diagnostics.record_screen': false,
     });
     expect(find.text(l10n.diagnosticsConsentOff).hitTestable(), findsOne);
   });
@@ -303,6 +303,22 @@ void main() {
 
     expect(settings.consent, isFalse);
     expect((await onDisk())['diagnostics.consent'], isFalse);
+  });
+
+  testWidgets('a finger still on the recording when the answer is given does '
+      'not change what it said', (tester) async {
+    final settings = await pumpNotice(tester);
+    await tapSwitch(tester);
+    await tester.pumpAndSettle();
+    final row = find.text(l10n.diagnosticsConsentRecordingTitle);
+    final resting = await tester.startGesture(tester.getCenter(row));
+    await tester.tap(allow());
+    await tester.pump();
+    await resting.up();
+    await tester.pumpAndSettle();
+
+    expect(settings.shareReplay, isTrue);
+    expect(find.text(l10n.diagnosticsConsentOnWithRecording), findsOne);
   });
 
   group('who is asked', () {
@@ -335,7 +351,7 @@ void main() {
       await tester.tap(allow());
       await tester.pumpAndSettle();
       expect(settings.shareReplay, isFalse);
-      expect((await onDisk())['diagnostics.share_replay'], isFalse);
+      expect((await onDisk())['diagnostics.record_screen'], isFalse);
     });
 
     testWidgets('again, when it went away without an answer', (tester) async {
@@ -358,8 +374,12 @@ void main() {
       expect(question(), findsOneWidget);
 
       await tester.tap(allow());
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump();
       expect(settings.shareLogs, isTrue, reason: 'for this run');
+      // It says this may be **on** again, which is what they asked for.
+      expect(find.text(l10n.diagnosticsOffNotStored), findsNothing);
+      await tester.pumpAndSettle();
     });
   });
 
@@ -377,7 +397,26 @@ void main() {
 
       expect(settings.consent, isFalse);
       expect(warning, findsOneWidget);
+      // Long enough to be read, beside the thanks that came up with it.
+      await tester.pump(const Duration(seconds: 5));
+      expect(warning, findsOneWidget);
       await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('is not, where the store opened after all', (tester) async {
+      useUnopenablePrefs();
+      final settings = await pumpNotice(tester);
+      expect(settings.loaded, isFalse);
+      SharedPreferences.setMockInitialValues(const {});
+      SharedPreferences.resetStatic();
+
+      await tester.tap(refuse());
+      await tester.pump();
+      await tester.pump();
+
+      expect((await onDisk())['diagnostics.consent'], isFalse);
+      expect(warning, findsNothing);
       await tester.pumpAndSettle();
     });
 

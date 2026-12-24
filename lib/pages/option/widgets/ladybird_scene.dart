@@ -151,8 +151,10 @@ class _LadybirdSceneState extends State<LadybirdScene>
   void _run() {
     if (MediaQuery.disableAnimationsOf(context)) {
       _ticker.stop();
-      // A ticker counts from zero again when it is next started.
-      _elapsed = _answeredAt = Duration.zero;
+      // A ticker counts from zero again when it is next started, and an answer
+      // that was drawn at its end is not to be played after all.
+      _answeredAt = Duration.zero;
+      _elapsed = widget.answer == null ? Duration.zero : _over;
       _frame.value = ladybirdFrameAt(
         walked: Duration.zero,
         answer: widget.answer,

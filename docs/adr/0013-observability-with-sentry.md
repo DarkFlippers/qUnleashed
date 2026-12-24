@@ -13,7 +13,9 @@ and this block briefly said the opposite of. `onErrorSampleRate` above zero
 makes `replay.isEnabled` true, and `replayStarted` starts the recorder
 unconditionally - `replayIsBuffering` only withholds the replay id from the
 scope. So the screen is captured continuously into a ring buffer the native
-SDK discards unless a failure arrives. What makes that acceptable to offer
+SDK discards unless a failure arrives. The first one sends the last 30 seconds
+of it and then everything that follows, until the session ends or an hour is
+up; no option sends only the buffer. What makes that acceptable to offer
 is that the masks in §6.4 run **at capture time**, so the buffer never holds
 card bytes, a key, a capture or a location to begin with; what makes it honest
 is that `diagnosticsReplaySubtitle` and §1's notice both say so in those terms,
@@ -44,8 +46,8 @@ done - but the path exists rather than merely compiling.
 
 `lib/services/telemetry/` is the only place in `lib/` importing the SDK, held
 by `test/sentry_import_guard_test.dart`; `Telemetry.start` runs in `_initCore`
-on both entry points and never throws; the Diagnostics switch and the one-time
-notice are on screen; `guarded` failures arrive as issues, fingerprinted;
+on both entry points and never throws; the Diagnostics switch and §1's
+window are on screen; `guarded` failures arrive as issues, fingerprinted;
 §6.2's scrubber runs on everything sent; and CI passes the DSN and uploads
 debug files under the release name `derive_version.sh` derives.
 
@@ -216,8 +218,9 @@ at **Continue**, which only closes what is by then a confirmation.
 
 **Everybody is asked, once**, whatever they had told the notice before it. That
 one said sharing was already on, so neither leaving it nor turning it off
-answered this question. The two keys it used, `diagnostics.share_logs` and
-`diagnostics.notice_shown`, are left on the disk and never read.
+answered this question. The keys it used, `diagnostics.share_logs`,
+`diagnostics.notice_shown` and the recording's `diagnostics.share_replay`, are
+left on the disk and never read, so no yes from then can start anything now.
 
 The window says what is sent, what never is, that it can be changed in
 Settings, and links the privacy policy, which About links too. It is raised
@@ -773,7 +776,7 @@ gate it.
    **That lever has now been pulled** (#333). `_reportGuarded` sends a
    `captureEvent` carrying a message and no exception, so a handled failure -
    any `guarded()` call site, and there are around a hundred and fifty - no
-   longer flushes the replay buffer or converts an iOS session to a recorded
+   longer flushes the replay buffer or converts the session to a recorded
    one. Not the `captureMessage` this paragraph first proposed: that takes no
    stack trace, and the frames are most of the value. `captureEvent` with a
    `stackTrace` keeps them, because the SDK parses a stack with no exception to
@@ -899,15 +902,21 @@ the EU, which a store questionnaire will ask about.
 
 **What that means, since "on error" invites the wrong reading.** It is not
 "records on error only" - there is no recording the past. Buffer mode
-records *continuously* into an in-memory ring buffer holding the last
-minute of events, a few megabytes of it, and
-uploads that buffer only when an error occurs. So the capture cost is paid all
-the time and only the network and the quota are gated on a failure.
+records *continuously* into a ring buffer of the last 30 seconds, kept as
+images in the app's cache folder, and uploads only once an error has occurred.
+So the capture cost is paid all the time and only the network and the quota are
+gated on a failure.
+
+**Nor is it "sends the moment of the error".** The first exception event also
+turns the session into a recorded one: what follows it is uploaded in segments
+of five seconds until the session ends or an hour is up
+(`BufferCaptureStrategy.convert` in sentry-android 8.56.0, `startFullReplay` in
+sentry-cocoa 8.58.4). Found on 2026-12-24 in review; the app and policy 1.1 had
+said the recording leaves only with an error, and both now say how far it goes.
 
 Which is why `sessionSampleRate` stays 0. Raising it would upload whole
 sessions of a screen showing card dumps, for sessions where nothing went
-wrong, and buy nothing the buffered minute before a failure does not already
-carry.
+wrong, and buy nothing the seconds before a failure do not already carry.
 
 ## Rejected alternatives (and why)
 
@@ -1021,7 +1030,9 @@ most of them are expected.
   arrives as a start of however long they read for; the SDK drops one over 60
   seconds. One event per user against some 5,800 Android and 300 iOS cold
   starts a week, with medians of 160 and 311 ms: read the median, not the mean,
-  in the weeks after the release that asks.
+  in the weeks after the release that asks. In that same launch most screens
+  send no load time: the SDK's navigator observer looks up its display tracker
+  when it is made, which is before the answer.
 - **A preference file that is broken for good means the question at every
   launch**, since the answer has nowhere to live. 16 failed reads in 30 days,
   from a handful of Windows machines whose file had been zeroed. The answer

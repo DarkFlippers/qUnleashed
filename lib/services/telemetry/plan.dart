@@ -42,9 +42,8 @@ class TelemetryPlan {
   /// Whether this build records a replay for an error, §1's second switch.
   ///
   /// Not part of [why]: replay off is not a reason to send nothing, it is one
-  /// signal fewer. A build with this on and no [consent] reports nothing at
-  /// all, which is why `DiagnosticsSettings.shareReplay` is documented as
-  /// subordinate rather than independent.
+  /// signal fewer. `DiagnosticsSettings.shareReplay` is never true without a
+  /// yes to [consent].
   final bool shareReplay;
 
   /// 0014 §5, and empty when the platform would not say what version this is.
@@ -69,20 +68,12 @@ class TelemetryPlan {
   /// here.
   final String? nativeDatabasePath;
 
-  /// Whether anything is sent at all.
-  ///
-  /// None of the reasons in [why] is a fault. Every local build has no DSN
-  /// unless the developer passed one, a first launch has no answer, and the
-  /// switch being off is the user's. None is reported as a failure, which is
-  /// why [why] exists separately — the one line in the log is for someone
-  /// wondering why a build they expected to report is silent.
-  ///
-  /// Derived from [why] rather than restating the condition. Written twice,
-  /// a reason added to [why] would leave this silently wrong - and nothing in
-  /// `lib/` reads it, so nothing would have failed.
-  bool get enabled => why == null;
-
   /// Why nothing is being sent, or null when something is.
+  ///
+  /// None of the reasons is a fault. Every local build has no DSN unless the
+  /// developer passed one, a first launch has no answer, and the switch being
+  /// off is the user's. None is reported as a failure: the one line in the log
+  /// is for someone wondering why a build they expected to report is silent.
   String? get why {
     if (dsn.isEmpty) return 'no DSN was compiled in';
     return switch (consent) {

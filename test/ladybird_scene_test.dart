@@ -251,6 +251,14 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
 
+    testWidgets('does not play an answer that was already drawn still', (
+      tester,
+    ) async {
+      await pump(tester, still: true, answer: true);
+      await pump(tester, answer: true);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
     testWidgets('stops where the system starts asking for none', (
       tester,
     ) async {
