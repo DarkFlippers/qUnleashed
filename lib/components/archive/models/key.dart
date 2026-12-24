@@ -75,10 +75,11 @@ class ArchiveKey {
   /// a row by.
   ///
   /// The overview pages each composed this inline to key a selection by, and
-  /// the controller again for the favourites and its own `_keys` map (#375) -
-  /// the file browser is the one selection that does not use it, as it keys
-  /// rows by an entry's path. Any of them spelling it differently would be a
-  /// selection that cannot be cleared, or a star that lands on nothing.
+  /// the controller again for the favourites and its own `_keys` map (#375).
+  /// Any of them spelling it differently would be a selection that cannot be
+  /// cleared, or a star that lands on nothing. The file browser and the key
+  /// dictionaries do not use it: the browser keys rows by an entry's path, the
+  /// dictionaries by an id of their own.
   ///
   /// Unique within a device's archive, but not by this string alone: `subghz`
   /// and `wardriving` are separate categories whose dirs nest

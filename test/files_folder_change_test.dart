@@ -39,7 +39,7 @@ class _Flipper extends FolderAndFileFlipper {
   /// The folders listed.
   final listed = <String>[];
 
-  /// Holds each of those, once it is recorded.
+  /// Holds each request in [asked], once it is recorded.
   Completer<void>? hold;
 
   /// Holds the listing of [slow].
@@ -74,6 +74,7 @@ class _Flipper extends FolderAndFileFlipper {
       tag('notes.txt'),
     ],
     '/ext/badusb/more': [tag('deep.txt')],
+    '/ext/bad': [tag('x.txt')],
   };
 
   /// A task stays with the Flipper it began on, as in flipperlib.
@@ -281,14 +282,109 @@ void main() {
       if (row.selected) row.entry.path,
   ];
 
-  group('another folder opened while', () {
-    // Made in the test and not in a `setUp`: one made there completes in a zone
-    // the test's clock does not run.
-    Future<void> pumpHeld(WidgetTester tester) async {
-      await pumpBrowser(tester);
-      flipper.hold = Completer<void>();
+  // Made in the test and not in a `setUp`: one made there completes in a zone
+  // the test's clock does not run.
+  Future<void> pumpHeld(WidgetTester tester) async {
+    await pumpBrowser(tester);
+    flipper.hold = Completer<void>();
+  }
+
+  // The same paths are on another Flipper too.
+  group('several files stay on the Flipper they were picked on when', () {
+    testWidgets('deleted', (tester) async {
+      await pumpHeld(tester);
+      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
+      await delete(tester, 'notes.txt');
+      flipper.active = 'second';
+      await letGo(tester);
+
+      expect(flipper.askedOf, ['first', 'first']);
+
+      await closeDevice(tester, device);
+    });
+
+    testWidgets('moved', (tester) async {
+      await pumpHeld(tester);
+      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
+      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+      await openBadusb(tester);
+      await tap(tester, find.text(l10nGlobal.fmPasteHere));
+      flipper.active = 'second';
+      await letGo(tester);
+
+      expect(flipper.askedOf, ['first', 'first']);
+
+      await closeDevice(tester, device);
+    });
+  });
+
+  testWidgets('a file being read shows it, and stops when asked', (
+    tester,
+  ) async {
+    await pumpHeld(tester);
+    final row = find.widgetWithText(FileTableRow, 'notes.txt');
+    await tap(tester, row);
+    expect(flipper.asked, ['read /ext/notes.txt'], reason: 'premise: running');
+    expect(tester.widget<FileTableRow>(row).progress, isNotNull);
+
+    tester.widget<FileTableRow>(row).onCancel!();
+    await tester.pump();
+    // None once it is stopping.
+    expect(tester.widget<FileTableRow>(row).onCancel, isNull);
+
+    await letGo(tester);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a file copied stays where it was', (tester) async {
+    await pumpBrowser(tester);
+    await pick(tester, 'b.fap', l10nGlobal.fmCopy);
+    await openBadusb(tester);
+    await tap(tester, find.text(l10nGlobal.fmPasteHere));
+
+    expect(flipper.asked, ['read /ext/b.fap', 'write /ext/badusb/b.fap']);
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a file pasted where it is is left alone', (tester) async {
+    await pumpBrowser(tester);
+    await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+    await tap(tester, find.text(l10nGlobal.fmPasteHere));
+
+    expect(flipper.asked, isEmpty);
+    expect(
+      find.textContaining(l10nGlobal.fmMoveFailedCount(1)),
+      findsOneWidget,
+    );
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a refresh that fails keeps the selection', (tester) async {
+    await pumpBrowser(tester);
+    await select(tester, 'badusb', ['a.txt', 'notes.txt']);
+    Future<void> refresh() async {
+      unawaited(
+        tester
+            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+            .onRefresh(),
+      );
+      await settle(tester);
     }
 
+    flipper.broken = '/ext';
+    await refresh();
+    expect(find.text('a.txt'), findsNothing, reason: 'premise: it failed');
+    flipper.broken = null;
+    await tap(tester, find.text(l10nGlobal.commonRetry));
+
+    expect(selectedRows(tester), ['/ext/a.txt', '/ext/notes.txt']);
+
+    await closeDevice(tester, device);
+  });
+
+  group('another folder opened while', () {
     testWidgets('files are deleted keeps its own', (tester) async {
       await pumpHeld(tester);
       await select(tester, 'badusb', ['a.txt', 'notes.txt']);
@@ -302,30 +398,6 @@ void main() {
       expect(flipper.asked, ['delete /ext/a.txt', 'delete /ext/notes.txt']);
       expect(find.text(l10nGlobal.fmDeletedMany(2)), findsOneWidget);
       expect(selectedRows(tester), ['/ext/badusb/notes.txt']);
-
-      await closeDevice(tester, device);
-    });
-
-    // The same paths, on another Flipper.
-    testWidgets('and another Flipper gets none of it', (tester) async {
-      await pumpHeld(tester);
-      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
-      await delete(tester, 'notes.txt');
-      flipper.active = 'second';
-      await letGo(tester);
-      expect(flipper.askedOf, ['first', 'first']);
-
-      flipper
-        ..active = 'first'
-        ..askedOf.clear()
-        ..hold = Completer<void>();
-      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
-      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
-      await openBadusb(tester);
-      await tap(tester, find.text(l10nGlobal.fmPasteHere));
-      flipper.active = 'second';
-      await letGo(tester);
-      expect(flipper.askedOf, ['first', 'first']);
 
       await closeDevice(tester, device);
     });
@@ -349,8 +421,9 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    // A rename cannot go from one storage to another, so these are copied.
-    testWidgets('files are moved to another storage gets none', (tester) async {
+    // The Flipper refuses the rename here, so the file is copied and the
+    // original deleted.
+    testWidgets('files are moved by copying gets none', (tester) async {
       flipper.renames = false;
       await pumpHeld(tester);
       await pick(tester, 'b.fap', l10nGlobal.fmMove);
@@ -394,14 +467,16 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('files are downloaded keeps what is selected in it', (
+    testWidgets('a download folder is chosen keeps what is selected in it', (
       tester,
     ) async {
       final gate = Completer<void>();
-      FilePickerPlatform.instance = StubFilePicker(gate: gate);
+      final picker = StubFilePicker(gate: gate);
+      FilePickerPlatform.instance = picker;
       await pumpBrowser(tester);
       await select(tester, 'badusb', ['a.txt', 'notes.txt']);
       await pick(tester, 'notes.txt', l10nGlobal.fmDownload);
+      expect(picker.calls, 1, reason: 'premise: it is open');
       await openBadusb(tester);
       await select(tester, 'more', ['notes.txt']);
       gate.complete();
@@ -550,6 +625,26 @@ void main() {
 
       await closeDevice(tester, device);
     });
+
+    testWidgets('nor when it is left during the refresh', (tester) async {
+      await pumpBrowser(tester);
+      flipper
+        ..slow = '/ext'
+        ..listing = Completer<void>()
+        ..made = 'new.txt';
+      await newFile(tester);
+      expect(flipper.listed, ['/ext'], reason: 'premise: refreshing');
+      await openBadusb(tester);
+      flipper.listing!.complete();
+      await settle(tester);
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('new.txt'), findsOneWidget, reason: 'premise: back');
+      expect(nameEditor, findsNothing);
+
+      await closeDevice(tester, device);
+    });
   });
 
   // The Flipper refuses the rename, and the copy that follows it ended with a
@@ -633,7 +728,7 @@ void main() {
     });
   });
 
-  group('with another folder open', () {
+  group('the controller', () {
     late FileManagerController ctrl;
     late io.Directory local;
 
@@ -646,24 +741,35 @@ void main() {
     RemoteEntry entry(String name) =>
         ctrl.entries.firstWhere((e) => e.name == name);
 
-    test('a download takes the files it was given', () async {
-      await ctrl.refresh();
-      final notes = entry('notes.txt');
-      await ctrl.open('/ext/badusb');
-      flipper.hold = Completer<void>();
-      final done = ctrl.downloadEntriesTo([notes], destDir: local.path);
-      await pumpEventQueue();
+    /// Waits for [done], which real files take their time over.
+    Future<void> reached(bool Function() done) async {
+      for (var i = 0; i < 1000 && !done(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(done(), isTrue, reason: 'premise: it is running');
+    }
 
-      expect(flipper.asked, ['read /ext/notes.txt']);
-      // The row on screen has the same name.
-      expect(ctrl.entryProgress(entry('notes.txt').path), isNull);
-      expect(ctrl.entryProgress(notes.path), isNotNull);
+    test(
+      'downloads the files it was given, with another folder open',
+      () async {
+        await ctrl.refresh();
+        final notes = entry('notes.txt');
+        await ctrl.open('/ext/badusb');
+        flipper.hold = Completer<void>();
+        final done = ctrl.downloadEntriesTo([notes], destDir: local.path);
+        await pumpEventQueue();
 
-      flipper.hold!.complete();
-      expect(await done, 0);
-    });
+        expect(flipper.asked, ['read /ext/notes.txt']);
+        // The row on screen has the same name.
+        expect(ctrl.entryProgress(entry('notes.txt').path), isNull);
+        expect(ctrl.entryProgress(notes.path), isNotNull);
 
-    test('an upload is written where it was sent', () async {
+        flipper.hold!.complete();
+        expect(await done, 0);
+      },
+    );
+
+    test('uploads into the folder it was given, with another open', () async {
       final file = io.File('${local.path}/a.sub');
       await file.writeAsString('x');
       await ctrl.open('/ext/badusb');
@@ -672,14 +778,13 @@ void main() {
       expect(flipper.asked, ['write /ext/a.sub']);
     });
 
-    test('a file arriving over a listed one is one row', () async {
+    test('shows a file arriving over a listed one as one row', () async {
       final file = io.File('${local.path}/a.txt');
       await file.writeAsString('x');
       await ctrl.refresh();
       flipper.hold = Completer<void>();
       final done = ctrl.uploadLocal([file.path], into: '/ext');
-      await pumpEventQueue(times: 200);
-      expect(flipper.asked, ['write /ext/a.txt'], reason: 'premise: running');
+      await reached(() => flipper.asked.isNotEmpty);
 
       expect(ctrl.entries.where((e) => e.name == 'a.txt'), hasLength(1));
 
@@ -687,7 +792,7 @@ void main() {
       await done;
     });
 
-    test('a folder that cannot be listed fails the download', () async {
+    test('fails a download when a folder cannot be listed', () async {
       await ctrl.refresh();
       flipper.broken = '/ext/badusb/more';
 
@@ -699,7 +804,7 @@ void main() {
       expect(ctrl.lastFailure, contains('no such folder'));
     });
 
-    test('so does one that cannot be made on this computer', () async {
+    test('or cannot be made on this computer', () async {
       await ctrl.refresh();
       await io.File('${local.path}/badusb').writeAsString('in the way');
 
@@ -708,6 +813,78 @@ void main() {
         1,
       );
       expect(flipper.asked, isEmpty);
+    });
+
+    test('moves the others when one folder would go into itself', () async {
+      await ctrl.refresh();
+      final failed = await ctrl.copyInto(
+        [entry('badusb'), entry('notes.txt')],
+        into: '/ext/badusb/more',
+        move: true,
+      );
+
+      expect(failed, 1);
+      expect(flipper.asked, [
+        'read /ext/notes.txt',
+        'write /ext/badusb/more/notes.txt',
+        'delete /ext/notes.txt',
+      ]);
+    });
+
+    test('moves a folder into one whose name begins the same', () async {
+      final failed = await ctrl.copyInto(
+        [RemoteEntry(path: '/ext/bad', size: 0, isDir: true)],
+        into: '/ext/badusb',
+        move: true,
+      );
+
+      expect(failed, 0);
+      expect(flipper.asked, contains('write /ext/badusb/bad/x.txt'));
+    });
+
+    test('copies a folder into itself', () async {
+      await ctrl.refresh();
+      final failed = await ctrl.copyInto(
+        [entry('badusb')],
+        into: '/ext/badusb',
+        move: false,
+      );
+
+      expect(failed, 0);
+      expect(flipper.asked, contains('write /ext/badusb/badusb/notes.txt'));
+      expect(flipper.asked.where((a) => a.startsWith('delete')), isEmpty);
+    });
+
+    test('ends a download cancelled in a listing that fails', () async {
+      await ctrl.refresh();
+      flipper
+        ..slow = '/ext/badusb'
+        ..broken = '/ext/badusb'
+        ..listing = Completer<void>();
+      final done = ctrl.downloadEntriesTo([
+        entry('badusb'),
+      ], destDir: local.path);
+      await reached(() => flipper.listed.last == '/ext/badusb');
+      ctrl.cancelTransfer();
+      flipper.listing!.complete();
+
+      await expectLater(done, throwsA(isA<FlipperCancelledException>()));
+      expect(ctrl.lastFailure, isNull);
+    });
+
+    test('keeps a queued transfer on the Flipper it was started on', () async {
+      await ctrl.refresh();
+      flipper.hold = Completer<void>();
+      final first = ctrl.createFile(into: '/ext');
+      final second = ctrl.createFile(into: '/ext/badusb');
+      await pumpEventQueue();
+      expect(flipper.asked, ['write /ext/new.txt'], reason: 'premise: queued');
+      flipper.active = 'second';
+      flipper.hold!.complete();
+      await Future.wait([first, second]);
+
+      expect(flipper.asked.last, 'write /ext/badusb/new1.txt');
+      expect(flipper.askedOf, ['first', 'first']);
     });
   });
 }

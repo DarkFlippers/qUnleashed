@@ -2,10 +2,11 @@
 //
 // #375, and QUNLEASHED-P is what the duplication cost - one `setState` on a
 // disposed `State`, six call sites of the same shape, and a guard that had to
-// go into four files. `ListSelection.exitSelection` tells that story where the
-// guard lives. Four archive pages wrote the same `Set<String>`, the same three
-// methods and a select-all each spelled its own way: the category list, the
-// deleted and favourites lists, and the file browser.
+// go into four files. `ListSelection.exitSelection` says what the defect was and
+// why the guard is in the mixin. Four archive pages wrote the same
+// `Set<String>`, the same three methods and a select-all each spelled its own
+// way: the category list, the deleted and favourites lists, and the file
+// browser.
 //
 // So the thing worth holding is not the guard - `list_selection_test.dart` and
 // `archive_bulk_outlives_page_test.dart` hold that between them - but the

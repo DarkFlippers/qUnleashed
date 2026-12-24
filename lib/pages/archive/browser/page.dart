@@ -203,10 +203,6 @@ class _FileManagerPageState extends State<FileManagerPage>
       entries.where((e) => !e.pending).map((e) => e.path);
 
   /// Selects everything selectable, or clears the selection if it already is.
-  ///
-  /// The off direction is [exitSelection] rather than a remove of the same
-  /// ids, so an entry that has since left the listing cannot keep the toolbar
-  /// up with nothing visible under it.
   void _selectAll() {
     // Read twice below, so this one is a list.
     final paths = _selectablePaths(_ctrl.entries).toList();
@@ -223,18 +219,23 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// being written cannot be deleted or downloaded from under the transfer.
   /// Two things would have to go wrong for that to be reachable - a selected
   /// path would have to become pending, which needs the file to leave the
-  /// listing mid-selection - and the rows already refuse the gesture
+  /// listing mid-selection, and [_dropGone] deselects it then - and the rows
+  /// already refuse the gesture
   /// (`file_table.dart` and `file_row.dart` null `onTap`, `onLongPress` and
   /// `onSecondaryTapUp` while pending). This is the layer that makes it true of the *action*
   /// rather than of the gesture.
   List<RemoteEntry> get _selectedEntries =>
       _ctrl.entries.where((e) => !e.pending && isSelected(e.path)).toList();
 
-  /// Drops what is selected and no longer listed: files just deleted, or rows
-  /// of the folder that was on screen while this one was being opened. The app
-  /// bar would go on counting them, with nothing to act on.
+  /// Drops what is selected and no longer listed: files deleted since they were
+  /// selected, or rows of the folder that was on screen while this one was being
+  /// opened. The app bar would go on counting them, with nothing to act on.
+  ///
+  /// Not when the listing failed: that says nothing about the files, and they
+  /// are back after a retry.
   void _dropGone() {
-    if (selectionMode && !_ctrl.loading) keepSelected(_ctrl.listedPaths);
+    if (!selectionMode || _ctrl.loading || _ctrl.error != null) return;
+    keepSelected(_ctrl.listedPaths);
   }
 
   void _stopSearch() {
@@ -596,9 +597,10 @@ class _FileManagerPageState extends State<FileManagerPage>
       );
       return;
     }
-    // Not for a folder left since: its name editor would open on the way back.
-    if (_ctrl.path == into) _pendingRename = path;
+    _pendingRename = path;
     await _ctrl.refresh();
+    // Not for a folder left since: its name editor would open on the way back.
+    if (_ctrl.path != into) _pendingRename = null;
   }
 
   void _setClipboard(List<RemoteEntry> entries, {required bool isCut}) {
@@ -637,8 +639,8 @@ class _FileManagerPageState extends State<FileManagerPage>
             failures++;
             continue;
           }
-          // Try a fast in-place rename first; it can't span storage roots
-          // (e.g. /ext → /int), so fall back to copy-then-delete.
+          // Ask for a rename first. If the Flipper refuses it, copy the item
+          // and delete the original.
           if (cb.isCut && await _ctrl.rename(item.path, dest)) continue;
           toCopy.add(item);
         }

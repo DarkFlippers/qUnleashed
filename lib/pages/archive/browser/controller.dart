@@ -409,7 +409,8 @@ class FileManagerController extends ChangeNotifier {
   /// from one Flipper and written to another.
   ///
   /// Not on the single-call operations. One request cannot be split across two
-  /// devices: the session is resolved once, when it is sent.
+  /// devices: the session is resolved once, when it is sent. The page runs
+  /// several of them inside one call of this: deleting a selection, or pasting.
   Future<T> onOneFlipper<T>(Future<T> Function() body) =>
       _client.runTask(FlipperRequestPriority.background, body);
 
@@ -447,7 +448,9 @@ class FileManagerController extends ChangeNotifier {
     final previous = _transfers;
     final released = Completer<void>();
     _transfers = released.future;
-    return previous.then((_) => run()).whenComplete(released.complete);
+    // Bound before the wait: another Flipper may be in use once it is over.
+    return onOneFlipper(() => previous.then((_) => run()))
+        .whenComplete(released.complete);
   }
 
   /// Runs [download], and while it lasts refuses every other one that is
@@ -869,7 +872,7 @@ class FileManagerController extends ChangeNotifier {
   /// Nothing *in the controller* read `_loading`, so the toolbar's own gate was
   /// the only thing stopping a folder being listed twice over - and the retry
   /// buttons in both error panels pass `refresh` straight through, as does
-  /// pull-to-refresh and any tap arriving while the first listing is still out.
+  /// pull-to-refresh.
   /// Two listings of one folder overlap, and whichever lands last wins, which
   /// need not be the newer one.
   ///
@@ -880,8 +883,9 @@ class FileManagerController extends ChangeNotifier {
   /// that await a lie: the pre-delete listing lands afterwards and the deleted
   /// file is still on screen with nothing said. So a caller who arrives while a
   /// listing is out is promised one that starts after it, and everybody who
-  /// arrives in that window shares it. Two taps cost one extra listing, ten
-  /// taps also cost one, and none of them overlap.
+  /// arrives in that window shares it. Two refreshes cost one extra listing,
+  /// ten also cost one, and none of them overlap. A second [open] of the folder
+  /// being listed shares the listing that is out.
   ///
   /// A bare flag could not do even the first job: `open()` moves `_path` and
   /// then calls this, so it would skip the new folder's listing altogether and
@@ -1120,9 +1124,10 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  /// Copies [sources] - files and whole folders from anywhere on the Flipper -
-  /// into its folder [into], deleting each source afterwards when [move].
-  /// Returns the number of sources that did not arrive whole.
+  /// Copies [sources] - files and whole folders, all of one directory of the
+  /// Flipper - into its folder [into], deleting each source afterwards when
+  /// [move]. Returns the number of sources that did not arrive whole or, with
+  /// [move], could not be deleted afterwards.
   Future<int> copyInto(
     List<RemoteEntry> sources, {
     required String into,
@@ -1441,8 +1446,9 @@ class FileManagerController extends ChangeNotifier {
   /// (files and whole directory trees, recreated recursively). A first pass
   /// enumerates the tree and sums file sizes so [transferProgress] reflects true
   /// byte-level progress across the whole batch (the read RPC streams frames,
-  /// observed via [FlipperStorageApi.storageReadChunked]). Returns the number of files that
-  /// failed to download, and of folders that could not be listed or made.
+  /// observed via [FlipperStorageApi.storageReadChunked]). Returns the number of
+  /// files that failed to download, and of folders that could not be listed or
+  /// made.
   Future<int> downloadEntriesTo(
     List<RemoteEntry> entries, {
     required String destDir,
@@ -1505,6 +1511,7 @@ class FileManagerController extends ChangeNotifier {
     try {
       await io.Directory(localDir).create(recursive: true);
     } catch (e) {
+      _throwIfCancelled(t, remoteDir);
       _transferFailed('save', remoteDir, e);
       return 1;
     }
@@ -1529,6 +1536,7 @@ class FileManagerController extends ChangeNotifier {
     } on FlipperCancelledException {
       rethrow;
     } catch (e) {
+      _throwIfCancelled(t, remoteDir);
       _transferFailed('list', remoteDir, e);
       lost++;
     }
@@ -1536,8 +1544,8 @@ class FileManagerController extends ChangeNotifier {
   }
 
   /// Uploads [localPaths] - files and whole folders from this computer - into
-  /// the Flipper's folder [into]. Returns how many files were written and how
-  /// many could not be.
+  /// the Flipper's folder [into]. Returns how many files were not skipped, and
+  /// how many could not be written.
   Future<({int files, int failed})> uploadLocal(
     List<String> localPaths, {
     required String into,

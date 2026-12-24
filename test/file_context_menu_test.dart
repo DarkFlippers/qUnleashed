@@ -32,7 +32,7 @@ class _ChangingFlipper extends FolderAndFileFlipper {
             '/ext/badusb': [tag('notes.txt')],
           }, request.storageListRequest.path),
         ]
-      : const [];
+      : super.framesFor(request);
 }
 
 void main() {

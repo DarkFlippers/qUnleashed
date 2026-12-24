@@ -124,6 +124,5 @@ void main() {
 // back in `build`. With no upload in flight all four are behaviour-identical
 // to what is here. `_selectAll`'s off direction
 // changed from `exitSelection()` to a `setAllSelected(..., selected: false)`
-// survives too and is not a defect either - the difference is an entry that has
-// left the listing, which is what the page's comment says rather than claiming
-// a test holds it.
+// survives too and is not a defect either: every selected row is in the listing
+// on screen, so the two do the same.

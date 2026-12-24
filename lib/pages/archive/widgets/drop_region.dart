@@ -27,9 +27,9 @@ class FileDropRegion extends StatefulWidget {
   final String label;
 
   /// The dropped files that could be read, and how many could not - read,
-  /// or saved to the scratch folder. The one given when the files were dropped
-  /// is called, though reading them can outlast it: it knows the folder they
-  /// were dropped in.
+  /// or saved to the scratch folder. The callback this widget had when the
+  /// files were dropped is the one called, even if it has another by the time
+  /// they are read: it knows the folder they were dropped in.
   final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
 

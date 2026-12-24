@@ -197,7 +197,7 @@ void main() {
     // Coalesced, not dropped. Dropping it was the first draft and it made
     // `await refresh()` a lie: ten call sites in the page change the folder and
     // then refresh it, so a dropped listing leaves the pre-change entries on
-    // screen with nothing said. What a second tap costs is one *sequential*
+    // screen with nothing said. What a second refresh costs is one *sequential*
     // listing instead of a second concurrent one.
     test('runs a second listing after the first, not alongside it', () async {
       client.gate = Completer<void>();
@@ -212,7 +212,7 @@ void main() {
     });
 
     // However many arrive in the window, they share one trailing listing.
-    test('costs one extra listing for five taps, not five', () async {
+    test('costs one extra listing for five refreshes, not five', () async {
       client.gate = Completer<void>();
       final all = [for (var i = 0; i < 5; i++) ctrl.refresh()];
       client.gate!.complete();
