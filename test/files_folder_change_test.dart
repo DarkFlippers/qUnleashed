@@ -672,6 +672,21 @@ void main() {
       expect(flipper.asked, ['write /ext/a.sub']);
     });
 
+    test('a file arriving over a listed one is one row', () async {
+      final file = io.File('${local.path}/a.txt');
+      await file.writeAsString('x');
+      await ctrl.refresh();
+      flipper.hold = Completer<void>();
+      final done = ctrl.uploadLocal([file.path], into: '/ext');
+      await pumpEventQueue(times: 200);
+      expect(flipper.asked, ['write /ext/a.txt'], reason: 'premise: running');
+
+      expect(ctrl.entries.where((e) => e.name == 'a.txt'), hasLength(1));
+
+      flipper.hold!.complete();
+      await done;
+    });
+
     test('a folder that cannot be listed fails the download', () async {
       await ctrl.refresh();
       flipper.broken = '/ext/badusb/more';
