@@ -120,7 +120,10 @@ void main() {
           () => const PaintPage(),
           (tester) => tapIn(
             tester,
-            find.byType(PopupMenuButton<int>).first,
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.byType(PopupMenuButton<int>),
+            ),
             l10nGlobal.paintImport,
           ),
           'paint',
