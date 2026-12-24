@@ -337,14 +337,19 @@ class ListingFlipper with FlipperRpcFake, ArchiveRpcFake {
 /// list overflows by a few pixels in the test font.
 class FolderAndFileFlipper with FlipperRpcFake, ArchiveRpcFake {
   @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [
-          Main(
-            storageListResponse: ListResponse()
-              ..file.addAll([dir('badusb'), tag('notes.txt')]),
-          ),
-        ]
-      : const [];
+  List<Main> framesFor(Main request) {
+    if (request.hasStorageStatRequest()) {
+      throw FlipperRpcStorageNotExistException(request);
+    }
+    return request.hasStorageListRequest()
+        ? [
+            Main(
+              storageListResponse: ListResponse()
+                ..file.addAll([dir('badusb'), tag('notes.txt')]),
+            ),
+          ]
+        : const [];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

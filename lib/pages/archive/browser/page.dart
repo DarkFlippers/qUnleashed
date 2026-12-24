@@ -44,24 +44,10 @@ import '../../../components/filelist/empty_view.dart';
 import '../../../components/dialogs/connection.dart';
 import '../../devices/device_scope.dart';
 
-class _ClipEntry {
-  _ClipEntry({
-    required this.remotePath,
-    required this.name,
-    required this.isDir,
-    required this.size,
-  });
-
-  final String remotePath;
-  final String name;
-  final bool isDir;
-  final int size;
-}
-
 class _Clipboard {
   _Clipboard({required this.items, required this.isCut});
 
-  final List<_ClipEntry> items;
+  final List<RemoteEntry> items;
   final bool isCut;
 
   String get label =>
@@ -164,9 +150,8 @@ class _FileManagerPageState extends State<FileManagerPage>
       return;
     }
     if (e.isDir) {
-      // Not guarded: a listing is cheap, it replaces the view rather than
-      // stacking on it, and nothing is downloaded. A second tap opens the same
-      // folder again.
+      // Not guarded: a listing replaces the view rather than stacking on it,
+      // and nothing is downloaded. A second tap opens the same folder.
       await _ctrl.open(e.path);
       return;
     }
@@ -546,10 +531,12 @@ class _FileManagerPageState extends State<FileManagerPage>
     // another folder.
     exitSelection();
     var failures = 0;
-    for (final e in items) {
-      final done = await _ctrl.delete(e.path, recursive: e.isDir);
-      if (!done) failures++;
-    }
+    await _ctrl.onOneFlipper(() async {
+      for (final e in items) {
+        final done = await _ctrl.delete(e.path, recursive: e.isDir);
+        if (!done) failures++;
+      }
+    });
     await _ctrl.refresh();
     if (!mounted) return;
     context.showNotification(
@@ -596,7 +583,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     final into = _ctrl.path;
     final String? path;
     try {
-      path = await _ctrl.createFile('new.txt', into: into);
+      path = await _ctrl.createFile(into: into);
     } on FlipperCancelledException catch (e) {
       if (mounted) _notifyCancelled(e);
       return;
@@ -614,18 +601,9 @@ class _FileManagerPageState extends State<FileManagerPage>
     await _ctrl.refresh();
   }
 
-  _ClipEntry _clip(RemoteEntry e) => _ClipEntry(
-    remotePath: e.path,
-    name: e.name,
-    isDir: e.isDir,
-    size: e.size,
-  );
-
   void _setClipboard(List<RemoteEntry> entries, {required bool isCut}) {
     if (entries.isEmpty) return;
-    setState(() {
-      _clipboard = _Clipboard(items: entries.map(_clip).toList(), isCut: isCut);
-    });
+    setState(() => _clipboard = _Clipboard(items: entries, isCut: isCut));
   }
 
   void _copyEntry(RemoteEntry e) => _setClipboard([e], isCut: false);
@@ -648,34 +626,32 @@ class _FileManagerPageState extends State<FileManagerPage>
     final into = _ctrl.path;
     setState(() => _clipboard = null);
     var failures = 0;
-    final toCopy = <_ClipEntry>[];
-    for (final item in cb.items) {
-      final dest = _ctrl.childPath(item.name, folder: into);
-      // Skip a no-op paste into the item's own source folder.
-      if (dest == item.remotePath) {
-        failures++;
-        continue;
-      }
-      // Try a fast in-place rename first; it can't span storage roots
-      // (e.g. /ext → /int), so fall back to copy-then-delete.
-      if (cb.isCut && await _ctrl.rename(item.remotePath, dest)) continue;
-      toCopy.add(item);
-    }
     FlipperCancelledException? cancelled;
-    if (toCopy.isNotEmpty) {
-      try {
+    try {
+      await _ctrl.onOneFlipper(() async {
+        final toCopy = <RemoteEntry>[];
+        for (final item in cb.items) {
+          final dest = _ctrl.childPath(item.name, folder: into);
+          // Skip a no-op paste into the item's own source folder.
+          if (dest == item.path) {
+            failures++;
+            continue;
+          }
+          // Try a fast in-place rename first; it can't span storage roots
+          // (e.g. /ext → /int), so fall back to copy-then-delete.
+          if (cb.isCut && await _ctrl.rename(item.path, dest)) continue;
+          toCopy.add(item);
+        }
+        if (toCopy.isEmpty) return;
         failures += await _ctrl.copyInto(
-          [
-            for (final item in toCopy)
-              (path: item.remotePath, isDir: item.isDir, size: item.size),
-          ],
+          toCopy,
           into: into,
           move: cb.isCut,
           resolve: _askReplace,
         );
-      } on FlipperCancelledException catch (e) {
-        cancelled = e;
-      }
+      });
+    } on FlipperCancelledException catch (e) {
+      cancelled = e;
     }
     await _ctrl.refresh();
     if (!mounted) return;

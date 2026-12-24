@@ -10,11 +10,13 @@ import 'dart:io' as io;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide File;
+import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
+import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/archive/browser/widgets/file_table.dart';
@@ -44,7 +46,7 @@ class _Flipper extends FolderAndFileFlipper {
   Completer<void>? listing;
   String? slow;
 
-  /// A folder that cannot be listed.
+  /// A path that cannot be listed or asked about.
   String? broken;
 
   bool renames = true;
@@ -52,28 +54,51 @@ class _Flipper extends FolderAndFileFlipper {
   /// A file `/ext` lists as well.
   String? made;
 
+  /// The Flipper in use, and which one each of [asked] went to.
+  String active = 'first';
+  final askedOf = <String>[];
+
+  Map<String, List<fl.File>> get files => {
+    '/ext': [
+      dir('badusb'),
+      tag('a.txt'),
+      tag('b.fap'),
+      tag('c.fap'),
+      tag('notes.txt'),
+      if (made case final name?) tag(name),
+    ],
+    '/ext/badusb': [
+      dir('more'),
+      tag('a.txt'),
+      tag('New.txt'),
+      tag('notes.txt'),
+    ],
+    '/ext/badusb/more': [tag('deep.txt')],
+  };
+
+  /// A task stays with the Flipper it began on, as in flipperlib.
   @override
-  List<Main> framesFor(Main request) => request.hasStorageListRequest()
-      ? [
-          listingOf({
-            '/ext': [
-              dir('badusb'),
-              tag('a.txt'),
-              tag('b.fap'),
-              tag('c.fap'),
-              tag('notes.txt'),
-              if (made case final name?) tag(name),
-            ],
-            '/ext/badusb': [
-              dir('more'),
-              tag('a.txt'),
-              tag('New.txt'),
-              tag('notes.txt'),
-            ],
-            '/ext/badusb/more': [tag('deep.txt')],
-          }, request.storageListRequest.path),
-        ]
-      : const [];
+  Future<T> runTask<T>(
+    FlipperRequestPriority priority,
+    Future<T> Function() body,
+  ) => runZoned(body, zoneValues: {#flipper: Zone.current[#flipper] ?? active});
+
+  @override
+  List<Main> framesFor(Main request) {
+    if (request.hasStorageListRequest()) {
+      return [listingOf(files, request.storageListRequest.path)];
+    }
+    if (request.hasStorageStatRequest()) {
+      final path = request.storageStatRequest.path;
+      if (path == broken) throw StateError('no such folder');
+      // A name in another case is the same file to the card.
+      final there = files[dirname(path)]!.any(
+        (f) => f.name.toLowerCase() == basename(path).toLowerCase(),
+      );
+      if (!there) throw FlipperRpcStorageNotExistException(request);
+    }
+    return const [];
+  }
 
   @override
   Future<FlipperRpcBatch<T>> callRpc<T extends GeneratedMessage>(
@@ -94,6 +119,7 @@ class _Flipper extends FolderAndFileFlipper {
 
   Future<void> _ask(String what) async {
     asked.add(what);
+    askedOf.add(Zone.current[#flipper] as String? ?? active);
     await hold?.future;
   }
 
@@ -183,6 +209,18 @@ void main() {
     expect(find.text('more'), findsOneWidget, reason: 'premise: it is open');
   }
 
+  /// Taps `badusb`, which the Flipper is still listing. The old rows stay on
+  /// screen until it has.
+  Future<void> startOpening(WidgetTester tester) async {
+    await pumpBrowser(tester);
+    flipper
+      ..slow = '/ext/badusb'
+      ..listing = Completer<void>();
+    await tap(tester, find.widgetWithText(FileTableRow, 'badusb'));
+    expect(flipper.listed, ['/ext/badusb'], reason: 'premise: asked for');
+    expect(find.text('b.fap'), findsOneWidget, reason: 'premise: old rows');
+  }
+
   /// Selects [names]. By way of [folder], because a long press on a file
   /// starts a drag.
   Future<void> select(
@@ -264,6 +302,30 @@ void main() {
       expect(flipper.asked, ['delete /ext/a.txt', 'delete /ext/notes.txt']);
       expect(find.text(l10nGlobal.fmDeletedMany(2)), findsOneWidget);
       expect(selectedRows(tester), ['/ext/badusb/notes.txt']);
+
+      await closeDevice(tester, device);
+    });
+
+    // The same paths, on another Flipper.
+    testWidgets('and another Flipper gets none of it', (tester) async {
+      await pumpHeld(tester);
+      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
+      await delete(tester, 'notes.txt');
+      flipper.active = 'second';
+      await letGo(tester);
+      expect(flipper.askedOf, ['first', 'first']);
+
+      flipper
+        ..active = 'first'
+        ..askedOf.clear()
+        ..hold = Completer<void>();
+      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
+      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+      await openBadusb(tester);
+      await tap(tester, find.text(l10nGlobal.fmPasteHere));
+      flipper.active = 'second';
+      await letGo(tester);
+      expect(flipper.askedOf, ['first', 'first']);
 
       await closeDevice(tester, device);
     });
@@ -351,18 +413,7 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 
-  // The old rows stay on screen until the new folder is listed.
   group('while a folder is being opened', () {
-    Future<void> startOpening(WidgetTester tester) async {
-      await pumpBrowser(tester);
-      flipper
-        ..slow = '/ext/badusb'
-        ..listing = Completer<void>();
-      await tap(tester, find.widgetWithText(FileTableRow, 'badusb'));
-      expect(flipper.listed, ['/ext/badusb'], reason: 'premise: asked for');
-      expect(find.text('b.fap'), findsOneWidget, reason: 'premise: old rows');
-    }
-
     testWidgets('a row on screen is the file it shows', (tester) async {
       await startOpening(tester);
       await delete(tester, 'notes.txt');
@@ -380,6 +431,7 @@ void main() {
       await settle(tester);
 
       expect(find.text('more'), findsOneWidget);
+      expect(flipper.listed, ['/ext/badusb'], reason: 'and lists it once');
 
       await closeDevice(tester, device);
     });
@@ -442,12 +494,7 @@ void main() {
     }
 
     testWidgets('while its folder is being opened', (tester) async {
-      await pumpBrowser(tester);
-      flipper
-        ..slow = '/ext/badusb'
-        ..listing = Completer<void>();
-      await tap(tester, find.widgetWithText(FileTableRow, 'badusb'));
-      expect(find.text('b.fap'), findsOneWidget, reason: 'premise: old rows');
+      await startOpening(tester);
       await newFile(tester);
       flipper.listing!.complete();
       await settle(tester);
@@ -470,9 +517,9 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('and is not made when the names are unknown', (tester) async {
+    testWidgets('and is not made when that is unknown', (tester) async {
       await pumpBrowser(tester);
-      flipper.broken = '/ext';
+      flipper.broken = '/ext/new.txt';
       await newFile(tester);
 
       expect(flipper.asked, isEmpty);
@@ -590,11 +637,10 @@ void main() {
     late FileManagerController ctrl;
     late io.Directory local;
 
-    setUp(() async {
+    setUp(() {
       ctrl = FileManagerController(client: flipper);
       addTearDown(ctrl.dispose);
-      local = await io.Directory.systemTemp.createTemp('qunleashed_folder');
-      addTearDown(() => local.delete(recursive: true));
+      local = useTempRoot();
     });
 
     RemoteEntry entry(String name) =>

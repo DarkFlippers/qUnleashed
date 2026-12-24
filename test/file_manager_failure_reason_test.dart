@@ -493,7 +493,7 @@ void main() {
       });
 
       Future<int> move() => ctrl.copyInto(
-        [(path: '/ext/src/x.sub', isDir: false, size: 0)],
+        [RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0)],
         into: ctrl.path,
         move: true,
       );
@@ -603,8 +603,8 @@ void main() {
 
       final failures = await ctrl.copyInto(
         [
-          (path: '/ext/src/X', isDir: true, size: 0),
-          (path: '/ext/src/Y', isDir: true, size: 0),
+          RemoteEntry(path: '/ext/src/X', isDir: true, size: 0),
+          RemoteEntry(path: '/ext/src/Y', isDir: true, size: 0),
         ],
         into: ctrl.path,
         move: true,

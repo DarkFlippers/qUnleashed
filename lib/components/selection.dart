@@ -118,11 +118,7 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   /// throws, as a fatal uncaught `TypeError`.
   ///
   /// Guarded here rather than at each call site because the call sites are the
-  /// part that gets forgotten: of the six that reach it, four had a `mounted`
-  /// check one statement away, around the toast beside the exit, and the one
-  /// the call-site fix missed - `browser/page.dart`'s `_deleteSelected` - had
-  /// its own check two lines *below* the exit, which is why it read as
-  /// covered. Nothing is lost by returning early: the selection this clears
+  /// part that gets forgotten. Nothing is lost by returning early: the selection this clears
   /// dies with the `State`.
   ///
   /// `test/list_selection_test.dart` is what fails the moment this guard goes;
