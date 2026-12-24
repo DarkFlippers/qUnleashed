@@ -135,8 +135,8 @@ void main() {
       await tester.pump();
     }
 
-    /// How many of the scene's pixels are orange, and how many are black.
-    Future<({int orange, int black})> pixels(WidgetTester tester) async {
+    /// The scene as it is drawn, four bytes to a pixel.
+    Future<ByteData> raster(WidgetTester tester) async {
       final boundary =
           painted.currentContext!.findRenderObject()! as RenderRepaintBoundary;
       final bytes = await tester.runAsync(() async {
@@ -147,9 +147,15 @@ void main() {
         image.dispose();
         return data!;
       });
+      return bytes!;
+    }
+
+    /// How many of the scene's pixels are orange, and how many are black.
+    Future<({int orange, int black})> pixels(WidgetTester tester) async {
+      final bytes = await raster(tester);
       var orange = 0;
       var black = 0;
-      for (var i = 0; i < bytes!.lengthInBytes; i += 4) {
+      for (var i = 0; i < bytes.lengthInBytes; i += 4) {
         final rgba = bytes.getUint32(i);
         if (rgba == 0xFF8200FF) orange++;
         if (rgba == 0x000000FF) black++;
@@ -201,6 +207,25 @@ void main() {
         isFalse,
         reason: 'the screen it is left on costs no frames',
       );
+    });
+
+    testWidgets('the city stands still once there is an answer', (
+      tester,
+    ) async {
+      await pump(tester);
+      await load(tester);
+      Future<List<int>> after(int milliseconds) async {
+        await tester.pump(ms(milliseconds));
+        return (await raster(tester)).buffer.asUint8List();
+      }
+
+      expect(await after(180), isNot(await after(180)), reason: 'it was going');
+
+      await pump(tester, answer: true);
+      // The jar has settled by 1600 and the scene is still being ticked, so
+      // what could differ between these two is the city and nothing else.
+      expect(await after(1620), await after(150));
+      expect(tester.hasRunningAnimations, isTrue);
     });
 
     testWidgets('does not move where the system asks for no animations', (
