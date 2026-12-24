@@ -2231,6 +2231,16 @@
   "@fwuDescServerUnreachable": {
     "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server: no connection, a network that blocks the server, or a server that did not answer or failed. A link under it offers installing from a .tgz file instead."
   },
+  "fwuDescDownloadFailed": "Nije moguće preuzeti firmver s poslužitelja {host}. Provjerite vezu ili pokušajte s VPN-om ili proxyjem: neke mreže blokiraju ovaj poslužitelj.",
+  "@fwuDescDownloadFailed": {
+    "description": "Shown in a toast, and then kept under the firmware button, when the chosen build could not be downloaded: no connection, a network or country that blocks the server, or a server that failed or stopped answering. {host} is the address of that server. The button above it tries again. A link under it offers installing from a .tgz file instead.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "unleashedflip.com"
+      }
+    }
+  },
   "fwuDescServerUnreadable": "Popis verzija s poslužitelja ažuriranja nije moguće pročitati. Ažuriranje aplikacije qUnleashed moglo bi to riješiti.",
   "@fwuDescServerUnreadable": {
     "description": "Explanation when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format or moved. Shown under CAN''T CHECK, with a link offering to install from a .tgz file instead, or under NO UPDATE when the version shown comes from a list fetched earlier. Retrying does not help, so none is offered."
@@ -2253,7 +2263,7 @@
   },
   "fwuInstallFromFile": "Instaliraj iz .tgz datoteke",
   "@fwuInstallFromFile": {
-    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read, or after the chosen build could not be downloaded. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "Ponovno instalirati {version}?",
   "@fwuReinstallTitle": {
