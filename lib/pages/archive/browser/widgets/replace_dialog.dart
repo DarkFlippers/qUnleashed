@@ -95,7 +95,7 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
     return parent.isEmpty ? '' : '$parent/';
   }
 
-  /// In any case: to the card, `a.txt` and `A.txt` are one file.
+  /// Blind to case: to the card, `a.txt` and `A.txt` are one file.
   bool _isTaken(String name) {
     final wanted = name.toLowerCase();
     if (_conflict.siblings.any((s) => s.toLowerCase() == wanted)) return true;

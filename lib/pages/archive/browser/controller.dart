@@ -98,7 +98,7 @@ typedef ConflictResolver = Future<ConflictResolution?> Function(
   List<FileConflict> conflicts,
 );
 
-/// What a folder on the Flipper holds, by name - in any case, as on the card.
+/// What a folder on the Flipper holds, by name. Blind to case, as the card is.
 typedef _Listing = Map<String, ({bool isDir, int size})>;
 
 class _Job {

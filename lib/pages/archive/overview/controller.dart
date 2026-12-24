@@ -728,8 +728,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── Rename / Duplicate ─────────────────────────────────────────────────────
 
-  /// Whether another key beside [key] is called [name] - in any case, as on the
-  /// card - so [key] cannot be.
+  /// Whether another key beside [key] is called [name], so that [key] cannot
+  /// be. Blind to case, as the card is.
   bool isNameTaken(ArchiveKey key, String name) {
     final wanted = archiveKeyId(
       flipperDir: key.flipperDir,
