@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' as io;
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -96,12 +97,16 @@ bool get _remembers {
 ///
 /// The checks are `existsSync` on purpose. They are a stat each, and the
 /// async form never completes under the fake clock a widget test runs on, so
-/// every page test that reaches a picker on a desktop would hang.
+/// every page test that reaches a picker on a desktop would hang. The
+/// exception is a folder that [mayBeOnNetwork], where a stat can take half a
+/// minute: that one is asked elsewhere, and not for long ([folderAnswers]).
 Future<String?> pickerStart(PickerPlace place) async {
   if (!_remembers) return null;
-  final last = await _lastFolder(place);
-  if (last != null && _isFolder(last)) return last;
   final home = desktopHomeDirectory();
+  Future<bool> opens(String folder) async =>
+      mayBeOnNetwork(folder, home) ? folderAnswers(folder) : _isFolder(folder);
+  final last = await _lastFolder(place);
+  if (last != null && await opens(last)) return last;
   // One switch rather than a test per argument, so a fourth `_FirstFolder`
   // is a compile error here instead of silently getting neither input.
   final (downloads, xdgPictures) = switch (place._first) {
@@ -120,7 +125,7 @@ Future<String?> pickerStart(PickerPlace place) async {
     xdgPictures: xdgPictures,
   );
   for (final candidate in candidates) {
-    if (_isFolder(candidate)) return candidate;
+    if (await opens(candidate)) return candidate;
   }
   return null;
 }
@@ -223,6 +228,54 @@ String? parseXdgUserDir(String contents, String name, String home) {
     return value;
   }
   return null;
+}
+
+/// Whether [path] is a Windows path that may lead to another machine: a share
+/// by name (`\\\\nas\\files`), or a drive other than the one [home] is on, which
+/// may be a share mapped to a letter.
+///
+/// A local second drive counts too. Telling it apart needs a system call, and
+/// counting it costs that drive an isolate's start and nothing else. A share
+/// mounted on Linux or macOS looks like any other folder there, and is not
+/// recognised.
+@visibleForTesting
+bool mayBeOnNetwork(String path, String? home) {
+  if (path.startsWith(r'\\')) return true;
+  final drive = _driveOf(path);
+  return drive != null && drive != _driveOf(home);
+}
+
+/// The drive letter [path] starts with, in lower case, or null.
+String? _driveOf(String? path) =>
+    path != null && path.length > 1 && path[1] == ':'
+    ? path[0].toLowerCase()
+    : null;
+
+/// Whether [path] is a folder, asked off the UI isolate and given up on after
+/// [limit]. Never throws.
+///
+/// Windows waits out its own connect timeout for a share whose machine does
+/// not answer: 27 s measured for the `existsSync`, on the isolate that draws
+/// the app (#489). And the folder cannot be left for the picker to judge:
+/// its plugin resolves the folder it is given before it opens, which took 47 s
+/// for the same share and then failed the whole pick.
+///
+/// [check] is what the other isolate runs. Giving up leaves it running: it is
+/// blocked in the system call, and ends when that returns.
+@visibleForTesting
+Future<bool> folderAnswers(
+  String path, {
+  Duration limit = const Duration(seconds: 2),
+  bool Function(String path) check = _isFolder,
+}) async {
+  try {
+    return await Isolate.run(() => check(path))
+        .timeout(limit, onTimeout: () => false);
+  } catch (_) {
+    // The isolate would not start. Not worth a line of its own, for the
+    // reason [_isFolder] gives: the next candidate is tried either way.
+    return false;
+  }
 }
 
 /// Whether [path] is a folder that exists. Never throws.

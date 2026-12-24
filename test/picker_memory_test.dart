@@ -13,6 +13,7 @@
 // likes, and nothing else in the suite would notice. A folder pick goes
 // through `pickFolder`, which takes a required `place:` and so is held by the
 // compiler instead.
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:analyzer/dart/ast/ast.dart';
@@ -75,6 +76,31 @@ class _Downloads extends PathProviderPlatform {
   @override
   Future<String?> getDownloadsPath() async =>
       path ?? (throw const io.FileSystemException('no known folder'));
+}
+
+/// Longer than any limit here waits, and short enough not to hold the suite.
+const _late = Duration(seconds: 2);
+
+/// A share whose machine does not answer: the call blocks its isolate.
+bool _answersLate(String path) {
+  io.sleep(_late);
+  return true;
+}
+
+bool _refuses(String path) => throw const io.FileSystemException('refused');
+
+/// A folder that exists, whatever the disk says.
+class _Exists implements io.Directory {
+  _Exists(this.path);
+
+  @override
+  final String path;
+
+  @override
+  bool existsSync() => true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Runs [body] as if on [platform], and puts the platform back after.
@@ -195,6 +221,80 @@ void main() {
         isFalse,
         reason: 'and `_isFolder` turns that throw into an answer',
       );
+    });
+  });
+
+  // #489: Windows spends half a minute on a share whose machine is off, and
+  // that was half a minute of a frozen app.
+  group('a folder that may be on the network', () {
+    test('is a share by name, or a drive the home folder is not on', () {
+      const home = r'C:\Users\u';
+      expect(mayBeOnNetwork(r'\\nas\files', home), isTrue);
+      expect(mayBeOnNetwork(r'Z:\files', home), isTrue);
+      expect(mayBeOnNetwork(r'C:\files', home), isFalse);
+      expect(mayBeOnNetwork(r'c:\files', home), isFalse);
+      expect(
+        mayBeOnNetwork(r'C:\files', null),
+        isTrue,
+        reason: 'with no home to compare with, the careful answer',
+      );
+    });
+
+    test('is nothing on Linux or macOS', () {
+      expect(mayBeOnNetwork('/mnt/nas', '/home/u'), isFalse);
+      expect(mayBeOnNetwork('/', null), isFalse);
+      expect(mayBeOnNetwork('', '/home/u'), isFalse);
+    });
+
+    test('is given up on, with the app still running meanwhile', () async {
+      var turns = 0;
+      final ticking = Timer.periodic(
+        const Duration(milliseconds: 10),
+        (_) => turns++,
+      );
+      addTearDown(ticking.cancel);
+      final watch = Stopwatch()..start();
+
+      final answer = await folderAnswers(
+        'anything',
+        limit: const Duration(milliseconds: 200),
+        check: _answersLate,
+      );
+
+      expect(answer, isFalse);
+      expect(watch.elapsed, lessThan(_late));
+      expect(turns, greaterThan(3), reason: 'a blocked isolate runs no timer');
+    });
+
+    test('is used when it answers in time', () async {
+      final here = io.Directory.current.path;
+      expect(await folderAnswers(here), isTrue);
+      expect(await folderAnswers('$here/no/such/folder'), isFalse);
+    });
+
+    test('and a check that throws is a no', () async {
+      expect(await folderAnswers('anything', check: _refuses), isFalse);
+    });
+
+    // What `pickerStart` does with it. The override stands in for the file
+    // system on this isolate only, so a check made on the other one does not
+    // reach it: the share is named here if and only if this isolate asked.
+    test('is never asked about on the isolate that draws the app', () async {
+      const share = r'\\nosuchhost.invalid\share';
+      SharedPreferences.setMockInitialValues({'picker_last_disk': share});
+      final asked = <String>[];
+
+      final start = await io.IOOverrides.runZoned(
+        () => _on(TargetPlatform.windows, () => pickerStart(PickerPlace.disk)),
+        createDirectory: (path) {
+          asked.add(path);
+          return _Exists(path);
+        },
+      );
+
+      expect(asked, isNotEmpty, reason: 'premise: the override is asked');
+      expect(asked, isNot(contains(share)));
+      expect(start, asked.single, reason: 'and the next candidate is used');
     });
   });
 
