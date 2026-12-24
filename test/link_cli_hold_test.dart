@@ -4,13 +4,13 @@ import 'dart:typed_data';
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'known_device_ids.dart';
-import 'link_autoconnect_test.dart' show FakeDialClient, connecting;
+import 'link_autoconnect_test.dart' show FakeDialClient, connected, connecting;
 import 'link_fixture.dart';
+import 'telemetry_sinks.dart';
 
 // Keeping a CLI channel across the link, which had no tests at all.
 //
@@ -251,6 +251,27 @@ void main() {
         'B',
         reason: 'the terminal moves to the Flipper that is actually there',
       );
+    });
+
+    // The restore left auto-connect's own mark on that cable, and nothing took
+    // it off once the restore had worked.
+    test('and is dialled there if the link goes once the page has', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      hold.channel.die();
+      client.present = [usb('B')];
+      client.plugged();
+      await settle();
+      expect(hold.handed.single.device.id, 'B', reason: 'premise');
+      client.reportSessions([connected(usb('B'))]);
+      links.releaseCli();
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'premise: the link is up');
+
+      client.reportSessions(const []);
+      await settle();
+
+      expect(client.dialled, ['usb:B']);
     });
 
     // A channel that opens for a hold nobody is holding any more has to be
@@ -589,6 +610,9 @@ void main() {
       final links = await serviceWith(bleAuto: false);
       final hold = await heldCliOnDialledCable(links);
       expect(links.cliStalled, isFalse, reason: 'premise: the channel is open');
+      final said = <bool>[];
+      void listen() => said.add(links.cliStalled);
+      links.addListener(listen);
 
       client.cliThrows = StateError('no transport');
       hold.channel.die();
@@ -596,23 +620,10 @@ void main() {
       await settle();
       expect(hold.failures, hasLength(1), reason: 'premise: it failed');
       expect(links.cliStalled, isTrue, reason: 'premise: and was the last one');
+      expect(said.last, isTrue, reason: 'the bar redraws on this and no more');
+      links.removeListener(listen);
       return (links: links, handed: hold.handed, failures: hold.failures);
     }
-
-    test('says it is stalled, and says so to whoever listens', () async {
-      final links = await serviceWith(bleAuto: false);
-      final hold = await heldCliOnDialledCable(links);
-      final said = <bool>[];
-      links.addListener(() => said.add(links.cliStalled));
-
-      client.cliThrows = StateError('no transport');
-      hold.channel.die();
-      client.plugged();
-      await settle();
-
-      expect(links.cliStalled, isTrue);
-      expect(said.last, isTrue, reason: 'the bar redraws on this and no more');
-    });
 
     test('is not stalled while a cable is being opened', () async {
       final links = await serviceWith(bleAuto: false);
@@ -627,7 +638,7 @@ void main() {
 
       client.cliThrows = StateError('no transport');
       park.complete();
-      await settle(forReconcile: false);
+      await pumpEventQueue();
       expect(links.cliStalled, isTrue);
     });
 
@@ -797,7 +808,7 @@ void main() {
         client.plugged();
         await settle();
         client.reportSessions([connecting(ble(reportedById))]);
-        await settle();
+        await pumpEventQueue();
         expect(client.dialled, [
           'ble:$reportedById',
         ], reason: 'premise: the dial is in flight');
@@ -842,15 +853,7 @@ void main() {
     // Leaving the page does not end a restore, and its row then has a cancel.
     test('says nothing of a restore the user called off, and does of what '
         'fails next', () async {
-      final counted = <String>[];
-      connectFailureSink = (
-        kind,
-        error,
-        stack, {
-        required attempt,
-        required isBle,
-      }) => counted.add('${attempt.name} ${transportLabel(isBle)}');
-      addTearDown(() => connectFailureSink = null);
+      final counted = recordConnectFailures();
       final links = await serviceWith(bleAuto: false);
       final hold = await heldCliOnDialledCable(links);
       final park = client.parkOpen = Completer<void>();
@@ -863,7 +866,7 @@ void main() {
       await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
       client.cliThrows = StateError('aborted');
       park.complete();
-      await settle(forReconcile: false);
+      await pumpEventQueue();
       expect(counted, isEmpty);
 
       // Thrown is said: the page that asked for the link shows it.
@@ -924,7 +927,7 @@ void main() {
       expect(links.cliStalled, isFalse);
 
       park.complete();
-      await settle(forReconcile: false);
+      await pumpEventQueue();
     });
 
     test('tries every cable again when the user asks', () async {
@@ -1066,19 +1069,11 @@ void main() {
       });
 
       test('still counts the failure', () async {
-        final counted = <String>[];
-        connectFailureSink = (
-          kind,
-          error,
-          stack, {
-          required attempt,
-          required isBle,
-        }) => counted.add('${attempt.name} ${transportLabel(isBle)}');
-        addTearDown(() => connectFailureSink = null);
+        final counted = recordConnectFailures();
 
         await stalledHold();
 
-        expect(counted, ['auto usb']);
+        expect(counted, ['auto/usb/unknown']);
       });
     });
   });

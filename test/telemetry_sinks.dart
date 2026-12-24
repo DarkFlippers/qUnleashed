@@ -10,6 +10,7 @@
 // purpose - a case whose `Telemetry` never came up has nothing installed, and
 // nulling a null costs nothing.
 import 'package:flipperlib/flipperlib.dart' show FlipperLogLevel, Log;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/http/app_http.dart';
@@ -23,4 +24,19 @@ void resetTelemetrySinks() {
   connectFailureSink = null;
   Log.sink = null;
   Log.level = FlipperLogLevel.info;
+}
+
+/// One line per call the production hook made from here to the end of the case,
+/// as `attempt/transport/kind`.
+List<String> recordConnectFailures() {
+  final counted = <String>[];
+  connectFailureSink = (
+    kind,
+    error,
+    stack, {
+    required attempt,
+    required isBle,
+  }) => counted.add('${attempt.name}/${transportLabel(isBle)}/${kind.name}');
+  addTearDown(resetTelemetrySinks);
+  return counted;
 }

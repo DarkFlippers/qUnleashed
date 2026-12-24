@@ -197,9 +197,7 @@ class _UsbCable {
   ///
   /// The only one of the three that does not survive absence, and that is the
   /// whole of what makes the next appearance a fresh question rather than one
-  /// already answered. `_restoreCli` records a port too, so that a restore
-  /// which failed does not leave the USB branch free to dial the same cable
-  /// into RPC underneath a user who is asking for a terminal on it.
+  /// already answered.
   ///
   /// Ports and not one flag for the cable, although [held] and [appFormed] are
   /// per cable. Those two are statements about the Flipper; this is an attempt
@@ -910,21 +908,23 @@ class LinkService extends ChangeNotifier {
   /// Lets the CLI go, and gives the cables it was lost on back to auto-connect:
   /// its own if the channel is down, and those the restore could not open.
   ///
-  /// They are marked as dialled ([_UsbCable.autoTried]), by the dial that made
-  /// the link or by the restore, which keeps them out of RPC underneath the
-  /// terminal. Left in place, the mark would keep them undialled until a
-  /// replug, with nothing on the device page to say so.
+  /// The dial that made the link marked its cable ([_UsbCable.autoTried]). Left
+  /// in place, the mark would keep it undialled until a replug, with nothing on
+  /// the device page to say so.
   void releaseCli() {
     final hold = _cliHold;
     _cliHold = null;
     if (hold == null) return;
-    final lost = {
-      ...hold.tried,
-      if (!hold.channel.isOpen) hold.channel.device.id,
-    };
+    final lost = _usbPresent.where((d) => hold.lostOn(d.id)).toList();
     if (lost.isEmpty) return;
-    _usbPresent.where((d) => lost.contains(d.id)).forEach(_askAgain);
+    lost.forEach(_askAgain);
     _scheduleReconcile();
+  }
+
+  /// The held CLI while its channel is down, which is when it wants a cable.
+  _CliHold? get _cliDown {
+    final hold = _cliHold;
+    return hold == null || hold.channel.isOpen ? null : hold;
   }
 
   /// Whether the held CLI is down and nothing will take it back by itself: its
@@ -936,10 +936,9 @@ class LinkService extends ChangeNotifier {
   /// restore goes by, not stored, so the two cannot disagree. It ends with
   /// [retryCli], a replug, another cable or [usbHandedOver], not by waiting.
   bool get cliStalled {
-    final hold = _cliHold;
-    if (hold == null || hold.channel.isOpen) return false;
-    final own = hold.channel.device.id;
-    return _usbPresent.any((d) => d.id == own || hold.tried.contains(d.id)) &&
+    final hold = _cliDown;
+    return hold != null &&
+        _usbPresent.any((d) => hold.lostOn(d.id)) &&
         _cliCandidates(hold).isEmpty &&
         !_usbPresent.any((d) => _activity.containsKey('usb:${d.id}'));
   }
@@ -960,9 +959,6 @@ class LinkService extends ChangeNotifier {
   }
 
   /// Forgets that [device] was tried, by auto-connect and by the CLI restore.
-  ///
-  /// Both, or the USB branch would dial the cable into RPC underneath a
-  /// terminal: the restore runs first, and takes it back as one.
   void _askAgain(FlipperDevice device) {
     _cableOf(device)?.autoTried.remove(device.id);
     _cliHold?.tried.remove(device.id);
@@ -1150,8 +1146,8 @@ class LinkService extends ChangeNotifier {
       return;
     }
 
-    final cli = _cliHold;
-    if (cli != null && !cli.channel.isOpen && await _restoreCli(cli)) return;
+    final cli = _cliDown;
+    if (cli != null && await _restoreCli(cli)) return;
 
     final held = _c.sessions.any((s) => s.connected || s.connecting);
     // A Flipper the app is holding comes first, and one the user asked for
@@ -1349,17 +1345,23 @@ class LinkService extends ChangeNotifier {
   /// disconnected, and not one already tried: the reconcile claims the first
   /// with [_UsbCable.claimAutoDial], and [_yieldToCable] asks whether there is
   /// one, so the two cannot disagree about which cables are left.
-  List<FlipperDevice> _usbCandidates() =>
-      [
+  ///
+  /// None while a held CLI is down. Every cable is the restore's then
+  /// ([_cliCandidates]), and one it could not open must not be dialled into RPC
+  /// underneath the terminal.
+  List<FlipperDevice> _usbCandidates() {
+    if (_cliDown != null) return const [];
+    return [
+      for (final device in _usbPresent)
+        if (_takesHoldBack(device)) device,
+      if (_settings.autoConnectUsb)
         for (final device in _usbPresent)
-          if (_takesHoldBack(device)) device,
-        if (_settings.autoConnectUsb)
-          for (final device in _usbPresent)
-            if (!_isHeld(device)) device,
-      ].where((device) {
-        if (_userDisconnectedKey == 'usb:${device.id}') return false;
-        return !(_cableOf(device)?.autoTried.contains(device.id) ?? false);
-      }).toList();
+          if (!_isHeld(device)) device,
+    ].where((device) {
+      if (_userDisconnectedKey == 'usb:${device.id}') return false;
+      return !(_cableOf(device)?.autoTried.contains(device.id) ?? false);
+    }).toList();
+  }
 
   /// Calls off a Bluetooth connect nobody asked for - the remembered dial, or
   /// flipperlib reconnecting a session it lost - when a Flipper on a cable
@@ -1414,11 +1416,9 @@ class LinkService extends ChangeNotifier {
     if (id == null || _suspended) return;
     await _refreshUsb();
     if (_yieldableBle() != id) return;
-    final hold = _cliHold;
-    final cable = [
-      if (hold != null && !hold.channel.isOpen) ..._cliCandidates(hold),
-      ..._usbCandidates(),
-    ].firstOrNull;
+    final hold = _cliDown;
+    final cables = hold == null ? _usbCandidates() : _cliCandidates(hold);
+    final cable = cables.firstOrNull;
     if (cable == null) return;
     final dial = _rememberedDial == id;
     // Taken, so a yield still waiting on its own refresh stands down rather
@@ -1462,12 +1462,9 @@ class LinkService extends ChangeNotifier {
   /// The cables the CLI restore may open for [hold] now: not the one the user
   /// last disconnected, and not one already tried for it.
   ///
-  /// Filters on the hold's own attempts rather than on [_UsbCable.autoTried] -
-  /// `_CliHold.tried` says why that distinction is #461. The filter itself is
-  /// not about auto-connect: it is here because [_restoreCli] returns true
-  /// whenever it has a candidate, so a cable that cannot be reopened would be
-  /// retried on every reconcile, and a failed open is itself one of the things
-  /// that schedules the next one.
+  /// Without the second, a cable that will not open would be retried on every
+  /// reconcile, since a failed open is one of the things that schedule the next
+  /// one.
   List<FlipperDevice> _cliCandidates(_CliHold hold) => [
     for (final device in _usbPresent)
       if (_userDisconnectedKey != 'usb:${device.id}' &&
@@ -1486,10 +1483,6 @@ class LinkService extends ChangeNotifier {
       orElse: () => candidates.first,
     );
     hold.tried.add(device.id);
-    // Marked auto-tried too, or a restore that fails would leave the USB branch
-    // free to dial the cable into RPC underneath the terminal. [releaseCli]
-    // takes the mark off again.
-    _cable(device).autoTried.add(device.id);
     final key = 'usb:${device.id}';
     LogService.info('[Link] restoring CLI on ${device.name}');
     _setActivity(key, LinkActivity.connecting);
@@ -1684,22 +1677,17 @@ class _CliHold {
   final void Function(FlipperCliChannel channel) onChannel;
   final void Function(Object error) onFailure;
 
-  /// The cables [LinkService._restoreCli] has already tried for this hold.
+  /// The cables [LinkService._restoreCli] has tried for this hold and not
+  /// opened. One goes when it is unplugged, when a restore on it works, and when
+  /// somebody asks again: [LinkService.retryCli] or
+  /// [LinkService.usbHandedOver].
   ///
-  /// On the hold rather than on the service, so that two of its lifetime rules
-  /// are structural: a new hold is a new object, and letting one go drops it.
-  /// What is left to say is that an entry goes when the device goes absent,
-  /// when a restore *worked*, because a channel that opens and later dies is a
-  /// new question rather than a retry of the one before it, and when somebody
-  /// asks again: [LinkService.retryCli] or [LinkService.usbHandedOver].
-  ///
-  /// What stays is a failed attempt, which is the loop it exists to not
-  /// start. Not the same question as `_UsbCable.autoTried`, which asks
-  /// whether auto-connect has dialled a cable: #461 was what it cost to have
-  /// one set answering both, since the launch dial fills that one and only an
-  /// unplug emptied it then, so a CLI channel that died with its cable still in
-  /// found no candidate at all - the restore declined, the USB branch skipped
-  /// the same id, and the remembered Bluetooth Flipper was dialled while the
-  /// user sat on the CLI page with a cable in hand.
+  /// Not `_UsbCable.autoTried`, which the launch dial fills: read for this, it
+  /// left a terminal whose channel died with its cable in unrestored. #461.
   final Set<String> tried = {};
+
+  /// Whether the terminal was lost on the cable [id]: its own once the channel
+  /// is down, or one the restore has tried.
+  bool lostOn(String id) =>
+      tried.contains(id) || (!channel.isOpen && channel.device.id == id);
 }

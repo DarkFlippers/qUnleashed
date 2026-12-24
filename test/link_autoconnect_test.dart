@@ -5,7 +5,6 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
@@ -378,17 +377,9 @@ void main() {
   // all - is invisible to it. Deleting the whole `reportConnectFailure` block
   // from `_autoDial` left the entire suite green before this group.
   group('what a failed automatic link counts', () {
-    /// One line per call the production hook made, as `attempt/transport/kind`.
     late List<String> counted;
 
-    setUp(() {
-      counted = [];
-      connectFailureSink =
-          (kind, error, stack, {required attempt, required isBle}) => counted
-              .add('${attempt.name}/${transportLabel(isBle)}/${kind.name}');
-    });
-
-    tearDown(resetTelemetrySinks);
+    setUp(() => counted = recordConnectFailures());
 
     test(
       'a remembered dial that failed is one auto attempt over ble',

@@ -50,7 +50,7 @@ void main() {
       client.plugged();
       await settle();
       client.reportSessions([connected(usb('A'))]);
-      await settle();
+      await pumpEventQueue();
     });
 
     await tester.pumpWidget(
