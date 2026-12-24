@@ -308,8 +308,8 @@ void main() {
         ],
       );
       final crumb = scrubEvent(event).breadcrumbs!.single;
-      expect(crumb.message, r'read ~\log.txt');
-      expect(crumb.data?['path'], r'~\log.txt');
+      expect(crumb.message, r'read ~\<name>.txt');
+      expect(crumb.data?['path'], r'~\<name>.txt');
       // Left alone rather than stringified: a scrubber that rewrites types is
       // a scrubber that changes what the event means.
       expect(crumb.data?['bytes'], 12);
@@ -345,9 +345,6 @@ void main() {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
         level: SentryLogLevel.error,
-        // No space in the name on purpose: the bare-name rule's documented
-        // under-reach on spaces is `scrub_test.dart`'s subject, not this
-        // hook's.
         body: r'[CLI] could not open C:\Users\Myte\badge.nfc',
         attributes: const <String, SentryAttribute>{},
       );

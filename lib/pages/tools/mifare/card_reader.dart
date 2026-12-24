@@ -134,7 +134,10 @@ class FlipperCardReader implements CardReader {
       if (reply == null) return null;
       final card = parseHeldCard(reply);
       if (card == null) {
-        LogService.warn('[CardReader] a reply of another shape: $reply');
+        // Its length and not itself: whatever the shape, it holds the UID.
+        LogService.warn(
+          '[CardReader] a reply of another shape, ${reply.length} long',
+        );
         throw const CardReadException(CardReadError.failed);
       }
       return card;
