@@ -2231,6 +2231,16 @@
   "@fwuDescServerUnreachable": {
     "description": "Explanation under the firmware button - Retry, or CAN''T CHECK where no retry is offered - when the list of firmware versions could not be fetched from the update server: no connection, a network that blocks the server, or a server that did not answer or failed. A link under it offers installing from a .tgz file instead."
   },
+  "fwuDescDownloadFailed": "{host}에서 펌웨어를 다운로드할 수 없습니다. 네트워크 연결을 확인하거나 VPN 또는 프록시를 사용해 보세요. 일부 네트워크에서는 이 서버를 차단합니다.",
+  "@fwuDescDownloadFailed": {
+    "description": "Shown in a toast, and then kept under the firmware button, when the chosen build could not be downloaded: no connection, a network or country that blocks the server, or a server that failed or stopped answering. {host} is the address of that server. The button above it tries again. A link under it offers installing from a .tgz file instead.",
+    "placeholders": {
+      "host": {
+        "type": "String",
+        "example": "unleashedflip.com"
+      }
+    }
+  },
   "fwuDescServerUnreadable": "업데이트 서버의 버전 목록을 읽을 수 없습니다. qUnleashed를 업데이트하면 해결될 수 있습니다.",
   "@fwuDescServerUnreadable": {
     "description": "Explanation when the update server answered, but with a list of firmware versions this version of the app cannot read - usually because the list changed format or moved. Shown under CAN''T CHECK, with a link offering to install from a .tgz file instead, or under NO UPDATE when the version shown comes from a list fetched earlier. Retrying does not help, so none is offered."
@@ -2253,7 +2263,7 @@
   },
   "fwuInstallFromFile": ".tgz 파일에서 설치",
   "@fwuInstallFromFile": {
-    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
+    "description": "Small link under the firmware button while the list of firmware versions cannot be fetched from the update server or read, or after the chosen build could not be downloaded. Opens a file picker and installs the chosen update .tgz archive, without changing the selected update channel."
   },
   "fwuReinstallTitle": "{version}을(를) 다시 설치할까요?",
   "@fwuReinstallTitle": {
