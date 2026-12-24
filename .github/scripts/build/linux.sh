@@ -129,6 +129,25 @@ list_files() {
   mapfile -t "$2" <<<"$listed"
 }
 
+# The libraries the bundle has to have, checked once it is built. Read off
+# `native.dart`, which is what the app opens, and not off the CMake files: one
+# deleted from those would drop out of its own check (#341).
+# `test/ffi_export_test.dart` holds the two to one list.
+native_dart="$ROOT_DIR/lib/services/native.dart"
+mapfile -t ffi_libraries < <(
+  sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" "$native_dart" | sort -u
+)
+# As many as there are calls, or one is written in a way the pattern misses and
+# would ship with nothing looking at it. Less one, the function's definition.
+openers="$({ grep -oF 'openNativeLibrary(' "$native_dart" || true; } | wc -l)"
+calls=$(( openers - 1 ))
+if (( ${#ffi_libraries[@]} < 1 || ${#ffi_libraries[@]} != calls )); then
+  echo "::error::Found ${#ffi_libraries[@]} native libraries in" >&2
+  echo "::error::lib/services/native.dart and $calls calls that open one." >&2
+  echo "::error::Does openNativeLibrary still read the way this script expects?" >&2
+  exit 1
+fi
+
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building Linux release..."
 read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
@@ -160,12 +179,11 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # The runner and our own FFI libraries, not merely "something in the bundle".
 # The runner alone would be the weakest possible check: it is the one target
 # whose debug information survives a partial regression, because it is the
-# closest to where the flag is set. The three in `lib/modules/cpp` are most of
-# what a native crash is.
+# closest to where the flag is set.
 #
 # What this does NOT catch, so nobody assumes it does: appending `-g` before C
 # is enabled replaces the C defaults with exactly ` -g`, which still produces
-# DWARF. Every image this loop names passes in that state. The damage there is
+# DWARF. Every image checked here passes in that state. The damage there is
 # the lost `-O3 -DNDEBUG`, which no debug-file check can see; only
 # `enable_language(C)` prevents it.
 #
@@ -173,9 +191,16 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # first is the Dart AOT snapshot and the second a prebuilt engine, and neither
 # is built by this tree.
 required_images=("$BUILD_DIR/$APP_NAME")
-for lib in mfkey32 hardnested faaccrack; do
-  required_images+=("$BUILD_DIR/lib/libqunleashed_$lib.so")
+for lib in "${ffi_libraries[@]}"; do
+  required_images+=("$BUILD_DIR/lib/lib$lib.so")
 done
+# Bash runs a loop over a misspelt array name no times and says nothing, not
+# even under `set -u`, and what follows would then pass on the runner alone.
+if (( ${#required_images[@]} != calls + 1 )); then
+  echo "::error::The list of required images has ${#required_images[@]} entries and should" >&2
+  echo "::error::have $(( calls + 1 )): the app and the $calls libraries it opens." >&2
+  exit 1
+fi
 
 # Three outcomes, not two, because sending someone to the wrong file is what
 # the absent/undebuggable split exists to stop: gone from the bundle, there but
@@ -186,15 +211,6 @@ done
 # different causes and the first version of this guard conflated them: it said
 # "no .debug_info" about three libraries that were not in the bundle at all,
 # and cost an afternoon of looking for a stripping step that did not exist.
-# A floor on the list itself. Nothing can empty it as the code stands, but the
-# only thing between an empty list and a green run is the `echo` below - and a
-# log line as the last word on a failure is the shape CLAUDE.md names.
-if (( ${#required_images[@]} < 4 )); then
-  echo "::error::The required-images list has ${#required_images[@]} entries and" >&2
-  echo "::error::should have at least 4. Refusing to report a green bundle." >&2
-  exit 1
-fi
-
 absent=()
 malformed=()
 undebuggable=()

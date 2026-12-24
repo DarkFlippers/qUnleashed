@@ -99,6 +99,10 @@ class _FakeClient with QuietDeviceTitle implements FlipperClient {
 }
 
 class _FakeChannel implements FlipperCliChannel {
+  /// Read by `LinkService.cliStalled` on every build of the page.
+  @override
+  bool get isOpen => true;
+
   _FakeChannel(this._client, this.device);
 
   final _FakeClient _client;

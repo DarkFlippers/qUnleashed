@@ -5,7 +5,6 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
@@ -378,17 +377,9 @@ void main() {
   // all - is invisible to it. Deleting the whole `reportConnectFailure` block
   // from `_autoDial` left the entire suite green before this group.
   group('what a failed automatic link counts', () {
-    /// One line per call the production hook made, as `attempt/transport/kind`.
     late List<String> counted;
 
-    setUp(() {
-      counted = [];
-      connectFailureSink =
-          (kind, error, stack, {required attempt, required isBle}) => counted
-              .add('${attempt.name}/${transportLabel(isBle)}/${kind.name}');
-    });
-
-    tearDown(resetTelemetrySinks);
+    setUp(() => counted = recordConnectFailures());
 
     test(
       'a remembered dial that failed is one auto attempt over ble',
@@ -423,7 +414,7 @@ void main() {
     test('a remembered dial the user calls off counts nowhere', () async {
       // The regression this group exists for: the remembered dial sets no
       // activity, so the abort reaches its catch like any other failure and
-      // filed an issue per cancel. `LinkService._recordAutoFailure` has the
+      // filed an issue per cancel. `LinkService._reportAutoFailure` has the
       // mechanism and ADR 0013 the decision.
       links = await serviceWith(bleAuto: true);
       await KnownDevicesStore.instance.remember(ble('b1'));
@@ -638,6 +629,33 @@ void main() {
       client.connectThrows = StateError('out of range');
       final entry = links.entries.firstWhere((e) => e.key == 'ble:b1');
       await expectLater(links.connect(entry), throwsStateError);
+    });
+
+    // The reconcile that would see it go is the one awaiting the dial.
+    test('calls it off for a failed cable plugged in again', () async {
+      links = await serviceWith(usbAuto: true, bleAuto: false);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.present = [usb('A')];
+      client.connectThrows = StateError('port busy');
+      client.plugged();
+      await settle();
+      await settle();
+      expect(client.dialled, ['usb:A'], reason: 'premise: the cable failed');
+      client.connectThrows = null;
+      await parkRemembered(
+        () => DeviceSettings.instance.setAutoConnectBle(true),
+      );
+
+      client.present = const [];
+      client.plugged();
+      await settle();
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, ['ble:b1']);
+      await settle();
+
+      expect(client.dialled, ['usb:A', 'ble:b1', 'usb:A']);
     });
 
     test('calls the dial off when Android hands the cable over', () async {
@@ -1110,7 +1128,7 @@ void main() {
 
     /// Out and back in, which is the user's own repro and the only thing that
     /// makes the cable a question again: the link is gone, so nothing is held,
-    /// and the absence prunes `_autoTriedUsb`.
+    /// and the absence prunes `_UsbCable.autoTried`.
     Future<void> replug() async {
       client.reportSessions(const []);
       client.present = const [];
@@ -1360,8 +1378,8 @@ void main() {
 
     // The other side of that ordering, and what keeps a cable the app cannot
     // open - a declined USB prompt, a port another process holds - from
-    // costing the user every link: the id stays in `_autoTriedUsb`, so the
-    // reconcile the refusal itself schedules skips the cable and the radio
+    // costing the user every link: the id stays in `_UsbCable.autoTried`, so
+    // the reconcile the refusal itself schedules skips the cable and the radio
     // gets its turn. Driven by the session emission rather than a replug,
     // because that is the trigger production has; the hint is asserted so the
     // refusal is load-bearing rather than decoration - without it a dial that
@@ -1867,8 +1885,8 @@ void main() {
   /// Everything above is about *whether* the app dials. This is about what is
   /// left when it did and the Flipper said no: the attempt has no gesture
   /// behind it, so there is nothing to put a dialog on, and the condition
-  /// outlives it - the id stays in `_autoTriedUsb` while the cable is in, so
-  /// nothing dials again until something changes. Until #120 the only record
+  /// outlives it - the id stays in `_UsbCable.autoTried`, and nothing dials it
+  /// again until something changes. Until #120 the only record
   /// was a log line, and the cable simply did nothing.
   // The safety property the default rests on, and the Bluetooth half of the
   // case above: `held` is computed from every session rather than the USB

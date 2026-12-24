@@ -3,8 +3,10 @@
 # bundle.
 #
 # This is the backstop, not the first line of defence: test/ffi_export_test.dart
-# catches on every PR, on Linux, the two regressions that are visible in source
-# text. What only a linked bundle can answer is whether ld64 kept the symbols -
+# catches on every PR, on Linux, the regressions that are visible in source
+# text: a lost `used`, a source dropped from the Runner targets, a pod dropped
+# from a Podfile. What only a linked bundle can answer is whether ld64 kept the
+# symbols -
 # see the note on QUNLEASHED_EXPORT in lib/modules/cpp/mfkey32/nested_bridge.c
 # for why that is in doubt on Apple and nowhere else. Dart resolves these by
 # name through DynamicLibrary.process(), which nothing in `flutter test` can

@@ -38,6 +38,16 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
+# The libraries the build has to give, read off `native.dart` and counted
+# against the calls in it, for the reasons `linux.sh` gives.
+$NativeDart = Get-Content -Raw -Path (Join-Path $RootDir "lib\services\native.dart")
+$FfiLibraries = @([regex]::Matches($NativeDart, "openNativeLibrary\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+# Less one for the function's own definition.
+$Openers = [regex]::Matches($NativeDart, 'openNativeLibrary\(').Count - 1
+if ($FfiLibraries.Count -lt 1 -or $FfiLibraries.Count -ne $Openers) {
+    throw "Found $($FfiLibraries.Count) native libraries in lib\services\native.dart and $Openers calls that open one. Does openNativeLibrary still read the way this script expects? (#341)"
+}
+
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 Write-Host "Using Flutter: $FlutterBin"
@@ -81,29 +91,22 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # The runner AND our own FFI libraries, by name. The runner alone would be the
 # weakest possible check: it lands here from the linker's default and would
 # still be here with `CMAKE_PDB_OUTPUT_DIRECTORY` deleted, so a guard that
-# names only it passes while every plugin PDB is missing. The three in
-# `lib/modules/cpp` are most of what a desktop crash is.
+# names only it passes while every plugin PDB is missing.
 #
 # What this does NOT catch, so nobody assumes it does: appending `/Zi` before
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
-# produces a PDB. Every file this loop names is present in that state. The
+# produces a PDB. Every file checked here is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
-# can see; only `enable_language(C)` prevents it.
-$ExpectedPdbs = @("$AppName.pdb")
-foreach ($lib in @("mfkey32", "hardnested", "faaccrack")) {
-    $ExpectedPdbs += "${AppName}_$lib.pdb"
-}
+# can see; only `enable_language(C)` prevents it. Nor a library compiled without
+# `/Zi`: the linker writes a PDB from `/DEBUG` alone, with no source lines in it.
+$ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
 # different route than their PDBs: the DLLs via the POST_BUILD
 # `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
 # `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
-# passes on all four files while the libraries themselves are gone - Sentry
-# would hold symbols for a DLL that does not ship and the app would fail to
-# load it. That is #338 on the other platform, and nothing else would catch it.
-$ExpectedDlls = @()
-foreach ($lib in @("mfkey32", "hardnested", "faaccrack")) {
-    $ExpectedDlls += "${AppName}_$lib.dll"
-}
+# passes on every file while the libraries themselves are gone. That is #338 on
+# the other platform.
+$ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
     throw "No $($MissingDlls -join ', ') in $BuildDir, so the app cannot load them. Check the POST_BUILD copy in windows/runner/CMakeLists.txt. (#338)"
@@ -127,6 +130,7 @@ if ($MissingPdbs) {
 }
 $PdbCount = @(Get-ChildItem -Path $BuildDir -Filter *.pdb -Force).Count
 Write-Host "Debug files for Sentry: $PdbCount PDB(s) in the bundle."
+Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -join ', ')."
 
 # From here on, the one download: `windows/packaging/launcher.cs`, then a
 # marker, then a ZIP of the bundle with the Inno setup beside it as setup.exe.
@@ -214,7 +218,9 @@ try {
     # The exclusion above is the only thing standing between a debug file and
     # a user, so it is asserted rather than trusted: a PDB nested inside a
     # subdirectory would slip past `-Exclude`, which only sees the top level.
-    # And the setup has to be at the top, where the launcher looks for it.
+    # And the app, its libraries and the setup have to be at the top: the
+    # launcher looks for the app and the setup there, and the app opens its
+    # libraries from beside itself.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($PayloadZip)
     try {
@@ -230,9 +236,9 @@ try {
     if ($leaked) {
         throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
     }
-    foreach ($required in @("$AppName.exe", "$SetupName.exe")) {
+    foreach ($required in @("$AppName.exe", "$SetupName.exe") + $ExpectedDlls) {
         if ($entries -notcontains $required) {
-            throw "The download's ZIP has no $required at its top level, where the launcher looks for it."
+            throw "The download's ZIP has no $required at its top level, where the launcher or the app looks for it."
         }
     }
 
