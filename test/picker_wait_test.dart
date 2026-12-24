@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
 import 'picker_fakes.dart';
+import 'view_size.dart';
 
 /// The seconds between a tap and its picker, on Windows.
 ///
@@ -33,28 +34,32 @@ const _limit = Duration(seconds: 10);
 /// waiting.
 const _folder = r'Z:\gone';
 
-/// The archive as `KeyActionsSheet` sees it: a Flipper that has every key.
-class _Keys extends ChangeNotifier implements ArchiveController {
-  @override
-  bool get isConnected => true;
-
-  @override
-  String? get lastFailure => null;
+/// The archive over a Flipper that has every key.
+class _Keys extends ArchiveController {
+  _Keys() : super(client: ListingFlipper());
 
   @override
   Future<List<int>?> readKeyBytes(ArchiveKey k) async => const [1];
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-ArchiveKey _key(String name) => ArchiveKey(
-  name: name,
-  category: ArchiveCategory.nfc,
-  state: ArchiveKeyState.synced,
+/// Opens the sheet of a key called [name].
+Widget _keyButton(String name) => Builder(
+  builder: (context) => TextButton(
+    onPressed: () => KeyActionsSheet.show(
+      context,
+      _Keys(),
+      ArchiveKey(
+        name: name,
+        category: ArchiveCategory.nfc,
+        state: ArchiveKeyState.synced,
+      ),
+    ),
+    child: Text(name),
+  ),
 );
 
 void main() {
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
   late DeviceController device;
   late FakeFlipperClient client;
   late StubFilePicker picker;
@@ -91,8 +96,7 @@ void main() {
               tapIn(tester, find.byIcon(Icons.add), l10nGlobal.fmUploadFolder),
         ),
         'importing a picture': (
-          // Phone-shaped: the wide layout's column does not fit the test font.
-          () => const Center(child: SizedBox(width: 400, child: PaintPage())),
+          () => const PaintPage(),
           (tester) => tapIn(
             tester,
             find.byIcon(Icons.adaptive.more),
@@ -128,22 +132,18 @@ void main() {
           },
         ),
         'saving a key': (
-          () => Builder(
-            builder: (context) => TextButton(
-              onPressed: () =>
-                  KeyActionsSheet.show(context, _Keys(), _key('door')),
-              child: const Text('door'),
-            ),
-          ),
+          () => _keyButton('door'),
           (tester) => tapIn(tester, find.text('door'), l10nGlobal.fmDownload),
         ),
       };
 
   for (final MapEntry(key: name, value: (page, tap)) in surfaces.entries) {
     group(name, () {
-      final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+      // Tall enough for the pixel editor, whose tools do not fit 600.
+      const window = Size(1400, 2400);
 
       testWidgets('opens one picker for two taps', (tester) async {
+        sizeView(tester, window);
         await tester.pumpWidget(wrapWithDevice(page(), device));
         await tester.pumpAndSettle();
         await tap(tester);
@@ -162,7 +162,8 @@ void main() {
         await closeDevice(tester, device);
       }, variant: windows);
 
-      testWidgets('opens none over another page', (tester) async {
+      testWidgets('opens none once its page is gone', (tester) async {
+        sizeView(tester, window);
         await tester.pumpWidget(wrapWithDevice(page(), device));
         await tester.pumpAndSettle();
         await tap(tester);
@@ -182,18 +183,7 @@ void main() {
   testWidgets('saving one key does not refuse another', (tester) async {
     await tester.pumpWidget(
       wrapWithDevice(
-        Builder(
-          builder: (context) => Column(
-            children: [
-              for (final name in ['door', 'gate'])
-                TextButton(
-                  onPressed: () =>
-                      KeyActionsSheet.show(context, _Keys(), _key(name)),
-                  child: Text(name),
-                ),
-            ],
-          ),
-        ),
+        Column(children: [_keyButton('door'), _keyButton('gate')]),
         device,
       ),
     );
@@ -203,5 +193,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(picker.calls, 2);
     await closeDevice(tester, device);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  }, variant: windows);
 }

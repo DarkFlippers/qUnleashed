@@ -278,10 +278,8 @@ void main() {
     // Far longer than either answer takes, so a slow machine cannot turn one
     // into the timeout's.
     const patience = Duration(minutes: 1);
-    Future<bool> asked(String path, {bool Function(String)? check}) =>
-        check == null
-        ? folderAnswers(PickerPlace.disk, path, patience)
-        : folderAnswers(PickerPlace.disk, path, patience, check: check);
+    Future<bool> asked(String path) =>
+        folderAnswers(PickerPlace.disk, path, patience);
 
     test('is used when it answers in time', () async {
       recordKeptLines();
@@ -295,7 +293,15 @@ void main() {
       'and a check that throws is a no, on record without the path',
       () async {
         recordKeptLines();
-        expect(await asked(r'\\nas\files', check: _refuses), isFalse);
+        expect(
+          await folderAnswers(
+            PickerPlace.disk,
+            r'\\nas\files',
+            patience,
+            check: _refuses,
+          ),
+          isFalse,
+        );
         expect(keptLines.single, contains('refused'));
         expect(keptLines.single, isNot(contains('nas')));
       },
