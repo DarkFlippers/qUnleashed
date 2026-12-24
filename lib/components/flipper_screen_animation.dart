@@ -6,8 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'codec/bm.dart';
+import 'sensitive_surface.dart';
 
-class FlipperScreenAnimation extends StatefulWidget {
+/// The Flipper drawn on the Device page, playing an animation from the app's
+/// assets. Shown in a screen recording, because it is not the connected
+/// Flipper's screen: that is `RemoteScreen`, which is masked.
+class FlipperScreenAnimation extends StatefulWidget with VisibleSurface {
   const FlipperScreenAnimation({
     super.key,
     required this.active,

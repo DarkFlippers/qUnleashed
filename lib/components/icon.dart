@@ -9,6 +9,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import '../services/logging.dart';
 import '../theme/theme.dart';
+import 'sensitive_surface.dart';
 
 /// Forgets which icon failures have been recorded, for the test suite.
 ///
@@ -442,7 +443,10 @@ bool _fromTheMachine(Object error) =>
     error is RemoteError ||
     error is OutOfMemoryError;
 
-class QIcon extends StatefulWidget {
+/// Shown in a screen recording: a picture of its own drawn from the app's
+/// assets, or an app's 10x10 icon - never the user's content. Said here
+/// because a `RawImage`, which this builds, is masked unless somebody does.
+class QIcon extends StatefulWidget with VisibleSurface {
   const QIcon({
     super.key,
     required String this.asset,

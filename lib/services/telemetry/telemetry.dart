@@ -1111,12 +1111,13 @@ class Telemetry {
       // `test/telemetry_lifecycle_test.dart` asserts the SDK comes back up
       // carrying the new rate rather than merely that it went down.
       //
-      // Not where replay cannot run at all. `NativeSdkIntegration.close` is a
-      // synchronous FFI `sentry_close()` on the desktop targets, which
-      // `_batchedSinceStart` already documents as uninterruptible under its
-      // two-second timeout - so restarting for a rate no recorder will read
-      // would freeze the UI isolate with the crash handler down, in exchange
-      // for nothing. The Diagnostics row is hidden there for the same reason.
+      // Never where replay cannot run at all, because [shareReplay] is false
+      // there whatever is stored. `NativeSdkIntegration.close` is a synchronous
+      // FFI `sentry_close()` on the desktop targets, which `_batchedSinceStart`
+      // already documents as uninterruptible under its two-second timeout - so
+      // restarting for a rate no recorder will read would freeze the UI isolate
+      // with the crash handler down, in exchange for nothing. The Diagnostics
+      // row is hidden there for the same reason.
       //
       // And at most once per value, which [_replayRestartAimedAt] is the whole
       // explanation of: without it a shutdown that fails reconciles straight
@@ -1125,9 +1126,7 @@ class Telemetry {
         // In agreement, so any outstanding attempt is spent - whether it
         // succeeded or the user put the switch back where it was.
         _replayRestartAimedAt = null;
-      } else if (_running &&
-          DiagnosticsSettings.replaySupported &&
-          settings.shareReplay != _replayRestartAimedAt) {
+      } else if (_running && settings.shareReplay != _replayRestartAimedAt) {
         _replayRestartAimedAt = settings.shareReplay;
         // The restart is a reporting blackout: all five sinks come off and the
         // native handler goes down for a native close plus a native init, a

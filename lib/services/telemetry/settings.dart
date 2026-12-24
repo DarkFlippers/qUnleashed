@@ -1,5 +1,7 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 
 import '../logging.dart';
 import '../prefs_reader.dart';
@@ -43,18 +45,44 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   ///
   /// Read by the screen and the window, to leave the row out instead of
   /// offering a switch that does nothing; by [answer], to store no choice about
-  /// a recording; and by `Telemetry._reconcile`, to not tear the SDK down for a
-  /// rate nothing will read.
+  /// a recording; and by [shareReplay], which is what `Telemetry._reconcile`
+  /// goes by and so never tears the SDK down for a rate nothing will read.
   /// [defaultTargetPlatform] and not `Platform.isAndroid`, which is what the
   /// rest of the app reaches for: a widget test runs on the host, so `dart:io`
   /// would answer Windows and hide the row from the tests that cover it. This
   /// one is overridable through `debugDefaultTargetPlatformOverride`, which is
   /// how `diagnostics_screen_test.dart` pins a phone. It is also the right
   /// answer on web, where `Platform` throws.
+  ///
+  /// **Not below iOS 17**, though the recorder runs there. The recording holds
+  /// every touch the app is handed, and until 17 the system's keyboard was
+  /// part of the app that called it up: whatever was typed, a key or a
+  /// password, can be read back from where the letters are. From 17 on, and on
+  /// Android, the keyboard is a process of its own and keeps its touches.
   static bool get replaySupported =>
       !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+      switch (defaultTargetPlatform) {
+        TargetPlatform.android => true,
+        TargetPlatform.iOS => switch (debugIosVersion ??
+            (Platform.isIOS ? Platform.operatingSystemVersion : null)) {
+          final version? => _keyboardIsApart(version),
+          null => true,
+        },
+        _ => false,
+      };
+
+  /// What [replaySupported] takes the phone's iOS for, where a test is not run
+  /// on one.
+  @visibleForTesting
+  static String? debugIosVersion;
+
+  /// Whether the iOS that calls itself [version] - "Version 17.2 (Build
+  /// 21C62)", in the phone's language - runs its keyboard outside the app.
+  /// No, when there is no number to go by.
+  static bool _keyboardIsApart(String version) {
+    final major = RegExp(r'\d+').firstMatch(version)?[0];
+    return major != null && int.parse(major) >= 17;
+  }
 
   bool? _consent;
   bool _shareReplay = false;
@@ -80,7 +108,10 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// the whole time the app is open: `onErrorSampleRate` above zero starts the
   /// native recorder at init and the frames go into a rolling buffer. So it
   /// needs an answer of its own, and [answer] stores one either way.
-  bool get shareReplay => shareLogs && _shareReplay;
+  ///
+  /// False too where [replaySupported] is, whatever is stored: a yes can have
+  /// been given by a version that did record there.
+  bool get shareReplay => replaySupported && shareLogs && _shareReplay;
 
   /// Whether the last [consent] given did not reach the disk, so that the next
   /// launch goes by what was there before: the question again, or the old

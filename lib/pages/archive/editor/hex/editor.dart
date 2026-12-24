@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../components/screen_recording.dart';
 import '../../../../theme/theme.dart';
 import 'document.dart';
 import 'find.dart';
@@ -13,6 +14,12 @@ import 'view.dart';
 
 const double _kWideLayout = 900;
 const double _kInspectorWidth = 268;
+
+/// With less height than this for everything, the pad that types on the
+/// phone's keyboard is one row and the status bar makes room: a phone held
+/// sideways has some 150 left above its keyboard, and the bytes would have none
+/// of it.
+const double _kTallLayout = 300;
 
 /// The hex editor: toolbar, search bar, byte table, inspector and status bar
 /// around one [HexDocument].
@@ -37,6 +44,11 @@ class _HexEditorState extends State<HexEditor> {
 
   late final FocusNode _focus = widget.focusNode ?? FocusNode();
 
+  /// The field [HexKeypad] types in while the screen is recorded. The table
+  /// has it for its own then, so that a byte tapped there keeps the phone's
+  /// keyboard up and the caret drawn.
+  final FocusNode _digits = FocusNode(debugLabel: 'hex digits');
+
   int? _bytesPerRow;
   int _effectiveBytesPerRow = 16;
   bool? _inspector;
@@ -45,6 +57,7 @@ class _HexEditorState extends State<HexEditor> {
   @override
   void dispose() {
     if (widget.focusNode == null) _focus.dispose();
+    _digits.dispose();
     super.dispose();
   }
 
@@ -55,6 +68,8 @@ class _HexEditorState extends State<HexEditor> {
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= _kWideLayout;
         final inspector = _inspector ?? wide;
+        final typing = _keypad && ScreenRecording.of(context);
+        final short = typing && constraints.maxHeight < _kTallLayout;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -65,7 +80,12 @@ class _HexEditorState extends State<HexEditor> {
               inspectorVisible: inspector,
               onToggleInspector: () => _toggleInspector(wide, inspector),
               keypadVisible: _keypad,
-              onToggleKeypad: () => setState(() => _keypad = !_keypad),
+              onToggleKeypad: () {
+                setState(() => _keypad = !_keypad);
+                if (_keypad && ScreenRecording.of(context)) {
+                  _digits.requestFocus();
+                }
+              },
               showKeypadButton: !wide,
             ),
             HexFindPanel(
@@ -76,7 +96,9 @@ class _HexEditorState extends State<HexEditor> {
             Expanded(
               child: Row(
                 children: [
-                  Expanded(child: _buildTable(colors)),
+                  Expanded(
+                    child: _buildTable(colors, typing ? _digits : _focus),
+                  ),
                   if (wide && inspector) ...[
                     Container(width: 1, color: colors.divider),
                     SizedBox(
@@ -90,16 +112,18 @@ class _HexEditorState extends State<HexEditor> {
             if (_keypad)
               HexKeypad(
                 document: widget.document,
+                digitFocus: _digits,
+                short: short,
                 onClose: () => setState(() => _keypad = false),
               ),
-            HexStatusBar(document: widget.document),
+            if (!short) HexStatusBar(document: widget.document),
           ],
         );
       },
     );
   }
 
-  Widget _buildTable(QAppColors colors) {
+  Widget _buildTable(QAppColors colors, FocusNode focus) {
     return LayoutBuilder(
       builder: (context, constraints) {
         _effectiveBytesPerRow = HexMetrics.resolveBytesPerRow(
@@ -117,7 +141,7 @@ class _HexEditorState extends State<HexEditor> {
             find: widget.find,
             bytesPerRow: _effectiveBytesPerRow,
             selectionColor: colors.accent.withValues(alpha: 0.35),
-            focusNode: _focus,
+            focusNode: focus,
           ),
         );
       },

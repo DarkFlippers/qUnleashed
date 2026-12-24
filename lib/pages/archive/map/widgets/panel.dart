@@ -10,7 +10,9 @@ const double kMapSheetThin = 22;
 /// Width of the floating panel on the desktop layout.
 const double kMapPanelWidth = 320;
 
-class _MapPanel extends StatelessWidget {
+/// The pins as a list, with how far away each is, and the one selected with
+/// its coordinates. Sensitive for the reason the map beside it is.
+class _MapPanel extends StatelessWidget with SensitiveSurface {
   const _MapPanel({
     required this.pins,
     required this.selected,

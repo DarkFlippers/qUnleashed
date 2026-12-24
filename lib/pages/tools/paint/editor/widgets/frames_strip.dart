@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../components/menu.dart';
+import '../../../../../components/sensitive_surface.dart';
 import '../../../../../theme/colors/display.dart';
 import '../../../../../theme/theme.dart';
 import '../controller.dart';
@@ -331,7 +332,8 @@ class _FramesStripState extends State<FramesStrip> {
     // over the strip would do nothing — here it should always scroll the
     // history (long-press still grabs a frame for reordering).
     return ScrollConfiguration(
-      behavior: const _DragScrollBehavior(),
+      behavior: ScrollConfiguration.of(context)
+          .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
       child: ReorderableListView.builder(
         scrollController: _scroll,
         scrollDirection: Axis.horizontal,
@@ -374,23 +376,9 @@ class _FramesStripState extends State<FramesStrip> {
   }
 }
 
-/// [ScrollBehavior] that allows dragging to scroll with any pointer device
-/// (touch, mouse, trackpad, stylus), not just touch/stylus.
-class _DragScrollBehavior extends MaterialScrollBehavior {
-  const _DragScrollBehavior();
-
-  @override
-  Set<PointerDeviceKind> get dragDevices => const {
-    PointerDeviceKind.touch,
-    PointerDeviceKind.mouse,
-    PointerDeviceKind.trackpad,
-    PointerDeviceKind.stylus,
-    PointerDeviceKind.invertedStylus,
-    PointerDeviceKind.unknown,
-  };
-}
-
-class _FrameThumbnail extends StatelessWidget {
+/// One frame of the user's drawing, painted as the canvas is, so a recording
+/// has to be told of it as it is of the canvas.
+class _FrameThumbnail extends StatelessWidget with SensitiveSurface {
   const _FrameThumbnail({
     required this.pixels,
     required this.selected,

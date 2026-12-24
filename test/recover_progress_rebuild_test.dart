@@ -10,6 +10,7 @@ import 'package:qunleashed/theme/theme.dart';
 
 import 'recover_controller_test.dart'
     show FakeKnownKeys, FakeNested, FakeReaderApi, FakeTagApi, FakeUploadClient;
+import 'replay_frame.dart';
 
 /// What a progress tick is allowed to cost, and what the saving may not break.
 ///
@@ -61,12 +62,14 @@ void main() {
     Locale locale = const Locale('en'),
     Brightness brightness = Brightness.dark,
   }) => tester.pumpWidget(
-    MaterialApp(
-      locale: locale,
-      localizationsDelegates: L10n.localizationsDelegates,
-      supportedLocales: L10n.supportedLocales,
-      theme: brightness == Brightness.dark ? darkTheme : lightTheme,
-      home: RecoverPage(client: client, controller: controller),
+    ReplayFrame(
+      child: MaterialApp(
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        theme: brightness == Brightness.dark ? darkTheme : lightTheme,
+        home: RecoverPage(client: client, controller: controller),
+      ),
     ),
   );
 
@@ -142,6 +145,19 @@ void main() {
       rowFinder,
       findsNWidgets(3),
       reason: 'both hardnested groups should have added a row',
+    );
+  });
+
+  testWidgets('a recording has one mask over a card\'s UID and its keys', (
+    tester,
+  ) async {
+    await startParked(tester);
+    final uid = tester.getRect(find.text(l10n.mfCardTitle('E37AA759')));
+    final key = tester.getRect(rowFinder);
+    final both = uid.expandToInclude(key);
+    expect(
+      replayMasks(tester).where((mask) => covers(mask, both)),
+      hasLength(1),
     );
   });
 

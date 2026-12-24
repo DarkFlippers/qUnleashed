@@ -19,6 +19,7 @@ import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
 import 'package:qunleashed/components/navigation.dart';
+import 'package:qunleashed/components/screen_recording.dart';
 import 'package:qunleashed/pages/tools/key_dicts/key_dicts_page.dart';
 import 'package:qunleashed/pages/tools/key_dicts/kinds.dart';
 import 'package:qunleashed/services/guarded.dart';
@@ -28,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hex_input_helpers.dart';
 import 'key_dict_fakes.dart';
+import 'replay_frame.dart';
 import 'view_size.dart';
 
 /// A client the page only hears the link from: it is given its device
@@ -937,6 +939,57 @@ void main() {
     },
     variant: TargetPlatformVariant.desktop(),
   );
+
+  // The touches are in the recording too, and the pad's keys do not move.
+  testWidgets('a key is typed on the phone\'s keyboard while the screen is '
+      'recorded', (tester) async {
+    final device = FakeKeyDictDevice({_mfc.user: '$_a\n'});
+    await tester.pumpWidget(
+      ScreenRecording(on: true, child: _app(_page(device))),
+    );
+    await tester.pump();
+    await _open(tester, 'MIFARE Classic');
+    await _openAdd(tester);
+
+    expect(find.byType(HexPad), findsNothing);
+    expect(find.byType(HexCellsView), findsNothing);
+    await tester.enterText(find.byType(TextField).last, 'b0b1b2b3b4b5');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(device.text(_mfc.user), '$_a\n$_b\n');
+  }, variant: TargetPlatformVariant.mobile());
+
+  testWidgets('a recording has one mask over each list of keys, not one a '
+      'key', (tester) async {
+    final device = FakeKeyDictDevice({
+      _mfc.user: '$_a\n$_b\n',
+      _mfc.system: '$_c\n$_d\n',
+    });
+    await tester.pumpWidget(ReplayFrame(child: _app(_page(device))));
+    await tester.pump();
+    await _open(tester, 'MIFARE Classic');
+
+    // Every list here fills its tab, so the mask reaches past the last key.
+    void expectWholeList(String shown) {
+      final list = find.ancestor(
+        of: find.text(shown),
+        matching: find.byType(Scrollable),
+      );
+      expectHidden(tester, list.first);
+    }
+
+    expectWholeList(_aShown);
+    await tester.enterText(find.byType(TextField), 'B0B1');
+    await tester.pump();
+    expectWholeList(_bShown);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tester.tap(find.textContaining('System'));
+    await tester.pumpAndSettle();
+    expectWholeList(_cShown);
+  });
 
   testWidgets('a swipe deletes, and Undo puts it back', (tester) async {
     final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n'});

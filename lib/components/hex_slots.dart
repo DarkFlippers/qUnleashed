@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
+import 'sensitive_surface.dart';
 
 /// Bytes as hex, a slot each, filling as they come: the slots still empty
 /// show what is left to type.
 ///
 /// For a value of fixed length typed one character at a time, such as a UID.
 /// Screen readers hear the bytes there are, not the slots.
-class HexSlots extends StatelessWidget {
+class HexSlots extends StatelessWidget with SensitiveSurface {
   const HexSlots({
     super.key,
     required this.digits,

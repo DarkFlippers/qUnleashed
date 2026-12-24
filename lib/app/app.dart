@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 
+import '../components/screen_recording.dart';
 import '../pages/devices/controllers/device.dart';
 import '../pages/devices/device_scope.dart';
 import '../pages/option/app_update_scope.dart';
@@ -18,6 +19,7 @@ import '../theme/snow/settings.dart';
 import '../theme/snow/snowfall.dart';
 import '../theme/theme.dart';
 import 'rail_settings.dart';
+import 'scroll_behavior.dart';
 import 'shell.dart';
 
 class QUnleashedApp extends StatefulWidget {
@@ -149,6 +151,7 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
           theme: buildAppTheme(controller.brightness, controller.accent),
           themeAnimationDuration: Duration.zero,
           navigatorObservers: widget.navigatorObservers,
+          scrollBehavior: const AppScrollBehavior(),
           // `builder` wraps the Navigator, so a pushed route is inside this
           // scope as well as the shell is. Mounting it in `AppShell` put it
           // on route `/`, and a pushed route is that route's sibling.
@@ -160,7 +163,9 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
                 notifier: widget.permissions,
                 child: PositionFeedScope(
                   feed: widget.positions,
-                  child: _withAppUpdate(_withSnow(child!)),
+                  child: _withScreenRecording(
+                    _withAppUpdate(_withSnow(child!)),
+                  ),
                 ),
               ),
             ),
@@ -183,6 +188,13 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
       child: Snowfall(settings: snow, child: child),
     );
   }
+
+  Widget _withScreenRecording(Widget child) => ListenableBuilder(
+    listenable: widget.diagnostics,
+    builder: (context, child) =>
+        ScreenRecording(on: widget.diagnostics.shareReplay, child: child!),
+    child: child,
+  );
 
   Widget _withAppUpdate(Widget child) {
     final appUpdate = widget.appUpdate;

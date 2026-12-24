@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
+import '../screen_recording.dart';
+import '../sensitive_surface.dart';
 import 'hex_input_controller.dart';
 import 'hex_pad_key.dart';
 
@@ -14,7 +16,10 @@ import 'hex_pad_key.dart';
 /// a row, as the hex editor has them, a key there is under 32 dp wide, short
 /// of the 48 dp a finger needs. From [wideFrom] - a phone held sideways, a
 /// tablet - ten to a row are 52 dp square, in half the height.
-class HexPad extends StatelessWidget {
+///
+/// Masked in a screen recording, because a pressed key lights up, and not
+/// offered at all while one is made: see [replacesKeyboard].
+class HexPad extends StatelessWidget with SensitiveSurface {
   const HexPad({super.key, required this.controller});
 
   final HexInputController controller;
@@ -28,10 +33,18 @@ class HexPad extends StatelessWidget {
 
   /// Android and iOS type hex on the pad; a desktop, its keyboard to hand, in
   /// a text field.
-  static bool replacesKeyboardOn(TargetPlatform platform) => switch (platform) {
-    TargetPlatform.android || TargetPlatform.iOS => true,
-    _ => false,
-  };
+  ///
+  /// So do Android and iOS while the screen is recorded. A recording holds
+  /// where every touch on the app landed, and the pad's keys never move, so
+  /// the touches spell the key out with the pad masked. The phone's own
+  /// keyboard is not a part of the app's window, and its touches are not in
+  /// the recording. ADR 0013 §6.4.
+  static bool replacesKeyboard(BuildContext context) =>
+      switch (Theme.of(context).platform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS => !ScreenRecording.of(context),
+        _ => false,
+      };
 
   @override
   Widget build(BuildContext context) {

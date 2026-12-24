@@ -148,9 +148,10 @@ Set<String> get installedSinks => <String>{
 ///
 /// Public API throughout: `privacy` and `privacy.toJson()` are both
 /// unannotated, and `toJson` emits `'${rule.name}: ${rule.description}'`.
-/// `options.dart` passes no `description`, so the SDK fills it with the
-/// literal `'mask'` or `'unmask'` and the decision lands in the string. These
-/// therefore read `HexTable: mask`.
+/// `options.dart` passes no `description` to these, so the SDK fills it with
+/// the literal `'mask'` or `'unmask'` and the decision lands in the string.
+/// They therefore read `SensitiveSurface: mask`. The rule for a `RawImage` is a
+/// callback and has a description of ours, which says only that it is there.
 ///
 /// **That is the whole point of reading it this way.** The earlier version of
 /// this helper mapped `userMaskingRules` to `rule.name` behind an
@@ -162,12 +163,8 @@ Set<String> get installedSinks => <String>{
 /// subtree and short-circuits later rules, so it also defeats `maskAllText`
 /// inside the hex table.
 ///
-/// The honest limit is now one step further out: this asserts the decision the
-/// options block recorded, not what the SDK does with it. A change in how a
-/// constant rule is applied would pass. Covering that means building a
-/// `HexTable`, a `RemoteScreen` and a `PlotterView`, each wanting five
-/// collaborators, in a test about telemetry - and §6.4 still owes a check on a
-/// device either way.
+/// What the SDK makes of these rules is `replay_masks_test.dart`'s, over the
+/// widgets themselves.
 /// Every rule §6.4's block installs, as `privacy.toJson()` renders them.
 ///
 /// Named for the whole list and not for the masks: since §6.4 gained two
@@ -184,6 +181,8 @@ const kMaskedSurfaces = [
   'FlutterMap: mask',
   'CodeEditor: mask',
   'TerminalView: mask',
+  'RawMagnifier: mask',
+  'RawImage: mask unless in an Image',
 ];
 
 /// The two rules §6.4 installs in the other direction.
@@ -888,6 +887,24 @@ void main() {
       expect(sdk.closes, 1, reason: 'it went down before it came back');
       expect(sdk.rates, [1.0, 0.0]);
       expect(allSinksInstalled, isTrue);
+    });
+
+    // Where nothing records, a restart is a frozen window for no reason.
+    test('and does nothing where no replay can record', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final telemetry = build();
+      await telemetry.start();
+      expect(sdk.options!.replay.onErrorSampleRate, 0.0);
+
+      await settings.setShareReplay(false);
+      await pumpEventQueue();
+      await settings.setShareReplay(true);
+      await pumpEventQueue();
+
+      expect(telemetry.running, isTrue);
+      expect(sdk.inits, 1);
+      expect(sdk.closes, 0);
     });
 
     test('the replay switch brings it back up when switched back on', () async {
