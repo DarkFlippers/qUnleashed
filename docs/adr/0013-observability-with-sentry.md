@@ -1,8 +1,8 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09), amended 2026-12-24. **Nothing is reported until
-the user has answered**, in a window that blocks and is shown to everybody
-once. After an **Allow**, reports are sent automatically. #705.
+Status: Accepted (2026-10-09), amended 2026-12-24 and 2026-12-25. **Nothing is
+reported until the user has answered**, in a window that blocks and is shown to
+everybody once. After an **Allow**, reports are sent automatically. #705.
 
 **Replay is built, uploaded on errors only.** §1's decision, with §6.4's gate
 opened rather than stepped over: `onErrorSampleRate` is 1.0 behind the second
@@ -221,7 +221,8 @@ at **Continue**, which only closes what is by then a confirmation.
 one said sharing was already on, so neither leaving it nor turning it off
 answered this question. The keys it used, `diagnostics.share_logs`,
 `diagnostics.notice_shown` and the recording's `diagnostics.share_replay`, are
-left on the disk and never read, so no yes from then can start anything now.
+left on the disk, and no yes in them can start anything now. One no is still
+read: a recording turned off in Settings then is offered turned off here.
 
 The window says what is sent, what never is, that it can be changed in
 Settings, and links the privacy policy, which About links too. It is raised
@@ -245,12 +246,29 @@ ones that go wrong. Somebody who wants crashes reported and does not want that
 should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
-It starts off in the window, for everybody and whatever they had before. The
-footing is consent, and a switch that is on before anybody has touched it is
-not that: the EU's court said so of a pre-ticked box (Planet49, C-673/17). The
-price is fewer recordings. **Don't allow** stores it as off, whatever it showed,
-so turning sharing on in Settings a month later does not start a recording
-along with it.
+**It starts on in the window**, as #705 asked for, except for somebody who had
+turned the recording off in Settings before there was a window: being asked once
+more must not undo that. `diagnostics.share_replay` was written only when that
+switch was moved, so a `false` there is somebody's no - and where the store did
+not open to say, the switch starts off as well.
+
+Nothing is recorded or sent before **Allow**, the row says in its own words what
+a recording is, and one tap on it turns the recording off. After **Allow** the
+window says whether the recording is on. **The switch is on the screen whenever
+Allow is**: its row does not scroll with the rest, and where height is short the
+picture is halved for it, or left out. Before that, a 360x640 phone and any
+phone on its side had **Allow** on the screen and the switch below the fold.
+
+It was built starting off, for one day, and the case for that has not gone
+away. The footing is consent, and the EU's court held that a pre-ticked box is
+not consent (Planet49, C-673/17) - in a case that also had a button to press
+next to the box. **Decided on 2026-12-25 with that risk known and accepted**:
+the price of starting off was fewer recordings. If it is challenged, what moves
+is `DiagnosticsSettings.offerReplay`, which the switch starts from, and the rest
+of §1 stands without it.
+
+**Don't allow** stores it as off, whatever it showed, so turning sharing on in
+Settings a month later does not start a recording along with it.
 
 A yes does not lower the stakes on the masks in §6, and §6's gate holds: the
 hex editor and the remote-desktop screen are checked in a recorded replay
@@ -1069,7 +1087,8 @@ most of them are expected.
   derives from the address (§6.3); App Store privacy labels for Crash and
   Performance Data not linked to identity. The privacy policy at
   `qunleashed.app/legal/privacy-policy.html` has to describe consent as
-  the footing before the release that carries §1's window.
+  the footing before the release that carries §1's window, and say that the
+  recording's switch starts on.
 - **The answer starts the SDK late, once per user, and Sentry measures that as
   a slow launch.** The app start it reports runs from the start of the process
   to the first frame after init, so the launch in which somebody taps **Allow**

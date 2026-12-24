@@ -239,6 +239,27 @@ void main() {
       }
     });
 
+    test(
+      'the recording is offered on, except to who had turned it off',
+      () async {
+        expect((await read({})).offerReplay, isTrue);
+        expect(
+          (await read({'diagnostics.share_replay': true})).offerReplay,
+          isTrue,
+        );
+        final off = await read({'diagnostics.share_replay': false});
+        expect(off.offerReplay, isFalse);
+        expect(off.consent, isNull, reason: 'and is asked all the same');
+      },
+    );
+
+    test('nor where the store that would say so did not open', () async {
+      useUnopenablePrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      expect(settings.offerReplay, isFalse);
+    });
+
     test('reads back either answer', () async {
       expect((await read(answeredYes)).consent, isTrue);
       expect((await read(answeredNo)).consent, isFalse);

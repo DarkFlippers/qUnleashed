@@ -176,11 +176,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // `BufferCaptureStrategy.convert` on Android, `startFullReplay` on iOS. What
   // makes that an acceptable thing to offer is the masking below, which runs at
   // capture time - the buffer never holds tag bytes to begin with, and
-  // `ScreenRecording` has what else it could be told from - and §1's
-  // switch, which starts off and is how a user says yes to it. The user is told
-  // in two places, `diagnosticsConsentRecording` and
-  // `diagnosticsReplaySubtitle`, and a change to the masks has to keep both
-  // true.
+  // `ScreenRecording` has what else it could be told from - and §1's switch,
+  // which is how a user says no to it: it starts on, in a window that records
+  // nothing before **Allow**. The user is told in two places,
+  // `diagnosticsConsentRecording` and `diagnosticsReplaySubtitle`, and a change
+  // to the masks has to keep both true.
   //
   // Session recording stays at zero on purpose and not pending a decision.
   // What it would add is not more recording - that is already happening - but a

@@ -21,7 +21,8 @@ import '../settings/store.dart';
 /// notice that said sharing was already on, so it is asked again - once, of
 /// everybody, whatever it was. The recording has a new key for the same
 /// reason: `diagnostics.share_replay` can hold a yes from that time, and only
-/// one given to this question may start a recording.
+/// one given to this question may start a recording. A no in it still counts:
+/// see [offerReplay].
 ///
 /// Constructed rather than a `static final instance`, unlike the three
 /// preference stores it is a sibling of. Those are the legacy shape CLAUDE.md
@@ -31,6 +32,9 @@ import '../settings/store.dart';
 class DiagnosticsSettings extends PrefsBackedSettings {
   static const String _consentKey = 'diagnostics.consent';
   static const String _replayKey = 'diagnostics.record_screen';
+
+  /// The recording's key up to 0.19.0. Read, never written.
+  static const String _oldReplayKey = 'diagnostics.share_replay';
 
   /// Whether replay can record on this platform at all.
   ///
@@ -86,6 +90,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
 
   bool? _consent;
   bool _shareReplay = false;
+  bool _offerReplay = false;
 
   /// The answer, or null while there is none.
   ///
@@ -113,6 +118,16 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// been given by a version that did record there.
   bool get shareReplay => replaySupported && shareLogs && _shareReplay;
 
+  /// Where the recording's switch starts in the window that asks.
+  ///
+  /// On, except for somebody who had turned the recording off in Settings
+  /// before there was a window: asking everybody once more must not undo that.
+  /// The old key says so. It was written only when that switch was moved, and
+  /// a yes in it changes nothing, because on is where the switch starts.
+  ///
+  /// Off too where the store did not open: the no may be in there.
+  bool get offerReplay => _offerReplay;
+
   /// Whether the last [consent] given did not reach the disk, so that the next
   /// launch goes by what was there before: the question again, or the old
   /// answer.
@@ -126,6 +141,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   void readFrom(PrefsReader reader) {
     final consent = reader.orNull<bool>(_consentKey);
     final shareReplay = reader.or(_replayKey, false);
+    _offerReplay = reader.or(_oldReplayKey, true);
     reader.report('[Diagnostics]');
 
     // An answer that beat the read keeps. A store that would not open at
@@ -158,6 +174,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   void resetFields() {
     _consent = null;
     _shareReplay = false;
+    _offerReplay = false;
     _answerLost = false;
   }
 

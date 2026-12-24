@@ -99,13 +99,15 @@ void main() {
     return settings;
   }
 
-  /// Scrolls to the switch first: the test font is wide enough to push it
-  /// under the buttons at the default size of a test window.
-  Future<void> tapSwitch(WidgetTester tester) async {
-    await tester.ensureVisible(find.byType(Switch));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch));
-  }
+  /// The window itself, whose size is the one that must not jump.
+  Size sheet(WidgetTester tester) => tester.getSize(
+    find
+        .ancestor(
+          of: find.byType(LadybirdScene),
+          matching: find.byType(Material),
+        )
+        .first,
+  );
 
   group('while the question is open', () {
     testWidgets('nothing is shared, and nothing is stored', (tester) async {
@@ -205,12 +207,7 @@ void main() {
       tester,
     ) async {
       final settings = await pumpNotice(tester);
-
-      await tapSwitch(tester);
-      await tester.pumpAndSettle();
       expect(recording(tester), isTrue);
-      expect(settings.consent, isNull, reason: 'a switch is not an answer');
-      expect(await onDisk(), isEmpty);
       await tester.tap(allow());
       await tester.pumpAndSettle();
 
@@ -231,14 +228,21 @@ void main() {
       expect(find.byType(OutlinedButton), findsNothing);
     });
 
-    testWidgets('does not record on its own', (tester) async {
+    testWidgets('without the recording, once its switch is off', (
+      tester,
+    ) async {
       final settings = await pumpNotice(tester);
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
       expect(recording(tester), isFalse);
+      expect(settings.consent, isNull, reason: 'a switch is not an answer');
+      expect(await onDisk(), isEmpty);
       await tester.tap(allow());
       await tester.pumpAndSettle();
 
       expect(settings.shareLogs, isTrue);
       expect(settings.shareReplay, isFalse);
+      expect((await onDisk())['diagnostics.record_screen'], isFalse);
       expect(find.text(l10n.diagnosticsConsentOnWithoutRecording), findsOne);
     });
 
@@ -246,18 +250,15 @@ void main() {
       tester,
     ) async {
       await pumpNotice(tester);
-      expect(recording(tester), isFalse);
-
-      final row = find.text(l10n.diagnosticsConsentRecordingTitle);
-      await tester.ensureVisible(row);
-      await tester.pumpAndSettle();
-      await tester.tap(row);
-      await tester.pumpAndSettle();
       expect(recording(tester), isTrue);
 
-      await tapSwitch(tester);
+      await tester.tap(find.text(l10n.diagnosticsConsentRecordingTitle));
       await tester.pumpAndSettle();
       expect(recording(tester), isFalse);
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(recording(tester), isTrue);
     });
   });
 
@@ -265,8 +266,6 @@ void main() {
     tester,
   ) async {
     final settings = await pumpNotice(tester);
-    await tapSwitch(tester);
-    await tester.pumpAndSettle();
     expect(recording(tester), isTrue, reason: 'and the switch is left on');
 
     await tester.tap(refuse());
@@ -308,12 +307,10 @@ void main() {
   testWidgets('a finger still on the recording when the answer is given does '
       'not change what it said', (tester) async {
     final settings = await pumpNotice(tester);
-    await tapSwitch(tester);
-    await tester.pumpAndSettle();
     final row = find.text(l10n.diagnosticsConsentRecordingTitle);
     final resting = await tester.startGesture(tester.getCenter(row));
     await tester.tap(allow());
-    await tester.pump();
+    // Before the next frame, which takes the row away.
     await resting.up();
     await tester.pumpAndSettle();
 
@@ -339,19 +336,21 @@ void main() {
       expect(question(), findsOneWidget);
     });
 
-    testWidgets('with the recording off, whoever had it on before', (
+    testWidgets('with the recording off, whoever had turned it off before', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_replay': true,
+        'diagnostics.share_replay': false,
       });
       final settings = await pumpNotice(tester);
       expect(recording(tester), isFalse);
 
       await tester.tap(allow());
       await tester.pumpAndSettle();
+      expect(settings.shareLogs, isTrue);
       expect(settings.shareReplay, isFalse);
       expect((await onDisk())['diagnostics.record_screen'], isFalse);
+      expect(find.text(l10n.diagnosticsConsentOnWithoutRecording), findsOne);
     });
 
     testWidgets('again, when it went away without an answer', (tester) async {
@@ -372,6 +371,7 @@ void main() {
       final settings = await pumpNotice(tester);
       expect(settings.loaded, isFalse, reason: 'the read really did fail');
       expect(question(), findsOneWidget);
+      expect(recording(tester), isFalse, reason: 'a no may be in there');
 
       await tester.tap(allow());
       await tester.pump();
@@ -439,9 +439,15 @@ void main() {
     testWidgets('nothing offers a recording, and none is stored', (
       tester,
     ) async {
+      sizeView(tester, const Size(700, 480));
       final settings = await pumpNotice(tester);
       expect(find.byType(Switch), findsNothing);
       expect(find.text(l10n.diagnosticsConsentRecordingTitle), findsNothing);
+      // Nothing to make room for, so nothing is made smaller.
+      expect(tester.getSize(find.byType(LadybirdScene)).width, 256);
+      sizeView(tester, const Size(1200, 800));
+      await tester.pumpAndSettle();
+      final window = sheet(tester);
 
       await tester.tap(allow());
       await tester.pumpAndSettle();
@@ -449,6 +455,7 @@ void main() {
       expect(settings.shareReplay, isFalse);
       expect(await onDisk(), {'diagnostics.consent': true});
       expect(find.text(l10n.diagnosticsConsentOn).hitTestable(), findsOne);
+      expect(sheet(tester), window);
     }, variant: desktop);
   });
 
@@ -499,22 +506,67 @@ void main() {
   });
 
   group('it fits', () {
-    /// Both answers can be tapped, and every line can be scrolled to.
-    Future<void> check(WidgetTester tester, L10n l10n) async {
+    /// What [text] scrolls in.
+    Finder scrollOf(Finder text) =>
+        find.ancestor(of: text, matching: find.byType(SingleChildScrollView));
+
+    /// The first line of [text] is on the screen, whatever is under it.
+    void starts(WidgetTester tester, String text) {
+      final found = find.text(text);
+      final style = tester.widget<Text>(found).style!;
+      final line = MediaQuery.textScalerOf(tester.element(found))
+          .scale(style.fontSize!);
+      expect(
+        tester.getRect(scrollOf(found)).bottom - tester.getRect(found).top,
+        greaterThanOrEqualTo(line),
+        reason: 'the first line of "$text"',
+      );
+    }
+
+    /// Both answers can be tapped, with the recording's switch on the screen
+    /// above them before anything is scrolled.
+    void offered(WidgetTester tester, L10n l10n) {
       expect(tester.takeException(), isNull);
       expect(find.text(l10n.diagnosticsConsentAllow).hitTestable(), findsOne);
       expect(find.text(l10n.diagnosticsConsentRefuse).hitTestable(), findsOne);
-      await tester.ensureVisible(find.text(l10n.diagnosticsConsentRecording));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(l10n.diagnosticsConsentRecording).hitTestable(),
-        findsOne,
-      );
+      expect(find.byType(Switch).hitTestable(), findsOne);
+      starts(tester, l10n.diagnosticsConsentRecordingTitle);
+    }
+
+    /// That, and the question as well.
+    void asked(WidgetTester tester, L10n l10n) {
+      offered(tester, l10n);
+      starts(tester, l10n.diagnosticsConsentTitle);
+    }
+
+    /// The first line of [text] can be scrolled to, and the last one.
+    Future<void> reaches(WidgetTester tester, String text) async {
+      final found = find.text(text);
+      for (final (end, alignment) in [('first', 0.0), ('last', 1.0)]) {
+        await Scrollable.ensureVisible(
+          tester.element(found),
+          alignment: alignment,
+        );
+        await tester.pumpAndSettle();
+        final line = tester.getRect(found);
+        final seen = tester.getRect(scrollOf(found)).inflate(0.5);
+        final at = alignment == 0 ? line.topCenter : line.bottomCenter;
+        expect(seen.contains(at), isTrue, reason: 'the $end line of "$text"');
+      }
+    }
+
+    /// That, and every line can be scrolled to.
+    Future<void> check(WidgetTester tester, L10n l10n) async {
+      asked(tester, l10n);
+      await reaches(tester, l10n.diagnosticsConsentRecording);
+      await reaches(tester, l10n.diagnosticsConsentNever);
+      final window = sheet(tester);
 
       // Answered scrolled down: what replaces the question is at the top.
       await tester.tap(find.text(l10n.diagnosticsConsentAllow));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(sheet(tester), window);
       expect(find.text(l10n.commonContinue).hitTestable(), findsOne);
       expect(
         find.text(l10n.diagnosticsConsentThanksTitle).hitTestable(),
@@ -524,6 +576,9 @@ void main() {
 
     for (final (name, size) in const [
       ('a phone', Size(360, 780)),
+      // 360x640 and the same one on its side, without the system's bars.
+      ('a small phone', Size(360, 592)),
+      ('a small phone on its side', Size(640, 312)),
       ('the smallest phone', Size(320, 480)),
       ('a phone on its side', Size(780, 360)),
       ('a desktop window', Size(1200, 800)),
@@ -538,11 +593,16 @@ void main() {
     testWidgets('and shows a scroll bar where there is more to read', (
       tester,
     ) async {
-      // A phone on its side fits one row of three, and cuts between them: it
-      // reads as the whole window, and the recording is not in it.
+      // A phone on its side can cut right under the question: it reads as the
+      // whole window, and what is sent is not in it.
       sizeView(tester, const Size(780, 360));
       await pumpNotice(tester);
-      final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+      // The recording's text has one of its own, and a desktop adds none.
+      expect(
+        find.byType(Scrollbar),
+        findsNWidgets(DiagnosticsSettings.replaySupported ? 2 : 1),
+      );
+      final bar = tester.widget<Scrollbar>(find.byType(Scrollbar).first);
       expect(bar.thumbVisibility, isTrue);
       expect(bar.controller!.position.maxScrollExtent, greaterThan(0));
     }, variant: TargetPlatformVariant.all());
@@ -562,9 +622,85 @@ void main() {
       expect(allow(), findsOneWidget);
       // One line of the longest text on it, and the rest by scrolling.
       expect(
-        tester.getSize(find.byType(SingleChildScrollView)).height,
+        tester.getSize(find.byType(SingleChildScrollView).first).height,
         greaterThan(14 * 1.45 * 3.12),
       );
+      offered(tester, l10n);
+    });
+
+    testWidgets('in half a phone, without the picture', (tester) async {
+      sizeView(tester, const Size(360, 330));
+      await pumpNotice(tester);
+      asked(tester, l10n);
+      expect(find.byType(LadybirdScene), findsNothing);
+    });
+
+    testWidgets('in half a phone with large text, where the recording scrolls '
+        'beside its switch', (tester) async {
+      sizeView(tester, const Size(360, 420));
+      await pumpNotice(tester, textScale: 2);
+      asked(tester, l10n);
+
+      final title = find.text(l10n.diagnosticsConsentRecordingTitle);
+      final before = tester.getTopLeft(title);
+      await tester.dragFrom(
+        tester.getCenter(find.byType(SingleChildScrollView).last),
+        const Offset(0, -60),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(title).dy, lessThan(before.dy));
+      expect(recording(tester), isTrue, reason: 'a drag is not a tap');
+      expect(find.byType(Switch).hitTestable(), findsOne);
+    });
+
+    testWidgets('with the picture at half its size only where it is short', (
+      tester,
+    ) async {
+      double picture() => tester.getSize(find.byType(LadybirdScene)).width;
+      for (final (size, width) in const [
+        (Size(360, 752), 256.0),
+        (Size(360, 592), 128.0),
+        (Size(780, 360), 128.0),
+        (Size(1200, 800), 256.0),
+      ]) {
+        sizeView(tester, size);
+        SharedPreferences.resetStatic();
+        await pumpNotice(tester);
+        expect(picture(), width, reason: '$size');
+      }
+
+      // The system's bars are not room, for any part of the window.
+      sizeView(tester, const Size(360, 740));
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      SharedPreferences.resetStatic();
+      await pumpNotice(tester);
+      expect(picture(), 128);
+    });
+
+    testWidgets('with the recording whole wherever there is room for it', (
+      tester,
+    ) async {
+      sizeView(tester, const Size(360, 592));
+      await pumpNotice(tester);
+      final row = tester.widget<Scrollbar>(find.byType(Scrollbar).last);
+      expect(row.controller!.position.maxScrollExtent, 0);
+    });
+
+    testWidgets('with one line under the buttons only where it is short', (
+      tester,
+    ) async {
+      // Small text, or the test font would not fit both on one line anywhere.
+      for (final (size, shared) in const [
+        (Size(780, 360), true),
+        (Size(1200, 800), false),
+      ]) {
+        sizeView(tester, size);
+        SharedPreferences.resetStatic();
+        await pumpNotice(tester, textScale: 0.8);
+        final change = tester.getRect(find.text(l10n.diagnosticsConsentChange));
+        final policy = tester.getRect(find.text(l10n.commonPrivacyPolicy));
+        expect(policy.top < change.bottom, shared, reason: '$size');
+      }
     });
 
     testWidgets('in every language', (tester) async {
@@ -590,6 +726,30 @@ void main() {
     );
     // Hidden and still laid out, so it has to be out of the reader's way too.
     expect(find.semantics.byLabel(l10n.diagnosticsConsentTitle), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('a screen reader is given the recording as one switch', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    for (final scale in [1.0, 2.0]) {
+      sizeView(tester, const Size(360, 420));
+      SharedPreferences.resetStatic();
+      await pumpNotice(tester, textScale: scale);
+      expect(
+        tester.getSemantics(find.byType(Switch)),
+        isSemantics(
+          label:
+              '${l10n.diagnosticsConsentRecordingTitle}\n'
+              '${l10n.diagnosticsConsentRecording}',
+          hasToggledState: true,
+          isToggled: true,
+          hasTapAction: true,
+        ),
+        reason: 'text x$scale',
+      );
+    }
     handle.dispose();
   });
 

@@ -5,6 +5,7 @@
 // empty tree is the line easiest to drop: a copy without it stays green, and
 // a case that measures on past an overflow - a bisection, a sweep - stops
 // seeing the next one. Not every copy said why. #468.
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
@@ -14,12 +15,15 @@ import 'view_size.dart';
 
 /// The app's dark theme on its default accent, which the fit cases render in.
 ///
-/// Built once: `ThemeData`'s constructor is not cheap, and every case would pay
-/// it again for the same answer.
-final ThemeData fitTheme = buildAppTheme(
+/// Built once a platform: `ThemeData`'s constructor is not cheap, and every
+/// case would pay it again for the same answer. It holds the platform it was
+/// built on, so one for all of them gave a desktop case the phone's scroll bars
+/// and density, or the other way round, by which of them ran first.
+ThemeData get fitTheme => _fitThemes[defaultTargetPlatform] ??= buildAppTheme(
   Brightness.dark,
   const Color(0xFFCC241D),
 );
+final Map<TargetPlatform, ThemeData> _fitThemes = {};
 
 /// Pumps [home] in [fitTheme] at [textScale], in a [window]-sized view,
 /// starting from an empty tree.

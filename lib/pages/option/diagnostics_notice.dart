@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../components/notification.dart';
@@ -72,25 +74,33 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   /// platform: a desktop window can be as narrow as a phone.
   static const double _wideFrom = 600;
 
+  /// Below this height, and below the other one where it is wide, there is no
+  /// room for everything at its full size.
+  static const double _tallFrom = 700;
+  static const double _wideTallFrom = 580;
+
   /// Inside the scroll view as well as under it, so its bar has the margin to
-  /// itself instead of lying over the switch.
+  /// itself instead of lying over the text.
   static const EdgeInsets _sides = EdgeInsets.symmetric(horizontal: 16);
 
   final ScrollController _scroll = ScrollController();
+  final ScrollController _recordingScroll = ScrollController();
 
   /// Keeps the picture where it was when a phone is turned after the answer.
   /// The two layouts hold it in different places, and a new one would play the
-  /// answer again.
+  /// answer again - as it does after a window too small for it, [_overQuestion].
   final GlobalKey _picture = GlobalKey();
 
-  /// Off for everybody, whatever they had before: a recording is taken by
-  /// consent, and a switch that was on before anybody touched it is not one.
-  bool _replay = false;
+  /// Nothing is recorded until **Allow**, and moving this first is how
+  /// somebody allows the rest without it. ADR 0013 §1 has the case against
+  /// starting it on, which was known.
+  late bool _replay = widget.settings.offerReplay;
   bool? _answer;
 
   @override
   void dispose() {
     _scroll.dispose();
+    _recordingScroll.dispose();
     super.dispose();
   }
 
@@ -98,8 +108,8 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     // Two fingers can land on both buttons before either redraws.
     if (_answer != null) return;
     setState(() => _answer = allow);
-    // On a short screen the answer was given scrolled down, and what replaces
-    // the question is at the top.
+    // On a short screen the answer may have been given scrolled down, and what
+    // replaces the question is at the top.
     if (_scroll.hasClients) _scroll.jumpTo(0);
     // Recorded here and not on **Continue**: this is the answer, and a user
     // who leaves the app instead has still given it.
@@ -125,10 +135,25 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     setState(() => _replay = next);
   }
 
+  /// Not where nothing can record: a switch there would ask about a recording
+  /// that never happens.
+  final bool _asksToRecord = DiagnosticsSettings.replaySupported;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final wide = MediaQuery.sizeOf(context).width >= _wideFrom;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= _wideFrom;
+    // The picture and what is under the buttons take less room, for the
+    // recording to be on the screen with **Allow**: a small phone, or one on
+    // its side. Not where there is no recording to make room for.
+    //
+    // Here and not where it is used: inside the SafeArea the system's bars
+    // read as nothing, and the parts of the window would disagree.
+    final short =
+        _asksToRecord &&
+        size.height - MediaQuery.paddingOf(context).vertical <
+            (wide ? _wideTallFrom : _tallFrom);
     return PopScope(
       canPop: _answer != null,
       child: SafeArea(
@@ -153,25 +178,46 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                       // Scrollable, and `Flexible` so it gives way rather than
                       // the buttons: what is being agreed to has to be
                       // readable at any height and in every translation.
-                      //
-                      // With the bar always drawn where there is more below,
-                      // or a phone on its side could be allowing a recording
-                      // its owner was never shown.
                       Flexible(
-                        child: Scrollbar(
-                          controller: _scroll,
-                          thumbVisibility: true,
-                          // A desktop draws a bar of its own on anything
-                          // that scrolls, which would be a second one.
-                          child: ScrollConfiguration(
-                            behavior: ScrollConfiguration.of(context)
-                                .copyWith(scrollbars: false),
-                            child: SingleChildScrollView(
-                              controller: _scroll,
-                              padding: _sides,
-                              child: wide ? _wideBody(context) : _body(context),
-                            ),
-                          ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final room = constraints.maxHeight;
+                            final picture = wide
+                                ? 0.0
+                                : _overQuestion(context, room, short);
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Flexible(
+                                  child: _Scrolled(
+                                    controller: _scroll,
+                                    padding: _sides,
+                                    child: wide
+                                        ? _wideBody(context, _scene(short))
+                                        : _body(
+                                            context,
+                                            picture > 0 ? _scene(short) : null,
+                                          ),
+                                  ),
+                                ),
+                                if (_asksToRecord && _answer == null)
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxHeight: _roomToRecord(
+                                        context,
+                                        room,
+                                        picture,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: _sides,
+                                      child: _recording(context),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -185,7 +231,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                           child: _Swap(
                             answered: _answer != null,
                             alignment: Alignment.bottomCenter,
-                            question: _Footer(onAnswer: _choose),
+                            question: _Footer(onAnswer: _choose, short: short),
                             answer: _NoticeButton(
                               label: context.l10n.commonContinue,
                               filled: true,
@@ -205,16 +251,47 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     );
   }
 
-  Widget _scene() => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 256),
+  /// How high the recording's row may be out of [room], for what is above it to
+  /// keep the heading and a line under it, below a [picture] of that height. Or
+  /// half of it, where the text is too large for both.
+  ///
+  /// The row is over the buttons and does not scroll with the rest, so nobody
+  /// can allow a recording whose switch they were not shown. Where it is given
+  /// less than it takes, its own text scrolls and the switch stays.
+  double _roomToRecord(BuildContext context, double room, double picture) {
+    final kept = picture + _Question.startOf(MediaQuery.textScalerOf(context));
+    return math.max(room - kept, room / 2);
+  }
+
+  /// What the picture takes above the question, with the space under it.
+  ///
+  /// Nothing, for no picture, where it would push the heading out of the half
+  /// that [_roomToRecord] leaves it - half a screen, or a small one with large
+  /// text. **Allow** would be there with nothing to say what is allowed.
+  double _overQuestion(BuildContext context, double room, bool short) {
+    final picture = _sceneHeight(short) + _underPicture;
+    if (!_asksToRecord) return picture;
+    final heading = _Title.lineOf(MediaQuery.textScalerOf(context));
+    return room / 2 < picture + heading ? 0 : picture;
+  }
+
+  static const double _underPicture = 14;
+
+  /// Two sizes of it, each a whole number of its own pixels.
+  double _sceneHeight(bool short) => kLadybirdHeight * (short ? 1 : 2);
+
+  Widget _scene(bool short) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: _sceneHeight(short)),
     child: LadybirdScene(key: _picture, answer: _answer),
   );
 
-  Widget _body(BuildContext context) => Column(
+  Widget _body(BuildContext context, Widget? scene) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Center(child: _scene()),
-      const SizedBox(height: 14),
+      if (scene != null) ...[
+        Center(child: scene),
+        const SizedBox(height: _underPicture),
+      ],
       _Swap(
         answered: _answer != null,
         alignment: Alignment.topCenter,
@@ -234,12 +311,12 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     ],
   );
 
-  Widget _wideBody(BuildContext context) => Column(
+  Widget _wideBody(BuildContext context, Widget scene) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
         children: [
-          _scene(),
+          scene,
           const SizedBox(width: 20),
           Expanded(
             child: _Swap(
@@ -258,8 +335,6 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
 
   Widget _rows(BuildContext context) {
     final l10n = context.l10n;
-    final colors = context.appColors;
-    final divider = Divider(height: 1, color: colors.dialogDivider);
     return Column(
       children: [
         _Row(
@@ -267,33 +342,44 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
           title: l10n.diagnosticsConsentGetTitle,
           text: l10n.diagnosticsConsentGet,
         ),
-        divider,
+        const _Line(),
         _Row(
           icon: Icons.lock,
           title: l10n.diagnosticsConsentNeverTitle,
           text: l10n.diagnosticsConsentNever,
         ),
-        // Not where nothing can record: a switch there would ask about a
-        // recording that never happens.
-        if (DiagnosticsSettings.replaySupported) ...[
-          divider,
-          MergeSemantics(
+        // Answered, all of this is only the room it took, and what took its
+        // place needs that room in one piece.
+        if (_asksToRecord && _answer != null) _recording(context),
+      ],
+    );
+  }
+
+  Widget _recording(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const _Line(),
+        Flexible(
+          child: MergeSemantics(
             child: InkWell(
               onTap: () => _setReplay(!_replay),
               child: _Row(
                 icon: Icons.videocam,
                 title: l10n.diagnosticsConsentRecordingTitle,
                 text: l10n.diagnosticsConsentRecording,
+                scroll: _answer == null ? _recordingScroll : null,
                 trailing: Switch(
                   value: _replay,
-                  activeThumbColor: colors.accent,
+                  activeThumbColor: context.appColors.accent,
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   onChanged: _setReplay,
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ],
     );
   }
@@ -314,7 +400,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          _Body(switch ((allowed, DiagnosticsSettings.replaySupported)) {
+          _Body(switch ((allowed, _asksToRecord)) {
             (false, _) => l10n.diagnosticsConsentOff,
             (true, false) => l10n.diagnosticsConsentOn,
             (true, true) =>
@@ -326,6 +412,36 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
       ),
     );
   }
+}
+
+/// Scrolls [child], with the bar always drawn where there is more of it: cut
+/// between two lines, it would read as the whole.
+class _Scrolled extends StatelessWidget {
+  const _Scrolled({
+    required this.controller,
+    required this.padding,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final EdgeInsets padding;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: controller,
+    thumbVisibility: true,
+    // A desktop draws a bar of its own on anything that scrolls, which would
+    // be a second one.
+    child: ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+      child: SingleChildScrollView(
+        controller: controller,
+        padding: padding,
+        child: child,
+      ),
+    ),
+  );
 }
 
 /// [question] until there is an answer, and [answer] in its place after.
@@ -364,13 +480,19 @@ class _Swap extends StatelessWidget {
 class _Question extends StatelessWidget {
   const _Question();
 
+  static const double _gap = 6;
+
+  /// The height of the heading and the first line under it.
+  static double startOf(TextScaler text) =>
+      _Title.lineOf(text) + _gap + _Body.lineOf(text);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
       _Title(context.l10n.diagnosticsConsentTitle),
-      const SizedBox(height: 6),
+      const SizedBox(height: _gap),
       _Body(context.l10n.diagnosticsConsentBody),
     ],
   );
@@ -378,14 +500,37 @@ class _Question extends StatelessWidget {
 
 /// The two buttons, the same size and side by side, and what is under them.
 class _Footer extends StatelessWidget {
-  const _Footer({required this.onAnswer});
+  const _Footer({required this.onAnswer, required this.short});
 
   final ValueChanged<bool> onAnswer;
+
+  /// Puts what is under the buttons on one line, where it fits on one.
+  final bool short;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colors = context.appColors;
+    final change = Text(
+      l10n.diagnosticsConsentChange,
+      textAlign: TextAlign.center,
+      style: TextStyle(color: colors.textSecondary, fontSize: 13),
+    );
+    final policy = TextButton(
+      onPressed: () => openUrl(context, kPrivacyPolicyUrl),
+      style: TextButton.styleFrom(
+        foregroundColor: colors.dialogText,
+        minimumSize: const Size(0, 40),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      child: Text(
+        l10n.commonPrivacyPolicy,
+        style: const TextStyle(
+          fontSize: 13,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -408,30 +553,31 @@ class _Footer extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        Text(
-          l10n.diagnosticsConsentChange,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: colors.textSecondary, fontSize: 13),
-        ),
-        TextButton(
-          onPressed: () => openUrl(context, kPrivacyPolicyUrl),
-          style: TextButton.styleFrom(
-            foregroundColor: colors.dialogText,
-            minimumSize: const Size(0, 40),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            l10n.commonPrivacyPolicy,
-            style: const TextStyle(
-              fontSize: 13,
-              decoration: TextDecoration.underline,
+        if (short)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [change, policy],
             ),
-          ),
-        ),
+          )
+        else ...[
+          const SizedBox(height: 10),
+          change,
+          policy,
+        ],
       ],
     );
   }
+}
+
+class _Line extends StatelessWidget {
+  const _Line();
+
+  @override
+  Widget build(BuildContext context) =>
+      Divider(height: 1, color: context.appColors.dialogDivider);
 }
 
 class _Row extends StatelessWidget {
@@ -440,6 +586,7 @@ class _Row extends StatelessWidget {
     required this.title,
     required this.text,
     this.trailing,
+    this.scroll,
   });
 
   final IconData icon;
@@ -447,9 +594,38 @@ class _Row extends StatelessWidget {
   final String text;
   final Widget? trailing;
 
+  /// For a row that may be given less height than its text takes: the text
+  /// scrolls, and [icon] and [trailing] stay beside it.
+  final ScrollController? scroll;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final words = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: colors.dialogText,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            height: 1.4,
+          ),
+        ),
+        Text(
+          text,
+          style: TextStyle(
+            color: colors.textSecondary,
+            fontSize: 13,
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+    // Inside what scrolls, for the bar to lie in it and not on the text.
+    final beside = EdgeInsets.only(right: trailing == null ? 0 : 8);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
@@ -457,33 +633,11 @@ class _Row extends StatelessWidget {
           Icon(icon, size: 22, color: colors.accent),
           const SizedBox(width: 11),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: colors.dialogText,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4,
-                  ),
-                ),
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
+            child: scroll == null
+                ? Padding(padding: beside, child: words)
+                : _Scrolled(controller: scroll!, padding: beside, child: words),
           ),
-          if (trailing case final trailing?) ...[
-            const SizedBox(width: 8),
-            trailing,
-          ],
+          ?trailing,
         ],
       ),
     );
@@ -496,6 +650,11 @@ class _Title extends StatelessWidget {
   final String text;
   final TextAlign? textAlign;
 
+  static const double _size = 25;
+  static const double _height = 1.05;
+
+  static double lineOf(TextScaler text) => text.scale(_size) * _height;
+
   @override
   Widget build(BuildContext context) => Text(
     text,
@@ -504,8 +663,8 @@ class _Title extends StatelessWidget {
       fontFamily: kPixelFontFamily,
       fontFamilyFallback: kPixelFontFallback,
       color: context.appColors.dialogText,
-      fontSize: 25,
-      height: 1.05,
+      fontSize: _size,
+      height: _height,
     ),
   );
 }
@@ -516,14 +675,19 @@ class _Body extends StatelessWidget {
   final String text;
   final TextAlign? textAlign;
 
+  static const double _size = 14;
+  static const double _height = 1.45;
+
+  static double lineOf(TextScaler text) => text.scale(_size) * _height;
+
   @override
   Widget build(BuildContext context) => Text(
     text,
     textAlign: textAlign,
     style: TextStyle(
       color: context.appColors.textSecondary,
-      fontSize: 14,
-      height: 1.45,
+      fontSize: _size,
+      height: _height,
     ),
   );
 }
