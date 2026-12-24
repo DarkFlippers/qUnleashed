@@ -307,7 +307,9 @@ beside the app, as `setup.exe`.
   and the updating app has already stopped waiting, a box says so
   instead.
 - **Started any other way**, it unpacks the app to
-  `%TEMP%\qunleashed-self-<hash>` and starts it, as before. The app finds
+  `%TEMP%\qunleashed-self-<hash>` and starts it, as before. A later start
+  checks that copy against the list of files made when it was unpacked, and
+  puts back what an antivirus or a cleaner took out of it. The app finds
   `setup.exe` beside itself - nothing else puts one there - and, between
   `_initCore` and `_runApp`, opens a small fixed window in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and

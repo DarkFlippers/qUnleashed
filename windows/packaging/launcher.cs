@@ -17,12 +17,13 @@
 //   and runs setup.exe from beside itself. The folder is removed once the app
 //   has exited.
 // - With anything else, it unpacks the app into %TEMP% once per download and
-//   runs it there.
+//   runs it there. Later starts put back what went missing from that copy.
 //
 // Compiled by the .NET Framework's csc.exe, which knows C# 5 and no later: no
 // string interpolation, no `?.`, no expression-bodied members.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -36,6 +37,9 @@ internal static class Launcher
 {
     private const string AppExe = "qunleashed.exe";
     private const string SetupExe = "setup.exe";
+
+    // Written once the app is unpacked, with the files that make it up: how
+    // many, and then the size and the name of each on a line of its own.
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private const string PayloadFile = "payload.zip";
 
@@ -295,7 +299,7 @@ internal static class Launcher
                 }
                 try
                 {
-                    Unpack(selfPath, workDir, appPath);
+                    Unpack(selfPath, workDir);
                 }
                 finally
                 {
@@ -352,31 +356,91 @@ internal static class Launcher
         return 1;
     }
 
-    // Unpacks the app into [workDir] unless a finished unpacking is there.
-    private static void Unpack(string selfPath, string workDir, string appPath)
+    // Unpacks the app into [workDir], or puts back what is missing from a
+    // finished unpacking there. %TEMP% is not ours alone: an antivirus or a
+    // cleaner can take one file and leave the rest, and Windows then answers
+    // every start with "flutter_windows.dll was not found" - also of the same
+    // download downloaded again, which has the same folder.
+    private static void Unpack(string selfPath, string workDir)
     {
         string sentinelPath = Path.Combine(workDir, SentinelFile);
-        if (File.Exists(appPath) && File.Exists(sentinelPath))
+        List<string> files = ReadSentinel(sentinelPath);
+        if (files == null)
+        {
+            // Not finished, so a file of the right size may still be wrong.
+            if (Directory.Exists(workDir))
+            {
+                Directory.Delete(workDir, true);
+            }
+            Directory.CreateDirectory(workDir);
+        }
+        else if (files.TrueForAll(file => IsWhole(workDir, file)))
         {
             return;
         }
-        if (Directory.Exists(workDir))
-        {
-            Directory.Delete(workDir, true);
-        }
-        Directory.CreateDirectory(workDir);
-        ExtractApp(selfPath, workDir);
-        File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
+        files = ExtractApp(selfPath, workDir);
+        File.WriteAllText(sentinelPath, files.Count + "\n" + string.Join("\n", files));
     }
 
-    // The whole app, from the ZIP after the marker, into [workDir], which
-    // exists.
-    private static void ExtractApp(string selfPath, string workDir)
+    // The files [sentinelPath] lists, or null without a whole list.
+    private static List<string> ReadSentinel(string sentinelPath)
     {
+        if (!File.Exists(sentinelPath))
+        {
+            return null;
+        }
+        List<string> files = new List<string>(File.ReadAllLines(sentinelPath));
+        if (files.Count < 2 || files[0] != (files.Count - 1).ToString())
+        {
+            return null;
+        }
+        files.RemoveAt(0);
+        return files;
+    }
+
+    // Whether [workDir] has [file], a line of the sentinel, at its size.
+    private static bool IsWhole(string workDir, string file)
+    {
+        int space = file.IndexOf(' ');
+        FileInfo found = new FileInfo(Path.Combine(workDir, file.Substring(space + 1)));
+        return found.Exists && found.Length.ToString() == file.Substring(0, space);
+    }
+
+    // The app, from the ZIP after the marker, into [workDir], which exists.
+    // Files already there at their size are left alone: a copy of the app that
+    // is running holds them. The answer is what the sentinel lists.
+    private static List<string> ExtractApp(string selfPath, string workDir)
+    {
+        List<string> files = new List<string>();
         string payloadPath = Path.Combine(workDir, PayloadFile);
         WritePayload(selfPath, payloadPath);
-        ZipFile.ExtractToDirectory(payloadPath, workDir);
+        using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+        {
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                string path = Path.Combine(workDir, entry.FullName);
+                if (entry.Name.Length == 0)
+                {
+                    Directory.CreateDirectory(path);
+                    continue;
+                }
+                string file = entry.Length + " " + entry.FullName;
+                files.Add(file);
+                if (!IsWhole(workDir, file))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    entry.ExtractToFile(path, true);
+                }
+            }
+        }
         File.Delete(payloadPath);
+        string gone = files.Find(file => !IsWhole(workDir, file));
+        if (gone != null)
+        {
+            throw new FileNotFoundException(
+                gone.Substring(gone.IndexOf(' ') + 1) + " was removed as soon as it was unpacked. An antivirus on this computer may have done that.");
+        }
+        return files;
     }
 
     // Copies the ZIP after the marker into [payloadPath], streaming: the
