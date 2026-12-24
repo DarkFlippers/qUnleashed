@@ -7,7 +7,8 @@ runs in that window, "Updating qUnleashed…", rather than with nothing on
 screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
 Just run, and goes through §9's choice on every start - §9. Amended again the
 same day: an installed copy of this version or newer is offered Open beside
-Reinstall rather than started without asking - §9.
+Reinstall rather than started without asking - §9. Amended 2026-12-24: the
+download puts back what went missing from its unpacked copy - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -454,6 +455,10 @@ would keep it small, at the price of an install that needs a network.
   after the 20 seconds would stand beside the stock uninstall, and answering
   both would run two uninstallers at once. A file each side deletes is one
   only the first can delete.
+- **A folder outside `%TEMP%` for the download's unpacked copy, or a fresh one
+  at each start.** An antivirus takes files from any folder, and elsewhere no
+  cleaner would ever remove the copies of older versions. Unpacking at each
+  start writes a hundred megabytes and shows nothing meanwhile.
 
 ## Consequences
 

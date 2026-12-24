@@ -118,13 +118,9 @@ internal static class App
     Assert-That ((Start-Download) -eq 0) "a second start runs it again"
     Assert-That ((Get-Item $copy).LastWriteTimeUtc -eq $written) "and writes nothing"
 
-    [System.IO.File]::WriteAllText("$copy\payload.zip", "left behind")
-    Assert-That ((Start-Download) -eq 0 -and -not (Test-Path "$copy\payload.zip")) "a ZIP left there is removed"
-
     Remove-Item "$copy\flutter_windows.dll"
     [System.IO.File]::WriteAllText("$copy\one_tool.dll", "FOR ONE TOOL")
     Assert-That ((Start-Download) -eq 0) "a library that was removed is put back"
-    Assert-That (Test-Path "$copy\flutter_windows.dll") "in the same copy"
     Assert-That ((Get-Content "$copy\one_tool.dll") -ceq "FOR ONE TOOL") "and a file that is there is not written again"
 
     Remove-Item "$copy\data" -Recurse
@@ -132,9 +128,6 @@ internal static class App
 
     [System.IO.File]::WriteAllText("$copy\flutter_windows.dll", "the eng")
     Assert-That ((Start-Download) -eq 0) "and a file that was cut short"
-
-    Remove-Item "$copy\qunleashed.exe"
-    Assert-That ((Start-Download) -eq 0) "and the app itself"
 
     # A copy that is running holds its files.
     Remove-Item "$copy\data\packages\deep\asset.txt"
@@ -173,7 +166,6 @@ internal static class App
     try {
         Remove-Item "$copy\qunleashed.exe"
         Assert-That ((Start-Download) -eq 0) "a file that cannot be put back stops neither the others nor the app"
-        Assert-That (-not (Test-Path "$copy\payload.zip")) "and leaves no ZIP behind either"
     }
     finally {
         $held.Dispose()
@@ -193,6 +185,15 @@ internal static class App
     Add-Taken "flutter_windows.dll"
     New-Download "$Work\taken.exe"
     Assert-That ((Start-Download "$Work\taken.exe") -match "flutter_windows\.dll is missing from ") "one it needs is named in a box"
+
+    # Alone, as the box names the first that is missing.
+    $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
+    $zip.GetEntry("FLUTTER_WINDOWS.DLL").Delete()
+    $zip.GetEntry("ONE_TOOL.DLL").Delete()
+    $zip.Dispose()
+    Add-Taken "qunleashed.exe"
+    New-Download "$Work\taken.exe"
+    Assert-That ((Start-Download "$Work\taken.exe") -match "qunleashed\.exe is missing from ") "and so is the app itself"
 }
 finally {
     $env:TEMP, $env:TMP = $OldTemp

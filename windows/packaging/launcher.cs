@@ -29,6 +29,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -147,18 +148,16 @@ internal static class Launcher
         {
             Directory.CreateDirectory(workDir);
             string setupPath = Path.Combine(workDir, SetupExe);
-            string payloadPath = Path.Combine(workDir, PayloadFile);
-            WritePayload(selfPath, payloadPath);
-            using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+            using (FileStream payload = CreatePayload(workDir))
             {
-                ZipArchiveEntry entry = zip.GetEntry(SetupExe);
+                WritePayload(selfPath, payload);
+                ZipArchiveEntry entry = new ZipArchive(payload).GetEntry(SetupExe);
                 if (entry == null)
                 {
                     throw new InvalidDataException("This download carries no " + SetupExe + ".");
                 }
                 entry.ExtractToFile(setupPath);
             }
-            File.Delete(payloadPath);
             return RunAndWait(setupPath, Environment.CurrentDirectory, args);
         }
         catch (Exception ex)
@@ -196,7 +195,7 @@ internal static class Launcher
             ExtractApp(selfPath, workDir, false, out failure);
             if (failure != null)
             {
-                throw failure;
+                ExceptionDispatchInfo.Capture(failure).Throw();
             }
             int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
             TellUpdatingApp(args, "The update window ended with code " + code + " without taking the update.");
@@ -288,7 +287,6 @@ internal static class Launcher
         {
             string hash = GetFileHashPrefix(selfPath);
             string workDir = Path.Combine(Path.GetTempPath(), AppTempPrefix + hash);
-            string appPath = Path.Combine(workDir, AppExe);
 
             // One unpacking at a time per download. It shows nothing for a few
             // seconds, and a second double-click in that time would write the
@@ -318,7 +316,7 @@ internal static class Launcher
 
             try
             {
-                int code = RunAndWait(appPath, workDir, args);
+                int code = RunAndWait(Path.Combine(workDir, AppExe), workDir, args);
                 if (code != 0)
                 {
                     ThrowIfMissing(workDir, files, failure);
@@ -396,16 +394,11 @@ internal static class Launcher
         return 1;
     }
 
-    // Unpacks the app into [workDir], or puts back what is missing from a copy
-    // unpacked there before, and answers the files that make it up. %TEMP% is
-    // not ours alone: an antivirus or a cleaner can take one file and leave the
-    // rest. Not put back, Windows would answer every start with
-    // "flutter_windows.dll was not found" - also of the same download
-    // downloaded again, which has the same folder.
-    //
-    // Throws only when there is nothing to start. What else went wrong is in
-    // [failure]: most files are for one tool or one screen, and the app starts
-    // without them.
+    // Unpacks the app into [workDir], or puts back what an antivirus or a
+    // cleaner took from a copy unpacked there before, and answers the files
+    // that make it up. Throws only when there is nothing to start: most files
+    // are for one tool or one screen, so for anything else [failure] has why,
+    // and the app starts without them.
     private static List<string> Unpack(string selfPath, string workDir, out Exception failure)
     {
         failure = null;
@@ -417,11 +410,7 @@ internal static class Launcher
             files = ExtractApp(selfPath, workDir, false, out failure);
             File.WriteAllText(sentinelPath, string.Join("\n", files) + "\n" + files.Count);
         }
-        else if (files.TrueForAll(file => IsWhole(workDir, file)))
-        {
-            DeletePayload(workDir);
-        }
-        else
+        else if (!files.TrueForAll(file => IsWhole(workDir, file)))
         {
             try
             {
@@ -456,7 +445,7 @@ internal static class Launcher
     private static bool IsWhole(string workDir, string file)
     {
         FileInfo found = new FileInfo(Path.Combine(workDir, NameIn(file)));
-        return found.Exists && found.Length.ToString() == file.Substring(0, file.IndexOf(' '));
+        return found.Exists && file.StartsWith(found.Length + " ", StringComparison.Ordinal);
     }
 
     // The name in [file], a line of the sentinel.
@@ -474,65 +463,51 @@ internal static class Launcher
     {
         failure = null;
         List<string> files = new List<string>();
-        string payloadPath = Path.Combine(workDir, PayloadFile);
-        try
+        using (FileStream payload = CreatePayload(workDir))
         {
-            WritePayload(selfPath, payloadPath);
-            using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+            WritePayload(selfPath, payload);
+            foreach (ZipArchiveEntry entry in new ZipArchive(payload).Entries)
             {
-                foreach (ZipArchiveEntry entry in zip.Entries)
+                string path = Path.Combine(workDir, entry.FullName);
+                if (entry.Name.Length == 0)
                 {
-                    string path = Path.Combine(workDir, entry.FullName);
-                    if (entry.Name.Length == 0)
+                    Directory.CreateDirectory(path);
+                    continue;
+                }
+                string file = entry.Length + " " + entry.FullName;
+                files.Add(file);
+                if (keepWhole && IsWhole(workDir, file))
+                {
+                    continue;
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    entry.ExtractToFile(path, true);
+                }
+                catch (Exception ex)
+                {
+                    if (failure == null && !IsWhole(workDir, file))
                     {
-                        Directory.CreateDirectory(path);
-                        continue;
-                    }
-                    string file = entry.Length + " " + entry.FullName;
-                    files.Add(file);
-                    if (keepWhole && IsWhole(workDir, file))
-                    {
-                        continue;
-                    }
-                    try
-                    {
-                        Directory.CreateDirectory(Path.GetDirectoryName(path));
-                        entry.ExtractToFile(path, true);
-                    }
-                    catch (Exception ex)
-                    {
-                        if (failure == null && !IsWhole(workDir, file))
-                        {
-                            failure = ex;
-                        }
+                        failure = ex;
                     }
                 }
             }
         }
-        finally
-        {
-            DeletePayload(workDir);
-        }
         return files;
     }
 
-    // Left for the next start when something is reading it, such as an
-    // antivirus: the app does not need it gone.
-    private static void DeletePayload(string workDir)
+    // Windows removes it once it is closed, also when this process is killed.
+    private static FileStream CreatePayload(string workDir)
     {
-        try
-        {
-            File.Delete(Path.Combine(workDir, PayloadFile));
-        }
-        catch (Exception)
-        {
-        }
+        return new FileStream(
+            Path.Combine(workDir, PayloadFile), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
     }
 
-    // Copies the ZIP after the marker into [payloadPath], streaming: the
+    // Copies the ZIP after the marker into [payload], streaming: the
     // download is tens of megabytes, and the stub needs only its first few to
     // find the marker.
-    private static void WritePayload(string selfPath, string payloadPath)
+    private static void WritePayload(string selfPath, Stream payload)
     {
         using (FileStream input = File.OpenRead(selfPath))
         {
@@ -553,10 +528,7 @@ internal static class Launcher
                 throw new InvalidDataException("Embedded payload marker not found.");
             }
             input.Seek(markerIndex + Marker.Length, SeekOrigin.Begin);
-            using (FileStream output = File.Create(payloadPath))
-            {
-                input.CopyTo(output);
-            }
+            input.CopyTo(payload);
         }
     }
 
