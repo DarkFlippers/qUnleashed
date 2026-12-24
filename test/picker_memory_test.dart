@@ -215,8 +215,8 @@ void main() {
   // that was half a minute of a frozen app.
   group('a folder that may be on the network', () {
     const share = Duration(seconds: 2);
-    // A drive may be a disk that is asleep, which takes longer than two of
-    // them to wake.
+    // A drive may be a disk that is asleep, which takes longer than a share's
+    // two seconds to wake.
     const drive = Duration(seconds: 10);
 
     test('is a share by name, or a drive the home folder is not on', () {
@@ -236,6 +236,7 @@ void main() {
     test('is nothing on Linux or macOS', () {
       expect(networkLimit('/mnt/nas', '/home/u'), isNull);
       expect(networkLimit('/mnt/nas', null), isNull);
+      expect(networkLimit('/', '/home/u'), isNull);
       expect(networkLimit('', '/home/u'), isNull);
     });
 
@@ -259,6 +260,7 @@ void main() {
       expect(watch.elapsed, lessThan(_late));
       expect(turns, isPositive, reason: 'a blocked isolate runs no timer');
       expect(keptLines.single, contains('did not answer'));
+      expect(keptLines.single, contains('0:00:00.2'), reason: 'after how long');
       expect(keptLines.single, isNot(contains('anything')));
       expect(keptLevels, [KeptLevel.caught]);
     });
@@ -270,9 +272,23 @@ void main() {
       expect(await folderAnswers('$here/no/such/folder', limit), isFalse);
     });
 
-    test('and a check that throws is a no', () async {
+    test('and a check that throws is a no, and on record', () async {
+      recordKeptLines();
       expect(await folderAnswers('anything', share, check: _refuses), isFalse);
+      expect(keptLines.single, contains('did not answer'));
     });
+
+    // Nothing stands in for the check here. `\\?\` names a local folder the way
+    // a share is named, so this is the one share every Windows computer has.
+    test('is opened when it is there', () async {
+      final folder = '\\\\?\\${io.Directory.systemTemp.absolute.path}';
+      SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+      expect(networkLimit(folder, null), share, reason: 'premise');
+      expect(
+        await _on(TargetPlatform.windows, () => pickerStart(PickerPlace.disk)),
+        folder,
+      );
+    }, skip: io.Platform.isWindows ? false : 'a Windows path');
 
     group('and pickerStart', () {
       const folder = r'\\nas\files';

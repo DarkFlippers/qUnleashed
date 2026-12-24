@@ -238,9 +238,10 @@ String? parseXdgUserDir(String contents, String name, String home) {
   return null;
 }
 
-/// How long to wait for [path] to answer if it may lead to another machine, or
-/// null when it does not: a Windows share by name (`\\nas\files`), or a drive
-/// other than the one [home] is on, which may be a share mapped to a letter.
+/// How long to wait for [path] to answer, or null when it cannot lead to
+/// another machine. It may when it is a Windows share by name
+/// (`\\nas\files`), or on a drive other than the one [home] is on, which may
+/// be a share mapped to a letter.
 ///
 /// A share is given two seconds. A drive is given ten, because it may as well
 /// be a local disk - telling the two apart needs a system call - and one that
@@ -281,21 +282,12 @@ Future<bool> folderAnswers(
   bool Function(String path) check = _isFolder,
 }) async {
   try {
-    return await compute(check, path).timeout(
-      limit,
-      onTimeout: () {
-        // `caught`, as for a store that will not read: the picker opens
-        // somewhere else, and this is what says why. Without the path, which
-        // names the user's own machines.
-        LogService.caught(
-          '[Picker] a folder on a ${limit.inSeconds} s limit did not answer',
-        );
-        return false;
-      },
-    );
-  } catch (_) {
-    // The isolate would not start, or [check] threw, which [_isFolder] does
-    // not. Silent: the next candidate is tried either way.
+    return await compute(check, path).timeout(limit);
+  } catch (e) {
+    // It took too long, or the isolate would not start. `caught`, as for a
+    // store that will not read: the picker opens somewhere else, and this is
+    // what says why. Without the path, which names the user's own machines.
+    LogService.caught('[Picker] a folder did not answer: $e');
     return false;
   }
 }
