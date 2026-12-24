@@ -1110,7 +1110,7 @@ void main() {
 
     /// Out and back in, which is the user's own repro and the only thing that
     /// makes the cable a question again: the link is gone, so nothing is held,
-    /// and the absence prunes `_autoTriedUsb`.
+    /// and the absence prunes `_UsbCable.autoTried`.
     Future<void> replug() async {
       client.reportSessions(const []);
       client.present = const [];
@@ -1360,8 +1360,8 @@ void main() {
 
     // The other side of that ordering, and what keeps a cable the app cannot
     // open - a declined USB prompt, a port another process holds - from
-    // costing the user every link: the id stays in `_autoTriedUsb`, so the
-    // reconcile the refusal itself schedules skips the cable and the radio
+    // costing the user every link: the id stays in `_UsbCable.autoTried`, so
+    // the reconcile the refusal itself schedules skips the cable and the radio
     // gets its turn. Driven by the session emission rather than a replug,
     // because that is the trigger production has; the hint is asserted so the
     // refusal is load-bearing rather than decoration - without it a dial that
@@ -1867,8 +1867,8 @@ void main() {
   /// Everything above is about *whether* the app dials. This is about what is
   /// left when it did and the Flipper said no: the attempt has no gesture
   /// behind it, so there is nothing to put a dialog on, and the condition
-  /// outlives it - the id stays in `_autoTriedUsb` while the cable is in, so
-  /// nothing dials again until something changes. Until #120 the only record
+  /// outlives it - the id stays in `_UsbCable.autoTried`, and nothing dials it
+  /// again until something changes. Until #120 the only record
   /// was a log line, and the cable simply did nothing.
   // The safety property the default rests on, and the Bluetooth half of the
   // case above: `held` is computed from every session rather than the USB

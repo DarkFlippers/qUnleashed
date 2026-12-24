@@ -870,7 +870,7 @@ class _CliPageState extends State<CliPage> {
           ),
           Expanded(
             // The key row below takes the bottom inset, so the terminal and
-            // the bar over it do not pad for it as well.
+            // the Paused bar over it do not pad for it as well.
             child: MediaQuery.removePadding(
               context: context,
               removeBottom: touch,

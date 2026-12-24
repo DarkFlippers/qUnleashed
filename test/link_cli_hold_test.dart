@@ -56,6 +56,9 @@ class FakeCliChannel implements FlipperCliChannel {
     unawaited(end());
   }
 
+  /// Whether a page listens to it, which is what makes it that page's terminal.
+  bool get heard => _text.hasListener;
+
   /// What a page listens to, over. A case that puts one up ends every channel.
   Future<void> end() => Future.wait([_text.close(), _connection.close()]);
 
@@ -76,7 +79,7 @@ class FakeCliChannel implements FlipperCliChannel {
 /// wait first. The dial's `connectThrows` and `parkConnect` come along, for the
 /// cases where a Bluetooth dial has failed or is in the way.
 class FakeCliClient extends FakeDialClient {
-  /// Every `openCli`, in order.
+  /// The channels handed back, in order. A failed `openCli` is only in [asked].
   final List<FakeCliChannel> opened = [];
 
   /// Every `openCli` asked for, the ones that failed included.
@@ -88,9 +91,17 @@ class FakeCliClient extends FakeDialClient {
   /// The cables [cliThrows] is for; every one of them when null.
   Set<String>? cliThrowsOn;
 
-  /// When set, `openCli` waits on it before handing a channel back, so a case
-  /// can let the hold go while an open is still in flight.
+  /// When set, `openCli` waits on it before it answers, with a channel or with
+  /// [cliThrows], so a case can let the hold go while an open is in flight.
   Completer<void>? parkOpen;
+
+  /// Without the turn [FakeDialClient] waits: a restore that failed closes what
+  /// it left, and [settle] needs a pass to decide in microtasks only.
+  @override
+  Future<void> disconnectDevice(String id, {FlipperLink? link}) async {
+    if (link != FlipperLink.usb) return super.disconnectDevice(id, link: link);
+    disconnects.add('usb:$id');
+  }
 
   @override
   Future<FlipperCliChannel> openCli(FlipperDevice device) async {
@@ -150,7 +161,7 @@ void main() {
   /// [appDials] is whether the app dialled that cable itself on the way, and
   /// it is asserted either way. With `autoConnectUsb` on, the dial is the
   /// premise #461 is about: it is the only observable proof that the id is in
-  /// `_autoTriedUsb`. With it off, the *absence* of a dial is the premise
+  /// `_UsbCable.autoTried`. With it off, the *absence* of a dial is the premise
   /// instead, and that case is about the restore consulting no setting.
   ///
   /// Returns the channel the page would be holding. The dial list is cleared
@@ -313,7 +324,7 @@ void main() {
 
   group('a CLI hold whose channel died with the cable still in', () {
     // #461. The app dialled this cable at launch, so its id is in
-    // `_autoTriedUsb` and stays there while the cable is present. The restore
+    // `_UsbCable.autoTried` and stays there. The restore
     // used to filter on that set, so it found no candidate, the USB branch
     // skipped the same id, and control fell through to the remembered
     // Bluetooth Flipper - dialled while the user sat on the CLI page with a
@@ -666,6 +677,10 @@ void main() {
 
       expect(hold.failures, hasLength(2));
       expect(hold.links.cliStalled, isTrue);
+
+      client.plugged();
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'nor into RPC underneath one');
     });
 
     // flipperlib keeps the session of an open that got no prompt, and hands a
@@ -689,21 +704,59 @@ void main() {
       expect(client.dialled, ['usb:A']);
     });
 
-    test('and that one only', () async {
+    test('and dials nothing when the terminal was up', () async {
       final links = await serviceWith(bleAuto: false);
       final hold = await heldCliOnDialledCable(links);
-      client.present = [usb('A'), usb('B')];
-      client.cliThrows = StateError('no transport');
-      client.cliThrowsOn = {'B'};
       hold.channel.die();
       client.plugged();
       await settle();
-      expect(client.asked, ['A'], reason: 'premise: and A was taken back');
+      expect(hold.handed, hasLength(1), reason: 'premise: it was taken back');
 
       links.releaseCli();
       await settle(forReconcile: false);
 
       expect(client.dialled, isEmpty);
+    });
+
+    test('and not a cable the restore never tried', () async {
+      final links = await serviceWith(bleAuto: false);
+      client.present = [usb('A'), usb('B')];
+      client.plugged();
+      await settle();
+      client.plugged();
+      await settle();
+      expect(client.dialled, [
+        'usb:A',
+        'usb:B',
+      ], reason: 'premise: the app has dialled both');
+      client.dialled.clear();
+      final channel = FakeCliChannel(usb('A'));
+      links.holdCli(channel, onChannel: (_) {}, onFailure: (_) {});
+      client.cliThrows = StateError('no transport');
+      channel.die();
+      client.plugged();
+      await settle();
+      expect(client.asked, ['A'], reason: 'premise: B is still to be tried');
+
+      links.releaseCli();
+      await settle();
+      client.plugged();
+      await settle();
+      expect(client.dialled, ['usb:A']);
+    });
+
+    // The page says the link is gone at once, and the restore waits for the
+    // debounce, and longer while flipperlib reconnects the session by itself.
+    test('and when it is let go before the restore has started', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      hold.channel.die();
+
+      links.releaseCli();
+      await settle();
+
+      expect(client.asked, isEmpty, reason: 'premise: nothing was tried');
+      expect(client.dialled, ['usb:A']);
     });
 
     test('and when it is let go with the restore still running', () async {
@@ -721,37 +774,101 @@ void main() {
       await settle();
 
       expect(hold.failures, isEmpty, reason: 'nobody is there to be told');
+      expect(client.disconnects, ['usb:A'], reason: 'nothing is left open');
       expect(client.dialled, ['usb:A']);
     });
 
     // The remembered Flipper is dialled once the restore has failed, and that
     // dial can hold the reconcile for 30 s.
-    test('calls off a Bluetooth dial that is in the way', () async {
-      final links = await serviceWith();
+    group('with a Bluetooth dial in the way', () {
+      /// A stalled hold, and the remembered Flipper's dial in flight.
+      Future<({LinkService links, List<FlipperCliChannel> handed})> dialling({
+        bool usbAuto = true,
+      }) async {
+        final links = await serviceWith(usbAuto: usbAuto);
+        final hold = await heldCliOnDialledCable(links, appDials: usbAuto);
+        client.waitsInRange = 1;
+        client.parkConnect = Completer<FlipperDevice>();
+        client.cliThrows = StateError('no transport');
+        hold.channel.die();
+        client.plugged();
+        await settle();
+        expect(hold.failures, hasLength(1), reason: 'premise: it failed');
+        client.plugged();
+        await settle();
+        client.reportSessions([connecting(ble(reportedById))]);
+        await settle();
+        expect(client.dialled, [
+          'ble:$reportedById',
+        ], reason: 'premise: the dial is in flight');
+        expect(links.cliStalled, isTrue, reason: 'premise: Retry is offered');
+        client.disconnects.clear();
+        client.cliThrows = null;
+        return (links: links, handed: hold.handed);
+      }
+
+      // The restore asks no setting, so neither does this.
+      for (final usbAuto in [true, false]) {
+        test('Retry calls it off, USB auto-connect $usbAuto', () async {
+          final hold = await dialling(usbAuto: usbAuto);
+
+          hold.links.retryCli();
+          await settle();
+          await settle();
+
+          expect(client.disconnects, ['ble:$reportedById']);
+          expect(hold.handed, hasLength(1));
+        });
+      }
+
+      // What the bar tells the user to do. The reconcile that would see the
+      // cable go is the one waiting for the dial.
+      test('and so does plugging the Flipper in again', () async {
+        final hold = await dialling();
+
+        client.present = const [];
+        client.plugged();
+        await settle();
+        client.present = [usb('A')];
+        client.plugged();
+        await settle();
+        await settle();
+
+        expect(client.disconnects, ['ble:$reportedById']);
+        expect(hold.handed, hasLength(1));
+      });
+    });
+
+    // Leaving the page does not end a restore, and its row then has a cancel.
+    test('says nothing of a restore the user called off, and does of what '
+        'fails next', () async {
+      final counted = <String>[];
+      connectFailureSink = (
+        kind,
+        error,
+        stack, {
+        required attempt,
+        required isBle,
+      }) => counted.add('${attempt.name} ${transportLabel(isBle)}');
+      addTearDown(() => connectFailureSink = null);
+      final links = await serviceWith(bleAuto: false);
       final hold = await heldCliOnDialledCable(links);
-      client.parkConnect = Completer<FlipperDevice>();
-      client.cliThrows = StateError('no transport');
+      final park = client.parkOpen = Completer<void>();
       hold.channel.die();
       client.plugged();
       await settle();
-      expect(hold.failures, hasLength(1), reason: 'premise: it failed');
-      client.plugged();
-      await settle();
-      client.reportSessions([connecting(ble(reportedById))]);
-      await settle();
-      expect(client.dialled, [
-        'ble:$reportedById',
-      ], reason: 'premise: the dial is in flight');
-      expect(links.cliStalled, isTrue, reason: 'premise: Retry is offered');
-      client.disconnects.clear();
+      expect(client.asked, ['A'], reason: 'premise: the open is in flight');
 
-      client.cliThrows = null;
-      links.retryCli();
-      await settle();
-      await settle();
+      links.releaseCli();
+      await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
+      client.cliThrows = StateError('aborted');
+      park.complete();
+      await settle(forReconcile: false);
+      expect(counted, isEmpty);
 
-      expect(client.disconnects, ['ble:$reportedById']);
-      expect(hold.handed, hasLength(1));
+      // Thrown is said: the page that asked for the link shows it.
+      client.connectThrows = StateError('the port is busy');
+      await expectLater(links.connectDevice(usb('A')), throwsStateError);
     });
 
     test('tries the other cable by itself before it stalls', () async {
@@ -785,6 +902,9 @@ void main() {
       await settle();
       expect(client.asked, ['B'], reason: 'premise: it was tried there');
       expect(links.cliStalled, isTrue);
+      client.plugged();
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'nor into RPC underneath one');
 
       client.cliThrows = null;
       links.retryCli();

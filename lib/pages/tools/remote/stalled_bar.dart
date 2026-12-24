@@ -4,13 +4,11 @@ import '../../../services/connection/link_service.dart';
 import '../../../services/localization/l10n.dart';
 
 /// Says that the app has stopped trying to take a held CLI back, and offers
-/// another try. For the two pages that hold one: the terminal and the device
-/// logs.
+/// another try, while [LinkService.cliStalled] is true. For the two pages that
+/// hold one: the terminal and the device logs. #467.
 ///
-/// A bar and not a line among the output, because it is true until something
+/// Not a line among the output, nor a toast: it is true until something
 /// changes, and the button that changes it belongs beside it.
-/// [LinkService.cliStalled] says when, and it goes by itself. Not a toast, for
-/// the reason `AutoConnectHintCard` gives. #467.
 class CliStalledBar extends StatelessWidget {
   const CliStalledBar({
     super.key,

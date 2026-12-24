@@ -24,7 +24,8 @@ import '../logging.dart';
 /// picker's scan fails for the reasons a dial does while connecting to
 /// nothing.
 enum ConnectAttempt {
-  /// A gesture: the picker, the device list, the CLI page's channel.
+  /// A gesture: the picker, the device list, or opening the terminal or the
+  /// device logs. Retry on those two pages is [auto].
   manual,
 
   /// Something the app started: `LinkService`'s debounced auto-dial, its CLI

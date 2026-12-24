@@ -3906,7 +3906,7 @@
 
   "cliStalled": "The app stopped trying to reconnect. Tap Retry, or unplug the Flipper and plug it in again.",
   "@cliStalled": {
-    "description": "Shown in a bar at the top of the CLI terminal and the device logs page, next to a Retry button, when the USB session was lost, the cable is still in, and the app will not reconnect by itself, usually because its attempt failed. The bar goes away while a new attempt runs, and comes back if that one fails too."
+    "description": "Shown in a bar at the top of the CLI terminal and the device logs page, next to a Retry button, when the USB session was lost, the cable is still in, and the app will not reconnect by itself, usually because its attempt failed. The bar goes away while a new attempt runs, and comes back if that one fails too. \"Retry\" in the text is that button's label (commonRetry), so use the same word for both."
   },
 
   "cliSendCtrlC": "Send Ctrl+C",
