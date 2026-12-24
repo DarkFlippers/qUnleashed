@@ -1598,9 +1598,6 @@ class _FileManagerPageState extends State<FileManagerPage>
                   actions: _actionsFor(e),
                   selectionMode: selectionMode,
                   selected: isSelected(e.name),
-                  selectionActions: isSelected(e.name)
-                      ? _selectionActions
-                      : null,
                   progress: _ctrl.entryProgress(e.name),
                   onCancel: _cancelFor(e),
                   autoEdit: e.name == _pendingRenameName,
@@ -1643,7 +1640,6 @@ class _FileManagerPageState extends State<FileManagerPage>
             actions: _actionsFor(e),
             selectionMode: selectionMode,
             selected: isSelected(e.name),
-            selectionActions: isSelected(e.name) ? _selectionActions : null,
             progress: _ctrl.entryProgress(e.name),
             onCancel: _cancelFor(e),
             onTap: () => unawaited(
@@ -1713,6 +1709,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
+      selection: isSelected(e.name) ? _selectionActions : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir

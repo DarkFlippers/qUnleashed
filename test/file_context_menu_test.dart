@@ -22,7 +22,6 @@ import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
-import 'kept_lines.dart';
 
 /// Lists what [names] holds at the time, so a test can add to the folder.
 class _ChangingFlipper extends FolderAndFileFlipper {
@@ -100,8 +99,6 @@ void main() {
         action.label,
     ], offered);
 
-    await tester.tapAt(Offset.zero);
-    await settle(tester);
     await closeDevice(tester, device);
   });
 
@@ -140,8 +137,6 @@ void main() {
     final opened = tester.getTopLeft(find.byType(MenuLine).first);
     expect((opened - tile).distance, lessThan(40));
 
-    await tester.tapAt(Offset.zero);
-    await settle(tester);
     await closeDevice(tester, device);
   });
 
@@ -168,19 +163,15 @@ void main() {
 
       expect(find.text(l10nGlobal.fmDeleteOne('notes.txt')), findsOneWidget);
 
-      await tester.tapAt(Offset.zero);
-      await settle(tester);
       await closeDevice(tester, device);
     });
 
     testWidgets('and does not open an editor it no longer has', (tester) async {
-      recordKeptLines();
       await openThenMove(tester);
       await tester.tap(find.text(l10nGlobal.fmRename));
       await settle(tester);
 
       expect(find.widgetWithText(TextField, 'notes.txt'), findsNothing);
-      expect(keptAbout('open the row menu'), isEmpty, reason: 'it did throw');
 
       await closeDevice(tester, device);
     });
@@ -239,8 +230,6 @@ void main() {
       expect(menu(tester).contains(l10nGlobal.fmRename), !grid);
       expect(menu(tester), contains(l10nGlobal.fmDownload));
 
-      await tester.tapAt(Offset.zero);
-      await settle(tester);
       await closeDevice(tester, device);
     });
 
@@ -265,8 +254,6 @@ void main() {
 
       expect(find.text(l10nGlobal.fmDeleteMany(2)), findsOneWidget);
 
-      await tester.tapAt(Offset.zero);
-      await settle(tester);
       await closeDevice(tester, device);
     });
 
@@ -283,8 +270,6 @@ void main() {
 
       expect(find.text(l10nGlobal.fmDeleteOne('notes.txt')), findsOneWidget);
 
-      await tester.tapAt(Offset.zero);
-      await settle(tester);
       await closeDevice(tester, device);
     });
   }

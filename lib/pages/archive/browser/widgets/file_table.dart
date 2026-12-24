@@ -126,7 +126,6 @@ class FileTableRow extends StatefulWidget {
     this.onLongPress,
     this.selectionMode = false,
     this.selected = false,
-    this.selectionActions,
     this.autoEdit = false,
     this.progress,
     this.onCancel,
@@ -139,10 +138,6 @@ class FileTableRow extends StatefulWidget {
   final VoidCallback? onLongPress;
   final bool selectionMode;
   final bool selected;
-
-  /// What a right-click offers in place of [actions] while this row is part of
-  /// a selection, and null while it is not.
-  final ActionsBuilder? selectionActions;
   final bool autoEdit;
   final double? progress;
   final VoidCallback? onCancel;
@@ -241,9 +236,7 @@ class _FileTableRowState extends State<FileTableRow> {
   void _showActionsMenu(TapUpDetails details) => showFileActionsMenu(
     context,
     at: details.globalPosition,
-    entry: widget.entry,
     actions: widget.actions,
-    selectionActions: widget.selectionActions,
     onRename: _onRename,
   );
 
@@ -279,18 +272,13 @@ class _FileTableRowState extends State<FileTableRow> {
                   children: [
                     const SizedBox(width: 8),
                     if (widget.selectionMode) _selectionIndicator(colors),
-                    for (final e in widget.cols)
-                      SizedBox(
-                        // The editor has two buttons after it where a name has
-                        // one, and the second comes out of the name's column.
-                        width: _editing && e.col.width == 0
-                            ? e.width - kFileTrailingWidth
-                            : e.width,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: _cell(colors, e.col),
-                        ),
-                      ),
+                    for (final (:col, :width) in widget.cols)
+                      // The name takes what is left, which is its own width
+                      // until the editor puts a second button after it.
+                      if (col.width == 0)
+                        Expanded(child: _cell(colors, col))
+                      else
+                        SizedBox(width: width, child: _cell(colors, col)),
                     _trailing(colors),
                     const SizedBox(width: 8),
                   ],
@@ -316,8 +304,12 @@ class _FileTableRowState extends State<FileTableRow> {
     );
   }
 
-  Widget _cell(QAppColors colors, FileCol col) {
-    if (col.width == 0) return _nameCell(colors);
+  Widget _cell(QAppColors colors, FileCol col) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: col.width == 0 ? _nameCell(colors) : _valueCell(colors, col),
+  );
+
+  Widget _valueCell(QAppColors colors, FileCol col) {
     final muted = widget.entry.isHidden || widget.entry.pending;
     return Align(
       alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,

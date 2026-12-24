@@ -33,6 +33,7 @@ class FileEntryActions {
     this.hasExtensionApp = false,
     this.onEdit,
     this.onIndexIcon,
+    this.selection,
   });
 
   final VoidCallback? onDelete;
@@ -58,6 +59,10 @@ class FileEntryActions {
   /// Takes the new name, so only a row with an editor for it offers this. A
   /// Future so the caller can block taps during the network op.
   final Future<void> Function(String)? onRename;
+
+  /// The actions of the selection this entry is part of, which a right-click
+  /// on it offers in place of its own. Null while it is part of none.
+  final List<ActionItem> Function()? selection;
 }
 
 // ─── Icon badge ───────────────────────────────────────────────────────────────
@@ -205,7 +210,6 @@ class FileGridTile extends StatelessWidget {
     this.onLongPress,
     this.selectionMode = false,
     this.selected = false,
-    this.selectionActions,
     this.progress,
     this.onCancel,
   });
@@ -217,9 +221,6 @@ class FileGridTile extends StatelessWidget {
   final bool selectionMode;
   final bool selected;
 
-  /// What a right-click offers in place of [actions] while this tile is part
-  /// of a selection, and null while it is not.
-  final ActionsBuilder? selectionActions;
   final double? progress;
   final VoidCallback? onCancel;
 
@@ -248,9 +249,7 @@ class FileGridTile extends StatelessWidget {
                 : (details) => showFileActionsMenu(
                     context,
                     at: details.globalPosition,
-                    entry: entry,
                     actions: actions,
-                    selectionActions: selectionActions,
                   ),
             borderRadius: radius,
             child: Padding(
@@ -316,16 +315,12 @@ class FileGridTile extends StatelessWidget {
 
 // ─── Actions: the sheet, and the menu at the pointer ──────────────────────────
 
-/// Builds a list of actions when a menu is about to show it.
-typedef ActionsBuilder = List<ActionItem> Function();
-
-/// What the file manager offers for [entry], in the order both the sheet and
-/// the menu show it.
+/// What the file manager offers for one entry, in the order both the sheet
+/// and the menu show it.
 ///
 /// [onRename] opens the row's own editor. Without one there is no Rename: a
 /// grid tile has nowhere to type a name.
 List<ActionItem> fileActionItems(
-  RemoteEntry entry,
   FileEntryActions actions, {
   VoidCallback? onRename,
 }) {
@@ -359,13 +354,11 @@ List<ActionItem> fileActionItems(
     actions.onEmulate,
   );
   add(Icons.edit_note, l10n.fileEdit, actions.onEdit);
-  if (!entry.isDir) {
-    add(
-      isShareSupported ? Icons.ios_share : Icons.content_copy,
-      isShareSupported ? l10n.shareShare : l10n.fileClipboard,
-      actions.onShare,
-    );
-  }
+  add(
+    isShareSupported ? Icons.ios_share : Icons.content_copy,
+    isShareSupported ? l10n.shareShare : l10n.fileClipboard,
+    actions.onShare,
+  );
   add(
     Icons.delete_outline,
     l10n.commonDelete,
@@ -395,20 +388,17 @@ class FileActionsSheet {
       leading: FileIconBadge(entry: entry, size: 40),
       title: entry.name,
       subtitle: subtitle,
-      actions: fileActionItems(entry, actions, onRename: onRename),
+      actions: fileActionItems(actions, onRename: onRename),
     );
   }
 }
 
 /// The menu a right-click on a row or a tile opens at the pointer: on the
-/// selection when the row is part of one ([selectionActions]), and otherwise on
-/// [entry] alone.
+/// selection when it is part of one, and otherwise on its own entry alone.
 void showFileActionsMenu(
   BuildContext context, {
   required Offset at,
-  required RemoteEntry entry,
   required FileEntryActions actions,
-  ActionsBuilder? selectionActions,
   VoidCallback? onRename,
 }) => unawaited(
   guarded(
@@ -417,8 +407,8 @@ void showFileActionsMenu(
       context,
       at: at,
       actions:
-          selectionActions?.call() ??
-          fileActionItems(entry, actions, onRename: onRename),
+          actions.selection?.call() ??
+          fileActionItems(actions, onRename: onRename),
     ),
   ),
 );

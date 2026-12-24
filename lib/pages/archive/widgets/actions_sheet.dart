@@ -60,31 +60,26 @@ class ActionsSheet {
 ///
 /// Runs the one picked whether or not [context] is still there, as the sheet
 /// does: a row that only moved in its list while the menu was open is built
-/// anew, and its file is where it was. An action that belongs to the row
-/// itself checks for that.
+/// anew, and its file is where it was.
 Future<void> showActionsMenu(
   BuildContext context, {
   required Offset at,
   required List<ActionItem> actions,
-}) async {
-  if (actions.isEmpty) return;
-  final picked = await showPointerMenu<ActionItem>(
-    context,
-    at: at,
-    items: [
-      for (final action in actions)
-        PopupMenuItem(
-          value: action,
-          child: MenuLine(
-            icon: action.icon,
-            label: action.label,
-            destructive: action.destructive,
-          ),
+}) => showPointerMenu(
+  context,
+  at: at,
+  items: [
+    for (final action in actions)
+      PopupMenuItem(
+        onTap: action.onTap,
+        child: MenuLine(
+          icon: action.icon,
+          label: action.label,
+          destructive: action.destructive,
         ),
-    ],
-  );
-  picked?.onTap();
-}
+      ),
+  ],
+);
 
 class _ActionsSheetBody extends StatelessWidget {
   const _ActionsSheetBody({
