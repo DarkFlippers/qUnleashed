@@ -1,8 +1,8 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09), amended 2026-12-24. **Nothing is reported until
-the user has answered**, in a window that blocks and is shown to everybody
-once. After an **Allow**, reports are sent automatically. #705.
+Status: Accepted (2026-10-09), amended 2026-12-24 and 2026-12-25. **Nothing is
+reported until the user has answered**, in a window that blocks and is shown to
+everybody once. After an **Allow**, reports are sent automatically. #705.
 
 **Replay is built, uploaded on errors only.** §1's decision, with §6.4's gate
 opened rather than stepped over: `onErrorSampleRate` is 1.0 behind the second
@@ -245,12 +245,22 @@ ones that go wrong. Somebody who wants crashes reported and does not want that
 should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
-It starts off in the window, for everybody and whatever they had before. The
-footing is consent, and a switch that is on before anybody has touched it is
-not that: the EU's court said so of a pre-ticked box (Planet49, C-673/17). The
-price is fewer recordings. **Don't allow** stores it as off, whatever it showed,
-so turning sharing on in Settings a month later does not start a recording
-along with it.
+**It starts on in the window**, for everybody and whatever they had before, as
+#705 asked for. Nothing is recorded or sent before **Allow**, the row says in
+its own words what a recording is, and one tap on it turns the recording off.
+What the window says after the answer names the recording either way. On a
+phone on its side, and on a short one (360x640), the row is below the fold:
+**Allow** can be tapped there with only the scroll bar to say there is more.
+
+It was built starting off, for one day, and the case for that has not gone
+away. The footing is consent, and the EU's court held that a pre-ticked box is
+not consent (Planet49, C-673/17) - in a case that also had a button to press
+next to the box. **Decided on 2026-12-25 with that risk known and accepted**:
+the price of starting off was fewer recordings. If it is challenged, what moves
+is `_replay` in `diagnostics_notice.dart`, and the rest of §1 stands without it.
+
+**Don't allow** stores it as off, whatever it showed, so turning sharing on in
+Settings a month later does not start a recording along with it.
 
 A yes does not lower the stakes on the masks in §6, and §6's gate holds: the
 hex editor and the remote-desktop screen are checked in a recorded replay
@@ -1069,7 +1079,8 @@ most of them are expected.
   derives from the address (§6.3); App Store privacy labels for Crash and
   Performance Data not linked to identity. The privacy policy at
   `qunleashed.app/legal/privacy-policy.html` has to describe consent as
-  the footing before the release that carries §1's window.
+  the footing before the release that carries §1's window, and say that the
+  recording's switch starts on.
 - **The answer starts the SDK late, once per user, and Sentry measures that as
   a slow launch.** The app start it reports runs from the start of the process
   to the first frame after init, so the launch in which somebody taps **Allow**

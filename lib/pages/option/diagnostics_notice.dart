@@ -83,9 +83,10 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   /// answer again.
   final GlobalKey _picture = GlobalKey();
 
-  /// Off for everybody, whatever they had before: a recording is taken by
-  /// consent, and a switch that was on before anybody touched it is not one.
-  bool _replay = false;
+  /// On for everybody, whatever they had before. Nothing is recorded until
+  /// **Allow**, and moving this first is how somebody allows the rest without
+  /// it. ADR 0013 §1 has the case against, which was known.
+  bool _replay = true;
   bool? _answer;
 
   @override
