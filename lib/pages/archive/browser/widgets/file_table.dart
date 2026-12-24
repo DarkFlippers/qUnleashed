@@ -62,10 +62,11 @@ class FileColumnHeader extends StatelessWidget {
   }
 }
 
-/// [child] in the place of column [c], the same in the header and in a row.
+/// [child] in the place of column [c], by one rule for the header and a row.
 ///
-/// The name takes what the other columns leave it, which is its own width
-/// until the editor puts a second button after it.
+/// The name, the column whose [FileCol.width] is 0, takes what the others
+/// leave. That is less than `c.width` in a row being renamed, which has a
+/// second button, and in a window too narrow for every column.
 Widget _column(SizedFileCol c, Widget child) {
   final cell = Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -198,7 +199,8 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _startEdit() {
-    // Picked in a menu that was open when the list changed under this row.
+    // Picked in a menu or a sheet that was open when the row left the list, as
+    // it does when its file is gone or was sorted out of view.
     if (!mounted) return;
     _renameCtrl.text = widget.entry.name;
     setState(() => _editing = true);
@@ -229,15 +231,12 @@ class _FileTableRowState extends State<FileTableRow> {
     if (mounted) setState(() => _renaming = false);
   }
 
-  VoidCallback? get _onRename =>
-      widget.actions.onRename != null ? _startEdit : null;
-
   void _showActionsSheet() {
     FileActionsSheet.show(
       context,
       entry: widget.entry,
       actions: widget.actions,
-      onRename: _onRename,
+      onOpenEditor: _startEdit,
     );
   }
 
@@ -245,7 +244,7 @@ class _FileTableRowState extends State<FileTableRow> {
     context,
     at: details.globalPosition,
     actions: widget.actions,
-    onRename: _onRename,
+    onOpenEditor: _startEdit,
   );
 
   @override

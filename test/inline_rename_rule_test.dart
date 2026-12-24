@@ -38,8 +38,8 @@ void main() {
             ],
             actions: FileEntryActions(onRename: onRename),
             onTap: () {},
-            // Opens the editor without going through the row's actions, which is
-            // what the page passes after a rename is asked for.
+            // Opens the editor at once, as the page does for Rename on a
+            // selection and for a file it has just created.
             autoEdit: true,
           ),
         ),

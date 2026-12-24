@@ -4,11 +4,6 @@ import '../theme/theme.dart';
 
 /// Opens [items] as a menu at the pointer, [at] being its global position, and
 /// answers what was picked.
-///
-/// As far from either edge as from the other, so that the menu opens from the
-/// pointer in the reading direction, as a desktop's does: a popup menu
-/// otherwise grows towards the side with more room, as from a button, and a
-/// click right of the middle opened it to the left of the pointer.
 Future<T?> showPointerMenu<T>(
   BuildContext context, {
   required Offset at,
@@ -16,6 +11,8 @@ Future<T?> showPointerMenu<T>(
 }) {
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final local = overlay.globalToLocal(at);
+  // The same distance on both sides opens the menu from the pointer in the
+  // reading direction. Otherwise it grows towards the side with more room.
   final edge = Directionality.of(context) == TextDirection.rtl
       ? overlay.size.width - local.dx
       : local.dx;

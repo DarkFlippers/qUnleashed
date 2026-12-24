@@ -486,12 +486,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   /// True when every one of [items] is a `.fap`, which is the only case where
-  /// batch icon indexing makes sense.
-  ///
-  /// Asks about the list the actions are built from rather than about the
-  /// selection: `_selectedEntries` drops a pending row, so a selection of one
-  /// can arrive here empty - and `every` over nothing is true, which would
-  /// offer the entry over no files at all.
+  /// batch icon indexing makes sense. False for no items, which `every` alone
+  /// would call true.
   static bool _allFap(List<RemoteEntry> items) =>
       items.isNotEmpty && items.every((e) => !e.isDir && e.extension == 'fap');
 
@@ -1343,8 +1339,8 @@ class _FileManagerPageState extends State<FileManagerPage>
     );
   }
 
-  /// What can be done with the selection: the sheet the app bar opens, and the
-  /// menu a right-click on a selected row does.
+  /// What can be done with the selection, for the sheet the app bar opens and
+  /// the menu a right-click on a selected row or tile does.
   List<ActionItem> _selectionActions() {
     final items = _selectedEntries;
     return [
@@ -1563,6 +1559,8 @@ class _FileManagerPageState extends State<FileManagerPage>
     );
   }
 
+  static Key _entryKey(RemoteEntry e) => ValueKey('${e.isDir}:${e.name}');
+
   Widget _buildTable(List<RemoteEntry> entries, BoxConstraints constraints) {
     final cols = layoutFileColumns(
       fileColumns(),
@@ -1587,12 +1585,18 @@ class _FileManagerPageState extends State<FileManagerPage>
             ),
             padding: const EdgeInsets.only(bottom: 80),
             itemCount: entries.length,
+            // Keeps a row that a new file moved: it may hold a name being
+            // typed, or be the one an open menu renames.
+            findChildIndexCallback: (key) {
+              final i = entries.indexWhere((e) => _entryKey(e) == key);
+              return i < 0 ? null : i;
+            },
             itemBuilder: (_, i) {
               final e = entries[i];
               return _dragSource(
                 e,
                 FileTableRow(
-                  key: ValueKey('${e.isDir}:${e.name}'),
+                  key: _entryKey(e),
                   entry: e,
                   cols: cols,
                   actions: _actionsFor(e),
@@ -1635,7 +1639,7 @@ class _FileManagerPageState extends State<FileManagerPage>
         return _dragSource(
           e,
           FileGridTile(
-            key: ValueKey('${e.isDir}:${e.name}'),
+            key: _entryKey(e),
             entry: e,
             actions: _actionsFor(e),
             selectionMode: selectionMode,
@@ -1685,7 +1689,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (e.isDir || e.pending) return child;
     final selected = isSelected(e.name);
     return FileDragSource(
-      key: ValueKey('${e.isDir}:${e.name}'),
+      key: _entryKey(e),
       file: _dragFile(e),
       group: selected
           ? () => [
@@ -1709,7 +1713,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
-      selection: isSelected(e.name) ? _selectionActions : null,
+      selectionActions: isSelected(e.name) ? _selectionActions : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir

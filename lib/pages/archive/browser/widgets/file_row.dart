@@ -33,7 +33,7 @@ class FileEntryActions {
     this.hasExtensionApp = false,
     this.onEdit,
     this.onIndexIcon,
-    this.selection,
+    this.selectionActions,
   });
 
   final VoidCallback? onDelete;
@@ -56,13 +56,14 @@ class FileEntryActions {
   final bool hasExtensionApp;
   final VoidCallback? onEdit;
 
-  /// Takes the new name, so only a row with an editor for it offers this. A
-  /// Future so the caller can block taps during the network op.
+  /// Takes the new name. A Future so the caller can block taps during the
+  /// network op.
   final Future<void> Function(String)? onRename;
 
   /// The actions of the selection this entry is part of, which a right-click
-  /// on it offers in place of its own. Null while it is part of none.
-  final List<ActionItem> Function()? selection;
+  /// on it offers in place of its own. Null while it is part of none. Asked
+  /// when the menu opens, because building it walks the whole folder.
+  final List<ActionItem> Function()? selectionActions;
 }
 
 // ─── Icon badge ───────────────────────────────────────────────────────────────
@@ -317,11 +318,11 @@ class FileGridTile extends StatelessWidget {
 /// What the file manager offers for one entry, in the order both the sheet
 /// and the menu show it.
 ///
-/// [onRename] opens the row's own editor. Without one there is no Rename: a
+/// [onOpenEditor] opens the row's own editor. Without one there is no Rename: a
 /// grid tile has nowhere to type a name.
-List<ActionItem> fileActionItems(
+List<ActionItem> _fileActionItems(
   FileEntryActions actions, {
-  VoidCallback? onRename,
+  VoidCallback? onOpenEditor,
 }) {
   final items = <ActionItem>[];
 
@@ -342,7 +343,11 @@ List<ActionItem> fileActionItems(
     );
   }
 
-  add(Icons.drive_file_rename_outline, l10n.fmRename, onRename);
+  add(
+    Icons.drive_file_rename_outline,
+    l10n.fmRename,
+    actions.onRename == null ? null : onOpenEditor,
+  );
   add(Icons.copy_outlined, l10n.fmCopy, actions.onCopy);
   add(Icons.drive_file_move_outlined, l10n.fmMove, actions.onCut);
   add(Icons.download_outlined, l10n.fmDownload, actions.onDownload);
@@ -367,7 +372,7 @@ List<ActionItem> fileActionItems(
   return items;
 }
 
-/// Presents [fileActionItems] via the shared [ActionsSheet], so it stays
+/// Presents [_fileActionItems] via the shared [ActionsSheet], so it stays
 /// visually and behaviourally identical to the archive category pages.
 class FileActionsSheet {
   const FileActionsSheet._();
@@ -376,7 +381,7 @@ class FileActionsSheet {
     BuildContext context, {
     required RemoteEntry entry,
     required FileEntryActions actions,
-    VoidCallback? onRename,
+    VoidCallback? onOpenEditor,
   }) {
     final subtitle = entry.isDir
         ? l10n.typeFolder
@@ -387,7 +392,7 @@ class FileActionsSheet {
       leading: FileIconBadge(entry: entry, size: 40),
       title: entry.name,
       subtitle: subtitle,
-      actions: fileActionItems(actions, onRename: onRename),
+      actions: _fileActionItems(actions, onOpenEditor: onOpenEditor),
     );
   }
 }
@@ -398,7 +403,7 @@ void showFileActionsMenu(
   BuildContext context, {
   required Offset at,
   required FileEntryActions actions,
-  VoidCallback? onRename,
+  VoidCallback? onOpenEditor,
 }) => unawaited(
   guarded(
     '[FileManager] open the row menu',
@@ -406,8 +411,8 @@ void showFileActionsMenu(
       context,
       at: at,
       actions:
-          actions.selection?.call() ??
-          fileActionItems(actions, onRename: onRename),
+          actions.selectionActions?.call() ??
+          _fileActionItems(actions, onOpenEditor: onOpenEditor),
     ),
   ),
 );
