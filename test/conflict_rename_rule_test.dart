@@ -91,12 +91,12 @@ void main() {
 
   testWidgets('refuses the name chosen for the file before it', (tester) async {
     await openRename(tester, more: 'gate.sub');
-    await tester.enterText(find.byType(TextField), 'new.sub');
+    await tester.enterText(find.byType(TextField), 'New.sub');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Rename'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'NEW.sub');
+    await tester.enterText(find.byType(TextField), 'new.SUB');
     await tester.pump();
 
     expect(find.text('A file with this name already exists'), findsOneWidget);

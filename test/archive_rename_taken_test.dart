@@ -118,6 +118,15 @@ void main() {
     });
   }
 
+  // Nothing on this computer or in reach says so, only the last sync does.
+  test('not to the name of a key that is only on the Flipper', () async {
+    copy('Office.nfc').deleteSync();
+    await ctrl.refresh();
+    card.connected = false;
+    await refused('office');
+    expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
+  });
+
   test('with no Flipper, only the copy', () async {
     card
       ..connected = false

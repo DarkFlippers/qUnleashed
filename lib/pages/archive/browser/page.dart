@@ -871,9 +871,10 @@ class _FileManagerPageState extends State<FileManagerPage>
       if (mounted) _notifyCancelled(e, unreadable: unreadable);
       return;
     } catch (e) {
-      // Thrown rather than counted - a local folder that cannot be listed,
-      // for one. Said here for every caller; the caller's `guarded` records
-      // it.
+      // Thrown rather than counted - a folder that cannot be listed, on
+      // either side. Said here for every caller; the caller's `guarded`
+      // records it.
+      await _ctrl.refresh();
       if (mounted) {
         context.showNotification(
           _withUnreadable(

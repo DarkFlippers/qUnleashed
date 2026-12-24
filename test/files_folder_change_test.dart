@@ -41,7 +41,7 @@ class _Flipper extends FolderAndFileFlipper {
   /// Holds each request in [asked], once it is recorded.
   Completer<void>? hold;
 
-  /// Holds the listing of [slow].
+  /// Holds the answer about [slow], to a listing or a stat.
   Completer<void>? listing;
   String? slow;
 
@@ -113,6 +113,9 @@ class _Flipper extends FolderAndFileFlipper {
       listed.add(path);
       if (path == slow) await listing!.future;
       if (path == broken) throw StateError('no such folder');
+    } else if (request.hasStorageStatRequest() &&
+        request.storageStatRequest.path == slow) {
+      await listing!.future;
     }
     return super.callRpc(request, pick, timeout: timeout, onFrame: onFrame);
   }
@@ -910,6 +913,14 @@ void main() {
         (RemoteEntry folder) =>
             ctrl.copyInto([folder], into: '/ext/bad', move: false),
       ),
+      (
+        'move into there',
+        (RemoteEntry folder) => ctrl.copyInto(
+          [RemoteEntry(path: '/ext/bad', size: 0, isDir: true)],
+          into: folder.path,
+          move: true,
+        ),
+      ),
     ]) {
       test('ends a $what cancelled in a listing that fails', () async {
         await ctrl.refresh();
@@ -926,6 +937,20 @@ void main() {
         expect(ctrl.lastFailure, isNull);
       });
     }
+
+    test('renames on the Flipper that said the name is free', () async {
+      flipper
+        ..slow = '/ext/better.txt'
+        ..listing = Completer<void>();
+      final done = ctrl.rename('/ext/notes.txt', '/ext/better.txt');
+      await pumpEventQueue();
+      expect(flipper.asked, isEmpty, reason: 'premise: still asking');
+      flipper.active = 'second';
+      flipper.listing!.complete();
+
+      expect(await done, isTrue);
+      expect(flipper.askedOf, ['first']);
+    });
 
     test('keeps a queued transfer on the Flipper it was started on', () async {
       await ctrl.refresh();

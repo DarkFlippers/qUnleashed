@@ -712,32 +712,45 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  /// What [remoteDir] holds, to ask about the files a transfer would replace.
+  /// The files and folders in [remoteDir], for [t] to work through.
   ///
-  /// Throws when the Flipper does not say. Read as an empty folder, that
-  /// replaced every file there without a question. #725
-  Future<_Listing> _listing(String remoteDir) async {
-    final batch = await _client.storageList(
-      ListRequest(path: remoteDir),
-      timeout: const Duration(seconds: 30),
-    );
-    return LinkedHashMap(
-      equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
-      hashCode: (name) => name.toLowerCase().hashCode,
-    )..addAll({
-      for (final r in batch.items)
-        for (final f in r.file)
-          f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
-    });
+  /// Throws when the Flipper does not say, once that is reported as the
+  /// transfer's failure: a caller has only to count it.
+  Future<List<File>> _filesIn(_Transfer t, String remoteDir) async {
+    try {
+      final batch = await _client.storageList(
+        ListRequest(path: remoteDir),
+        timeout: const Duration(seconds: 30),
+      );
+      return [for (final r in batch.items) ...r.file];
+    } catch (e) {
+      _throwIfCancelled(t, remoteDir);
+      _transferFailed('list', remoteDir, e);
+      rethrow;
+    }
   }
+
+  /// What [remoteDir] holds, to ask about the files [t] would replace.
+  ///
+  /// Throws as [_filesIn] does. A folder it could not list was read as an
+  /// empty one, and every file there replaced without a question. #725
+  Future<_Listing> _listing(_Transfer t, String remoteDir) async =>
+      LinkedHashMap(
+        equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+        hashCode: (name) => name.toLowerCase().hashCode,
+      )..addAll({
+        for (final f in await _filesIn(t, remoteDir))
+          f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
+      });
 
   /// The listing of [remoteDir] when [parent] already has a folder named
   /// [name] there, so files under it can be checked for conflicts.
   Future<_Listing?> _existingDir(
+    _Transfer t,
     _Listing? parent,
     String name,
     String remoteDir,
-  ) async => parent?[name]?.isDir == true ? _listing(remoteDir) : null;
+  ) async => parent?[name]?.isDir == true ? _listing(t, remoteDir) : null;
 
   Future<List<int>?> _read(
     _Transfer t,
@@ -1134,10 +1147,10 @@ class FileManagerController extends ChangeNotifier {
       body: (t) async {
         final _Listing here;
         try {
-          here = await _listing(into);
-        } catch (e) {
-          _throwIfCancelled(t, into);
-          _transferFailed('list', into, e);
+          here = await _listing(t, into);
+        } on FlipperCancelledException {
+          rethrow;
+        } catch (_) {
           return sources.length;
         }
         final dirs = <String>[];
@@ -1229,44 +1242,36 @@ class FileManagerController extends ChangeNotifier {
     bool move,
   ) async {
     dirs.add(toDir);
-    var listing = toDir;
+    final _Listing? existing;
+    final List<File> files;
     try {
-      final existing = await _existingDir(beside, basename(toDir), toDir);
-      listing = fromDir;
-      final batch = await _client.storageList(
-        ListRequest(path: fromDir),
-        timeout: const Duration(seconds: 30),
-      );
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          _throwIfCancelled(t, fromDir);
-          final from = _join(fromDir, f.name);
-          final to = _join(toDir, f.name);
-          if (f.type == File_FileType.DIR) {
-            final listed = await _planCopy(
-              t,
-              from,
-              to,
-              dirs,
-              jobs,
-              item,
-              existing,
-              move,
-            );
-            if (!listed) return false;
-          } else {
-            jobs.add(_copyJob(t, from, to, f.size, item, existing, move));
-          }
-        }
-      }
-      return true;
+      existing = await _existingDir(t, beside, basename(toDir), toDir);
+      files = await _filesIn(t, fromDir);
     } on FlipperCancelledException {
       rethrow;
-    } catch (e) {
-      _throwIfCancelled(t, listing);
-      _transferFailed('list', listing, e);
+    } catch (_) {
       return false;
     }
+    for (final f in files) {
+      _throwIfCancelled(t, fromDir);
+      final from = _join(fromDir, f.name);
+      final to = _join(toDir, f.name);
+      if (f.type != File_FileType.DIR) {
+        jobs.add(_copyJob(t, from, to, f.size, item, existing, move));
+      } else if (!await _planCopy(
+        t,
+        from,
+        to,
+        dirs,
+        jobs,
+        item,
+        existing,
+        move,
+      )) {
+        return false;
+      }
+    }
+    return true;
   }
 
   _Job _copyJob(
@@ -1531,30 +1536,24 @@ class FileManagerController extends ChangeNotifier {
       _transferFailed('save', remoteDir, e);
       return 1;
     }
-    var lost = 0;
+    final List<File> files;
     try {
-      final batch = await _client.storageList(
-        ListRequest(path: remoteDir),
-        timeout: const Duration(seconds: 30),
-      );
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          _throwIfCancelled(t, remoteDir);
-          final childRemote = _join(remoteDir, f.name);
-          final childLocal = '$localDir$sep${f.name}';
-          if (f.type == File_FileType.DIR) {
-            lost += await _planDownload(t, childRemote, childLocal, out);
-          } else {
-            out.add((childRemote, childLocal, f.size));
-          }
-        }
-      }
+      files = await _filesIn(t, remoteDir);
     } on FlipperCancelledException {
       rethrow;
-    } catch (e) {
+    } catch (_) {
+      return 1;
+    }
+    var lost = 0;
+    for (final f in files) {
       _throwIfCancelled(t, remoteDir);
-      _transferFailed('list', remoteDir, e);
-      lost++;
+      final childRemote = _join(remoteDir, f.name);
+      final childLocal = '$localDir$sep${f.name}';
+      if (f.type == File_FileType.DIR) {
+        lost += await _planDownload(t, childRemote, childLocal, out);
+      } else {
+        out.add((childRemote, childLocal, f.size));
+      }
     }
     return lost;
   }
@@ -1572,7 +1571,7 @@ class FileManagerController extends ChangeNotifier {
       upload: true,
       batch: localPaths.length > 1,
       body: (t) async {
-        final here = await _listing(into);
+        final here = await _listing(t, into);
         final dirs = <String>[];
         final jobs = <_Job>[];
         final isDir = <String, bool>{};
@@ -1585,7 +1584,7 @@ class FileManagerController extends ChangeNotifier {
             case io.FileSystemEntityType.directory:
               isDir[name] = true;
               if (localPaths.length == 1) _track(t, name, isDir: true);
-              final existing = await _existingDir(here, name, remote);
+              final existing = await _existingDir(t, here, name, remote);
               await _planUpload(
                 t,
                 io.Directory(local),
@@ -1639,7 +1638,7 @@ class FileManagerController extends ChangeNotifier {
       final name = basename(entity.path.replaceAll('\\', '/'));
       final remote = _join(remoteDir, name);
       if (entity is io.Directory) {
-        final child = await _existingDir(existing, name, remote);
+        final child = await _existingDir(t, existing, name, remote);
         await _planUpload(t, entity, remote, dirs, jobs, item, child);
       } else if (entity is io.File) {
         final size = await entity.length();
