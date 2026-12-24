@@ -10158,8 +10158,8 @@
   "rkwLiveNoKeys": "None yet. A key shows once the reader has tried it twice.",
   "@rkwLiveNoKeys": {"description": "No key recovered yet in a capture."},
 
-  "rkwCardHeading": "Pick the tag the Flipper will be",
-  "@rkwCardHeading": {"description": "Heading of the wizard's first step."},
+  "rkwCardHeading": "Choose the tag to emulate",
+  "@rkwCardHeading": {"description": "Heading of the wizard's first step: the tag the Flipper will emulate at the reader. The user types its UID, reads a real tag or picks a saved dump."},
 
   "rkwUidFrom": "UID from",
   "@rkwUidFrom": {"description": "Label over the choice of where the tag's UID comes from."},
