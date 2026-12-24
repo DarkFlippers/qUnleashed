@@ -15,6 +15,7 @@ import 'package:qunleashed/pages/flibler/widgets/progress_panel.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'choice_row_chosen.dart';
+import 'ufbt_status_fixture.dart';
 import 'view_size.dart';
 
 Widget _wrap(Widget child) => MaterialApp(
@@ -38,24 +39,6 @@ class _StubRemote extends RemoteBuildService {
 
 const _fliblerSubtitle = 'Build an app from a folder or repo';
 const _fliblerNeedsSdk = 'Needs the SDK deployed in the settings';
-
-/// A ufbt state this test owns, so the Flibler cases do not depend on whatever
-/// is in the machine's own ~/.ufbt - which is neither deterministic nor the
-/// thing being tested.
-UfbtStatus _ufbtStatus({required bool ready}) => UfbtStatus(
-  stateDir: '',
-  downloadDir: '',
-  toolchainDir: '',
-  sdkDir: '',
-  previousTask: ready ? SdkDeployTask(hwTarget: 'f7') : null,
-  toolchain: UfbtToolchainInfo(
-    archDir: '',
-    version: 'v1',
-    url: '',
-    installedVersion: ready ? 'v1' : null,
-    isDeployed: ready,
-  ),
-);
 
 void _expectOneOf(List<String> labels) {
   final shown = labels
@@ -221,7 +204,7 @@ void main() {
     final controller = AssemblerController.instance;
     await controller.loadSettings();
     final realStatus = controller.readStatus;
-    controller.readStatus = () => _ufbtStatus(ready: true);
+    controller.readStatus = () => ufbtStatus(sdk: true, toolchain: '39');
     controller.refreshStatus();
     addTearDown(() async {
       controller.readStatus = realStatus;
@@ -261,7 +244,7 @@ void main() {
     // Without a deployed SDK it cannot build - and says so instead of
     // vanishing, because deploying one brings it back.
     await controller.setPreference(AssemblerBackendPreference.auto);
-    controller.readStatus = () => _ufbtStatus(ready: false);
+    controller.readStatus = ufbtStatus;
     controller.refreshStatus();
     await tester.pumpAndSettle();
     expect(controller.localReady, isFalse);

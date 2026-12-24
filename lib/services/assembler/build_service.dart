@@ -188,11 +188,10 @@ class AssemblerBuildService {
     required Directory outputDir,
   }) async {
     final apps = FlipperApplication.loadManifest(appDir);
-    final toRun = apps.where((app) => app.isRunnable);
     final app =
-        toRun.where((app) => app.appid == alias).firstOrNull ??
-        (apps.any((app) => app.appid == alias) ? null : toRun.singleOrNull);
-    if (app == null) {
+        apps.where((app) => app.appid == alias).firstOrNull ??
+        apps.where((app) => app.isRunnable).singleOrNull;
+    if (app == null || !app.isRunnable) {
       final all = apps.map((app) => '${app.appid} (${app.apptype.value})');
       final refusal = FapBuildException(
         'No app "$alias" to run in manifest, only ${all.join(', ')}',
@@ -201,12 +200,13 @@ class AssemblerBuildService {
       builder.logger.error('$refusal');
       throw refusal;
     }
-    final results = await builder.buildOne(
-      appDir: appDir,
-      appid: app.appid,
-      outputDir: outputDir,
+    return builtFap(
+      await builder.build(
+        appDir: appDir,
+        appid: app.appid,
+        outputDir: outputDir,
+      ),
     );
-    return builtFap(results.last);
   }
 
   static Directory? findAppDir(Directory root) {

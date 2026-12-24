@@ -5,13 +5,13 @@
 // none for the next five minutes, and nothing anywhere said why. #357
 import 'dart:io';
 
-import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
 import 'package:qunleashed/services/logging.dart';
 
 import 'kept_lines.dart';
+import 'ufbt_status_fixture.dart';
 
 void main() {
   final controller = AssemblerController.instance;
@@ -33,20 +33,7 @@ void main() {
     );
     // Nothing deployed, so the server is what is asked - and this computer's
     // own ~/.ufbt is left alone.
-    controller.readStatus = () => const UfbtStatus(
-      stateDir: '',
-      downloadDir: '',
-      toolchainDir: '',
-      sdkDir: '',
-      previousTask: null,
-      toolchain: UfbtToolchainInfo(
-        archDir: '',
-        version: '',
-        url: '',
-        installedVersion: null,
-        isDeployed: false,
-      ),
-    );
+    controller.readStatus = ufbtStatus;
   });
 
   test('a server that fails is kept, with why', () async {

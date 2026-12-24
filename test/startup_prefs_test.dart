@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
@@ -9,6 +8,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kept_lines.dart';
+import 'ufbt_status_fixture.dart';
 import 'refusing_prefs.dart';
 import 'unopenable_prefs.dart';
 
@@ -192,20 +192,7 @@ void main() {
       // Otherwise every case below runs refreshStatus against whatever is in
       // this machine's own ~/.ufbt, which is neither deterministic nor the
       // thing being tested.
-      assembler.readStatus = () => const UfbtStatus(
-        stateDir: '',
-        downloadDir: '',
-        toolchainDir: '',
-        sdkDir: '',
-        previousTask: null,
-        toolchain: UfbtToolchainInfo(
-          archDir: '',
-          version: '',
-          url: '',
-          installedVersion: null,
-          isDeployed: false,
-        ),
-      );
+      assembler.readStatus = ufbtStatus;
     });
 
     test('everything stored comes back', () async {

@@ -165,14 +165,14 @@ void main() {
       await expectLater(build('game2', [level]), refuses('level (Plugin)'));
     });
 
-    test('says what stopped a plugin of the app', () async {
+    test('says what stopped it', () async {
       await expectLater(
-        build('game', [level.replaceFirst('"c"', '"broken"'), game]),
+        build('game', [game.replaceFirst('"b"', '"broken"')]),
         throwsA(
           isA<AssemblerBuildFailedException>().having(
             (e) => e.message,
             'message',
-            'level did not build',
+            'game did not build',
           ),
         ),
       );
@@ -194,26 +194,25 @@ class _BuiltAlready extends FapBuilder {
       );
 
   @override
-  Future<List<FapBuildResult>> buildOne({
+  Future<FapBuildResult> build({
     required Directory appDir,
-    required String appid,
+    String? appid,
     Directory? outputDir,
   }) async {
-    final results = <FapBuildResult>[];
-    for (final app in FlipperApplication.loadManifest(appDir)) {
-      if (app.appid != appid && !app.requires.contains(appid)) continue;
-      final broken = app.entryPoint == 'broken';
-      final file = '${app.appid}.${app.artifactExtension}';
-      results.add(
-        FapBuildResult(
-          success: !broken,
-          app: app,
-          fap: broken ? null : File(UfbtPaths.join(outputDir!.path, file)),
-          error: broken ? '${app.appid} did not build' : null,
-        ),
+    final app = FlipperApplication.loadManifest(appDir)
+        .firstWhere((app) => app.appid == appid);
+    if (app.entryPoint == 'broken') {
+      return FapBuildResult(
+        success: false,
+        app: app,
+        error: '$appid did not build',
       );
-      if (broken) break;
     }
-    return results;
+    final file = '$appid.${app.artifactExtension}';
+    return FapBuildResult(
+      success: true,
+      app: app,
+      fap: File(UfbtPaths.join(outputDir!.path, file)),
+    );
   }
 }

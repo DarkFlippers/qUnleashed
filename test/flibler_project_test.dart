@@ -250,11 +250,12 @@ void main() {
         .replaceFirst('hello_plugin', 'separate')
         .replaceFirst(', fal_embedded=True', '');
 
-    test('and still does when it was renamed since it was loaded', () async {
+    test('under its new name when that was edited since', () async {
       final controller = await built(
         [app, plugin],
         edited: [app.replaceFirst('"hello"', '"renamed"'), plugin, separate],
       );
+      expect(controller.app?.appid, 'renamed');
       expect(controller.result?.app?.appid, 'renamed');
       expect(controller.targetPath, '/ext/apps/Tools/renamed.fap');
     });
