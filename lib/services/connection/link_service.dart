@@ -147,7 +147,7 @@ class _UsbCable {
   /// Connecting to the cable is that statement, and it outlives the link: a
   /// Flipper that rebooted into the updater or had its cable knocked out is
   /// taken back when it returns, because nobody asked for it to go. Only the
-  /// user letting it go clears it, so it survives absence - [forgetPresence]
+  /// user letting it go clears it, so it survives absence - [forgetAbsentPorts]
   /// leaves it alone.
   ///
   /// Whether `autoConnectUsb` gets a say in the take-back depends on
@@ -219,7 +219,7 @@ class _UsbCable {
   /// keyed by [LinkService._cableKey] so that it stays one record, and this is
   /// what lets a question asked about a port still find it. #465.
   ///
-  /// Pruned to what is present, in the same pass that calls [forgetPresence],
+  /// Pruned to what is present, in the same pass that calls [forgetAbsentPorts],
   /// because the only thing that asks is `disconnectDevice` - and it is asked
   /// about a link that is up.
   final Set<String> ports = {};
@@ -322,7 +322,7 @@ class LinkService extends ChangeNotifier {
   /// Read through [_isHeld] and [_isAppFormed], which answer for a cable
   /// nothing has been said about yet without putting an entry in the map;
   /// [_cable] is the one that creates. An entry that has nothing left to say
-  /// is dropped by the prune in [_reconcileOnce], so this holds one entry per
+  /// is dropped by [_forgetAbsent], so this holds one entry per
   /// cable with a live hold or a live origin plus the ones present right now.
   final Map<String, _UsbCable> _usbCables = {};
 
@@ -908,9 +908,9 @@ class LinkService extends ChangeNotifier {
   /// Lets the CLI go, and gives the cables it was lost on back to auto-connect:
   /// its own if the channel is down, and those the restore could not open.
   ///
-  /// The dial that made the link marked its cable ([_UsbCable.autoTried]). Left
-  /// in place, the mark would keep it undialled until a replug, with nothing on
-  /// the device page to say so.
+  /// One that auto-connect dialled is in [_UsbCable.autoTried]. Left there, it
+  /// would not be dialled again until a replug, with nothing on the device page
+  /// to say so.
   void releaseCli() {
     final hold = _cliHold;
     _cliHold = null;
@@ -1140,7 +1140,7 @@ class LinkService extends ChangeNotifier {
     if (_suspended) return;
     // A connect in flight is left alone, but for one a cable takes the place
     // of: see [_yieldToCable]. The session it calls off emits as it goes, and
-    // that asks for the reconcile that dials the cable.
+    // that asks for the reconcile that takes the cable.
     if (_c.isConnecting) {
       await _yieldToCable();
       return;
@@ -1375,8 +1375,9 @@ class LinkService extends ChangeNotifier {
   /// `FlipperClient.bleAddressConnectTimeout`, 30 s of a Flipper on the cable
   /// doing nothing. The reconcile cannot see the cable meanwhile, because it is
   /// the one awaiting the dial. So a reconcile asked for while it is - by a USB
-  /// event, by [retryCli], by the sessions event of the dial reaching the
-  /// radio, by a setting turned on - runs this instead, and it aborts the
+  /// event, by [usbHandedOver], [retryCli] or [releaseCli], by the sessions
+  /// event of the dial reaching the radio, by a setting turned on - runs this
+  /// instead, and it aborts the
   /// platform connect as a Disconnect does; the reconcile then takes the cable.
   ///
   /// flipperlib's reconnect is the same wait from the other side. It brings a
@@ -1512,7 +1513,8 @@ class LinkService extends ChangeNotifier {
       }
       // flipperlib keeps the session when the port opened and no prompt came,
       // and its next `openCli` hands back a channel on it without looking for
-      // one. So [retryCli] would call a terminal restored that answers nothing.
+      // one. Left open, [retryCli] would hand the page a terminal that answers
+      // nothing.
       await guarded(
         '[Link] close what a failed CLI restore left open',
         () => _c.disconnectDevice(device.id, link: FlipperLink.usb),

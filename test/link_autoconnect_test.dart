@@ -631,6 +631,33 @@ void main() {
       await expectLater(links.connect(entry), throwsStateError);
     });
 
+    // The reconcile that would see it go is the one awaiting the dial.
+    test('calls it off for a failed cable plugged in again', () async {
+      links = await serviceWith(usbAuto: true, bleAuto: false);
+      await KnownDevicesStore.instance.remember(ble('b1'));
+      client.present = [usb('A')];
+      client.connectThrows = StateError('port busy');
+      client.plugged();
+      await settle();
+      await settle();
+      expect(client.dialled, ['usb:A'], reason: 'premise: the cable failed');
+      client.connectThrows = null;
+      await parkRemembered(
+        () => DeviceSettings.instance.setAutoConnectBle(true),
+      );
+
+      client.present = const [];
+      client.plugged();
+      await settle();
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      expect(client.disconnects, ['ble:b1']);
+      await settle();
+
+      expect(client.dialled, ['usb:A', 'ble:b1', 'usb:A']);
+    });
+
     test('calls the dial off when Android hands the cable over', () async {
       await dialling();
       listenForUsbHandOver(links);

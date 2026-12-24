@@ -253,26 +253,29 @@ void main() {
       );
     });
 
-    // The restore left auto-connect's own mark on that cable, and nothing took
-    // it off once the restore had worked.
-    test('and is dialled there if the link goes once the page has', () async {
-      final links = await serviceWith(bleAuto: false);
-      final hold = await heldCliOnDialledCable(links);
-      hold.channel.die();
-      client.present = [usb('B')];
-      client.plugged();
-      await settle();
-      expect(hold.handed.single.device.id, 'B', reason: 'premise');
-      client.reportSessions([connected(usb('B'))]);
-      links.releaseCli();
-      await settle();
-      expect(client.dialled, isEmpty, reason: 'premise: the link is up');
+    // A restore is not an auto-connect dial, so a cable it opened may still be
+    // dialled once the page has let it go.
+    test(
+      'and is dialled there if its link drops after the page is left',
+      () async {
+        final links = await serviceWith(bleAuto: false);
+        final hold = await heldCliOnDialledCable(links);
+        hold.channel.die();
+        client.present = [usb('B')];
+        client.plugged();
+        await settle();
+        expect(hold.handed.single.device.id, 'B', reason: 'premise');
+        client.reportSessions([connected(usb('B'))]);
+        links.releaseCli();
+        await settle();
+        expect(client.dialled, isEmpty, reason: 'premise: the link is up');
 
-      client.reportSessions(const []);
-      await settle();
+        client.reportSessions(const []);
+        await settle();
 
-      expect(client.dialled, ['usb:B']);
-    });
+        expect(client.dialled, ['usb:B']);
+      },
+    );
 
     // A channel that opens for a hold nobody is holding any more has to be
     // closed, or the Flipper is left in CLI mode with nothing to talk to it -
@@ -466,8 +469,8 @@ void main() {
     // Android handing the app the cable - the user confirmed "Open
     // qUnleashed?" for it - is a fresh question for auto-connect, and it has
     // to be one for the restore as well. Cleared for auto-connect alone, the
-    // restore still skipped the cable as tried and the USB branch dialled it
-    // into RPC underneath the terminal, which is #461 by another door.
+    // restore would still skip the cable as tried, and nothing would take it
+    // back.
     test(
       'is tried again, as a terminal, when Android hands the cable over',
       () async {
@@ -554,7 +557,7 @@ void main() {
       expect(handed, hasLength(1));
     });
 
-    // The absence prune, which nothing else here reaches: the cases above
+    // The absence prune, which none of the cases above reaches: those
     // that unplug a cable never got as far as recording an attempt on it, so
     // removing the prune left every one of them green. A *failed* attempt is
     // the only thing the prune has to clear, and a replug is the same fresh
@@ -701,7 +704,11 @@ void main() {
 
       client.plugged();
       await settle();
-      expect(client.dialled, isEmpty, reason: 'nor into RPC underneath one');
+      expect(
+        client.dialled,
+        isEmpty,
+        reason: 'nor into RPC under the terminal',
+      );
     });
 
     // flipperlib keeps the session of an open that got no prompt, and hands a
@@ -858,6 +865,40 @@ void main() {
         expect(client.disconnects, ['ble:$reportedById']);
         expect(hold.handed, hasLength(1));
       });
+
+      // The restore has given the cable up, so nothing would take its place.
+      test('and nothing else does while the cable stays in', () async {
+        await dialling();
+
+        client.plugged();
+        await settle();
+
+        expect(client.disconnects, isEmpty);
+      });
+    });
+
+    // A real terminal's cable is one the app holds, and this one has no mark
+    // from a launch dial to keep it undialled.
+    test('is not dialled underneath on a cable the user connected', () async {
+      final links = await serviceWith(usbAuto: false, bleAuto: false);
+      client.present = [usb('A')];
+      client.reportSessions([connected(usb('A'))]);
+      await settle();
+      final channel = FakeCliChannel(usb('A'));
+      links.holdCli(channel, onChannel: (_) {}, onFailure: (_) {});
+      client.cliThrows = StateError('no transport');
+      channel.die();
+      client.reportSessions(const []);
+      await settle();
+      expect(client.asked, ['A'], reason: 'premise: the restore failed');
+
+      client.plugged();
+      await settle();
+      expect(client.dialled, isEmpty);
+
+      links.releaseCli();
+      await settle();
+      expect(client.dialled, ['usb:A'], reason: 'they never let it go');
     });
 
     // Leaving the page does not end a restore, and its row then has a cancel.
@@ -879,7 +920,7 @@ void main() {
       await pumpEventQueue();
       expect(counted, isEmpty);
 
-      // Thrown is said: the page that asked for the link shows it.
+      // It throws, so the page that asked for the link can show the error.
       client.connectThrows = StateError('the port is busy');
       await expectLater(links.connectDevice(usb('A')), throwsStateError);
     });
@@ -917,7 +958,11 @@ void main() {
       expect(links.cliStalled, isTrue);
       client.plugged();
       await settle();
-      expect(client.dialled, isEmpty, reason: 'nor into RPC underneath one');
+      expect(
+        client.dialled,
+        isEmpty,
+        reason: 'nor into RPC under the terminal',
+      );
 
       client.cliThrows = null;
       links.retryCli();
@@ -975,6 +1020,21 @@ void main() {
         links.retryCli();
         await settle();
         expect(hold.handed, hasLength(1));
+      });
+
+      test('stays disconnected when the terminal is left', () async {
+        final links = await serviceWith(bleAuto: false);
+        final hold = await heldCliOnDialledCable(links);
+        await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
+        hold.channel.die();
+        client.plugged();
+        await settle();
+        expect(links.cliStalled, isTrue, reason: 'premise: it was lost on A');
+
+        links.releaseCli();
+        await settle();
+
+        expect(client.dialled, isEmpty);
       });
 
       test('is left alone while there is another to try', () async {
