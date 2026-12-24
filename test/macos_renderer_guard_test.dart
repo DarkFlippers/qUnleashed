@@ -8,22 +8,25 @@
 // `FlutterDartProject` subclass, which overrides `enableImpeller` to put Intel
 // Macs back on Skia and leave Apple silicon on Impeller.
 //
-// Three things make that workaround fragile in a way nothing else in the tree
+// Four things make that workaround fragile in a way nothing else in the tree
 // notices:
 //
-//  * `enableImpeller` is declared only in the engine's private
-//    FlutterDartProject_Internal.h. Swift cannot see it, so there is no
-//    `override` keyword and no compiler check that the override still lands.
+//  * `enableImpeller` and `ICUDataPath` are declared only in the engine's
+//    private FlutterDartProject_Internal.h. Swift cannot see them, so there is
+//    no `override` keyword and no compiler check that the overrides still land.
+//  * The subclass is declared in the app. What the engine looks up in the
+//    bundle of the project's own class is then looked for in the app. That
+//    lost icudtl.dat from 0.18.0 on, and long text broke mid-word (#688).
 //  * The whole payload is one argument at one call site. Revert
 //    `FlutterViewController(project:)` to `FlutterViewController()` - a merge
 //    conflict resolved the wrong way, or `flutter create .` rewriting the
 //    template - and `flutter analyze`, `flutter test` and the release build all
 //    stay green while every Intel Mac goes back to tearing.
-//  * `macos/RunnerTests/RunnerTests.swift` asserts the policy, and nothing runs
-//    it. No workflow invokes `xcodebuild test`, and `flutter build macos`
-//    builds the Runner target, not the test target. Those six cases are a check
-//    for whoever next opens Xcode, which is this repository's own phrase for
-//    how a guard becomes decoration.
+//  * `macos/RunnerTests/RunnerTests.swift` asserts the policy and the Unicode
+//    data, and nothing runs it. No workflow invokes `xcodebuild test`, and
+//    `flutter build macos` builds the Runner target, not the test target. Those
+//    cases are a check for whoever next opens Xcode, which is this repository's
+//    own phrase for how a guard becomes decoration.
 //
 // Hence this file, in the shape `ffi_export_test.dart` already uses for the
 // Apple project: the cheap half runs on Linux on every pull request and pins
@@ -40,11 +43,12 @@
 //
 // What it cannot see:
 //
-//  * Whether the override still reaches the engine. An engine that keeps the
-//    selector and stops consulting it passes every assertion here and in
-//    RunnerTests. Only the SDK pin forces someone to look.
-//  * Whether Intel rendering is actually fixed. That needs an Intel Mac, which
-//    this project does not have in CI and GitHub no longer offers.
+//  * Whether the overrides still reach the engine, or a new engine looks up
+//    something else in the bundle of the project's own class. Every assertion
+//    here and in RunnerTests would still pass. Only the SDK pin forces someone
+//    to look.
+//  * Whether Intel rendering is actually fixed. That needs an Intel Mac, and no
+//    job here runs on one.
 //  * A second engine built by a plugin, or a second window. The wiring
 //    assertion covers the one construction site that exists.
 import 'dart:io';
@@ -86,18 +90,20 @@ String _read(String path) {
   return file.readAsStringSync();
 }
 
-/// [source] with whole-line `//` and `///` comments dropped.
+/// [source] with whole-line `//` and `///` comments, and `/* */` blocks,
+/// dropped.
 ///
 /// The bypass assertion below looks for a bare `FlutterViewController()`, and
 /// this file's own doc comments are the most likely place for that spelling to
 /// appear in prose - the removal instructions name it. `arb_locale_guard_test`
 /// was caught by the same thing from the other side: an assertion satisfied by
-/// the comment above the step it meant to pin. Only whole lines are stripped,
-/// which is enough here and keeps this readable.
+/// the comment above the step it meant to pin. A `//` after code on the same
+/// line stays, which is enough here and keeps this readable.
 String _codeOnly(String source) => source
     .split('\n')
     .where((line) => !line.trimLeft().startsWith('//'))
-    .join('\n');
+    .join('\n')
+    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
 
 void main() {
   test('the Flutter pin has not moved under the renderer workaround', () {
@@ -130,9 +136,14 @@ this bump:
   * Build on an Intel Mac with Impeller and look for torn transitions and
     stray glyphs in text. If they are gone, delete RendererPolicy and
     RendererDartProject, give MainFlutterWindow a plain FlutterViewController()
-    again, and delete this guard with them.
-  * If they are not gone, re-pin _pinnedFlutter in this file to the new
-    version and say in the commit that Intel was re-checked.
+    again, and delete this guard, their cases in RunnerTests and the icudtl.dat
+    check in .github/scripts/build/macos.sh with them.
+  * If they are not gone, check that FlutterDartProject_Internal.h still
+    declares enableImpeller and ICUDataPath, that FlutterEngine.mm still reads
+    both, and that FlutterDartProject.mm has no new lookup through
+    `[self class]`. Run the app on any Mac and check that long text wraps
+    between words (#688). Then re-pin _pinnedFlutter in this file to the new
+    version and say in the commit what was re-checked.
 
 Nothing else in CI notices if the workaround outlives the bug: no job compiles
 macos/ on a pull request, and no job runs RunnerTests at all.''',
@@ -140,7 +151,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the engine is still handed the renderer policy', () {
-    final window = _read(_window);
+    final window = _codeOnly(_read(_window));
 
     // The one argument the whole workaround consists of.
     expect(
@@ -155,7 +166,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
     // And nothing bypasses it. A bare `FlutterViewController()` gets the
     // engine's own default, which is Impeller on every Mac.
     expect(
-      _codeOnly(window),
+      window,
       isNot(contains('FlutterViewController()')),
       reason:
           '$_window constructs a FlutterViewController without the '
@@ -165,7 +176,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the overridden selector is spelled out for Objective-C', () {
-    final window = _read(_window);
+    final window = _codeOnly(_read(_window));
 
     // Swift derives an @objc selector from the property name, and the engine
     // dispatches on the name in its private header. Renaming the Swift
@@ -178,6 +189,24 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
           'the override in $_window no longer pins its Objective-C '
           'selector with @objc(enableImpeller), so a rename of the Swift '
           'property would detach it from the engine in silence.',
+    );
+  });
+
+  test('the subclass finds the engine\'s Unicode data', () {
+    expect(
+      _codeOnly(_read(_window)),
+      allOf(
+        contains('@objc(ICUDataPath) var '),
+        contains(
+          'Bundle(for: FlutterDartProject.self)'
+          '.path(forResource: "icudtl.dat"',
+        ),
+      ),
+      reason:
+          '$_window no longer holds the lookup of icudtl.dat this guard knows. '
+          'Without it, line breaks fall in the middle of words on every Mac '
+          '(#688). If it was only reworded, check it on a Mac and update the '
+          'pattern here.',
     );
   });
 

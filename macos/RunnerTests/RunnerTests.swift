@@ -53,4 +53,14 @@ class RunnerTests: XCTestCase {
       XCTAssertEqual(read, choice)
     }
   }
+
+  /// The subclass has to find the file a plain project finds. Without it the
+  /// engine starts anyway and breaks long text in the middle of a word (#688).
+  func testProjectFindsTheEnginesUnicodeData() {
+    let plain = FlutterDartProject(precompiledDartBundle: nil)
+    let expected = plain.value(forKey: "ICUDataPath") as? String
+    XCTAssertNotNil(expected)
+    let read = RendererDartProject().value(forKey: "ICUDataPath") as? String
+    XCTAssertEqual(read, expected)
+  }
 }

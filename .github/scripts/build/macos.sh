@@ -73,6 +73,14 @@ APP_EXECUTABLE="$BUILD_APP/Contents/MacOS/$APP_NAME"
 # used to fall back to `uname -m` for the filename rather than say anything.
 "$ROOT_DIR/.github/scripts/check_ffi_exports.sh" "$APP_EXECUTABLE" "$BUILD_APP"
 
+# RendererDartProject looks for this file by name. Without it the engine starts
+# anyway, logs nothing, and breaks long text in the middle of a word (#688).
+ICU_DATA="$BUILD_APP/Contents/Frameworks/FlutterMacOS.framework/Resources/icudtl.dat"
+if [[ ! -s "$ICU_DATA" ]]; then
+  echo "::error::Missing or empty: $ICU_DATA. If Flutter moved or renamed it, update this path and icuDataPath in macos/Runner/MainFlutterWindow.swift." >&2
+  exit 1
+fi
+
 if command -v lipo >/dev/null 2>&1; then
   APP_ARCHS="$(lipo -archs "$APP_EXECUTABLE" 2>/dev/null || true)"
   if [[ "$APP_ARCHS" == *"arm64"* && "$APP_ARCHS" == *"x86_64"* ]]; then
