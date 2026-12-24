@@ -9,6 +9,7 @@
 // must leave alone.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
 
 void main() {
@@ -247,6 +248,29 @@ void main() {
 
     test('/int is covered as well as /ext', () {
       expect(Scrub.outbound('/int/Secret.bak'), '/int/<name>.bak');
+    });
+  });
+
+  group('a key dictionary keeps its name, which the firmware gave it', () {
+    test('every one the app reads, and its copy', () {
+      for (final dict in keyDictPaths) {
+        for (final path in [dict.user, dict.system, dict.backup]) {
+          for (final line in ['write $path failed: x', 'path = \'$path\'.']) {
+            expect(Scrub.outbound(line), line);
+          }
+        }
+      }
+    });
+
+    test('but not one named after a card, nor a file beside them', () {
+      expect(
+        Scrub.outbound('write /ext/nfc/assets/mf_classic_dict_5bcbb2e4.nfc'),
+        'write /ext/nfc/assets/<name>.nfc',
+      );
+      expect(
+        Scrub.outbound('write /ext/nfc/assets/Office badge.nfc failed: x'),
+        'write /ext/nfc/assets/<name>.nfc failed: x',
+      );
     });
   });
 

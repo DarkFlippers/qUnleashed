@@ -18,7 +18,6 @@ import 'dart:convert';
 
 import 'package:flipperlib/flipperlib.dart';
 
-import '../../components/path.dart' show basename;
 import '../logging.dart';
 
 /// Which dictionary to work on.
@@ -545,13 +544,8 @@ class KeyDictStorage {
         // The width and never the line. This is sent, and a key short of one
         // character is a couple of hundred guesses from being the key, while
         // `diagnosticsShareSubtitle` tells the user that keys are never sent.
-        //
-        // The dictionary's name without its extension, because with one the
-        // scrubber takes it for the user's own file, and which dictionary it
-        // is says whether the line came with the firmware or with an edit.
-        final name = basename(path).replaceFirst('.nfc', '');
         LogService.caught(
-          '[KeyDict] $name: ${skippedLengths.length} line(s) are not '
+          '[KeyDict] $path: ${skippedLengths.length} line(s) are not '
           '${paths.keyChars} hex characters and are not treated as keys, '
           'the first of length ${skippedLengths.take(5).join(', ')}',
         );

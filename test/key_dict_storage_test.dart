@@ -463,10 +463,13 @@ void _widthGroup() {
 
       await storage.load();
 
-      // As it is sent: the scrubber takes a dictionary's file name, and the
-      // line has to say which dictionary it was all the same.
+      // As it is sent: which dictionary it was says whether the line came with
+      // the firmware or with an edit.
       final line = Scrub.outbound(keptAbout('not treated').single);
-      expect(line, contains('mf_classic_dict_user: 6 line(s) are not 12 hex'));
+      expect(
+        line,
+        contains('mf_classic_dict_user.nfc: 6 line(s) are not 12 hex'),
+      );
       expect(line, endsWith('the first of length 11, 32, 1, 1, 1'));
       expect(line, isNot(contains(short)));
       expect(line, isNot(contains('BBBB')));

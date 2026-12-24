@@ -168,6 +168,15 @@ abstract final class Scrub {
     '/(?:ext|int)(?:[/\\\\]$_inName+)+',
   );
 
+  /// A key dictionary, for the rules to pass over: the firmware names it and
+  /// not the user, and which one could not be read is the report.
+  ///
+  /// By its whole name, because the dictionary the app makes for one card,
+  /// `mf_classic_dict_5bcbb2e4.nfc`, has that card's UID in it.
+  static const String _dictionary =
+      r'(?<=/assets/)(?:mf_(?:classic|plus|ultralight_(?:c|aes))|t5577)_dict'
+      r'(?:_user)?\.(?:nfc|lfrfid)(?:\.bak)?(?![-\w]|\.\w)';
+
   /// A file in a [_flipperPath]: the name, then the extension.
   ///
   /// The directory says what kind of thing failed - `/ext/nfc`, `/ext/subghz` -
@@ -182,7 +191,7 @@ abstract final class Scrub {
   /// is what `alarm.7z` and `alarm.001` need. The *last* one ends the name,
   /// because a name can hold a dot of its own: `433.92 garage.txt`.
   static final RegExp _fileInPath = RegExp(
-    '(?<=[/\\\\])$_inName{1,255}'
+    '$_dictionary|(?<=[/\\\\])$_inName{1,255}'
     r'(\.(?:[A-Za-z][A-Za-z0-9]{0,7}(?![A-Za-z0-9])|[0-9][A-Za-z0-9]{0,7}'
     r"(?=$|')))",
   );
@@ -253,7 +262,7 @@ abstract final class Scrub {
   /// is nobody's secret: `TVs/Samsung/BN59.ir` cannot be told from the user's
   /// own folders.
   static final RegExp _hostFile = RegExp(
-    '$_url|$_asset|(?<=[/\\\\])$_inName{1,255}'
+    '$_url|$_asset|$_dictionary|(?<=[/\\\\])$_inName{1,255}'
     '(\\.(?:${[..._flipperExtensions, ..._personalExtensions].join('|')}))'
     '(?![-\\w])',
     caseSensitive: false,
@@ -361,7 +370,9 @@ abstract final class Scrub {
   /// §6.2's whole list, and the order is part of it. The query goes before the
   /// file rules, because a `<name>` inside one would end it early and leave the
   /// key behind it. Coordinates go after them, because a `<coord>` inside a name
-  /// would end the name.
+  /// would end the name. The two rules that can match without a dot go first:
+  /// a hundred breadcrumbs come through here with every screen that opens, and
+  /// most of them have none.
   ///
   /// Every rule replaces rather than drops. A scrubber that returned null on
   /// something it did not recognise would lose exactly the failures nobody has
@@ -369,21 +380,21 @@ abstract final class Scrub {
   static String outbound(String msg) {
     var out = _paths(msg);
     out = out.replaceAllMapped(_query, (m) => '${m[1]}?<query>');
-    String unlessUrl(Match m) => m[1] == null ? m[0]! : '<name>${m[1]}';
+    out = out.replaceAllMapped(_refusedAddress, (m) => '${m[1]}<address>');
+    if (!out.contains('.')) return out;
+    String unlessKept(Match m) => m[1] == null ? m[0]! : '<name>${m[1]}';
     // The path first and the names inside it second, so that a folder that
     // looks like a file (`v.beta pack`) cannot hide the file behind it.
     out = out.replaceAllMapped(
       _flipperPath,
-      (path) => path[0]!.replaceAllMapped(_fileInPath, (m) => '<name>${m[1]}'),
+      (path) => path[0]!.replaceAllMapped(_fileInPath, unlessKept),
     );
-    out = out.replaceAllMapped(_hostFile, unlessUrl);
+    out = out.replaceAllMapped(_hostFile, unlessKept);
     out = out.replaceAllMapped(
       _quotedFile,
       (m) => '${m[1]}<name>.${m[2]}${m[1]}',
     );
-    out = out.replaceAllMapped(_bareFile, unlessUrl);
-    out = out.replaceAll(_coordinate, '<coord>');
-    out = out.replaceAllMapped(_refusedAddress, (m) => '${m[1]}<address>');
-    return out;
+    out = out.replaceAllMapped(_bareFile, unlessKept);
+    return out.replaceAll(_coordinate, '<coord>');
   }
 }

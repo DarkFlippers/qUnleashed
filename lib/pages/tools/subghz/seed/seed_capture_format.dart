@@ -79,6 +79,13 @@ class SeedCaptureFormat {
       reasons.add(reason);
     }
 
+    // Whatever has been said by the time it is returned.
+    final SeedCaptureParse refused = (
+      capture: null,
+      skipped: skipped,
+      reasons: reasons,
+    );
+
     final fields = <String, String>{};
     final hops = <int>[];
     // Hop lines that parsed, duplicates included; see the cross-check below.
@@ -139,9 +146,7 @@ class SeedCaptureFormat {
         // from one remote, which sweeps the whole space and ends on "nothing
         // matched" - the one answer this feature is careful not to give
         // wrongly. Refused rather than attacked.
-        if (key == 'Fix') {
-          return (capture: null, skipped: skipped, reasons: reasons);
-        }
+        if (key == 'Fix') return refused;
         continue;
       }
       fields[key] = value;
@@ -152,7 +157,7 @@ class SeedCaptureFormat {
     final fileType = fields['Filetype'];
     if (fileType != _fileType) {
       skip('not a seed capture: Filetype "${_header(fileType)}"');
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     // The version is the capture app's own statement that the layout changed.
@@ -166,13 +171,13 @@ class SeedCaptureFormat {
         'capture is version ${_header(fields['Version'] ?? '?')}, '
         'this build reads version $_fileVersion',
       );
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     final fix = _hex(fields['Fix']);
     if (fix == null) {
       skip('no usable Fix');
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     final manufacturer = SeedManufacturer.fromLabel(
@@ -184,7 +189,7 @@ class SeedCaptureFormat {
       // space and report that no seed exists, which is the one answer a user
       // must not be given wrongly.
       skip('unknown Manufacturer "${_header(fields['Manufacturer'])}"');
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     final protocol = fields['Protocol'];
@@ -194,7 +199,7 @@ class SeedCaptureFormat {
         '${manufacturer.label}, which this build pairs with '
         '"${manufacturer.protocol.inFile}"',
       );
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     if (hops.length < SeedCapture.minHops) {
@@ -202,7 +207,7 @@ class SeedCaptureFormat {
         'only ${hops.length} hop(s); at least '
         '${SeedCapture.minHops} are needed',
       );
-      return (capture: null, skipped: skipped, reasons: reasons);
+      return refused;
     }
 
     // The declared count is a cross-check, not the source of truth: the `Hop`

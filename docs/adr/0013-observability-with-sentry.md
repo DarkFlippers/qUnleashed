@@ -593,7 +593,8 @@ gate it.
    path in a message - a colon, a double quote, ` failed:`, the end of the
    line. A file with one of the Flipper's extensions, or a document's or a
    picture's, loses its name in any path, not only the Flipper's; in a URL,
-   and among the files the app was built with, it keeps it. What is left is any
+   among the files the app was built with, and where it is one of the
+   firmware's own key dictionaries, it keeps it. What is left is any
    other kind of file picked from the phone or the computer, and a name
    logged with no path and no quotes, which loses only its last word, and a
    script logged that way loses nothing - so a call site logs the path.
