@@ -30,7 +30,8 @@ import 'picker_fakes.dart';
 
 /// Records what it is asked to change or read, and can take its time over it.
 class _Flipper extends FolderAndFileFlipper {
-  /// The deletes, renames, reads and writes asked for, as `delete /ext/a.txt`.
+  /// The deletes, renames, reads, writes and app starts asked for, as
+  /// `delete /ext/a.txt`.
   final asked = <String>[];
 
   /// The folders listed.
@@ -115,6 +116,9 @@ class _Flipper extends FolderAndFileFlipper {
       if (!renames) throw StateError('another storage');
     } else if (request.hasStorageReadRequest()) {
       await _ask('read ${request.storageReadRequest.path}');
+    } else if (request.hasAppStartRequest()) {
+      await _ask('start ${request.appStartRequest.name}');
+      throw StateError('not started');
     }
     return super.callRpcFrames(request, onFrame: onFrame);
   }
@@ -421,8 +425,9 @@ void main() {
     testWidgets('a row tapped is the file it shows', (tester) async {
       await startOpening(tester);
       await tap(tester, find.widgetWithText(FileTableRow, 'notes.txt'));
+      await tap(tester, find.widgetWithText(FileTableRow, 'b.fap'));
 
-      expect(flipper.asked, ['read /ext/notes.txt']);
+      expect(flipper.asked, ['read /ext/notes.txt', 'start /ext/b.fap']);
 
       flipper.listing!.complete();
 
