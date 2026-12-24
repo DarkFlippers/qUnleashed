@@ -8,9 +8,9 @@ import '../../../services/localization/l10n.dart';
 /// logs.
 ///
 /// A bar and not a line among the output, because it is true until something
-/// changes and has the one thing in it that changes it: [LinkService.cliStalled]
-/// says when, and it goes by itself. Not a toast, for the reason
-/// `AutoConnectHintCard` gives. #467.
+/// changes, and the button that changes it belongs beside it.
+/// [LinkService.cliStalled] says when, and it goes by itself. Not a toast, for
+/// the reason `AutoConnectHintCard` gives. #467.
 class CliStalledBar extends StatelessWidget {
   const CliStalledBar({
     super.key,

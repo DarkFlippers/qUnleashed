@@ -94,7 +94,8 @@ class LinkEntry {
 /// would be wrong even if there were. The condition also outlives the
 /// attempt: the port stays in `_UsbCable.autoTried` while it is present, so the
 /// Flipper that just failed is not dialled again until something changes - a
-/// replug, or Android handing the app that cable.
+/// replug, Android handing the app that cable, or Retry on a page that holds a
+/// CLI.
 /// From the user's side the cable does nothing, forever, with no explanation.
 ///
 /// So the failure is kept rather than only logged, and the device page shows
@@ -209,9 +210,11 @@ class _UsbCable {
   /// the take-back never happened - which is the hang #465 is about, rebuilt
   /// out of its own fix. #465.
   ///
-  /// [LinkService.usbHandedOver] is the other thing that removes a port:
-  /// Android handing the app a cable the user just confirmed is a fresh
-  /// question too.
+  /// Two other things remove a port, both by [LinkService._askAgain]: Android
+  /// handing the app a cable the user just confirmed
+  /// ([LinkService.usbHandedOver]), and the user asking for another try
+  /// ([LinkService.retryCli]). [LinkService.releaseCli] removes the ones the
+  /// restore put here.
   final Set<String> autoTried = {};
 
   /// The ports this cable has been seen on, of those still present.
@@ -475,7 +478,7 @@ class LinkService extends ChangeNotifier {
   AutoConnectFailure? get autoConnectFailure => _autoFailure;
 
   /// Puts the hint away. The condition may well still hold; the user has read
-  /// it. A cable is not dialled again until it is plugged in again, and the
+  /// it. A cable is not dialled again until something changes it, and the
   /// remembered Flipper is tried no more than [_maxRefusedDials] times in a
   /// row, so the hint is not raised again behind their back for long.
   void dismissAutoConnectFailure() {
@@ -487,10 +490,17 @@ class LinkService extends ChangeNotifier {
   /// Remembers one failed automatic attempt, and reports it - ADR 0013 §2.
   ///
   /// For the two auto-dials, which both run in [_autoDial]. A CLI restore that
-  /// fails is reported ([_reportAutoFailure]) and not remembered: the terminal
-  /// it was for is open and says so ([cliStalled]), and a hint about it on the
-  /// device page called a terminal an auto-connect, and took the place of a
-  /// real one the user had not read. #467.
+  /// fails is reported ([_reportAutoFailure]) and not remembered: the page it
+  /// was for is open and says so, and a hint about it on the device page called
+  /// a terminal an auto-connect, and took the place of a real one the user had
+  /// not read. Once that page is left, [releaseCli] has the cable dialled, and
+  /// a hint about that is true. #467.
+  ///
+  /// The hint goes up for a dial the user called off too, and says
+  /// "auto-connect failed". That is wrong, predates this, and wants the
+  /// remembered dial to grow the activity discipline the other two have -
+  /// which moves `LinkEntry.busy` on a connect path and is its own task, not
+  /// telemetry's.
   void _recordAutoFailure(
     String key,
     String name,
@@ -522,12 +532,6 @@ class LinkService extends ChangeNotifier {
   /// three paths. It is also what [_reconcileOnce] refuses to dial a cable
   /// again on; the Bluetooth tier stops on [_waitStopped], which the same
   /// Disconnect sets.
-  ///
-  /// The hint still goes up for a cancel, and says "auto-connect failed" when
-  /// the user is the one who called it off. That is wrong, predates this, and
-  /// wants the remembered dial to grow the activity discipline the other two
-  /// have - which moves `LinkEntry.busy` on a connect path and is its own
-  /// task, not telemetry's.
   void _reportAutoFailure(String key, Object error, StackTrace stack) {
     if (_userDisconnectedKey == key) return;
     reportConnectFailure(
@@ -889,8 +893,9 @@ class LinkService extends ChangeNotifier {
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
   /// taken back in CLI rather than RPC and the new channel goes to
-  /// [onChannel]. An attempt that fails goes to [onFailure]; whether another
-  /// will follow is [cliStalled]. [releaseCli] lets it go.
+  /// [onChannel]. An attempt that fails goes to [onFailure], and once it has
+  /// ended [cliStalled] says whether the app has given up. [releaseCli] lets
+  /// it go.
   void holdCli(
     FlipperCliChannel channel, {
     required void Function(FlipperCliChannel channel) onChannel,
@@ -909,38 +914,53 @@ class LinkService extends ChangeNotifier {
     }
   }
 
-  void releaseCli() => _cliHold = null;
-
-  /// Whether the held CLI is down and nothing will take it back by itself: a
-  /// cable is in, and there is none the restore may try ([_cliCandidates]).
+  /// Lets the CLI go, and gives the cables its restore could not open back to
+  /// auto-connect.
   ///
-  /// False with no cable in, because plugging one in is what the hold waits
-  /// for, and false while a cable is being opened. Read off what the restore
-  /// goes by rather than kept, so it cannot say one thing while the restore
-  /// does another. Until something changes only [retryCli] and a replug end it,
-  /// and the page that holds the CLI has to say so. #467.
+  /// The restore marks a cable as auto-connect's own, so that nothing dials it
+  /// into RPC underneath the terminal. With the terminal gone that mark would
+  /// keep the cable from being dialled until a replug, and nothing on the
+  /// device page would say so.
+  void releaseCli() {
+    final tried = _cliHold?.tried ?? const {};
+    _cliHold = null;
+    if (tried.isEmpty) return;
+    for (final cable in _usbCables.values) {
+      cable.autoTried.removeAll(tried);
+    }
+    _scheduleReconcile();
+  }
+
+  /// Whether the held CLI is down and nothing will take it back by itself: its
+  /// cable is in, or another the restore has tried is, and there is none left
+  /// that it may try ([_cliCandidates]).
+  ///
+  /// False with neither in, because plugging the Flipper in is what the hold
+  /// waits for, and false while a cable is being opened. Read off what the
+  /// restore goes by rather than kept, so it cannot say one thing while the
+  /// restore does another. It ends with [retryCli], a replug, another cable or
+  /// Android handing one over ([usbHandedOver]), and not by waiting, so the
+  /// page that holds the CLI has to say so. #467.
   bool get cliStalled {
     final hold = _cliHold;
-    if (hold == null || _usbPresent.isEmpty || hold.channel.isOpen) {
-      return false;
-    }
-    return _cliCandidates(hold).isEmpty &&
+    if (hold == null || hold.channel.isOpen) return false;
+    final own = hold.channel.device.id;
+    return _usbPresent.any((d) => d.id == own || hold.tried.contains(d.id)) &&
+        _cliCandidates(hold).isEmpty &&
         !_usbPresent.any((d) => _activity.containsKey('usb:${d.id}'));
   }
 
   /// Takes the held CLI back once more, because the user asked: every cable
-  /// that is in is a fresh question again.
+  /// that is in is a fresh question again. Does nothing unless [cliStalled].
   ///
   /// A cable the user disconnected is left alone while there is another to
   /// try, and is taken when it is the only one: they are asking for a terminal
   /// with nothing else in to open it on.
   void retryCli() {
     final hold = _cliHold;
-    if (hold == null) return;
+    if (hold == null || !cliStalled) return;
     _usbPresent.forEach(_askAgain);
-    if (_usbPresent.isNotEmpty && _cliCandidates(hold).isEmpty) {
-      _userDisconnectedKey = null;
-    }
+    if (_cliCandidates(hold).isEmpty) _userDisconnectedKey = null;
     notifyListeners();
     _scheduleReconcile();
   }
@@ -1391,7 +1411,7 @@ class LinkService extends ChangeNotifier {
   /// `FlipperClient.bleAddressConnectTimeout`, 30 s of a Flipper on the cable
   /// doing nothing. The reconcile cannot see the cable
   /// meanwhile, because it is the one awaiting the dial. So a reconcile asked
-  /// for while it is - by a USB event, by [usbHandedOver], by the sessions
+  /// for while it is - by a USB event, by [usbHandedOver] or [retryCli], by the sessions
   /// event of the dial reaching the radio, by a setting turned on - runs this
   /// instead, and it aborts the platform connect as a Disconnect does; the
   /// reconcile then dials the cable.
@@ -1530,11 +1550,18 @@ class LinkService extends ChangeNotifier {
       _reportAutoFailure(key, e, st);
       if (identical(_cliHold, hold)) {
         hold.onFailure(e);
-        // Another cable is in and not tried yet. A failed open usually emits
-        // sessions, which asks for the reconcile that tries it; one that
-        // opened the port and got no prompt emits nothing.
+        // Another cable is in and not tried yet. Asked for here, because an
+        // open refused before it had a session, at flipperlib's limit on them,
+        // emits nothing that would ask.
         if (_cliCandidates(hold).isNotEmpty) _scheduleReconcile();
       }
+      // flipperlib keeps the session when the port opened and no prompt came,
+      // and its next `openCli` hands back a channel on it without looking for
+      // one. So [retryCli] would call a terminal restored that answers nothing.
+      await guarded(
+        '[Link] close what a failed CLI restore left open',
+        () => _c.disconnectDevice(device.id, link: FlipperLink.usb),
+      );
     } finally {
       _setActivity(key, LinkActivity.idle);
     }
@@ -1681,7 +1708,7 @@ class _CliHold {
   /// start. Not the same question as `_UsbCable.autoTried`, which asks
   /// whether auto-connect has dialled a cable: #461 was what it cost to have
   /// one set answering both, since the launch dial fills that one and only an
-  /// unplug empties it, so a CLI channel that died with its cable still in
+  /// unplug emptied it then, so a CLI channel that died with its cable still in
   /// found no candidate at all - the restore declined, the USB branch skipped
   /// the same id, and the remembered Bluetooth Flipper was dialled while the
   /// user sat on the CLI page with a cable in hand.

@@ -51,8 +51,8 @@ class _FakeChannel implements FlipperCliChannel {
   @override
   bool isOpen = true;
 
-  /// The session faulted with the cable still in: flipperlib closes both
-  /// streams.
+  /// The session faulted with the cable still in: flipperlib closes
+  /// [connection], and the page then closes the channel, which closes [text].
   void die() {
     isOpen = false;
     unawaited(end());

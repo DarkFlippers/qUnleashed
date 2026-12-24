@@ -12,7 +12,7 @@ import '../page_card.dart';
 /// Auto-connect runs off a debounced timer, so there is no gesture to hang a
 /// dialog on, and a modal popping on a cable event would be wrong even if
 /// there were. It is also not a passing failure: the Flipper stays in
-/// `_autoTriedUsb` while it is plugged in, so nothing dials it again until
+/// `_UsbCable.autoTried` while it is plugged in, so nothing dials it again until
 /// something changes. A toast would fade while the condition did not.
 ///
 /// So this stays until the situation does, and it says the same sentence the

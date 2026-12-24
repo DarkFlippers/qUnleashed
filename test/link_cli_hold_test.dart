@@ -58,8 +58,8 @@ class _FakeChannel implements FlipperCliChannel {
 
 /// [FakeDialClient], plus the CLI half this file is about: an `openCli` that
 /// hands back a channel a case can kill, and that can be made to fail or to
-/// wait first. The dial's `connectThrows` and `parkConnect` come along and are
-/// never set in this file.
+/// wait first. The dial's `connectThrows` and `parkConnect` come along, for the
+/// cases where a Bluetooth dial has failed or is in the way.
 class _FakeCliClient extends FakeDialClient {
   /// Every `openCli`, in order.
   final List<_FakeChannel> opened = [];
@@ -570,6 +570,7 @@ void main() {
       client.plugged();
       await settle();
       expect(hold.failures, hasLength(1), reason: 'premise: it failed');
+      expect(links.cliStalled, isTrue, reason: 'premise: and was the last one');
       return (
         links: links,
         channel: hold.channel,
@@ -632,8 +633,11 @@ void main() {
       final hold = await stalledHold();
 
       client.cliThrows = null;
+      var said = 0;
+      hold.links.addListener(() => said++);
       hold.links.retryCli();
       expect(hold.links.cliStalled, isFalse, reason: 'it is being tried again');
+      expect(said, 1, reason: 'and the bar goes on the tap');
       await settle();
 
       expect(hold.handed, hasLength(1));
@@ -655,6 +659,45 @@ void main() {
       expect(hold.links.cliStalled, isTrue);
     });
 
+    // flipperlib keeps the session of an open that got no prompt, and hands a
+    // channel back on it at once the next time: a retry that asks nothing.
+    test('has left no session behind for the retry to pass off', () async {
+      await stalledHold();
+      expect(client.disconnects, ['usb:A']);
+    });
+
+    // The device page has no hint about a restore, so the cable must not be
+    // left where nothing dials it and nothing says so.
+    test('gives its cable back to auto-connect when it is let go', () async {
+      final hold = await stalledHold();
+      client.plugged();
+      await settle();
+      expect(client.dialled, isEmpty, reason: 'premise: not under a terminal');
+
+      hold.links.releaseCli();
+      await settle();
+
+      expect(client.dialled, ['usb:A']);
+    });
+
+    test('and when it is let go with the restore still running', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      final park = client.parkOpen = Completer<void>();
+      client.cliThrows = StateError('no transport');
+      hold.channel.die();
+      client.plugged();
+      await settle();
+      expect(client.asked, ['A'], reason: 'premise: the open is in flight');
+
+      links.releaseCli();
+      park.complete();
+      await settle();
+
+      expect(hold.failures, isEmpty, reason: 'nobody is there to be told');
+      expect(client.dialled, ['usb:A']);
+    });
+
     // The remembered Flipper is dialled once the restore has failed, and that
     // dial can hold the reconcile for 30 s.
     test('calls off a Bluetooth dial that is in the way', () async {
@@ -673,6 +716,8 @@ void main() {
       expect(client.dialled, [
         'ble:$reportedById',
       ], reason: 'premise: the dial is in flight');
+      expect(links.cliStalled, isTrue, reason: 'premise: Retry is offered');
+      client.disconnects.clear();
 
       client.cliThrows = null;
       links.retryCli();
@@ -695,11 +740,31 @@ void main() {
       expect(client.asked, ['A'], reason: 'premise: its own cable first');
       expect(links.cliStalled, isFalse, reason: 'B has not been tried');
 
-      // No USB event and no sessions: a prompt that never came emits neither.
+      // No USB event and no sessions: an open refused at flipperlib's limit on
+      // sessions emits neither.
       await settle();
 
       expect(client.asked, ['A', 'B']);
       expect(hold.handed.single.device.id, 'B');
+    });
+
+    test('tries every cable again when the user asks', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      client.present = [usb('A'), usb('B')];
+      client.cliThrows = StateError('no transport');
+      hold.channel.die();
+      client.plugged();
+      await settle();
+      await settle();
+      expect(client.asked, ['A', 'B']);
+      expect(links.cliStalled, isTrue);
+
+      links.retryCli();
+      await settle();
+      await settle();
+
+      expect(client.asked, ['A', 'B', 'A', 'B']);
     });
 
     group('and a cable the user disconnected', () {
@@ -708,6 +773,7 @@ void main() {
         final hold = await heldCliOnDialledCable(links);
 
         await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
+        expect(links.cliStalled, isFalse, reason: 'the channel is still open');
         hold.channel.die();
         client.plugged();
         await settle();
@@ -735,6 +801,41 @@ void main() {
         await settle(forReconcile: false);
 
         expect(client.asked, ['A', 'A']);
+      });
+
+      // Its own Flipper is on its way back, so there is nothing to ask for,
+      // and asking would open the terminal on the one they let go.
+      test('is not offered in place of one that is only away', () async {
+        final links = await serviceWith(bleAuto: false);
+        final hold = await heldCliOnDialledCable(links);
+        await links.disconnectDevice(usb('B'), id: 'B', link: FlipperLink.usb);
+        client.present = [usb('B')];
+        hold.channel.die();
+        client.plugged();
+        await settle();
+        expect(links.cliStalled, isFalse);
+
+        links.retryCli();
+        await settle(forReconcile: false);
+        expect(client.asked, isEmpty);
+      });
+
+      test('stays disconnected when a terminal opens on another', () async {
+        final links = await serviceWith(bleAuto: false);
+        client.present = [usb('A'), usb('B')];
+        client.plugged();
+        await settle();
+        await links.disconnectDevice(usb('B'), id: 'B', link: FlipperLink.usb);
+
+        final channel = _FakeChannel(usb('A'));
+        links.holdCli(channel, onChannel: (_) {}, onFailure: (_) {});
+        client.cliThrows = StateError('no transport');
+        channel.die();
+        client.plugged();
+        await settle();
+        await settle(forReconcile: false);
+
+        expect(client.asked, ['A']);
       });
 
       // The page opens its channel on flipperlib directly, so nothing else

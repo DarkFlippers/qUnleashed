@@ -423,7 +423,7 @@ void main() {
     test('a remembered dial the user calls off counts nowhere', () async {
       // The regression this group exists for: the remembered dial sets no
       // activity, so the abort reaches its catch like any other failure and
-      // filed an issue per cancel. `LinkService._recordAutoFailure` has the
+      // filed an issue per cancel. `LinkService._reportAutoFailure` has the
       // mechanism and ADR 0013 the decision.
       links = await serviceWith(bleAuto: true);
       await KnownDevicesStore.instance.remember(ble('b1'));
