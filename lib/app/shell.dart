@@ -107,8 +107,7 @@ class _AppShellState extends State<AppShell> {
       // ADR 0013 §1's one-time notice, raised here because here is the first
       // frame on the one entry point that has a window: `_initCore` must never
       // throw and has no UI, and `widgetMain()`'s headless isolate never
-      // reaches this widget at all. A notice marked shown there would be a
-      // notice the user never saw.
+      // reaches this widget at all.
       //
       // `guarded` because a post-frame callback is a void slot: the future
       // would otherwise be dropped and a rejection would land as `[uncaught]`

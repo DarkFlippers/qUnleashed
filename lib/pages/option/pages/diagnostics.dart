@@ -18,9 +18,8 @@ import '../diagnostics_scope.dart';
 ///
 /// A `StatelessWidget` for the same reason: the page held state only to keep a
 /// snapshot of the log, and reads the switch through [DiagnosticsScope] so the
-/// row redraws when anything else changes it — the one-time notice's **Turn it
-/// off** being the case that matters, since that is dismissed over whatever
-/// screen is showing.
+/// row redraws when anything else changes it — the one-time notice being the
+/// case that matters, since that is answered over whatever screen is showing.
 ///
 /// What a user gives up is worth stating plainly, because it is real: with
 /// reporting off, or in a build with no DSN, nothing records a failure that the

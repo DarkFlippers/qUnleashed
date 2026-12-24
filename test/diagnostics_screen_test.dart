@@ -15,20 +15,33 @@ import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
+
 /// The switch the screen draws, fresh per test.
 ///
-/// Returned through a variable rather than passed back, because the two tests
-/// that drive the switch want to read it after a tap.
+/// Returned through a variable rather than passed back, because the tests that
+/// drive the switch want to read it after a tap.
 DiagnosticsSettings? lastSettings;
 
-Widget wrap(Widget child, {DiagnosticsSettings? settings}) {
-  lastSettings = settings ?? DiagnosticsSettings();
-  return MaterialApp(
-    theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-    // The real app mounts this in `MaterialApp.builder` so a pushed route is
-    // inside it; here the page *is* the home, so wrapping it is the same scope
-    // with less ceremony.
-    home: DiagnosticsScope(notifier: lastSettings!, child: child),
+/// Pumps the page over settings that have been read.
+///
+/// The page never reads them itself: `Telemetry.start` has done it by the time
+/// there is a window. A page pumped over an unread object shows nobody's
+/// answer, whatever the store holds.
+Future<void> pumpPage(WidgetTester tester) async {
+  final settings = lastSettings = DiagnosticsSettings();
+  await settings.load();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+      // The real app mounts this in `MaterialApp.builder` so a pushed route is
+      // inside it; here the page *is* the home, so wrapping it is the same
+      // scope with less ceremony.
+      home: DiagnosticsScope(
+        notifier: settings,
+        child: const DiagnosticsSettingsPage(),
+      ),
+    ),
   );
 }
 
@@ -57,14 +70,25 @@ bool switchValue(WidgetTester tester, String title) =>
 
 void main() {
   setUp(() {
-    // The switch reads preferences on its first build. Without a mock store
-    // every test would log a load failure, and the one asserting the default
-    // would be passing on the fallback rather than on the read.
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Somebody who said yes, because that is who has both rows to look at.
+    SharedPreferences.setMockInitialValues(answeredYes);
   });
 
-  testWidgets('is on, and says what is never sent', (tester) async {
-    await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+  testWidgets('is off for who said no, with no replay row under it', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(answeredNo);
+    await pumpPage(tester);
+    await tester.pumpAndSettle();
+
+    expect(switchValue(tester, l10nGlobal.diagnosticsShareTitle), isFalse);
+    expect(find.text(l10nGlobal.diagnosticsReplayTitle), findsNothing);
+  });
+
+  testWidgets('is on for who said yes, and says what is never sent', (
+    tester,
+  ) async {
+    await pumpPage(tester);
     await tester.pumpAndSettle();
 
     expect(find.text(l10nGlobal.diagnosticsShareTitle), findsOneWidget);
@@ -77,7 +101,7 @@ void main() {
   testWidgets('turning it off moves the switch and the stored value', (
     tester,
   ) async {
-    await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+    await pumpPage(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(switchFor(l10nGlobal.diagnosticsShareTitle));
@@ -86,15 +110,15 @@ void main() {
     expect(switchValue(tester, l10nGlobal.diagnosticsShareTitle), isFalse);
     expect(lastSettings!.shareLogs, isFalse);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('diagnostics.share_logs'), isFalse);
+    expect(prefs.getBool('diagnostics.consent'), isFalse);
   });
 
   testWidgets('a value changed from elsewhere redraws the row', (tester) async {
-    // The one-time notice's **Turn it off** is dismissed over whatever screen
-    // is showing, so the row has to follow the object rather than hold its own
-    // copy. A page keeping the value in its own state passes every test above
-    // and fails only this one.
-    await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+    // The one-time notice is answered over whatever screen is showing, so the
+    // row has to follow the object rather than hold its own copy. A page
+    // keeping the value in its own state passes every test above and fails
+    // only this one.
+    await pumpPage(tester);
     await tester.pumpAndSettle();
 
     await lastSettings!.setShareLogs(false);
@@ -110,7 +134,7 @@ void main() {
     // the row's `onTap` is wired at all - it is easy to leave a
     // `GroupedCardList` without one and never notice, because the switch still
     // works.
-    await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+    await pumpPage(tester);
     await tester.pumpAndSettle();
 
     await tester.tap(find.text(l10nGlobal.diagnosticsShareTitle));
@@ -121,7 +145,7 @@ void main() {
 
   group('the replay row', () {
     testWidgets('is on, and says what is blacked out of it', (tester) async {
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
 
       expect(find.text(l10nGlobal.diagnosticsReplayTitle), findsOneWidget);
@@ -134,7 +158,7 @@ void main() {
     testWidgets('turning it off stores the choice and leaves sharing on', (
       tester,
     ) async {
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
 
       await tester.tap(switchFor(l10nGlobal.diagnosticsReplayTitle));
@@ -152,7 +176,7 @@ void main() {
       // Rather than sitting there disabled. With nothing being sent there is
       // nothing for a replay to attach to, and a switch that does nothing is
       // worse than no switch.
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
       expect(find.text(l10nGlobal.diagnosticsReplayTitle), findsOneWidget);
 
@@ -165,12 +189,7 @@ void main() {
     testWidgets('comes back where the user left it', (tester) async {
       // The value survives the row being hidden, so turning sharing back on
       // does not quietly re-enable a replay somebody switched off.
-      //
-      // Set through the object rather than seeded into the preference store:
-      // `getInstance` caches per isolate, so a `setMockInitialValues` in a
-      // test body lands after the store this page already read and the case
-      // passes on the default it was trying to override.
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
       await lastSettings!.setShareReplay(false);
       await tester.pumpAndSettle();
@@ -188,7 +207,7 @@ void main() {
     ) async {
       // The `onTap` is keyed by row now, so the two rows can and did route to
       // the same switch - this is what catches that.
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
 
       await tester.tap(find.text(l10nGlobal.diagnosticsReplayTitle));
@@ -212,7 +231,7 @@ void main() {
       // override held across the test fails it. The variant brackets the
       // body properly. Every other case here needs no variant because a
       // widget test already runs as Android.
-      await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+      await pumpPage(tester);
       await tester.pumpAndSettle();
 
       expect(find.text(l10nGlobal.diagnosticsShareTitle), findsOneWidget);
@@ -224,7 +243,7 @@ void main() {
     // The screen's whole former purpose. Asserted rather than assumed, because
     // leaving one of these behind would be a button that reads from a buffer
     // that no longer exists.
-    await tester.pumpWidget(wrap(const DiagnosticsSettingsPage()));
+    await pumpPage(tester);
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.copy_all_outlined), findsNothing);

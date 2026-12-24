@@ -13,6 +13,7 @@ import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
@@ -36,13 +37,10 @@ import 'view_size.dart';
 /// #415 that read is `notifierOf` and the switch reaches the shell by no route
 /// at all, which is what the case below asserts.
 ///
-/// **§1's notice sheet is on screen in every case in this file**, which no
-/// case here arranged - `setUp(resetFirmwareState)` is what raises it, and
-/// that fixture's own doc now says so for all fourteen of its callers.
-/// Measured here: `loaded=true` and one `BottomSheet`. It costs these cases
-/// nothing, because every witness is read off a widget rather than tapped, and
-/// 'and the notice it raises moves the switch the app is holding' taps it on
-/// purpose. A case added at a shorter height should expect to meet it.
+/// **§1's question is on screen in one case in this file**, which puts it there
+/// on purpose: 'and the notice it raises moves the switch the app is holding'.
+/// Every other case starts from `setUp(resetFirmwareState)`, whose store has it
+/// answered.
 ///
 /// `AppShell` holds the whole app: a `FlipperRootScaffold` whose `child` is an
 /// `IndexedStack` carrying every tab the user has visited, all of them still
@@ -438,11 +436,11 @@ void main() {
     final groupsBefore = scaffoldIn(tester).railGroups;
 
     // **The stimulus is witnessed, not its end state**, and the first draft
-    // got that wrong: it asserted `shareLogs` was false afterwards, which
-    // `setShareLogs` also satisfies by returning at its own guard when the
-    // value has not changed - notifying nothing. Under that guard the identity
-    // assertion below holds for free, whatever `notifierOf` does. Measured:
-    // with a `setShareLogs(false)` ahead of this one and #415's own defect put
+    // got that wrong: it asserted `shareLogs` had the new value afterwards,
+    // which `setShareLogs` also satisfies by returning at its own guard when
+    // the value has not changed - notifying nothing. Under that guard the
+    // identity assertion below holds for free, whatever `notifierOf` does.
+    // Measured: with the same call ahead of this one and #415's own defect put
     // back, the case passed; with the counter, it fails on this line.
     //
     // The identity witness is live only because of the tab tap in the case
@@ -454,12 +452,14 @@ void main() {
     settings.addListener(() => notified++);
 
     // Awaited, not `unawaited`: this file's `setUp(resetFirmwareState)`
-    // installs an empty `SharedPreferences` mock, so the write completes
+    // installs a `SharedPreferences` mock, so the write completes
     // rather than hanging - which the first draft had backwards. It notifies
     // before it writes either way, deliberately and for the reason its own doc
     // gives; awaiting is just the spelling that does not ask the reader to
     // take that on trust.
-    await settings.setShareLogs(false);
+    //
+    // To on, because the fixture's user has said no.
+    await settings.setShareLogs(true);
     await tester.pumpAndSettle();
 
     expect(
@@ -490,15 +490,23 @@ void main() {
     // case in this file, in `diagnostics_notice_test.dart` and in
     // `diagnostics_screen_test.dart` stays green.
     //
-    // What that costs is §1's one promise: **Turn it off** would call
-    // `setShareLogs(false)` on an object `Telemetry` does not listen to, so
-    // reporting carries on - and `markNoticeShown` still writes the
-    // preference, so the offer never comes back. Found by review rather than
-    // by a failure, which is the point of the case.
+    // What that costs is the answer: **Allow** would land on an object
+    // `Telemetry` does not listen to, so nothing is reported for the rest of
+    // the run - and the preference is still written, so the question never
+    // comes back. Found by review rather than by a failure, which is the point
+    // of the case.
     //
     // `diagnostics_notice_test.dart` cannot cover this: it raises the notice
     // from a host of its own, deliberately, so the shell-to-notice wiring has
     // no coverage there by construction.
+    //
+    // A user who has not answered, and no animations: the ladybird above the
+    // question walks until there is an answer, and `pumpAndSettle` would wait
+    // for it.
+    SharedPreferences.setMockInitialValues(const {});
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final settings = DiagnosticsSettings();
     final (device, _) = await pumpApp(
       tester,
@@ -507,25 +515,18 @@ void main() {
     );
 
     expect(
-      find.text(l10nGlobal.diagnosticsNoticeTitle),
+      find.text(l10nGlobal.diagnosticsConsentTitle),
       findsOneWidget,
-      reason: "the shell did not raise ADR 0013 §1's notice at all",
+      reason: "the shell did not raise ADR 0013 §1's question at all",
     );
-    expect(
-      settings.shareLogs,
-      isTrue,
-      reason:
-          'sharing was already off, so the tap below cannot move anything - '
-          'and if §1 was reversed deliberately, diagnostics_notice_test.dart '
-          'owns that decision and is where to change it first',
-    );
+    expect(settings.consent, isNull);
 
-    await tester.tap(find.text(l10nGlobal.diagnosticsNoticeTurnOff));
+    await tester.tap(find.text(l10nGlobal.diagnosticsConsentAllow));
     await tester.pumpAndSettle();
 
     expect(
       settings.shareLogs,
-      isFalse,
+      isTrue,
       reason:
           'the notice moved a different DiagnosticsSettings - the one the '
           'shell read is not the one the app and Telemetry hold',
@@ -681,7 +682,10 @@ void main() {
     // forgotten at the next launch, which no other case starts. This holds
     // `QUnleashedApp` to the shell; `main()`'s half is the source check in
     // `rail_settings_test.dart`.
-    SharedPreferences.setMockInitialValues(const {'nav.rail_expanded': false});
+    SharedPreferences.setMockInitialValues(const {
+      ...answeredNo,
+      'nav.rail_expanded': false,
+    });
     final rail = RailSettings();
     await rail.load();
 

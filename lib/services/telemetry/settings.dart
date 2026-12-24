@@ -6,55 +6,27 @@ import '../prefs_reader.dart';
 import '../settings/persist.dart';
 import '../settings/store.dart';
 
-/// Whether the app shares what fails with the people who wrote it.
+/// What the user answered when the app asked to report what fails.
 ///
-/// One switch, on by default, sending automatically -
-/// [ADR 0013 §1](../../../docs/adr/0013-observability-with-sentry.md). Not a
-/// consent record: reporting is already running while the notice that explains
-/// it is on screen, which is what makes it a notice and not a gate.
+/// Nothing is reported until there is an answer -
+/// [ADR 0013 §1](../../../docs/adr/0013-observability-with-sentry.md). One key
+/// carries all three states: absent is a question nobody has answered,
+/// which sends nothing and is asked at the next launch, and the two values are
+/// the two buttons. Settings → Diagnostics moves the same key.
+///
+/// It replaced a pair, `diagnostics.share_logs` and
+/// `diagnostics.notice_shown`, which are left on the disk unread. An answer
+/// given under those was given to a notice that said sharing was already on,
+/// so it is asked again - once, of everybody, whatever it was.
 ///
 /// Constructed rather than a `static final instance`, unlike the three
 /// preference stores it is a sibling of. Those are the legacy shape CLAUDE.md
-/// names, and the switch has exactly one reader in `_initCore` plus one in the
+/// names, and this has exactly one reader in `_initCore` plus one in the
 /// settings screen, so passing it is cheap here where retrofitting the other
 /// three would be a task of its own.
 class DiagnosticsSettings extends PrefsBackedSettings {
-  static const String _shareLogsKey = 'diagnostics.share_logs';
+  static const String _consentKey = 'diagnostics.consent';
   static const String _replayKey = 'diagnostics.share_replay';
-  static const String _noticeShownKey = 'diagnostics.notice_shown';
-
-  /// On, and the direction of that default is the decision rather than a
-  /// convenience. §1: an opt-in crash reporter on a tool with this audience
-  /// collects from a single-digit share of installs, which is not enough
-  /// reports to find a fault in a BLE stack on a handset nobody on the
-  /// project owns.
-  static const bool _defaultShareLogs = true;
-
-  /// Named for the same reason as its sibling, and pointing the other way:
-  /// [onLoadFailed] and [noticeShown] each argue why. Written as a literal in
-  /// three places before, which is how two defaults that must differ come to
-  /// agree by accident.
-  static const bool _defaultNoticeShown = false;
-
-  /// On, which is §1's decision and not an oversight - and it is the masks in
-  /// `options.dart` that make it defensible, because of what "errors only"
-  /// does and does not mean.
-  ///
-  /// A replay is only **sent** when something already failed. It is
-  /// **recorded** continuously: `onErrorSampleRate` above zero starts the
-  /// native recorder at init, and the frames go into a rolling buffer that is
-  /// discarded unless an error arrives. So this default is not the same trade
-  /// [_defaultShareLogs] makes - that one costs nothing until a failure, this
-  /// one costs a masked screen capture all the time the app is up on Android
-  /// and iOS.
-  ///
-  /// What makes it still the right default is that the masking runs at capture
-  /// time, so the buffer never holds tag bytes, a pulse plot or the device
-  /// screen in the first place; the alternative is too few reports to find a
-  /// fault on a handset nobody on the project owns. The user is told this in
-  /// `diagnosticsReplaySubtitle` rather than left to infer it from the word
-  /// "errors".
-  static const bool _defaultShareReplay = true;
 
   /// Whether replay can record on this platform at all.
   ///
@@ -81,75 +53,103 @@ class DiagnosticsSettings extends PrefsBackedSettings {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  bool _shareLogs = _defaultShareLogs;
-  bool _shareReplay = _defaultShareReplay;
-  bool _noticeShown = _defaultNoticeShown;
+  bool? _consent;
+  bool? _shareReplay;
 
-  bool get shareLogs => _shareLogs;
+  /// The answer, or null while there is none.
+  ///
+  /// Null is what makes the notice due, and it is not a "no": the difference
+  /// is only whether the question is asked again.
+  bool? get consent => _consent;
+
+  /// Whether anything may be sent. False without an answer.
+  bool get shareLogs => _consent ?? false;
 
   /// Whether a replay of the seconds before a failure goes with it.
   ///
-  /// §1's "second switch of its own", and subordinate to [shareLogs] rather
-  /// than independent of it: with sharing off the SDK is not running, so
-  /// nothing is captured either, and there would be nothing for a replay to be
-  /// attached to in any case. The Diagnostics screen leaves this row out in
-  /// that state rather than showing a control that does nothing.
+  /// Subordinate to [shareLogs] rather than independent of it: with sharing
+  /// off the SDK is not running, so nothing is recorded and there is nothing
+  /// for a recording to be attached to. The Diagnostics screen leaves this row
+  /// out in that state rather than showing a control that does nothing.
   ///
-  /// On, this is what the user is consenting to: a continuously recorded,
-  /// masked buffer of the screen, uploaded only when something fails. See
-  /// [_defaultShareReplay].
-  bool get shareReplay => _shareReplay;
+  /// **False when nothing is stored**, for the same reason [shareLogs] is. A
+  /// recording is only *sent* when something already failed, but it is *made*
+  /// the whole time the app is open: `onErrorSampleRate` above zero starts the
+  /// native recorder at init and the frames go into a rolling buffer. So it
+  /// needs an answer of its own, and [answer] stores one either way.
+  bool get shareReplay => _shareReplay ?? false;
 
-  /// Whether §1's one-time notice has been put in front of this user.
+  /// Where the notice's recording switch starts.
   ///
-  /// False on a fresh install, and false for everyone already running the app
-  /// when this shipped - which is exactly §1's "once more for existing users
-  /// after the update that carries this", with no second flag and no version
-  /// comparison. The key is written the first time the notice is raised and
-  /// never read again after that.
-  ///
-  /// Defaults to false, so a store that will not open means the notice is
-  /// shown again rather than skipped. The direction is deliberate and it is
-  /// the opposite of [shareLogs]'s: being told twice is a nuisance, never
-  /// being told is the failure that matters.
-  bool get noticeShown => _noticeShown;
+  /// On, unless the user has already said no to it - under the previous
+  /// notice, or in Settings. Asking everybody once more must not turn a
+  /// recording back on for somebody who found the switch and used it.
+  bool get offerReplay => _shareReplay ?? true;
 
   @override
   void readFrom(PrefsReader reader) {
-    _shareLogs = reader.or(_shareLogsKey, _defaultShareLogs);
-    _shareReplay = reader.or(_replayKey, _defaultShareReplay);
-    _noticeShown = reader.or(_noticeShownKey, _defaultNoticeShown);
+    final consent = reader.orNull<bool>(_consentKey);
+    final shareReplay = reader.orNull<bool>(_replayKey);
     reader.report('[Diagnostics]');
+
+    // An answer that beat the read keeps. A store that would not open at
+    // launch leaves the read free to be tried again, and the first thing to
+    // try it is `Telemetry.start`, from inside the notification that **Allow**
+    // was tapped - before the answer has reached the disk. Reading then would
+    // put the question back over the answer.
+    if (chosen) return;
+    _consent = consent;
+    _shareReplay = shareReplay;
   }
 
-  /// **Reports rather than going quiet**, which is the opposite of what the
-  /// consent shape this reversed would have needed.
+  /// Leaves the question unanswered, so nothing is sent.
   ///
-  /// [loaded] stays false and [shareLogs] stays at its initialiser, so a
-  /// preference store that will not open leaves reporting on. Under consent a
-  /// failed read had to mean "no" — there was no answer, and acting without
-  /// one is the thing consent forbids. On by default inverts that: the
-  /// setting the user never changed is the one that was already in force, and
-  /// a broken store is not them turning it off.
-  ///
-  /// So nothing downstream gates on [loaded]. `Telemetry.start` reads
-  /// [shareLogs] directly for that reason.
+  /// This read the other way while reporting was on by default: the setting
+  /// nobody had touched was the one in force, and a broken store was not the
+  /// user turning it off. Now there is no answer to fall back on, and acting
+  /// without one is what [consent] exists to prevent. The cost is a user whose
+  /// preference file is broken for good, who is asked at every launch.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(
-      '[Diagnostics] load failed, reporting stays on: '
+      '[Diagnostics] load failed, nothing is reported until it is answered: '
       '${LogService.describe(error, stack)}',
     );
   }
 
   @override
   void resetFields() {
-    _shareLogs = _defaultShareLogs;
-    _shareReplay = _defaultShareReplay;
-    _noticeShown = _defaultNoticeShown;
+    _consent = null;
+    _shareReplay = null;
   }
 
-  /// Applies the choice to this object and persists it, in that order.
+  /// Records what was tapped in the notice, both halves of it at once.
+  ///
+  /// One call and one notification, because `Telemetry` starts from the
+  /// notification: told of the consent first and of the recording second, it
+  /// would bring the recorder up for somebody who had just switched it off.
+  ///
+  /// The recording is stored before the consent for the same reason at the
+  /// next launch. A process that dies between the two, or a store that takes
+  /// neither, is a question still unanswered rather than an answer with half
+  /// of it missing.
+  ///
+  /// Refusing stores the recording as off too, whatever its switch said.
+  /// Turning sharing on later, in Settings, is then turning on what that
+  /// switch says and not a recording as well.
+  Future<void> answer({required bool allow, required bool replay}) async {
+    _consent = allow;
+    if (replaySupported) _shareReplay = allow && replay;
+    markChosen();
+    notifyListeners();
+    if (replaySupported && !await _persistReplay(allow && replay)) return;
+    await _persistConsent(allow);
+  }
+
+  /// Applies the Settings switch to this object and persists it, in that order.
+  ///
+  /// The same key [answer] writes, so moving the switch is an answer: a user
+  /// who gets there before the notice does is not asked.
   ///
   /// Listeners fire before the write lands, which is deliberate and is what
   /// `persistSetting` exists for: the switch stays where the user put it and
@@ -161,13 +161,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// switch knows nothing about Sentry - and so this stays testable without
   /// the SDK.
   Future<void> setShareLogs(bool value) async {
-    if (value == _shareLogs) return;
-    _shareLogs = value;
+    if (value == _consent) return;
+    _consent = value;
+    markChosen();
     notifyListeners();
-    await persistSetting(
-      'share logs with developers',
-      (prefs) => prefs.setBool(_shareLogsKey, value),
-    );
+    await _persistConsent(value);
   }
 
   /// Applies the replay choice to this object and persists it.
@@ -181,29 +179,16 @@ class DiagnosticsSettings extends PrefsBackedSettings {
     if (value == _shareReplay) return;
     _shareReplay = value;
     notifyListeners();
-    await persistSetting(
-      'send a replay with a failure',
-      (prefs) => prefs.setBool(_replayKey, value),
-    );
+    await _persistReplay(value);
   }
 
-  /// Records that the notice has been seen, so it never appears again.
-  ///
-  /// Called when it is raised rather than when it is answered. §1: the app is
-  /// usable behind it and dismissing it is the same as **Got it**, so there is
-  /// no answer to wait for - and a notice that only counts as shown once
-  /// somebody taps a button is a notice that comes back forever for anyone who
-  /// swipes it away.
-  ///
-  /// No listeners are notified. Nothing on screen is drawn from this, and the
-  /// one thing that reads it has already read it by the time this runs -
-  /// notifying would rebuild the tree underneath a sheet that is opening.
-  Future<void> markNoticeShown() async {
-    if (_noticeShown) return;
-    _noticeShown = true;
-    await persistSetting(
-      'the diagnostics notice has been shown',
-      (prefs) => prefs.setBool(_noticeShownKey, true),
-    );
-  }
+  Future<bool> _persistConsent(bool value) => persistSetting(
+    'share logs with developers',
+    (prefs) => prefs.setBool(_consentKey, value),
+  );
+
+  Future<bool> _persistReplay(bool value) => persistSetting(
+    'send a replay with a failure',
+    (prefs) => prefs.setBool(_replayKey, value),
+  );
 }

@@ -47,12 +47,14 @@ class Telemetry {
   /// Follows [settings] from construction, not from a successful [start].
   ///
   /// The listener used to go on inside `start()`'s success block and come off
-  /// in `stop()`, which made the switch **one-way, once, per process**: the
-  /// §1 notice's **Turn it off** called `stop()`, which removed the listener,
-  /// so turning it back on afterwards did nothing at all - and a launch whose
+  /// in `stop()`, which made the switch **one-way, once, per process**:
+  /// turning sharing off called `stop()`, which removed the listener, so
+  /// turning it back on afterwards did nothing at all - and a launch whose
   /// stored answer was already off returned before registering anything, so
   /// the same was true for the whole session. The row showed on, the
-  /// preference persisted as on, and nothing reported until a restart.
+  /// preference persisted as on, and nothing reported until a restart. A
+  /// first launch is that second case for everybody now: `start` returns
+  /// without an answer, and **Allow** reaches this object only through here.
   ///
   /// Registering here instead means the listener's lifetime is the object's.
   /// `_running` carries whether the SDK is up; it must not also carry whether
@@ -272,14 +274,23 @@ class Telemetry {
     _settlingToward = true;
     _settlingTowardReplay = settings.shareReplay;
     try {
-      // Never gated on `loaded`. A preference store that will not open leaves
-      // the switch at its default, which is on -
-      // DiagnosticsSettings.onLoadFailed has the argument for why that
-      // direction is right now that this is not consent.
+      // The gate, and it is here rather than at the call in `_initCore` so
+      // that every path through this has it: `widgetMain()`'s isolate has no
+      // window to ask in and reports nothing until the app has asked, with no
+      // code of its own. A store that will not open is a question without an
+      // answer - DiagnosticsSettings.onLoadFailed.
+      //
+      // Whoever answers does not have to come back here. The listener this
+      // object registers at construction starts it from **Allow**.
       await settings.load();
+      // Read again, now that there is something to read. The one above is the
+      // value before the store was opened, which is off whatever is stored -
+      // and a switch turned off while `_init` runs would then look like a
+      // switch that had never moved, with the recorder left on.
+      _settlingTowardReplay = settings.shareReplay;
       final plan = TelemetryPlan(
         dsn: dsn,
-        shareLogs: settings.shareLogs,
+        consent: settings.consent,
         shareReplay: settings.shareReplay,
         stamp: await BuildIdentity.resolve(),
         nativeDatabasePath: await _databasePath(),

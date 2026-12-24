@@ -1,20 +1,24 @@
-// ADR 0013 §1's one-time notice: what it says, what its two actions do, and
-// above all that it is a notice rather than a gate.
+// ADR 0013 §1's question: that nothing is shared before it is answered, that
+// there is no way past it, and that what was tapped is what is stored.
 //
-// The three failures worth holding are all about "one time". Shown again at
-// every launch is the one a user would report; never shown at all is the one
-// that matters legally and that nobody would report; and shown but not
-// recorded because the user swiped it away rather than tapping is the one that
-// looks like the first.
+// The failures worth holding are the quiet ones. Asked again at every launch
+// is the one a user would report. A question that a swipe or Back can close
+// without an answer, or one that shares while it is still on the screen, is
+// the one that matters and that nobody would.
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/open_url.dart';
 import 'package:qunleashed/pages/option/diagnostics_notice.dart';
+import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'unopenable_prefs.dart';
+import 'view_size.dart';
 
 /// A screen that raises the notice from its first frame, the way `AppShell`
 /// does.
@@ -23,6 +27,7 @@ import 'unopenable_prefs.dart';
 /// whole app - archive controller, push service, home-widget channels - and
 /// none of it is what this is about. What is reproduced is the one thing that
 /// matters, a post-frame callback with a context inside a Navigator.
+/// `shell_rebuild_test.dart` holds the shell to the same window.
 class _NoticeHost extends StatefulWidget {
   const _NoticeHost(this.settings);
 
@@ -45,131 +50,417 @@ class _NoticeHostState extends State<_NoticeHost> {
   Widget build(BuildContext context) => const Scaffold(body: SizedBox());
 }
 
-Widget wrap(DiagnosticsSettings settings) => MaterialApp(
-  theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-  home: _NoticeHost(settings),
-);
-
 void main() {
+  final l10n = l10nGlobal;
+
+  Finder question() => find.text(l10n.diagnosticsConsentTitle).hitTestable();
+  Finder allow() => find.text(l10n.diagnosticsConsentAllow).hitTestable();
+  Finder refuse() => find.text(l10n.diagnosticsConsentRefuse).hitTestable();
+  Finder continues() => find.text(l10n.commonContinue).hitTestable();
+  bool recording(WidgetTester tester) =>
+      tester.widget<Switch>(find.byType(Switch)).value;
+
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  Finder notice() => find.text(l10nGlobal.diagnosticsNoticeTitle);
-
-  testWidgets('a fresh install is told what is sent and what never is', (
-    tester,
-  ) async {
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
-
-    expect(notice(), findsOneWidget);
-    expect(find.text(l10nGlobal.diagnosticsNoticeBody), findsOneWidget);
-    // The one claim a user of this app cannot check for themselves.
-    expect(l10nGlobal.diagnosticsNoticeBody, contains('never sent'));
-    // No consent is being asked for, so there is no refusing action - only an
-    // acknowledgement and a way out.
-    expect(find.text(l10nGlobal.commonGotIt), findsOneWidget);
-    expect(find.text(l10nGlobal.diagnosticsNoticeTurnOff), findsOneWidget);
-  });
-
-  testWidgets('reporting is already on while the notice is on screen', (
-    tester,
-  ) async {
-    // This is the difference between a notice and a gate, and it is the whole
-    // of §1's reversal. If this ever inverts, the decision has changed and the
-    // ADR has to change with it.
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
-
-    expect(notice(), findsOneWidget);
-    expect(settings.shareLogs, isTrue);
-  });
-
-  testWidgets('Got it closes it and leaves sharing on', (tester) async {
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text(l10nGlobal.commonGotIt));
-    await tester.pumpAndSettle();
-
-    expect(notice(), findsNothing);
-    expect(settings.shareLogs, isTrue);
-  });
-
-  testWidgets('Turn it off closes it and turns sharing off', (tester) async {
-    // One tap at the moment the user is being told, rather than a hunt through
-    // Settings afterwards.
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text(l10nGlobal.diagnosticsNoticeTurnOff));
-    await tester.pumpAndSettle();
-
-    expect(notice(), findsNothing);
-    expect(settings.shareLogs, isFalse);
+  Future<Map<String, Object?>> onDisk() async {
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('diagnostics.share_logs'), isFalse);
-  });
+    return {for (final key in prefs.getKeys()) key: prefs.get(key)};
+  }
 
-  testWidgets('somebody who has seen it is not shown it again', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'diagnostics.notice_shown': true,
+  /// Pumps the host and lets the window finish opening.
+  ///
+  /// With animations off, or the ladybird would walk for as long as
+  /// `pumpAndSettle` was prepared to wait. `ladybird_scene_test.dart` has it
+  /// walking.
+  Future<DiagnosticsSettings> pumpNotice(
+    WidgetTester tester, {
+    Locale? locale,
+  }) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final settings = DiagnosticsSettings();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        locale: locale,
+        localizationsDelegates: L10n.localizationsDelegates,
+        supportedLocales: L10n.supportedLocales,
+        home: _NoticeHost(settings),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return settings;
+  }
+
+  /// Scrolls to the switch first: the test font is wide enough to push it
+  /// under the buttons at the default size of a test window.
+  Future<void> tapSwitch(WidgetTester tester) async {
+    await tester.ensureVisible(find.byType(Switch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+  }
+
+  group('while the question is open', () {
+    testWidgets('nothing is shared, and nothing is stored', (tester) async {
+      final settings = await pumpNotice(tester);
+
+      expect(question(), findsOneWidget);
+      expect(settings.consent, isNull);
+      expect(settings.shareLogs, isFalse);
+      expect(settings.shareReplay, isFalse);
+      expect(await onDisk(), isEmpty);
     });
-    await tester.pumpWidget(wrap(DiagnosticsSettings()));
-    await tester.pumpAndSettle();
 
-    expect(notice(), findsNothing);
+    testWidgets('it says what is sent, what never is, and where to change it', (
+      tester,
+    ) async {
+      await pumpNotice(tester);
+
+      for (final text in [
+        l10n.diagnosticsConsentBody,
+        l10n.diagnosticsConsentGet,
+        l10n.diagnosticsConsentNever,
+        l10n.diagnosticsConsentRecording,
+        l10n.diagnosticsConsentChange,
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: text);
+      }
+    });
+
+    testWidgets('the two answers are the same size', (tester) async {
+      // Refusing must not be the smaller target, and it is one careless
+      // `Expanded` away.
+      await pumpNotice(tester);
+      Size sizeOf(String label) => tester.getSize(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(OutlinedButton),
+        ),
+      );
+      expect(
+        sizeOf(l10n.diagnosticsConsentRefuse),
+        sizeOf(l10n.diagnosticsConsentAllow),
+      );
+    });
+
+    testWidgets('a tap outside does not close it', (tester) async {
+      sizeView(tester, const Size(1200, 900));
+      final settings = await pumpNotice(tester);
+
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+
+      expect(question(), findsOneWidget);
+      expect(settings.consent, isNull);
+    });
+
+    testWidgets('nor does the system Back', (tester) async {
+      final settings = await pumpNotice(tester);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(question(), findsOneWidget);
+      expect(settings.consent, isNull);
+    });
+
+    testWidgets('nor a swipe down, nor Escape', (tester) async {
+      sizeView(tester, const Size(400, 900));
+      final settings = await pumpNotice(tester);
+
+      await tester.fling(question(), const Offset(0, 600), 3000);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      expect(question(), findsOneWidget);
+      expect(settings.consent, isNull);
+    });
+
+    testWidgets('the policy opens from it, and is not an answer', (
+      tester,
+    ) async {
+      final opened = <String?>[];
+      const channel = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        opened.add((call.arguments as Map)['url'] as String?);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      sizeView(tester, const Size(400, 900));
+      final settings = await pumpNotice(tester);
+
+      await tester.tap(find.text(l10n.commonPrivacyPolicy));
+      await tester.pumpAndSettle();
+
+      expect(opened, [kPrivacyPolicyUrl]);
+      expect(question(), findsOneWidget);
+      expect(settings.consent, isNull);
+    });
   });
 
-  testWidgets('it is recorded as shown before it is answered', (tester) async {
-    // A swipe-dismiss returns the same null as a lost route, so a notice
-    // recorded only on a tap comes back at every launch for anyone who swipes
-    // it away - which reads exactly like the bug where it is never recorded at
-    // all.
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
+  group('Allow', () {
+    testWidgets('stores both halves and says so before it closes', (
+      tester,
+    ) async {
+      final settings = await pumpNotice(tester);
 
-    expect(notice(), findsOneWidget, reason: 'still open, nothing tapped');
-    expect(settings.noticeShown, isTrue);
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getBool('diagnostics.notice_shown'), isTrue);
+      await tester.tap(allow());
+      await tester.pumpAndSettle();
+
+      // Before **Continue**: leaving the app here has still answered it.
+      expect(settings.shareLogs, isTrue);
+      expect(settings.shareReplay, isTrue);
+      expect(await onDisk(), answeredYes);
+      expect(question(), findsNothing);
+      expect(allow(), findsNothing);
+      expect(refuse(), findsNothing);
+      expect(
+        find.text(l10n.diagnosticsConsentOnWithRecording).hitTestable(),
+        findsOneWidget,
+      );
+
+      await tester.tap(continues());
+      await tester.pumpAndSettle();
+      expect(find.byType(OutlinedButton), findsNothing);
+    });
+
+    testWidgets('with the recording switched off does not record', (
+      tester,
+    ) async {
+      final settings = await pumpNotice(tester);
+
+      await tapSwitch(tester);
+      await tester.pumpAndSettle();
+      expect(recording(tester), isFalse);
+      expect(settings.consent, isNull, reason: 'a switch is not an answer');
+      await tester.tap(allow());
+      await tester.pumpAndSettle();
+
+      expect(settings.shareLogs, isTrue);
+      expect(settings.shareReplay, isFalse);
+      expect(find.text(l10n.diagnosticsConsentOnWithoutRecording), findsOne);
+    });
+
+    testWidgets('the row moves the switch, and so does the switch', (
+      tester,
+    ) async {
+      await pumpNotice(tester);
+      expect(recording(tester), isTrue);
+
+      await tester.tap(find.text(l10n.diagnosticsConsentRecordingTitle));
+      await tester.pumpAndSettle();
+      expect(recording(tester), isFalse);
+
+      await tapSwitch(tester);
+      await tester.pumpAndSettle();
+      expect(recording(tester), isTrue);
+    });
   });
 
-  testWidgets('dismissing it counts as Got it', (tester) async {
-    // §1: the app is usable behind it and dismissing is the same as **Got
-    // it**. Driven by popping the route, which is what a tap outside and a
-    // swipe both come down to.
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
-    await tester.pumpAndSettle();
-
-    Navigator.of(tester.element(notice())).pop();
-    await tester.pumpAndSettle();
-
-    expect(notice(), findsNothing);
-    expect(settings.shareLogs, isTrue);
-    expect(settings.noticeShown, isTrue);
-  });
-
-  testWidgets('a store that will not open shows it rather than skipping it', (
+  testWidgets("Don't allow stores a no to both, and shares nothing", (
     tester,
   ) async {
-    // The opposite direction from the sharing switch's default, on purpose:
-    // being told twice is a nuisance, never being told is the failure that
-    // matters.
-    useUnopenablePrefs();
-    final settings = DiagnosticsSettings();
-    await tester.pumpWidget(wrap(settings));
+    final settings = await pumpNotice(tester);
+    expect(recording(tester), isTrue, reason: 'and the switch is left on');
+
+    await tester.tap(refuse());
     await tester.pumpAndSettle();
 
-    expect(notice(), findsOneWidget);
-    expect(settings.loaded, isFalse, reason: 'the read really did fail');
-    // And the write of the shown flag fails the same way, so it is offered
-    // again next launch rather than silently suppressed by a half-write.
-    expect(settings.noticeShown, isTrue, reason: 'in memory, for this run');
+    expect(settings.consent, isFalse);
+    expect(settings.shareReplay, isFalse);
+    expect(await onDisk(), {
+      'diagnostics.consent': false,
+      'diagnostics.share_replay': false,
+    });
+    expect(find.text(l10n.diagnosticsConsentOff).hitTestable(), findsOne);
+  });
+
+  testWidgets('Back closes it once there is an answer', (tester) async {
+    await pumpNotice(tester);
+    await tester.tap(refuse());
+    await tester.pumpAndSettle();
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
+
+  testWidgets('two fingers on the two buttons are one answer', (tester) async {
+    final settings = await pumpNotice(tester);
+    final first = await tester.startGesture(tester.getCenter(refuse()));
+    final second = await tester.startGesture(tester.getCenter(allow()));
+    // Neither lift is followed by a frame, so both buttons are still there.
+    await first.up();
+    await second.up();
+    await tester.pumpAndSettle();
+
+    expect(settings.consent, isFalse);
+    expect((await onDisk())['diagnostics.consent'], isFalse);
+  });
+
+  group('who is asked', () {
+    testWidgets('not somebody who has answered, either way', (tester) async {
+      for (final answered in [answeredYes, answeredNo]) {
+        SharedPreferences.setMockInitialValues(answered);
+        await pumpNotice(tester);
+        expect(question(), findsNothing, reason: '$answered');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('everybody who only saw the notice before it', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'diagnostics.notice_shown': true,
+        'diagnostics.share_logs': false,
+      });
+      await pumpNotice(tester);
+      expect(question(), findsOneWidget);
+    });
+
+    testWidgets('with the recording off for who had turned it off', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'diagnostics.share_replay': false,
+      });
+      final settings = await pumpNotice(tester);
+      expect(recording(tester), isFalse);
+
+      await tester.tap(allow());
+      await tester.pumpAndSettle();
+      expect(settings.shareReplay, isFalse);
+    });
+
+    testWidgets('again, when it went away without an answer', (tester) async {
+      final settings = await pumpNotice(tester);
+
+      Navigator.of(tester.element(question())).pop();
+      await tester.pumpAndSettle();
+
+      expect(question(), findsNothing);
+      expect(settings.consent, isNull);
+      expect(await onDisk(), isEmpty);
+    });
+
+    testWidgets('when the store will not open, and the answer holds', (
+      tester,
+    ) async {
+      useUnopenablePrefs();
+      final settings = await pumpNotice(tester);
+      expect(settings.loaded, isFalse, reason: 'the read really did fail');
+      expect(question(), findsOneWidget);
+
+      await tester.tap(allow());
+      await tester.pumpAndSettle();
+      expect(settings.shareLogs, isTrue, reason: 'for this run');
+    });
+  });
+
+  group('on a desktop', () {
+    final desktop = TargetPlatformVariant.desktop();
+
+    testWidgets('nothing offers a recording, and none is stored', (
+      tester,
+    ) async {
+      final settings = await pumpNotice(tester);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.text(l10n.diagnosticsConsentRecordingTitle), findsNothing);
+
+      await tester.tap(allow());
+      await tester.pumpAndSettle();
+
+      expect(settings.shareReplay, isFalse);
+      expect(await onDisk(), {'diagnostics.consent': true});
+      expect(find.text(l10n.diagnosticsConsentOn).hitTestable(), findsOne);
+    }, variant: desktop);
+  });
+
+  group('it fits', () {
+    /// Both answers can be tapped, and every line can be scrolled to.
+    Future<void> check(WidgetTester tester, L10n l10n) async {
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.diagnosticsConsentAllow).hitTestable(), findsOne);
+      expect(find.text(l10n.diagnosticsConsentRefuse).hitTestable(), findsOne);
+      await tester.ensureVisible(find.text(l10n.diagnosticsConsentRecording));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(l10n.diagnosticsConsentRecording).hitTestable(),
+        findsOne,
+      );
+
+      // Answered scrolled down: what replaces the question is at the top.
+      await tester.tap(find.text(l10n.diagnosticsConsentAllow));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.commonContinue).hitTestable(), findsOne);
+      expect(
+        find.text(l10n.diagnosticsConsentThanksTitle).hitTestable(),
+        findsOne,
+      );
+    }
+
+    for (final (name, size) in const [
+      ('a phone', Size(360, 780)),
+      ('the smallest phone', Size(320, 480)),
+      ('a phone on its side', Size(780, 360)),
+      ('a desktop window', Size(1200, 800)),
+    ]) {
+      testWidgets('on $name', (tester) async {
+        sizeView(tester, size);
+        await pumpNotice(tester);
+        await check(tester, l10n);
+      });
+    }
+
+    testWidgets('and shows a scroll bar where there is more to read', (
+      tester,
+    ) async {
+      // A phone on its side fits one row of three, and cuts between them: it
+      // reads as the whole window, and the recording is not in it.
+      sizeView(tester, const Size(780, 360));
+      await pumpNotice(tester);
+      final bar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+      expect(bar.thumbVisibility, isTrue);
+      expect(bar.controller!.position.maxScrollExtent, greaterThan(0));
+    }, variant: TargetPlatformVariant.all());
+
+    testWidgets('with the text at twice its size', (tester) async {
+      sizeView(tester, const Size(360, 780));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpNotice(tester);
+      await check(tester, l10n);
+    });
+
+    testWidgets('in every language', (tester) async {
+      sizeView(tester, const Size(360, 640));
+      for (final locale in L10n.supportedLocales) {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        SharedPreferences.resetStatic();
+        await pumpNotice(tester, locale: locale);
+        await check(tester, lookupL10n(locale));
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  testWidgets('a screen reader is told what the answer did', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpNotice(tester);
+    await tester.tap(refuse());
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSemantics(find.text(l10n.diagnosticsConsentOff)),
+      isSemantics(isLiveRegion: true),
+    );
+    // Hidden and still laid out, so it has to be out of the reader's way too.
+    expect(find.semantics.byLabel(l10n.diagnosticsConsentTitle), findsNothing);
+    handle.dispose();
   });
 }

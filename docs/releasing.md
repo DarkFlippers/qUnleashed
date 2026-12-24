@@ -543,7 +543,7 @@ the App Privacy answers in App Store Connect. What is declared today:
 
 | | |
 |---|---|
-| Crash data, performance data, other diagnostic data | Sentry, on by default with one switch that turns it off ([ADR 0013](adr/0013-observability-with-sentry.md) §1). `tracesSampleRate` is 1.0. Not linked to an identity and not used for tracking: there are no accounts and `sendDefaultPii` is false (§6.1). |
+| Crash data, performance data, other diagnostic data | Sentry, once the user has allowed it, with one switch that turns it off ([ADR 0013](adr/0013-observability-with-sentry.md) §1). `tracesSampleRate` is 1.0. Not linked to an identity and not used for tracking: there are no accounts and `sendDefaultPii` is false (§6.1). |
 | Device id | Firebase's installation id, which `firebase_core` init alone sends, plus the FCM token if iOS ever gains a push entitlement - it has none today, and no `remote-notification` background mode either, so no APNs token can be issued. |
 | **Precise location, deliberately absent** | The app reads location and never sends it. §6.2's scrubber replaces decimal coordinates of four or more places before any event leaves - deliberately narrow, and its own dartdoc says what that misses - and §6.4 masks `FlutterMap` in the replay for exactly this reason. Declaring it would be a false statement in the stricter direction. |
 

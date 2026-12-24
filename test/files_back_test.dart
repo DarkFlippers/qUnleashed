@@ -20,7 +20,6 @@ import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_fakes.dart';
 import 'firmware_fixture.dart';
@@ -29,10 +28,6 @@ import 'view_size.dart';
 void main() {
   setUp(() {
     resetFirmwareState();
-    // ADR 0013 §1's notice would be up over the shell, and back would close it.
-    SharedPreferences.setMockInitialValues(const {
-      'diagnostics.notice_shown': true,
-    });
   });
 
   /// What the app tells the system about back: [pops] each time it hands a

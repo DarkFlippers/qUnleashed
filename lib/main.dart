@@ -322,8 +322,10 @@ Future<AppCore> _initCore() async {
   await QLocaleController.instance.loadLocale();
   await AssemblerController.instance.loadSettings();
   // Both never throw, which is what lets them sit on a path that must not:
-  // the switch defaults to on when its store will not open, and `start`
-  // catches its own init. Here rather than in `_runApp` because the
+  // a store that will not open is an unanswered question, and `start` catches
+  // its own init. Nothing is sent before the user has answered - ADR 0013 §1 -
+  // so on a first launch this returns having started nothing, and the notice's
+  // **Allow** is what starts it. Here rather than in `_runApp` because the
   // home-screen widget's isolate never reaches `_runApp`, and a crash in a
   // cold BLE session is one of the failures this exists to catch.
   final telemetry = Telemetry(settings: DiagnosticsSettings());

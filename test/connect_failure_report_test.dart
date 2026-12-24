@@ -19,6 +19,7 @@ import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'kept_lines.dart';
 import 'quiet_log.dart';
 import 'sentry_capture.dart';
@@ -89,7 +90,7 @@ class _Hostile implements Exception {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() => SharedPreferences.setMockInitialValues(answeredYes));
   tearDown(resetTelemetrySinks);
 
   /// The fingerprint each of [messages] is filed under, in order.

@@ -7,8 +7,7 @@
 //
 //  * the `_reconcile` listener went on inside `start()`'s success block and
 //    came off in `stop()`, which made the switch one-way, once, per process -
-//    the §1 notice's **Turn it off** removed it, so turning it back on did
-//    nothing;
+//    turning it off removed it, so turning it back on did nothing;
 //  * a `start()` that threw after `Sentry.init` left a live hub with
 //    `_running == false`, so `stop()` refused to run and reporting could not
 //    be turned off at all;
@@ -32,6 +31,7 @@ import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'kept_lines.dart';
 import 'native_install_id.dart';
 import 'quiet_log.dart';
@@ -215,7 +215,7 @@ void main() {
   late DiagnosticsSettings settings;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(answeredYes);
     sdk = _FakeSdk();
     settings = DiagnosticsSettings();
   });
@@ -321,10 +321,56 @@ void main() {
       expect(keptLines.where((l) => l.contains('no DSN')), hasLength(1));
     });
 
+    test('nothing is brought up before there is an answer', () async {
+      // The gate. `_initCore` awaits this on both entry points, so it is also
+      // the whole of what the home-screen widget's isolate does about it.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+      expect(installedSinks, isEmpty);
+      expect(
+        keptLines.where((l) => l.contains('not been asked')),
+        hasLength(1),
+      );
+    });
+
+    test('Allow brings it up, with the recording as it was left', () async {
+      for (final replay in [true, false]) {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        sdk = _FakeSdk();
+        settings = DiagnosticsSettings();
+        final telemetry = build();
+        await quietlyAsync(telemetry.start);
+
+        await settings.answer(allow: true, replay: replay);
+        await pumpEventQueue();
+
+        expect(telemetry.running, isTrue);
+        // One entry: a second would be a restart, which is a recorder that
+        // came up for somebody who had switched it off.
+        expect(sdk.rates, [replay ? 1.0 : 0.0]);
+        expect(sdk.closes, 0);
+        await telemetry.closeForExit();
+      }
+    });
+
+    test("Don't allow brings nothing up", () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      await settings.answer(allow: false, replay: true);
+      await pumpEventQueue();
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+    });
+
     test('the switch being off installs nothing', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
-      });
+      SharedPreferences.setMockInitialValues(answeredNo);
       final telemetry = build();
       await quietlyAsync(telemetry.start);
 
@@ -401,6 +447,7 @@ void main() {
 
     test('the replay switch off leaves the error rate at zero', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
+        ...answeredYes,
         'diagnostics.share_replay': false,
       });
 
@@ -418,6 +465,7 @@ void main() {
       // move while the app runs, and a rule added only on the recording path
       // would be the one missing from the build that starts recording.
       SharedPreferences.setMockInitialValues(<String, Object>{
+        ...answeredYes,
         'diagnostics.share_replay': false,
       });
 
@@ -723,6 +771,7 @@ void main() {
       // The other direction, which is the one that *starts* recording - and
       // the only one a user who switched replay off ever exercises again.
       SharedPreferences.setMockInitialValues(<String, Object>{
+        ...answeredYes,
         'diagnostics.share_replay': false,
       });
       final telemetry = build();
@@ -805,7 +854,7 @@ void main() {
       // separate guards each make it a no-op and the case passed with the whole
       // replay branch deleted.
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
+        'diagnostics.consent': false,
         'diagnostics.share_replay': false,
       });
       final telemetry = build();
@@ -823,9 +872,7 @@ void main() {
       // The mirror case: `start()` returned before the listener was ever
       // registered, so for a user who opted out last session the switch was
       // inert for the whole of the next one.
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
-      });
+      SharedPreferences.setMockInitialValues(answeredNo);
       final telemetry = build();
       await telemetry.start();
       expect(telemetry.running, isFalse);

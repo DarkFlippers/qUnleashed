@@ -11,6 +11,7 @@ import 'package:qunleashed/theme/snow/snowfall.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'firmware_fixture.dart';
 
 /// Snow over the app in the holiday season: when it falls, that it is drawn
@@ -35,7 +36,7 @@ void main() {
   late SnowSettings settings;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(const {});
+    SharedPreferences.setMockInitialValues(answeredNo);
     settings = SnowSettings();
   });
 

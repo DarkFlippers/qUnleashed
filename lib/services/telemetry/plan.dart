@@ -11,14 +11,14 @@ import '../build_identity.dart';
 ///
 /// A value rather than a block inside [Telemetry.start], so every rule in it
 /// can be checked without a DSN, a platform channel or an SDK -
-/// [0002](../../../docs/adr/0002-dependencies-are-passed-in.md). The three
-/// reasons reporting does not happen are the interesting part, and all three
-/// are decided here: no DSN compiled in, the switch off, or the switch on and
-/// everything in place.
+/// [0002](../../../docs/adr/0002-dependencies-are-passed-in.md). The reasons
+/// reporting does not happen are the interesting part, and all three are
+/// decided here: no DSN compiled in, a user who has not been asked yet, and
+/// one who said no.
 class TelemetryPlan {
   TelemetryPlan({
     required this.dsn,
-    required this.shareLogs,
+    required this.consent,
     required this.shareReplay,
     required BuildStamp stamp,
     this.nativeDatabasePath,
@@ -35,12 +35,14 @@ class TelemetryPlan {
   /// compiled in — see `docs/releasing.md`.
   final String dsn;
 
-  final bool shareLogs;
+  /// What the user answered, or null while nobody has asked them.
+  /// `DiagnosticsSettings.consent`.
+  final bool? consent;
 
   /// Whether this build records a replay for an error, §1's second switch.
   ///
   /// Not part of [why]: replay off is not a reason to send nothing, it is one
-  /// signal fewer. A build with this on and [shareLogs] off reports nothing at
+  /// signal fewer. A build with this on and no [consent] reports nothing at
   /// all, which is why `DiagnosticsSettings.shareReplay` is documented as
   /// subordinate rather than independent.
   final bool shareReplay;
@@ -69,22 +71,25 @@ class TelemetryPlan {
 
   /// Whether anything is sent at all.
   ///
-  /// A missing DSN is the ordinary case rather than a fault: every local build
-  /// has none unless the developer passed one, and the switch being off is the
-  /// user's answer. Neither is reported as a failure, which is why [why]
-  /// exists separately — the one line in the log is for someone wondering why
-  /// a build they expected to report is silent.
+  /// None of the reasons in [why] is a fault. Every local build has no DSN
+  /// unless the developer passed one, a first launch has no answer, and the
+  /// switch being off is the user's. None is reported as a failure, which is
+  /// why [why] exists separately — the one line in the log is for someone
+  /// wondering why a build they expected to report is silent.
   ///
   /// Derived from [why] rather than restating the condition. Written twice,
-  /// a third reason added to [why] would leave this silently wrong - and
-  /// nothing in `lib/` reads it, so nothing would have failed.
+  /// a reason added to [why] would leave this silently wrong - and nothing in
+  /// `lib/` reads it, so nothing would have failed.
   bool get enabled => why == null;
 
   /// Why nothing is being sent, or null when something is.
   String? get why {
     if (dsn.isEmpty) return 'no DSN was compiled in';
-    if (!shareLogs) return 'sharing is off in Settings';
-    return null;
+    return switch (consent) {
+      null => 'the user has not been asked yet',
+      false => 'sharing is off in Settings',
+      true => null,
+    };
   }
 
   /// The tags 0014 §3 asks for, minus the ones nothing can fill.

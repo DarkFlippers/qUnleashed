@@ -21,6 +21,7 @@ import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
@@ -29,7 +30,7 @@ void main() {
 
   setUp(() {
     resetFirmwareState();
-    SharedPreferences.setMockInitialValues(const {});
+    SharedPreferences.setMockInitialValues(answeredNo);
   });
 
   /// Pumps the whole app around [permissions] and hands back the controller.

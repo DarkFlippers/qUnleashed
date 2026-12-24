@@ -1,8 +1,8 @@
 # 0013. Sentry is the second channel, wired into the chokepoints that exist
 
-Status: Accepted (2026-10-09). Reporting is **on by default and sent
-automatically**, behind a one-time notice that carries no policy link because
-there is no policy.
+Status: Accepted (2026-10-09), amended 2026-12-24. **Nothing is reported until
+the user has answered**, in a window that blocks and is shown to everybody
+once. After an **Allow**, reports are sent automatically. #705.
 
 **Replay is built, uploaded on errors only.** §1's decision, with §6.4's gate
 opened rather than stepped over: `onErrorSampleRate` is 1.0 behind the second
@@ -13,8 +13,8 @@ and this block briefly said the opposite of. `onErrorSampleRate` above zero
 makes `replay.isEnabled` true, and `replayStarted` starts the recorder
 unconditionally - `replayIsBuffering` only withholds the replay id from the
 scope. So the screen is captured continuously into a ring buffer the native
-SDK discards unless a failure arrives. What makes that acceptable as a default
-is that the masks in §6.4 run **at capture time**, so the buffer never holds
+SDK discards unless a failure arrives. What makes that acceptable to offer
+switched on is that the masks in §6.4 run **at capture time**, so the buffer never holds
 card bytes, a key, a capture or a location to begin with; what makes it honest
 is that `diagnosticsReplaySubtitle` and §1's notice both say so in those terms,
 rather than letting a user infer "errors only" means "recorded only then".
@@ -188,26 +188,53 @@ What constrains the shape more than the SDK does:
 
 ## Decision
 
-### 1. On by default, sent automatically, with one switch that turns it off
+### 1. Nothing before an answer; after a yes, sent automatically
 
-Reversed 2026-10-07. This section first said the opposite — one prompt at
-first launch, nothing started before the answer — and the reasoning for the
-reversal is below, in Rejected alternatives, because that is where the
-on-by-default option was written down and declined.
+Reversed twice. The first version was one prompt at first launch with nothing
+started before the answer; 2026-10-07 made it on by default behind a notice;
+2026-12-24 put the question back, as a window that blocks (#705). Both
+arguments are in Rejected alternatives, under the option they were about.
 
-**Reporting is on from the first launch and sends by itself.** No prompt, no
-gate, no action by the user to send anything. Errors and crashes, Sentry Logs,
-traces and metrics all go as they happen.
+**Nothing is sent until the user has answered.** `diagnostics.consent` has
+three states and one key: absent is a question nobody has answered, `true` and
+`false` are the two buttons. Absent sends nothing and is asked at the next
+launch. After an **Allow** there is nothing more to do: errors and crashes,
+Sentry Logs, traces and metrics go as they happen.
 
-One switch turns it all off: Settings → Diagnostics (the Log row, renamed),
-**Share logs with developers**, on by default. Turning it off calls
-`Sentry.close()`, which also shuts the native SDK and the handlers; turning it
-back on starts it again. One switch and not one per category, because
-"performance" and "metrics" as separate controls are a distinction nobody can
-act on - the same data in a different shape, neither of them the screen - and
-every extra switch is friction that buys no privacy the first one did not.
+**The gate is in `Telemetry.start`, not at the call to it.** Every path that
+starts reporting goes through there, so `widgetMain()`'s isolate - which has
+no user to ask and no window to ask in - is covered with no code of its own:
+it reports nothing until the app has been opened and answered, and reports as
+before from then on. A crash in a widget session before that answer is one
+nobody hears about. `Telemetry` listens to the setting from the moment it is
+constructed, so the answer itself starts the SDK, in the same launch.
 
-**Replay is on too**, and keeps a second switch of its own under the first,
+**The window blocks.** No swipe, no tap outside, no Back; two buttons of the
+same size, **Allow** and **Don't allow**. It is a decision with two outcomes,
+and a third way out would be an answer nobody gave. **Only a tap is an
+answer**: a window that goes away without one - the process killed, a route
+popped from above it - is asked again. The answer is stored at the tap and not
+at **Continue**, which only closes what is by then a confirmation.
+
+**Everybody is asked, once**, whatever they had told the notice before it. That
+one said sharing was already on, so neither leaving it nor turning it off
+answered this question. The two keys it used, `diagnostics.share_logs` and
+`diagnostics.notice_shown`, are left on the disk and never read.
+
+The window says what is sent, what never is, that it can be changed in
+Settings, and links the privacy policy, which About links too. It is raised
+from `AppShell`'s first frame, which is on the `_runApp` path and nowhere
+else: not from `_initCore`, which must never throw and has no UI.
+
+One switch moves the same key afterwards: Settings → Diagnostics, **Share logs
+with developers**. Turning it off calls `Sentry.close()`, which also shuts the
+native SDK and the handlers; turning it back on starts it again. One switch
+and not one per category, because "performance" and "metrics" as separate
+controls are a distinction nobody can act on - the same data in a different
+shape, neither of them the screen - and every extra switch is friction that
+buys no privacy the first one did not.
+
+**The recording has a switch of its own**, in the window and in Settings,
 Android and iOS only. Separate because it is the one category whose cost a
 user can feel - §8 is the detail, and the short of it is that buffer mode
 records all the time and only *uploads* on a failure, so about +13% CPU and
@@ -216,43 +243,19 @@ ones that go wrong. Somebody who wants crashes reported and does not want that
 should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
-Being on by default raises the stakes on the masks in §6 rather than changing
-them, and §6's gate holds: the hex editor and the remote-desktop screen are
-checked in a recorded replay before replay ships at all, and it ships to a
-`dev` build first. An unmasked card dump leaving a device is the one failure
-in this ADR that cannot be taken back.
+It is offered switched on, because nothing is recorded before **Allow** and
+the row that says so is in the window the button is in - except to somebody
+who had already turned it off, for whom it starts off. **Don't allow** stores
+it as off as well, whatever it showed, so turning sharing on in Settings a
+month later does not start a recording along with it. Both halves are applied
+in one notification, because `Telemetry` starts from the first one it gets and
+would otherwise bring the recorder up for a user who had just declined it.
 
-**A one-time notice on first launch, not a gate.** Shown once at first
-launch, and once more for existing users after the update that carries this.
-It says what is sent and what never is, and carries two actions: **Got it**
-and **Turn it off**. Reporting is already on while it is on screen
-— that is what makes it a notice and not consent — and the second action is
-there so that turning it off takes one tap at the moment the user is being
-told, rather than a hunt through Settings later.
-
-It does not block. The app is usable behind it and dismissing it is the same
-as **Got it**; it is recorded as shown either way, and never appears again.
-
-There is no onboarding flow in the app to hang this on, so it is a one-time
-sheet of its own, raised from `AppShell`'s first frame - which is on the
-`_runApp` path and nowhere else. Not from `_initCore` — that must never throw
-and has no UI — and not from `widgetMain()`, which has no window at all: a
-headless isolate must never be the path that marks the notice shown, or the
-user would never see it.
-
-No policy URL, because the repository has no privacy policy and this
-decision is not going to wait on one being written. The notice carries the
-substance instead - what is collected, what never is, how to stop it - which
-is what Play's Data safety declaration and the App Store's privacy labels have
-to match, and under GDPR is the ordinary shape for diagnostics taken on
-legitimate interest: nothing identifying (§6), IP storage off, objecting one
-tap. A policy is still wanted before store submission, both stores ask for the
-URL regardless, and the notice gains the link when there is one. It is a
-release task, not a gate on this.
-
-Firebase Test Lab — which Google Play's pre-launch report runs on — never
-starts it. This matters more now than it did behind a prompt: nothing has to
-tap "yes" for a robot's session to become real events.
+A yes does not lower the stakes on the masks in §6, and §6's gate holds: the
+hex editor and the remote-desktop screen are checked in a recorded replay
+before replay ships at all, and it ships to a `dev` build first. An unmasked
+card dump leaving a device is the one failure in this ADR that cannot be taken
+back.
 
 ~~The Log screen stays, and so does Copy. It is the route for anyone who turns
 sharing off, and the history it shows is the same text Sentry receives.~~
@@ -270,7 +273,10 @@ test assertions pinning the one that no longer has a consumer. The route it
 preserved - a user notices, opens Settings, copies, pastes into an issue - is
 the route this ADR exists to replace. Preserving it "for anyone who turns
 sharing off" is preserving the manual fallback for the 1% who opted out, at
-the cost of the 99% path being the simpler one.
+the cost of the 99% path being the simpler one. (Those shares were the
+default's. A question will have more people on the other side of it, and the
+conclusion does not lean on the number: a log only its owner can see still
+reached nobody.)
 
 What this costs, stated plainly because it is real: **no DSN means no
 diagnostics.** In a build with no `QU_SENTRY_DSN`, or with the switch off,
@@ -298,7 +304,7 @@ as it does now.
 
 | Chokepoint | What reaches Sentry |
 |---|---|
-| `_initCore` | Init, after `LogService.initialize()` and the opt-out read, with its own catch. The read is one bool and defaults to on, so a preference store that will not open reports rather than going quiet - the opposite of the consent shape, where a failed read had to mean no. Sentry saves and calls the `FlutterError.onError` and `PlatformDispatcher.onError` it finds, so `LogService`'s handlers going in first keeps both. One init serves `main()` and `widgetMain()`: `promote` reuses the engine. |
+| `_initCore` | Init, after `LogService.initialize()` and the read of the answer, with its own catch, and only when that answer is a yes (§1). A preference store that will not open is a question without an answer: nothing is sent, and it is asked again. Sentry saves and calls the `FlutterError.onError` and `PlatformDispatcher.onError` it finds, so `LogService`'s handlers going in first keeps both. One init serves `main()` and `widgetMain()`: `promote` reuses the engine. |
 | `LogService._emit`, kept entries | Sentry Logs, through a `keptSink` hook in the shape of flipperlib's `Log.sink`. **The first of a run only**: one RPC timeout produces hundreds of identical lines, which is why the fold coalesces them. That coalescing was not visible from `_emit` - `_remember` returned `void` and folded silently - so it has to report whether the line was new. With the buffer gone under §1's amendment the fold *is* that answer, and `_isNewLine` is all that is left of it. |
 | `LogService.caught`, §5 | The same `keptSink`, sent at Sentry's **info** level rather than `warning`. The 48 failures a release build keeps no record of today, §5. |
 | `guarded(what, …)` | An issue, fingerprinted on `what` and the error type — the best grouping key the app has. |
@@ -633,9 +639,12 @@ gate it.
    developer reading their own terminal is not the threat model, and
    `<redacted>` there is a worse terminal for no gain.
 3. **Server-side rules for the same patterns,** and "Prevent storing IP
-   addresses" on. Native crashes do not pass through Dart's `beforeSend`, and
-   their module paths carry `C:\Users\<name>\…` — the Windows launcher
-   extracts into `%TEMP%`.
+   addresses" on. What Sentry derives from the address before dropping it -
+   country, region, city - is kept, by decision (#705): a CDN or an API
+   blocked in one country looks like any other timeout without it. So it is
+   declared and described rather than scrubbed. Native crashes do not pass
+   through Dart's `beforeSend`, and their module paths carry
+   `C:\Users\<name>\…` — the Windows launcher extracts into `%TEMP%`.
 4. **Replay masks, and two unmasks.** `maskAllText` masks text widgets. The hex editor paints
    card bytes with `TextPainter` (`pages/archive/editor/hex/view.dart`), and
    the remote-desktop screen is a `RawImage` fed the `ui.Image` that
@@ -730,14 +739,12 @@ gate it.
    across eight locales, so it is its own task rather than a line in this
    one. **The copy stays, and this is what it now rests on.** The promise
    says "never sent", not "hidden from the recording", so the replay masks
-   alone would not keep it - §6.2's half decides it too. It holds, and by
-   measurement rather than by rule: no `LogService` call in
-   `lib/pages/tools/mifare/` interpolates a key or a cuid. They log a sector
-   and key *name*, a path, exception text, or the nonce of one reader attempt,
-   and a cuid dictionary filename
-   is still taken by `_flipperExtensions`. What the hex rule actually carried
-   away was BLE addresses, serials, the `device info` dump, commit SHAs and
-   the FAAC fix.
+   alone would not keep it - §6.2's half decides it too. It holds by what is
+   logged rather than by rule: the recovery tools log a sector and key
+   *name*, a path, exception text, or the nonce of one reader attempt, and a
+   cuid dictionary filename is still taken by `_flipperExtensions`. What the
+   hex rule actually carried away was BLE addresses, serials, the `device
+   info` dump, commit SHAs and the FAAC fix.
 
    **It stopped holding for a while, outside the folder that was measured.**
    #517's dictionary reader, in `lib/services/storage/`, logged a line of the
@@ -891,8 +898,7 @@ shipped, and it is why the ceilings above are worth stating rather than
 trusting.
 
 **The org is on Sentry's EU region** (`de.sentry.io`), so events are stored in
-the EU — which §1's legitimate-interest footing rests easier on, and which a
-store questionnaire will ask about.
+the EU, which a store questionnaire will ask about.
 
 **What that means, since "on error" invites the wrong reading.** It is not
 "records on error only" - there is no recording the past. Buffer mode
@@ -922,13 +928,13 @@ behaviour testable from there.
 **`sentry_logging`.** Neither submodule uses `package:logging`, and
 `LogService` already funnels what does.
 
-**Reporting on by default, before asking.** Declined on 2026-10-01, and
-**adopted on 2026-10-07** — §1 now describes it. The argument against it was
-that F-Droid applies the Tracking anti-feature unless reporting is opt-in and
-off by default, that IzzyOnDroid is stricter still for security tools, and
-that these are the users who would notice.
+**Reporting on by default, before asking.** Declined on 2026-10-01, adopted on
+2026-10-07, and **declined again on 2026-12-24** (#705). The first argument
+against it was that F-Droid applies the Tracking anti-feature unless reporting
+is opt-in and off by default, that IzzyOnDroid is stricter still for security
+tools, and that these are the users who would notice.
 
-What was wrong with it is that the app is on neither, and nothing schedules
+What was wrong with that is that the app is on neither, and nothing schedules
 it: [0014](0014-build-identity.md) names F-Droid once, as one channel a build
 might come from. So the rejection defended a distribution that does not exist
 against a cost that is certain - an opt-in crash reporter on a tool with this
@@ -937,27 +943,28 @@ reports to find the fault in a BLE stack on a handset nobody on the project
 owns. That is the whole reason for the decision, and trading it away for a
 channel the project has not committed to was the wrong way round.
 
-What the reversal actually costs, stated plainly: if qUnleashed is ever
-published on F-Droid, the Tracking anti-feature applies to it unless the
-default flips back. That is a known price on a decision nobody has taken,
-rather than a surprise.
+The premise is still the strong half, and it is answered rather than dropped.
+A single-digit share is what an opt-in *setting* collects: one that is off,
+somewhere in Settings, for people who go looking. It is not a measurement of a
+question everybody has to answer, with two buttons of the same size and a
+sentence on what the answer is for. What share says yes to that is not known,
+and this ADR does not guess: compare the users Sentry counts per release with
+the installs the stores and GitHub count, over the first release that asks. If
+it comes out too low to find a fault with, what moves is the wording of the
+window. The default does not move back.
 
-What stays from the rejection: nothing is collected that identifies a person
-(§6), IP storage is off server-side, and the switch is one tap away with the
-notice saying it is there.
+What outweighed the premise is that the default could not be defended any
+longer in the place it is about to ship. The project now has a privacy policy
+and a Play closed test ahead of it, and both have to state on what footing the
+data is taken. "Legitimate interest" was a workable answer for an error and a
+stack trace. It is a poor one for what is sent today - logs, traces, a serial,
+a MAC and a recording of the screen, from a tool with this audience - and the
+notice that was supposed to carry it was recorded as shown before it had been
+read. Asking first is also the shape F-Droid wants, which is a price no longer
+paid rather than a reason.
 
-What does **not** stay is replay's default. An earlier draft of this paragraph
-kept replay opt-in as the concession, which contradicted §1 - replay is on,
-with a second switch of its own. §1 is the decision; this is the consequence
-of it, which is that the one category recording the screen is also on by
-default, and §6.4's gate is the only thing between it and a card dump leaving
-a device. That gate is therefore load-bearing rather than cautious.
-
-It is now open, and the two rules holding it are four lines of code with an
-analyzer suppression on each. Errors-only sampling is the second half of the
-answer: a replay exists only where a failure already did, so the window in
-which that gate matters is the width of one crash rather than the whole
-session.
+What does not come back with the prompt is its old weakness, a dialog closed
+without an answer. §1's window has no way out but the two buttons.
 
 **Every `LogService.error` as an issue.** No exception object to group on, and
 most of them are expected.
@@ -1007,13 +1014,24 @@ most of them are expected.
   afterwards also means the mapping is addressed by the identifier that
   actually shipped rather than by one re-derived later, and that the APK build
   needs no token and no network. #343.
-- Store paperwork, and more of it than an opt-in build would need: Google
-  Play Data safety declaring crash logs, diagnostics and - because replay is
-  on - screen recordings, as collected and optional; App Store privacy labels
-  for Crash and Performance Data not linked to identity. A privacy policy is
-  wanted before store submission and the repository has none, but §1's notice
-  no longer waits on it: it carries the substance and gains the link when
-  there is one.
+- Store paperwork. Google Play Data safety declares crash logs, diagnostics,
+  device or other IDs, and - because replay is offered - screen recordings, as
+  collected and optional, and **approximate location** for the city Sentry
+  derives from the address (§6.3); App Store privacy labels for Crash and
+  Performance Data not linked to identity. The privacy policy is published at
+  `q.unleashedflip.com/legal/privacy-policy.html` and describes consent as the
+  footing from the release that carries §1's window.
+- **The answer starts the SDK late, once per user, and Sentry measures that as
+  a slow launch.** The app start it reports runs from the start of the process
+  to the first frame after init, so the launch in which somebody taps **Allow**
+  arrives as a start of however long they read for; the SDK drops one over 60
+  seconds. One event per user against some 5,800 Android and 300 iOS cold
+  starts a week, with medians of 160 and 311 ms: read the median, not the mean,
+  in the weeks after the release that asks.
+- **A preference file that is broken for good means the question at every
+  launch**, since the answer has nowhere to live. 16 failed reads in 30 days,
+  from a handful of Windows machines whose file had been zeroed. The answer
+  holds for the run it was given in.
 - **Kept log lines and metrics are batched, and only the desktop exit drains
   them.** Both go through one `TelemetryProcessor`, which keeps a buffer per
   kind - `logBuffer` and `metricBuffer`, each with its own counters and its own
@@ -1086,11 +1104,11 @@ most of them are expected.
   intent. Verified by a clean configure: the prefix is Flutter's bundle dir
   again, and `sentry.dll`, `crashpad_handler.exe` and `crashpad_wer.dll` ship
   beside the executable.
-- **IP storage is on, and §6.3 says it should not be.** Measured on the first
-  real event, which carried `user.geo: UA, Brovary` - city-level, derived from
-  the address the event came from, with `sendDefaultPii: false` set. It is a
-  project setting ("Prevent Storing of IP Addresses") and nothing in the client
-  can turn it off, so it is the one item in §6 that cannot land as a commit.
+- **IP storage is off, and the city stays.** The first real event carried
+  `user.geo: UA, Brovary` with `sendDefaultPii: false` set, which read as the
+  address being kept. Measured on 2026-12-24 over 30 days: none of 568 errors
+  carries an address, and 466 carry a city, which Sentry works out on arrival.
+  Nothing in the client turns that off, and §6.3 says why it is wanted.
 - **The native crash database lives beside the executable by default**, which
   was asked about here and is now answered: a `flutter run` wrote
   `.sentry-native/` - an installation id and any unsent crash - into the
@@ -1121,7 +1139,7 @@ most of them are expected.
 |---|---|
 | 0 | Sentry project, server-side scrubbing, GitHub integration for the three repositories, alerts |
 | 0a | `caught`, its ratchet, and the re-ruling of the 42 that remained of §5's 48 by the time it ran. Done first so no phase ships a failure nothing records. It was scheduled as independent of Sentry, on the grounds that `caught` reached the history without it; §1's amendment removed the history, so it is not independent any more and shipped in the same PR as 1 and 2 |
-| 1 | Errors and crashes: dependency, `telemetry/`, the Diagnostics switch and the one-time notice, scrubber, `guarded` → issues, CI defines and symbol upload, the import ratchet |
+| 1 | Errors and crashes: dependency, `telemetry/`, the Diagnostics switch and §1's window, scrubber, `guarded` → issues, CI defines and symbol upload, the import ratchet |
 | 2 | Logs and tracing: `keptSink` and the `_remember` return it needs, flipperlib breadcrumbs in `_flipperlibSink` with the level pin raised, named routes and `SentryNavigatorObserver`, `traced`, `AppHttp` spans, the dartufbt sink |
 | 3 | Metrics, replay with its masks - verified in a recorded replay on a `dev` build before it reaches anyone, §1 - and the flipperlib observer |
 
