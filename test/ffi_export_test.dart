@@ -13,9 +13,10 @@
 // That fix is two tokens in a macro and five source entries in two pbxproj
 // files, and nothing else in the tree notices if either goes. The release job
 // checks the linked binary (`.github/scripts/check_ffi_exports.sh`), but that
-// runs on a tag, on a machine this project does not have, after a full Xcode
-// build - so it is the backstop. These are the checks that can run on every PR
-// on Linux, which is where a "simplification" of the macro would be caught.
+// runs on no pull request, on a machine this project does not have, after a
+// full Xcode build - so it is the backstop. These are the checks that can run
+// on every PR on Linux, which is where a "simplification" of the macro would
+// be caught.
 //
 // What it cannot see:
 //
@@ -32,6 +33,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'native_sources.dart';
+import 'source_files.dart';
 
 /// The bridges whose exported symbols Dart resolves at runtime. They all share
 /// the macro, so they all carry the same risk the day one of them stops being
@@ -110,28 +112,24 @@ void main() {
     }
   });
 
-  // #341. The libraries are named where the app opens them, in `native.dart`,
-  // and in three CMake files, and the two release scripts check a build for
-  // each one. The scripts used to carry names of their own, so a fourth library
-  // shipped with nothing looking at it. They read `native.dart` now, but run
-  // only once a change is on `main`; this runs on every pull request, and is
-  // what says that the same list is everywhere it has to be.
+  // #341. The app opens its libraries by name in `native.dart`, three CMake
+  // files name them again, and the two release scripts look for each one in a
+  // build. The scripts read `native.dart` themselves but run on no pull
+  // request, so this is what holds all of it to one list before a merge.
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
+    // The first on each line, as both scripts take it.
     final opened = [
-      for (final match in RegExp(
-        pattern,
-      ).allMatches(File(nativeBindingPath).readAsStringSync()))
-        match.group(1)!,
+      for (final line in File(nativeBindingPath).readAsLinesSync())
+        if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
     ];
 
     Set<String> named(String path, String within, String name) {
       final text = File(path)
           .readAsStringSync()
-          .replaceAll('\r\n', '\n')
           // An entry that is commented out is not there.
-          .replaceAll(RegExp('#.*'), '');
+          .replaceAll(RegExp('[ \t]*#.*'), '');
       final block = RegExp(within, multiLine: true).allMatches(text);
       return {
         for (final found in block)
@@ -141,17 +139,13 @@ void main() {
     }
 
     test('are all found by the pattern the release scripts use', () {
-      final calls = <String>[];
-      for (final entity in Directory('lib').listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final path = entity.path.replaceAll(r'\', '/');
-        // The submodules, where another package has a function by this name.
-        if (path.contains('lib/modules/')) continue;
-        final found = 'openNativeLibrary('
-            .allMatches(entity.readAsStringSync())
-            .length;
-        calls.addAll(List.filled(found, path));
-      }
+      final calls = [
+        for (final path in dartFilesUnderLib())
+          for (final _ in 'openNativeLibrary('.allMatches(
+            File(path).readAsStringSync(),
+          ))
+            path,
+      ];
       expect(
         calls,
         List.filled(opened.length + 1, nativeBindingPath),

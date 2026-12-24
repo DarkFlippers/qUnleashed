@@ -158,7 +158,7 @@ endforeach(bundled_library)
 # are not in the list above. They used to append to it from
 # `runner/CMakeLists.txt`, but `flutter/generated_plugins.cmake` clears that
 # variable and is included after this subdirectory - so they were silently
-# dropped and no Linux release has ever shipped them. See the note beside
+# dropped and no Linux release before 0.17.0 shipped them. See the note beside
 # `QUNLEASHED_FFI_LIBRARIES` in `runner/CMakeLists.txt`.
 #
 # Empty means `runner/CMakeLists.txt` stopped setting it, or something cleared
