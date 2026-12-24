@@ -17,6 +17,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_fakes.dart';
+import 'diagnostics_prefs.dart';
 import 'fake_device.dart';
 import 'kept_lines.dart';
 
@@ -119,14 +120,10 @@ void feedFails([Object error = const SocketException('down')]) =>
 /// `flutter_test` answers an unreplaced request with a 400, so without the
 /// last line an unseeded firmware records a failure and logs a line per run.
 ///
-/// **One consequence reaches past the firmware tests**, and it is worth
-/// knowing in all fourteen callers: the empty `SharedPreferences` mock below
-/// lets `DiagnosticsSettings.load()` complete with `noticeShown` false, so any
-/// `QUnleashedApp` pumped under this raises ADR 0013 §1's notice sheet over
-/// itself from the first frame. Harmless for a case that reads its witness off
-/// a widget; not harmless at a short height, where
-/// `pages/option/diagnostics_notice.dart` records that this sheet overflowed
-/// and "took two unrelated tests down with it".
+/// The store it leaves behind is empty but for one key: the user has answered
+/// ADR 0013 §1's question, so a `QUnleashedApp` pumped under this shows the app
+/// and not the window that asks it. A caller that installs a store of its own
+/// needs [answeredNo] in it for the same reason.
 void resetFirmwareState() {
   // Installs the recorder as well as emptying it. **Call this from `setUp`,
   // not `setUpAll`**: `recordKeptLines` registers an `addTearDown`, which
@@ -141,7 +138,7 @@ void resetFirmwareState() {
   // so a file that resets state but never installs the sink reads every
   // `expect(keptAbout(...), hasLength(1))` as a silence that is not there.
   recordKeptLines();
-  SharedPreferences.setMockInitialValues(const {});
+  SharedPreferences.setMockInitialValues(answeredNo);
   UpdateSettingsStore.instance.reset();
   FirmwareRepository.instance.reset();
   QAppThemeController.instance.setActiveFirmware(QAppConfig.defaultFirmware);

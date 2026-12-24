@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart'
     show FlipperConnectErrorKind, FlipperLogLevel;
-import 'package:flutter/widgets.dart' show NavigatorObserver, Widget;
+import 'package:flutter/widgets.dart'
+    show NavigatorObserver, ValueListenableBuilder, ValueNotifier, Widget;
 import 'package:path_provider/path_provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -47,12 +48,14 @@ class Telemetry {
   /// Follows [settings] from construction, not from a successful [start].
   ///
   /// The listener used to go on inside `start()`'s success block and come off
-  /// in `stop()`, which made the switch **one-way, once, per process**: the
-  /// §1 notice's **Turn it off** called `stop()`, which removed the listener,
-  /// so turning it back on afterwards did nothing at all - and a launch whose
+  /// in `stop()`, which made the switch **one-way, once, per process**:
+  /// turning sharing off called `stop()`, which removed the listener, so
+  /// turning it back on afterwards did nothing at all - and a launch whose
   /// stored answer was already off returned before registering anything, so
   /// the same was true for the whole session. The row showed on, the
-  /// preference persisted as on, and nothing reported until a restart.
+  /// preference persisted as on, and nothing reported until a restart. A
+  /// first launch is that second case for everybody now: `start` returns
+  /// without an answer, and **Allow** reaches this object only through here.
   ///
   /// Registering here instead means the listener's lifetime is the object's.
   /// `_running` carries whether the SDK is up; it must not also carry whether
@@ -241,10 +244,26 @@ class Telemetry {
   /// build by default - so an app nobody reports from carries no wrapper, the
   /// same promise [navigatorObservers] makes about the observer.
   ///
+  /// **Built again after every start.** The recorder on Android does nothing
+  /// until it is told the size of the window, and it is told by a build of
+  /// this widget - one after `SentryFlutter.init`, which forgets the size it
+  /// had. A start before `runApp` gets that for free. One made by **Allow**, or
+  /// by the switch in Settings, would leave the app saying it records and
+  /// recording nothing until the phone was turned. [child] is the same widget
+  /// each time, so nothing below is rebuilt.
+  ///
   /// Returns a Flutter type and takes one, so `main.dart` and `app.dart` stay
   /// free of the SDK. §2.
-  Widget wrap(Widget child) =>
-      configured ? SentryScreenshotWidget(child: child) : child;
+  Widget wrap(Widget child) => configured
+      ? ValueListenableBuilder<int>(
+          valueListenable: _starts,
+          child: child,
+          builder: (_, _, child) => SentryScreenshotWidget(child: child!),
+        )
+      : child;
+
+  /// How many times the SDK has come up. [wrap] is built again on each.
+  final ValueNotifier<int> _starts = ValueNotifier(0);
 
   /// Brings the SDK up if it should be, and **never throws**.
   ///
@@ -252,7 +271,7 @@ class Telemetry {
   /// setting that falls back - it is an app that never appears, on either
   /// path. CLAUDE.md. Two known throws are covered rather than guessed at:
   /// `SentryFlutter.init` raises `ArgumentError` on an empty DSN, which
-  /// [TelemetryPlan.enabled] prevents reaching, and the native init can fail
+  /// [TelemetryPlan.why] prevents reaching, and the native init can fail
   /// on a platform where the plugin is not registered, which the catch takes.
   ///
   /// Called after `LogService.initialize()`, so the handlers that are already
@@ -270,16 +289,19 @@ class Telemetry {
     if (_running || _settling || _closedForExit) return;
     _settling = true;
     _settlingToward = true;
-    _settlingTowardReplay = settings.shareReplay;
     try {
-      // Never gated on `loaded`. A preference store that will not open leaves
-      // the switch at its default, which is on -
-      // DiagnosticsSettings.onLoadFailed has the argument for why that
-      // direction is right now that this is not consent.
+      // The gate, and it is here rather than at the call in `_initCore` so
+      // that every path through this has it: `widgetMain()`'s isolate has no
+      // window to ask in and reports nothing until the app has asked, with no
+      // code of its own. A store that will not open is a question without an
+      // answer - DiagnosticsSettings.onLoadFailed.
       await settings.load();
+      // After the read: before it this is off whatever is stored, and a switch
+      // turned off while `_init` runs would look like one that never moved.
+      _settlingTowardReplay = settings.shareReplay;
       final plan = TelemetryPlan(
         dsn: dsn,
-        shareLogs: settings.shareLogs,
+        consent: settings.consent,
         shareReplay: settings.shareReplay,
         stamp: await BuildIdentity.resolve(),
         nativeDatabasePath: await _databasePath(),
@@ -297,8 +319,16 @@ class Telemetry {
       _running = true;
       _runningWithReplay = plan.shareReplay;
       _replayRestartAimedAt = null;
+      _starts.value++;
       _wireSinks(on: true);
       await tagScope(plan);
+      if (settings.answerLost) {
+        LogService.warn(
+          '[Diagnostics] the answer was not stored, so the next launch goes by '
+          'what was there before: '
+          '${settings.loaded ? 'the store refused it' : 'the store would not open'}',
+        );
+      }
       // After `_init`, because sentry-native's init is what writes the file
       // the ID is read from, and the scope it goes on is the one `_init` made.
       if (installIdNeeded) {
@@ -478,6 +508,10 @@ class Telemetry {
   /// again, since it compares the setting against that flag. The user asked
   /// for reporting to stop; if it did not, that has to be visible rather than
   /// asserted.
+  ///
+  /// It is visible for what [_shutdown] throws, and a native close that fails
+  /// is not among it: `NativeSdkIntegration` catches that one and tells only
+  /// the SDK's own logger (9.30.1).
   Future<void> _tearDown() async {
     try {
       await _shutdown();
@@ -730,11 +764,11 @@ class Telemetry {
   ///
   /// **An event with a message, and deliberately not an exception event.**
   /// `ReplayEventProcessor` keys on an event with a non-empty `exceptions`
-  /// list: it flushes the replay buffer on both platforms, and on iOS it also
-  /// converts the session to a recorded one, so the rest of the run keeps
-  /// uploading. This sink stands against every `guarded()` call site in the
-  /// app - around a hundred and fifty of them - so as an exception event it
-  /// made every handled, recoverable failure upload a replay, which §8 sets
+  /// list: it flushes the replay buffer and converts the session to a recorded
+  /// one, so the rest of the run keeps uploading, up to an hour of it. This
+  /// sink stands against every `guarded()` call site in the app - around a
+  /// hundred and fifty of them - so as an exception event it made every
+  /// handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which
   /// `diagnosticsReplaySubtitle` tells the user does not happen. #332 fixed
   /// the loudest call site; this is the mechanism behind it, and a filter is

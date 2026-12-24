@@ -13,8 +13,7 @@ import '../../services/telemetry/settings.dart';
 /// it would mean a parameter on every page between here and there.
 ///
 /// An `InheritedNotifier`, so the switch redraws itself when the value
-/// changes and the one-time notice's **Turn it off** is visible on the screen
-/// behind it.
+/// changes, whoever changed it.
 ///
 /// Mounted in `MaterialApp.builder` rather than in `AppShell`, which is what
 /// `DeviceScope`'s comment there is about: `builder` wraps the Navigator, so a
@@ -68,20 +67,20 @@ class DiagnosticsScope extends InheritedNotifier<DiagnosticsSettings> {
   ///
   /// **What makes it safe is `clientOf`'s argument and not Flutter's wording**,
   /// because the one call site does keep the object:
-  /// `showDiagnosticsNoticeIfDue` holds it across `settings.load()`,
-  /// `markNoticeShown()` and a sheet that stays up until the user answers,
-  /// then calls `setShareLogs(false)` on it. The evidence that rescues that is
-  /// particular to this scope, so it belongs here: `lib/main.dart` constructs
-  /// exactly one `DiagnosticsSettings` and hands it to `Telemetry`, and
-  /// `main` passes that same object to `QUnleashedApp`, where a `final` field
-  /// feeds the only scope. There is nothing for the read to go stale against.
+  /// `showDiagnosticsNoticeIfDue` holds it across `settings.load()` and a
+  /// window that stays up until the user answers, then calls `answer` on it.
+  /// The evidence that rescues that is particular to this scope, so it belongs
+  /// here: `lib/main.dart` constructs exactly one `DiagnosticsSettings` and
+  /// hands it to `Telemetry`, and `main` passes that same object to
+  /// `QUnleashedApp`, where a `final` field feeds the only scope. There is
+  /// nothing for the read to go stale against.
   ///
   /// **Still never for reading state off in a `build`** - `clientOf`'s doc has
   /// why. What is particular here is that nothing enforces it:
   /// `test/device_scope_listen_test.dart` is hard-wired to `DeviceScope`, and
   /// #415's argument is that two call sites do not warrant a second census. So
   /// this paragraph is the whole of the guard, over a `DiagnosticsSettings`
-  /// carrying three live values.
+  /// carrying two live values.
   static DiagnosticsSettings notifierOf(BuildContext context) {
     return context.getInheritedWidgetOfExactType<DiagnosticsScope>()!.notifier!;
   }

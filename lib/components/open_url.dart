@@ -6,6 +6,12 @@ import '../services/localization/l10n.dart';
 import '../services/logging.dart';
 import '../theme/theme.dart';
 
+/// The project's privacy policy. Linked from the window that asks about
+/// reports and from the About page: Google Play wants it reachable from inside
+/// the app.
+const String kPrivacyPolicyUrl =
+    'https://qunleashed.app/legal/privacy-policy.html';
+
 Future<void> openUrl(
   BuildContext context,
   String url, {
