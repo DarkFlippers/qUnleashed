@@ -294,8 +294,10 @@ jobs:
         include:
           - arch: x64
             runner: ubuntu-22.04
+            jdk: temurin
           - arch: arm64
             runner: ubuntu-22.04-arm
+            jdk: microsoft
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
 
@@ -314,10 +316,16 @@ jobs:
       # a JDK the configure step fails before anything is compiled. This was
       # invisible while Linux shared the Android job, which had a JDK for
       # Gradle - splitting the jobs is what made it this job's problem.
+      #
+      # Microsoft's build on arm64. The x64 image carries a Temurin of its own
+      # and downloads nothing; the arm64 one does not, so every run asked
+      # Adoptium's server for it, and with that server down since 2026-12-24
+      # no dev build could be published. It is only built against here: no part
+      # of a JDK goes into a package.
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: ${{ matrix.jdk }}
           java-version: "17"
 
       - name: Set up Flutter
