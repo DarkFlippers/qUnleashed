@@ -34,7 +34,7 @@ void main() {
             entry: entry,
             // The name column alone, which is the one the editor replaces.
             cols: const [
-              (col: FileCol('Name', 0, sortKey: 'name'), width: 400),
+              (col: FileCol('Name', 0, sortKey: 'name'), width: null),
             ],
             actions: FileEntryActions(onRename: onRename),
             onTap: () {},

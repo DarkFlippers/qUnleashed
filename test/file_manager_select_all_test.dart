@@ -116,11 +116,11 @@ void main() {
 // second case. Dropping the `clear()` from `enterSelection` is held by
 // `list_selection_test.dart` and not here, because both rows start unselected.
 //
-// **Four survive, and every one of them is about a pending row**, which is the
-// limitation above rather than four gaps: dropping `!e.pending` from
+// **Four survive, and three of them are about a pending row**, which is the
+// limitation above rather than gaps: dropping `!e.pending` from
 // `_selectableNames`, dropping it from `_selectedEntries`, dropping
-// `items.isNotEmpty` from `_allFap` (whose whole subject is the empty list a
-// dropped pending row leaves behind), and putting the old `entries.every(...)`
+// `items.isNotEmpty` from `_allFap` (which neither caller normally hands an
+// empty list), and putting the old `entries.every(...)`
 // back in `build`. With no upload in flight all four are behaviour-identical
 // to what is here. `_selectAll`'s off direction
 // changed from `exitSelection()` to a `setAllSelected(..., selected: false)`

@@ -93,7 +93,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  /// Name of the entry whose row should open in inline rename mode.
+  /// Name of the entry whose row opens in inline rename mode, the next time it
+  /// is built.
   String? _pendingRenameName;
 
   @override
@@ -234,8 +235,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// Two things would have to go wrong for that to be reachable - a selected
   /// name would have to become pending, which needs the file to leave the
   /// listing mid-selection - and the rows already refuse the gesture
-  /// (`file_table.dart` and `file_row.dart` null `onTap` and `onLongPress`
-  /// while pending). This is the layer that makes it true of the *action*
+  /// (`file_table.dart` and `file_row.dart` null `onTap`, `onLongPress` and
+  /// `onSecondaryTapUp` while pending). This is the layer that makes it true of the *action*
   /// rather than of the gesture.
   List<RemoteEntry> get _selectedEntries =>
       _ctrl.entries.where((e) => !e.pending && isSelected(e.name)).toList();
@@ -1335,13 +1336,14 @@ class _FileManagerPageState extends State<FileManagerPage>
       leading: FileIconBadge(entry: items.first, size: 40),
       title: context.l10n.selectedCount(items.length),
       subtitle: _ctrl.path,
-      actions: _selectionActions(items),
+      actions: _selectionActions(),
     );
   }
 
-  /// What can be done with [items], the selection, for the sheet the app bar
-  /// opens and the menu a right-click on a selected row or tile does.
-  List<ActionItem> _selectionActions(List<RemoteEntry> items) {
+  /// What can be done with the selection, for the sheet the app bar opens and
+  /// the menu a right-click on a selected row or tile does.
+  List<ActionItem> _selectionActions() {
+    final items = _selectedEntries;
     return [
       if (items.length == 1 && _ctrl.viewMode == FileViewMode.list)
         ActionItem(
@@ -1558,7 +1560,9 @@ class _FileManagerPageState extends State<FileManagerPage>
     );
   }
 
-  static Key _entryKey(RemoteEntry e) => ValueKey('${e.isDir}:${e.name}');
+  /// With the folder in it: a name being typed must not go on to the
+  /// entry of the same name in the folder opened next.
+  Key _entryKey(RemoteEntry e) => ValueKey((e.isDir, _ctrl.childPath(e.name)));
 
   Widget _buildTable(List<RemoteEntry> entries, BoxConstraints constraints) {
     final cols = layoutFileColumns(
@@ -1603,6 +1607,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                   progress: _ctrl.entryProgress(e.name),
                   onCancel: _cancelFor(e),
                   autoEdit: e.name == _pendingRenameName,
+                  onAutoEdit: () => _pendingRenameName = null,
                   onTap: () => unawaited(
                     guarded(
                       '[FileManager] open ${e.name}',
@@ -1711,9 +1716,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
-      selectionActions: isSelected(e.name)
-          ? () => _selectionActions(_selectedEntries)
-          : null,
+      selectionActions: isSelected(e.name) ? _selectionActions : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir

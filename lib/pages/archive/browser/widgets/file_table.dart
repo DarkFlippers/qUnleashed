@@ -63,8 +63,6 @@ class FileColumnHeader extends StatelessWidget {
 }
 
 /// [child] in the place of column [c], by one rule for the header and a row.
-/// The name, the column whose [FileCol.width] is 0, takes what the others
-/// leave.
 Widget _column(SizedFileCol c, Widget child) {
   final cell = Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -73,9 +71,10 @@ Widget _column(SizedFileCol c, Widget child) {
       child: child,
     ),
   );
-  return c.col.width == 0
+  final width = c.width;
+  return width == null
       ? Expanded(child: cell)
-      : SizedBox(width: c.width, child: cell);
+      : SizedBox(width: width, child: cell);
 }
 
 class _HeaderCell extends StatelessWidget {
@@ -134,6 +133,7 @@ class FileTableRow extends StatefulWidget {
     this.selectionMode = false,
     this.selected = false,
     this.autoEdit = false,
+    this.onAutoEdit,
     this.progress,
     this.onCancel,
   });
@@ -146,6 +146,10 @@ class FileTableRow extends StatefulWidget {
   final bool selectionMode;
   final bool selected;
   final bool autoEdit;
+
+  /// Called as [autoEdit] opens the editor, during a build: it is asked for
+  /// once, and asked for again it has to be off in between.
+  final VoidCallback? onAutoEdit;
   final double? progress;
   final VoidCallback? onCancel;
 
@@ -176,6 +180,7 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _beginAutoEdit() {
+    widget.onAutoEdit?.call();
     _editing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -197,8 +202,9 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _startEdit() {
-    // Picked in a menu or a sheet that was open when the row left the list, as
-    // it does when its file is gone or was sorted out of view.
+    // Picked in a menu or a sheet that was open when the row left the list: its
+    // file went, new files pushed it out of view, or the whole list went, as it
+    // does when the connection is lost.
     if (!mounted) return;
     _renameCtrl.text = widget.entry.name;
     setState(() => _editing = true);

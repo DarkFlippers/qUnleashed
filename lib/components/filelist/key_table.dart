@@ -39,7 +39,8 @@ import 'toolbar.dart';
 /// the second bullet above describes - and its header sits *inside* the
 /// `RefreshIndicator` rather than outside it. Settling those two is its own
 /// change. The browser's table half is nearly this too, blocked only by its
-/// own header type, a second width to subtract and the FAB's list padding.
+/// own header type, a second width to subtract, the FAB's list padding and the
+/// `findChildIndexCallback` that keeps the state of a row that moved.
 class ArchiveKeyTable extends StatelessWidget {
   const ArchiveKeyTable({
     super.key,

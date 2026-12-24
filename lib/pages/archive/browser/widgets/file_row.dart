@@ -381,7 +381,7 @@ class FileActionsSheet {
     BuildContext context, {
     required RemoteEntry entry,
     required FileEntryActions actions,
-    VoidCallback? onOpenEditor,
+    required VoidCallback onOpenEditor,
   }) {
     final subtitle = entry.isDir
         ? l10n.typeFolder

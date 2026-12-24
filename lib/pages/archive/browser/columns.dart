@@ -22,7 +22,8 @@ class FileCol {
   final int? hideLevel;
 }
 
-typedef SizedFileCol = ({FileCol col, double width});
+/// A column and the width it is given: null takes what the others leave.
+typedef SizedFileCol = ({FileCol col, double? width});
 
 Color fileBarColor(QAppColors colors) => colors.card.withValues(alpha: 0.7);
 
@@ -72,13 +73,13 @@ List<SizedFileCol> layoutFileColumns(
 ) {
   final sized = <SizedFileCol>[
     for (final c in all)
-      (col: c, width: c.width > 0 ? _requiredWidth(c, entries) : 0.0),
+      (col: c, width: c.width > 0 ? _requiredWidth(c, entries) : null),
   ];
   for (var level = 0; level <= 3; level++) {
     final visible = sized
         .where((c) => c.col.hideLevel == null || c.col.hideLevel! > level)
         .toList();
-    final fixed = visible.fold(0.0, (sum, c) => sum + c.width);
+    final fixed = visible.fold(0.0, (sum, c) => sum + (c.width ?? 0));
     if (availableWidth - fixed - 16 >= kFileNameMinWidth) return visible;
   }
   return sized.where((c) => c.col.hideLevel == null).toList();

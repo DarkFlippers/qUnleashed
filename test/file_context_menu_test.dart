@@ -29,6 +29,7 @@ class _ChangingFlipper extends FolderAndFileFlipper {
       ? [
           listingOf({
             '/ext': [dir('badusb'), for (final n in names) tag(n)],
+            '/ext/badusb': [tag('notes.txt')],
           }, request.storageListRequest.path),
         ]
       : const [];
@@ -234,7 +235,29 @@ void main() {
       await closeDevice(tester, device);
     });
 
-    testWidgets('and renamed', (tester) async {
+    // The grid keeps no tile that moved, and the menu is of the one it dropped.
+    testWidgets('and so can a tile', (tester) async {
+      await pumpBrowser(tester, grid: true);
+      await rightClick(tester, 'notes.txt');
+      final tile = tester.element(
+        find.ancestor(
+          of: find.text('notes.txt'),
+          matching: find.byType(FileGridTile),
+        ),
+      );
+      flipper.names.insert(0, 'landed.txt');
+      await refresh(tester);
+      expect(tile.mounted, isFalse, reason: 'premise: it was built anew');
+
+      await tester.tap(find.text(l10nGlobal.commonDelete));
+      await settle(tester);
+
+      expect(find.text(l10nGlobal.fmDeleteOne('notes.txt')), findsOneWidget);
+
+      await closeDevice(tester, device);
+    });
+
+    testWidgets('a row that moved can be renamed', (tester) async {
       await openThenMove(tester);
       await tester.tap(find.text(l10nGlobal.fmRename));
       await settle(tester);
@@ -273,6 +296,51 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  // The offered name was kept, so nothing had been renamed since it was asked
+  // for, and asking again changed nothing.
+  testWidgets('a file just made can be renamed from the selection', (
+    tester,
+  ) async {
+    flipper.onWrite = () => flipper.names.add('new.txt');
+    await pumpBrowser(tester);
+    await tester.tap(find.byIcon(Icons.add));
+    await settle(tester);
+    await tester.tap(find.text(l10nGlobal.fmNewFile));
+    await settle(tester);
+    expect(editor, findsOneWidget, reason: 'premise: it is made, and named');
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await settle(tester);
+    expect(editor, findsNothing, reason: 'premise: under the name offered');
+
+    await tester.longPress(find.text('new.txt'));
+    await settle(tester);
+    await rightClick(tester, 'new.txt');
+    await tester.tap(find.text(l10nGlobal.fmRename));
+    await settle(tester);
+
+    expect(find.widgetWithText(TextField, 'new.txt'), findsOneWidget);
+
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('and stays in its folder', (tester) async {
+    await pumpBrowser(tester);
+    await rightClick(tester, 'notes.txt');
+    await tester.tap(find.text(l10nGlobal.fmRename));
+    await settle(tester);
+    await tester.enterText(editor, 'better.txt');
+
+    await tester.tap(find.text('badusb'));
+    await settle(tester);
+
+    // The one file in there, and not the two entries of the folder left.
+    expect(find.byType(FileTableRow), findsOneWidget, reason: 'premise');
+    expect(find.text('notes.txt'), findsOneWidget);
+    expect(editor, findsNothing);
+
+    await closeDevice(tester, device);
+  });
+
   group('a file still being uploaded opens nothing', () {
     final entry = RemoteEntry(
       name: 'half.sub',
@@ -286,7 +354,7 @@ void main() {
         'row',
         FileTableRow(
           entry: entry,
-          cols: const [(col: FileCol('Name', 0), width: 400)],
+          cols: const [(col: FileCol('Name', 0), width: null)],
           actions: actions,
           onTap: () {},
         ),
@@ -443,6 +511,8 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+    final label = tester.getSize(find.byType(Text));
+    expect(label.height, greaterThan(28), reason: 'on more than one line');
 
     await closeDevice(tester, device);
   });
