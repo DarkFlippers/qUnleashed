@@ -59,7 +59,7 @@ class ThemeSettingsPage extends StatelessWidget {
     );
   }
 
-  /// `guarded`, for the reason `DiagnosticsSettingsPage._toggles` gives: the
+  /// `guarded`, for the reason `DiagnosticsSettingsPage._move` gives: the
   /// switch and the row both drop the future, and `persistSetting` not
   /// rejecting is not something to depend on.
   static Future<void> _setSnow(SnowSettings snow, bool next) => guarded(

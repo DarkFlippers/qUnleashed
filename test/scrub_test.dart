@@ -8,6 +8,8 @@
 // every rule here has a case for what it takes out *and* a case for what it
 // must leave alone.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/archive/category.dart';
+import 'package:qunleashed/services/storage/key_dict_storage.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
 
 void main() {
@@ -41,6 +43,13 @@ void main() {
       // just typed, in quotes - which is what makes the spaces safe to match.
       expect(
         Scrub.outbound('[Seed] refused "Garage gate.sub": tooLong'),
+        '[Seed] refused "<name>.sub": tooLong',
+      );
+    });
+
+    test('a quoted name with an apostrophe in it goes in full too', () {
+      expect(
+        Scrub.outbound('[Seed] refused "Bob\'s gate.sub": tooLong'),
         '[Seed] refused "<name>.sub": tooLong',
       );
     });
@@ -90,6 +99,13 @@ void main() {
       );
     });
 
+    test('a file named inside the query does not end it early', () {
+      expect(
+        Scrub.outbound('GET https://x.io/a?f=/ext/nfc/a.nfc&key=abc12 failed'),
+        'GET https://x.io/a?<query> failed',
+      );
+    });
+
     test('a URL with no query is untouched', () {
       expect(
         Scrub.outbound('GET https://update.flipperzero.one/firmware.json'),
@@ -125,27 +141,280 @@ void main() {
       );
     });
 
-    test('/int is covered as well as /ext', () {
-      expect(Scrub.outbound('/int/Secret.nfc'), '/int/<name>.nfc');
+    // `.bak` here and below, because no other rule claims it: a card or a script
+    // would be taken by the rule for files anywhere, and prove nothing.
+    group('whatever the folder is called, it stays and the file goes', () {
+      // A folder pattern that stops at a character stops the match, and a file
+      // name behind a slash is one no other rule looked at: `b_up.sub` under
+      // `My Folder` left whole.
+      const lines = {
+        'write /ext/subghz/My Folder/b_up.bak failed':
+            'write /ext/subghz/My Folder/<name>.bak failed',
+        'write /ext/subghz/v1.2/front gate.bak failed':
+            'write /ext/subghz/v1.2/<name>.bak failed',
+        'write /ext/subghz/v1.2 pack/Gates/front gate.bak failed':
+            'write /ext/subghz/v1.2 pack/Gates/<name>.bak failed',
+        "write /ext/nfc/Bob's car/front gate.bak failed":
+            "write /ext/nfc/Bob's car/<name>.bak failed",
+        'write /ext/nfc/Home, work/front gate.bak failed':
+            'write /ext/nfc/Home, work/<name>.bak failed',
+        // The one folder that is not kept whole: it reads as a file.
+        'write /ext/subghz/v.beta pack/front gate.bak failed':
+            'write /ext/subghz/<name>.beta pack/<name>.bak failed',
+        // Two paths on one line, and nothing between them that ends the first.
+        'rename /ext/a/x.bak to /ext/My Folder/y.bak: refused':
+            'rename /ext/a/<name>.bak to /ext/My Folder/<name>.bak: refused',
+        'moving /ext/nfc to /ext/My Folder/x.bak failed':
+            'moving /ext/nfc to /ext/My Folder/<name>.bak failed',
+      };
+      for (final MapEntry(key: line, value: sent) in lines.entries) {
+        test(line, () => expect(Scrub.outbound(line), sent));
+      }
     });
 
-    test('a sentence after a directory is not read as a filename', () {
-      // The directory rule allows spaces in the stem, so the clause
-      // separators are what bound it: without them `nfc failed, see notes`
-      // reads as one filename and the whole sentence disappears into
-      // `<name>.txt`. `.txt` is also off the bare-name allow-list, so nothing
-      // here is touched at all.
-      expect(
-        Scrub.outbound('listing /ext/nfc failed, see notes.txt'),
+    group('whatever the file is called, all of it goes', () {
+      for (final name in const [
+        "Bob's car",
+        "Під'їзд Олени",
+        "Dogs' door",
+        'Home, wifi password',
+        'old; do not use',
+        '433.92 garage',
+        'J.Smith badge',
+        // The rules for a card or a coordinate would each end these early.
+        'Bob.sub and Alice',
+        '50.4501 gate',
+        'Login failed',
+      ]) {
+        test(name, () {
+          expect(
+            Scrub.outbound('write /ext/badusb/$name.bak failed: refused'),
+            'write /ext/badusb/<name>.bak failed: refused',
+          );
+        });
+      }
+
+      test('with its extension in capitals', () {
+        expect(
+          Scrub.outbound('write /ext/badusb/HOME WIFI.BAK failed'),
+          'write /ext/badusb/<name>.BAK failed',
+        );
+      });
+
+      test('with an extension that starts with a digit', () {
+        for (final extension in const ['7z', '001', '3gp']) {
+          final path = '/ext/backup/Home alarm.$extension';
+          expect(
+            Scrub.outbound("delete $path failed: x, path = '$path' (OS"),
+            "delete /ext/backup/<name>.$extension failed: x, "
+            "path = '/ext/backup/<name>.$extension' (OS",
+          );
+        }
+      });
+
+      test('at the longest a name can be', () {
+        final name = 'gate ' * 50;
+        expect(
+          Scrub.outbound('write /ext/badusb/$name.bak failed'),
+          'write /ext/badusb/<name>.bak failed',
+        );
+      });
+    });
+
+    group('and the rest of the message stays', () {
+      // What ends a path: ` failed` and what follows it, a colon, a double
+      // quote, the end of the line.
+      // Each line is a folder and then something that looks like a file.
+      for (final line in const [
         'listing /ext/nfc failed, see notes.txt',
+        'listing /ext/nfc: see notes.txt',
+        'listing "/ext/nfc" beside notes.txt',
+        'listing /ext/nfc failed (see notes.txt)',
+        'listing /ext/nfc failed, see /usr/lib/libusb.so',
+        'listing /ext/nfc\nsee /usr/lib/libusb.so',
+        'read /ext/nfc 3/7 files in 2.5 s',
+        'list /ext/subghz, HTTP/1.1 503',
+      ]) {
+        test(line, () => expect(Scrub.outbound(line), line));
+      }
+    });
+
+    test('two quoted paths on one line both keep their folders', () {
+      expect(
+        Scrub.outbound("rename '/ext/a b/x.bak' to '/ext/c d/y.bak' failed"),
+        "rename '/ext/a b/<name>.bak' to '/ext/c d/<name>.bak' failed",
       );
     });
 
-    test('a path somewhere else is left alone', () {
-      // The rule is about the Flipper's two filesystems, not about every
-      // slash in every message. The home-directory rule handles the host's
-      // own.
-      expect(Scrub.outbound('/usr/lib/libusb.so'), '/usr/lib/libusb.so');
+    test('/int is covered as well as /ext', () {
+      expect(Scrub.outbound('/int/Secret.bak'), '/int/<name>.bak');
+    });
+  });
+
+  group('a key dictionary keeps its name, which the firmware gave it', () {
+    test('every one the app reads, and its copy', () {
+      for (final dict in keyDictPaths) {
+        for (final path in [dict.user, dict.system, dict.backup]) {
+          for (final line in ['write $path failed: x', 'path = \'$path\'.']) {
+            expect(Scrub.outbound(line), line);
+          }
+        }
+      }
+    });
+
+    test('but not one named after a card, nor a file beside them', () {
+      expect(
+        Scrub.outbound('write /ext/nfc/assets/mf_classic_dict_5bcbb2e4.nfc'),
+        'write /ext/nfc/assets/<name>.nfc',
+      );
+      expect(
+        Scrub.outbound('write /ext/nfc/assets/Office badge.nfc failed: x'),
+        'write /ext/nfc/assets/<name>.nfc failed: x',
+      );
+    });
+  });
+
+  // The app keeps copies of what it reads, and uploads what the user picks, so
+  // the same names turn up in paths that are not the Flipper's. These went out
+  // whole, or with only their last word gone.
+  group("a Flipper's file in the phone's or the computer's storage", () {
+    test('goes whole, both times the exception names it', () {
+      const folder = '/storage/emulated/0/Download/Fz blandad/IRDB';
+      expect(
+        Scrub.outbound(
+          "read local $folder/BEOLINK, 5000 (v2).ir failed: "
+          "PathNotFoundException: Cannot open file, path = "
+          "'$folder/BEOLINK, 5000 (v2).ir' (OS Error: No such file)",
+        ),
+        "read local $folder/<name>.ir failed: "
+        "PathNotFoundException: Cannot open file, path = "
+        "'$folder/<name>.ir' (OS Error: No such file)",
+      );
+    });
+
+    test('goes from a Windows path, which keeps its folders', () {
+      expect(
+        Scrub.outbound(r'reading C:\Users\Myte\Docs\Office badge.NFC failed'),
+        r'reading ~\Docs\<name>.NFC failed',
+      );
+      // As a FileSystemException writes it. The rule for a quoted name took
+      // the whole path for one, and with it the only sign of where it was.
+      expect(
+        Scrub.outbound(
+          r"path = 'C:\Users\Myte\OneDrive\Gates\Office badge.sub' (OS Error",
+        ),
+        r"path = '~\OneDrive\Gates\<name>.sub' (OS Error",
+      );
+    });
+
+    test('goes whatever kind of file it is', () {
+      // Every category, so that a new one whose extension the scrubber does
+      // not know fails here rather than sending names.
+      for (final category in ArchiveCategory.values) {
+        for (final extension in category.extensions) {
+          expect(
+            Scrub.outbound('read /sdcard/Download/my own.$extension failed'),
+            'read /sdcard/Download/<name>.$extension failed',
+          );
+        }
+      }
+    });
+
+    test('goes at the longest a name can be', () {
+      final name = 'gate ' * 50;
+      expect(
+        Scrub.outbound('read /sdcard/$name.sub failed'),
+        'read /sdcard/<name>.sub failed',
+      );
+      expect(Scrub.outbound('refused "$name.sub"'), 'refused "<name>.sub"');
+    });
+
+    test('goes for a document or a picture picked to upload', () {
+      expect(
+        Scrub.outbound(
+          r"md5 D:\Scans\Passport Olena.pdf failed: path = 'D:\Scans\Passport "
+          "Olena.pdf'",
+        ),
+        r"md5 D:\Scans\<name>.pdf failed: path = 'D:\Scans\<name>.pdf'",
+      );
+      expect(
+        Scrub.outbound('importing /sdcard/Pictures/My kid.PNG failed'),
+        'importing /sdcard/Pictures/<name>.PNG failed',
+      );
+    });
+
+    test('and every other file keeps its name', () {
+      for (final line in const [
+        // What the app was built with, and which build would not install.
+        'Unable to load asset: "assets/anim/ladybird/far.png".',
+        'Unable to load asset: "packages/some_icons/assets/nfc.svg".',
+        r'reading D:\Firmware\flipper-z-f7-update-unlshd-080.tgz failed',
+        '/usr/lib/libusb.so',
+        "rename to '/data/user/0/com.x/files/http_cache/9f3f.body' failed",
+        'see /home/ci/release.keystore',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
+    });
+
+    test('a file on a server keeps its name', () {
+      // Published, not the user's, and which one could not be fetched is the
+      // whole report.
+      for (final line in const [
+        'GET https://example.com/irdb/TVs/Samsung.ir failed: 503',
+        'GET https://example.com/irdb/TVs/LG%20AKB.ir failed: 503',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
+      expect(
+        Scrub.outbound('GET https://example.com/a.ir to /sdcard/Bob tv.ir'),
+        'GET https://example.com/a.ir to /sdcard/<name>.ir',
+      );
+    });
+  });
+
+  test('a second pass changes nothing', () {
+    // Most lines get one: the sink scrubs them, and `beforeSend` does again.
+    // The query rule is the exception, which `guarded_replay_test.dart` pins.
+    for (final line in const [
+      'write /ext/subghz/v.beta pack/front gate.txt failed',
+      "read local /sdcard/Fz/Office badge.nfc failed: path = 'C:\\a b\\c.sub'",
+      '[Seed] refused "Garage gate.sub", restore Office badge.nfc failed',
+      'at 50.450100,30.523400',
+    ]) {
+      final once = Scrub.outbound(line);
+      expect(once, isNot(line), reason: line);
+      expect(Scrub.outbound(once), once, reason: line);
+    }
+  });
+
+  group('the address a server quotes back', () {
+    test('goes, whichever kind it is', () {
+      for (final address in ['203.0.113.7', '2001:DB8::8a2e:370:7334']) {
+        expect(
+          Scrub.outbound(
+            '{"message":"API rate limit exceeded for $address. (But here is '
+            'the good news',
+          ),
+          '{"message":"API rate limit exceeded for <address>. (But here is '
+          'the good news',
+        );
+      }
+    });
+
+    test('a rate limit that names no address is left as it is', () {
+      for (final line in const [
+        'API rate limit exceeded for user ID 1234.',
+        'rate limit exceeded for a while',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
+    });
+
+    test('the server that could not be reached stays', () {
+      // A blocked CDN is reported by exactly this number.
+      const line = 'Connection timed out, address = 104.21.4.1, port = 443';
+      expect(Scrub.outbound(line), line);
     });
   });
 
@@ -345,7 +614,7 @@ void main() {
     test('and is still replaced when it is a real path', () {
       Scrub.debugUseHomes(['/root']);
 
-      expect(Scrub.outbound('could not clear /root/x.ir'), contains('~/x.ir'));
+      expect(Scrub.outbound('could not clear /root/x.so'), contains('~/x.so'));
     });
 
     // On Windows under Git Bash both environment keys hold the same string.

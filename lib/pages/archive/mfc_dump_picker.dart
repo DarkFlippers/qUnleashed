@@ -106,7 +106,7 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
     try {
       text = await io.File(key.localPath!).readAsString();
     } on Exception catch (e) {
-      LogService.warn('[MfcDumpPicker] ${key.name} unreadable: $e');
+      LogService.warn('[MfcDumpPicker] ${key.remotePath} unreadable: $e');
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(unreadable)));

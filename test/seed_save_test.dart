@@ -27,7 +27,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_capture_format.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_controller.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 
+import 'kept_lines.dart';
 import 'seed_fakes.dart';
 
 void main() {
@@ -139,8 +141,9 @@ void main() {
       final client = SeedFakeClient();
       final controller = await saveableSeedController(client);
       client.calls.clear();
+      recordKeptLines();
 
-      await controller.save('bad/name');
+      await controller.save('bad gate?');
 
       expect(controller.error, SeedFailure.invalidName);
       expect(controller.savedTo, isNull);
@@ -149,6 +152,9 @@ void main() {
         isEmpty,
         reason: 'nothing should have been sent to the device',
       );
+      final line = keptAbout('[Seed] refused').single;
+      expect(line, contains('bad gate?'));
+      expect(Scrub.outbound(line), isNot(contains('bad')));
     });
 
     test('reports a write the device refused', () async {

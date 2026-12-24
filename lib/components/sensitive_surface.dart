@@ -56,10 +56,10 @@ mixin SensitiveSurface on Widget {}
 ///    same facts from the log and event channels in the same change.
 ///
 /// What it must **not** go on, and the first entry is the one that will be
-/// tempting: **a recovered MIFARE key or a card UID.** Those are sent in logs
-/// now, but `diagnosticsShareSubtitle` and §1's one-time notice both promise
-/// the user in as many words that keys are never sent, so the replay keeps
-/// them masked until that copy is rewritten - ADR 0013 §6.4. Nor on a file or
+/// tempting: **a recovered MIFARE key or a card UID.** `diagnosticsShareSubtitle`
+/// and §1's notice both promise the user in as many words that keys are never
+/// sent. `Scrub` would not take one out of a log, so nothing may log a key, and
+/// the replay keeps both masked - ADR 0013 §6.4. Nor on a file or
 /// folder name, a coordinate, a build log line carrying a host path, an
 /// infrared dump, or a Sub-GHz seed.
 ///

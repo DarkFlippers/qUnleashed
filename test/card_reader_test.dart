@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 
 import 'fake_app_client.dart';
+import 'kept_lines.dart';
 
 void main() {
   group('the reply', () {
@@ -144,10 +145,14 @@ void main() {
     });
 
     test('fails on a reply of another shape', () async {
-      client.onExchange = (_) => client.push('Card uid ?? atqa 0004 sak 08');
+      recordKeptLines();
+      client.onExchange = (_) => client.push('Card uid 04A1B2C3? atqa 0004');
 
       await expectLater(reader.read(), _failsWith(CardReadError.failed));
       expect(client.calls.last, 'appExit');
+      // The UID of whatever card was held to it is in there.
+      expect(keptAbout('a reply of another shape, 28 long'), hasLength(1));
+      expect(keptAbout('04A1B2C3'), isEmpty);
     });
   });
 }

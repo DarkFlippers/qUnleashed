@@ -25,7 +25,7 @@ Future<int> saveKeysInto(List<ArchiveKey> keys, String dir) async {
   for (final key in keys) {
     final localPath = key.localPath;
     if (localPath == null || localPath.isEmpty) {
-      firstFailure ??= '${key.fileName}: no local copy';
+      firstFailure ??= '${key.remotePath}: no local copy';
       continue;
     }
     try {
@@ -33,7 +33,7 @@ Future<int> saveKeysInto(List<ArchiveKey> keys, String dir) async {
       await io.File('$dir$sep${key.fileName}').writeAsBytes(bytes, flush: true);
       saved++;
     } catch (e) {
-      firstFailure ??= '${key.fileName}: $e';
+      firstFailure ??= '${key.remotePath}: $e';
     }
   }
   if (firstFailure != null) {
