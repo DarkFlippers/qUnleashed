@@ -55,8 +55,8 @@ import '../logging.dart';
 /// a failure. It is there for the caller that has a second, durable copy to
 /// keep in step - `HomeWidgetSettings` does not push a look to the launcher
 /// that the next launch would take back. Or for the one whose user has to be
-/// told: `StorageRootNotice`, whose folder is forgotten at the next launch, and the
-/// Diagnostics page, where an *off* that was refused reports again.
+/// told: `StorageRootNotice`, whose folder is forgotten at the next launch, and
+/// the Diagnostics page, where an *off* that was refused reports again.
 Future<bool> persistSetting(
   String what,
   Future<bool> Function(SharedPreferences prefs) write,

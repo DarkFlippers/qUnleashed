@@ -13,12 +13,11 @@ import 'package:qunleashed/pages/option/diagnostics_scope.dart';
 import 'package:qunleashed/pages/option/pages/diagnostics.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
-import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics_prefs.dart';
+import 'pump_fresh.dart';
 import 'refusing_prefs.dart';
-import 'view_size.dart';
 
 /// The switch the screen draws, fresh per test.
 ///
@@ -31,19 +30,23 @@ DiagnosticsSettings? lastSettings;
 /// The page never reads them itself: `Telemetry.start` has done it by the time
 /// there is a window. A page pumped over an unread object shows nobody's
 /// answer, whatever the store holds.
-Future<void> pumpPage(WidgetTester tester) async {
+Future<void> pumpPage(
+  WidgetTester tester, {
+  Size? window,
+  double textScale = 1,
+}) async {
   final settings = lastSettings = DiagnosticsSettings();
   await settings.load();
-  await tester.pumpWidget(
-    MaterialApp(
-      theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-      // The real app mounts this in `MaterialApp.builder` so a pushed route is
-      // inside it; here the page *is* the home, so wrapping it is the same
-      // scope with less ceremony.
-      home: DiagnosticsScope(
-        notifier: settings,
-        child: const DiagnosticsSettingsPage(),
-      ),
+  await pumpFresh(
+    tester,
+    window: window,
+    textScale: textScale,
+    // The real app mounts this in `MaterialApp.builder` so a pushed route is
+    // inside it; here the page *is* the home, so wrapping it is the same
+    // scope with less ceremony.
+    home: DiagnosticsScope(
+      notifier: settings,
+      child: const DiagnosticsSettingsPage(),
     ),
   );
 }
@@ -121,10 +124,7 @@ void main() {
   ) async {
     // The end of each is what is never sent and what is hidden. Without it the
     // first one lists keys and captures among what is.
-    sizeView(tester, const Size(320, 640));
-    tester.platformDispatcher.textScaleFactorTestValue = 2;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await pumpPage(tester);
+    await pumpPage(tester, window: const Size(320, 640), textScale: 2);
     await tester.pumpAndSettle();
 
     for (final said in [

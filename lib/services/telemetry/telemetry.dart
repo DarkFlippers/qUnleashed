@@ -765,9 +765,10 @@ class Telemetry {
   /// **An event with a message, and deliberately not an exception event.**
   /// `ReplayEventProcessor` keys on an event with a non-empty `exceptions`
   /// list: it flushes the replay buffer and converts the session to a recorded
-  /// one, so the rest of the run keeps uploading, up to an hour of it. This sink stands against every `guarded()` call site in the
-  /// app - around a hundred and fifty of them - so as an exception event it
-  /// made every handled, recoverable failure upload a replay, which §8 sets
+  /// one, so the rest of the run keeps uploading, up to an hour of it. This
+  /// sink stands against every `guarded()` call site in the app - around a
+  /// hundred and fifty of them - so as an exception event it made every
+  /// handled, recoverable failure upload a replay, which §8 sets
   /// `sessionSampleRate: 0` precisely to prevent and which
   /// `diagnosticsReplaySubtitle` tells the user does not happen. #332 fixed
   /// the loudest call site; this is the mechanism behind it, and a filter is

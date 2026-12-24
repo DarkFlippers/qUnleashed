@@ -57,7 +57,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
           defaultTargetPlatform == TargetPlatform.iOS);
 
   bool? _consent;
-  bool? _shareReplay;
+  bool _shareReplay = false;
 
   /// The answer, or null while there is none.
   ///
@@ -80,7 +80,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// the whole time the app is open: `onErrorSampleRate` above zero starts the
   /// native recorder at init and the frames go into a rolling buffer. So it
   /// needs an answer of its own, and [answer] stores one either way.
-  bool get shareReplay => shareLogs && (_shareReplay ?? false);
+  bool get shareReplay => shareLogs && _shareReplay;
 
   /// Whether the last [consent] given did not reach the disk, so that the next
   /// launch goes by what was there before: the question again, or the old
@@ -94,7 +94,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   @override
   void readFrom(PrefsReader reader) {
     final consent = reader.orNull<bool>(_consentKey);
-    final shareReplay = reader.orNull<bool>(_replayKey);
+    final shareReplay = reader.or(_replayKey, false);
     reader.report('[Diagnostics]');
 
     // An answer that beat the read keeps. A store that would not open at
@@ -126,7 +126,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   @override
   void resetFields() {
     _consent = null;
-    _shareReplay = null;
+    _shareReplay = false;
     _answerLost = false;
   }
 

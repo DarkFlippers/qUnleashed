@@ -41,7 +41,7 @@ Future<void> showDiagnosticsNoticeIfDue(
     barrierColor: context.appColors.dialogBarrier,
     transitionDuration: const Duration(milliseconds: 250),
     transitionBuilder: (context, animation, _, child) {
-      final eased = CurvedAnimation(parent: animation, curve: Curves.easeOut);
+      final eased = animation.drive(CurveTween(curve: Curves.easeOut));
       return FadeTransition(
         opacity: eased,
         child: SlideTransition(
@@ -239,7 +239,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     children: [
       Row(
         children: [
-          Flexible(flex: 0, child: _scene()),
+          _scene(),
           const SizedBox(width: 20),
           Expanded(
             child: _Swap(
