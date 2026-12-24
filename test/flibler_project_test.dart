@@ -229,18 +229,19 @@ void main() {
       expect(controller.result?.app?.appid, 'hello');
     });
 
+    final separate = plugin
+        .replaceFirst('hello_plugin', 'separate')
+        .replaceFirst(', fal_embedded=True', '');
+
     test('and still does when it was renamed since it was loaded', () async {
       final controller = await built(
         [app, plugin],
-        edited: [app.replaceFirst('"hello"', '"renamed"'), plugin],
+        edited: [app.replaceFirst('"hello"', '"renamed"'), plugin, separate],
       );
       expect(controller.result?.app?.appid, 'renamed');
     });
 
     test('and the plugin it loaded when there is no app', () async {
-      final separate = plugin
-          .replaceFirst('hello_plugin', 'separate')
-          .replaceFirst(', fal_embedded=True', '');
       final controller = await built([separate, plugin]);
       expect(controller.app?.appid, 'separate');
       expect(controller.result?.app?.appid, 'separate');

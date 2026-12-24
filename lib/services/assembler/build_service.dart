@@ -175,8 +175,9 @@ class AssemblerBuildService {
     });
   }
 
-  /// Which of a bundle's [apps] the catalog means by [alias]: the one with
-  /// that appid. Null when none has it, which leaves the choice to the builder.
+  /// Which of a bundle's [apps] the catalog means by [alias]: the one to run
+  /// with that appid. Null when there is no such app, which leaves the choice to
+  /// the builder.
   @visibleForTesting
   static String? appidFor(String alias, List<FlipperApplication> apps) =>
       apps.any((app) => app.isRunnable && app.appid == alias) ? alias : null;

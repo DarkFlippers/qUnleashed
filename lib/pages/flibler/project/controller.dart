@@ -110,11 +110,13 @@ class FliblerProjectController extends ChangeNotifier {
   List<FliblerRecentSource> get recent => _recent;
 
   /// What [app] was built into, out of everything the project builds: its
-  /// embedded plugins come before it in [built]. The last one when [app] is
-  /// not among them, its manifest having been edited since it was loaded.
+  /// embedded plugins come before it in [built]. When [app] is not among them,
+  /// its manifest having been edited since it was loaded, the first app that
+  /// is.
   FapBuildResult? get result =>
       _built.where((result) => result.app?.appid == _app?.appid).firstOrNull ??
-      _built.lastOrNull;
+      _built.where((result) => result.app?.isRunnable ?? false).firstOrNull ??
+      _built.firstOrNull;
   String? get error => _error;
 
   /// The last build's failure, whole: the screen shows it as a card rather

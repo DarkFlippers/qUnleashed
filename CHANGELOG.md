@@ -7,3 +7,4 @@
 - Tools: **The first heading in Classic for registration no longer looks cut off** (by @mishamyte | PR #709)
 - Apps: **An app that has a plugin of its own installs as the app, not as the plugin, when it is built on this computer** (by @mishamyte | PR #714)
 - Fixed: **Apps with a value in their manifest's defines, and settings apps, build on this computer as they do with ufbt** (by @mishamyte | PR #714)
+- Fixed: **A toolchain download cut short on Windows is downloaded again, instead of failing every install after it** (by @mishamyte | PR #714)

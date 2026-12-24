@@ -5,8 +5,8 @@
 // none for the next five minutes, and nothing anywhere said why. #357
 import 'dart:io';
 
+import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qunleashed/services/assembler/controller.dart';
 import 'package:qunleashed/services/assembler/remote_build_service.dart';
 import 'package:qunleashed/services/logging.dart';
@@ -19,7 +19,6 @@ void main() {
   late int answer;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({});
     recordKeptLines();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((request) async {
@@ -27,18 +26,27 @@ void main() {
       request.response.write('{}');
       await request.response.close();
     });
-    final own = controller.remote;
+    addTearDown(() => server.close(force: true));
     controller.remote = RemoteBuildService.test(
       serverUrl: 'http://127.0.0.1:${server.port}',
       sharedKey: 'key',
     );
-    // Whatever toolchain this computer has, the server is what is asked.
-    await controller.setPreference(AssemblerBackendPreference.server);
-    addTearDown(() async {
-      controller.remote = own;
-      await controller.setPreference(AssemblerBackendPreference.auto);
-      await server.close(force: true);
-    });
+    // Nothing deployed, so the server is what is asked - and this computer's
+    // own ~/.ufbt is left alone.
+    controller.readStatus = () => const UfbtStatus(
+      stateDir: '',
+      downloadDir: '',
+      toolchainDir: '',
+      sdkDir: '',
+      previousTask: null,
+      toolchain: UfbtToolchainInfo(
+        archDir: '',
+        version: '',
+        url: '',
+        installedVersion: null,
+        isDeployed: false,
+      ),
+    );
   });
 
   test('a server that fails is kept, with why', () async {
