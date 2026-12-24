@@ -18,3 +18,4 @@
 - Fixed: **A toolchain download cut short on Windows is downloaded again, instead of failing every install after it** (by @mishamyte | PR #714)
 - Telemetry: **Screen recordings no longer give away keys at the end of a list, under the text magnifier or through the hex keypad** (by @mishamyte | PR #719)
 - Telemetry: **Screen recordings show the app's own labels and icons, and still hide file names, tags and keys** (by @mishamyte | PR #720)
+- Apps: **When the build tools on this computer are damaged, the build server builds the app instead** (by @mishamyte | PR #724 | Closes #357)
