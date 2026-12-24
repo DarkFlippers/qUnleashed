@@ -506,18 +506,18 @@ void main() {
   });
 
   group('it fits', () {
+    /// What [text] scrolls in.
+    Finder scrollOf(Finder text) =>
+        find.ancestor(of: text, matching: find.byType(SingleChildScrollView));
+
     /// The first line of [text] is on the screen, whatever is under it.
     void starts(WidgetTester tester, String text) {
       final found = find.text(text);
       final style = tester.widget<Text>(found).style!;
       final line = MediaQuery.textScalerOf(tester.element(found))
           .scale(style.fontSize!);
-      final scroll = find.ancestor(
-        of: found,
-        matching: find.byType(SingleChildScrollView),
-      );
       expect(
-        tester.getRect(scroll).bottom - tester.getRect(found).top,
+        tester.getRect(scrollOf(found)).bottom - tester.getRect(found).top,
         greaterThanOrEqualTo(line),
         reason: 'the first line of "$text"',
       );
@@ -542,10 +542,6 @@ void main() {
     /// The first line of [text] can be scrolled to, and the last one.
     Future<void> reaches(WidgetTester tester, String text) async {
       final found = find.text(text);
-      final scroll = find.ancestor(
-        of: found,
-        matching: find.byType(SingleChildScrollView),
-      );
       for (final (end, alignment) in [('first', 0.0), ('last', 1.0)]) {
         await Scrollable.ensureVisible(
           tester.element(found),
@@ -553,7 +549,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         final line = tester.getRect(found);
-        final seen = tester.getRect(scroll).inflate(0.5);
+        final seen = tester.getRect(scrollOf(found)).inflate(0.5);
         final at = alignment == 0 ? line.topCenter : line.bottomCenter;
         expect(seen.contains(at), isTrue, reason: 'the $end line of "$text"');
       }

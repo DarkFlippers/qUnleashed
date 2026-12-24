@@ -90,7 +90,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
 
   bool? _consent;
   bool _shareReplay = false;
-  bool _replayOffBefore = false;
+  bool _offerReplay = false;
 
   /// The answer, or null while there is none.
   ///
@@ -126,7 +126,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// a yes in it changes nothing, because on is where the switch starts.
   ///
   /// Off too where the store did not open: the no may be in there.
-  bool get offerReplay => loaded && !_replayOffBefore;
+  bool get offerReplay => _offerReplay;
 
   /// Whether the last [consent] given did not reach the disk, so that the next
   /// launch goes by what was there before: the question again, or the old
@@ -141,7 +141,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   void readFrom(PrefsReader reader) {
     final consent = reader.orNull<bool>(_consentKey);
     final shareReplay = reader.or(_replayKey, false);
-    _replayOffBefore = !reader.or(_oldReplayKey, true);
+    _offerReplay = reader.or(_oldReplayKey, true);
     reader.report('[Diagnostics]');
 
     // An answer that beat the read keeps. A store that would not open at
@@ -174,7 +174,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   void resetFields() {
     _consent = null;
     _shareReplay = false;
-    _replayOffBefore = false;
+    _offerReplay = false;
     _answerLost = false;
   }
 

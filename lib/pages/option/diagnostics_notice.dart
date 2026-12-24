@@ -75,7 +75,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   static const double _wideFrom = 600;
 
   /// Below this height, and below the other one where it is wide, there is no
-  /// room for everything at its full size: [_short].
+  /// room for everything at its full size.
   static const double _tallFrom = 700;
   static const double _wideTallFrom = 580;
 
@@ -88,7 +88,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
 
   /// Keeps the picture where it was when a phone is turned after the answer.
   /// The two layouts hold it in different places, and a new one would play the
-  /// answer again.
+  /// answer again - as it does after a window too small for it, [_overQuestion].
   final GlobalKey _picture = GlobalKey();
 
   /// Nothing is recorded until **Allow**, and moving this first is how
@@ -137,29 +137,23 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
 
   /// Not where nothing can record: a switch there would ask about a recording
   /// that never happens.
-  bool get _asksToRecord => DiagnosticsSettings.replaySupported;
-
-  bool _wide(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= _wideFrom;
-
-  /// Whether the picture and what is under the buttons take less room, for the
-  /// recording to be on the screen with **Allow**: a small phone, or one on its
-  /// side. Not where there is no recording to make room for.
-  bool _short(BuildContext context) {
-    if (!_asksToRecord) return false;
-    final height =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.paddingOf(context).vertical;
-    return height < (_wide(context) ? _wideTallFrom : _tallFrom);
-  }
+  final bool _asksToRecord = DiagnosticsSettings.replaySupported;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final wide = _wide(context);
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width >= _wideFrom;
+    // The picture and what is under the buttons take less room, for the
+    // recording to be on the screen with **Allow**: a small phone, or one on
+    // its side. Not where there is no recording to make room for.
+    //
     // Here and not where it is used: inside the SafeArea the system's bars
     // read as nothing, and the parts of the window would disagree.
-    final short = _short(context);
+    final short =
+        _asksToRecord &&
+        size.height - MediaQuery.paddingOf(context).vertical <
+            (wide ? _wideTallFrom : _tallFrom);
     return PopScope(
       canPop: _answer != null,
       child: SafeArea(
@@ -200,11 +194,10 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                                     controller: _scroll,
                                     padding: _sides,
                                     child: wide
-                                        ? _wideBody(context, short)
+                                        ? _wideBody(context, _scene(short))
                                         : _body(
                                             context,
-                                            short,
-                                            pictured: picture > 0,
+                                            picture > 0 ? _scene(short) : null,
                                           ),
                                   ),
                                 ),
@@ -219,10 +212,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                                     ),
                                     child: Padding(
                                       padding: _sides,
-                                      child: _recording(
-                                        context,
-                                        scroll: _recordingScroll,
-                                      ),
+                                      child: _recording(context),
                                     ),
                                   ),
                               ],
@@ -270,7 +260,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   /// less than it takes, its own text scrolls and the switch stays.
   double _roomToRecord(BuildContext context, double room, double picture) {
     final kept = picture + _Question.startOf(MediaQuery.textScalerOf(context));
-    return math.max(0, room - math.min(kept, room / 2));
+    return math.max(room - kept, room / 2);
   }
 
   /// What the picture takes above the question, with the space under it.
@@ -295,39 +285,38 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     child: LadybirdScene(key: _picture, answer: _answer),
   );
 
-  Widget _body(BuildContext context, bool short, {required bool pictured}) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (pictured) ...[
-            Center(child: _scene(short)),
-            const SizedBox(height: _underPicture),
+  Widget _body(BuildContext context, Widget? scene) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (scene != null) ...[
+        Center(child: scene),
+        const SizedBox(height: _underPicture),
+      ],
+      _Swap(
+        answered: _answer != null,
+        alignment: Alignment.topCenter,
+        question: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _Question(),
+            const SizedBox(height: 8),
+            _rows(context),
           ],
-          _Swap(
-            answered: _answer != null,
-            alignment: Alignment.topCenter,
-            question: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _Question(),
-                const SizedBox(height: 8),
-                _rows(context),
-              ],
-            ),
-            answer: Padding(
-              padding: const EdgeInsets.only(top: 20),
-              child: _thanks(context),
-            ),
-          ),
-        ],
-      );
+        ),
+        answer: Padding(
+          padding: const EdgeInsets.only(top: 20),
+          child: _thanks(context),
+        ),
+      ),
+    ],
+  );
 
-  Widget _wideBody(BuildContext context, bool short) => Column(
+  Widget _wideBody(BuildContext context, Widget scene) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
         children: [
-          _scene(short),
+          scene,
           const SizedBox(width: 20),
           Expanded(
             child: _Swap(
@@ -366,7 +355,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     );
   }
 
-  Widget _recording(BuildContext context, {ScrollController? scroll}) {
+  Widget _recording(BuildContext context) {
     final l10n = context.l10n;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -380,7 +369,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                 icon: Icons.videocam,
                 title: l10n.diagnosticsConsentRecordingTitle,
                 text: l10n.diagnosticsConsentRecording,
-                scroll: scroll,
+                scroll: _answer == null ? _recordingScroll : null,
                 trailing: Switch(
                   value: _replay,
                   activeThumbColor: context.appColors.accent,
@@ -411,7 +400,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 8),
-          _Body(switch ((allowed, DiagnosticsSettings.replaySupported)) {
+          _Body(switch ((allowed, _asksToRecord)) {
             (false, _) => l10n.diagnosticsConsentOff,
             (true, false) => l10n.diagnosticsConsentOn,
             (true, true) =>

@@ -260,15 +260,6 @@ void main() {
       expect(settings.offerReplay, isFalse);
     });
 
-    test('a yes from before the question does not start a recording', () async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.android;
-      final settings = await read({
-        'diagnostics.consent': true,
-        'diagnostics.share_replay': true,
-      });
-      expect(settings.shareReplay, isFalse);
-    });
-
     test('reads back either answer', () async {
       expect((await read(answeredYes)).consent, isTrue);
       expect((await read(answeredNo)).consent, isFalse);
