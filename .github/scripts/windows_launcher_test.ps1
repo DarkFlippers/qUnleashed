@@ -140,9 +140,9 @@ internal static class App
     [System.IO.File]::WriteAllText("$copy\flutter_windows.dll", "the eng")
     Assert-That ((Start-Download) -eq 0) "and a file that was cut short"
 
-    # A copy that is running holds its files.
+    # A copy that is running holds its files. This one could still be deleted.
     Remove-Item "$copy\data\packages\deep\asset.txt"
-    $held = [System.IO.File]::Open("$copy\flutter_windows.dll", "Open", "Read", "Read")
+    $held = [System.IO.File]::Open("$copy\flutter_windows.dll", "Open", "Read", "Read, Delete")
     try {
         Assert-That ((Start-Download) -eq 0) "while another file of the copy is in use"
 
@@ -213,6 +213,7 @@ internal static class App
     Add-Entry "empty.txt/refused"
     New-Download "$Work\refused.exe"
     Assert-That ((Start-Download "$Work\refused.exe") -eq 0) "a file refused at the first start does not stop it"
+    Assert-That (Select-String "$Work\temp\*\.qunleashed_payload_extracted" -Pattern "refused" -Quiet) "and stays listed, for the next start to try again"
     [System.IO.File]::WriteAllText($ready, "")
     Assert-That ((Start-Download "$Work\refused.exe" $update) -eq 1) "but it does stop an update"
     Assert-That ((Get-Content $ready -Raw) -match "could not start the update window") "and the updating app is told"
