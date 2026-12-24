@@ -906,14 +906,20 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _mkdirQuietly(String remotePath) async {
+  /// Makes the folder [remotePath] for a transfer, and answers whether it is
+  /// there now.
+  Future<bool> _ensureDir(String remotePath) async {
     try {
       await _client.storageMkdir(
         MkdirRequest(path: remotePath),
         timeout: const Duration(seconds: 15),
       );
-    } catch (_) {
-      // Destination directory may already exist; keep going.
+      return true;
+    } on FlipperRpcStorageExistException {
+      return true;
+    } catch (e) {
+      _transferFailed('mkdir', remotePath, e);
+      return false;
     }
   }
 
@@ -1236,10 +1242,9 @@ class FileManagerController extends ChangeNotifier {
         } on _LeftOut {
           return (failed: sources.length, skipped: 0);
         }
-        final dirs = <String>[];
+        final dirs = <String, List<String>>{};
         final jobs = <_Job>[];
         final isDir = <String, bool>{};
-        final emptied = <String, List<String>>{};
         for (final source in sources) {
           _throwIfCancelled(t, source.path);
           final name = source.name;
@@ -1270,18 +1275,15 @@ class FileManagerController extends ChangeNotifier {
             left.add(name);
             continue;
           }
-          dirs.addAll(itemDirs);
+          dirs[name] = itemDirs;
           jobs.addAll(itemJobs);
-          if (!move) continue;
-          // The same folders at the source, the innermost first.
-          emptied[name] = [
-            for (final d in itemDirs.reversed)
-              '${source.path}${d.substring(dest.length)}',
-          ];
         }
-        for (final d in dirs) {
-          _throwIfCancelled(t, d);
-          await _mkdirQuietly(d);
+        for (final MapEntry(key: name, value: itemDirs) in dirs.entries) {
+          for (final d in itemDirs) {
+            _throwIfCancelled(t, d);
+            // An empty folder has no file to fail in its place.
+            if (!await _ensureDir(d)) left.add(name);
+          }
         }
         final outcome = await _runJobs(
           t,
@@ -1290,36 +1292,49 @@ class FileManagerController extends ChangeNotifier {
           pendingDirs: isDir,
           resolve: resolve,
         );
-        var failures = left.length + outcome.failedItems.length;
-        for (final MapEntry(key: name, value: folders) in emptied.entries) {
-          if (outcome.failedItems.contains(name) ||
+        final failed = {...left, ...outcome.failedItems};
+        for (final source in sources) {
+          final name = source.name;
+          final itemDirs = dirs[name];
+          if (!move ||
+              itemDirs == null ||
+              failed.contains(name) ||
               outcome.skippedItems.contains(name)) {
             continue;
           }
           // Copied, but the Flipper went before its source could go: the move
           // did not finish. A delete now would fail on the dead link and put
           // its error where the reason the batch stopped was.
-          if (outcome.flipperGone || !await _deleteEmptied(folders)) {
-            failures++;
+          if (outcome.flipperGone ||
+              !await _deleteEmptied(t, [
+                for (final d in itemDirs)
+                  '${source.path}${d.substring(_join(into, name).length)}',
+              ])) {
+            failed.add(name);
           }
         }
         return (
-          failed: failures,
+          failed: failed.length,
           skipped: outcome.skippedItems.difference(outcome.doneItems).length,
         );
       },
     );
   }
 
-  /// Deletes [folders], whose files were moved out: a folder after those in it.
+  /// Deletes [folders], whose files [t] has moved out. The last one goes first:
+  /// a folder is listed before those in it.
   ///
   /// One by one, because the Flipper refuses to delete a folder that still
   /// holds something. That is a file it does not list, or one the move itself
   /// put there: `/ext/a/a/a` goes into `/ext/a/a` when `/ext/a/a` is moved to
   /// `/ext`.
-  Future<bool> _deleteEmptied(List<String> folders) async {
-    for (final folder in folders) {
-      if (!await delete(folder)) return false;
+  Future<bool> _deleteEmptied(_Transfer t, List<String> folders) async {
+    for (final folder in folders.reversed) {
+      _throwIfCancelled(t, folder);
+      if (!await _deleteMoved(t, folder)) {
+        _throwIfCancelled(t, folder);
+        return false;
+      }
     }
     return true;
   }
@@ -1371,8 +1386,8 @@ class FileManagerController extends ChangeNotifier {
     finish: move ? () => _deleteMoved(t, from) : null,
   );
 
-  /// Deletes the source of a file [t] has just moved, asking once more after
-  /// a link drop.
+  /// Deletes the source of a file [t] has just moved, or a folder it has
+  /// emptied, asking once more after a link drop.
   ///
   /// The read and the write before it wait out a reconnect inside flipperlib
   /// and go on, but `storageDelete` has no restart of its own. A drop during
@@ -1688,7 +1703,8 @@ class FileManagerController extends ChangeNotifier {
         }
         for (final d in dirs) {
           _throwIfCancelled(t, d);
-          await _mkdirQuietly(d);
+          // Not counted: the files in it fail without it.
+          await _ensureDir(d);
         }
         final outcome = await _runJobs(
           t,

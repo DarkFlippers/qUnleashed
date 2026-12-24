@@ -484,17 +484,27 @@ void main() {
     // it waits for its Flipper and asks once more instead. Its drops are
     // link drops to flipperlib in every case here.
     group("a move's delete", () {
+      const folder = RemoteEntry(path: '/ext/src/X', isDir: true, size: 0);
+
       setUp(() {
         client
           ..tree = {
             '/ext/src': [tag('x.sub', size: 0)],
+            '/ext/src/X': [dir('deep')],
+            '/ext/src/X/deep': [tag('x.sub', size: 0)],
           }
           ..dropIsLinkDrop = true;
       });
 
-      Future<int> move() async {
+      Future<int> move([
+        RemoteEntry source = const RemoteEntry(
+          path: '/ext/src/x.sub',
+          isDir: false,
+          size: 0,
+        ),
+      ]) async {
         final moved = await ctrl.copyInto(
-          [RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0)],
+          [source],
           into: ctrl.path,
           move: true,
         );
@@ -512,6 +522,35 @@ void main() {
         expect(client.deletes, ['/ext/src/x.sub', '/ext/src/x.sub']);
         expect(client.waits, hasLength(1));
         expect(ctrl.lastFailure, isNull);
+      });
+
+      test('of a folder it emptied goes again too', () async {
+        client
+          ..onDelete = () {
+            if (client.deletes.length == 2) client.drop();
+          }
+          ..comesBackOnWait();
+
+        expect(await move(folder), 0);
+        expect(client.deletes, [
+          '/ext/src/X/deep/x.sub',
+          '/ext/src/X/deep',
+          '/ext/src/X/deep',
+          '/ext/src/X',
+        ]);
+        expect(ctrl.lastFailure, isNull);
+      });
+
+      test('stops between two folders on a cancel', () async {
+        client.onDelete = () {
+          if (client.deletes.length == 2) ctrl.cancelTransfer();
+        };
+
+        await expectLater(
+          move(folder),
+          throwsA(isA<FlipperCancelledException>()),
+        );
+        expect(client.deletes.last, '/ext/src/X/deep');
       });
 
       // The first delete can land before its answer is lost. Asked again,

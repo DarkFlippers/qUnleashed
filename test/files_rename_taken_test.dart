@@ -511,8 +511,35 @@ void main() {
       final moved = await ctrl.moveInto([folder('/ext/set')], into: '/ext/old');
 
       expect(moved, (failed: 0, skipped: 0));
-      expect(card.files.keys.where((f) => f.startsWith('/ext/set')), isEmpty);
+      expect(card.has('/ext/set'), isFalse);
       expect(held(card, '/ext/old/set/deep'), {'a.sub': 'a'});
+    });
+
+    test('keeps a skipped file where it was when it moves the rest', () async {
+      card.files.addAll({
+        '/ext/set/a.sub': 'new',
+        '/ext/set/b.sub': 'b',
+        '/ext/old/set/a.sub': 'old',
+      });
+      final moved = await ctrl.moveInto(
+        [folder('/ext/set')],
+        into: '/ext/old',
+        resolve: answer(const ConflictChoice.skip()),
+      );
+
+      expect(moved, (failed: 0, skipped: 0));
+      expect(held(card, '/ext/set'), {'a.sub': 'new'});
+      expect(held(card, '/ext/old/set'), {'a.sub': 'old', 'b.sub': 'b'});
+    });
+
+    // It has no file whose failed write would keep it.
+    test('keeps an empty folder that cannot be made where it goes', () async {
+      card.folders.add('/ext/empty');
+      final moved = await ctrl.moveInto([folder('/ext/empty')], into: '/');
+
+      expect(moved.failed, 1);
+      expect(card.has('/ext/empty'), isTrue);
+      expect(ctrl.lastFailure, contains('INVALID_NAME'));
     });
 
     test('moves no folder onto a file of its name', () async {

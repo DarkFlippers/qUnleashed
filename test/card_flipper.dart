@@ -21,9 +21,13 @@ import 'archive_fakes.dart';
 class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   CardFlipper(this.files);
 
-  /// What each file holds, by its path in `/ext`. A folder is there when a file
-  /// is in it.
+  /// What each file holds, by its path in `/ext`. The folders it is in are
+  /// there too.
   final Map<String, String> files;
+
+  /// Folders that are there without a file in them, by their path in `/ext`.
+  /// The folder of a file that was deleted or renamed is added.
+  final folders = <String>{};
 
   /// Paths it gives no answer about, to a listing or a stat.
   final silent = <String>{};
@@ -48,12 +52,30 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     return files.keys.where((f) => f.toLowerCase() == wanted).firstOrNull;
   }
 
+  /// The files and the [folders] in [folder], at any depth.
   Iterable<String> _under(String folder) {
     final prefix = '${_onCard(folder)}/'.toLowerCase();
-    return files.keys.where((f) => f.toLowerCase().startsWith(prefix));
+    return files.keys
+        .followedBy(folders)
+        .where((f) => f.toLowerCase().startsWith(prefix));
   }
 
-  bool _there(String path) => _file(path) != null || _under(path).isNotEmpty;
+  String? _emptyFolder(String path) {
+    final wanted = _onCard(path).toLowerCase();
+    return folders.where((f) => f.toLowerCase() == wanted).firstOrNull;
+  }
+
+  /// Whether there is a file or a folder at [path].
+  bool has(String path) =>
+      _file(path) != null ||
+      _emptyFolder(path) != null ||
+      _under(path).isNotEmpty;
+
+  String? _take(String path) {
+    final file = _file(path);
+    if (file != null) folders.add(dirname(file));
+    return files.remove(file);
+  }
 
   FlipperRpcStorageNotExistException _missing() =>
       FlipperRpcStorageNotExistException(
@@ -66,14 +88,14 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
 
   List<fl.File> _list(String folder) {
     if (folder == '/') return [dir('any'), dir('int'), dir('ext')];
-    if (!_there(folder)) throw _missing();
+    if (!has(folder)) throw _missing();
     final start = _onCard(folder).length + 1;
     final folders = <String>{};
     final found = <fl.File>[];
     for (final path in _under(folder)) {
       final [name, ...rest] = path.substring(start).split('/');
       if (name.codeUnits.any((c) => c > 127)) continue;
-      if (rest.isEmpty) {
+      if (rest.isEmpty && files.containsKey(path)) {
         found.add(tag(name, size: files[path]!.length));
       } else if (folders.add(name)) {
         found.add(dir(name));
@@ -84,7 +106,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
 
   void _rename(String from, String to) {
     renames.add('$from > $to');
-    final body = files.remove(_file(from));
+    final body = _take(from);
     if (body == null) throw _missing();
     files
       ..remove(_file(to))
@@ -103,7 +125,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
       _speak(path);
-      if (!_there(path)) throw _missing();
+      if (!has(path)) throw _missing();
     } else if (request.hasStorageRenameRequest()) {
       final RenameRequest(:oldPath, :newPath) = request.storageRenameRequest;
       _rename(oldPath, newPath);
@@ -124,8 +146,23 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       if (inside.isNotEmpty && !recursive) {
         throw StateError('ERROR_STORAGE_DIR_NOT_EMPTY');
       }
-      files.remove(_file(path));
-      inside.forEach(files.remove);
+      _take(path);
+      folders.remove(_emptyFolder(path));
+      inside
+        ..forEach(files.remove)
+        ..forEach(folders.remove);
+    } else if (request.hasStorageMkdirRequest()) {
+      final path = _onCard(request.storageMkdirRequest.path);
+      if (has(path)) {
+        throw FlipperRpcStorageExistException(
+          Main()..commandStatus = CommandStatus.ERROR_STORAGE_EXIST,
+        );
+      }
+      // The root is no folder of the card, and nothing can be made there.
+      if (!path.startsWith('/ext/')) {
+        throw StateError('ERROR_STORAGE_INVALID_NAME');
+      }
+      folders.add(path);
     }
     return const [];
   }
@@ -145,7 +182,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       path = frame.storageWriteRequest.path;
       body.addAll(frame.storageWriteRequest.file.data);
     });
-    if (_file(path!) == null && _there(path!)) {
+    if (_file(path!) == null && has(path!)) {
       throw StateError('ERROR_STORAGE_INVALID_NAME');
     }
     writes++;
