@@ -30,7 +30,8 @@ const seedCaptureExtension = '.txt';
 /// read, a repeated hop and a field given twice are named without their values:
 /// the user is told that captures are never sent, and a line of one is a piece
 /// of one. The file type, version, manufacturer and protocol are still quoted,
-/// because they say what kind of file it is.
+/// because they say what kind of file it is - up to a colon, because a file
+/// whose line breaks were lost has the whole capture behind its first key.
 typedef SeedCaptureParse = ({
   SeedCapture? capture,
   List<String> skipped,
@@ -150,7 +151,7 @@ class SeedCaptureFormat {
     // was being accepted and attacked.
     final fileType = fields['Filetype'];
     if (fileType != _fileType) {
-      skip('not a seed capture: Filetype "${fileType ?? ''}"');
+      skip('not a seed capture: Filetype "${_header(fileType)}"');
       return (capture: null, skipped: skipped, reasons: reasons);
     }
 
@@ -162,7 +163,7 @@ class SeedCaptureFormat {
     final version = int.tryParse(fields['Version'] ?? '');
     if (version != _fileVersion) {
       skip(
-        'capture is version ${fields['Version'] ?? '?'}, '
+        'capture is version ${_header(fields['Version'] ?? '?')}, '
         'this build reads version $_fileVersion',
       );
       return (capture: null, skipped: skipped, reasons: reasons);
@@ -182,14 +183,14 @@ class SeedCaptureFormat {
       // search uses, so picking one would not fail - it would sweep the whole
       // space and report that no seed exists, which is the one answer a user
       // must not be given wrongly.
-      skip('unknown Manufacturer "${fields['Manufacturer'] ?? ''}"');
+      skip('unknown Manufacturer "${_header(fields['Manufacturer'])}"');
       return (capture: null, skipped: skipped, reasons: reasons);
     }
 
     final protocol = fields['Protocol'];
     if (protocol != null && protocol != manufacturer.protocol.inFile) {
       skip(
-        'file says Protocol "$protocol" for '
+        'file says Protocol "${_header(protocol)}" for '
         '${manufacturer.label}, which this build pairs with '
         '"${manufacturer.protocol.inFile}"',
       );
@@ -232,6 +233,9 @@ class SeedCaptureFormat {
       reasons: reasons,
     );
   }
+
+  /// A header [value] as a reason quotes it.
+  static String _header(String? value) => (value ?? '').split(':').first;
 
   /// A 32-bit hex word, with or without `0x`.
   ///

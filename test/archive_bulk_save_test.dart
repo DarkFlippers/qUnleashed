@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/overview/category/bulk_save.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 
 import 'kept_lines.dart';
 
@@ -71,11 +72,12 @@ void main() {
     // The count was already on screen. This is the part that was not.
     test('carries the cause of the first one', () async {
       await saveKeysInto([
-        key('b', localPath: '${source.path}/gone.sub'),
+        key('Olena gate', localPath: '${source.path}/gone.sub'),
       ], dest.path);
 
-      expect(keptAbout('b.sub'), isNotEmpty);
-      expect(keptAbout('first failure'), hasLength(1));
+      final line = keptAbout('first failure').single;
+      expect(line, contains('Olena gate.sub'));
+      expect(Scrub.outbound(line), isNot(contains('Olena')));
     });
 
     // Which one it names matters: the first is the one that started the run
@@ -93,10 +95,12 @@ void main() {
     // A key with no local copy at all never reaches the read, so a catch
     // alone would let it through as a silent success.
     test('counts a key with no local copy as one of them', () async {
-      final saved = await saveKeysInto([key('b')], dest.path);
+      final saved = await saveKeysInto([key('Olena gate')], dest.path);
 
       expect(saved, 0);
-      expect(keptAbout('no local copy'), hasLength(1));
+      final line = keptAbout('no local copy').single;
+      expect(line, contains('Olena gate.sub'));
+      expect(Scrub.outbound(line), isNot(contains('Olena')));
     });
   });
 

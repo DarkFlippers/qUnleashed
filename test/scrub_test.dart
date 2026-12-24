@@ -98,6 +98,13 @@ void main() {
       );
     });
 
+    test('a file named inside the query does not end it early', () {
+      expect(
+        Scrub.outbound('GET https://x.io/a?f=/ext/nfc/a.nfc&key=abc12 failed'),
+        'GET https://x.io/a?<query> failed',
+      );
+    });
+
     test('a URL with no query is untouched', () {
       expect(
         Scrub.outbound('GET https://update.flipperzero.one/firmware.json'),
@@ -191,6 +198,17 @@ void main() {
           Scrub.outbound('write /ext/badusb/HOME WIFI.BAK failed'),
           'write /ext/badusb/<name>.BAK failed',
         );
+      });
+
+      test('with an extension that starts with a digit', () {
+        for (final extension in const ['7z', '001', '3gp']) {
+          final path = '/ext/backup/Home alarm.$extension';
+          expect(
+            Scrub.outbound("delete $path failed: x, path = '$path' (OS"),
+            "delete /ext/backup/<name>.$extension failed: x, "
+            "path = '/ext/backup/<name>.$extension' (OS",
+          );
+        }
       });
 
       test('at the longest a name can be', () {
@@ -287,8 +305,26 @@ void main() {
       expect(Scrub.outbound('refused "$name.sub"'), 'refused "<name>.sub"');
     });
 
+    test('goes for a document or a picture picked to upload', () {
+      expect(
+        Scrub.outbound(
+          r"md5 D:\Scans\Passport Olena.pdf failed: path = 'D:\Scans\Passport "
+          "Olena.pdf'",
+        ),
+        r"md5 D:\Scans\<name>.pdf failed: path = 'D:\Scans\<name>.pdf'",
+      );
+      expect(
+        Scrub.outbound('importing /sdcard/Pictures/My kid.PNG failed'),
+        'importing /sdcard/Pictures/<name>.PNG failed',
+      );
+    });
+
     test('and every other file keeps its name', () {
       for (final line in const [
+        // What the app was built with, and which build would not install.
+        'Unable to load asset: "assets/anim/ladybird/far.png".',
+        'Unable to load asset: "packages/some_icons/assets/nfc.svg".',
+        r'reading D:\Firmware\flipper-z-f7-update-unlshd-080.tgz failed',
         '/usr/lib/libusb.so',
         "rename to '/data/user/0/com.x/files/http_cache/9f3f.body' failed",
         'see /home/ci/release.keystore',

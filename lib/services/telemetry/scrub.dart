@@ -178,11 +178,13 @@ abstract final class Scrub {
   /// The extension is **required**, which is what tells a file from a
   /// directory: matching a bare `/ext/subghz` would replace the diagnostic half
   /// and keep nothing. It has to start with a letter, so that `3/7 files in
-  /// 2.5 s` and `HTTP/1.1` are not files. The *last* one ends the name, because
-  /// a name can hold a dot of its own: `433.92 garage.txt`.
+  /// 2.5 s` and `HTTP/1.1` are not files - except where the path ends, which
+  /// is what `alarm.7z` and `alarm.001` need. The *last* one ends the name,
+  /// because a name can hold a dot of its own: `433.92 garage.txt`.
   static final RegExp _fileInPath = RegExp(
     '(?<=[/\\\\])$_inName{1,255}'
-    r'(\.[A-Za-z][A-Za-z0-9]{0,7})(?![A-Za-z0-9])',
+    r'(\.(?:[A-Za-z][A-Za-z0-9]{0,7}(?![A-Za-z0-9])|[0-9][A-Za-z0-9]{0,7}'
+    r"(?=$|')))",
   );
 
   /// The extensions the Flipper stores, for the rules with no `/ext` to go by.
@@ -214,26 +216,46 @@ abstract final class Scrub {
     'u2f',
   ];
 
+  /// What a person's own files are, beside the Flipper's: any file can be
+  /// uploaded to the card, and Paint opens a picture. `Passport Olena.pdf` says
+  /// more about somebody than a capture does.
+  ///
+  /// Firmware packages are left out on purpose - which build would not install
+  /// is the report, and the name is where it says so.
+  static const List<String> _personalExtensions = [
+    'txt', 'js', 'csv', 'rtf', 'pdf', 'doc', 'docx', 'odt', 'xls', 'xlsx', //
+    'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'heic', 'svg', //
+    'mp3', 'wav', 'm4a', 'mp4', 'mov', 'zip', 'rar', '7z',
+  ];
+
   /// A URL, for the rules to pass over: a file on a server is named by whoever
   /// published it, and which one could not be fetched is the report.
   static const String _url = 'https?://[^\\s"\\x27<>]*';
 
-  /// A Flipper file at the end of a path that is not the Flipper's: the copy in
-  /// the phone's or the computer's own storage, or a file being uploaded.
+  /// A file the app was built with, to pass over for the same reason:
+  /// `Unable to load asset: "assets/icons/nfc.svg"`.
+  static const String _asset =
+      '(?<![-\\w/\\\\.])(?:assets|packages)/[^\\s"\\x27]*';
+
+  /// A file of the user's at the end of a path that is not the Flipper's: the
+  /// copy in the phone's or the computer's own storage, or a file being
+  /// uploaded.
   ///
   /// `path = '/storage/emulated/0/Download/Office badge.nfc'` is how one
   /// arrives. The separator in front says where the name starts, so it goes
   /// whole, which [_bareFile] cannot do. It is also what makes `txt` and `js`
   /// safe to claim here: those are Bad USB and JavaScript scripts, and there is
-  /// no other sign of one once it has left the Flipper.
+  /// no other sign of one once it has left the Flipper. The rest of
+  /// [_personalExtensions] is what else a person picks to upload.
   ///
   /// Any other file stays - `http_cache/9f3f.body.tmp` is the app's own, and
   /// which one failed is the report. An infrared library's file goes, though it
   /// is nobody's secret: `TVs/Samsung/BN59.ir` cannot be told from the user's
   /// own folders.
   static final RegExp _hostFile = RegExp(
-    '$_url|(?<=[/\\\\])$_inName{1,255}'
-    '(\\.(?:${[..._flipperExtensions, 'txt', 'js'].join('|')}))(?![-\\w])',
+    '$_url|$_asset|(?<=[/\\\\])$_inName{1,255}'
+    '(\\.(?:${[..._flipperExtensions, ..._personalExtensions].join('|')}))'
+    '(?![-\\w])',
     caseSensitive: false,
   );
 

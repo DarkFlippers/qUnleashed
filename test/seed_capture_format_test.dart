@@ -309,6 +309,24 @@ Protocol: Faac SLH
       expect(parsed.skipped, isEmpty);
     });
 
+    test('a file whose lines ran together says so without its contents', () {
+      // No line break at all: everything after the first colon is the file
+      // type, hops included.
+      for (final text in [
+        _capture.replaceAll('\n', ' '),
+        _capture.replaceFirst('Version: 1\n', 'Version: 1 '),
+        _capture.replaceFirst(
+          'Manufacturer: Genius\n',
+          'Manufacturer: Genius ',
+        ),
+      ]) {
+        final parsed = SeedCaptureFormat.parse(text);
+        expect(parsed.capture, isNull);
+        expect(parsed.reasons, hasLength(1));
+        expect(parsed.reasons.single, isNot(matches(RegExp('[0-9A-F]{8}'))));
+      }
+    });
+
     test('a frequency that is not one', () {
       // int.tryParse alone takes `0` and `-1`, and a .sub written with either
       // transmits into the void - which is the whole reason the field is held
