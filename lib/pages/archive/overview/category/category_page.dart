@@ -437,15 +437,15 @@ class _CategoryPageState extends State<CategoryPage>
     // of QUNLEASHED-K, which killed the app from the file browser's *file*
     // pick. A refused pick on Android and iOS used to answer a bare null that
     // read as a cancellation; #353.
-    final dir = await pickFolder(
+    final saved = await withPickedFolder(
       context,
       what: '[Archive] the folder pick',
       dialogTitle: title,
       place: PickerPlace.disk,
+      use: (dir) => saveKeysInto(keys, dir),
     );
-    if (dir == null) return;
+    if (saved == null) return;
 
-    final saved = await saveKeysInto(keys, dir);
     // Below the guard, not above it. `ListSelection.exitSelection` is safe
     // either way, but reading it above a `mounted` check invites someone to
     // add a second guard here instead of trusting the one in the mixin.

@@ -280,12 +280,12 @@ import 'ratchet.dart';
 /// `components` is 6. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
-///    The body is the caller's `what` plus `describe`, so the five surfaces
-///    stay apart in a report (`[Archive]`, `[Flibler]`, `[Paint]`, and the
-///    file browser's download and upload), and the fold drops a repeat at one
-///    of them exactly as the paragraph above describes for the four;
-///  * **the pick fell back to the plugin** - the fix going quiet. The shim
-///    talks to the plugin's own method channel, named from its 8.x source,
+///    The body is the caller's `what` plus `describe`, so the six surfaces
+///    stay apart in a report (`[Archive]`, `[Flibler]`, `[Paint]`, `[Paths]`,
+///    and the file browser's download and upload), and the fold drops a repeat
+///    at one of them exactly as the paragraph above describes for the four;
+///  * **the pick fell back to the plugin** - the fix going quiet. On Android
+///    the shim talks to the plugin's own channel, named from its 8.x source,
 ///    because the plugin's Dart layer catches the refusal and answers null. A
 ///    rename in a major bump leaves folder picks working and refusals
 ///    invisible again, which is the state #353 describes and nothing else
@@ -293,7 +293,7 @@ import 'ratchet.dart';
 ///  * **the sentence could not be shown** - the innermost fallback, and the
 ///    same shape as `guarded.dart`'s and the pair in `logging.dart`:
 ///    `showNotification` reads the root `Overlay` and the theme off the
-///    context it was handed, and five callers with no `try` between them rely
+///    context it was handed, and six callers with no `try` between them rely
 ///    on `pickFolder` answering rather than rejecting. The failure itself is
 ///    already on the record one line up, so what this adds is that the user
 ///    was told nothing - which is the part a report cannot otherwise show.

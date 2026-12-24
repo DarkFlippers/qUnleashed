@@ -1,7 +1,7 @@
 // The export name survives a pick that did not happen. #353.
 //
 // Pixel Draw's three export entry points resolve a name *before* the folder
-// pick - `_resolveExportName` at `editor/page.dart`, then `_pickDestination` -
+// pick - `_resolveExportName` at `editor/page.dart`, then `_intoDestination` -
 // so an unsaved project prompts, the pick is cancelled or refused, and until
 // this the name the user had just typed was gone with no way to resume it.
 // #353 called that the worst of the four surfaces, because the other three

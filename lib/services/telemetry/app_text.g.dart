@@ -241,6 +241,7 @@ List<String> constantTexts(L10n l) => [
   l.commonCopied,
   l.commonCopy,
   l.commonDelete,
+  l.commonFolderUnreadable,
   l.commonGotIt,
   l.commonInstall,
   l.commonNameControlChar,

@@ -274,8 +274,9 @@ back into. That counter is the only metric the app emits.
 `KeyWidgetProvider.kt`, `KeyWidgetReceiver.kt`, `KeyWidgetRenderer.kt`,
 `KeyWidgetStore.kt`, `WidgetSettings.kt`.
 
-**iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift` — nothing
-beyond the template.
+**iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`, and
+`FolderPicker.swift`, the folder picker behind
+`lib/components/folder_pick.dart` (#707).
 
 **Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`, `faaccrack/`,
 `hardnested/`, `mfkey32/`, `ulcbrute/`, `nfc-tools/` (the last one is a

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/guarded.dart';
 import '../services/localization/l10n.dart';
 import '../services/logging.dart';
 import '../services/storage/picker_memory.dart';
@@ -60,9 +63,10 @@ export '../services/storage/picker_memory.dart' show PickerPlace;
 ///    against a copy of it - nothing in a compile can, and the latch is one
 ///    upstream change away from coming back.
 ///
-/// **What would retire this file**: two upstream behaviours, not one.
-/// `getDirectoryPath` rethrowing the way `pickFiles` already does - and `dir`
-/// answering a path whatever `androidSafOptions` says, because while that
+/// **What would retire this file**: three upstream behaviours, not one.
+/// `getDirectoryPath` rethrowing the way `pickFiles` already does, a folder
+/// that stays open on iOS until the app gives it back ([_iosChannel]) - and
+/// `dir` answering a path whatever `androidSafOptions` says, because while that
 /// argument changes the kind of string that comes back, a copy of the call is
 /// the only way to be sure which kind this app gets. Either in the plugin or
 /// in a fork. Then the sites that use it could go back to the plugin's own
@@ -76,11 +80,21 @@ const String _pluginChannelName = 'miguelruivo.flutter.plugins.filepicker';
 
 const MethodChannel _pluginChannel = MethodChannel(_pluginChannelName);
 
-/// Whether the plugin's own folder pick hides its failures on this platform.
+/// This app's own folder picker on iOS, `ios/Runner/FolderPicker.swift`, which
+/// says why the plugin's is not enough (#707). `dir` answers the path, null for
+/// a cancel or a second tap, or a failure, and the folder is open to the app
+/// until `release`.
+const MethodChannel _iosChannel = MethodChannel('qunleashed/folder_picker');
+
+/// Its failure for a picked folder that does not open, which the user can do
+/// something about: choose another.
+const String _unreadable = 'folder_unreadable';
+
+/// Whether the folder pick goes to the plugin's channel on this platform,
+/// because the plugin's own call hides its failures there.
 ///
-/// Android and iOS, the two platforms whose implementations catch and answer
-/// null - `android_file_picker` and `file_picker_darwin`, which replaced the
-/// single `FilePickerIO` in 12.0.0.
+/// Android. Its implementation, `android_file_picker`, catches and answers
+/// null. So does iOS's, `file_picker_darwin`, and the app does not use it.
 ///
 /// The other targets need no workaround, for two different reasons. Linux and
 /// Windows are Dart implementations that let a failure out: `file_picker_linux`
@@ -117,30 +131,24 @@ const MethodChannel _pluginChannel = MethodChannel(_pluginChannelName);
 /// VM, so a mutation that removes this line survives the suite. Kept anyway,
 /// because one word is cheaper than the failure it describes and the shipped
 /// targets are Android, iOS and four desktops.
-bool get _pluginHidesFolderFailures {
-  if (kIsWeb) return false;
-  switch (defaultTargetPlatform) {
-    case TargetPlatform.android:
-    case TargetPlatform.iOS:
-      return true;
-    default:
-      return false;
-  }
-}
+bool get _pluginHidesFolderFailures =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+bool get _iOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 /// The page whose folder pick is on screen or on its way there, so a second one
 /// is not started. Once that page is gone its pick opens nothing, and nobody is
 /// waiting for one it has open, so neither refuses the next page's.
 ///
 /// The platform allows one picker at a time and says so badly: Android
-/// answers `already_active` (`FilePickerDelegate.kt`), iOS `multiple_request`.
-/// iOS used also to clear its pending result handle before replying, so the
-/// second request abandoned the future belonging to the picker the user was
-/// actually looking at; `IOSFilePickerHandler.swift` in `file_picker_darwin`
-/// now answers the *second* caller and leaves the first's result alone
-/// unless its picker is stale. Both are swallowed into a null that reads as a
-/// cancel; surfacing them would report a double tap as a failed pick, which is
-/// a wrong sentence rather than a missing one.
+/// answers `already_active` (`FilePickerDelegate.kt`). Surfacing that would
+/// report a double tap as a failed pick, which is a wrong sentence rather than
+/// a missing one.
+///
+/// Not on iOS, which can close a picker without telling anyone: its pick then
+/// never answers. Only `FolderPicker` sees that, when the next pick reaches it,
+/// so it is the one to refuse a second tap there. Refused here, folder picks
+/// would do nothing until the user left the page.
 ///
 /// Not an `_isPicking` on one page, because the platform's limit is
 /// app-wide - `flibler/project/page.dart`'s button, for one, is enabled
@@ -169,11 +177,11 @@ BuildContext? _picking;
 /// QUNLEASHED-K's mechanism and why `test/picker_guard_test.dart` exists.
 ///
 /// [what] is the log line's subject, in `[Area] what it was doing` form, as
-/// `guarded()` takes it. The sentence on screen carries no cause - the folder
-/// picks share two between them - so the line is the only thing that can tell
-/// a refused tree URI from a missing picker, and one tag per surface is what
-/// makes a report readable. `test/picker_guard_test.dart` holds that the five
-/// tags are distinct.
+/// `guarded()` takes it. The sentence on screen says little about the cause -
+/// the folder picks share three between them - so the line is the only thing
+/// that can tell a refused tree URI from a dead portal, and one tag per surface
+/// is what makes a report readable. `test/picker_guard_test.dart` holds that
+/// the tags are distinct.
 ///
 /// [place] is where the picker opens and what it remembers the chosen folder
 /// as - see [PickerPlace]. Required, so a new surface cannot open at the root
@@ -183,15 +191,20 @@ BuildContext? _picking;
 /// iOS the plugin drops a title and a starting folder both, and so does the
 /// channel call here; [pickerStart] answers null there and nothing is
 /// remembered.
+///
+/// **For a page that iOS does not have.** There the folder has to be given
+/// back, which [withPickedFolder] does. `test/picker_guard_test.dart` names the
+/// two pages that call this one: both keep the path for later.
 Future<String?> pickFolder(
   BuildContext context, {
   required String what,
   required String dialogTitle,
   required PickerPlace place,
 }) async {
-  if (_picking?.mounted ?? false) return null;
+  if (!_iOS && (_picking?.mounted ?? false)) return null;
   final Object page = _picking = context;
   try {
+    if (_iOS) return await _iosChannel.invokeMethod<String>('dir');
     if (_pluginHidesFolderFailures) {
       try {
         return await _pluginChannel.invokeMethod<String>(
@@ -235,13 +248,16 @@ Future<String?> pickFolder(
           // `fmFolderPickUnsupported` is "Choosing a folder is not supported
           // on this platform", and a missing implementation is the one failure
           // it describes correctly - the `fm` in the name is where it was
-          // first needed, not what it means. Everything else gets
-          // `commonPickFailed`, including a Linux desktop whose portal will
-          // not answer: saying which piece is missing would be a new string,
-          // which is the translation branch's call (ADR 0016).
-          e is MissingPluginException
-              ? context.l10n.fmFolderPickUnsupported
-              : context.l10n.commonPickFailed,
+          // first needed, not what it means. Everything else but a folder that
+          // does not open gets `commonPickFailed`, including a Linux desktop
+          // whose portal will not answer: saying which piece is missing would
+          // be a new string, which is the translation branch's call (ADR 0016).
+          switch (e) {
+            MissingPluginException() => context.l10n.fmFolderPickUnsupported,
+            PlatformException(code: _unreadable) =>
+              context.l10n.commonFolderUnreadable,
+            _ => context.l10n.commonPickFailed,
+          },
           type: QNotificationType.error,
         );
       }
@@ -259,5 +275,40 @@ Future<String?> pickFolder(
     return null;
   } finally {
     if (identical(_picking, page)) _picking = null;
+  }
+}
+
+/// [pickFolder], and [use] with the folder it answered: what [use] answers, or
+/// null when there is no folder. Rejects only with what [use] throws.
+///
+/// iOS lets the app into the folder until [use] is done and not after, so all
+/// reading and writing there has to have ended by then. A folder never given
+/// back leaks, and enough of them stop the app from opening more until it is
+/// restarted.
+Future<T?> withPickedFolder<T>(
+  BuildContext context, {
+  required String what,
+  required String dialogTitle,
+  required PickerPlace place,
+  required Future<T> Function(String folder) use,
+}) async {
+  final folder = await pickFolder(
+    context,
+    what: what,
+    dialogTitle: dialogTitle,
+    place: place,
+  );
+  if (folder == null) return null;
+  try {
+    return await use(folder);
+  } finally {
+    if (_iOS) {
+      unawaited(
+        guarded(
+          '[Paths] giving back a picked folder',
+          () => _iosChannel.invokeMethod<void>('release', folder),
+        ),
+      );
+    }
   }
 }

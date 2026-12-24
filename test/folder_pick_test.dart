@@ -6,20 +6,18 @@
 // archive's bulk save, Flibler's folder, Pixel Draw's export, and the file
 // browser's download and upload) closed their dialog and said nothing. #353.
 //
-// `pickFolder` reaches past that Dart layer to the plugin's own method channel,
-// which is where these cases live: the channel is the seam, so a mock handler
-// is the refusal. Both mobile platforms run the same group, because
-// `dartPluginClass: FilePickerIO` covers both and a switch that stops naming
-// one of them puts that platform straight back behind the swallow.
+// `pickFolder` reaches past that Dart layer to a method channel, which is where
+// these cases live: the channel is the seam, so a mock handler is the refusal.
+// On Android it is the plugin's own, on iOS this app's (#707). Both run the same
+// group, because a switch that stops naming one of them puts that platform
+// straight back behind the swallow.
 //
 // Three of the cases are about the shape of the call rather than its answer -
 // the method and its arguments, the fall-back, and the desktop path leaving the
 // channel alone - because the channel name and `dir` are copied from the
 // plugin's 8.x source and nothing in a compile checks them. The two halves of
-// that also fail differently, which is why both are here: a renamed *channel*
-// degrades to the plugin's own call and says so, while a renamed *method* on
-// the same channel latches the delegate, and only the pin on `dir` would catch
-// it before a release does.
+// that both degrade to the plugin's own call and say so, and only the pin on
+// `dir` would catch a renamed method before a release does.
 //
 // The desktop half is the opposite arrangement: the channel must *not* be
 // touched, because Linux and Windows let a failure out already and macOS
@@ -35,10 +33,10 @@
 // own"; spelling the method anything but `dir`, and forwarding the desktop
 // arguments to the channel, each fail "the call is the one the plugin makes";
 // dropping the line the fall-back leaves fails "a channel that is gone falls
-// back"; dropping the `_picking` guard fails "a second pick"; dropping the
-// `context.mounted` check in the catch fails "a refusal that arrives after the
-// page is gone"; narrowing the innermost catch to an `on` clause fails "a sentence
-// that cannot be shown"; answering every failure with `commonPickFailed` fails
+// back"; dropping the `_picking` guard fails "a second pick" on Android;
+// dropping the `context.mounted` check in the catch fails "a refusal that
+// arrives after the page is gone"; narrowing the innermost catch to an `on`
+// clause fails "a sentence that cannot be shown"; answering every failure with `commonPickFailed` fails
 // "a platform with no picker says so"; and a toast at
 // `QNotificationType.good` fails "and says so". Twenty-two in all against this
 // file and its three neighbours, twenty-one killed - the innermost catch
@@ -86,13 +84,17 @@ void main() {
     channelCalls = <MethodCall>[];
   });
 
-  /// Answers the plugin's channel, recording every call for the cases that
-  /// assert the shape of it.
+  /// Answers the channel a pick goes to on [platform], recording every call for
+  /// the cases that assert the shape of it.
   ///
   /// `answerFolderPick` has what the three answers mean and why leaving it
   /// uninstalled is not a fourth.
   void handleChannel({String? answer, Object? failure, Completer<void>? gate}) {
     answerFolderPick(
+      channel: switch (platform) {
+        TargetPlatform.iOS => iosFolderPickChannel,
+        _ => folderPickChannel,
+      },
       path: answer,
       failure: failure,
       gate: gate,
@@ -181,6 +183,7 @@ void main() {
 
         expect(result.done, isTrue);
         expect(result.path, '/storage/emulated/0/Download');
+        expect(channelCalls.single.method, 'dir');
         expect(keptLines, isEmpty);
         expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
       });
@@ -243,88 +246,11 @@ void main() {
         expect(keptLevels, [KeptLevel.caught]);
       });
 
-      testWidgets('the call is the one the plugin makes', (tester) async {
-        handleChannel(answer: '/sdcard');
-
-        await pick(tester, dialogTitle: 'Choose', place: PickerPlace.firmware);
-
-        // Pinned because nothing else can be: `dir` and the empty argument
-        // map are copied from `FilePickerIO.getDirectoryPath`, and a compile
-        // cannot tell whether they still match the plugin. The two arguments
-        // are deliberately *not* forwarded - the plugin drops both on mobile,
-        // both being desktop-only, so sending them would invent a contract.
-        expect(channelCalls, hasLength(1));
-        expect(channelCalls.single.method, 'dir');
-        expect(channelCalls.single.arguments, <String, dynamic>{});
-      });
-
-      testWidgets('and it is the call the installed plugin makes', (
-        tester,
-      ) async {
-        // The pin that matters, and the one the case above cannot be: that
-        // one asserts the *shim* sends `dir` with an empty map, which stays
-        // green if a major bump renames the method and the shim is updated to
-        // match - the renamed-method case `folder_pick.dart` warns about,
-        // where the delegate latches and every pick answers null. This drives
-        // the plugin's own implementation over a channel of the same name and
-        // asserts it makes the same call, so the two are pinned to each other
-        // rather than to a transcription.
-        //
-        // The federated split this used to warn about has happened: 12.0.0
-        // replaced `FilePickerIO` with one package per platform, so this
-        // drives `FilePickerAndroid` from `android_file_picker` - a dev
-        // dependency for this one case. If it moves again, this stops
-        // compiling, which is a loud failure on exactly the event that
-        // matters.
-        //
-        // The channel is rebuilt here with the plugin's own codec, which is
-        // now the default `StandardMethodCodec`: 8.x's `file_picker_io.dart`
-        // picked `JSONMethodCodec` from `dart:io`'s `Platform` at library
-        // load, and the federated implementations do not.
-        final calls = <MethodCall>[];
-        const hostChannel = MethodChannel(
-          'miguelruivo.flutter.plugins.filepicker',
-        );
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-            .setMockMethodCallHandler(hostChannel, (call) async {
-              calls.add(call);
-              return '/sdcard';
-            });
-        addTearDown(
-          () => TestDefaultBinaryMessengerBinding
-              .instance
-              .defaultBinaryMessenger
-              .setMockMethodCallHandler(hostChannel, null),
-        );
-
-        await onPlatform(
-          // `const AndroidOptions()` because that is what `FilePicker`'s
-          // facade passes - `FilePickerAndroid`'s own parameter default is
-          // `FilePickerAndroidOptions()`, which would send a SAF options map
-          // the app never sends, and `FileUtils.kt` answers a `content://`
-          // tree URI instead of a path when it is non-null.
-          () => FilePickerAndroid().getDirectoryPath(
-            androidOptions: const AndroidOptions(),
-          ),
-        );
-
-        expect(calls, hasLength(1));
-        expect(calls.single.method, 'dir');
-        // `{'androidSafOptions': null}` against the shim's `{}`: the Kotlin
-        // reads a missing key and a null one the same way
-        // (`arguments?.get(...) as? HashMap`), and what matters is that
-        // neither is a *map* - a non-null one makes `dir` answer a
-        // `content://` tree URI rather than a filesystem path.
-        expect(calls.single.arguments, {'androidSafOptions': null});
-      });
-
       testWidgets('a second pick while one is open answers null', (
         tester,
       ) async {
-        // A double tap, which the platform answers badly: `already_active` on
-        // Android, and on iOS a `multiple_request` that *also* drops the
-        // first call's result handle. Surfacing either would report a tap as
-        // a failed pick, so the shim refuses to start the second one.
+        // A double tap, which Android answers badly, `already_active`.
+        // Surfacing that would report a tap as a failed pick.
         final gate = Completer<void>();
         handleChannel(answer: '/first', gate: gate);
         final answers = <String?>[];
@@ -357,10 +283,11 @@ void main() {
           await tester.pumpAndSettle();
         });
 
-        // The second answer first, then the first pick's own. The second
-        // never reached the platform, which is the point: one call.
+        // The second answer first, then the first pick's own. On Android the
+        // second never reached the platform. On iOS it does, because only the
+        // native side can tell whether the first is still on screen.
         expect(answers, [null, '/first']);
-        expect(channelCalls, hasLength(1));
+        expect(channelCalls, hasLength(mobile == TargetPlatform.iOS ? 2 : 1));
         // Nothing said, because nothing failed: the dialog the user is
         // looking at is still going to answer.
         expect(keptLines, isEmpty);
@@ -408,59 +335,220 @@ void main() {
         expect(keptLines.single, contains('the folder pick failed'));
         expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
       });
-
-      testWidgets('a channel that is gone falls back, and records that', (
-        tester,
-      ) async {
-        // What a renamed channel looks like from Dart, thrown from the
-        // handler because an unregistered channel would hang instead (see
-        // `handleChannel`). The fix going quiet rather than the app losing
-        // its folder picker is the trade, and the line is the only thing
-        // that would say which of the two happened.
-        handleChannel(
-          failure: MissingPluginException(
-            'No implementation found for method dir',
-          ),
-        );
-        final plugin = StubFilePicker(folder: '/fallback');
-        FilePickerPlatform.instance = plugin;
-
-        final result = await pick(tester);
-
-        expect(result.path, '/fallback');
-        expect(plugin.calls, 1);
-        expect(keptLines, hasLength(1));
-        expect(keptLines.single, contains('fell back to the plugin'));
-        expect(
-          keptLines.single,
-          contains('miguelruivo.flutter.plugins.filepicker'),
-        );
-        expect(keptLevels, [KeptLevel.caught]);
-        // The pick itself worked, so the user is told nothing.
-        expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
-      });
-
-      testWidgets('and reports it when the fall-back fails too', (
-        tester,
-      ) async {
-        // Both halves gone: no handler on the channel and a plugin that
-        // cannot pick either. Two lines, in order, and one sentence - and
-        // `keptLines.single` elsewhere in this file is why it is worth
-        // pinning that this is the shape that produces two.
-        handleChannel(failure: MissingPluginException('no dir'));
-        FilePickerPlatform.instance = StubFilePicker(failure: _refused);
-
-        final result = await pick(tester);
-
-        expect(result.done, isTrue);
-        expect(result.path, isNull);
-        expect(keptLines, hasLength(2));
-        expect(keptLines.first, contains('fell back to the plugin'));
-        expect(keptLines.last, contains('the folder pick failed'));
-        expect(find.text(l10nGlobal.commonPickFailed), findsOneWidget);
-      });
     });
   }
+
+  group('on Android, where the picker is the plugin\'s', () {
+    setUp(() => platform = TargetPlatform.android);
+
+    testWidgets('the call is the one the plugin makes', (tester) async {
+      handleChannel(answer: '/sdcard');
+
+      await pick(tester, dialogTitle: 'Choose', place: PickerPlace.firmware);
+
+      // Pinned because nothing else can be: `dir` and the empty argument
+      // map are copied from `FilePickerIO.getDirectoryPath`, and a compile
+      // cannot tell whether they still match the plugin. The two arguments
+      // are deliberately *not* forwarded - the plugin drops both on mobile,
+      // both being desktop-only, so sending them would invent a contract.
+      expect(channelCalls, hasLength(1));
+      expect(channelCalls.single.method, 'dir');
+      expect(channelCalls.single.arguments, <String, dynamic>{});
+    });
+
+    testWidgets('and it is the call the installed plugin makes', (
+      tester,
+    ) async {
+      // The pin that matters, and the one the case above cannot be: that
+      // one asserts the *shim* sends `dir` with an empty map, which stays
+      // green if a major bump renames the method and the shim is updated to
+      // match - the renamed-method case `folder_pick.dart` warns about,
+      // where every pick falls back to the plugin. This drives
+      // the plugin's own implementation over a channel of the same name and
+      // asserts it makes the same call, so the two are pinned to each other
+      // rather than to a transcription.
+      //
+      // The federated split this used to warn about has happened: 12.0.0
+      // replaced `FilePickerIO` with one package per platform, so this
+      // drives `FilePickerAndroid` from `android_file_picker` - a dev
+      // dependency for this one case. If it moves again, this stops
+      // compiling, which is a loud failure on exactly the event that
+      // matters.
+      //
+      // The channel is rebuilt here with the plugin's own codec, which is
+      // now the default `StandardMethodCodec`: 8.x's `file_picker_io.dart`
+      // picked `JSONMethodCodec` from `dart:io`'s `Platform` at library
+      // load, and the federated implementations do not.
+      final calls = <MethodCall>[];
+      const hostChannel = MethodChannel(
+        'miguelruivo.flutter.plugins.filepicker',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(hostChannel, (call) async {
+            calls.add(call);
+            return '/sdcard';
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(hostChannel, null),
+      );
+
+      await onPlatform(
+        // `const AndroidOptions()` because that is what `FilePicker`'s
+        // facade passes - `FilePickerAndroid`'s own parameter default is
+        // `FilePickerAndroidOptions()`, which would send a SAF options map
+        // the app never sends, and `FileUtils.kt` answers a `content://`
+        // tree URI instead of a path when it is non-null.
+        () => FilePickerAndroid().getDirectoryPath(
+          androidOptions: const AndroidOptions(),
+        ),
+      );
+
+      expect(calls, hasLength(1));
+      expect(calls.single.method, 'dir');
+      // `{'androidSafOptions': null}` against the shim's `{}`: the Kotlin
+      // reads a missing key and a null one the same way
+      // (`arguments?.get(...) as? HashMap`), and what matters is that
+      // neither is a *map* - a non-null one makes `dir` answer a
+      // `content://` tree URI rather than a filesystem path.
+      expect(calls.single.arguments, {'androidSafOptions': null});
+    });
+
+    testWidgets('a channel that is gone falls back, and records that', (
+      tester,
+    ) async {
+      // What a renamed channel looks like from Dart, thrown from the
+      // handler because an unregistered channel would hang instead (see
+      // `handleChannel`). The fix going quiet rather than the app losing
+      // its folder picker is the trade, and the line is the only thing
+      // that would say which of the two happened.
+      handleChannel(
+        failure: MissingPluginException(
+          'No implementation found for method dir',
+        ),
+      );
+      final plugin = StubFilePicker(folder: '/fallback');
+      FilePickerPlatform.instance = plugin;
+
+      final result = await pick(tester);
+
+      expect(result.path, '/fallback');
+      expect(plugin.calls, 1);
+      expect(keptLines, hasLength(1));
+      expect(keptLines.single, contains('fell back to the plugin'));
+      expect(
+        keptLines.single,
+        contains('miguelruivo.flutter.plugins.filepicker'),
+      );
+      expect(keptLevels, [KeptLevel.caught]);
+      // The pick itself worked, so the user is told nothing.
+      expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
+    });
+
+    testWidgets('and reports it when the fall-back fails too', (tester) async {
+      // Both halves gone: no handler on the channel and a plugin that
+      // cannot pick either. Two lines, in order, and one sentence - and
+      // `keptLines.single` elsewhere in this file is why it is worth
+      // pinning that this is the shape that produces two.
+      handleChannel(failure: MissingPluginException('no dir'));
+      FilePickerPlatform.instance = StubFilePicker(failure: _refused);
+
+      final result = await pick(tester);
+
+      expect(result.done, isTrue);
+      expect(result.path, isNull);
+      expect(keptLines, hasLength(2));
+      expect(keptLines.first, contains('fell back to the plugin'));
+      expect(keptLines.last, contains('the folder pick failed'));
+      expect(find.text(l10nGlobal.commonPickFailed), findsOneWidget);
+    });
+  });
+
+  // `ios/Runner/FolderPicker.swift`, and what it answers that the plugin does
+  // not. #707.
+  group('on iOS, where the picker is this app\'s own', () {
+    setUp(() => platform = TargetPlatform.iOS);
+
+    testWidgets('a folder that does not open is said to be that', (
+      tester,
+    ) async {
+      handleChannel(
+        failure: PlatformException(
+          code: 'folder_unreadable',
+          message: 'Operation not permitted',
+        ),
+      );
+
+      final result = await pick(tester);
+
+      expect(result.done, isTrue);
+      expect(result.path, isNull);
+      expect(find.text(l10nGlobal.commonFolderUnreadable), findsOneWidget);
+      expect(find.text(l10nGlobal.commonPickFailed), findsNothing);
+      expect(keptLines.single, contains('Operation not permitted'));
+      expect(keptLevels, [KeptLevel.caught]);
+    });
+
+    // The plugin would answer a folder iOS has not opened to the app.
+    testWidgets('a picker that is missing does not fall back', (tester) async {
+      handleChannel(failure: MissingPluginException('no dir'));
+      final plugin = StubFilePicker(folder: '/fallback');
+      FilePickerPlatform.instance = plugin;
+
+      final result = await pick(tester);
+
+      expect(result.done, isTrue);
+      expect(result.path, isNull);
+      expect(plugin.calls, 0);
+      expect(find.text(l10nGlobal.fmFolderPickUnsupported), findsOneWidget);
+      expect(keptLines, hasLength(1));
+    });
+
+    // iOS can close its picker and tell nobody. The Swift side sees that when
+    // the next pick reaches it, answers the first and opens a new one.
+    testWidgets('a pick that got no answer does not hold up the next', (
+      tester,
+    ) async {
+      final first = Completer<String?>();
+      var picks = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(iosFolderPickChannel, (call) async {
+            if (picks++ == 0) return first.future;
+            first.complete(null);
+            return '/second';
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(iosFolderPickChannel, null),
+      );
+
+      final answers = <String?>[];
+      await onPlatform(() async {
+        await tester.pumpWidget(
+          app(
+            picker((context) async {
+              answers.add(
+                await pickFolder(
+                  context,
+                  what: '[Archive] the folder pick',
+                  dialogTitle: 'Choose a folder',
+                  place: PickerPlace.disk,
+                ),
+              );
+            }),
+          ),
+        );
+        await tester.tap(find.text('pick'));
+        await tester.pump();
+        expect(answers, isEmpty, reason: 'premise: it got no answer');
+        await tester.tap(find.text('pick'));
+        await tester.pumpAndSettle();
+      });
+
+      expect(answers, unorderedEquals([null, '/second']));
+      expect(keptLines, isEmpty);
+    });
+  });
 
   group('on a desktop platform, where it never hid anything', () {
     setUp(() {

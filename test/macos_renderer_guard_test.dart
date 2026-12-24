@@ -55,6 +55,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_code.dart';
+
 /// The file the renderer policy lives in.
 const _window = 'macos/Runner/MainFlutterWindow.swift';
 
@@ -80,34 +82,9 @@ const _plistCarriers = <String>[
   'macos/Flutter/Flutter-Release.xcconfig',
 ];
 
-String _read(String path) {
-  final file = File(path);
-  expect(
-    file.existsSync(),
-    isTrue,
-    reason: '$path is missing, so this guard checked nothing',
-  );
-  return file.readAsStringSync();
-}
-
-/// [source] with whole-line `//` and `///` comments, and `/* */` blocks,
-/// dropped.
-///
-/// The bypass assertion below looks for a bare `FlutterViewController()`, and
-/// this file's own doc comments are the most likely place for that spelling to
-/// appear in prose - the removal instructions name it. `arb_locale_guard_test`
-/// was caught by the same thing from the other side: an assertion satisfied by
-/// the comment above the step it meant to pin. A `//` after code on the same
-/// line stays, which is enough here and keeps this readable.
-String _codeOnly(String source) => source
-    .split('\n')
-    .where((line) => !line.trimLeft().startsWith('//'))
-    .join('\n')
-    .replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
-
 void main() {
   test('the Flutter pin has not moved under the renderer workaround', () {
-    final action = _read(_action);
+    final action = readSource(_action);
     final match = RegExp(
       r'^\s*default:\s*"([0-9][0-9A-Za-z.+-]*)"',
       multiLine: true,
@@ -151,7 +128,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the engine is still handed the renderer policy', () {
-    final window = _codeOnly(_read(_window));
+    final window = SourceCode(_window).text;
 
     // The one argument the whole workaround consists of.
     expect(
@@ -176,7 +153,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
   });
 
   test('the overridden selector is spelled out for Objective-C', () {
-    final window = _codeOnly(_read(_window));
+    final window = SourceCode(_window).text;
 
     // Swift derives an @objc selector from the property name, and the engine
     // dispatches on the name in its private header. Renaming the Swift
@@ -194,7 +171,7 @@ macos/ on a pull request, and no job runs RunnerTests at all.''',
 
   test('the subclass finds the engine\'s Unicode data', () {
     expect(
-      _codeOnly(_read(_window)),
+      SourceCode(_window).text,
       allOf(
         contains('@objc(ICUDataPath) var '),
         contains(
