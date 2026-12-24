@@ -395,7 +395,7 @@ Future<ArchiveStorage> freshArchiveStorage() async {
 /// Written out by hand, with small differences, in every archive test that
 /// pumped a page (#376). [freshArchiveStorage] is the disk half alone, still
 /// hand-written in `archive_partial_walk_test.dart` and
-/// `archive_sync_link_drop_test.dart`. It runs inside [WidgetTester.runAsync]
+/// `archive_sync_link_drop_test.dart`. This function runs inside [WidgetTester.runAsync]
 /// for the reason [runUntil] gives, and a test that skips that hangs at
 /// `initialize()` until the timeout rather than failing.
 ///

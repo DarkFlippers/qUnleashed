@@ -752,9 +752,14 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// rename there would replace it. Throws when the Flipper does not say.
   ///
   /// The keys are as old as the last sync, so the disk is asked too, and the
-  /// Flipper when it is connected and has [key]. A name that is new only in its
-  /// case is [key]'s own, and is not taken.
-  Future<bool> _replacesFile(ArchiveKey key, String name) async {
+  /// Flipper when it is [connected] - also when it does not have [key]: a sync
+  /// would later write its file over the local one. A name that is new only in
+  /// its case is [key]'s own, and is not taken.
+  Future<bool> _replacesFile(
+    ArchiveKey key,
+    String name, {
+    required bool connected,
+  }) async {
     if (isNameTaken(key, name)) return true;
     final fileName = '$name.${key.extension}';
     final local = _localBeside(key, fileName);
@@ -763,8 +768,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         !await io.FileSystemEntity.identical(local, key.localPath!)) {
       return true;
     }
-    return _client.isConnected &&
-        key.onDevice &&
+    return connected &&
         await renameIsTaken(
           _client,
           key.remotePath,
@@ -772,8 +776,9 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         );
   }
 
-  /// Renames [key] on the Flipper and in its local copy, or in neither when the
-  /// name is taken or the Flipper does not do it. #725
+  /// Renames [key] on the Flipper, when it is connected and has the key, and
+  /// then the local copy. Renames neither when the name is taken or the Flipper
+  /// reports an error. #725
   Future<void> renameKey(ArchiveKey key, String newName) =>
       _task(() => _renameKey(key, newName));
 
@@ -785,14 +790,15 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     final newFileName = '$name.${key.extension}';
     try {
       if (key.localPath != null) {
-        if (await _replacesFile(key, name)) {
+        final connected = _client.isConnected;
+        if (await _replacesFile(key, name, connected: connected)) {
           _lastFailure = l10n.fmConflictRenameTaken;
           return;
         }
-        // The Flipper first. It is the one that can fail, and a local copy
-        // renamed alone would show as a key the Flipper has lost, beside the
-        // old one, from the next sync on.
-        if (_client.isConnected && key.onDevice) {
+        // The Flipper first, as it is more likely to fail. A local copy renamed
+        // alone would show as a key the Flipper has lost, beside the old one,
+        // from the next sync on.
+        if (connected && key.onDevice) {
           await _client.storageRename(
             RenameRequest(
               oldPath: key.remotePath,
@@ -850,15 +856,18 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     _lastFailure = null;
     if (key.localPath == null) return;
     try {
+      // Read once: a write that is not checked must not follow a reconnect.
+      final connected = _client.isConnected;
       var number = 1;
-      while (await _replacesFile(key, '${key.name} $number')) {
+      String nextName() => '${key.name} $number';
+      while (await _replacesFile(key, nextName(), connected: connected)) {
         number++;
       }
-      final baseName = '${key.name} $number';
+      final baseName = nextName();
       final newName = '$baseName.${key.extension}';
       final newLocalPath = _localBeside(key, newName);
       await io.File(key.localPath!).copy(newLocalPath);
-      if (_client.isConnected && key.onDevice) {
+      if (connected && key.onDevice) {
         final bytes = await io.File(newLocalPath).readAsBytes();
         final newRemotePath = _remoteBeside(key, newName);
         try {

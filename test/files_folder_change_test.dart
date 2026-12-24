@@ -673,8 +673,8 @@ void main() {
     });
   });
 
-  // The copy ended with a delete of the folder and everything in it, the copy
-  // too.
+  // Without the check, the folder is copied into itself and then deleted with
+  // everything in it, the new copy too.
   testWidgets('a folder moved into itself stays', (tester) async {
     await pumpBrowser(tester);
     await pick(tester, 'badusb', l10nGlobal.fmMove);

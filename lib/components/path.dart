@@ -201,8 +201,9 @@ String dirname(String path) {
 /// Two paths with the same answer are one file there: the card is blind to
 /// case, `/any` is another name for `/ext` (`storage_get_data` in the
 /// firmware), and `/int` is its folder `.int` (`storage_process_alias`). Older
-/// firmware kept `/int` on a storage of its own, where they are two files, so
-/// use this only as a reason to leave a file alone.
+/// firmware kept `/int` on a storage of its own, so there `/int/a` and
+/// `/ext/.int/a` are two files. Use a match only as a reason to leave a file
+/// alone.
 ///
 /// For comparing. A request is sent the path as it was listed. #725
 String devicePathKey(String path) {

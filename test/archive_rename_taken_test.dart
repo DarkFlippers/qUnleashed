@@ -1,8 +1,8 @@
 // A rename or a duplicate in the Archive never replaces another key. #725
 //
-// Each is made twice, as the copy on this computer and as the file on the
-// Flipper, and either replaces a file that has the new name. Each case here
-// ends in what is left in both places.
+// Each is made twice, on this computer and on the Flipper, and without a check
+// either one would replace a file that has the new name. Each case here ends in
+// what is left in both places.
 import 'dart:io' as io;
 
 import 'package:flipperlib/flipperlib.dart' show Main;
@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
+import 'package:qunleashed/services/archive/storage.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'archive_fakes.dart';
@@ -39,6 +40,7 @@ void main() {
   useTempArchiveRoot('archive_rename_taken');
   late _Card card;
   late io.Directory copies;
+  late ArchiveStorage storage;
   late ArchiveController ctrl;
 
   io.File copy(String name) =>
@@ -53,22 +55,25 @@ void main() {
   ArchiveKey key(String name) =>
       ctrl.keysFor(ArchiveCategory.nfc).firstWhere((k) => k.name == name);
 
+  /// Opens the Archive on what the disk and the card hold.
+  Future<void> start() async {
+    ctrl = ArchiveController(client: card, storage: storage);
+    addTearDown(ctrl.dispose);
+    await ctrl.initialize();
+  }
+
   setUp(() async {
     card = _Card({
       '/ext/nfc/gate.nfc': 'gate',
       '/ext/nfc/Office.nfc': 'office',
     });
-    final storage = await freshArchiveStorage();
+    storage = await freshArchiveStorage();
     copies = storage.categoryDir(archiveTestDevice, ArchiveCategory.nfc)
       ..createSync(recursive: true);
     copy('gate.nfc').writeAsStringSync('gate');
     copy('Office.nfc').writeAsStringSync('office');
-    ctrl = ArchiveController(client: card, storage: storage);
-    addTearDown(() async {
-      ctrl.dispose();
-      await card.close();
-    });
-    await ctrl.initialize();
+    addTearDown(card.close);
+    await start();
     expect(key('gate').onDevice, isTrue, reason: 'premise: on both');
   });
 
@@ -83,33 +88,33 @@ void main() {
   }
 
   for (final name in ['Office', 'office', ' Office ']) {
-    test('not to "$name", the name of another key', () async {
+    test('a key is not renamed to "$name", which another has', () async {
       expect(ctrl.isNameTaken(key('gate'), name), isTrue);
       await refused(name);
       expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
     });
   }
 
-  test('not to the name of a file that came to the Flipper since', () async {
+  test('nor to a file that came to the Flipper since the sync', () async {
     card.files['/ext/nfc/New.nfc'] = 'new';
     await refused('new');
     expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
   });
 
-  test('not to the name of a file that came to this computer since', () async {
+  test('nor to a file that came to this computer since', () async {
     copy('new.nfc').writeAsStringSync('new');
     await refused('new');
     expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
   });
 
-  test('not when the Flipper does not say what it has', () async {
+  test('nor when the Flipper does not say what it has', () async {
     card.silent.add('/ext/nfc/new.nfc');
     await refused('new');
     expect(ctrl.lastFailure, contains('no answer about'));
   });
 
   for (final name in ['new', 'Gate']) {
-    test('to "$name", which is free, in both places', () async {
+    test('a key is renamed to "$name", which is free, twice', () async {
       expect(ctrl.isNameTaken(key('gate'), name), isFalse);
       await ctrl.renameKey(key('gate'), name);
 
@@ -123,14 +128,14 @@ void main() {
     });
   }
 
-  test('in neither place when the Flipper does not do it', () async {
+  test('a key keeps its name here when the Flipper refuses', () async {
     card.busy = true;
     await refused('new');
     expect(ctrl.lastFailure, contains('busy'));
   });
 
   // Nothing on this computer or in reach says so, only the last sync does.
-  test('not to the name of a key that is only on the Flipper', () async {
+  test('a key is not renamed to one only on the Flipper', () async {
     copy('Office.nfc').deleteSync();
     await ctrl.refresh();
     card.connected = false;
@@ -170,7 +175,48 @@ void main() {
     expect(ctrl.lastFailure, contains('no answer about'));
   });
 
-  test('with no Flipper, only the copy', () async {
+  group('a key the Flipper is not known to have', () {
+    // As when the app is opened before the Flipper connects.
+    setUp(() async {
+      card
+        ..connected = false
+        ..files.remove('/ext/nfc/gate.nfc');
+      await start();
+      card.connected = true;
+      expect(key('gate').onDevice, isFalse, reason: 'premise: only here');
+    });
+
+    test('is renamed here alone', () async {
+      await ctrl.renameKey(key('gate'), 'new');
+
+      expect(ctrl.lastFailure, isNull);
+      expect(card.renames, isEmpty);
+      expect(local(), {'new.nfc': 'gate', 'Office.nfc': 'office'});
+    });
+
+    // The next sync would write that file over the copy.
+    test('is not renamed to a file the Flipper has', () async {
+      card.files['/ext/nfc/new.nfc'] = 'new';
+      await refused('new');
+      expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
+    });
+  });
+
+  test('a key in a folder can have the name of one outside it', () async {
+    final work = io.Directory('${copies.path}${io.Platform.pathSeparator}work')
+      ..createSync();
+    io.File('${work.path}${io.Platform.pathSeparator}home.nfc')
+        .writeAsStringSync('home');
+    card.files['/ext/nfc/work/home.nfc'] = 'home';
+    await start();
+    await ctrl.renameKey(key('home'), 'Office');
+
+    expect(ctrl.lastFailure, isNull);
+    expect(card.renames, ['/ext/nfc/work/home.nfc > /ext/nfc/work/Office.nfc']);
+    expect(work.listSync().single.path, endsWith('Office.nfc'));
+  });
+
+  test('with no Flipper, only the copy is renamed', () async {
     card
       ..connected = false
       ..silent.add('/ext/nfc/new.nfc');

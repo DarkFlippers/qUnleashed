@@ -9,7 +9,8 @@ Future<bool> existsOnFlipper(FlipperClient client, String path) async {
   try {
     await client.storageStat(
       StatRequest(path: path),
-      // As long as a rename: either waits for a file being written.
+      // As for a rename: both wait in line behind a file being written, and
+      // that wait counts.
       timeout: const Duration(seconds: 30),
     );
     return true;
@@ -22,9 +23,9 @@ Future<bool> existsOnFlipper(FlipperClient client, String path) async {
 /// Flipper, which would delete the file there first (`storage_common_rename`
 /// in the firmware). Throws as [existsOnFlipper] does. #725
 ///
-/// The same path in another case is [from] itself, and not taken. By
-/// `devicePathKey` it would be [from] itself in too many places: from `/any`
-/// to `/ext` the firmware deletes the only copy.
+/// The same path in another case is [from] itself, and not taken. Not compared
+/// by `devicePathKey`: that would let a rename from `/any/a` to `/ext/a`
+/// through, and there the firmware deletes the only copy.
 Future<bool> renameIsTaken(
   FlipperClient client,
   String from,

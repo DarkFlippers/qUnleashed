@@ -178,13 +178,14 @@ void main() {
       });
     });
 
-    testWidgets('a new name is not one that arrives with the same move', (
+    testWidgets('a new name is not one that is there or arrives with it', (
       tester,
     ) async {
       card.files.addAll({
         '/ext/set/gate.sub': 'one',
-        '/ext/set/gate (2).sub': 'two',
+        '/ext/set/Gate (2).sub': 'two',
         '/ext/old/set/gate.sub': 'old',
+        '/ext/old/set/GATE (3).sub': 'three',
       });
       await browse(tester, '/ext', () async {
         await moveTo(tester, 'set', 'old');
@@ -195,8 +196,9 @@ void main() {
 
         expect(held(card, '/ext/old/set'), {
           'gate.sub': 'old',
-          'gate (2).sub': 'two',
-          'gate (3).sub': 'one',
+          'Gate (2).sub': 'two',
+          'GATE (3).sub': 'three',
+          'gate (4).sub': 'one',
         });
       });
     });
@@ -312,8 +314,9 @@ void main() {
       expect(ctrl.lastFailure, contains('no answer about /ext'));
     });
 
-    test('uploads the others when it cannot read a folder in there', () async {
-      final folder = io.File(await local('gate.sub')).parent;
+    test('uploads the other items when it cannot read a folder that one goes '
+        'into', () async {
+      final folder = io.File(await local('a.sub')).parent;
       io.File('${folder.path}/deep/gate.sub')
         ..createSync(recursive: true)
         ..writeAsStringSync('new');
@@ -389,7 +392,9 @@ void main() {
     });
 
     test('moves no folder into itself by its other name', () async {
-      card.files['/ext/.int/set/deep/a.sub'] = 'a';
+      card
+        ..files['/ext/.int/set/deep/a.sub'] = 'a'
+        ..silent.add('/int/set/deep');
       final before = {...card.files};
       final moved = await ctrl.copyInto(
         [folder('/ext/.int/set')],
@@ -402,8 +407,9 @@ void main() {
       expect(ctrl.lastFailure, l10nGlobal.fmMoveIntoItself);
     });
 
-    // The Flipper takes the two for different folders, and would start.
-    test('sends no rename of a folder into itself by that name', () async {
+    // To the Flipper `/any/set` and `/ext/set` are different folders, so it
+    // would start copying the folder into itself.
+    test('sends no rename of a folder into itself by its other name', () async {
       card.files['/ext/set/deep/a.sub'] = 'a';
       final before = {...card.files};
       final moved = await ctrl.moveInto([
@@ -426,9 +432,97 @@ void main() {
         resolve: answer(const ConflictChoice.replace(), skipIdentical: true),
       );
 
-      expect(copied, (failed: 0, skipped: 1));
+      expect(copied, (failed: 0, skipped: 0));
       expect(card.files, before);
       expect(card.writes, 0);
+    });
+
+    test('writes a file over the same one when told not to compare', () async {
+      card.files['/ext/old/gate.sub'] = 'gate';
+      await ctrl.copyInto(
+        [RemoteEntry(path: '/ext/gate.sub', size: 4, isDir: false)],
+        into: '/ext/old',
+        move: false,
+        resolve: answer(const ConflictChoice.replace()),
+      );
+
+      expect(card.writes, 1);
+    });
+
+    test('copies no file into the folder it is in', () async {
+      card.silent.add('/ext');
+      final copied = await ctrl.copyInto(
+        [RemoteEntry(path: '/ext/gate.sub', size: 4, isDir: false)],
+        into: '/ext',
+        move: false,
+        resolve: answer(const ConflictChoice.replace()),
+      );
+
+      expect(copied.failed, 1);
+      expect(asked, isEmpty);
+      expect(card.writes, 0);
+      expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
+    });
+
+    test('asks only about the files whose name is taken', () async {
+      card.files['/ext/free.sub'] = 'free';
+      final moved = await ctrl.moveInto(
+        [
+          for (final name in ['gate.sub', 'free.sub'])
+            RemoteEntry(path: '/ext/$name', size: 4, isDir: false),
+        ],
+        into: '/ext/old',
+        resolve: answer(const ConflictChoice.skip()),
+      );
+
+      expect(moved, (failed: 0, skipped: 1));
+      expect(asked, ['gate.sub']);
+      expect(card.renames, ['/ext/free.sub > /ext/old/free.sub']);
+      expect(held(card, '/ext/old')['gate.sub'], 'old gate');
+    });
+
+    // The files land in the folder that is deleted once they are moved out.
+    test('keeps what a move puts into the folder it comes from', () async {
+      card.files['/ext/a/a/a/y.sub'] = 'y';
+      await ctrl.moveInto([folder('/ext/a/a')], into: '/ext');
+
+      expect(held(card, '/ext/a/a'), {'y.sub': 'y'});
+    });
+
+    test('keeps a file it was not shown when it moves a folder', () async {
+      card.files.addAll({
+        '/ext/set/deep/a.sub': 'a',
+        '/ext/set/ключ.sub': 'key',
+        '/ext/old/set/b.sub': 'b',
+      });
+      final moved = await ctrl.moveInto([folder('/ext/set')], into: '/ext/old');
+
+      expect(moved.failed, 1);
+      expect(held(card, '/ext/old/set/deep'), {'a.sub': 'a'});
+      expect(held(card, '/ext/set'), {'ключ.sub': 'key'});
+      expect(ctrl.lastFailure, contains('DIR_NOT_EMPTY'));
+    });
+
+    test('moves a folder whole into one of its name', () async {
+      card.files.addAll({
+        '/ext/set/deep/a.sub': 'a',
+        '/ext/old/set/b.sub': 'b',
+      });
+      final moved = await ctrl.moveInto([folder('/ext/set')], into: '/ext/old');
+
+      expect(moved, (failed: 0, skipped: 0));
+      expect(card.files.keys.where((f) => f.startsWith('/ext/set')), isEmpty);
+      expect(held(card, '/ext/old/set/deep'), {'a.sub': 'a'});
+    });
+
+    test('moves no folder onto a file of its name', () async {
+      card.files.addAll({'/ext/set/a.sub': 'a', '/ext/old/set': 'file'});
+      final before = {...card.files};
+      final moved = await ctrl.moveInto([folder('/ext/set')], into: '/ext/old');
+
+      expect(moved.failed, 1);
+      expect(card.files, before);
+      expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
     });
 
     test('replaces nothing with nobody to ask', () async {

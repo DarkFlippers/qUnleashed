@@ -13,7 +13,11 @@ import 'archive_fakes.dart';
 /// It keeps the firmware's rules that lose files: a name is the same file in
 /// upper and lower case, `/any` is `/ext`, `/int` is its folder `.int`, a write
 /// empties the file that is there, and a rename deletes it first
-/// (`storage_common_rename`). It renames no folders.
+/// (`storage_common_rename`). A name that is not ASCII is not listed, and a
+/// folder that holds something is deleted only when told to with all in it.
+///
+/// It renames no folders. One loss is not copied: renaming `/any/a` to `/ext/a`
+/// deletes the only copy on a Flipper, and here the file stays.
 class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   CardFlipper(this.files);
 
@@ -68,6 +72,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     final found = <fl.File>[];
     for (final path in _under(folder)) {
       final [name, ...rest] = path.substring(start).split('/');
+      if (name.codeUnits.any((c) => c > 127)) continue;
       if (rest.isEmpty) {
         found.add(tag(name, size: files[path]!.length));
       } else if (folders.add(name)) {
@@ -114,9 +119,13 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
         ),
       ];
     } else if (request.hasStorageDeleteRequest()) {
-      final path = request.storageDeleteRequest.path;
+      final DeleteRequest(:path, :recursive) = request.storageDeleteRequest;
+      final inside = _under(path).toList();
+      if (inside.isNotEmpty && !recursive) {
+        throw StateError('ERROR_STORAGE_DIR_NOT_EMPTY');
+      }
       files.remove(_file(path));
-      _under(path).toList().forEach(files.remove);
+      inside.forEach(files.remove);
     }
     return const [];
   }

@@ -19,7 +19,7 @@ void main() {
 
   for (final (a, b) in [
     ('/ext/a.txt', '/ext/b.txt'),
-    ('/internal/a.txt', '/ext/.internal/a.txt'),
+    ('/anyway/a.txt', '/extway/a.txt'),
     ('/ext/int/a.txt', '/ext/.int/a.txt'),
     ('/int/a.txt', '/ext/a.txt'),
   ]) {
