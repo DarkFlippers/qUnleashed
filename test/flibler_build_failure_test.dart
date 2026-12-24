@@ -223,6 +223,47 @@ void main() {
     );
   });
 
+  group('a manifest that changed since it was loaded', () {
+    late FliblerProjectController controller;
+    late File manifest;
+    late int builds;
+
+    setUp(() async {
+      builds = 0;
+      controller = failingProject(
+        buildProject: ({required root}) async {
+          builds++;
+          throw const AssemblerBuildFailedException('no manifest there');
+        },
+      );
+      expect(await controller.loadProject(), isTrue, reason: controller.error);
+      manifest = File(
+        '${controller.folderPath}${Platform.pathSeparator}application.fam',
+      );
+      recordKeptLines();
+    });
+
+    test('and is broken is a failed build', () async {
+      manifest.writeAsStringSync('App(appid="Not Valid")');
+
+      expect(await controller.build(), isFalse);
+
+      expect(controller.buildFailure?.message, contains('Invalid appid'));
+      expect(keptAbout('Invalid appid'), hasLength(1));
+      expect(builds, 0);
+    });
+
+    // The build has a translated sentence for it.
+    test('and is gone is for the build to say', () async {
+      manifest.deleteSync();
+
+      expect(await controller.build(), isFalse);
+
+      expect(controller.buildFailure?.message, 'no manifest there');
+      expect(builds, 1);
+    });
+  });
+
   test(
     'a failure goes when the next build starts, and with the project',
     () async {

@@ -276,9 +276,10 @@ class AssemblerController extends ChangeNotifier {
       await remote.serverStatus().timeout(_probeTimeout);
       reachable = true;
     } catch (e, st) {
-      // The catalog offers no builds from source for as long as this answer is
-      // kept, and does not say why, so this line is the only record of it.
-      // `caught`: being offline is most of it, and nothing to alert on. #357
+      // The catalog offers no builds from source until its mode is resolved
+      // again, which is not before this answer has expired, and does not say
+      // why. This line does. `caught`: being offline is most of it, and nothing
+      // to alert on. #357
       LogService.caught(
         '[Assembler] build server unreachable: ${LogService.describe(e, st)}',
       );

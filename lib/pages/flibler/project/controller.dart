@@ -110,7 +110,7 @@ class FliblerProjectController extends ChangeNotifier {
   List<FliblerRecentSource> get recent => _recent;
 
   /// What [app] was built into, out of everything the project builds: its
-  /// embedded plugins come before it in [built]. Null before a build.
+  /// embedded plugins come before it in [built]. Null until a build succeeds.
   FapBuildResult? get result =>
       _built.where((result) => result.app?.appid == _app?.appid).firstOrNull;
   String? get error => _error;
@@ -276,8 +276,8 @@ class FliblerProjectController extends ChangeNotifier {
     }
   }
 
-  /// The app of the project: the first one to run, or a plugin when that is
-  /// all it has.
+  /// Reads the project's app and its icon from the manifest: the first app to
+  /// run, or the manifest's first entry when it has none.
   void _readApp(Directory appDir) {
     final apps = FlipperApplication.loadManifest(appDir);
     final app = apps.firstWhere(
@@ -314,7 +314,10 @@ class FliblerProjectController extends ChangeNotifier {
 
     try {
       // Again, for a manifest that was edited since: it is what gets built.
-      _readApp(appDir);
+      // One that is gone or was moved is left to the build, which says so.
+      if (AssemblerBuildService.findAppDir(appDir) case final found?) {
+        _readApp(found);
+      }
       _built = await _buildProject(root: appDir);
       _builtInfo = _parseBuilt();
       notifyListeners();

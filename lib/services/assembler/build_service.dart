@@ -175,11 +175,13 @@ class AssemblerBuildService {
   }
 
   /// Builds the app the catalog calls [alias] from the manifest in [appDir],
-  /// and nothing else that manifest has. It is installed under that name, so
-  /// this answers that app or throws, and never another one.
+  /// with the plugins embedded in it, and nothing else that manifest has. It is
+  /// installed under that name, so this answers that app or throws, and never
+  /// another one.
   ///
-  /// The one app to run is taken for it whatever its appid is: with no other to
-  /// confuse it with, the two names are only spelled differently.
+  /// When no entry has that name, the one app to run is taken for it: with no
+  /// other to confuse it with, the two names are only spelled differently. An
+  /// entry that has the name and is not one to run is refused.
   @visibleForTesting
   static Future<File> buildCatalogApp(
     FapBuilder builder, {

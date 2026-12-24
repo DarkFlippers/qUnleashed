@@ -218,7 +218,7 @@ void main() {
                 ),
                 distPath: app.falEmbedded
                     ? null
-                    : 'apps/Tools/${app.appid}.${app.artifactExtension}',
+                    : 'apps/Games/${app.appid}.${app.artifactExtension}',
               ),
           ];
         },
@@ -237,7 +237,7 @@ void main() {
       expect(controller.app?.appid, 'hello');
       expect(controller.result?.app?.appid, 'hello');
       expect(controller.fap?.uri.pathSegments.last, 'hello.fap');
-      expect(controller.targetPath, '/ext/apps/Tools/hello.fap');
+      expect(controller.targetPath, '/ext/apps/Games/hello.fap');
     });
 
     test('whichever its manifest names first', () async {
@@ -257,7 +257,7 @@ void main() {
       );
       expect(controller.app?.appid, 'renamed');
       expect(controller.result?.app?.appid, 'renamed');
-      expect(controller.targetPath, '/ext/apps/Tools/renamed.fap');
+      expect(controller.targetPath, '/ext/apps/Games/renamed.fap');
     });
 
     test('and the plugin it loaded when there is no app', () async {

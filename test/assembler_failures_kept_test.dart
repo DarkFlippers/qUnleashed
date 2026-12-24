@@ -94,8 +94,8 @@ void main() {
     );
   });
 
-  // dartufbt logs what failed a task as well as failing it, and the run that
-  // threw it logs it too. Said from the task as well, it was in the log twice.
+  // dartufbt logs what failed a task, or throws it and the run logs that. Said
+  // from the task as well, it was in the log twice.
   test('a task that failed says nothing of its own', () {
     final lines = AssemblerController.instance.lines;
     final kept = keptFrom(
