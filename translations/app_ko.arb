@@ -8787,9 +8787,9 @@
   "@rkwLiveNoKeys": {
     "description": "No key recovered yet in a capture."
   },
-  "rkwCardHeading": "Flipper가 될 태그를 선택하세요",
+  "rkwCardHeading": "에뮬레이션할 태그를 선택하세요",
   "@rkwCardHeading": {
-    "description": "Heading of the wizard's first step."
+    "description": "Heading of the wizard's first step: the tag the Flipper will emulate at the reader. The user types its UID, reads a real tag or picks a saved dump."
   },
   "rkwUidFrom": "UID 출처",
   "@rkwUidFrom": {
