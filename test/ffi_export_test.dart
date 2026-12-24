@@ -22,10 +22,10 @@
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the hardnested pod is still embedded in the bundle. It is wired
-//    through CocoaPods rather than the pbxproj, and a Podfile that still names
-//    the pod says nothing about what ends up in the app.
-//  * A fifth entry point added to the C without a Dart caller, or the reverse.
+//  * Whether the hardnested, faaccrack and ulcbrute pods are still embedded in
+//    the bundle. They are wired through CocoaPods rather than the pbxproj, and
+//    nothing here reads the Podfiles.
+//  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.
 import 'dart:io';
@@ -119,7 +119,7 @@ void main() {
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
-    // The first on each line, as both scripts take it.
+    // One per line, as both scripts take it.
     final opened = [
       for (final line in File(nativeBindingPath).readAsLinesSync())
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
@@ -128,7 +128,8 @@ void main() {
     Set<String> named(String path, String within, String name) {
       final text = File(path)
           .readAsStringSync()
-          // An entry that is commented out is not there.
+          // An entry that is commented out is not there, in a block or a line.
+          .replaceAll(RegExp(r'#\[(=*)\[[^]*?\]\1\]'), '')
           .replaceAll(RegExp('[ \t]*#.*'), '');
       final block = RegExp(within, multiLine: true).allMatches(text);
       return {
@@ -150,18 +151,45 @@ void main() {
         calls,
         List.filled(opened.length + 1, nativeBindingPath),
         reason:
-            'every call but the definition, on one line and in this file, or '
-            'the scripts look for one library fewer than the app opens',
+            'each call has to be on one line in $nativeBindingPath, or the '
+            'scripts look for one library fewer than the app opens',
       );
+      expect(opened.toSet(), hasLength(opened.length));
       expect(opened, hasLength(greaterThanOrEqualTo(4)));
     });
 
-    for (final script in ['linux.sh', 'windows.ps1']) {
+    // The commands and not only the pattern: a list kept by hand beside a
+    // commented-out command would hold that too.
+    for (final (script, wanted) in [
+      (
+        'linux.sh',
+        [
+          'native_dart="\$ROOT_DIR/$nativeBindingPath"',
+          'ffi_libraries="\$(sed -nE "s/.*$pattern.*/\\1/p" \\\n'
+              '  "\$native_dart" | sort -u)"',
+          'done <<<"\$ffi_libraries"',
+        ],
+      ),
+      (
+        'windows.ps1',
+        [
+          r'$NativeDart = Join-Path $RootDir '
+              '"${nativeBindingPath.replaceAll('/', r'\')}"',
+          r'$FfiLibraries = @(Select-String -Path $NativeDart '
+              '-Pattern "$pattern"',
+          r'$ExpectedDlls = @($FfiLibraries |',
+          r'$ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries |',
+        ],
+      ),
+    ]) {
       test('are what $script looks for', () {
-        expect(
-          File('.github/scripts/build/$script').readAsStringSync(),
-          contains(pattern),
-        );
+        final code = File('.github/scripts/build/$script')
+            .readAsLinesSync()
+            .where((line) => !line.trimLeft().startsWith('#'))
+            .join('\n');
+        for (final command in wanted) {
+          expect(code, contains(command));
+        }
       });
     }
 
@@ -174,6 +202,13 @@ void main() {
         ).map((directory) => 'qunleashed_$directory'),
         unorderedEquals(opened),
       );
+      for (final library in opened) {
+        final directory = library.replaceFirst('qunleashed_', '');
+        expect(
+          File('lib/modules/cpp/$directory/CMakeLists.txt').readAsStringSync(),
+          contains('add_library($library SHARED'),
+        );
+      }
     });
 
     for (final (platform, bundled) in [

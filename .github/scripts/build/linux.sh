@@ -160,12 +160,11 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # The runner and our own FFI libraries, not merely "something in the bundle".
 # The runner alone would be the weakest possible check: it is the one target
 # whose debug information survives a partial regression, because it is the
-# closest to where the flag is set. The ones in `lib/modules/cpp` are most of
-# what a native crash is.
+# closest to where the flag is set.
 #
 # What this does NOT catch, so nobody assumes it does: appending `-g` before C
 # is enabled replaces the C defaults with exactly ` -g`, which still produces
-# DWARF. Every image this loop names passes in that state. The damage there is
+# DWARF. Every image checked here passes in that state. The damage there is
 # the lost `-O3 -DNDEBUG`, which no debug-file check can see; only
 # `enable_language(C)` prevents it.
 #
@@ -175,14 +174,26 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 #
 # The libraries are read off `native.dart`, which is what the app opens, and
 # not off the CMake files: one deleted from those would drop out of its own
-# check. They used to be named here, and a fourth library shipped with nothing
-# looking at it (#341). `test/ffi_export_test.dart` holds this pattern, the one
-# in `windows.ps1` and the CMake files to the same list on every pull request.
+# check (#341). `test/ffi_export_test.dart` holds the two to one list.
+native_dart="$ROOT_DIR/lib/services/native.dart"
+# Into a variable, because a process substitution would hide a failed read.
+ffi_libraries="$(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" \
+  "$native_dart" | sort -u)"
 required_images=("$BUILD_DIR/$APP_NAME")
 while IFS= read -r lib; do
-  required_images+=("$BUILD_DIR/lib/lib$lib.so")
-done < <(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" \
-  "$ROOT_DIR/lib/services/native.dart")
+  [[ -z "$lib" ]] || required_images+=("$BUILD_DIR/lib/lib$lib.so")
+done <<<"$ffi_libraries"
+
+# As many libraries as there are calls, or one is written in a way the pattern
+# misses and would ship with nothing looking at it. The function's own
+# definition is counted on one side and the runner on the other.
+openers="$({ grep -oF 'openNativeLibrary(' "$native_dart" || true; } | wc -l)"
+if (( ${#required_images[@]} < 2 || ${#required_images[@]} != openers )); then
+  echo "::error::Found $(( ${#required_images[@]} - 1 )) native libraries in" >&2
+  echo "::error::lib/services/native.dart and $(( openers - 1 )) calls that open one." >&2
+  echo "::error::Does openNativeLibrary still read the way this script expects?" >&2
+  exit 1
+fi
 
 # Three outcomes, not two, because sending someone to the wrong file is what
 # the absent/undebuggable split exists to stop: gone from the bundle, there but
@@ -193,17 +204,6 @@ done < <(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" \
 # different causes and the first version of this guard conflated them: it said
 # "no .debug_info" about three libraries that were not in the bundle at all,
 # and cost an afternoon of looking for a stripping step that did not exist.
-# A floor on the list itself: the runner and the four libraries there are. A
-# pattern that stops matching `native.dart` leaves the runner alone, and the
-# only thing between that and a green run is the `echo` below - and a log line
-# as the last word on a failure is the shape CLAUDE.md names.
-if (( ${#required_images[@]} < 5 )); then
-  echo "::error::The required-images list has ${#required_images[@]} entries and" >&2
-  echo "::error::should have at least 5: does openNativeLibrary in" >&2
-  echo "::error::lib/services/native.dart still read the way this script expects?" >&2
-  exit 1
-fi
-
 absent=()
 malformed=()
 undebuggable=()

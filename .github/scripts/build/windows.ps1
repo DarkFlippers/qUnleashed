@@ -81,30 +81,30 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # The runner AND our own FFI libraries, by name. The runner alone would be the
 # weakest possible check: it lands here from the linker's default and would
 # still be here with `CMAKE_PDB_OUTPUT_DIRECTORY` deleted, so a guard that
-# names only it passes while every plugin PDB is missing. The ones in
-# `lib/modules/cpp` are most of what a desktop crash is.
+# names only it passes while every plugin PDB is missing.
 #
-# They are read off `native.dart`, for the reason `linux.sh` gives, and with the
-# same floor: a pattern that stops matching must not leave a check of nothing.
+# The libraries are read off `native.dart` and counted against the calls in it,
+# for the reasons `linux.sh` gives.
 #
 # What this does NOT catch, so nobody assumes it does: appending `/Zi` before
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
-# produces a PDB. Every file named here is present in that state. The
+# produces a PDB. Every file checked here is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
 # can see; only `enable_language(C)` prevents it.
 $NativeDart = Join-Path $RootDir "lib\services\native.dart"
-$FfiLibraries = @(Select-String -Path $NativeDart -Pattern "openNativeLibrary\('([A-Za-z0-9_]+)'\)" | ForEach-Object { $_.Matches[0].Groups[1].Value })
-if ($FfiLibraries.Count -lt 4) {
-    throw "Found $($FfiLibraries.Count) native libraries in $NativeDart and there are at least 4. Does openNativeLibrary still read the way this script expects? (#341)"
+$FfiLibraries = @(Select-String -Path $NativeDart -Pattern "openNativeLibrary\('([A-Za-z0-9_]+)'\)" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+# Less one for the function's own definition.
+$Openers = [regex]::Matches([string](Get-Content -Raw -Path $NativeDart), 'openNativeLibrary\(').Count - 1
+if ($FfiLibraries.Count -lt 1 -or $FfiLibraries.Count -ne $Openers) {
+    throw "Found $($FfiLibraries.Count) native libraries in $NativeDart and $Openers calls that open one. Does openNativeLibrary still read the way this script expects? (#341)"
 }
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
 # different route than their PDBs: the DLLs via the POST_BUILD
 # `copy_if_different` in `windows/runner/CMakeLists.txt`, the PDBs via
 # `CMAKE_PDB_OUTPUT_DIRECTORY`. Break the copy and the PDB check below still
-# passes on every file while the libraries themselves are gone - Sentry
-# would hold symbols for a DLL that does not ship and the app would fail to
-# load it. That is #338 on the other platform, and nothing else would catch it.
+# passes on every file while the libraries themselves are gone. That is #338 on
+# the other platform.
 $ExpectedDlls = @($FfiLibraries | ForEach-Object { "$_.dll" })
 $MissingDlls = $ExpectedDlls | Where-Object { -not (Test-Path (Join-Path $BuildDir $_)) }
 if ($MissingDlls) {
@@ -129,6 +129,7 @@ if ($MissingPdbs) {
 }
 $PdbCount = @(Get-ChildItem -Path $BuildDir -Filter *.pdb -Force).Count
 Write-Host "Debug files for Sentry: $PdbCount PDB(s) in the bundle."
+Write-Host "Native libraries in the bundle, each with its PDB: $($FfiLibraries -join ', ')."
 
 # From here on, the one download: `windows/packaging/launcher.cs`, then a
 # marker, then a ZIP of the bundle with the Inno setup beside it as setup.exe.
@@ -232,9 +233,9 @@ try {
     if ($leaked) {
         throw "Build-only files leaked into the download and would ship to users: $($leaked -join ', ')"
     }
-    foreach ($required in @("$AppName.exe", "$SetupName.exe")) {
+    foreach ($required in @("$AppName.exe", "$SetupName.exe") + $ExpectedDlls) {
         if ($entries -notcontains $required) {
-            throw "The download's ZIP has no $required at its top level, where the launcher looks for it."
+            throw "The download's ZIP has no $required at its top level, where the launcher or the app looks for it."
         }
     }
 

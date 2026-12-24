@@ -276,8 +276,9 @@ back into. That counter is the only metric the app emits.
 beyond the template.
 
 **Native C/C++**: `lib/modules/cpp/` — `CMakeLists.txt`, `faaccrack/`,
-`hardnested/`, `mfkey32/`, `nfc-tools/` (the last one is a submodule too, a
-DarkFlippers fork of the flipperdevices repo). Reached through `ffi ^2.1.3`.
+`hardnested/`, `mfkey32/`, `ulcbrute/`, `nfc-tools/` (the last one is a
+submodule too, a DarkFlippers fork of the flipperdevices repo). Reached through
+`ffi ^2.1.3`.
 
 `faaccrack/` is the odd one: its engine is **generated, obfuscated C** whose
 readable source is deliberately not in this repository, so it cannot be read or

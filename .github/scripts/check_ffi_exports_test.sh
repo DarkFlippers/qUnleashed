@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Covers check_ffi_exports.sh. That guard runs only inside auto-release.yml's
-# macOS job - once per tagged release, on the one platform nobody here can run -
+# macOS job - on no pull request, on the one platform nobody here can run -
 # so without this its logic would first be trusted at the moment it matters.
 #
 # The failure that matters is the quiet one: a guard that reports "present" for a

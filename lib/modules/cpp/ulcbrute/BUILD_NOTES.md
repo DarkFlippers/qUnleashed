@@ -121,8 +121,9 @@ include path comes from `CMakeLists.txt` and from the podspec's
 ## Where the library has to be named
 
 Adding a native library to this app is one `add_subdirectory` and five other
-edits. All of them are done for this one; the list is here because none of them
-fails loudly if it is missed, and the next library will need the same five.
+edits. All of them are done for this one, and the next library will need the
+same five. `test/ffi_export_test.dart` fails if the CMake files and
+`native.dart` disagree; nothing on a pull request checks the Podfiles.
 
 - `lib/modules/cpp/CMakeLists.txt` — `add_subdirectory`. Android needs nothing
   else: its Gradle build points at that file and packages every shared library
