@@ -6,6 +6,8 @@
 // then #514 wanted it from a storage test, where importing `archive_fakes`
 // drags flipperlib and the archive controllers in for one loop. `onPlatform`
 // is the same story with three copies.
+import 'dart:async' show FutureOr;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,17 +39,17 @@ import 'package:flutter_test/flutter_test.dart';
 /// vacuously against work that had not happened yet.
 Future<void> runUntil(
   WidgetTester tester,
-  bool Function() done, {
+  FutureOr<bool> Function() done, {
   required String reason,
   int steps = 200,
 }) async {
-  for (var i = 0; i < steps && !done(); i++) {
+  for (var i = 0; i < steps && !await done(); i++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 5)),
     );
     await tester.pump();
   }
-  expect(done(), isTrue, reason: reason);
+  expect(await done(), isTrue, reason: reason);
 }
 
 /// Runs [body] as if on [platform].

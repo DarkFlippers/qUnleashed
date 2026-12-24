@@ -234,5 +234,6 @@ List<_Btn> _extraButtons(L10n s) => <_Btn>[
   _Btn(s.aboutDevBuilds, 'https://dev.unleashedflip.com'),
   _Btn(s.aboutWebUpdater, 'https://web.unleashedflip.com/'),
   _Btn('Flipper Lab', 'https://lab.flipper.net/'),
+  _Btn(s.commonPrivacyPolicy, kPrivacyPolicyUrl),
   _Btn(s.aboutLicense, ''),
 ];

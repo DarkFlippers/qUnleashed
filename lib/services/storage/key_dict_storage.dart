@@ -62,8 +62,9 @@ typedef KeyDictPaths = ({
   /// Used to decide what counts as a key of this dictionary. Four dictionaries
   /// live in the same folder with the same extension, and a 12-character
   /// line in the Ultralight-C file would otherwise be deduplicated against and
-  /// counted as a key the card might accept. Entry at a time with a line naming
-  /// what was skipped, per `docs/adr/0005-tolerant-decoding.md`.
+  /// counted as a key the card might accept. Entry at a time, per
+  /// `docs/adr/0005-tolerant-decoding.md`, with one log line that counts what
+  /// was skipped and gives its width, never its text.
   ///
   /// Skipped for *deduplication*, not dropped: the line is still written back,
   /// verbatim and in place. The two things a wrong-width line can be are
@@ -500,7 +501,7 @@ class KeyDictStorage {
       final bytes = await _reader(path);
       final keys = <String>[];
       final lines = <String>[];
-      final skipped = <String>[];
+      final skippedLengths = <int>[];
       for (final raw in const Utf8Decoder().convert(bytes).split('\n')) {
         // Trimmed because a dictionary is a text file people edit. CRLF leaves
         // a trailing \r, which makes every entry one character too long and
@@ -529,19 +530,24 @@ class KeyDictStorage {
         if (key.length == paths.keyChars) {
           keys.add(key);
         } else {
-          skipped.add(line);
+          skippedLengths.add(line.length);
         }
       }
-      if (skipped.isNotEmpty) {
-        // One line per dictionary read, counting them all and naming the first
-        // five. A line of the wrong width is either a key of another protocol
-        // in the wrong file or an edit that lost a character, and which one it
-        // is cannot be told from a number alone. They are skipped for
-        // deduplication only - the write-back still carries them.
+      if (skippedLengths.isNotEmpty) {
+        // One line per dictionary read, counting them all and giving the width
+        // of the first five. A line of the wrong width is either a key of
+        // another protocol in the wrong file or an edit that lost a character,
+        // and the width says which: in the MIFARE Classic file 32 is the first
+        // and 11 the second. They are skipped for deduplication only - the
+        // write-back still carries them.
+        //
+        // The width and never the line. This is sent, and a key short of one
+        // character is a couple of hundred guesses from being the key, while
+        // `diagnosticsShareSubtitle` tells the user that keys are never sent.
         LogService.caught(
-          '[KeyDict] $path: ${skipped.length} line(s) are not '
-          '${paths.keyChars} hex characters and are not treated as keys: '
-          '${skipped.take(5).join(', ')}',
+          '[KeyDict] $path: ${skippedLengths.length} line(s) are not '
+          '${paths.keyChars} hex characters and are not treated as keys, '
+          'the first of length ${skippedLengths.take(5).join(', ')}',
         );
       }
       return (keys: keys, lines: lines, read: _Read.ok);

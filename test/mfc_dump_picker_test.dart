@@ -11,9 +11,11 @@ import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/mfc_dump_picker.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_fakes.dart';
+import 'kept_lines.dart';
 
 /// A dump's header: nothing below it is the picker's business.
 String _mfc(String uid, String type) => [
@@ -232,6 +234,7 @@ void main() {
     testWidgets('a dump gone from the phone says so, and stays open', (
       tester,
     ) async {
+      recordKeptLines();
       await openListed(tester);
       File('${nfcDir.path}${Platform.pathSeparator}Office card.nfc')
           .deleteSync();
@@ -244,6 +247,10 @@ void main() {
       );
       expect(popped, isFalse);
       expect(find.text(l10n.rkwDumpPickTitle), findsOneWidget);
+      // By its path, where the scrubber can find the whole of its name.
+      final line = keptAbout('[MfcDumpPicker]').single;
+      expect(line, contains('/ext/nfc/Office card.nfc'));
+      expect(Scrub.outbound(line), isNot(contains('Office')));
     });
 
     testWidgets('no dump says so once the archive is read, and offers a sync', (

@@ -1597,7 +1597,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                   autoEdit: e.name == _pendingRenameName,
                   onTap: () => unawaited(
                     guarded(
-                      '[FileManager] open ${e.name}',
+                      '[FileManager] open ${_ctrl.childPath(e.name)}',
                       () => _onEntryTap(e),
                     ),
                   ),
@@ -1637,7 +1637,10 @@ class _FileManagerPageState extends State<FileManagerPage>
             progress: _ctrl.entryProgress(e.name),
             onCancel: _cancelFor(e),
             onTap: () => unawaited(
-              guarded('[FileManager] open ${e.name}', () => _onEntryTap(e)),
+              guarded(
+                '[FileManager] open ${_ctrl.childPath(e.name)}',
+                () => _onEntryTap(e),
+              ),
             ),
             onLongPress: () => enterSelection(e.name),
           ),
@@ -1732,7 +1735,10 @@ class _FileManagerPageState extends State<FileManagerPage>
       onEdit: e.isDir
           ? null
           : () => unawaited(
-              guarded('[FileManager] open ${e.name}', () => _openFile(e)),
+              guarded(
+                '[FileManager] open ${_ctrl.childPath(e.name)}',
+                () => _openFile(e),
+              ),
             ),
     );
   }

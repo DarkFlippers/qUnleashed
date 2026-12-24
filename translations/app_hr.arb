@@ -8789,7 +8789,7 @@
   },
   "rkwCardHeading": "Odaberite oznaku koju će Flipper emulirati",
   "@rkwCardHeading": {
-    "description": "Heading of the wizard's first step."
+    "description": "Heading of the wizard's first step: the tag the Flipper will emulate at the reader. The user types its UID, reads a real tag or picks a saved dump."
   },
   "rkwUidFrom": "Izvor UID-a",
   "@rkwUidFrom": {

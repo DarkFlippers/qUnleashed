@@ -36,6 +36,7 @@ import 'package:qunleashed/services/telemetry/scrub_event.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'kept_lines.dart';
 import 'quiet_log.dart';
 import 'sentry_capture.dart';
@@ -76,7 +77,7 @@ Future<void> rejectWithoutAStack(Object error) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+  setUp(() => SharedPreferences.setMockInitialValues(answeredYes));
   tearDown(resetTelemetrySinks);
 
   /// Drives one real failure through `guarded` and returns what Sentry got.

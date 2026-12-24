@@ -10,6 +10,7 @@ import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
+import 'diagnostics_prefs.dart';
 import 'telemetry_sinks.dart';
 
 /// Giving the serial port back before the window takes the process down.
@@ -76,7 +77,7 @@ Future<Telemetry> startReporting({
   required List<String> steps,
   bool closeHangs = false,
 }) async {
-  SharedPreferences.setMockInitialValues(<String, Object>{});
+  SharedPreferences.setMockInitialValues(answeredYes);
   final telemetry = Telemetry(
     settings: DiagnosticsSettings(),
     dsn: 'https://key@o0.ingest.sentry.io/1',
