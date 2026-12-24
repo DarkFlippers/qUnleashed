@@ -21,4 +21,5 @@
 - Files: **On an iPhone or iPad, uploading a folder and saving into one work for folders outside the app** (by @mishamyte | PR #723 | Closes #707)
 - Apps: **When the build tools on this computer are damaged, the build server builds the app instead** (by @mishamyte | PR #724 | Closes #357)
 - Files: **Renaming or moving a file onto a name that is taken no longer deletes the file that was there, in the Archive too** (by @mishamyte | PR #726 | Closes #725)
-- Fixed: **An upload, a copy or a move asks before it replaces a file whose name differs only in upper and lower case, and stops when the folder can't be read** (by @mishamyte | PR #726)
+- Fixed: **An upload, a copy or a move asks before it replaces a file whose name differs only in upper and lower case, and no longer replaces files without asking when the folder they go into can't be read** (by @mishamyte | PR #726)
+- Fixed: **Duplicating a key in the Archive never replaces another file, and a file kept in the replace dialog is no longer reported as moved** (by @mishamyte | PR #726)

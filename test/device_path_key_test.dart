@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/path.dart';
 
 void main() {
-  // What the firmware does with each: `storage_process_alias`, and a card that
-  // is blind to case.
+  // One file under two names: `/int` by the firmware's `storage_process_alias`,
+  // `/any` by `storage_get_data`, and a card that is blind to case.
   for (final (a, b) in [
     ('/ext/a.txt', '/ext/A.TXT'),
     ('/any/a.txt', '/ext/a.txt'),

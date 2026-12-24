@@ -1,10 +1,11 @@
-// A rename in the Archive never replaces another key. #725
+// A rename or a duplicate in the Archive never replaces another key. #725
 //
-// It renames twice, the copy on this computer and the file on the Flipper, and
-// each of the two replaces a file that has the new name. Each case here ends in
-// what is left in both places.
+// Each is made twice, as the copy on this computer and as the file on the
+// Flipper, and either replaces a file that has the new name. Each case here
+// ends in what is left in both places.
 import 'dart:io' as io;
 
+import 'package:flipperlib/flipperlib.dart' show Main;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
@@ -19,6 +20,15 @@ class _Card extends CardFlipper {
   _Card(super.files);
 
   bool connected = true;
+
+  /// Whether it refuses every rename.
+  bool busy = false;
+
+  @override
+  List<Main> framesFor(Main request) {
+    if (busy && request.hasStorageRenameRequest()) throw StateError('busy');
+    return super.framesFor(request);
+  }
 
   @override
   bool get isConnected => connected;
@@ -118,6 +128,12 @@ void main() {
     });
   }
 
+  test('in neither place when the Flipper does not do it', () async {
+    card.busy = true;
+    await refused('new');
+    expect(ctrl.lastFailure, contains('busy'));
+  });
+
   // Nothing on this computer or in reach says so, only the last sync does.
   test('not to the name of a key that is only on the Flipper', () async {
     copy('Office.nfc').deleteSync();
@@ -125,6 +141,38 @@ void main() {
     card.connected = false;
     await refused('office');
     expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
+  });
+
+  for (final (where, put) in <(String, Future<void> Function())>[
+    ('another key', () => ctrl.renameKey(key('Office'), 'GATE 1')),
+    (
+      'a new file on the Flipper',
+      () async => card.files['/ext/nfc/GATE 1.nfc'] = 'new',
+    ),
+    (
+      'a new file on this computer',
+      () async => copy('gate 1.nfc').writeAsStringSync('new'),
+    ),
+  ]) {
+    test('a duplicate takes no name of $where', () async {
+      await put();
+      final (before, copied) = ({...card.files}, local());
+      await ctrl.duplicateKey(key('gate'));
+
+      expect(ctrl.lastFailure, isNull);
+      expect(card.files, {...before, '/ext/nfc/gate 2.nfc': 'gate'});
+      expect(local(), {...copied, 'gate 2.nfc': 'gate'});
+    });
+  }
+
+  test('a duplicate is not made when the Flipper does not say', () async {
+    card.silent.add('/ext/nfc/gate 1.nfc');
+    final (before, copied) = ({...card.files}, local());
+    await ctrl.duplicateKey(key('gate'));
+
+    expect(card.files, before);
+    expect(local(), copied);
+    expect(ctrl.lastFailure, contains('no answer about'));
   });
 
   test('with no Flipper, only the copy', () async {

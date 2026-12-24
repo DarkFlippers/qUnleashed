@@ -492,11 +492,14 @@ void main() {
           ..dropIsLinkDrop = true;
       });
 
-      Future<int> move() => ctrl.copyInto(
-        [RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0)],
-        into: ctrl.path,
-        move: true,
-      );
+      Future<int> move() async {
+        final moved = await ctrl.copyInto(
+          [RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0)],
+          into: ctrl.path,
+          move: true,
+        );
+        return moved.failed;
+      }
 
       test('goes again once its Flipper is back', () async {
         client
@@ -601,7 +604,7 @@ void main() {
         if (++writes == 2) client.drop(reconnecting: false);
       };
 
-      final failures = await ctrl.copyInto(
+      final moved = await ctrl.copyInto(
         [
           RemoteEntry(path: '/ext/src/X', isDir: true, size: 0),
           RemoteEntry(path: '/ext/src/Y', isDir: true, size: 0),
@@ -614,7 +617,7 @@ void main() {
       expect(client.deletes, [
         '/ext/src/X/x.sub',
       ], reason: 'the file moved before the Flipper went, and no folder');
-      expect(failures, 2, reason: 'neither folder was moved in full');
+      expect(moved.failed, 2, reason: 'neither folder was moved in full');
       expect(ctrl.lastFailure, l10n.fmTransferDeviceGone);
     });
   });

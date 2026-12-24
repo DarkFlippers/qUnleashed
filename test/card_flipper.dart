@@ -10,9 +10,10 @@ import 'archive_fakes.dart';
 /// A Flipper whose SD card holds real files, so a test can ask what is left on
 /// it rather than what was sent.
 ///
-/// It keeps the firmware's rules that lose files: a name in any case is the
-/// same file, `/int` is the folder `.int` of `/ext`, a write empties the file
-/// that is there, and a rename deletes it first (`storage_common_rename`).
+/// It keeps the firmware's rules that lose files: a name is the same file in
+/// upper and lower case, `/any` is `/ext`, `/int` is its folder `.int`, a write
+/// empties the file that is there, and a rename deletes it first
+/// (`storage_common_rename`).
 class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   CardFlipper(this.files);
 
@@ -29,9 +30,14 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   /// How often a file was written.
   int writes = 0;
 
-  String _onCard(String path) => path == '/int' || path.startsWith('/int/')
-      ? '/ext/.int${path.substring(4)}'
-      : path;
+  String _onCard(String path) {
+    for (final (alias, folder) in [('/any', '/ext'), ('/int', '/ext/.int')]) {
+      if (path == alias || path.startsWith('$alias/')) {
+        return '$folder${path.substring(alias.length)}';
+      }
+    }
+    return path;
+  }
 
   String? _file(String path) {
     final wanted = _onCard(path).toLowerCase();
@@ -55,7 +61,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   }
 
   List<fl.File> _list(String folder) {
-    if (folder == '/') return [dir('ext'), dir('int')];
+    if (folder == '/') return [dir('any'), dir('int'), dir('ext')];
     if (!_there(folder)) throw _missing();
     final start = _onCard(folder).length + 1;
     final folders = <String>{};
@@ -74,6 +80,13 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   void _rename(String from, String to) {
     renames.add('$from > $to');
     final file = _file(from);
+    if (_onCard(from) == _onCard(to)) {
+      // It knows the two for one by `/int`, and does nothing. By `/any` it
+      // takes them for two: the file "there" goes, and nothing is left to copy.
+      if (from.startsWith('/any/') == to.startsWith('/any/')) return;
+      files.remove(file);
+      throw StateError('ERROR_STORAGE_NOT_EXIST');
+    }
     if (file != null) {
       final body = files.remove(file)!;
       files
@@ -82,7 +95,9 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       return;
     }
     if (!_there(from)) throw _missing();
-    if (_there(to)) throw StateError('ERROR_STORAGE_EXIST');
+    if (_there(to) || '$to/'.startsWith('$from/')) {
+      throw StateError('ERROR_STORAGE_INVALID_NAME');
+    }
     for (final path in _under(from).toList()) {
       files[_onCard(to) + path.substring(_onCard(from).length)] = files.remove(
         path,
@@ -140,6 +155,9 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
       path = frame.storageWriteRequest.path;
       body.addAll(frame.storageWriteRequest.file.data);
     });
+    if (_file(path!) == null && _there(path!)) {
+      throw StateError('ERROR_STORAGE_INVALID_NAME');
+    }
     writes++;
     files[_file(path!) ?? _onCard(path!)] = utf8.decode(body);
     return const [];

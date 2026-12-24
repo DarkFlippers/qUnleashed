@@ -9,7 +9,8 @@ Future<bool> existsOnFlipper(FlipperClient client, String path) async {
   try {
     await client.storageStat(
       StatRequest(path: path),
-      timeout: const Duration(seconds: 10),
+      // As long as a rename: either waits for a file being written.
+      timeout: const Duration(seconds: 30),
     );
     return true;
   } on FlipperRpcStorageNotExistException {

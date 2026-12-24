@@ -864,13 +864,13 @@ void main() {
 
     test('moves the others when one folder would go into itself', () async {
       await ctrl.refresh();
-      final failed = await ctrl.copyInto(
+      final copied = await ctrl.copyInto(
         [entry('badusb'), entry('notes.txt')],
         into: '/ext/badusb/more',
         move: true,
       );
 
-      expect(failed, 1);
+      expect(copied.failed, 1);
       expect(flipper.asked, [
         'read /ext/notes.txt',
         'write /ext/badusb/more/notes.txt',
@@ -879,25 +879,25 @@ void main() {
     });
 
     test('moves a folder into one whose name begins the same', () async {
-      final failed = await ctrl.copyInto(
+      final copied = await ctrl.copyInto(
         [RemoteEntry(path: '/ext/bad', size: 0, isDir: true)],
         into: '/ext/badusb',
         move: true,
       );
 
-      expect(failed, 0);
+      expect(copied.failed, 0);
       expect(flipper.asked, contains('write /ext/badusb/bad/x.txt'));
     });
 
     test('copies a folder into itself', () async {
       await ctrl.refresh();
-      final failed = await ctrl.copyInto(
+      final copied = await ctrl.copyInto(
         [entry('badusb')],
         into: '/ext/badusb',
         move: false,
       );
 
-      expect(failed, 0);
+      expect(copied.failed, 0);
       expect(flipper.asked, contains('write /ext/badusb/badusb/notes.txt'));
       expect(flipper.asked.where((a) => a.startsWith('delete')), isEmpty);
     });
@@ -914,7 +914,7 @@ void main() {
             ctrl.copyInto([folder], into: '/ext/bad', move: false),
       ),
       (
-        'move into there',
+        'move into a folder',
         (RemoteEntry folder) => ctrl.copyInto(
           [RemoteEntry(path: '/ext/bad', size: 0, isDir: true)],
           into: folder.path,

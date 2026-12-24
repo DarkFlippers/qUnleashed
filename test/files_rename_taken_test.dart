@@ -8,6 +8,7 @@ import 'dart:io' as io;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/archive/browser/widgets/file_table.dart';
@@ -152,6 +153,7 @@ void main() {
 
           expect(held(card, '/ext'), isNot(contains(name)));
           expect(held(card, '/ext/old')[there], before['/ext/$name']);
+          expect(find.text(l10nGlobal.fmMovedMany(1)), findsOneWidget);
         });
       });
 
@@ -162,6 +164,7 @@ void main() {
           await tap(tester, find.text(l10nGlobal.fmConflictSkip));
 
           expect(card.files, before);
+          expect(find.text(l10nGlobal.fmMovedMany(1)), findsNothing);
         });
       });
     }
@@ -179,30 +182,77 @@ void main() {
       });
     });
 
-    // The same folder, so "Replace" would write the file onto itself and then
-    // delete it.
-    testWidgets('a file moved from /int to /ext/.int is left alone', (
+    testWidgets('a file moved over the same one is deleted where it was', (
       tester,
     ) async {
-      await browse(tester, '/int', () async {
-        // Sorted by type, the header is too wide for the test font in `/`,
-        // which holds only folders.
-        await tap(tester, find.text(l10nGlobal.colNameFolder.toUpperCase()));
-        await pick(tester, 'keys.txt', l10nGlobal.fmMove);
-        await tap(tester, find.byIcon(Icons.home_filled));
-        await open(tester, 'ext');
-        await open(tester, '.int');
-        await tap(tester, find.text(l10nGlobal.fmPasteHere));
+      card.files['/ext/old/gate.sub'] = 'gate';
+      await browse(tester, '/ext', () async {
+        await moveTo(tester, 'gate.sub', 'old');
+        await tap(tester, find.text(l10nGlobal.fmConflictReplace));
 
-        expect(find.byType(ReplaceFilesDialog), findsNothing);
-        expect(card.renames, isEmpty);
-        expect(held(card, '/ext/.int'), {'keys.txt': 'keys'});
-        expect(
-          find.textContaining(l10nGlobal.fmMoveFailedCount(1)),
-          findsOneWidget,
-        );
+        expect(held(card, '/ext'), {'Garage.sub': 'garage'});
+        expect(held(card, '/ext/old')['gate.sub'], 'gate');
+        expect(card.writes, 0);
+        expect(find.text(l10nGlobal.fmMovedMany(1)), findsOneWidget);
       });
     });
+
+    testWidgets('a new name is not one that arrives with the same move', (
+      tester,
+    ) async {
+      card.files.addAll({
+        '/ext/set/gate.sub': 'one',
+        '/ext/set/gate (2).sub': 'two',
+        '/ext/old/set/gate.sub': 'old',
+      });
+      await browse(tester, '/ext', () async {
+        await moveTo(tester, 'set', 'old');
+        await tap(tester, find.text(l10nGlobal.fmRename));
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await settle(tester);
+        await settle(tester);
+
+        expect(held(card, '/ext/old/set'), {
+          'gate.sub': 'old',
+          'gate (2).sub': 'two',
+          'gate (3).sub': 'one',
+        });
+      });
+    });
+
+    // The same folder by its other name, so "Replace" would write the file
+    // onto itself and then delete it.
+    for (final (from, name, to) in [
+      ('/int', 'keys.txt', ['ext', '.int']),
+      ('/any', 'gate.sub', ['ext']),
+      ('/ext', 'gate.sub', ['any']),
+      ('/ext', 'gate.sub', ['ext']),
+    ]) {
+      testWidgets('$name moved from $from to ${to.join('/')} is left alone', (
+        tester,
+      ) async {
+        final before = {...card.files};
+        await browse(tester, from, () async {
+          // Sorted by type, the header is too wide for the test font in `/`,
+          // which holds only folders.
+          await tap(tester, find.text(l10nGlobal.colNameFolder.toUpperCase()));
+          await pick(tester, name, l10nGlobal.fmMove);
+          await tap(tester, find.byIcon(Icons.home_filled));
+          for (final folder in to) {
+            await open(tester, folder);
+          }
+          await tap(tester, find.text(l10nGlobal.fmPasteHere));
+
+          expect(find.byType(ReplaceFilesDialog), findsNothing);
+          expect(card.renames, isEmpty);
+          expect(card.files, before);
+          expect(
+            find.textContaining(l10nGlobal.fmConflictRenameTaken),
+            findsOneWidget,
+          );
+        });
+      });
+    }
 
     testWidgets('a move is not made into a folder that cannot be read', (
       tester,
@@ -268,12 +318,30 @@ void main() {
 
     test('uploads nothing into a folder it cannot read', () async {
       card.silent.add('/ext');
+      final file = await local('gate.sub');
 
-      await expectLater(
-        ctrl.uploadLocal([await local('gate.sub')], into: '/ext'),
-        throwsStateError,
-      );
+      expect(await ctrl.uploadLocal([file, file], into: '/ext'), (
+        files: 0,
+        failed: 2,
+      ));
       expect(card.writes, 0);
+      expect(ctrl.lastFailure, contains('no answer about /ext'));
+    });
+
+    test('uploads the others when it cannot read a folder in there', () async {
+      final folder = io.File(await local('gate.sub')).parent;
+      final file = await local('b.sub');
+      final name = basename(folder.path.replaceAll(r'\', '/'));
+      card
+        ..files['/ext/$name/gate.sub'] = 'old'
+        ..silent.add('/ext/$name');
+
+      expect(await ctrl.uploadLocal([folder.path, file], into: '/ext'), (
+        files: 1,
+        failed: 1,
+      ));
+      expect(held(card, '/ext/$name'), {'gate.sub': 'old'});
+      expect(held(card, '/ext')['b.sub'], 'new');
     });
 
     for (final (what, silent) in [
@@ -287,18 +355,34 @@ void main() {
           ..files['/ext/old/set/deep/a.sub'] = 'old'
           ..silent.add(silent);
         final before = {...card.files};
-        final failed = await ctrl.copyInto(
+        final moved = await ctrl.copyInto(
           [folder('/ext/set')],
           into: '/ext/old',
           move: true,
           resolve: answer(const ConflictChoice.replace()),
         );
 
-        expect(failed, 1);
+        expect(moved.failed, 1);
         expect(card.files, before);
         expect(ctrl.lastFailure, contains('no answer about $silent'));
       });
     }
+
+    test('counts every item when it cannot read where they go', () async {
+      card.silent.add('/ext/old');
+      final before = {...card.files};
+      final moved = await ctrl.copyInto(
+        [
+          for (final name in ['gate.sub', 'Garage.sub'])
+            RemoteEntry(path: '/ext/$name', size: 4, isDir: false),
+        ],
+        into: '/ext/old',
+        move: true,
+      );
+
+      expect(moved.failed, 2);
+      expect(card.files, before);
+    });
 
     test('asks about a file deep in a folder that is merged', () async {
       card
@@ -319,15 +403,59 @@ void main() {
     test('moves no folder into itself by its other name', () async {
       card.files['/ext/.int/set/deep/a.sub'] = 'a';
       final before = {...card.files};
-      final failed = await ctrl.copyInto(
+      final moved = await ctrl.copyInto(
         [folder('/ext/.int/set')],
         into: '/int/set/deep',
         move: true,
       );
 
-      expect(failed, 1);
+      expect(moved.failed, 1);
       expect(card.files, before);
       expect(ctrl.lastFailure, l10nGlobal.fmMoveIntoItself);
+    });
+
+    test('renames no file to itself by its other name', () async {
+      final before = {...card.files};
+
+      expect(await ctrl.rename('/any/gate.sub', '/ext/gate.sub'), isFalse);
+      expect(card.files, before);
+      expect(ctrl.lastFailure, l10nGlobal.fmConflictRenameTaken);
+    });
+
+    test('counts a folder as skipped only when all of it was', () async {
+      card.files.addAll({
+        '/ext/set/gate.sub': 'new',
+        '/ext/old/set/gate.sub': 'old',
+      });
+      Future<int> skipped() async {
+        final copied = await ctrl.copyInto(
+          [folder('/ext/set')],
+          into: '/ext/old',
+          move: false,
+          resolve: answer(const ConflictChoice.skip()),
+        );
+        expect(copied.failed, 0);
+        return copied.skipped;
+      }
+
+      expect(await skipped(), 1);
+      card.files['/ext/set/b.sub'] = 'b';
+      expect(await skipped(), 0);
+      expect(held(card, '/ext/old/set'), {'gate.sub': 'old', 'b.sub': 'b'});
+    });
+
+    test('moves no file onto a folder of its name', () async {
+      card.files['/ext/old/a/x.sub'] = 'x';
+      card.files['/ext/a'] = 'a';
+      final before = {...card.files};
+      final moved = await ctrl.copyInto(
+        [RemoteEntry(path: '/ext/a', size: 1, isDir: false)],
+        into: '/ext/old',
+        move: true,
+      );
+
+      expect(moved.failed, 1);
+      expect(card.files, before);
     });
   });
 }

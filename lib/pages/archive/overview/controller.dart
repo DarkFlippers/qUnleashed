@@ -740,52 +740,67 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     return _keys.keys.any((id) => id != key.id && id.toLowerCase() == wanted);
   }
 
-  /// Renames [key] on the Flipper and in its local copy. Not onto a name that
-  /// is taken in either place: both renames replace the file there. #725
+  /// The path of [key]'s file on the Flipper, were it called [fileName].
+  String _remoteBeside(ArchiveKey key, String fileName) =>
+      '${dirname(key.remotePath)}/$fileName';
+
+  /// The path of [key]'s local copy, were it called [fileName].
+  String _localBeside(ArchiveKey key, String fileName) =>
+      '${io.File(key.localPath!).parent.path}'
+      '${io.Platform.pathSeparator}$fileName';
+
+  /// Whether a file beside [key] is called [name] already, so that a write or a
+  /// rename there would replace it. Throws when the Flipper does not say.
+  ///
+  /// The keys are as old as the last sync, so the disk is asked too, and the
+  /// Flipper when it is connected and has [key]. A name that is new only in its
+  /// case is [key]'s own, and is not taken.
+  Future<bool> _replacesFile(ArchiveKey key, String name) async {
+    if (isNameTaken(key, name)) return true;
+    final fileName = '$name.${key.extension}';
+    final local = _localBeside(key, fileName);
+    if (await io.FileSystemEntity.type(local) !=
+            io.FileSystemEntityType.notFound &&
+        !await io.FileSystemEntity.identical(local, key.localPath!)) {
+      return true;
+    }
+    final remote = _remoteBeside(key, fileName);
+    return _client.isConnected &&
+        key.onDevice &&
+        remote.toLowerCase() != key.remotePath.toLowerCase() &&
+        await existsOnFlipper(_client, remote);
+  }
+
+  /// Renames [key] on the Flipper and in its local copy, or in neither when the
+  /// name is taken or the Flipper does not do it. #725
   Future<void> renameKey(ArchiveKey key, String newName) =>
       _task(() => _renameKey(key, newName));
 
   Future<void> _renameKey(ArchiveKey key, String newName) async {
     _lastFailure = null;
-    if (newName.trim().isEmpty || newName == key.name) return;
+    if (newName.trim().isEmpty || newName.trim() == key.name) return;
     final keyId = key.id;
     final newFileName = '${newName.trim()}.${key.extension}';
     try {
       if (key.localPath != null) {
-        final oldFile = io.File(key.localPath!);
-        final sep = io.Platform.pathSeparator;
-        final newLocalPath = '${oldFile.parent.path}$sep$newFileName';
-        final newRemotePath = key.remotePath.replaceAll(
-          '/${key.fileName}',
-          '/$newFileName',
-        );
-        final onFlipper = _client.isConnected && key.onDevice;
-        // Asked as well as the keys, which are as old as the last sync.
-        if (isNameTaken(key, newName) ||
-            await _isAnotherFile(newLocalPath, oldFile.path) ||
-            onFlipper &&
-                devicePathKey(newRemotePath) != devicePathKey(key.remotePath) &&
-                await existsOnFlipper(_client, newRemotePath)) {
+        if (await _replacesFile(key, newName.trim())) {
           _lastFailure = l10n.fmConflictRenameTaken;
           return;
         }
-        await oldFile.rename(newLocalPath);
-        if (onFlipper) {
-          try {
-            await _client.storageRename(
-              RenameRequest(oldPath: key.remotePath, newPath: newRemotePath),
-              timeout: const Duration(seconds: 15),
-            );
-          } catch (e) {
-            // The local file is already renamed, and the key built below
-            // copies the original's state - so it reports onDevice under a
-            // name the device does not have, exactly as the duplicate does
-            // further down. At the next sync the reconcile sees the device's
-            // old name as a new key and the renamed one as vanished: the old
-            // name returns to the listing, the new one is marked deleted.
-            LogService.warn('[Archive] device rename failed: $e');
-          }
+        // The Flipper first. It is the one that can fail, and a local copy
+        // renamed alone would show as a key the Flipper has lost, beside the
+        // old one, from the next sync on.
+        if (_client.isConnected && key.onDevice) {
+          await _client.storageRename(
+            RenameRequest(
+              oldPath: key.remotePath,
+              newPath: _remoteBeside(key, newFileName),
+            ),
+            timeout: const Duration(seconds: 30),
+          );
         }
+        final newLocalPath = _localBeside(key, newFileName);
+        await io.File(key.localPath!).rename(newLocalPath);
         final newKeyId = archiveKeyId(
           flipperDir: key.flipperDir,
           name: newName.trim(),
@@ -827,44 +842,23 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Whether something other than [than] is at [path] on this computer. A disk
-  /// that is blind to case finds [than] itself there when only the case of its
-  /// name changes.
-  Future<bool> _isAnotherFile(String path, String than) async =>
-      await io.FileSystemEntity.type(path) !=
-          io.FileSystemEntityType.notFound &&
-      !await io.FileSystemEntity.identical(path, than);
-
   Future<void> duplicateKey(ArchiveKey key) => _task(() => _duplicateKey(key));
 
   Future<void> _duplicateKey(ArchiveKey key) async {
     _lastFailure = null;
     if (key.localPath == null) return;
     try {
-      final existingNames = _keys.values
-          .where(
-            (k) =>
-                k.category == key.category &&
-                k.flipperDir == key.flipperDir &&
-                k.subFolder == key.subFolder,
-          )
-          .map((k) => k.fileName)
-          .toSet();
-      final newName = _nextDuplicateName(key.fileName, existingNames);
-      final baseName = newName.substring(
-        0,
-        newName.length - key.extension.length - 1,
-      );
-      final sep = io.Platform.pathSeparator;
-      final dir = io.File(key.localPath!).parent.path;
-      final newLocalPath = '$dir$sep$newName';
+      var number = 1;
+      while (await _replacesFile(key, '${key.name} $number')) {
+        number++;
+      }
+      final baseName = '${key.name} $number';
+      final newName = '$baseName.${key.extension}';
+      final newLocalPath = _localBeside(key, newName);
       await io.File(key.localPath!).copy(newLocalPath);
       if (_client.isConnected && key.onDevice) {
         final bytes = await io.File(newLocalPath).readAsBytes();
-        final newRemotePath = key.remotePath.replaceAll(
-          '/${key.fileName}',
-          '/$newName',
-        );
+        final newRemotePath = _remoteBeside(key, newName);
         try {
           await _client.activity.run(
             FlipperWork.fileTransfer,
@@ -906,18 +900,6 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       LogService.warn('[Archive] duplicate failed: $e');
     }
     notifyListeners();
-  }
-
-  String _nextDuplicateName(String fileName, Set<String> existing) {
-    final dot = fileName.lastIndexOf('.');
-    final base = dot >= 0 ? fileName.substring(0, dot) : fileName;
-    final ext = dot >= 0 ? fileName.substring(dot) : '';
-    var i = 1;
-    while (true) {
-      final candidate = '$base $i$ext';
-      if (!existing.contains(candidate)) return candidate;
-      i++;
-    }
   }
 
   // ── Refresh / Sync ─────────────────────────────────────────────────────────

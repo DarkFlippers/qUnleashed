@@ -82,6 +82,10 @@ class _DeletingFlipper with FlipperRpcFake, ArchiveRpcFake {
 
   @override
   List<Main> framesFor(Main request) {
+    // No name is taken, or a duplicate would look for a free one forever.
+    if (request.hasStorageStatRequest()) {
+      throw FlipperRpcStorageNotExistException(request);
+    }
     if (request.hasStorageDeleteRequest()) {
       final path = request.storageDeleteRequest.path;
       deletes.add(path);

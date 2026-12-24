@@ -198,11 +198,11 @@ String dirname(String path) {
 
 /// [path] on the Flipper, spelled one way for every name the card has for it.
 ///
-/// Two paths are the same file there exactly when this answers the same for
-/// both: the card is blind to case, `/any` is another name for `/ext`, and
-/// `/int` is a folder on the card (`storage_process_alias` in the firmware).
-/// Older firmware kept `/int` on a storage of its own, so this can take two
-/// files for one, and must only ever be a reason to leave a file alone.
+/// Two paths with the same answer are one file there: the card is blind to
+/// case, `/any` is another name for `/ext` (`storage_get_data` in the
+/// firmware), and `/int` is its folder `.int` (`storage_process_alias`). Older
+/// firmware kept `/int` on a storage of its own, where they are two files, so
+/// use this only as a reason to leave a file alone.
 ///
 /// For comparing. A request is sent the path as it was listed. #725
 String devicePathKey(String path) {
