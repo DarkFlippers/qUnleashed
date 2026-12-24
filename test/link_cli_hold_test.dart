@@ -372,6 +372,16 @@ void main() {
       );
     });
 
+    test('and not before it has died', () async {
+      final links = await serviceWith();
+      await heldCliOnDialledCable(links);
+
+      client.plugged();
+      await settle();
+
+      expect(client.asked, isEmpty, reason: 'the terminal is open');
+    });
+
     // The restore consults no setting, which is the rule the service states
     // about held links generally: the user asked for this terminal and the
     // hold outranks a preference about forming links by itself.
