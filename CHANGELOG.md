@@ -5,4 +5,4 @@
 - Firmware: **A build that can't be downloaded says why on the card, suggests a VPN or proxy, and offers a file instead** (by @mishamyte | PR #701 | Closes #687)
 - macOS: **Long text no longer breaks in the middle of a word** (by @mishamyte | PR #706 | Closes #688)
 - Tools: **The first heading in Classic for registration no longer looks cut off** (by @mishamyte | PR #709)
-- Telemetry: **Reports leave out more file names, damaged key dictionary lines and unreadable capture lines** (by @mishamyte | PR #707)
+- Telemetry: **Reports leave out more file names, damaged key dictionary lines and unreadable capture lines** (by @mishamyte | PR #716)
