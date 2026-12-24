@@ -36,15 +36,12 @@ LadybirdFrame ladybirdFrameAt({
   final far = (step ~/ 2) % _farWidth;
   final near = (step * 2) % kLadybirdWidth;
   final ms = sinceAnswer.inMilliseconds;
+  LadybirdFrame at({({int cell, int x, int y})? bug, ({int x, int y})? jar}) =>
+      (far: far, near: near, bug: bug, jar: jar);
 
   switch (answer) {
     case null:
-      return (
-        far: far,
-        near: near,
-        bug: (cell: step % _walkCells, x: _bugX, y: _bugY),
-        jar: null,
-      );
+      return at(bug: (cell: step % _walkCells, x: _bugX, y: _bugY));
     case true:
       final falling = math.min(ms / _jarFallMs, 1.0);
       final shaking = ms > _jarFallMs && ms < _jarShakeEndMs;
@@ -55,9 +52,7 @@ LadybirdFrame ladybirdFrameAt({
                 .round()
           : 0;
       final walking = ms > _jarShakeEndMs && ms < _jarSettledMs;
-      return (
-        far: far,
-        near: near,
+      return at(
         bug: (
           cell: walking ? (ms ~/ _stepMs) % _walkCells : 0,
           x: _bugX + shake,
@@ -67,23 +62,20 @@ LadybirdFrame ladybirdFrameAt({
       );
     case false:
       final flown = math.max(0, ms - 350) / 1000;
-      if (flown >= 1.4) return (far: far, near: near, bug: null, jar: null);
-      return (
-        far: far,
-        near: near,
+      if (flown >= 1.4) return at();
+      return at(
         bug: (
           cell: _walkCells + (ms ~/ 60) % 2,
           x: (_bugX + flown * flown * 80).round(),
           y: (_bugY - flown * 60 - (ms > 120 ? 3 : 0)).round(),
         ),
-        jar: null,
       );
   }
 }
 
 /// The size of the scene, which is the size of a Flipper's screen.
 const int kLadybirdWidth = 128;
-const int kLadybirdHeight = 64;
+const int _height = 64;
 
 const int _stepMs = 90;
 const int _farWidth = 256;
@@ -122,8 +114,6 @@ class LadybirdScene extends StatefulWidget {
 
 class _LadybirdSceneState extends State<LadybirdScene>
     with SingleTickerProviderStateMixin {
-  static const String _dir = 'assets/anim/ladybird';
-
   /// A ticker and not a timer, because the notice can be left up: a hidden app
   /// draws no frames, and this stops with them and needs nobody to tell it.
   late final Ticker _ticker = createTicker(_tick);
@@ -186,7 +176,7 @@ class _LadybirdSceneState extends State<LadybirdScene>
   }
 
   Future<void> _load() async {
-    final sprites = await _Sprites.load(_dir);
+    final sprites = await _Sprites.load();
     if (!mounted) {
       sprites.dispose();
       return;
@@ -205,7 +195,7 @@ class _LadybirdSceneState extends State<LadybirdScene>
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: AspectRatio(
-      aspectRatio: kLadybirdWidth / kLadybirdHeight,
+      aspectRatio: kLadybirdWidth / _height,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: RepaintBoundary(
@@ -225,23 +215,16 @@ class _Sprites {
   final ui.Image near;
   final ui.Image jar;
 
-  static Future<_Sprites> load(String dir) async {
+  static Future<_Sprites> load() async {
     final images = await Future.wait([
       for (final name in const ['bug', 'far', 'near', 'jar'])
-        _decode('$dir/$name.png'),
+        _decode('assets/anim/ladybird/$name.png'),
     ]);
     return _Sprites._(images[0], images[1], images[2], images[3]);
   }
 
-  static Future<ui.Image> _decode(String asset) async {
-    final data = await rootBundle.load(asset);
-    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-    try {
-      return (await codec.getNextFrame()).image;
-    } finally {
-      codec.dispose();
-    }
-  }
+  static Future<ui.Image> _decode(String asset) async =>
+      decodeImageFromList((await rootBundle.load(asset)).buffer.asUint8List());
 
   void dispose() {
     bug.dispose();
@@ -270,7 +253,7 @@ class _ScenePainter extends CustomPainter {
     final sprites = this.sprites;
     if (sprites == null) return;
 
-    canvas.scale(size.width / kLadybirdWidth, size.height / kLadybirdHeight);
+    canvas.scale(size.width / kLadybirdWidth, size.height / _height);
     void draw(ui.Image image, int x, int y) =>
         canvas.drawImage(image, Offset(x.toDouble(), y.toDouble()), _pixels);
 

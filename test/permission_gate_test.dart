@@ -19,19 +19,14 @@ import 'package:qunleashed/services/permissions/center.dart';
 import 'package:qunleashed/services/permissions/permission.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-import 'diagnostics_prefs.dart';
 import 'firmware_fixture.dart';
 import 'view_size.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    resetFirmwareState();
-    SharedPreferences.setMockInitialValues(answeredNo);
-  });
+  setUp(resetFirmwareState);
 
   /// Pumps the whole app around [permissions] and hands back the controller.
   ///

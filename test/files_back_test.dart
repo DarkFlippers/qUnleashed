@@ -26,9 +26,7 @@ import 'firmware_fixture.dart';
 import 'view_size.dart';
 
 void main() {
-  setUp(() {
-    resetFirmwareState();
-  });
+  setUp(resetFirmwareState);
 
   /// What the app tells the system about back: [pops] each time it hands a
   /// back to the system - on Android, leaving for the home screen - and [told]

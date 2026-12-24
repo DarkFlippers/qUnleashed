@@ -7,6 +7,8 @@
 /// about something else starts from one of these.
 library;
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 /// Said no: no question on screen, and no reporting.
 const Map<String, Object> answeredNo = {'diagnostics.consent': false};
 
@@ -15,3 +17,9 @@ const Map<String, Object> answeredYes = {
   'diagnostics.consent': true,
   'diagnostics.share_replay': true,
 };
+
+/// Everything the store holds, by key.
+Future<Map<String, Object?>> onDisk() async {
+  final prefs = await SharedPreferences.getInstance();
+  return {for (final key in prefs.getKeys()) key: prefs.get(key)};
+}

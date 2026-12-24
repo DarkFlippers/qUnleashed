@@ -44,15 +44,6 @@ class DiagnosticsSettingsPage extends StatelessWidget {
   /// are exhaustive but not *tied together*, so a row could take another row's
   /// subtitle and still compile. `device.dart` and `push.dart` in this folder
   /// already carry this shape.
-  ///
-  /// `guarded` in each `onChanged`, because `GroupedCardList`'s slots are a
-  /// [VoidCallback] and a `ValueChanged<bool>` - the future would otherwise be
-  /// dropped and a rejection would land as `[uncaught]` naming nothing.
-  /// `persistSetting` does not reject; CLAUDE.md and #23 are about not
-  /// depending on that. One line per switch, named for the state being moved
-  /// *to*: "turning sharing off" and "turning replay off" are different facts
-  /// about a privacy choice, and a report carrying the wrong one is worse than
-  /// one carrying neither.
   List<_Toggle> _toggles(BuildContext context, DiagnosticsSettings settings) {
     final l10n = context.l10n;
     return [
@@ -60,41 +51,46 @@ class DiagnosticsSettingsPage extends StatelessWidget {
         title: l10n.diagnosticsShareTitle,
         subtitle: l10n.diagnosticsShareSubtitle,
         value: settings.shareLogs,
-        onChanged: (next) => guarded(
-          '[Diagnostics] turning sharing ${next ? 'on' : 'off'}',
-          () => _move(context, next, settings.setShareLogs),
-        ),
+        onChanged: (next) =>
+            _move(context, 'sharing', next, settings.setShareLogs),
       ),
       if (settings.shareLogs && DiagnosticsSettings.replaySupported)
         _Toggle(
           title: l10n.diagnosticsReplayTitle,
           subtitle: l10n.diagnosticsReplaySubtitle,
           value: settings.shareReplay,
-          onChanged: (next) => guarded(
-            '[Diagnostics] turning replay ${next ? 'on' : 'off'}',
-            () => _move(context, next, settings.setShareReplay),
-          ),
+          onChanged: (next) =>
+              _move(context, 'replay', next, settings.setShareReplay),
         ),
     ];
   }
 
   /// Moves a switch, and says so when **off** did not reach the disk.
   ///
-  /// Anywhere else a refused write is a line in the log, because the screen
+  /// For most settings a refused write is a line in the log, because the screen
   /// already shows what the user chose. Not here: the next launch reads the yes
   /// that is still stored and reports again, and turning reports off has just
   /// closed what that line would have been sent through.
+  ///
+  /// `guarded`, because `GroupedCardList`'s slots are a [VoidCallback] and a
+  /// `ValueChanged<bool>` - the future would otherwise be dropped and a
+  /// rejection would land as `[uncaught]` naming nothing. `persistSetting` does
+  /// not reject; CLAUDE.md and #23 are about not depending on that. Named for
+  /// the switch and the state it is moved *to*: "turning sharing off" and
+  /// "turning replay off" are different facts about a privacy choice, and a
+  /// report carrying the wrong one is worse than one carrying neither.
   Future<void> _move(
     BuildContext context,
+    String what,
     bool next,
     Future<bool> Function(bool) store,
-  ) async {
+  ) => guarded('[Diagnostics] turning $what ${next ? 'on' : 'off'}', () async {
     if (await store(next) || next || !context.mounted) return;
     context.showNotification(
       context.l10n.diagnosticsOffNotStored,
       type: QNotificationType.error,
     );
-  }
+  });
 
   Widget _tile(BuildContext context, _Toggle row) {
     final colors = context.appColors;

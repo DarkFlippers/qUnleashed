@@ -289,21 +289,15 @@ class Telemetry {
     if (_running || _settling || _closedForExit) return;
     _settling = true;
     _settlingToward = true;
-    _settlingTowardReplay = settings.shareReplay;
     try {
       // The gate, and it is here rather than at the call in `_initCore` so
       // that every path through this has it: `widgetMain()`'s isolate has no
       // window to ask in and reports nothing until the app has asked, with no
       // code of its own. A store that will not open is a question without an
       // answer - DiagnosticsSettings.onLoadFailed.
-      //
-      // Whoever answers does not have to come back here. The listener this
-      // object registers at construction starts it from **Allow**.
       await settings.load();
-      // Read again, now that there is something to read. The one above is the
-      // value before the store was opened, which is off whatever is stored -
-      // and a switch turned off while `_init` runs would then look like a
-      // switch that had never moved, with the recorder left on.
+      // After the read: before it this is off whatever is stored, and a switch
+      // turned off while `_init` runs would look like one that never moved.
       _settlingTowardReplay = settings.shareReplay;
       final plan = TelemetryPlan(
         dsn: dsn,
@@ -330,8 +324,8 @@ class Telemetry {
       await tagScope(plan);
       if (settings.answerLost) {
         LogService.warn(
-          '[Diagnostics] the answer was not stored, so it is asked for again '
-          'at the next launch',
+          '[Diagnostics] the answer was not stored, so the next launch goes by '
+          'what was there before',
         );
       }
       // After `_init`, because sentry-native's init is what writes the file

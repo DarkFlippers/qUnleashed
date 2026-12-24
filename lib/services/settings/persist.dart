@@ -47,14 +47,16 @@ import '../logging.dart';
 ///    and is a read and a conditional write rather than the one write below.
 ///
 /// All three say `the store refused the write`, so one grep finds every
-/// store that declined one. A setting the user flipped has no surface worth
+/// store that declined one. Most settings the user flips have no surface worth
 /// more than that, which is what the rest of this comment is about.
 ///
 /// Returns whether the setting stuck. Most callers ignore it and should: they
 /// have applied the value to what is on screen already and have nowhere to put
 /// a failure. It is there for the caller that has a second, durable copy to
 /// keep in step - `HomeWidgetSettings` does not push a look to the launcher
-/// that the next launch would take back.
+/// that the next launch would take back. Or for the one whose user has to be
+/// told: `StorageNotice`, whose folder is forgotten at the next launch, and the
+/// Diagnostics page, where an *off* that was refused reports again.
 Future<bool> persistSetting(
   String what,
   Future<bool> Function(SharedPreferences prefs) write,

@@ -220,11 +220,6 @@ void main() {
       return settings;
     }
 
-    Future<Map<String, Object?>> onDisk() async {
-      final prefs = await SharedPreferences.getInstance();
-      return {for (final key in prefs.getKeys()) key: prefs.get(key)};
-    }
-
     test('nothing is shared before anything has been read', () {
       final settings = DiagnosticsSettings();
       expect(settings.consent, isNull);

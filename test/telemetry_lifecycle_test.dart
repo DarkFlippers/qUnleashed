@@ -376,6 +376,24 @@ void main() {
       expect(keptAbout('did not persist'), isNotEmpty);
     });
 
+    test('and so is a yes from Settings', () async {
+      recordKeptLines();
+      useRefusingPrefs(answeredNo);
+      final telemetry = build();
+
+      final printed = await printedAsync(() async {
+        await telemetry.start();
+        await settings.setShareLogs(true);
+        await pumpEventQueue();
+      });
+
+      expect(telemetry.running, isTrue);
+      expect(
+        printed.where((l) => l.contains('the answer was not stored')),
+        hasLength(onConsole),
+      );
+    });
+
     test("Don't allow brings nothing up", () async {
       SharedPreferences.setMockInitialValues(<String, Object>{});
       final telemetry = build();

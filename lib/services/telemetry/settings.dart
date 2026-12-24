@@ -87,11 +87,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// used it.
   bool get offerReplay => _shareReplay ?? loaded;
 
-  /// Whether the notice's answer did not reach the disk, so that it will be
-  /// asked for again at the next launch.
+  /// Whether the last [consent] given did not reach the disk, so that the next
+  /// launch goes by what was there before: the question again, or the old no.
   ///
   /// `Telemetry.start` reports it. The store's own line about a refused write
-  /// is said before **Allow** has brought up anything to send it.
+  /// is said before the yes has brought up anything to send it.
   bool get answerLost => _answerLost;
   bool _answerLost = false;
 
@@ -113,11 +113,9 @@ class DiagnosticsSettings extends PrefsBackedSettings {
 
   /// Leaves the question unanswered, so nothing is sent.
   ///
-  /// This read the other way while reporting was on by default: the setting
-  /// nobody had touched was the one in force, and a broken store was not the
-  /// user turning it off. Now there is no answer to fall back on, and acting
-  /// without one is what [consent] exists to prevent. The cost is a user whose
-  /// preference file is broken for good, who is asked at every launch.
+  /// There is no answer to fall back on, and acting without one is what
+  /// [consent] exists to prevent. The cost is a user whose preference file is
+  /// broken for good, who is asked at every launch.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
     LogService.warn(
@@ -130,6 +128,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   void resetFields() {
     _consent = null;
     _shareReplay = null;
+    _answerLost = false;
   }
 
   /// Records what was tapped in the notice, both halves of it at once.
@@ -151,11 +150,13 @@ class DiagnosticsSettings extends PrefsBackedSettings {
     if (replaySupported) _shareReplay = allow && replay;
     markChosen();
     notifyListeners();
-    _answerLost =
-        (replaySupported && !await _persistReplay(allow && replay)) ||
-        // Unless Settings has moved it while the recording was being written:
-        // that is the later answer, and it is already on the disk.
-        (_consent == allow && !await _persistConsent(allow));
+    if (replaySupported && !await _persistReplay(allow && replay)) {
+      _answerLost = true;
+      return;
+    }
+    // Unless Settings has moved it while the recording was being written: that
+    // is the later answer, and it is already on the disk.
+    if (_consent == allow) await _persistConsent(allow);
   }
 
   /// Applies the Settings switch to this object and persists it, in that order.
@@ -196,10 +197,14 @@ class DiagnosticsSettings extends PrefsBackedSettings {
     return _persistReplay(value);
   }
 
-  Future<bool> _persistConsent(bool value) => persistSetting(
-    'share logs with developers',
-    (prefs) => prefs.setBool(_consentKey, value),
-  );
+  Future<bool> _persistConsent(bool value) async {
+    final stored = await persistSetting(
+      'share logs with developers',
+      (prefs) => prefs.setBool(_consentKey, value),
+    );
+    _answerLost = !stored;
+    return stored;
+  }
 
   Future<bool> _persistReplay(bool value) => persistSetting(
     'send a replay with a failure',

@@ -190,10 +190,8 @@ What constrains the shape more than the SDK does:
 
 ### 1. Nothing before an answer; after a yes, sent automatically
 
-Reversed twice. The first version was one prompt at first launch with nothing
-started before the answer; 2026-10-07 made it on by default behind a notice;
-2026-12-24 put the question back, as a window that blocks (#705). Both
-arguments are in Rejected alternatives, under the option they were about.
+Reversed twice; the dates and both arguments are in Rejected alternatives,
+under **Reporting on by default, before asking**.
 
 **Nothing is sent until the user has answered.** `diagnostics.consent` has
 three states and one key: absent is a question nobody has answered, `true` and
@@ -247,9 +245,7 @@ It is offered switched on, because nothing is recorded before **Allow** and
 the switch is in the window the button is in - except to somebody
 who had already turned it off, for whom it starts off. **Don't allow** stores
 it as off as well, whatever it showed, so turning sharing on in Settings a
-month later does not start a recording along with it. Both halves are applied
-in one notification, because `Telemetry` starts from the first one it gets and
-would otherwise bring the recorder up for a user who had just declined it.
+month later does not start a recording along with it.
 
 A yes does not lower the stakes on the masks in §6, and §6's gate holds: the
 hex editor and the remote-desktop screen are checked in a recorded replay
@@ -962,9 +958,6 @@ a MAC and a recording of the screen, from a tool with this audience - and the
 notice that was supposed to carry it was recorded as shown before it had been
 read. Asking first is also the shape F-Droid wants, which is a price no longer
 paid rather than a reason.
-
-What does not come back with the prompt is its old weakness, a dialog closed
-without an answer. §1's window has no way out but the two buttons.
 
 **Every `LogService.error` as an issue.** No exception object to group on, and
 most of them are expected.

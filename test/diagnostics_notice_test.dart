@@ -16,10 +16,11 @@ import 'package:qunleashed/pages/option/widgets/ladybird_scene.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
-import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics_prefs.dart';
+import 'opened_urls.dart';
+import 'pump_fresh.dart';
 import 'unopenable_prefs.dart';
 import 'view_size.dart';
 
@@ -65,11 +66,6 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  Future<Map<String, Object?>> onDisk() async {
-    final prefs = await SharedPreferences.getInstance();
-    return {for (final key in prefs.getKeys()) key: prefs.get(key)};
-  }
-
   /// Pumps the host and lets the window finish opening.
   ///
   /// With animations off, or the ladybird would walk for as long as
@@ -78,20 +74,18 @@ void main() {
   Future<DiagnosticsSettings> pumpNotice(
     WidgetTester tester, {
     Locale? locale,
+    double textScale = 1,
     bool animated = false,
   }) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         FakeAccessibilityFeatures(disableAnimations: !animated);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final settings = DiagnosticsSettings();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        locale: locale,
-        localizationsDelegates: L10n.localizationsDelegates,
-        supportedLocales: L10n.supportedLocales,
-        home: _NoticeHost(settings),
-      ),
+    await pumpFresh(
+      tester,
+      home: _NoticeHost(settings),
+      locale: locale,
+      textScale: textScale,
     );
     if (!animated) {
       await tester.pumpAndSettle();
@@ -192,15 +186,7 @@ void main() {
     testWidgets('the policy opens from it, and is not an answer', (
       tester,
     ) async {
-      final opened = <String?>[];
-      const channel = MethodChannel('plugins.flutter.io/url_launcher');
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        opened.add((call.arguments as Map)['url'] as String?);
-        return true;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final opened = recordOpenedUrls();
       sizeView(tester, const Size(400, 900));
       final settings = await pumpNotice(tester);
 
@@ -324,7 +310,6 @@ void main() {
         SharedPreferences.setMockInitialValues(answered);
         await pumpNotice(tester);
         expect(question(), findsNothing, reason: '$answered');
-        await tester.pumpWidget(const SizedBox());
       }
     });
 
@@ -474,9 +459,7 @@ void main() {
 
     testWidgets('with the text at twice its size', (tester) async {
       sizeView(tester, const Size(360, 780));
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await pumpNotice(tester);
+      await pumpNotice(tester, textScale: 2);
       await check(tester, l10n);
     });
 
@@ -484,9 +467,7 @@ void main() {
       // The buttons do not scroll, and took the whole of it: Allow could be
       // tapped with nothing above it to say what was being allowed.
       sizeView(tester, const Size(667, 375));
-      tester.platformDispatcher.textScaleFactorTestValue = 3.12;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await pumpNotice(tester);
+      await pumpNotice(tester, textScale: 3.12);
       expect(tester.takeException(), isNull);
       expect(allow(), findsOneWidget);
       // One line of the longest text on it, and the rest by scrolling.
@@ -503,7 +484,6 @@ void main() {
         SharedPreferences.resetStatic();
         await pumpNotice(tester, locale: locale);
         await check(tester, lookupL10n(locale));
-        await tester.pumpWidget(const SizedBox());
       }
     });
   });
