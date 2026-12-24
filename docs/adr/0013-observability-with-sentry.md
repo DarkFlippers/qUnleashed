@@ -221,7 +221,8 @@ at **Continue**, which only closes what is by then a confirmation.
 one said sharing was already on, so neither leaving it nor turning it off
 answered this question. The keys it used, `diagnostics.share_logs`,
 `diagnostics.notice_shown` and the recording's `diagnostics.share_replay`, are
-left on the disk and never read, so no yes from then can start anything now.
+left on the disk, and no yes in them can start anything now. One no is still
+read: a recording turned off in Settings then is offered turned off here.
 
 The window says what is sent, what never is, that it can be changed in
 Settings, and links the privacy policy, which About links too. It is raised
@@ -245,12 +246,18 @@ ones that go wrong. Somebody who wants crashes reported and does not want that
 should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
-**It starts on in the window**, for everybody and whatever they had before, as
-#705 asked for. Nothing is recorded or sent before **Allow**, the row says in
-its own words what a recording is, and one tap on it turns the recording off.
-What the window says after the answer names the recording either way. On a
-phone on its side, and on a short one (360x640), the row is below the fold:
-**Allow** can be tapped there with only the scroll bar to say there is more.
+**It starts on in the window**, as #705 asked for, except for somebody who had
+turned the recording off in Settings before there was a window: being asked once
+more must not undo that. `diagnostics.share_replay` was written only when that
+switch was moved, so a `false` there is somebody's no - and where the store did
+not open to say, the switch starts off as well.
+
+Nothing is recorded or sent before **Allow**, the row says in its own words what
+a recording is, and one tap on it turns the recording off. What the window says
+after the answer names the recording either way. **The switch is on the screen
+whenever Allow is**: its row does not scroll with the rest, and where height is
+short the picture is halved for it. Before that, a 360x640 phone and any phone
+on its side had **Allow** on the screen and the recording below the fold.
 
 It was built starting off, for one day, and the case for that has not gone
 away. The footing is consent, and the EU's court held that a pre-ticked box is
