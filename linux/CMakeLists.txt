@@ -54,9 +54,9 @@ endif()
 # `${CMAKE_C_FLAGS_RELEASE}` expands to **nothing** - the append would not
 # extend the defaults, it would replace them with ` -g` and shadow the cache
 # entry that `lib/modules/cpp`'s own `project(... LANGUAGES C)` writes later.
-# All three C libraries would then lose `-DNDEBUG`, and `qunleashed_mfkey32`
-# would lose `-O3` outright - hardnested and faaccrack's engine objects add
-# `-O3` themselves, so they keep it. They are the MIFARE and SubGHz
+# The C libraries would then all lose `-DNDEBUG`, and `qunleashed_mfkey32`
+# would lose `-O3` outright - hardnested, ulcbrute and faaccrack's engine
+# objects add `-O3` themselves, so they keep it. They are the MIFARE and SubGHz
 # bruteforce engines, where throughput is the point.
 #
 # None of that shows up in a warm build directory, where the cache entry

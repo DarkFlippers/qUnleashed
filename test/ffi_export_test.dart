@@ -110,11 +110,12 @@ void main() {
     }
   });
 
-  // #341. The libraries are named in the opener below and in three CMake files,
-  // and the two release scripts check a build for each one. The scripts used to
-  // carry names of their own, so a fourth library shipped with nothing looking
-  // at it. They read the opener now, and run on a tag; this runs on every pull
-  // request, and is what says that the same list is everywhere it has to be.
+  // #341. The libraries are named where the app opens them, in `native.dart`,
+  // and in three CMake files, and the two release scripts check a build for
+  // each one. The scripts used to carry names of their own, so a fourth library
+  // shipped with nothing looking at it. They read `native.dart` now, but run
+  // only once a change is on `main`; this runs on every pull request, and is
+  // what says that the same list is everywhere it has to be.
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
@@ -126,7 +127,11 @@ void main() {
     ];
 
     Set<String> named(String path, String within, String name) {
-      final text = File(path).readAsStringSync().replaceAll('\r\n', '\n');
+      final text = File(path)
+          .readAsStringSync()
+          .replaceAll('\r\n', '\n')
+          // An entry that is commented out is not there.
+          .replaceAll(RegExp('#.*'), '');
       final block = RegExp(within, multiLine: true).allMatches(text);
       return {
         for (final found in block)

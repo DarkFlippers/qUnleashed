@@ -89,7 +89,7 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 #
 # What this does NOT catch, so nobody assumes it does: appending `/Zi` before
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
-# produces a PDB. Every file this loop names is present in that state. The
+# produces a PDB. Every file named here is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
 # can see; only `enable_language(C)` prevents it.
 $NativeDart = Join-Path $RootDir "lib\services\native.dart"
