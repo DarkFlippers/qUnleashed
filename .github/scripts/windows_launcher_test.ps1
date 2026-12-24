@@ -122,8 +122,10 @@ internal static class App
     Assert-That ((Start-Download) -eq 0 -and -not (Test-Path "$copy\payload.zip")) "a ZIP left there is removed"
 
     Remove-Item "$copy\flutter_windows.dll"
+    [System.IO.File]::WriteAllText("$copy\one_tool.dll", "FOR ONE TOOL")
     Assert-That ((Start-Download) -eq 0) "a library that was removed is put back"
     Assert-That (Test-Path "$copy\flutter_windows.dll") "in the same copy"
+    Assert-That ((Get-Content "$copy\one_tool.dll") -ceq "FOR ONE TOOL") "and a file that is there is not written again"
 
     Remove-Item "$copy\data" -Recurse
     Assert-That ((Start-Download) -eq 0) "and so is a folder"
@@ -160,7 +162,13 @@ internal static class App
         Assert-That ((Start-Download) -eq 0) "$($case.What) is unpacked from the start"
     }
 
-    # Something keeps one file from being put back. The app does without it.
+    # Nothing can be put back, as on a full disk. The app does without the file.
+    Remove-Item "$copy\one_tool.dll"
+    New-Item -ItemType Directory "$copy\payload.zip" | Out-Null
+    Assert-That ((Start-Download) -eq 0) "a repair that fails does not stop the app"
+    Remove-Item "$copy\payload.zip"
+
+    # Or only that one cannot.
     $held = [System.IO.File]::Open("$copy\one_tool.dll", "Create", "Write", "None")
     try {
         Remove-Item "$copy\qunleashed.exe"
