@@ -5,6 +5,8 @@ import 'package:flipperlib/flipperlib.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
 
+import 'kept_lines.dart';
+
 Future<List<int>> _notExist(String path) async =>
     throw FlipperRpcStorageNotExistException(Main());
 
@@ -440,6 +442,30 @@ void _widthGroup() {
             'from the card, and from the copy beside it, with one caught line '
             'as the only record.',
       );
+    });
+
+    test('and is reported by its width, never by what it says', () async {
+      // Sent with every other kept line, and the user is told that keys are
+      // not: eleven of a key's twelve characters are the key.
+      recordKeptLines();
+      const short = 'A0A1A2A3A4A';
+      final device = _device({
+        mfClassicKeyDict.user: 'FFFFFFFFFFFF\n$short\n${'B' * 32}\n',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+
+      final line = keptLines.singleWhere((l) => l.contains('not treated'));
+      expect(line, contains('2 line(s)'));
+      expect(line, endsWith('of length 11, 32'));
+      expect(line, isNot(contains(short)));
+      expect(line, isNot(contains('BBBB')));
     });
 
     test('and is in the copy, which is what the copy is for', () async {

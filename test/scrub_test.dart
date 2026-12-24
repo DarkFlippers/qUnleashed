@@ -205,6 +205,32 @@ void main() {
     });
   });
 
+  group('the address a server quotes back', () {
+    test('goes, whichever kind it is', () {
+      for (final address in ['203.0.113.7', '2001:db8::8a2e:370:7334']) {
+        expect(
+          Scrub.outbound(
+            '{"message":"API rate limit exceeded for $address. (But here is '
+            'the good news',
+          ),
+          '{"message":"API rate limit exceeded for <address>. (But here is '
+          'the good news',
+        );
+      }
+    });
+
+    test('a rate limit that names no address is left as it is', () {
+      const line = 'API rate limit exceeded for user ID 1234.';
+      expect(Scrub.outbound(line), line);
+    });
+
+    test('the server that could not be reached stays', () {
+      // A blocked CDN is reported by exactly this number.
+      const line = 'Connection timed out, address = 104.21.4.1, port = 443';
+      expect(Scrub.outbound(line), line);
+    });
+  });
+
   // What used to be `group('hex runs')`, inverted. A long hex run became
   // `<hex>`, and the rule is gone: a UID, a key, a MAC and a serial are now
   // sent whole, by decision - `Scrub`'s own doc records who decided and why.

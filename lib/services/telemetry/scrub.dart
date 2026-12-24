@@ -31,9 +31,9 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 /// sent whole.** A learned Flipper name, which used to become `<device>`, and
 /// a long hex run - a UID, a key, a MAC, a serial, a block - which used to
 /// become `<hex>`. The project looked at both and decided they are not worth
-/// hiding: a Flipper's name is generated, not a person's, and a key or a UID
-/// is the thing the app exists to recover and the thing a bug report about it
-/// has to contain. A report that says what went wrong on screen beside a log
+/// hiding: a Flipper's name is generated unless its owner changed it, and a
+/// key or a UID is the thing the app exists to recover and the thing a bug
+/// report about it has to contain. A report that says what went wrong on screen beside a log
 /// that says `<hex>` was the worst of both.
 ///
 /// **The replay does not follow all the way**, and the exception matters
@@ -328,6 +328,22 @@ abstract final class Scrub {
     r'(?<!\d)(?<!\d:\d\d:)-?\d{1,3}\.\d{4,}',
   );
 
+  /// The user's own address, quoted back by a server that is refusing them.
+  ///
+  /// GitHub answers an unauthenticated burst with `API rate limit exceeded for
+  /// 203.0.113.7`, the infrared library reports that body with the failure,
+  /// and the address then sat in the log text - where Sentry's "do not store
+  /// IP addresses" does not look, because it is prose by then.
+  ///
+  /// **This sentence and not every address.** The other ones a message carries
+  /// are the far end's - `Connection refused, address = 104.21.4.1` - and
+  /// which server could not be reached from where is the whole of a report
+  /// about a blocked CDN.
+  static final RegExp _refusedAddress = RegExp(
+    r'(rate limit exceeded for )[0-9a-f]*[.:][0-9a-f.:]*[0-9a-f]',
+    caseSensitive: false,
+  );
+
   /// [msg] made fit to leave the device.
   ///
   /// §6.2's whole list. One ordering constraint went with the hex rule, which
@@ -353,6 +369,7 @@ abstract final class Scrub {
     );
     out = out.replaceAllMapped(_bareFile, (m) => '<name>.${m[2]}');
     out = out.replaceAll(_coordinate, '<coord>');
+    out = out.replaceAllMapped(_refusedAddress, (m) => '${m[1]}<address>');
     return out;
   }
 }
