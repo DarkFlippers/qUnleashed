@@ -31,6 +31,9 @@ Future<void> promptRenameKey(
     // named, which is the failure this prompt was wired up to remove.
     rule: NameRule.ofBytes(key.nameBudget),
     initial: key.name,
+    validate: (name) => controller.isNameTaken(key, name)
+        ? context.l10n.fmConflictRenameTaken
+        : null,
     hintText: context.l10n.archiveFileName,
     confirmLabel: context.l10n.fmRename,
   );

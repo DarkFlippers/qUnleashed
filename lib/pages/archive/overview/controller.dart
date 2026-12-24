@@ -24,6 +24,7 @@ import '../../../services/storage/fap_icons.dart' as icon_repo;
 import '../../../components/archive/models/fap.dart';
 import '../../../components/archive/models/key.dart';
 import '../../../services/logging.dart';
+import '../exists_on_flipper.dart';
 
 enum SyncPhase { checking, downloading }
 
@@ -727,6 +728,20 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── Rename / Duplicate ─────────────────────────────────────────────────────
 
+  /// Whether another key beside [key] is called [name] - in any case, as on the
+  /// card - so [key] cannot be.
+  bool isNameTaken(ArchiveKey key, String name) {
+    final wanted = archiveKeyId(
+      flipperDir: key.flipperDir,
+      name: name.trim(),
+      extension: key.extension,
+      subFolder: key.subFolder,
+    ).toLowerCase();
+    return _keys.keys.any((id) => id != key.id && id.toLowerCase() == wanted);
+  }
+
+  /// Renames [key] on the Flipper and in its local copy. Not onto a name that
+  /// is taken in either place: both renames replace the file there. #725
   Future<void> renameKey(ArchiveKey key, String newName) =>
       _task(() => _renameKey(key, newName));
 
@@ -740,12 +755,22 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         final oldFile = io.File(key.localPath!);
         final sep = io.Platform.pathSeparator;
         final newLocalPath = '${oldFile.parent.path}$sep$newFileName';
+        final newRemotePath = key.remotePath.replaceAll(
+          '/${key.fileName}',
+          '/$newFileName',
+        );
+        final onFlipper = _client.isConnected && key.onDevice;
+        // Asked as well as the keys, which are as old as the last sync.
+        if (isNameTaken(key, newName) ||
+            await _isAnotherFile(newLocalPath, oldFile.path) ||
+            onFlipper &&
+                devicePathKey(newRemotePath) != devicePathKey(key.remotePath) &&
+                await existsOnFlipper(_client, newRemotePath)) {
+          _lastFailure = l10n.fmConflictRenameTaken;
+          return;
+        }
         await oldFile.rename(newLocalPath);
-        if (_client.isConnected && key.onDevice) {
-          final newRemotePath = key.remotePath.replaceAll(
-            '/${key.fileName}',
-            '/$newFileName',
-          );
+        if (onFlipper) {
           try {
             await _client.storageRename(
               RenameRequest(oldPath: key.remotePath, newPath: newRemotePath),
@@ -801,6 +826,14 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     }
     notifyListeners();
   }
+
+  /// Whether something other than [than] is at [path] on this computer. A disk
+  /// that is blind to case finds [than] itself there when only the case of its
+  /// name changes.
+  Future<bool> _isAnotherFile(String path, String than) async =>
+      await io.FileSystemEntity.type(path) !=
+          io.FileSystemEntityType.notFound &&
+      !await io.FileSystemEntity.identical(path, than);
 
   Future<void> duplicateKey(ArchiveKey key) => _task(() => _duplicateKey(key));
 

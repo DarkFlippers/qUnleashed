@@ -644,12 +644,14 @@ class _FileManagerPageState extends State<FileManagerPage>
         final toCopy = <RemoteEntry>[];
         for (final item in cb.items) {
           final dest = _ctrl.childPath(item.name, folder: into);
-          // Skip a no-op paste into the item's own source folder.
-          if (dest == item.path) {
+          // Skip a no-op paste into the item's own source folder, under
+          // whichever name: moved onto itself, a file would then be deleted.
+          if (devicePathKey(dest) == devicePathKey(item.path)) {
             failures++;
             continue;
           }
-          // Ask for a rename first. If the Flipper refuses it, copy the item
+          // Ask for a rename first. If the Flipper refuses it, or the name is
+          // taken, copy the item - which asks about the file that is there -
           // and delete the original.
           if (cb.isCut && await _ctrl.rename(item.path, dest)) continue;
           toCopy.add(item);

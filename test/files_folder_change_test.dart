@@ -299,8 +299,8 @@ void main() {
 
     testWidgets('moved', (tester) async {
       await pumpHeld(tester);
-      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
-      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+      await select(tester, 'badusb', ['b.fap', 'c.fap']);
+      await pick(tester, 'c.fap', l10nGlobal.fmMove);
       await openBadusb(tester);
       await tap(tester, find.text(l10nGlobal.fmPasteHere));
       flipper.active = 'second';
@@ -411,8 +411,8 @@ void main() {
 
     testWidgets('files are moved gets none of them', (tester) async {
       await pumpHeld(tester);
-      await select(tester, 'badusb', ['a.txt', 'notes.txt']);
-      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+      await select(tester, 'badusb', ['b.fap', 'c.fap']);
+      await pick(tester, 'c.fap', l10nGlobal.fmMove);
       await openBadusb(tester);
       await tap(tester, find.text(l10nGlobal.fmPasteHere));
       expect(flipper.asked, hasLength(1), reason: 'premise: running');
@@ -421,8 +421,8 @@ void main() {
       await letGo(tester);
 
       expect(flipper.asked, [
-        'rename /ext/a.txt /ext/badusb/a.txt',
-        'rename /ext/notes.txt /ext/badusb/notes.txt',
+        'rename /ext/b.fap /ext/badusb/b.fap',
+        'rename /ext/c.fap /ext/badusb/c.fap',
       ]);
 
       await closeDevice(tester, device);
@@ -560,12 +560,12 @@ void main() {
 
     testWidgets('a row cut is the file it shows', (tester) async {
       await startOpening(tester);
-      await pick(tester, 'notes.txt', l10nGlobal.fmMove);
+      await pick(tester, 'b.fap', l10nGlobal.fmMove);
       flipper.listing!.complete();
       await settle(tester);
       await tap(tester, find.text(l10nGlobal.fmPasteHere));
 
-      expect(flipper.asked, ['rename /ext/notes.txt /ext/badusb/notes.txt']);
+      expect(flipper.asked, ['rename /ext/b.fap /ext/badusb/b.fap']);
 
       await closeDevice(tester, device);
     });

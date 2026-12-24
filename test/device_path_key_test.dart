@@ -1,0 +1,30 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/path.dart';
+
+void main() {
+  // What the firmware does with each: `storage_process_alias`, and a card that
+  // is blind to case.
+  for (final (a, b) in [
+    ('/ext/a.txt', '/ext/A.TXT'),
+    ('/any/a.txt', '/ext/a.txt'),
+    ('/int/a.txt', '/ext/.int/a.txt'),
+    ('/int', '/ext/.int'),
+    ('/int/', '/ext/.int/'),
+    ('/any/.int/a.txt', '/int/a.txt'),
+  ]) {
+    test('$a and $b are one file', () {
+      expect(devicePathKey(a), devicePathKey(b));
+    });
+  }
+
+  for (final (a, b) in [
+    ('/ext/a.txt', '/ext/b.txt'),
+    ('/internal/a.txt', '/ext/.internal/a.txt'),
+    ('/ext/int/a.txt', '/ext/.int/a.txt'),
+    ('/int/a.txt', '/ext/a.txt'),
+  ]) {
+    test('$a and $b are two', () {
+      expect(devicePathKey(a), isNot(devicePathKey(b)));
+    });
+  }
+}
