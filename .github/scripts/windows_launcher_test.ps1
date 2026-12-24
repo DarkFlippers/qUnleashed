@@ -29,7 +29,8 @@ function Invoke-Csc {
     if ($LASTEXITCODE -ne 0) { throw "csc.exe failed with exit code $LASTEXITCODE." }
 }
 
-# Puts a download together from $Work\payload.zip, as windows.ps1 does.
+# Puts a download together from $Work\payload.zip, as windows.ps1 does. Each
+# under a name of its own: one that just ran can still be held.
 function New-Download([string]$Path) {
     $marker = [System.Text.Encoding]::ASCII.GetBytes("`r`n__QUNLEASHED_PAYLOAD_BELOW__`r`n")
     [System.IO.File]::WriteAllBytes($Path, [byte[]](
@@ -179,12 +180,12 @@ internal static class App
     Assert-That ((Get-ChildItem "$Work\temp" -Directory).Count -eq 1) "and removes the folder it ran in"
 
     Add-Taken "one_tool.dll"
-    New-Download "$Work\taken.exe"
-    Assert-That ((Start-Download "$Work\taken.exe") -eq 0) "a file taken at once that the app does without stops nothing"
+    New-Download "$Work\taken_tool.exe"
+    Assert-That ((Start-Download "$Work\taken_tool.exe") -eq 0) "a file taken at once that the app does without stops nothing"
 
     Add-Taken "flutter_windows.dll"
-    New-Download "$Work\taken.exe"
-    Assert-That ((Start-Download "$Work\taken.exe") -match "flutter_windows\.dll is missing from ") "one it needs is named in a box"
+    New-Download "$Work\taken_engine.exe"
+    Assert-That ((Start-Download "$Work\taken_engine.exe") -match "flutter_windows\.dll is missing from ") "one it needs is named in a box"
 
     # Alone, as the box names the first that is missing.
     $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
@@ -192,8 +193,8 @@ internal static class App
     $zip.GetEntry("ONE_TOOL.DLL").Delete()
     $zip.Dispose()
     Add-Taken "qunleashed.exe"
-    New-Download "$Work\taken.exe"
-    Assert-That ((Start-Download "$Work\taken.exe") -match "qunleashed\.exe is missing from ") "and so is the app itself"
+    New-Download "$Work\taken_app.exe"
+    Assert-That ((Start-Download "$Work\taken_app.exe") -match "qunleashed\.exe is missing from ") "and so is the app itself"
 }
 finally {
     $env:TEMP, $env:TMP = $OldTemp
