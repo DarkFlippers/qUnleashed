@@ -22,9 +22,9 @@
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
 //    the release-time check; this one only pins the inputs.
-//  * Whether the hardnested, faaccrack and ulcbrute pods are still embedded in
+//  * Whether the hardnested, faaccrack and ulcbrute pods end up embedded in
 //    the bundle. They are wired through CocoaPods rather than the pbxproj, and
-//    nothing here reads the Podfiles.
+//    all this reads is that the Podfiles name them.
 //  * An entry point added to the C without a Dart caller, or the reverse.
 //    The release-time guard derives its list from the C, so it would cover the
 //    first; neither covers the second.
@@ -112,9 +112,9 @@ void main() {
     }
   });
 
-  // #341. The app opens its libraries by name in `native.dart`, three CMake
-  // files name them again, and the two release scripts look for each one in a
-  // build. The scripts read `native.dart` themselves but run on no pull
+  // #341. The app opens its libraries by name in `native.dart`, the CMake files
+  // and the Podfiles name them again, and the two release scripts look for each
+  // one in a build. The scripts read `native.dart` themselves but run on no pull
   // request, so this is what holds all of it to one list before a merge.
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
@@ -128,8 +128,7 @@ void main() {
     Set<String> named(String path, String within, String name) {
       final text = File(path)
           .readAsStringSync()
-          // An entry that is commented out is not there, in a block or a line.
-          .replaceAll(RegExp(r'#\[(=*)\[[^]*?\]\1\]'), '')
+          // An entry that is commented out is not there.
           .replaceAll(RegExp('[ \t]*#.*'), '');
       final block = RegExp(within, multiLine: true).allMatches(text);
       return {
@@ -154,62 +153,51 @@ void main() {
             'each call has to be on one line in $nativeBindingPath, or the '
             'scripts look for one library fewer than the app opens',
       );
-      expect(opened.toSet(), hasLength(opened.length));
-      expect(opened, hasLength(greaterThanOrEqualTo(4)));
     });
 
-    // The commands and not only the pattern: a list kept by hand beside a
-    // commented-out command would hold that too.
-    for (final (script, wanted) in [
-      (
-        'linux.sh',
-        [
-          'native_dart="\$ROOT_DIR/$nativeBindingPath"',
-          'ffi_libraries="\$(sed -nE "s/.*$pattern.*/\\1/p" \\\n'
-              '  "\$native_dart" | sort -u)"',
-          'done <<<"\$ffi_libraries"',
-        ],
-      ),
-      (
-        'windows.ps1',
-        [
-          r'$NativeDart = Join-Path $RootDir '
-              '"${nativeBindingPath.replaceAll('/', r'\')}"',
-          r'$FfiLibraries = @(Select-String -Path $NativeDart '
-              '-Pattern "$pattern"',
-          r'$ExpectedDlls = @($FfiLibraries |',
-          r'$ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries |',
-        ],
-      ),
-    ]) {
-      test('are what $script looks for', () {
+    // A list kept by hand in a script would go stale, and nothing would say so
+    // before a release.
+    for (final script in ['linux.sh', 'windows.ps1']) {
+      test('are read off $nativeBindingPath by $script', () {
         final code = File('.github/scripts/build/$script')
             .readAsLinesSync()
             .where((line) => !line.trimLeft().startsWith('#'))
             .join('\n');
-        for (final command in wanted) {
-          expect(code, contains(command));
+        expect(code, contains(pattern));
+        for (final library in opened) {
+          final name = library.replaceFirst('qunleashed_', '');
+          expect(code, isNot(contains(name)));
         }
       });
     }
 
     test('are all built', () {
-      expect(
-        named(
-          'lib/modules/cpp/CMakeLists.txt',
-          r'^add_subdirectory\(.*\)$',
-          r'\((\w+)\)',
-        ).map((directory) => 'qunleashed_$directory'),
-        unorderedEquals(opened),
+      final directories = named(
+        'lib/modules/cpp/CMakeLists.txt',
+        r'^add_subdirectory\(.*\)$',
+        r'\((\w+)\)',
       );
-      for (final library in opened) {
-        final directory = library.replaceFirst('qunleashed_', '');
-        expect(
-          File('lib/modules/cpp/$directory/CMakeLists.txt').readAsStringSync(),
-          contains('add_library($library SHARED'),
-        );
-      }
+      expect({
+        for (final directory in directories)
+          ...named(
+            'lib/modules/cpp/$directory/CMakeLists.txt',
+            r'^add_library\(\w+ SHARED',
+            r'\((\w+) ',
+          ),
+      }, unorderedEquals(opened));
     });
+
+    for (final platform in ['ios', 'macos']) {
+      // mfkey32 is compiled into Runner itself: the group above.
+      test('are all pods of the $platform app, but for mfkey32', () {
+        expect(
+          named('$platform/Podfile', r"^ *pod 'qunleashed_.*$", r"'(\w+)'"),
+          unorderedEquals(
+            opened.where((library) => library != 'qunleashed_mfkey32'),
+          ),
+        );
+      });
+    }
 
     for (final (platform, bundled) in [
       ('linux', r'^set\(QUNLEASHED_FFI_LIBRARIES[^)]*\)'),

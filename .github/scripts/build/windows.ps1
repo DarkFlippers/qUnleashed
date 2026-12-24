@@ -38,6 +38,16 @@ if (-not (Test-Path $FlutterBin)) {
     throw "Flutter executable not found: $FlutterBin"
 }
 
+# The libraries the build has to give, read off `native.dart` and counted
+# against the calls in it, for the reasons `linux.sh` gives.
+$NativeDart = Get-Content -Raw -Path (Join-Path $RootDir "lib\services\native.dart")
+$FfiLibraries = @([regex]::Matches($NativeDart, "openNativeLibrary\('([A-Za-z0-9_]+)'\)") | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+# Less one for the function's own definition.
+$Openers = [regex]::Matches($NativeDart, 'openNativeLibrary\(').Count - 1
+if ($FfiLibraries.Count -lt 1 -or $FfiLibraries.Count -ne $Openers) {
+    throw "Found $($FfiLibraries.Count) native libraries in lib\services\native.dart and $Openers calls that open one. Does openNativeLibrary still read the way this script expects? (#341)"
+}
+
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
 Write-Host "Using Flutter: $FlutterBin"
@@ -83,21 +93,11 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # still be here with `CMAKE_PDB_OUTPUT_DIRECTORY` deleted, so a guard that
 # names only it passes while every plugin PDB is missing.
 #
-# The libraries are read off `native.dart` and counted against the calls in it,
-# for the reasons `linux.sh` gives.
-#
 # What this does NOT catch, so nobody assumes it does: appending `/Zi` before
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
 # produces a PDB. Every file checked here is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
 # can see; only `enable_language(C)` prevents it.
-$NativeDart = Join-Path $RootDir "lib\services\native.dart"
-$FfiLibraries = @(Select-String -Path $NativeDart -Pattern "openNativeLibrary\('([A-Za-z0-9_]+)'\)" | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
-# Less one for the function's own definition.
-$Openers = [regex]::Matches([string](Get-Content -Raw -Path $NativeDart), 'openNativeLibrary\(').Count - 1
-if ($FfiLibraries.Count -lt 1 -or $FfiLibraries.Count -ne $Openers) {
-    throw "Found $($FfiLibraries.Count) native libraries in $NativeDart and $Openers calls that open one. Does openNativeLibrary still read the way this script expects? (#341)"
-}
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
 # different route than their PDBs: the DLLs via the POST_BUILD

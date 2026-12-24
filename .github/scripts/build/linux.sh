@@ -129,6 +129,25 @@ list_files() {
   mapfile -t "$2" <<<"$listed"
 }
 
+# The libraries the bundle has to have, checked once it is built. Read off
+# `native.dart`, which is what the app opens, and not off the CMake files: one
+# deleted from those would drop out of its own check (#341).
+# `test/ffi_export_test.dart` holds the two to one list.
+native_dart="$ROOT_DIR/lib/services/native.dart"
+mapfile -t ffi_libraries < <(
+  sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" "$native_dart" | sort -u
+)
+# As many as there are calls, or one is written in a way the pattern misses and
+# would ship with nothing looking at it. Less one, the function's definition.
+openers="$({ grep -oF 'openNativeLibrary(' "$native_dart" || true; } | wc -l)"
+calls=$(( openers - 1 ))
+if (( ${#ffi_libraries[@]} < 1 || ${#ffi_libraries[@]} != calls )); then
+  echo "::error::Found ${#ffi_libraries[@]} native libraries in" >&2
+  echo "::error::lib/services/native.dart and $calls calls that open one." >&2
+  echo "::error::Does openNativeLibrary still read the way this script expects?" >&2
+  exit 1
+fi
+
 echo "Using Flutter: $FLUTTER_BIN"
 echo "Building Linux release..."
 read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
@@ -171,29 +190,10 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 # `libapp.so` and `libflutter_linux_gtk.so` are deliberately not here: the
 # first is the Dart AOT snapshot and the second a prebuilt engine, and neither
 # is built by this tree.
-#
-# The libraries are read off `native.dart`, which is what the app opens, and
-# not off the CMake files: one deleted from those would drop out of its own
-# check (#341). `test/ffi_export_test.dart` holds the two to one list.
-native_dart="$ROOT_DIR/lib/services/native.dart"
-# Into a variable, because a process substitution would hide a failed read.
-ffi_libraries="$(sed -nE "s/.*openNativeLibrary\('([A-Za-z0-9_]+)'\).*/\1/p" \
-  "$native_dart" | sort -u)"
 required_images=("$BUILD_DIR/$APP_NAME")
-while IFS= read -r lib; do
-  [[ -z "$lib" ]] || required_images+=("$BUILD_DIR/lib/lib$lib.so")
-done <<<"$ffi_libraries"
-
-# As many libraries as there are calls, or one is written in a way the pattern
-# misses and would ship with nothing looking at it. The function's own
-# definition is counted on one side and the runner on the other.
-openers="$({ grep -oF 'openNativeLibrary(' "$native_dart" || true; } | wc -l)"
-if (( ${#required_images[@]} < 2 || ${#required_images[@]} != openers )); then
-  echo "::error::Found $(( ${#required_images[@]} - 1 )) native libraries in" >&2
-  echo "::error::lib/services/native.dart and $(( openers - 1 )) calls that open one." >&2
-  echo "::error::Does openNativeLibrary still read the way this script expects?" >&2
-  exit 1
-fi
+for lib in "${ffi_libraries[@]}"; do
+  required_images+=("$BUILD_DIR/lib/lib$lib.so")
+done
 
 # Three outcomes, not two, because sending someone to the wrong file is what
 # the absent/undebuggable split exists to stop: gone from the bundle, there but
