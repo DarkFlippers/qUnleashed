@@ -172,13 +172,41 @@ abstract final class Scrub {
   /// Since the name may hold spaces, the clause separators are what bound it:
   /// `,;:` and the quotes. Without them `listing /ext/nfc failed, see
   /// notes.txt` would read `nfc failed, see notes` as one filename and eat the
-  /// sentence. Directory segments exclude whitespace as well, so a prefix
-  /// cannot run across prose to find a later extension.
+  /// sentence. An apostrophe between two letters is not a quote, so `Bob's
+  /// car.sub` goes whole. A comma still cuts a name: `Home, gate.sub` keeps
+  /// its `Home`.
+  ///
+  /// **The folders may hold anything a folder can be called**, which is wider
+  /// than the name on purpose. They used to stop at whitespace, so a file
+  /// under `UberGuidoZ Flipper main Sub-GHz` matched nothing here and left
+  /// whole - over five thousand lines of it in a month. A folder is kept
+  /// either way, so reading prose as one costs nothing but a file named later
+  /// on the same line.
   static final RegExp _flipperFile = RegExp(
-    r'(/(?:ext|int)(?:/[^/\s"\x27<>,;:]+)*?/)'
-    r'([^/\n"\x27<>,;:]{1,64}?)'
-    r'(\.[A-Za-z0-9]{1,8})(?![A-Za-z0-9])',
+    r'(/(?:ext|int)(?:/(?:[^/\n"<>:]|<name>)+)*?/)'
+    r'((?:[^/\n"\x27<>,;:]|(?<=\w)\x27(?=\w)){1,255}?)'
+    r'(\.[A-Za-z0-9]{1,8})(?![A-Za-z0-9/])',
   );
+
+  /// Replaces every file name [_flipperFile] finds, until it finds none.
+  ///
+  /// More than once because a folder can look like a file: `v1.2 pack` is a
+  /// name and an extension as far as the pattern can tell, and the match that
+  /// takes it leaves the real file behind it untouched. The next round reads
+  /// `<name>.2 pack` as a folder and reaches the file. Every round turns at
+  /// least one name into `<name>`, which the pattern cannot match as a name
+  /// again, so this ends.
+  static String _flipperFiles(String msg) {
+    var out = msg;
+    while (true) {
+      final next = out.replaceAllMapped(
+        _flipperFile,
+        (m) => '${m[1]}<name>${m[3]}',
+      );
+      if (next == out) return out;
+      out = next;
+    }
+  }
 
   /// The extensions the Flipper stores, for [_bareFile].
   ///
@@ -314,7 +342,7 @@ abstract final class Scrub {
   static String outbound(String msg) {
     var out = _paths(msg);
     out = out.replaceAllMapped(_query, (m) => '${m[1]}?<query>');
-    out = out.replaceAllMapped(_flipperFile, (m) => '${m[1]}<name>${m[3]}');
+    out = _flipperFiles(out);
     // After the path rule, which has already replaced the stems it owns - so
     // these only ever see a filename nobody named a directory for. Quoted
     // first: it is the stricter match, and running it second would find

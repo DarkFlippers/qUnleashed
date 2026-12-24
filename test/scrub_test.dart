@@ -125,6 +125,62 @@ void main() {
       );
     });
 
+    group('a folder that is not one plain word still loses the file in it', () {
+      // The folder is kept and the file is not, whatever the folder is
+      // called. Each of these used to leave with the file name whole: a
+      // folder pattern that stops at a character stops the match, and a file
+      // name behind a slash is one no other rule looks at.
+      const kept = {
+        'a space': '/ext/subghz/UberGuidoZ Flipper main Sub-GHz/Fans',
+        'a dot': '/ext/subghz/v1.2',
+        'a dot and a space': '/ext/subghz/v1.2 pack/Gates',
+        'an apostrophe': "/ext/nfc/Bob's car",
+        'a comma': '/ext/nfc/Home, work',
+      };
+      for (final MapEntry(key: what, value: folder) in kept.entries) {
+        test(what, () {
+          final out = Scrub.outbound('write $folder/front gate.sub failed');
+          expect(out, isNot(contains('gate')));
+          expect(out, endsWith('/<name>.sub failed'));
+        });
+      }
+
+      test('and the folder is what is kept', () {
+        expect(
+          Scrub.outbound('write /ext/subghz/My Folder/b_up.sub failed'),
+          'write /ext/subghz/My Folder/<name>.sub failed',
+        );
+      });
+    });
+
+    test('an apostrophe inside a name does not cut it in half', () {
+      expect(
+        Scrub.outbound("write /ext/subghz/Bob's car.sub failed"),
+        'write /ext/subghz/<name>.sub failed',
+      );
+    });
+
+    test('a quote around a path still ends it', () {
+      expect(
+        Scrub.outbound("rename '/ext/a b/x.sub' to '/ext/c d/y.sub' failed"),
+        "rename '/ext/a b/<name>.sub' to '/ext/c d/<name>.sub' failed",
+      );
+    });
+
+    test('two paths on one line both lose their file', () {
+      expect(
+        Scrub.outbound('rename /ext/a/x.sub to /ext/My Folder/y.sub: refused'),
+        'rename /ext/a/<name>.sub to /ext/My Folder/<name>.sub: refused',
+      );
+    });
+
+    test('a folder first and a file after it keeps the folder', () {
+      expect(
+        Scrub.outbound('moving /ext/nfc to /ext/My Folder/x.nfc failed'),
+        'moving /ext/nfc to /ext/My Folder/<name>.nfc failed',
+      );
+    });
+
     test('/int is covered as well as /ext', () {
       expect(Scrub.outbound('/int/Secret.nfc'), '/int/<name>.nfc');
     });
