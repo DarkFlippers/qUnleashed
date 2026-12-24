@@ -21,10 +21,14 @@ import '../../../../services/connection/link_service.dart';
 import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
 import '../save_text.dart';
+import '../stalled_bar.dart';
 import 'settings.dart';
 
 const _kBackgroundColor = Color(0xFF000000);
 const _kForegroundColor = Color(0xFFE0E0E0);
+
+/// The bars above and below the terminal.
+const _kBarColor = Color(0xFF161616);
 
 /// `DeviceLogsPage` (tools/remote/logs) copies this page's session handling,
 /// so a fix here belongs there too.
@@ -858,6 +862,12 @@ class _CliPageState extends State<CliPage> {
       ),
       body: Column(
         children: [
+          CliStalledBar(
+            links: _links,
+            background: _kBarColor,
+            foreground: _kForegroundColor,
+            action: Colors.white,
+          ),
           Expanded(
             // The key row below takes the bottom inset, so the terminal and
             // the bar over it do not pad for it as well.
@@ -968,7 +978,7 @@ class _CliPageState extends State<CliPage> {
     final s = context.l10n;
     return ExcludeFocus(
       child: Material(
-        color: const Color(0xFF161616),
+        color: _kBarColor,
         child: SafeArea(
           top: false,
           child: SizedBox(

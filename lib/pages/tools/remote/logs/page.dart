@@ -18,6 +18,7 @@ import '../../../../services/guarded.dart';
 import '../../../../services/logging.dart';
 import '../../../../theme/theme.dart';
 import '../save_text.dart';
+import '../stalled_bar.dart';
 import 'log_buffer.dart';
 
 /// The device's own log, streamed over the CLI and saved to a file.
@@ -412,6 +413,12 @@ class _DeviceLogsPageState extends State<DeviceLogsPage> {
       ),
       body: Column(
         children: [
+          CliStalledBar(
+            links: _links,
+            background: colors.card,
+            foreground: colors.textPrimary,
+            action: colors.accent,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
             child: Wrap(

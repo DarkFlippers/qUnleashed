@@ -29,8 +29,8 @@ enum ConnectAttempt {
 
   /// Something the app started: `LinkService`'s debounced auto-dial, its CLI
   /// restore, or the home-screen widget's cold link. No gesture is behind any
-  /// of them, and the first two show the device page's hint rather than a
-  /// dialog.
+  /// of them and none shows a dialog: a failed auto-dial is the device page's
+  /// hint, and a failed restore is said on the page that holds the terminal.
   auto,
 
   /// The picker's own scan.

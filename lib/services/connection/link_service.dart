@@ -486,12 +486,24 @@ class LinkService extends ChangeNotifier {
 
   /// Remembers one failed automatic attempt, and reports it - ADR 0013 §2.
   ///
-  /// The reporting goes here rather than in the two catches that call it,
-  /// because this is already the funnel: [_autoDial] covers both auto-dials
-  /// and [_restoreCli] the CLI handoff, all three of them land here, and
-  /// [AutoConnectFailure.isBle] already derives the transport from [key] - so
-  /// the alternative was the same call twice with the transport spelled two
-  /// different ways, one of them hardcoded.
+  /// For the two auto-dials, which both run in [_autoDial]. A CLI restore that
+  /// fails is reported ([_reportAutoFailure]) and not remembered: the terminal
+  /// it was for is open and says so ([cliStalled]), and a hint about it on the
+  /// device page called a terminal an auto-connect, and took the place of a
+  /// real one the user had not read. #467.
+  void _recordAutoFailure(
+    String key,
+    String name,
+    Object error,
+    StackTrace stack,
+  ) {
+    _autoFailure = AutoConnectFailure(key: key, name: name, error: error);
+    _reportAutoFailure(key, error, stack);
+    notifyListeners();
+  }
+
+  /// Counts one failed attempt of the app's own: an auto-dial, or the CLI
+  /// restore.
   ///
   /// **A cancel is not reported.** [connect] and [_open] never get this far:
   /// they set an activity, so `disconnectDevice` puts the key in [_cancelled]
@@ -516,22 +528,14 @@ class LinkService extends ChangeNotifier {
   /// wants the remembered dial to grow the activity discipline the other two
   /// have - which moves `LinkEntry.busy` on a connect path and is its own
   /// task, not telemetry's.
-  void _recordAutoFailure(
-    String key,
-    String name,
-    Object error,
-    StackTrace stack,
-  ) {
-    _autoFailure = AutoConnectFailure(key: key, name: name, error: error);
-    if (_userDisconnectedKey != key) {
-      reportConnectFailure(
-        error,
-        stack,
-        attempt: ConnectAttempt.auto,
-        isBle: _autoFailure!.isBle,
-      );
-    }
-    notifyListeners();
+  void _reportAutoFailure(String key, Object error, StackTrace stack) {
+    if (_userDisconnectedKey == key) return;
+    reportConnectFailure(
+      error,
+      stack,
+      attempt: ConnectAttempt.auto,
+      isBle: key.startsWith('ble:'),
+    );
   }
 
   void _clearAutoFailure(String key) {
@@ -885,7 +889,8 @@ class LinkService extends ChangeNotifier {
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
   /// taken back in CLI rather than RPC and the new channel goes to
-  /// [onChannel]. [releaseCli] lets it go.
+  /// [onChannel]. An attempt that fails goes to [onFailure]; whether another
+  /// will follow is [cliStalled]. [releaseCli] lets it go.
   void holdCli(
     FlipperCliChannel channel, {
     required void Function(FlipperCliChannel channel) onChannel,
@@ -896,9 +901,61 @@ class LinkService extends ChangeNotifier {
     // otherwise be unreachable to this one for as long as it stays plugged
     // in, the same shape as #461 one hold along.
     _cliHold = _CliHold(channel, onChannel, onFailure);
+    // Opening a terminal on a cable is asking for that cable, so an earlier
+    // Disconnect of it no longer stands. Left in place, it kept the restore
+    // off this cable for as long as it stayed plugged in.
+    if (_userDisconnectedKey == 'usb:${channel.device.id}') {
+      _userDisconnectedKey = null;
+    }
   }
 
   void releaseCli() => _cliHold = null;
+
+  /// Whether the held CLI is down and nothing will take it back by itself: a
+  /// cable is in, and there is none the restore may try ([_cliCandidates]).
+  ///
+  /// False with no cable in, because plugging one in is what the hold waits
+  /// for, and false while a cable is being opened. Read off what the restore
+  /// goes by rather than kept, so it cannot say one thing while the restore
+  /// does another. Until something changes only [retryCli] and a replug end it,
+  /// and the page that holds the CLI has to say so. #467.
+  bool get cliStalled {
+    final hold = _cliHold;
+    if (hold == null || _usbPresent.isEmpty || hold.channel.isOpen) {
+      return false;
+    }
+    return _cliCandidates(hold).isEmpty &&
+        !_usbPresent.any((d) => _activity.containsKey('usb:${d.id}'));
+  }
+
+  /// Takes the held CLI back once more, because the user asked: every cable
+  /// that is in is a fresh question again.
+  ///
+  /// A cable the user disconnected is left alone while there is another to
+  /// try, and is taken when it is the only one: they are asking for a terminal
+  /// with nothing else in to open it on.
+  void retryCli() {
+    final hold = _cliHold;
+    if (hold == null) return;
+    _usbPresent.forEach(_askAgain);
+    if (_usbPresent.isNotEmpty && _cliCandidates(hold).isEmpty) {
+      _userDisconnectedKey = null;
+    }
+    notifyListeners();
+    _scheduleReconcile();
+  }
+
+  /// Forgets that [device] was tried, by auto-connect and by the CLI restore.
+  ///
+  /// Both, so that the restore, which runs first, takes the cable back as a
+  /// terminal: with only the first cleared, the USB branch dialled it into RPC
+  /// underneath one (#461). And with only the second, a Bluetooth dial in
+  /// flight kept the restore waiting, because [_yieldToCable] calls one off
+  /// only for a cable the USB tier would dial.
+  void _askAgain(FlipperDevice device) {
+    _cableOf(device)?.autoTried.remove(device.id);
+    _cliHold?.tried.remove(device.id);
+  }
 
   /// Android handed the app the cable on [deviceNode]: the user confirmed the
   /// system's "Open qUnleashed?" dialog for it, which also grants the USB
@@ -909,10 +966,8 @@ class LinkService extends ChangeNotifier {
   /// is still waiting see the grant; one that already ended left its port in
   /// [_UsbCable.autoTried], and nothing would dial it again until a replug.
   /// The confirmation is new information about that cable, so its port is a
-  /// fresh question for auto-connect again - and for the CLI restore, whose
-  /// own claim is cleared with it so that the restore, which runs first, takes
-  /// the cable back as a terminal rather than leaving the USB branch to dial
-  /// it into RPC underneath one (#461).
+  /// fresh question for auto-connect again, and for the CLI restore
+  /// ([_askAgain]).
   ///
   /// It is not a by-hand connect: nothing is dialled that auto-connect would
   /// not dial, and a cable the user disconnected stays disconnected. Only the
@@ -924,9 +979,7 @@ class LinkService extends ChangeNotifier {
   /// [_yieldToCable].
   void usbHandedOver(String deviceNode) {
     for (final device in _usbPresent) {
-      if (_usbAddress(device) != deviceNode) continue;
-      _cableOf(device)?.autoTried.remove(device.id);
-      _cliHold?.tried.remove(device.id);
+      if (_usbAddress(device) == deviceNode) _askAgain(device);
     }
     _scheduleReconcile();
   }
@@ -1420,22 +1473,29 @@ class LinkService extends ChangeNotifier {
     (s) => s.device.isBle && s.device.id == id && s.connecting,
   );
 
-  /// Takes the CLI back on a cable, and says whether it got as far as
-  /// trying - which is what ends the reconcile, success or not.
+  /// The cables the CLI restore may open for [hold] now: not the one the user
+  /// last disconnected, and not one already tried for it.
   ///
   /// Filters on the hold's own attempts rather than on [_UsbCable.autoTried] -
   /// `_CliHold.tried` says why that distinction is #461. The filter itself is
-  /// not about auto-connect: it is here because this returns true whenever it
-  /// has a candidate, so a cable that cannot be reopened would be retried on
-  /// every reconcile, and a failed open is itself one of the things that
-  /// schedules the next one.
+  /// not about auto-connect: it is here because [_restoreCli] returns true
+  /// whenever it has a candidate, so a cable that cannot be reopened would be
+  /// retried on every reconcile, and a failed open is itself one of the things
+  /// that schedules the next one.
+  List<FlipperDevice> _cliCandidates(_CliHold hold) => [
+    for (final device in _usbPresent)
+      if (_userDisconnectedKey != 'usb:${device.id}' &&
+          !hold.tried.contains(device.id))
+        device,
+  ];
+
+  /// Takes the CLI back on a cable, and says whether it got as far as
+  /// trying - which is what ends the reconcile, success or not.
+  ///
+  /// False is two different things: no cable is in, or none that is in may be
+  /// tried. The second is [cliStalled], which is how the user hears of it.
   Future<bool> _restoreCli(_CliHold hold) async {
-    final candidates = [
-      for (final device in _usbPresent)
-        if (_userDisconnectedKey != 'usb:${device.id}' &&
-            !hold.tried.contains(device.id))
-          device,
-    ];
+    final candidates = _cliCandidates(hold);
     if (candidates.isEmpty) return false;
     final previous = hold.channel.device.id;
     final device = candidates.firstWhere(
@@ -1467,8 +1527,14 @@ class LinkService extends ChangeNotifier {
       hold.onChannel(channel);
     } catch (e, st) {
       LogService.warn('[Link] CLI on ${device.name} failed: $e');
-      _recordAutoFailure(key, device.name, e, st);
-      if (identical(_cliHold, hold)) hold.onFailure(e);
+      _reportAutoFailure(key, e, st);
+      if (identical(_cliHold, hold)) {
+        hold.onFailure(e);
+        // Another cable is in and not tried yet. A failed open usually emits
+        // sessions, which asks for the reconcile that tries it; one that
+        // opened the port and got no prompt emits nothing.
+        if (_cliCandidates(hold).isNotEmpty) _scheduleReconcile();
+      }
     } finally {
       _setActivity(key, LinkActivity.idle);
     }
@@ -1602,13 +1668,14 @@ class _CliHold {
 
   /// The cables [LinkService._restoreCli] has already tried for this hold.
   ///
-  /// On the hold rather than on the service, so that two of its five lifetime
+  /// On the hold rather than on the service, so that two of its six lifetime
   /// rules are structural: a new hold is a new object, and letting one go
-  /// drops it. What is left to say is the other three - an entry goes when the
+  /// drops it. What is left to say is the other four - an entry goes when the
   /// device goes absent, when a restore *worked*, because a channel that
   /// opens and later dies is a new question rather than a retry of the one
-  /// before it, and when Android hands the app that cable
-  /// ([LinkService.usbHandedOver]).
+  /// before it, when Android hands the app that cable
+  /// ([LinkService.usbHandedOver]), and when the user asks for another try
+  /// ([LinkService.retryCli]).
   ///
   /// What stays is a failed attempt, which is the loop it exists to not
   /// start. Not the same question as `_UsbCable.autoTried`, which asks

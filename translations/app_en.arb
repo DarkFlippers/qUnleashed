@@ -3904,6 +3904,11 @@
     "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
   },
 
+  "cliStalled": "The app stopped trying to reconnect. Tap Retry, or unplug the Flipper and plug it in again.",
+  "@cliStalled": {
+    "description": "Shown in a bar at the top of the CLI terminal and the device logs page, next to a Retry button, when the USB session was lost, reconnecting failed, and the app will not try again by itself. The bar stays until the session is back or the cable is pulled."
+  },
+
   "cliSendCtrlC": "Send Ctrl+C",
   "@cliSendCtrlC": {
     "description": "Button that interrupts the running command in the terminal. Ctrl+C is a literal key combination."
