@@ -80,7 +80,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   static const double _wideTallFrom = 580;
 
   /// Inside the scroll view as well as under it, so its bar has the margin to
-  /// itself instead of lying over the switch.
+  /// itself instead of lying over the text.
   static const EdgeInsets _sides = EdgeInsets.symmetric(horizontal: 16);
 
   final ScrollController _scroll = ScrollController();
@@ -108,8 +108,8 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     // Two fingers can land on both buttons before either redraws.
     if (_answer != null) return;
     setState(() => _answer = allow);
-    // On a short screen the answer was given scrolled down, and what replaces
-    // the question is at the top.
+    // On a short screen the answer may have been given scrolled down, and what
+    // replaces the question is at the top.
     if (_scroll.hasClients) _scroll.jumpTo(0);
     // Recorded here and not on **Continue**: this is the answer, and a user
     // who leaves the app instead has still given it.
@@ -157,6 +157,9 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final wide = _wide(context);
+    // Here and not where it is used: inside the SafeArea the system's bars
+    // read as nothing, and the parts of the window would disagree.
+    final short = _short(context);
     return PopScope(
       canPop: _answer != null,
       child: SafeArea(
@@ -183,37 +186,48 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                       // readable at any height and in every translation.
                       Flexible(
                         child: LayoutBuilder(
-                          builder: (context, room) => Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Flexible(
-                                child: _Scrolled(
-                                  controller: _scroll,
-                                  padding: _sides,
-                                  child: wide
-                                      ? _wideBody(context)
-                                      : _body(context),
-                                ),
-                              ),
-                              if (_asksToRecord && _answer == null)
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: _roomToRecord(
-                                      context,
-                                      room.maxHeight,
-                                    ),
-                                  ),
-                                  child: Padding(
+                          builder: (context, constraints) {
+                            final room = constraints.maxHeight;
+                            final picture = wide
+                                ? 0.0
+                                : _overQuestion(context, room, short);
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Flexible(
+                                  child: _Scrolled(
+                                    controller: _scroll,
                                     padding: _sides,
-                                    child: _recording(
-                                      context,
-                                      scroll: _recordingScroll,
-                                    ),
+                                    child: wide
+                                        ? _wideBody(context, short)
+                                        : _body(
+                                            context,
+                                            short,
+                                            pictured: picture > 0,
+                                          ),
                                   ),
                                 ),
-                            ],
-                          ),
+                                if (_asksToRecord && _answer == null)
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxHeight: _roomToRecord(
+                                        context,
+                                        room,
+                                        picture,
+                                      ),
+                                    ),
+                                    child: Padding(
+                                      padding: _sides,
+                                      child: _recording(
+                                        context,
+                                        scroll: _recordingScroll,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -227,10 +241,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                           child: _Swap(
                             answered: _answer != null,
                             alignment: Alignment.bottomCenter,
-                            question: _Footer(
-                              onAnswer: _choose,
-                              short: _short(context),
-                            ),
+                            question: _Footer(onAnswer: _choose, short: short),
                             answer: _NoticeButton(
                               label: context.l10n.commonContinue,
                               filled: true,
@@ -251,54 +262,72 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   }
 
   /// How high the recording's row may be out of [room], for what is above it to
-  /// keep three lines, or half where the text is that large.
+  /// keep the heading and a line under it, below a [picture] of that height. Or
+  /// half of it, where the text is too large for both.
   ///
   /// The row is over the buttons and does not scroll with the rest, so nobody
   /// can allow a recording whose switch they were not shown. Where it is given
   /// less than it takes, its own text scrolls and the switch stays.
-  double _roomToRecord(BuildContext context, double room) {
-    final lines = MediaQuery.textScalerOf(context).scale(14) * 1.45 * 3;
-    return math.max(0, room - math.min(lines, room / 2));
+  double _roomToRecord(BuildContext context, double room, double picture) {
+    final kept = picture + _Question.startOf(MediaQuery.textScalerOf(context));
+    return math.max(0, room - math.min(kept, room / 2));
   }
 
+  /// What the picture takes above the question, with the space under it.
+  ///
+  /// Nothing, for no picture, where it would push the heading out of the half
+  /// that [_roomToRecord] leaves it - half a screen, or a small one with large
+  /// text. **Allow** would be there with nothing to say what is allowed.
+  double _overQuestion(BuildContext context, double room, bool short) {
+    final picture = _sceneHeight(short) + _underPicture;
+    if (!_asksToRecord) return picture;
+    final heading = _Title.lineOf(MediaQuery.textScalerOf(context));
+    return room / 2 < picture + heading ? 0 : picture;
+  }
+
+  static const double _underPicture = 14;
+
   /// Two sizes of it, each a whole number of its own pixels.
-  Widget _scene(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxWidth: kLadybirdWidth * (_short(context) ? 1 : 2),
-    ),
+  double _sceneHeight(bool short) => kLadybirdHeight * (short ? 1 : 2);
+
+  Widget _scene(bool short) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: _sceneHeight(short)),
     child: LadybirdScene(key: _picture, answer: _answer),
   );
 
-  Widget _body(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Center(child: _scene(context)),
-      const SizedBox(height: 14),
-      _Swap(
-        answered: _answer != null,
-        alignment: Alignment.topCenter,
-        question: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const _Question(),
-            const SizedBox(height: 8),
-            _rows(context),
+  Widget _body(BuildContext context, bool short, {required bool pictured}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (pictured) ...[
+            Center(child: _scene(short)),
+            const SizedBox(height: _underPicture),
           ],
-        ),
-        answer: Padding(
-          padding: const EdgeInsets.only(top: 20),
-          child: _thanks(context),
-        ),
-      ),
-    ],
-  );
+          _Swap(
+            answered: _answer != null,
+            alignment: Alignment.topCenter,
+            question: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _Question(),
+                const SizedBox(height: 8),
+                _rows(context),
+              ],
+            ),
+            answer: Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: _thanks(context),
+            ),
+          ),
+        ],
+      );
 
-  Widget _wideBody(BuildContext context) => Column(
+  Widget _wideBody(BuildContext context, bool short) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Row(
         children: [
-          _scene(context),
+          _scene(short),
           const SizedBox(width: 20),
           Expanded(
             child: _Swap(
@@ -462,13 +491,19 @@ class _Swap extends StatelessWidget {
 class _Question extends StatelessWidget {
   const _Question();
 
+  static const double _gap = 6;
+
+  /// The height of the heading and the first line under it.
+  static double startOf(TextScaler text) =>
+      _Title.lineOf(text) + _gap + _Body.lineOf(text);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     mainAxisSize: MainAxisSize.min,
     children: [
       _Title(context.l10n.diagnosticsConsentTitle),
-      const SizedBox(height: 6),
+      const SizedBox(height: _gap),
       _Body(context.l10n.diagnosticsConsentBody),
     ],
   );
@@ -530,16 +565,13 @@ class _Footer extends StatelessWidget {
           ],
         ),
         if (short)
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: change,
-              ),
-              policy,
-            ],
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [change, policy],
+            ),
           )
         else ...[
           const SizedBox(height: 10),
@@ -629,6 +661,11 @@ class _Title extends StatelessWidget {
   final String text;
   final TextAlign? textAlign;
 
+  static const double _size = 25;
+  static const double _height = 1.05;
+
+  static double lineOf(TextScaler text) => text.scale(_size) * _height;
+
   @override
   Widget build(BuildContext context) => Text(
     text,
@@ -637,8 +674,8 @@ class _Title extends StatelessWidget {
       fontFamily: kPixelFontFamily,
       fontFamilyFallback: kPixelFontFallback,
       color: context.appColors.dialogText,
-      fontSize: 25,
-      height: 1.05,
+      fontSize: _size,
+      height: _height,
     ),
   );
 }
@@ -649,14 +686,19 @@ class _Body extends StatelessWidget {
   final String text;
   final TextAlign? textAlign;
 
+  static const double _size = 14;
+  static const double _height = 1.45;
+
+  static double lineOf(TextScaler text) => text.scale(_size) * _height;
+
   @override
   Widget build(BuildContext context) => Text(
     text,
     textAlign: textAlign,
     style: TextStyle(
       color: context.appColors.textSecondary,
-      fontSize: 14,
-      height: 1.45,
+      fontSize: _size,
+      height: _height,
     ),
   );
 }

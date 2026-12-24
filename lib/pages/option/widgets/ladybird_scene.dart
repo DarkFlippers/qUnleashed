@@ -75,7 +75,7 @@ LadybirdFrame ladybirdFrameAt({
 
 /// The size of the scene, which is the size of a Flipper's screen.
 const int kLadybirdWidth = 128;
-const int _height = 64;
+const int kLadybirdHeight = 64;
 
 const int _stepMs = 90;
 const int _farWidth = 256;
@@ -197,7 +197,7 @@ class _LadybirdSceneState extends State<LadybirdScene>
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: AspectRatio(
-      aspectRatio: kLadybirdWidth / _height,
+      aspectRatio: kLadybirdWidth / kLadybirdHeight,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: RepaintBoundary(
@@ -255,7 +255,7 @@ class _ScenePainter extends CustomPainter {
     final sprites = this.sprites;
     if (sprites == null) return;
 
-    canvas.scale(size.width / kLadybirdWidth, size.height / _height);
+    canvas.scale(size.width / kLadybirdWidth, size.height / kLadybirdHeight);
     void draw(ui.Image image, int x, int y) =>
         canvas.drawImage(image, Offset(x.toDouble(), y.toDouble()), _pixels);
 

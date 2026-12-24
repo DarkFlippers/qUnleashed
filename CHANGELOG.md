@@ -24,4 +24,4 @@
 - Fixed: **An upload, a copy or a move asks before it replaces a file whose name differs only in upper and lower case, and no longer replaces files without asking when the folder they go into can't be read** (by @mishamyte | PR #726)
 - Fixed: **Duplicating a key in the Archive never replaces another file, and a file skipped in the replace dialog is no longer counted as copied or moved** (by @mishamyte | PR #726)
 - Fixed: **Moving a folder deletes only the files it has moved, and no longer one it could not see, such as a file with a Cyrillic name** (by @mishamyte | PR #726)
-- Telemetry: **The window that asks about reports always shows the screen recording switch, and starts it on unless you had turned the recording off** (by @mishamyte)
+- Telemetry: **On a phone, the window that asks about reports shows the screen recording switch without scrolling, and starts it on unless you had turned the recording off** (by @mishamyte)

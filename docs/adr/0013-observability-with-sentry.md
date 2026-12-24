@@ -253,18 +253,19 @@ switch was moved, so a `false` there is somebody's no - and where the store did
 not open to say, the switch starts off as well.
 
 Nothing is recorded or sent before **Allow**, the row says in its own words what
-a recording is, and one tap on it turns the recording off. What the window says
-after the answer names the recording either way. **The switch is on the screen
-whenever Allow is**: its row does not scroll with the rest, and where height is
-short the picture is halved for it. Before that, a 360x640 phone and any phone
-on its side had **Allow** on the screen and the recording below the fold.
+a recording is, and one tap on it turns the recording off. After **Allow** the
+window says whether the recording is on. **The switch is on the screen whenever
+Allow is**: its row does not scroll with the rest, and where height is short the
+picture is halved for it, or left out. Before that, a 360x640 phone and any
+phone on its side had **Allow** on the screen and the switch below the fold.
 
 It was built starting off, for one day, and the case for that has not gone
 away. The footing is consent, and the EU's court held that a pre-ticked box is
 not consent (Planet49, C-673/17) - in a case that also had a button to press
 next to the box. **Decided on 2026-12-25 with that risk known and accepted**:
 the price of starting off was fewer recordings. If it is challenged, what moves
-is `_replay` in `diagnostics_notice.dart`, and the rest of §1 stands without it.
+is `DiagnosticsSettings.offerReplay`, which the switch starts from, and the rest
+of §1 stands without it.
 
 **Don't allow** stores it as off, whatever it showed, so turning sharing on in
 Settings a month later does not start a recording along with it.
