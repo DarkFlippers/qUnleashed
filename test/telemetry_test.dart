@@ -17,7 +17,10 @@ import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
+import 'refusing_prefs.dart';
 import 'sentry_capture.dart';
+import 'unopenable_prefs.dart';
 
 /// Full SHAs, because that is what the define carries and what a tag has to
 /// hold: the seven-character form is for a person reading a line, not for a
@@ -44,27 +47,24 @@ BuildStamp _stamp({
 
 TelemetryPlan _plan({
   String dsn = 'https://key@o1.ingest.de.sentry.io/2',
-  bool shareLogs = true,
+  bool? consent = true,
   bool shareReplay = true,
   BuildStamp? stamp,
 }) => TelemetryPlan(
   dsn: dsn,
-  shareLogs: shareLogs,
+  consent: consent,
   shareReplay: shareReplay,
   stamp: stamp ?? _stamp(),
 );
 
 void main() {
   group('whether anything is sent', () {
-    test('a DSN and the switch on is the only combination that reports', () {
-      expect(_plan().enabled, isTrue);
+    test('a DSN and a yes is the only combination that reports', () {
       expect(_plan().why, isNull);
     });
 
     test('no DSN compiled in says so rather than failing', () {
-      final plan = _plan(dsn: '');
-      expect(plan.enabled, isFalse);
-      expect(plan.why, contains('no DSN'));
+      expect(_plan(dsn: '').why, contains('no DSN'));
     });
 
     test('the switch off is reported as the switch, not as a missing DSN', () {
@@ -72,13 +72,18 @@ void main() {
       // a DSN to, which is every local run, and the other is the user's
       // answer. A single "not reporting" would make a developer go looking
       // for a define they had already passed.
-      final plan = _plan(shareLogs: false);
-      expect(plan.enabled, isFalse);
-      expect(plan.why, contains('Settings'));
+      expect(_plan(consent: false).why, contains('Settings'));
     });
 
-    test('no DSN wins over the switch, because it is the cheaper answer', () {
-      expect(_plan(dsn: '', shareLogs: false).why, contains('no DSN'));
+    test('a user nobody has asked is told apart from one who said no', () {
+      // Both send nothing. What differs is what somebody reading the log of a
+      // silent build should do about it.
+      expect(_plan(consent: null).why, contains('not answered'));
+    });
+
+    test('no DSN wins over the answer, because it is the cheaper one', () {
+      expect(_plan(dsn: '', consent: false).why, contains('no DSN'));
+      expect(_plan(dsn: '', consent: null).why, contains('no DSN'));
     });
   });
 
@@ -149,7 +154,7 @@ void main() {
     test('the plan carries the path it was given', () {
       final plan = TelemetryPlan(
         dsn: 'https://key@o1.ingest.de.sentry.io/2',
-        shareLogs: true,
+        consent: true,
         shareReplay: true,
         stamp: _stamp(),
         nativeDatabasePath: '/support/sentry-native',
@@ -197,64 +202,255 @@ void main() {
     });
   });
 
-  group('the switch', () {
-    setUp(() {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-    });
+  group('the answer', () {
+    setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    test('is on before anything has been read', () {
-      // The value a build starts with, which is the one that holds when the
-      // store will not open at all.
-      expect(DiagnosticsSettings().shareLogs, isTrue);
-    });
-
-    test('is on after a read of a store that has never been written', () async {
+    Future<DiagnosticsSettings> read(Map<String, Object> stored) async {
+      SharedPreferences.setMockInitialValues(stored);
       final settings = DiagnosticsSettings();
       await settings.load();
+      return settings;
+    }
+
+    test('nothing is shared before anything has been read', () {
+      final settings = DiagnosticsSettings();
+      expect(settings.consent, isNull);
+      expect(settings.shareLogs, isFalse);
+      expect(settings.shareReplay, isFalse);
+    });
+
+    test('nor after a read of a store that has never been written', () async {
+      final settings = await read({});
       expect(settings.loaded, isTrue);
-      expect(settings.shareLogs, isTrue);
-    });
-
-    test('reads back what was turned off', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
-      });
-      final settings = DiagnosticsSettings();
-      await settings.load();
+      expect(settings.consent, isNull);
       expect(settings.shareLogs, isFalse);
     });
 
-    test('a stored value of the wrong type leaves reporting on', () async {
-      // PrefsReader's whole reason for existing: one key stored as the wrong
-      // type must not decide the setting. The direction matters here - the
-      // fallback is on, so a corrupt store does not silently stop reporting.
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': 'nope',
-      });
-      final settings = DiagnosticsSettings();
-      await settings.load();
-      expect(settings.shareLogs, isTrue);
+    test('an answer to the old notice is not an answer to this one', () async {
+      // Both ways round: that notice said sharing was already on, so neither
+      // leaving it nor turning it off answered what is asked now.
+      for (final old in [true, false]) {
+        final settings = await read({
+          'diagnostics.share_logs': old,
+          'diagnostics.notice_shown': true,
+        });
+        expect(settings.consent, isNull, reason: 'share_logs was $old');
+      }
     });
 
-    test('turning it off notifies, and persists', () async {
+    test('reads back either answer', () async {
+      expect((await read(answeredYes)).consent, isTrue);
+      expect((await read(answeredNo)).consent, isFalse);
+    });
+
+    test('a stored value of the wrong type is a question again', () async {
+      final settings = await read({'diagnostics.consent': 'yes'});
+      expect(settings.consent, isNull);
+      expect(settings.shareLogs, isFalse);
+    });
+
+    test('a store that will not open is a question again', () async {
+      useUnopenablePrefs();
       final settings = DiagnosticsSettings();
       await settings.load();
+      expect(settings.loaded, isFalse, reason: 'the read really did fail');
+      expect(settings.shareLogs, isFalse);
+    });
+
+    test('Allow stores both halves, and says so once', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = await read({});
+      // What `Telemetry` sees from inside the notification is what it starts
+      // with, so it is what each half has to be right about.
+      final seen = <(bool, bool)>[];
+      settings.addListener(
+        () => seen.add((settings.shareLogs, settings.shareReplay)),
+      );
+
+      await settings.answer(allow: true, replay: false);
+
+      expect(seen, [(true, false)]);
+      expect(await onDisk(), {
+        'diagnostics.consent': true,
+        'diagnostics.record_screen': false,
+      });
+    });
+
+    test(
+      'refusing refuses the recording too, whatever its switch said',
+      () async {
+        // Or turning sharing on in Settings a month later would start one.
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        final settings = await read({});
+
+        await settings.answer(allow: false, replay: true);
+        await settings.setShareLogs(true);
+
+        expect(settings.shareReplay, isFalse);
+        expect(await onDisk(), {
+          'diagnostics.consent': true,
+          'diagnostics.record_screen': false,
+        });
+      },
+    );
+
+    test('a desktop is not asked about a recording and stores none', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final settings = await read({});
+
+      await settings.answer(allow: true, replay: true);
+
+      expect(settings.shareReplay, isFalse);
+      expect(await onDisk(), {'diagnostics.consent': true});
+    });
+
+    test('a yes to a recording from before the question starts none', () async {
+      // Reached in Settings, with the window gone and nothing answered in it.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = await read({'diagnostics.share_replay': true});
+
+      await settings.setShareLogs(true);
+
+      expect(settings.shareReplay, isFalse);
+    });
+
+    test('a consent nobody gave the recording to does not record', () async {
+      final settings = await read({'diagnostics.consent': true});
+      expect(settings.shareLogs, isTrue);
+      expect(settings.shareReplay, isFalse);
+    });
+
+    test('a recording choice that would not store leaves the question open, '
+        'or the next launch would record who said no', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      useRefusingPrefs({
+        'diagnostics.record_screen': true,
+      }, 'diagnostics.record_screen');
+      final settings = DiagnosticsSettings();
+      await settings.load();
+
+      await settings.answer(allow: true, replay: false);
+      expect(settings.answerLost, isTrue);
+
+      SharedPreferences.resetStatic();
+      expect(await onDisk(), {'diagnostics.record_screen': true});
+    });
+
+    test(
+      'a no is stored even where its recording choice was refused',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        useRefusingPrefs(answeredYes, 'diagnostics.record_screen');
+        final settings = DiagnosticsSettings();
+
+        await settings.answer(allow: false, replay: false);
+
+        expect((await onDisk())['diagnostics.consent'], isFalse);
+        expect(settings.answerLost, isFalse);
+      },
+    );
+
+    test('an answer that was lost is not, once a later one stores', () async {
+      useRefusingPrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      await settings.answer(allow: true, replay: true);
+      expect(settings.answerLost, isTrue);
+
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      SharedPreferences.resetStatic();
+      await settings.setShareLogs(false);
+      expect(settings.answerLost, isFalse);
+    });
+
+    test('off from Settings outlives a read that finds an older yes', () async {
+      useUnopenablePrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      await settings.setShareLogs(false);
+
+      SharedPreferences.setMockInitialValues(answeredYes);
+      SharedPreferences.resetStatic();
+      await settings.load();
+
+      expect(settings.loaded, isTrue, reason: 'or this proves nothing');
+      expect(settings.consent, isFalse);
+    });
+
+    test('an answer that stored is not called lost', () async {
+      final settings = await read({});
+      await settings.answer(allow: true, replay: true);
+      expect(settings.answerLost, isFalse);
+    });
+
+    test('turning it off outlives a yes that is still being written', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = await read({});
+
+      await Future.wait([
+        settings.answer(allow: true, replay: true),
+        settings.setShareLogs(false),
+      ]);
+
+      expect(settings.consent, isFalse);
+      expect((await onDisk())['diagnostics.consent'], isFalse);
+    });
+
+    test('no recording without sharing, whatever is stored', () async {
+      final settings = await read({
+        'diagnostics.consent': false,
+        'diagnostics.record_screen': true,
+      });
+      expect(settings.shareReplay, isFalse);
+      // The choice itself is kept for when sharing is turned on again.
+      await settings.setShareLogs(true);
+      expect(settings.shareReplay, isTrue);
+    });
+
+    test('an answer outlives a read that finishes after it', () async {
+      // The store would not open at launch, the question was asked anyway, and
+      // the next read is the one `Telemetry.start` makes from inside the tap -
+      // ahead of the write.
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = DiagnosticsSettings();
+      late Future<void> reading;
+      settings.addListener(() => reading = settings.load());
+
+      final answering = settings.answer(allow: true, replay: true);
+      await reading;
+      expect(settings.shareLogs, isTrue);
+      expect(settings.shareReplay, isTrue);
+
+      await answering;
+      expect(await onDisk(), answeredYes);
+    });
+
+    test('the Settings switch moves the same key, and notifies', () async {
+      final settings = await read(answeredYes);
       var notified = 0;
       settings.addListener(() => notified += 1);
 
       await settings.setShareLogs(false);
-      expect(notified, 1);
-      expect(settings.shareLogs, isFalse);
 
-      final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool('diagnostics.share_logs'), isFalse);
+      expect(notified, 1);
+      expect(settings.consent, isFalse);
+      expect((await onDisk())['diagnostics.consent'], isFalse);
+    });
+
+    test('and is an answer where there was none', () async {
+      // Off is where it already stood, so this is the direction a guard on
+      // the value it shows would swallow.
+      final settings = await read({});
+      await settings.setShareLogs(false);
+      expect(settings.consent, isFalse);
+      expect(await onDisk(), {'diagnostics.consent': false});
     });
 
     test('setting it to what it already is notifies nobody', () async {
       // `Telemetry` reconciles from this notification, so a redundant one
       // would close and reopen the SDK on every unrelated rebuild.
-      final settings = DiagnosticsSettings();
-      await settings.load();
+      final settings = await read(answeredYes);
       var notified = 0;
       settings.addListener(() => notified += 1);
       await settings.setShareLogs(true);
@@ -308,8 +504,8 @@ void main() {
         ],
       );
       final crumb = scrubEvent(event).breadcrumbs!.single;
-      expect(crumb.message, r'read ~\log.txt');
-      expect(crumb.data?['path'], r'~\log.txt');
+      expect(crumb.message, r'read ~\<name>.txt');
+      expect(crumb.data?['path'], r'~\<name>.txt');
       // Left alone rather than stringified: a scrubber that rewrites types is
       // a scrubber that changes what the event means.
       expect(crumb.data?['bytes'], 12);
@@ -345,9 +541,6 @@ void main() {
       final log = SentryLog(
         timestamp: DateTime.utc(2026),
         level: SentryLogLevel.error,
-        // No space in the name on purpose: the bare-name rule's documented
-        // under-reach on spaces is `scrub_test.dart`'s subject, not this
-        // hook's.
         body: r'[CLI] could not open C:\Users\Myte\badge.nfc',
         attributes: const <String, SentryAttribute>{},
       );

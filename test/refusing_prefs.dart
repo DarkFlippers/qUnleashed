@@ -14,7 +14,10 @@ import 'package:shared_preferences_platform_interface/types.dart';
 /// Through the platform interface for the same reason [useUnopenablePrefs] is:
 /// `setMockInitialValues` can only describe preferences that write
 /// successfully.
-void useRefusingPrefs([Map<String, Object> initial = const {}]) {
+///
+/// [only] refuses to set that one key and takes every other, for a setting that
+/// is stored in two writes.
+void useRefusingPrefs([Map<String, Object> initial = const {}, String? only]) {
   SharedPreferencesStorePlatform.instance = _RefusingStore({
     // The legacy API asserts every key a store hands back starts with
     // `flutter.` and strips it, so a store answering in app keys fails the
@@ -23,7 +26,7 @@ void useRefusingPrefs([Map<String, Object> initial = const {}]) {
     // already-prefixed key does not become `flutter.flutter.x`.
     for (final e in initial.entries)
       e.key.startsWith('flutter.') ? e.key : 'flutter.${e.key}': e.value,
-  });
+  }, only == null || only.startsWith('flutter.') ? only : 'flutter.$only');
   SharedPreferences.resetStatic();
   addTearDown(() {
     SharedPreferences.setMockInitialValues(const {});
@@ -36,13 +39,17 @@ void useRefusingPrefs([Map<String, Object> initial = const {}]) {
 /// The read half is inherited rather than written out: the parent filters on
 /// prefix and allow-list the way a real store does, and the three refusals
 /// below are the only methods that mutate, so every read path stays honest
-/// and every write path answers `false`.
+/// and every write path answers `false` - or, given [only], just that key's.
 class _RefusingStore extends InMemorySharedPreferencesStore {
-  _RefusingStore(super.data) : super.withData();
+  _RefusingStore(super.data, this.only) : super.withData();
+
+  final String? only;
 
   @override
   Future<bool> setValue(String valueType, String key, Object value) async =>
-      false;
+      only != null &&
+      key != only &&
+      await super.setValue(valueType, key, value);
 
   @override
   Future<bool> remove(String key) async => false;

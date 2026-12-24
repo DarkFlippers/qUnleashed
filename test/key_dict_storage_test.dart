@@ -4,6 +4,9 @@ import 'package:flipperlib/flipperlib.dart'
     show FlipperRpcStorageNotExistException, Main;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
+
+import 'kept_lines.dart';
 
 Future<List<int>> _notExist(String path) async =>
     throw FlipperRpcStorageNotExistException(Main());
@@ -440,6 +443,36 @@ void _widthGroup() {
             'from the card, and from the copy beside it, with one caught line '
             'as the only record.',
       );
+    });
+
+    test('and is reported by its width, never by what it says', () async {
+      // Sent with every other kept line, and the user is told that keys are
+      // not: eleven of a key's twelve characters are the key.
+      recordKeptLines();
+      const short = 'A0A1A2A3A4A';
+      final device = _device({
+        mfClassicKeyDict.user:
+            'FFFFFFFFFFFF\n$short\r\n${'B' * 32}\n${'C\n' * 4}',
+      });
+      final storage = KeyDictStorage.withSeams(
+        paths: mfClassicKeyDict,
+        reader: device.reader,
+        writer: device.writer,
+        deleter: device.deleter,
+      );
+
+      await storage.load();
+
+      // As it is sent: which dictionary it was says whether the line came with
+      // the firmware or with an edit.
+      final line = Scrub.outbound(keptAbout('not treated').single);
+      expect(
+        line,
+        contains('mf_classic_dict_user.nfc: 6 line(s) are not 12 hex'),
+      );
+      expect(line, endsWith('the first of length 11, 32, 1, 1, 1'));
+      expect(line, isNot(contains(short)));
+      expect(line, isNot(contains('BBBB')));
     });
 
     test('and is in the copy, which is what the copy is for', () async {

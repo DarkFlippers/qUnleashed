@@ -1,14 +1,13 @@
 // `Telemetry.start`, `stop` and the switch that drives them — ADR 0013 §1.
 //
 // None of this could run before. `QU_SENTRY_DSN` is a `String.fromEnvironment`
-// and no `--dart-define` reaches `flutter test`, so `TelemetryPlan.enabled`
-// was false in every run and `start()` returned at its own guard. Three
+// and no `--dart-define` reaches `flutter test`, so `TelemetryPlan.why`
+// named a reason in every run and `start()` returned at its own guard. Three
 // blocking bugs shipped in that blind spot and a review found all three:
 //
 //  * the `_reconcile` listener went on inside `start()`'s success block and
 //    came off in `stop()`, which made the switch one-way, once, per process -
-//    the §1 notice's **Turn it off** removed it, so turning it back on did
-//    nothing;
+//    turning it off removed it, so turning it back on did nothing;
 //  * a `start()` that threw after `Sentry.init` left a live hub with
 //    `_running == false`, so `stop()` refused to run and reporting could not
 //    be turned off at all;
@@ -21,7 +20,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart' show FlipperLogLevel, Log;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
-import 'package:flutter/widgets.dart' show SizedBox, Widget;
+import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
@@ -32,9 +31,12 @@ import 'package:qunleashed/services/telemetry/telemetry.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'diagnostics_prefs.dart';
 import 'kept_lines.dart';
 import 'native_install_id.dart';
 import 'quiet_log.dart';
+import 'refusing_prefs.dart';
+import 'unopenable_prefs.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
@@ -215,7 +217,7 @@ void main() {
   late DiagnosticsSettings settings;
 
   setUp(() {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    SharedPreferences.setMockInitialValues(answeredYes);
     sdk = _FakeSdk();
     settings = DiagnosticsSettings();
   });
@@ -321,10 +323,129 @@ void main() {
       expect(keptLines.where((l) => l.contains('no DSN')), hasLength(1));
     });
 
-    test('the switch being off installs nothing', () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
+    test('nothing is brought up before there is an answer', () async {
+      // The gate. `_initCore` awaits this on both entry points, so it is also
+      // the whole of what the home-screen widget's isolate does about it.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+      expect(installedSinks, isEmpty);
+      expect(keptLines.where((l) => l.contains('not answered')), hasLength(1));
+    });
+
+    test('nor where the store will not open, whatever is in it', () async {
+      useUnopenablePrefs();
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+      expect(installedSinks, isEmpty);
+    });
+
+    test(
+      'Allow brings it up over such a store, and the report says why it will '
+      'be asked again',
+      () async {
+        recordKeptLines();
+        useUnopenablePrefs();
+        final telemetry = build();
+
+        final printed = await printedAsync(() async {
+          await telemetry.start();
+          await settings.answer(allow: true, replay: true);
+          await pumpEventQueue();
+        });
+
+        expect(telemetry.running, isTrue);
+        expect(
+          printed.where(
+            (l) =>
+                l.contains('the answer was not stored') &&
+                l.contains('would not open'),
+          ),
+          hasLength(onConsole),
+        );
+        expect(keptAbout('going by the answer given in this run'), isNotEmpty);
+      },
+    );
+
+    test('Allow brings it up, with the recording as it was left', () async {
+      for (final replay in [true, false]) {
+        SharedPreferences.setMockInitialValues(<String, Object>{});
+        sdk = _FakeSdk();
+        settings = DiagnosticsSettings();
+        final telemetry = build();
+        await quietlyAsync(telemetry.start);
+
+        await settings.answer(allow: true, replay: replay);
+        await pumpEventQueue();
+
+        expect(telemetry.running, isTrue);
+        // One entry: a second would be a restart, which is a recorder that
+        // came up for somebody who had switched it off.
+        expect(sdk.rates, [replay ? 1.0 : 0.0]);
+        expect(sdk.closes, 0);
+        await telemetry.closeForExit();
+      }
+    });
+
+    test('an answer the store refused is reported once something can be sent', () async {
+      // The store's own line is written before there is anything to send it, so
+      // somebody asked at every launch was somebody nobody heard about.
+      recordKeptLines();
+      useRefusingPrefs();
+      final telemetry = build();
+
+      final printed = await printedAsync(() async {
+        await telemetry.start();
+        await settings.answer(allow: true, replay: true);
+        await pumpEventQueue();
       });
+
+      expect(telemetry.running, isTrue);
+      bool isIt(String line) => line.contains('the answer was not stored');
+      expect(printed.where(isIt), hasLength(onConsole));
+      // And after `Telemetry` had put its own sink in this recorder's place.
+      expect(keptLines.where(isIt), isEmpty);
+      expect(keptAbout('did not persist'), isNotEmpty);
+    });
+
+    test('and so is a yes from Settings', () async {
+      recordKeptLines();
+      useRefusingPrefs(answeredNo);
+      final telemetry = build();
+
+      final printed = await printedAsync(() async {
+        await telemetry.start();
+        await settings.setShareLogs(true);
+        await pumpEventQueue();
+      });
+
+      expect(telemetry.running, isTrue);
+      expect(
+        printed.where((l) => l.contains('the answer was not stored')),
+        hasLength(onConsole),
+      );
+    });
+
+    test("Don't allow brings nothing up", () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      await settings.answer(allow: false, replay: true);
+      await pumpEventQueue();
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+    });
+
+    test('the switch being off installs nothing', () async {
+      SharedPreferences.setMockInitialValues(answeredNo);
       final telemetry = build();
       await quietlyAsync(telemetry.start);
 
@@ -401,7 +522,8 @@ void main() {
 
     test('the replay switch off leaves the error rate at zero', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_replay': false,
+        ...answeredYes,
+        'diagnostics.record_screen': false,
       });
 
       await build().start();
@@ -418,7 +540,8 @@ void main() {
       // move while the app runs, and a rule added only on the recording path
       // would be the one missing from the build that starts recording.
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_replay': false,
+        ...answeredYes,
+        'diagnostics.record_screen': false,
       });
 
       await build().start();
@@ -634,22 +757,70 @@ void main() {
     // compiled out of release builds by `RuntimeChecker.kDebugMode`. So the
     // switch would say replay is on and nothing would ever be recorded, with
     // no line anywhere.
-    test('puts the recorder above the app when there is a DSN', () {
+    testWidgets('puts the recorder above the app when there is a DSN', (
+      tester,
+    ) async {
       const child = SizedBox.shrink();
-      final wrapped = build().wrap(child);
+      await tester.pumpWidget(build().wrap(child));
 
-      expect(wrapped, isA<SentryScreenshotWidget>());
-      expect((wrapped as SentryScreenshotWidget).child, same(child));
-    });
-
-    test('is SentryScreenshotWidget and not SentryWidget', () {
+      final recorder = tester.widget<SentryScreenshotWidget>(
+        find.byType(SentryScreenshotWidget),
+      );
+      expect(recorder.child, same(child));
       // `SentryWidget` is what every SDK example reaches for, and it also
       // mounts `SentryUserInteractionWidget` - which turns on a breadcrumb
       // carrying ten ancestors' labels past a scrubber that only rewrites
       // top-level strings, and a transaction per tap at `tracesSampleRate`
       // 1.0. `options.dart` pins both flags off; this is the other half of
       // that, and it is a one-word edit away from being undone.
-      expect(build().wrap(const SizedBox.shrink()), isNot(isA<SentryWidget>()));
+      expect(find.byType(SentryWidget), findsNothing);
+    });
+
+    testWidgets('tells the recorder the size of the window after a start that '
+        'comes from an answer', (tester) async {
+      // What `ReplayIntegration` does inside init: it registers for the next
+      // build, because init has just forgotten the last one. With no build
+      // there was no size, and on Android no recording, while the window said
+      // reports were on with one.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final sizes = <Size?>[];
+      var builds = 0;
+      final telemetry = build(
+        init: (configure) async {
+          await sdk.init(configure);
+          // ignore: invalid_use_of_internal_member
+          SentryScreenshotWidget.reset();
+          // ignore: invalid_use_of_internal_member
+          SentryScreenshotWidget.onBuild((status, _) {
+            sizes.add(status.size);
+            return true;
+          });
+        },
+      );
+      // ignore: invalid_use_of_internal_member
+      addTearDown(SentryScreenshotWidget.reset);
+      await tester.runAsync(telemetry.start);
+      await tester.pumpWidget(
+        telemetry.wrap(
+          Builder(
+            builder: (_) {
+              builds++;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(telemetry.running, isFalse);
+
+      await tester.runAsync(() async {
+        await settings.answer(allow: true, replay: true);
+        await pumpEventQueue();
+      });
+      expect(telemetry.running, isTrue);
+      await tester.pump();
+
+      expect(sizes, [const Size(800, 600)]);
+      expect(builds, 1, reason: 'the app under it is not built again');
     });
 
     test('hands the app back untouched with no DSN', () {
@@ -723,7 +894,8 @@ void main() {
       // The other direction, which is the one that *starts* recording - and
       // the only one a user who switched replay off ever exercises again.
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_replay': false,
+        ...answeredYes,
+        'diagnostics.record_screen': false,
       });
       final telemetry = build();
       await telemetry.start();
@@ -794,6 +966,25 @@ void main() {
       expect(telemetry.running, isTrue);
     });
 
+    test('nor is turning sharing off during one', () async {
+      var toggled = false;
+      final telemetry = build(
+        init: (configure) async {
+          await sdk.init(configure);
+          if (toggled) return;
+          toggled = true;
+          await settings.setShareLogs(false);
+        },
+      );
+
+      await telemetry.start();
+      await pumpEventQueue();
+
+      expect(sdk.inits, 1);
+      expect(sdk.closes, 1, reason: 'the last word was no');
+      expect(telemetry.running, isFalse);
+    });
+
     test('the replay switch does nothing while sharing is off', () async {
       // Nothing is running for a replay to be attached to, so there is no
       // reason to bring an SDK up to tell it about one. The Diagnostics screen
@@ -805,8 +996,8 @@ void main() {
       // separate guards each make it a no-op and the case passed with the whole
       // replay branch deleted.
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
-        'diagnostics.share_replay': false,
+        'diagnostics.consent': false,
+        'diagnostics.record_screen': false,
       });
       final telemetry = build();
       await telemetry.start();
@@ -823,9 +1014,7 @@ void main() {
       // The mirror case: `start()` returned before the listener was ever
       // registered, so for a user who opted out last session the switch was
       // inert for the whole of the next one.
-      SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_logs': false,
-      });
+      SharedPreferences.setMockInitialValues(answeredNo);
       final telemetry = build();
       await telemetry.start();
       expect(telemetry.running, isFalse);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/telemetry/settings.dart';
@@ -18,9 +19,7 @@ import '../diagnostics_scope.dart';
 ///
 /// A `StatelessWidget` for the same reason: the page held state only to keep a
 /// snapshot of the log, and reads the switch through [DiagnosticsScope] so the
-/// row redraws when anything else changes it — the one-time notice's **Turn it
-/// off** being the case that matters, since that is dismissed over whatever
-/// screen is showing.
+/// row redraws when anything else changes it.
 ///
 /// What a user gives up is worth stating plainly, because it is real: with
 /// reporting off, or in a build with no DSN, nothing records a failure that the
@@ -45,15 +44,6 @@ class DiagnosticsSettingsPage extends StatelessWidget {
   /// are exhaustive but not *tied together*, so a row could take another row's
   /// subtitle and still compile. `device.dart` and `push.dart` in this folder
   /// already carry this shape.
-  ///
-  /// `guarded` in each `onChanged`, because `GroupedCardList`'s slots are a
-  /// [VoidCallback] and a `ValueChanged<bool>` - the future would otherwise be
-  /// dropped and a rejection would land as `[uncaught]` naming nothing.
-  /// `persistSetting` does not reject; CLAUDE.md and #23 are about not
-  /// depending on that. One line per switch, named for the state being moved
-  /// *to*: "turning sharing off" and "turning replay off" are different facts
-  /// about a privacy choice, and a report carrying the wrong one is worse than
-  /// one carrying neither.
   List<_Toggle> _toggles(BuildContext context, DiagnosticsSettings settings) {
     final l10n = context.l10n;
     return [
@@ -61,23 +51,47 @@ class DiagnosticsSettingsPage extends StatelessWidget {
         title: l10n.diagnosticsShareTitle,
         subtitle: l10n.diagnosticsShareSubtitle,
         value: settings.shareLogs,
-        onChanged: (next) => guarded(
-          '[Diagnostics] turning sharing ${next ? 'on' : 'off'}',
-          () => settings.setShareLogs(next),
-        ),
+        onChanged: (next) =>
+            _move(context, 'sharing', next, settings.setShareLogs),
       ),
       if (settings.shareLogs && DiagnosticsSettings.replaySupported)
         _Toggle(
           title: l10n.diagnosticsReplayTitle,
           subtitle: l10n.diagnosticsReplaySubtitle,
           value: settings.shareReplay,
-          onChanged: (next) => guarded(
-            '[Diagnostics] turning replay ${next ? 'on' : 'off'}',
-            () => settings.setShareReplay(next),
-          ),
+          onChanged: (next) =>
+              _move(context, 'replay', next, settings.setShareReplay),
         ),
     ];
   }
+
+  /// Moves a switch, and says so when **off** did not reach the disk.
+  ///
+  /// For most settings a refused write is a line in the log, because the screen
+  /// already shows what the user chose. Not here: the next launch reads whatever
+  /// yes is still stored and reports again, and turning reports off has just
+  /// closed what that line would have been sent through.
+  ///
+  /// `guarded`, because `GroupedCardList`'s slots are a [VoidCallback] and a
+  /// `ValueChanged<bool>` - the future would otherwise be dropped and a
+  /// rejection would land as `[uncaught]` naming nothing. `persistSetting` does
+  /// not reject; CLAUDE.md and #23 are about not depending on that. Named for
+  /// the switch and the state it is moved *to*: "turning sharing off" and
+  /// "turning replay off" are different facts about a privacy choice, and a
+  /// report carrying the wrong one is worse than one carrying neither.
+  Future<void> _move(
+    BuildContext context,
+    String what,
+    bool next,
+    Future<bool> Function(bool) store,
+  ) => guarded('[Diagnostics] turning $what ${next ? 'on' : 'off'}', () async {
+    if (await store(next) || next || !context.mounted) return;
+    context.showNotification(
+      context.l10n.diagnosticsOffNotStored,
+      type: QNotificationType.error,
+      duration: const Duration(seconds: 6),
+    );
+  });
 
   Widget _tile(BuildContext context, _Toggle row) {
     final colors = context.appColors;
@@ -102,13 +116,9 @@ class DiagnosticsSettingsPage extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 row.subtitle,
-                // Six and not four: the replay subtitle has to say that
-                // recording is continuous *and* what is hidden from it, and
-                // the second half is the one a user needs. Four lines fit the
-                // English and ellipsised the masking clause out of a longer
-                // translation.
-                maxLines: 6,
-                overflow: TextOverflow.ellipsis,
+                // As many lines as it takes. The last words of both are the
+                // promise: cut before "are never sent", the list in front of
+                // them reads as a list of what is.
                 style: TextStyle(
                   color: colors.textMuted,
                   fontSize: 12,
