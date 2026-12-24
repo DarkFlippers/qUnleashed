@@ -17,6 +17,7 @@ import '../../services/permissions/probes.dart';
 import '../../services/permissions/scope.dart';
 import '../../theme/theme.dart';
 import '../../pages/devices/device_scope.dart';
+import '../sensitive_surface.dart';
 import 'connection_error.dart';
 
 Future<FlipperDevice?> showConnectionDialog(
@@ -550,7 +551,7 @@ class _DeviceListItem extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  SensitiveText(
                     device.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

@@ -1,3 +1,4 @@
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 
 import 'package:flutter/material.dart';
@@ -81,7 +82,7 @@ class PaintDetailsPane extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: SensitiveText(
                     selected.project.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

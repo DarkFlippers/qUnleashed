@@ -131,6 +131,8 @@ A CI check enforces all of this, so a pull request that edits a translated file 
 ### Writing strings
 
 - Keep product names untranslated: **qUnleashed**, **Flipper**, **Flipper Zero**, and protocol names such as Sub-GHz, NFC, RFID, iButton.
+- After adding or removing a key, or changing its placeholders, run `dart run tool/app_text.dart` and commit the file it writes, or `app_text_test` fails. It is the list of the app's own texts, which a screen recording shows while everything else is masked.
+- A number placeholder (`int`, `num`, `double`) puts its message on that list, whatever the number is. One that says something about the user or a tag - a card number, a counter, a coordinate - has to be a `String`, which keeps the message masked.
 - Give every new key an `@key` description saying where it appears and, for a bare word, whether it is a verb or a noun. Translators see only the string and that description.
 - Name placeholders for what they hold (`{fileName}`, not `{arg0}`); the name is shown to translators.
 - Say **tag** for the NFC or RFID object a Flipper or a reader works with: it can be a card, a key fob or a sticker. **Card** is the SD card, or a UI card in an `@key` description. Keys that say Card, such as `rkwReadCard`, keep their names: renaming one deletes its translations in Crowdin.

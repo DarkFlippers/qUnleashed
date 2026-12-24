@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 
@@ -200,7 +201,7 @@ class _IrInfraredsPageState extends State<IrInfraredsPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          SensitiveText(
                             f.fileName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -211,7 +212,7 @@ class _IrInfraredsPageState extends State<IrInfraredsPage> {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(
+                          SensitiveText(
                             f.folderName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -7,6 +7,7 @@ import '../../components/archive/category.dart';
 import '../../components/archive/models/key.dart';
 import '../../components/filelist/empty_view.dart';
 import '../../components/navigation.dart';
+import '../../components/sensitive_surface.dart';
 import '../../services/guarded.dart';
 import '../../services/localization/l10n.dart';
 import '../../services/logging.dart';
@@ -135,7 +136,7 @@ class _MfcDumpPickerPageState extends State<MfcDumpPickerPage> {
         itemBuilder: (context, i) {
           final key = shown[i];
           return ListTile(
-            title: Text(
+            title: SensitiveText(
               key.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

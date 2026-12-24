@@ -678,7 +678,7 @@ void main() {
 
       /// The box the notes scroll in.
       Finder box() => find.ancestor(
-        of: find.byType(ChangelogRenderer),
+        of: find.byType(ReleaseNotes),
         matching: find.byType(SingleChildScrollView),
       );
 
@@ -686,7 +686,7 @@ void main() {
           'the link out to the whole changelog', (tester) async {
         serve(short);
         await openPrompt(tester);
-        expect(find.byType(ChangelogRenderer), findsOneWidget);
+        expect(find.byType(ReleaseNotes), findsOneWidget);
         expect(
           find.textContaining('Recover the keys', findRichText: true),
           findsOneWidget,
@@ -703,7 +703,7 @@ void main() {
 
       testWidgets('are left out for a release that has none', (tester) async {
         await openPrompt(tester);
-        expect(find.byType(ChangelogRenderer), findsNothing);
+        expect(find.byType(ReleaseNotes), findsNothing);
         expect(find.byType(Scrollbar), findsNothing);
       });
 
@@ -758,11 +758,11 @@ void main() {
         final held = server.holdNotes = Completer<void>();
         await tester.tap(find.byIcon(Icons.system_update_alt_rounded));
         await tester.pumpAndSettle();
-        expect(find.byType(ChangelogRenderer), findsNothing);
+        expect(find.byType(ReleaseNotes), findsNothing);
 
         held.complete();
         await tester.pumpAndSettle();
-        expect(find.byType(ChangelogRenderer), findsOneWidget);
+        expect(find.byType(ReleaseNotes), findsOneWidget);
       });
 
       testWidgets('stay while the update downloads', (tester) async {
@@ -772,7 +772,7 @@ void main() {
         await tester.tap(find.text(l10n.appUpdateInstall));
         await tester.pump();
         expect(find.text(l10n.appUpdateDownloadingPercent(100)), findsOne);
-        expect(find.byType(ChangelogRenderer), findsOneWidget);
+        expect(find.byType(ReleaseNotes), findsOneWidget);
         installer.gate!.complete();
       });
 
@@ -821,8 +821,8 @@ void main() {
           'while shown', (tester) async {
         serve(short);
         final c = await openPrompt(tester, brightness: Brightness.light);
-        final renderer = find.byType(ChangelogRenderer);
-        Color? drawn() => tester.widget<ChangelogRenderer>(renderer).textColor;
+        final renderer = find.byType(ReleaseNotes);
+        Color? drawn() => tester.widget<ReleaseNotes>(renderer).textColor;
         final light = tester.element(renderer).appColors.dialogText;
         expect(drawn(), light);
 
@@ -854,7 +854,7 @@ void main() {
         );
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
-        expect(find.byType(ChangelogRenderer), findsNothing);
+        expect(find.byType(ReleaseNotes), findsNothing);
         expect(find.textContaining('**Recover the keys**'), findsOneWidget);
         final kept = keptAbout('[AppUpdate] release notes render failed');
         expect(kept, hasLength(1));

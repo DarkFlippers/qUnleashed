@@ -17,3 +17,4 @@
 - Fixed: **Apps with a value in their manifest's defines, and settings apps, build on this computer as they do with ufbt** (by @mishamyte | PR #714)
 - Fixed: **A toolchain download cut short on Windows is downloaded again, instead of failing every install after it** (by @mishamyte | PR #714)
 - Telemetry: **Screen recordings no longer give away keys at the end of a list, under the text magnifier or through the hex keypad** (by @mishamyte | PR #719)
+- Telemetry: **Screen recordings show the app's own labels and icons, and still hide file names, tags and keys** (by @mishamyte | PR #720)

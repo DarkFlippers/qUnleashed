@@ -386,7 +386,7 @@ class _ReleaseNotesState extends State<_ReleaseNotes> {
   /// when rendering them throws.
   Widget _draw(QAppColors colors) {
     try {
-      return ChangelogRenderer(
+      return ReleaseNotes(
         html: (widget.renderHtml ?? buildChangelogHtml)(widget.notes),
         textColor: colors.dialogText,
         mutedColor: colors.dialogMuted,

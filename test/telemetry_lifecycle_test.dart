@@ -185,15 +185,17 @@ const kMaskedSurfaces = [
   'RawImage: mask unless in an Image',
 ];
 
-/// The two rules §6.4 installs in the other direction.
+/// The rules §6.4 installs in the other direction.
 ///
 /// Pinned with the same care and for a sharper reason: these are the only
-/// `unmask` rules in the app, and an `unmask` turned into a `mask` would put
-/// the grey boxes back over every button and tab - the state that made replay
-/// unusable in the first place, and one nothing else here would notice.
+/// ones in the app that show anything, and an `unmask` turned into a `mask`
+/// would put the grey boxes back over every button and tab - the state that
+/// made replay unusable in the first place. The last is a callback, so what it
+/// decides is `replay_masks_test.dart`'s.
 const kUnmaskedSurfaces = [
   'VisibleSurface: unmask',
-  'ButtonStyleButton: unmask',
+  'Icon: unmask',
+  'Text: mask unless it is the app\'s own',
 ];
 
 Iterable<String> maskingRules(SentryFlutterOptions options) =>
@@ -509,11 +511,11 @@ void main() {
     });
 
     test('unmasks the chrome, so a replay is legible', () async {
-      // The other half of the gate. The four rules above exist because
+      // The other half of the gate. The rules above exist because
       // `maskAllText` does *not* reach a `CustomPainter` or a `RenderBox`;
-      // these two exist because it reaches everything else, which is what
-      // made the first replays useless - a rectangle where each button, tab
-      // and title had been. These name what may be seen.
+      // these exist because it reaches everything else, which is what made
+      // the first replays useless - a rectangle where each button, tab and
+      // title had been. These name what may be seen.
       await build().start();
 
       expect(maskingRules(sdk.options!), containsAll(kUnmaskedSurfaces));

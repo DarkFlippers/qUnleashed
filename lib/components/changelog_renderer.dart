@@ -6,6 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 
 import 'remote_image.dart';
 import 'open_url.dart';
+import 'sensitive_surface.dart';
 
 String buildChangelogHtml(String data) {
   return _sanitizeHtml(
@@ -14,6 +15,19 @@ String buildChangelogHtml(String data) {
       extensionSet: md.ExtensionSet.gitHubWeb,
     ),
   );
+}
+
+/// The notes of a release, of the app or of a firmware: published for anyone
+/// to read, so a screen recording shows them. What a catalog app says about
+/// itself names the app, and stays with [ChangelogRenderer].
+class ReleaseNotes extends ChangelogRenderer with VisibleSurface {
+  const ReleaseNotes({
+    super.key,
+    required super.html,
+    super.textColor,
+    super.mutedColor,
+    super.compact,
+  });
 }
 
 class ChangelogRenderer extends StatelessWidget {

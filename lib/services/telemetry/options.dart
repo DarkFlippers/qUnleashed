@@ -6,7 +6,7 @@
 // state touched - which is why these are top-level functions rather than
 // methods.
 import 'package:flutter/material.dart'
-    show ButtonStyleButton, Image, RawImage, RawMagnifier;
+    show Icon, Image, RawImage, RawMagnifier, Text;
 import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:re_editor/re_editor.dart' show CodeEditor;
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -29,6 +29,7 @@ import 'package:xterm/xterm.dart' show TerminalView;
 // trusted.
 import '../../components/sensitive_surface.dart';
 import '../logging.dart';
+import 'app_text.dart';
 import 'plan.dart';
 import 'scrub_event.dart';
 
@@ -289,52 +290,38 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // could tell what the user had been doing. Five minutes of silent video is
   // not a diagnostic.
   //
-  // So the chrome is named instead, and only the chrome. The alternative -
-  // `maskAllText = false` plus a list of the sensitive surfaces - is the
-  // enumeration this file's masks already rejected once, and it fails the
-  // wrong way: a `Text` nobody thought of ships a card dump rather than a grey
-  // box. Here a surface nobody thought of simply stays masked. `VisibleSurface`
-  // carries the reasoning and the rule about subtrees.
+  // So what the app itself says is shown, and nothing else is. The
+  // alternative - `maskAllText = false` plus a list of the sensitive surfaces -
+  // is the enumeration this file's masks already rejected once, and it fails
+  // the wrong way: a `Text` nobody thought of ships a card dump rather than a
+  // grey box. Here a text nobody thought of simply stays masked.
   //
-  // `ButtonStyleButton` and not a mixin, because the Material buttons are the
-  // framework's. It is **wider than the four obvious ones** - `ElevatedButton`,
-  // `TextButton`, `FilledButton`, `OutlinedButton` - and the width is the part
-  // to carry forward: `theme.dart` sets `useMaterial3: true`, so an
-  // `IconButton` builds an `_IconButtonM3 extends ButtonStyleButton` and its
-  // subtree is unmasked as well. `SegmentedButton`, `MenuItemButton` and
-  // `DropdownMenu` each build a real `TextButton` inside, so they would be
-  // too; the app uses none of them today. Anyone auditing what this rule
-  // reaches has to walk `IconButton` as well as the four, which is how the
-  // example below was nearly missed - the update badge in
-  // `apps/manager/page.dart` is an `IconButton`.
-  //
-  // Checked before adding it, across that whole set: no button here renders
-  // anything but an l10n constant, a literal, or that badge's count. A button
-  // whose label interpolates a file name would be a leak, and so would a
-  // `SensitiveSurface` placed *inside* a button, since the unmask stops the
-  // walk before reaching it. Both are review matters rather than things the
-  // rule can see.
-  //
-  // **Not the app bar title.** It was the obvious next candidate and it is
-  // wrong: seven of its sixteen call sites pass something that is not a
-  // constant - `archive/editor/page.dart` and
-  // `tools/infrared/widgets/ir_file_viewer.dart` pass a filename,
-  // `tools/infrared/page.dart` a directory name,
-  // `tools/infrared/infrareds_page.dart` and `brands_page.dart` a brand or
-  // category from downloaded data, `apps/catalog/detail_page.dart` a catalog
-  // app's name, and `devices/widgets/firmware_changelog_page.dart` a version.
-  // One rule cannot tell those from the nine constants, so the title stays
-  // masked and a page that wants to be legible can mix `VisibleSurface` into
-  // a title widget of its own.
+  // There was a rule for `ButtonStyleButton` first, and it was wrong in both
+  // directions too: it showed whatever a button held, a file's name included,
+  // and left the titles, the settings and every list of tools a row of boxes.
+  // `AppText` asks the text and not the widget around it.
   //
   // `test/telemetry_lifecycle_test.dart` pins these by decision and not by
   // name, for the reason the file's own comment gives: `mask<T>()` and
   // `unmask<T>()` both append a rule named after the type, so an assertion on
-  // the name alone passes either way. That cuts both ways now - an `unmask`
-  // turned into a `mask` here would quietly put the grey boxes back.
+  // the name alone passes either way. What they come to is
+  // `test/replay_masks_test.dart`'s.
   options.privacy.unmask<VisibleSurface>(); // ignore: experimental_member_use
-  options.privacy
-      .unmask<ButtonStyleButton>(); // ignore: experimental_member_use
+  // A glyph from a font, which the code picks: a `RichText` underneath, and a
+  // box over every one of them without this.
+  options.privacy.unmask<Icon>(); // ignore: experimental_member_use
+  final appText = AppText();
+  // ignore: experimental_member_use
+  options.privacy.maskCallback<Text>((_, text) {
+    // What is drawn, and not what a screen reader is told instead of it.
+    final shown =
+        text.data ?? text.textSpan!.toPlainText(includeSemanticsLabels: false);
+    if (appText.contains(shown)) {
+      // ignore: experimental_member_use
+      return SentryMaskingDecision.unmask;
+    }
+    return SentryMaskingDecision.mask; // ignore: experimental_member_use
+  }, description: 'mask unless it is the app\'s own');
 
   // The walk stops at a `QIcon`, which is above its own `RawImage`, and never
   // gets to this. A `RawImage` nobody vouched for is a picture of something:

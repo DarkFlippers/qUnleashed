@@ -8,6 +8,7 @@ import '../../../../components/filelist/table.dart';
 import '../../../../components/filelist/toolbar.dart';
 import '../../../../components/format.dart';
 import '../../../../components/icon.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../theme/theme.dart';
 
 /// The facts every apps-manager table sorts by, whatever the row stands for.
@@ -308,7 +309,7 @@ class AppsNameCell extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
+              SensitiveText(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -318,7 +319,7 @@ class AppsNameCell extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              Text(
+              SensitiveText(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -342,7 +343,7 @@ class AppsFolderCell extends StatelessWidget {
     final colors = context.appColors;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Text(
+      child: SensitiveText(
         folder,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,

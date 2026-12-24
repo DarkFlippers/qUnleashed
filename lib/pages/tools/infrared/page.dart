@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../components/dialogs/storage_permission.dart';
 import '../../../components/permission_notice.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/permissions/permission.dart';
 import '../../../theme/theme.dart';
@@ -117,6 +118,7 @@ class _IrLibPageState extends State<IrLibPage> {
             appBar: QPageAppBar(
               client: DeviceScope.clientOf(context),
               title: _ctrl.title,
+              titleIsName: true,
               backgroundColor: colors.accent,
               foregroundColor: colors.onAccent,
               leading: _ctrl.canGoUp
@@ -327,7 +329,7 @@ class _IrEntryCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      SensitiveText(
                         entry.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

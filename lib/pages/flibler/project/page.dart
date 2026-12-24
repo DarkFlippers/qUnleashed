@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/assembler/controller.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
@@ -256,7 +257,7 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              SensitiveText(
                 app.name.isEmpty ? app.appid : app.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -459,7 +460,7 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              SensitiveText(
                 entry.name.isEmpty ? entry.value : entry.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

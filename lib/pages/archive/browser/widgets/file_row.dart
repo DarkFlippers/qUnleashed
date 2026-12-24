@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../services/guarded.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../components/cancel_button.dart';
 import '../../../../components/cardlist.dart';
@@ -275,7 +276,7 @@ class FileGridTile extends StatelessWidget {
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 30,
-                    child: Text(
+                    child: SensitiveText(
                       entry.name,
                       maxLines: 2,
                       textAlign: TextAlign.center,

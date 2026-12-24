@@ -809,7 +809,7 @@ void main() {
       // No pump-and-wait: the render is synchronous now, so the first frame
       // is already the answer. That is the whole of the fix for this surface
       // - there is no longer an unsettled state for a failure to strand.
-      expect(find.byType(ChangelogRenderer), findsNothing);
+      expect(find.byType(ReleaseNotes), findsNothing);
       expect(find.text('raw **markdown** text'), findsOneWidget);
       expect(
         find.text(l10n.firmwareChangelogUnstyled),
@@ -829,9 +829,7 @@ void main() {
     ) async {
       await tester.pumpWidget(page(renderHtml: (source) => '<p>$source</p>'));
 
-      final renderer = tester.widget<ChangelogRenderer>(
-        find.byType(ChangelogRenderer),
-      );
+      final renderer = tester.widget<ReleaseNotes>(find.byType(ReleaseNotes));
       expect(renderer.html, '<p>raw **markdown** text</p>');
       expect(find.text(l10n.firmwareChangelogUnstyled), findsNothing);
       expect(keptLines, isEmpty);

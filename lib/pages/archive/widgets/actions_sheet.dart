@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/menu.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../theme/theme.dart';
 
 /// A single action: a square tile in [ActionsSheet], a line in
@@ -111,7 +112,7 @@ class _ActionsSheetBody extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        SensitiveText(
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

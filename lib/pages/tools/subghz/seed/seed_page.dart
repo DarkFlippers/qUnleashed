@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../components/dialogs/confirm.dart';
 import '../../../../components/dialogs/name.dart';
 import '../../../../components/notification.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/guarded.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
@@ -604,7 +605,7 @@ class _CaptureList extends StatelessWidget {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text(
+            title: SensitiveText(
               file.name,
               style: TextStyle(fontSize: 13, color: colors.textPrimary),
             ),
