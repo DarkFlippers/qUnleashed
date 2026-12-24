@@ -80,14 +80,6 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// needs an answer of its own, and [answer] stores one either way.
   bool get shareReplay => shareLogs && (_shareReplay ?? false);
 
-  /// Where the notice's recording switch starts.
-  ///
-  /// On, unless the user has already turned it off in Settings - or may have,
-  /// and the store that would say so did not open. Asking everybody once more
-  /// must not turn a recording back on for somebody who found the switch and
-  /// used it.
-  bool get offerReplay => _shareReplay ?? loaded;
-
   /// Whether the last [consent] given did not reach the disk, so that the next
   /// launch goes by what was there before: the question again, or the old
   /// answer.

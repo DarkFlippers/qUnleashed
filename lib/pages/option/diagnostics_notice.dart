@@ -83,7 +83,9 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
   /// answer again.
   final GlobalKey _picture = GlobalKey();
 
-  late bool _replay = widget.settings.offerReplay;
+  /// Off for everybody, whatever they had before: a recording is taken by
+  /// consent, and a switch that was on before anybody touched it is not one.
+  bool _replay = false;
   bool? _answer;
 
   @override

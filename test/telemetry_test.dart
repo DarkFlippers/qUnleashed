@@ -318,25 +318,6 @@ void main() {
       expect(settings.shareReplay, isFalse);
     });
 
-    test('the recording is offered, except to who already said no', () async {
-      expect((await read({})).offerReplay, isTrue);
-      expect(
-        (await read({'diagnostics.share_replay': true})).offerReplay,
-        isTrue,
-      );
-      expect(
-        (await read({'diagnostics.share_replay': false})).offerReplay,
-        isFalse,
-      );
-    });
-
-    test('nor where the store that would say so did not open', () async {
-      useUnopenablePrefs();
-      final settings = DiagnosticsSettings();
-      await settings.load();
-      expect(settings.offerReplay, isFalse);
-    });
-
     test('a recording choice that would not store leaves the question open, '
         'or the next launch would record who said no', () async {
       debugDefaultTargetPlatformOverride = TargetPlatform.android;

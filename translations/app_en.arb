@@ -318,7 +318,7 @@
 
   "diagnosticsConsentRecordingTitle": "Screen recording",
   "@diagnosticsConsentRecordingTitle": {
-    "description": "Heading of the third row in the window, beside a switch. Shown on Android and iOS only, where a recording is possible. On by default."
+    "description": "Heading of the third row in the window, beside a switch. Shown on Android and iOS only, where a recording is possible. The switch starts off."
   },
 
   "diagnosticsConsentRecording": "Records while the app is open, sent only with an error. Keys and maps are hidden.",

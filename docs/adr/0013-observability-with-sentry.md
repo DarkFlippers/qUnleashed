@@ -14,7 +14,7 @@ makes `replay.isEnabled` true, and `replayStarted` starts the recorder
 unconditionally - `replayIsBuffering` only withholds the replay id from the
 scope. So the screen is captured continuously into a ring buffer the native
 SDK discards unless a failure arrives. What makes that acceptable to offer
-switched on is that the masks in §6.4 run **at capture time**, so the buffer never holds
+is that the masks in §6.4 run **at capture time**, so the buffer never holds
 card bytes, a key, a capture or a location to begin with; what makes it honest
 is that `diagnosticsReplaySubtitle` and §1's notice both say so in those terms,
 rather than letting a user infer "errors only" means "recorded only then".
@@ -241,11 +241,12 @@ ones that go wrong. Somebody who wants crashes reported and does not want that
 should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
-It is offered switched on, because nothing is recorded before **Allow** and
-the switch is in the window the button is in - except to somebody
-who had already turned it off, for whom it starts off. **Don't allow** stores
-it as off as well, whatever it showed, so turning sharing on in Settings a
-month later does not start a recording along with it.
+It starts off in the window, for everybody and whatever they had before. The
+footing is consent, and a switch that is on before anybody has touched it is
+not that: the EU's court said so of a pre-ticked box (Planet49, C-673/17). The
+price is fewer recordings. **Don't allow** stores it as off, whatever it showed,
+so turning sharing on in Settings a month later does not start a recording
+along with it.
 
 A yes does not lower the stakes on the masks in §6, and §6's gate holds: the
 hex editor and the remote-desktop screen are checked in a recorded replay

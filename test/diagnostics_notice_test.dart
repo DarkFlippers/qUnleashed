@@ -206,6 +206,11 @@ void main() {
     ) async {
       final settings = await pumpNotice(tester);
 
+      await tapSwitch(tester);
+      await tester.pumpAndSettle();
+      expect(recording(tester), isTrue);
+      expect(settings.consent, isNull, reason: 'a switch is not an answer');
+      expect(await onDisk(), isEmpty);
       await tester.tap(allow());
       await tester.pumpAndSettle();
 
@@ -226,16 +231,9 @@ void main() {
       expect(find.byType(OutlinedButton), findsNothing);
     });
 
-    testWidgets('with the recording switched off does not record', (
-      tester,
-    ) async {
+    testWidgets('does not record on its own', (tester) async {
       final settings = await pumpNotice(tester);
-
-      await tapSwitch(tester);
-      await tester.pumpAndSettle();
       expect(recording(tester), isFalse);
-      expect(settings.consent, isNull, reason: 'a switch is not an answer');
-      expect(await onDisk(), isEmpty);
       await tester.tap(allow());
       await tester.pumpAndSettle();
 
@@ -248,18 +246,18 @@ void main() {
       tester,
     ) async {
       await pumpNotice(tester);
-      expect(recording(tester), isTrue);
+      expect(recording(tester), isFalse);
 
       final row = find.text(l10n.diagnosticsConsentRecordingTitle);
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(recording(tester), isFalse);
+      expect(recording(tester), isTrue);
 
       await tapSwitch(tester);
       await tester.pumpAndSettle();
-      expect(recording(tester), isTrue);
+      expect(recording(tester), isFalse);
     });
   });
 
@@ -267,6 +265,8 @@ void main() {
     tester,
   ) async {
     final settings = await pumpNotice(tester);
+    await tapSwitch(tester);
+    await tester.pumpAndSettle();
     expect(recording(tester), isTrue, reason: 'and the switch is left on');
 
     await tester.tap(refuse());
@@ -323,11 +323,11 @@ void main() {
       expect(question(), findsOneWidget);
     });
 
-    testWidgets('with the recording off for who had turned it off', (
+    testWidgets('with the recording off, whoever had it on before', (
       tester,
     ) async {
       SharedPreferences.setMockInitialValues(<String, Object>{
-        'diagnostics.share_replay': false,
+        'diagnostics.share_replay': true,
       });
       final settings = await pumpNotice(tester);
       expect(recording(tester), isFalse);
@@ -335,6 +335,7 @@ void main() {
       await tester.tap(allow());
       await tester.pumpAndSettle();
       expect(settings.shareReplay, isFalse);
+      expect((await onDisk())['diagnostics.share_replay'], isFalse);
     });
 
     testWidgets('again, when it went away without an answer', (tester) async {
