@@ -18,6 +18,10 @@
 // on every PR on Linux, which is where a "simplification" of the macro would
 // be caught.
 //
+// It also holds the native libraries to one list: `native.dart`, the CMake
+// files, the Podfiles and the two release scripts (#341). That group has its
+// own note.
+//
 // What it cannot see:
 //
 //  * Whether the linker actually kept the symbols. That is the whole point of
@@ -119,7 +123,7 @@ void main() {
   group('the native libraries the app opens', () {
     /// How both scripts find them. The same text in `sed` and in PowerShell.
     const pattern = r"openNativeLibrary\('([A-Za-z0-9_]+)'\)";
-    // One per line, as both scripts take it.
+    // One per line, as `linux.sh` takes it. `windows.ps1` takes every match.
     final opened = [
       for (final line in File(nativeBindingPath).readAsLinesSync())
         if (RegExp(pattern).firstMatch(line) case final match?) match.group(1)!,
@@ -150,13 +154,15 @@ void main() {
         calls,
         List.filled(opened.length + 1, nativeBindingPath),
         reason:
-            'each call has to be on one line in $nativeBindingPath, or the '
-            'scripts look for one library fewer than the app opens',
+            'each call has to be in $nativeBindingPath, on a line of its own '
+            'with the name written out: the release scripts refuse to build '
+            'over one they cannot read there, and never see one in another '
+            'file',
       );
     });
 
-    // A list kept by hand in a script would go stale, and nothing would say so
-    // before a release.
+    // A list kept by hand in a script goes stale without a word, at a release
+    // too: the script checks only what it lists. Both missed ulcbrute that way.
     for (final script in ['linux.sh', 'windows.ps1']) {
       test('are read off $nativeBindingPath by $script', () {
         final code = File('.github/scripts/build/$script')
@@ -185,6 +191,15 @@ void main() {
             r'\((\w+) ',
           ),
       }, unorderedEquals(opened));
+    });
+
+    test('are all built for Android', () {
+      // Gradle has no list of its own, only the path of the file above, and
+      // nothing at a release looks for the libraries in an APK.
+      final gradle = File('android/app/build.gradle.kts')
+          .readAsStringSync()
+          .replaceAll(RegExp('//.*'), '');
+      expect(gradle, contains('file("../../lib/modules/cpp/CMakeLists.txt")'));
     });
 
     for (final platform in ['ios', 'macos']) {

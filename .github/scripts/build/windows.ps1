@@ -97,7 +97,8 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
 # C is enabled replaces the C defaults with exactly ` /Zi`, which still
 # produces a PDB. Every file checked here is present in that state. The
 # damage there is the lost `/O2 /Ob2 /DNDEBUG /MD`, which no debug-file check
-# can see; only `enable_language(C)` prevents it.
+# can see; only `enable_language(C)` prevents it. Nor a library compiled without
+# `/Zi`: the linker writes a PDB from `/DEBUG` alone, with no source lines in it.
 $ExpectedPdbs = @("$AppName.pdb") + @($FfiLibraries | ForEach-Object { "$_.pdb" })
 # The DLLs first, by a separate check, because they reach this directory by a
 # different route than their PDBs: the DLLs via the POST_BUILD
@@ -217,7 +218,9 @@ try {
     # The exclusion above is the only thing standing between a debug file and
     # a user, so it is asserted rather than trusted: a PDB nested inside a
     # subdirectory would slip past `-Exclude`, which only sees the top level.
-    # And the setup has to be at the top, where the launcher looks for it.
+    # And the app, its libraries and the setup have to be at the top: the
+    # launcher looks for the app and the setup there, and the app opens its
+    # libraries from beside itself.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [System.IO.Compression.ZipFile]::OpenRead($PayloadZip)
     try {

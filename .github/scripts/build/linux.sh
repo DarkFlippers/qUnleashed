@@ -194,6 +194,13 @@ required_images=("$BUILD_DIR/$APP_NAME")
 for lib in "${ffi_libraries[@]}"; do
   required_images+=("$BUILD_DIR/lib/lib$lib.so")
 done
+# Bash runs a loop over a misspelt array name no times and says nothing, not
+# even under `set -u`, and what follows would then pass on the runner alone.
+if (( ${#required_images[@]} != calls + 1 )); then
+  echo "::error::The list of required images has ${#required_images[@]} entries and should" >&2
+  echo "::error::have $(( calls + 1 )): the app and the $calls libraries it opens." >&2
+  exit 1
+fi
 
 # Three outcomes, not two, because sending someone to the wrong file is what
 # the absent/undebuggable split exists to stop: gone from the bundle, there but
