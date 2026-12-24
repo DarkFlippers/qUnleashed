@@ -230,12 +230,16 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// Drops what is selected and no longer listed: files deleted since they were
   /// selected, or rows of the folder that was on screen while this one was being
   /// opened. The app bar would go on counting them, with nothing to act on.
-  ///
-  /// Not when the listing failed: that says nothing about the files, and they
-  /// are back after a retry.
   void _dropGone() {
-    if (!selectionMode || _ctrl.loading || _ctrl.error != null) return;
-    keepSelected(_ctrl.listedPaths);
+    if (!selectionMode || _ctrl.loading) return;
+    final listed = _ctrl.listedPaths;
+    // A listing that failed says nothing about the files of this folder, and
+    // they are back after a retry.
+    final failed = _ctrl.error != null;
+    keepSelected(
+      (path) =>
+          listed.contains(path) || (failed && dirname(path) == _ctrl.path),
+    );
   }
 
   void _stopSearch() {
@@ -597,9 +601,10 @@ class _FileManagerPageState extends State<FileManagerPage>
       );
       return;
     }
-    _pendingRename = path;
+    // Not for a folder left since, now or during the refresh: its name editor
+    // would open on the way back.
+    if (_ctrl.path == into) _pendingRename = path;
     await _ctrl.refresh();
-    // Not for a folder left since: its name editor would open on the way back.
     if (_ctrl.path != into) _pendingRename = null;
   }
 

@@ -524,6 +524,20 @@ void main() {
       await closeDevice(tester, device);
     });
 
+    testWidgets('selecting one ends when the listing fails', (tester) async {
+      await startOpening(tester);
+      await select(tester, 'badusb', ['notes.txt']);
+      flipper
+        ..broken = '/ext/badusb'
+        ..listing!.complete();
+      await settle(tester);
+
+      expect(find.text('b.fap'), findsNothing, reason: 'premise: it failed');
+      expect(find.text(l10nGlobal.selectedCount(1)), findsNothing);
+
+      await closeDevice(tester, device);
+    });
+
     testWidgets('a row renamed stays in its folder', (tester) async {
       await startOpening(tester);
       await pick(tester, 'notes.txt', l10nGlobal.fmRename);
@@ -623,6 +637,28 @@ void main() {
       expect(find.text('new.txt'), findsOneWidget, reason: 'premise: back');
       expect(nameEditor, findsNothing);
 
+      await closeDevice(tester, device);
+    });
+
+    testWidgets('nor when the next one is still being listed', (tester) async {
+      await pumpBrowser(tester);
+      flipper.hold = Completer<void>();
+      await newFile(tester);
+      await openBadusb(tester);
+      flipper
+        ..slow = '/ext/badusb'
+        ..listing = Completer<void>()
+        ..made = 'new.txt'
+        ..listed.clear();
+      await letGo(tester);
+      expect(flipper.listed, ['/ext/badusb'], reason: 'premise: refreshing');
+
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(find.text('new.txt'), findsOneWidget, reason: 'premise: back');
+      expect(nameEditor, findsNothing);
+
+      flipper.listing!.complete();
       await closeDevice(tester, device);
     });
 
@@ -855,22 +891,33 @@ void main() {
       expect(flipper.asked.where((a) => a.startsWith('delete')), isEmpty);
     });
 
-    test('ends a download cancelled in a listing that fails', () async {
-      await ctrl.refresh();
-      flipper
-        ..slow = '/ext/badusb'
-        ..broken = '/ext/badusb'
-        ..listing = Completer<void>();
-      final done = ctrl.downloadEntriesTo([
-        entry('badusb'),
-      ], destDir: local.path);
-      await reached(() => flipper.listed.last == '/ext/badusb');
-      ctrl.cancelTransfer();
-      flipper.listing!.complete();
+    for (final (what, start) in [
+      (
+        'download',
+        (RemoteEntry folder) =>
+            ctrl.downloadEntriesTo([folder], destDir: local.path),
+      ),
+      (
+        'copy',
+        (RemoteEntry folder) =>
+            ctrl.copyInto([folder], into: '/ext/bad', move: false),
+      ),
+    ]) {
+      test('ends a $what cancelled in a listing that fails', () async {
+        await ctrl.refresh();
+        flipper
+          ..slow = '/ext/badusb'
+          ..broken = '/ext/badusb'
+          ..listing = Completer<void>();
+        final done = start(entry('badusb'));
+        await reached(() => flipper.listed.last == '/ext/badusb');
+        ctrl.cancelTransfer();
+        flipper.listing!.complete();
 
-      await expectLater(done, throwsA(isA<FlipperCancelledException>()));
-      expect(ctrl.lastFailure, isNull);
-    });
+        await expectLater(done, throwsA(isA<FlipperCancelledException>()));
+        expect(ctrl.lastFailure, isNull);
+      });
+    }
 
     test('keeps a queued transfer on the Flipper it was started on', () async {
       await ctrl.refresh();

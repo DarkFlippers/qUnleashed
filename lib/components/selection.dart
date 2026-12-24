@@ -102,10 +102,10 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
     });
   }
 
-  /// Deselects everything that is not one of [ids].
-  void keepSelected(Set<String> ids) {
-    if (ids.containsAll(_selected)) return;
-    setState(() => _selected.retainAll(ids));
+  /// Deselects everything that does not pass [test].
+  void keepSelected(bool Function(String id) test) {
+    if (_selected.every(test)) return;
+    setState(() => _selected.retainWhere(test));
   }
 
   /// Stops selecting, and is safe to call once the page has gone.

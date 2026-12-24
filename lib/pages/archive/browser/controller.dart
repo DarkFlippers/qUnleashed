@@ -1259,6 +1259,7 @@ class FileManagerController extends ChangeNotifier {
     } on FlipperCancelledException {
       rethrow;
     } catch (e) {
+      _throwIfCancelled(t, fromDir);
       _transferFailed('list', fromDir, e);
       return false;
     }
