@@ -27,7 +27,9 @@ class FileDropRegion extends StatefulWidget {
   final String label;
 
   /// The dropped files that could be read, and how many could not - read,
-  /// or saved to the scratch folder.
+  /// or saved to the scratch folder. The one given when the files were dropped
+  /// is called, though reading them can outlast it: it knows the folder they
+  /// were dropped in.
   final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
 
@@ -59,6 +61,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
   Future<void> _performDrop(PerformDropEvent event) async {
     _setOver(false);
     if (_fromHere(event.session)) return;
+    final onFiles = widget.onFiles;
     // Made when the first copy needs it, so its future is awaited from the
     // start: one made up front would fail with no listener if every read did.
     Future<io.Directory>? scratch;
@@ -78,7 +81,7 @@ class _FileDropRegionState extends State<FileDropRegion> {
         final local = results.nonNulls.toList();
         // Counted and handed on, for the page to report with the upload's
         // outcome - see `_upload`. QUNLEASHED-48.
-        if (mounted) widget.onFiles(local, results.length - local.length);
+        if (mounted) onFiles(local, results.length - local.length);
       }),
     );
   }

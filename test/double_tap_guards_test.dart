@@ -108,7 +108,11 @@ class _ParkingFlipper implements FlipperClient {
         Main(
           storageListResponse: ListResponse(
             file: [
-              fl.File(name: 'in $path', size: 1, type: File_FileType.FILE),
+              fl.File(
+                name: 'in${path.replaceAll('/', ' ')}',
+                size: 1,
+                type: File_FileType.FILE,
+              ),
             ],
           ),
         ),
@@ -266,7 +270,7 @@ void main() {
       await first;
 
       expect(ctrl.path, '/ext/subghz');
-      expect(ctrl.entries.single.name, 'in /ext/subghz');
+      expect(ctrl.entries.single.path, '/ext/subghz/in ext subghz');
       expect(ctrl.loading, isFalse);
     });
 

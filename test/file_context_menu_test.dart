@@ -348,7 +348,7 @@ void main() {
 
   group('a file still being uploaded opens nothing', () {
     final entry = RemoteEntry(
-      name: 'half.sub',
+      path: '/ext/half.sub',
       size: 10,
       isDir: false,
       pending: true,

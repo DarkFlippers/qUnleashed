@@ -358,7 +358,7 @@ class _ConflictCard extends StatelessWidget {
         children: [
           FileIconBadge(
             entry: RemoteEntry(
-              name: basename(conflict.name),
+              path: conflict.name,
               size: conflict.size,
               isDir: false,
             ),
