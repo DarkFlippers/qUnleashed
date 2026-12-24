@@ -1,5 +1,6 @@
 // The picture above ADR 0013 §1's question: where things are at each moment,
 // and that the moments are really drawn.
+import 'dart:async' show FutureOr;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -126,13 +127,23 @@ void main() {
       ),
     );
 
-    /// The real files have to be read and decoded, which a widget test's own
-    /// clock never gets to.
-    Future<void> load(WidgetTester tester) async {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      await tester.pump();
+    /// Lets the real files be read and decoded, which a widget test's own clock
+    /// never gets to, until [done] says that they were.
+    ///
+    /// Until, and not for a length of time: `flutter_test` answers for the
+    /// files itself, but only up to the case below that takes them away. After
+    /// it they come from the engine, in more steps, and CI runs these in any
+    /// order.
+    Future<void> until(
+      WidgetTester tester,
+      FutureOr<bool> Function() done,
+    ) async {
+      for (var i = 0; i < 100 && !await done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
     }
 
     /// The scene as it is drawn, four bytes to a pixel.
@@ -162,6 +173,9 @@ void main() {
       }
       return (orange: orange, black: black);
     }
+
+    Future<void> load(WidgetTester tester) =>
+        until(tester, () async => (await pixels(tester)).orange > 0);
 
     testWidgets('is the size of a Flipper screen, in two colours', (
       tester,
@@ -270,15 +284,14 @@ void main() {
       );
       rootBundle.clear();
 
+      Iterable<String> said() =>
+          keptLines.where((l) => l.contains('the picture of the notice'));
       await pump(tester, still: true);
-      await load(tester);
+      await until(tester, () => said().isNotEmpty);
 
       expect(tester.takeException(), isNull);
       expect((await pixels(tester)).orange, 0);
-      expect(
-        keptLines.where((l) => l.contains('the picture of the notice')),
-        hasLength(1),
-      );
+      expect(said(), hasLength(1));
     });
   });
 }

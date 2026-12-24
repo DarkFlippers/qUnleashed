@@ -253,12 +253,12 @@
 
   "settingsDiagnosticsTitle": "Diagnostics",
   "@settingsDiagnosticsTitle": {
-    "description": "Title of the Diagnostics screen and of its tile on the Settings screen. Holds the switch for sharing failures with the developers, and below it the log of errors and warnings this device recorded. Was called \"Log\" before the switch was added."
+    "description": "Title of the Diagnostics screen and of its tile on the Settings screen. Holds the switch for sharing failures with the developers and, on Android and iOS, the one for the screen recording."
   },
 
-  "settingsDiagnosticsSubtitle": "Share what fails, and read the log",
+  "settingsDiagnosticsSubtitle": "Choose what is shared when something fails",
   "@settingsDiagnosticsSubtitle": {
-    "description": "Subtitle under the Diagnostics tile on the Settings screen. Names both halves of the screen: the sharing switch and the recorded log."
+    "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
 
   "diagnosticsShareTitle": "Share logs with developers",
@@ -266,9 +266,9 @@
     "description": "Label of the switch that decides whether reports are sent to the developers. Off until the user has allowed it, here or in the window that asks at first launch. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
 
-  "diagnosticsShareSubtitle": "Errors, crashes, logs and performance data are sent automatically, with an install ID and your Flipper''s name, serial and MAC. Keys, tag data, captures and your location are never sent.",
+  "diagnosticsShareSubtitle": "Errors, crashes, logs and performance data are sent automatically, with the app version, an install ID and your Flipper''s name, serial and MAC. Keys, tag data, captures and your location are never sent.",
   "@diagnosticsShareSubtitle": {
-    "description": "Explains the switch above it. Two facts, in the order a user asks them: what is sent without any action from them, and what is never included. Both lists are complete and match the window that asked them, so every item has to survive translation. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
+    "description": "Explains the switch above it. Two facts, in the order a user asks them: what is sent without any action from them, and what is never included. Both lists match the window that asked, and every item in them has to survive translation. \"Are never sent\" is the point of the second. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
 
   "diagnosticsReplayTitle": "Include a replay of the screen",
@@ -278,12 +278,12 @@
 
   "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Tag bytes, signal plots and the Flipper screen are hidden from it.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
 
-  "diagnosticsOffNotStored": "This could not be saved. It will be on again the next time you open the app.",
+  "diagnosticsOffNotStored": "Your choice could not be saved, so this may be on again the next time you open the app.",
   "@diagnosticsOffNotStored": {
-    "description": "Error shown when the user turned off sharing, or the screen recording, and the phone would not store the choice. It is off for now and comes back at the next launch, which the user has to know: they asked for something to stop being sent."
+    "description": "Error shown when the user turned off sharing or the screen recording, or tapped \"Don't allow\" in the window that asks, and the phone would not store the choice. It is off for now and can come back at the next launch, which the user has to know: they asked for something not to be sent."
   },
 
   "diagnosticsConsentTitle": "Help us catch bugs?",
@@ -303,7 +303,7 @@
 
   "diagnosticsConsentGet": "Errors, crashes, logs and performance data, with the app version, an install ID and your Flipper''s name, serial and MAC",
   "@diagnosticsConsentGet": {
-    "description": "What a report contains. A complete list on purpose - the user is agreeing to it - so every item has to survive translation. Logs are the app's own log lines. Performance data is how long operations took. An install ID is a random number made when the app is installed, which tells one installation from another. Serial is the serial number, MAC the Bluetooth address. No full stop, like the two rows below it."
+    "description": "What a report contains. The user is agreeing to this list, so every item has to survive translation. Logs are the app's own log lines. Performance data is how long operations took. An install ID is a random number made when reports are first turned on, which tells one installation from another. Serial is the serial number, MAC the Bluetooth address. No full stop, like the row below it."
   },
 
   "diagnosticsConsentNeverTitle": "What we never get",

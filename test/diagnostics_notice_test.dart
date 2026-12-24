@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'diagnostics_prefs.dart';
 import 'opened_urls.dart';
 import 'pump_fresh.dart';
+import 'refusing_prefs.dart';
 import 'unopenable_prefs.dart';
 import 'view_size.dart';
 
@@ -361,6 +362,37 @@ void main() {
     });
   });
 
+  group("a Don't allow that could not be stored", () {
+    final warning = find.text(l10n.diagnosticsOffNotStored);
+
+    testWidgets('is said, where an older yes may still be in there', (
+      tester,
+    ) async {
+      useUnopenablePrefs();
+      final settings = await pumpNotice(tester);
+      await tester.tap(refuse());
+      await tester.pump();
+      await tester.pump();
+
+      expect(settings.consent, isFalse);
+      expect(warning, findsOneWidget);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('is not, where there is only the question to come back', (
+      tester,
+    ) async {
+      useRefusingPrefs();
+      final settings = await pumpNotice(tester);
+      await tester.tap(refuse());
+      await tester.pumpAndSettle();
+
+      expect(settings.answerLost, isTrue);
+      expect(warning, findsNothing);
+    });
+  });
+
   group('on a desktop', () {
     final desktop = TargetPlatformVariant.desktop();
 
@@ -406,6 +438,24 @@ void main() {
         });
       }
     }
+  });
+
+  testWidgets('turning the phone does not play the answer again', (
+    tester,
+  ) async {
+    sizeView(tester, const Size(400, 900));
+    await pumpNotice(tester, animated: true);
+    await tester.tap(allow());
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    expect(tester.hasRunningAnimations, isFalse);
+
+    sizeView(tester, const Size(900, 400));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(LadybirdScene), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 
   group('it fits', () {

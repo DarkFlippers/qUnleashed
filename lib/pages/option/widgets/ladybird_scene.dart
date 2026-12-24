@@ -23,8 +23,8 @@ typedef LadybirdFrame = ({
 /// to it.
 ///
 /// Before an answer the city scrolls past a ladybird walking in place. `true`
-/// drops a jar over it, which shakes and settles while it goes on walking for
-/// a moment inside; `false` opens its wings and it leaves over the top right
+/// drops a jar over it, which shakes and settles, and then it walks on inside
+/// for a moment; `false` opens its wings and it leaves over the top right
 /// corner. The city stops with the answer, so [walked] is held from there.
 @visibleForTesting
 LadybirdFrame ladybirdFrameAt({

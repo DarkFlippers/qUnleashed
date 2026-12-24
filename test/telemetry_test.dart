@@ -353,6 +353,47 @@ void main() {
       expect(await onDisk(), {'diagnostics.share_replay': true});
     });
 
+    test(
+      'a no is stored even where its recording choice was refused',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        useRefusingPrefs(answeredYes, 'diagnostics.share_replay');
+        final settings = DiagnosticsSettings();
+
+        await settings.answer(allow: false, replay: false);
+
+        expect((await onDisk())['diagnostics.consent'], isFalse);
+        expect(settings.answerLost, isFalse);
+      },
+    );
+
+    test('an answer that was lost is not, once a later one stores', () async {
+      useRefusingPrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      await settings.answer(allow: true, replay: true);
+      expect(settings.answerLost, isTrue);
+
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      SharedPreferences.resetStatic();
+      await settings.setShareLogs(false);
+      expect(settings.answerLost, isFalse);
+    });
+
+    test('off from Settings outlives a read that finds an older yes', () async {
+      useUnopenablePrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      await settings.setShareLogs(false);
+
+      SharedPreferences.setMockInitialValues(answeredYes);
+      SharedPreferences.resetStatic();
+      await settings.load();
+
+      expect(settings.loaded, isTrue, reason: 'or this proves nothing');
+      expect(settings.consent, isFalse);
+    });
+
     test('an answer that stored is not called lost', () async {
       final settings = await read({});
       await settings.answer(allow: true, replay: true);

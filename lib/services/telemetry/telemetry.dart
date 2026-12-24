@@ -325,7 +325,8 @@ class Telemetry {
       if (settings.answerLost) {
         LogService.warn(
           '[Diagnostics] the answer was not stored, so the next launch goes by '
-          'what was there before',
+          'what was there before: '
+          '${settings.loaded ? 'the store refused it' : 'the store would not open'}',
         );
       }
       // After `_init`, because sentry-native's init is what writes the file

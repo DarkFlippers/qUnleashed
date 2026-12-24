@@ -6,6 +6,7 @@
 // to copy into an issue and nothing to clear. What is left is the switch that
 // decides whether anything is reported at all, which is the whole screen.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/cardlist.dart';
 import 'package:qunleashed/pages/option/diagnostics_scope.dart';
@@ -17,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics_prefs.dart';
 import 'refusing_prefs.dart';
+import 'view_size.dart';
 
 /// The switch the screen draws, fresh per test.
 ///
@@ -112,6 +114,31 @@ void main() {
     expect(lastSettings!.shareLogs, isFalse);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('diagnostics.consent'), isFalse);
+  });
+
+  testWidgets('nothing it says is cut off, whatever the size of the text', (
+    tester,
+  ) async {
+    // The end of each is what is never sent and what is hidden. Without it the
+    // first one lists keys and captures among what is.
+    sizeView(tester, const Size(320, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpPage(tester);
+    await tester.pumpAndSettle();
+
+    for (final said in [
+      l10nGlobal.diagnosticsShareSubtitle,
+      l10nGlobal.diagnosticsReplaySubtitle,
+    ]) {
+      final text = find.text(said, skipOffstage: false);
+      expect(
+        tester.renderObject<RenderParagraph>(text).didExceedMaxLines,
+        isFalse,
+        reason: said,
+      );
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('says so when off did not reach the disk, and only then', (

@@ -68,8 +68,8 @@ class DiagnosticsSettingsPage extends StatelessWidget {
   /// Moves a switch, and says so when **off** did not reach the disk.
   ///
   /// For most settings a refused write is a line in the log, because the screen
-  /// already shows what the user chose. Not here: the next launch reads the yes
-  /// that is still stored and reports again, and turning reports off has just
+  /// already shows what the user chose. Not here: the next launch reads whatever
+  /// yes is still stored and reports again, and turning reports off has just
   /// closed what that line would have been sent through.
   ///
   /// `guarded`, because `GroupedCardList`'s slots are a [VoidCallback] and a
@@ -115,13 +115,9 @@ class DiagnosticsSettingsPage extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 row.subtitle,
-                // Six and not four: the replay subtitle has to say that
-                // recording is continuous *and* what is hidden from it, and
-                // the second half is the one a user needs. Four lines fit the
-                // English and ellipsised the masking clause out of a longer
-                // translation.
-                maxLines: 6,
-                overflow: TextOverflow.ellipsis,
+                // As many lines as it takes. The last words of both are the
+                // promise: cut before "are never sent", the list in front of
+                // them reads as a list of what is.
                 style: TextStyle(
                   color: colors.textMuted,
                   fontSize: 12,

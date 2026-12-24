@@ -36,6 +36,7 @@ import 'kept_lines.dart';
 import 'native_install_id.dart';
 import 'quiet_log.dart';
 import 'refusing_prefs.dart';
+import 'unopenable_prefs.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
@@ -334,6 +335,43 @@ void main() {
       expect(installedSinks, isEmpty);
       expect(keptLines.where((l) => l.contains('not answered')), hasLength(1));
     });
+
+    test('nor where the store will not open, whatever is in it', () async {
+      useUnopenablePrefs();
+      final telemetry = build();
+      await quietlyAsync(telemetry.start);
+
+      expect(sdk.inits, 0);
+      expect(telemetry.running, isFalse);
+      expect(installedSinks, isEmpty);
+    });
+
+    test(
+      'Allow brings it up over such a store, and the report says why it will '
+      'be asked again',
+      () async {
+        recordKeptLines();
+        useUnopenablePrefs();
+        final telemetry = build();
+
+        final printed = await printedAsync(() async {
+          await telemetry.start();
+          await settings.answer(allow: true, replay: true);
+          await pumpEventQueue();
+        });
+
+        expect(telemetry.running, isTrue);
+        expect(
+          printed.where(
+            (l) =>
+                l.contains('the answer was not stored') &&
+                l.contains('would not open'),
+          ),
+          hasLength(onConsole),
+        );
+        expect(keptAbout('going by the answer given in this run'), isNotEmpty);
+      },
+    );
 
     test('Allow brings it up, with the recording as it was left', () async {
       for (final replay in [true, false]) {

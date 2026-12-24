@@ -642,10 +642,8 @@ void main() {
     expect(drawn(l10nGlobal.navTools), findsOneWidget);
     expect(scaffoldIn(tester).railExpanded, isTrue);
 
-    // Through the scaffold's callback, as `showArchive` selects a tab: §1's
-    // notice sheet is up in every case here (see the file doc), and its
-    // barrier takes a tap anywhere else. The button's own wiring to this
-    // callback is `nav_bar_rail_test.dart`'s.
+    // Through the scaffold's callback, as `showArchive` selects a tab. The
+    // button's own wiring to this callback is `nav_bar_rail_test.dart`'s.
     expect(find.byTooltip(l10nGlobal.navMenuCollapse), findsOneWidget);
     scaffoldIn(tester).onRailExpandedChanged(false);
     await tester.pumpAndSettle();

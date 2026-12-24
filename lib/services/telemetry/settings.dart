@@ -21,7 +21,7 @@ import '../settings/store.dart';
 ///
 /// Constructed rather than a `static final instance`, unlike the three
 /// preference stores it is a sibling of. Those are the legacy shape CLAUDE.md
-/// names, and this has exactly one reader in `_initCore` plus one in the
+/// names, and this is read by `Telemetry`, the window that asks and the
 /// settings screen, so passing it is cheap here where retrofitting the other
 /// three would be a task of its own.
 class DiagnosticsSettings extends PrefsBackedSettings {
@@ -39,9 +39,10 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// rather than in `Telemetry` because the Diagnostics screen needs it too
   /// and already holds this object.
   ///
-  /// Two things read it: the screen, to leave the row out instead of offering
-  /// a switch that does nothing, and `Telemetry._reconcile`, to not tear the
-  /// SDK down for a rate nothing will read.
+  /// Read by the screen and the window, to leave the row out instead of
+  /// offering a switch that does nothing; by [answer], to store no choice about
+  /// a recording; and by `Telemetry._reconcile`, to not tear the SDK down for a
+  /// rate nothing will read.
   /// [defaultTargetPlatform] and not `Platform.isAndroid`, which is what the
   /// rest of the app reaches for: a widget test runs on the host, so `dart:io`
   /// would answer Windows and hide the row from the tests that cover it. This
@@ -88,7 +89,8 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   bool get offerReplay => _shareReplay ?? loaded;
 
   /// Whether the last [consent] given did not reach the disk, so that the next
-  /// launch goes by what was there before: the question again, or the old no.
+  /// launch goes by what was there before: the question again, or the old
+  /// answer.
   ///
   /// `Telemetry.start` reports it. The store's own line about a refused write
   /// is said before the yes has brought up anything to send it.
@@ -102,8 +104,8 @@ class DiagnosticsSettings extends PrefsBackedSettings {
     reader.report('[Diagnostics]');
 
     // An answer that beat the read keeps. A store that would not open at
-    // launch leaves the read free to be tried again, and the first thing to
-    // try it is `Telemetry.start`, from inside the notification that **Allow**
+    // launch leaves the read free to be tried again, and once the window is up
+    // the next to try it is `Telemetry.start`, from inside the notification that **Allow**
     // was tapped - before the answer has reached the disk. Reading then would
     // put the question back over the answer.
     if (chosen) return;
@@ -118,8 +120,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// broken for good, who is asked at every launch.
   @override
   void onLoadFailed(Object error, StackTrace stack) {
+    final then = chosen
+        ? 'going by the answer given in this run'
+        : 'nothing is reported until it is answered';
     LogService.warn(
-      '[Diagnostics] load failed, nothing is reported until it is answered: '
+      '[Diagnostics] load failed, $then: '
       '${LogService.describe(error, stack)}',
     );
   }
@@ -139,8 +144,9 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   ///
   /// The recording is stored before the consent for the same reason at the
   /// next launch. A process that dies between the two, or a store that takes
-  /// neither, is a question still unanswered rather than an answer with half
-  /// of it missing.
+  /// neither, is a question still unanswered rather than a yes with half of it
+  /// missing. A no is whole without the recording, so it is stored even where
+  /// that was refused.
   ///
   /// Refusing stores the recording as off too, whatever its switch said.
   /// Turning sharing on later, in Settings, is then turning on what that
@@ -148,9 +154,12 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   Future<void> answer({required bool allow, required bool replay}) async {
     _consent = allow;
     if (replaySupported) _shareReplay = allow && replay;
+    _answerLost = false;
     markChosen();
     notifyListeners();
-    if (replaySupported && !await _persistReplay(allow && replay)) {
+    final recordingStored =
+        !replaySupported || await _persistReplay(allow && replay);
+    if (allow && !recordingStored) {
       _answerLost = true;
       return;
     }
@@ -168,8 +177,8 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// `persistSetting` exists for: the switch stays where the user put it and
   /// `Telemetry` starts or stops from the listener, whether or not the disk
   /// agreed. Returns whether it did, because off is the one setting whose
-  /// refused write matters to the user: the yes is still there, and the next
-  /// launch acts on it.
+  /// refused write matters to the user: a stored yes is still there, and the
+  /// next launch acts on it.
   ///
   /// Starting and stopping the SDK is **not** done here. `Telemetry` listens,
   /// so the dependency runs one way - telemetry knows about the switch, the
@@ -178,6 +187,7 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   Future<bool> setShareLogs(bool value) async {
     if (value == _consent) return true;
     _consent = value;
+    _answerLost = false;
     markChosen();
     notifyListeners();
     return _persistConsent(value);

@@ -887,8 +887,8 @@ replays (100K plus a 5K/month credit running to 2027-01-23), 10 GB
 attachments. Nothing in this section changes against them.
 
 **Pay-as-you-go is capped at $0**, which matters more than the quotas do. Going
-over does not produce a bill, it drops events - so the risk of reporting by
-default is losing data at the end of a bad month, never a surprise invoice.
+over does not produce a bill, it drops events - so the risk of sampling
+everything is losing data at the end of a bad month, never a surprise invoice.
 That is the right direction for a decision nobody can take back once it has
 shipped, and it is why the ceilings above are worth stating rather than
 trusting.

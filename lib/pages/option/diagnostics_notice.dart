@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../components/notification.dart';
 import '../../components/open_url.dart';
 import '../../components/pixel_font.dart';
 import '../../services/guarded.dart';
@@ -77,6 +78,11 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
 
   final ScrollController _scroll = ScrollController();
 
+  /// Keeps the picture where it was when a phone is turned after the answer.
+  /// The two layouts hold it in different places, and a new one would play the
+  /// answer again.
+  final GlobalKey _picture = GlobalKey();
+
   late bool _replay = widget.settings.offerReplay;
   bool? _answer;
 
@@ -95,10 +101,18 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
     if (_scroll.hasClients) _scroll.jumpTo(0);
     // Recorded here and not on **Continue**: this is the answer, and a user
     // who leaves the app instead has still given it.
-    guarded(
-      '[Diagnostics] recording the answer about reports',
-      () => widget.settings.answer(allow: allow, replay: _replay),
-    );
+    final settings = widget.settings;
+    guarded('[Diagnostics] recording the answer about reports', () async {
+      await settings.answer(allow: allow, replay: _replay);
+      // A no that is lost is asked for again, except over a store that would
+      // not open: an older yes can still be in it, and the next launch would
+      // go by that with nothing said.
+      if (allow || !settings.answerLost || settings.loaded || !mounted) return;
+      context.showNotification(
+        context.l10n.diagnosticsOffNotStored,
+        type: QNotificationType.error,
+      );
+    });
   }
 
   @override
@@ -183,7 +197,7 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
 
   Widget _scene() => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 256),
-    child: LadybirdScene(answer: _answer),
+    child: LadybirdScene(key: _picture, answer: _answer),
   );
 
   Widget _body(BuildContext context) => Column(
