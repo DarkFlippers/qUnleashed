@@ -117,13 +117,28 @@ void main() {
     });
 
     test('a toolchain that says it cannot run its compiler is not', () {
-      // What gcc prints when cc1 is gone - quarantined, say. It names no
-      // line of the app, and the card must not tell the user to fix one.
+      // What gcc prints when cc1 is gone - quarantined, say. The card must
+      // not tell the user to fix the app, and shows what gcc said.
+      const said =
+          "arm-none-eabi-gcc.exe: fatal error: cannot execute 'cc1': "
+          'CreateProcess: No such file or directory';
+      final failure = FliblerBuildFailure.of(
+        const FapEnvironmentException(
+          'arm-none-eabi-gcc.exe failed with exit code 1',
+          output: said,
+        ),
+      );
+
+      expect(failure.kind, FliblerFailureKind.environment);
+      expect(failure.output, said);
+    });
+
+    test('a linker that names no line of the source is neither', () {
       const failure = FapBuildException(
         'arm-none-eabi-gcc.exe failed with exit code 1',
         output:
-            "arm-none-eabi-gcc.exe: fatal error: cannot execute 'cc1': "
-            'CreateProcess: No such file or directory',
+            '/tc/bin/ld: cannot find -lfoo: No such file or directory\n'
+            'collect2: error: ld returned 1 exit status',
       );
 
       expect(FliblerBuildFailure.of(failure).kind, FliblerFailureKind.other);

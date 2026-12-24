@@ -8,7 +8,8 @@ enum FliblerFailureKind {
   compile,
 
   /// The SDK or the toolchain on this computer could not do the build: not
-  /// installed, would not start, or failed without saying why.
+  /// installed, would not start, failed without a word, or said that a part of
+  /// it is broken.
   environment,
 
   /// Anything else: a manifest the builder refused, an API check that failed,
@@ -54,7 +55,7 @@ class FliblerBuildFailure {
   final String? output;
 
   /// What ran and where, as dartufbt recorded it - under a line saying the
-  /// tool printed nothing, when it did not.
+  /// tool printed nothing, or quoting what it said of a broken toolchain.
   final String? diagnostics;
 
   /// All of it, for a clipboard: what a bug report about this build needs.
@@ -62,8 +63,7 @@ class FliblerBuildFailure {
 
   /// gcc's `file:line:col: error:`, `fatal error:` included - a missing
   /// header is the app's too. Not every tool that prints is the compiler
-  /// rejecting the app: `gcc: fatal error: cannot execute 'cc1'` is a
-  /// toolchain that cannot run its own compiler, and names no line.
+  /// rejecting a line: the linker's `cannot find -lfoo` names none.
   static bool _pointsAtSource(String? output) =>
       output != null && _sourceError.hasMatch(output);
 
