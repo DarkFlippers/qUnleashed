@@ -361,11 +361,13 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (_isCustom || fromFile) {
       final PlatformFile? file;
       try {
+        final start = await pickerStart(PickerPlace.firmware);
+        if (!mounted) return;
         file = await FilePicker.pickFile(
           dialogTitle: l10n.fwuPickArchiveTitle,
           type: FileType.custom,
           allowedExtensions: const ['tgz', 'gz', 'tar'],
-          initialDirectory: await pickerStart(PickerPlace.firmware),
+          initialDirectory: start,
         );
       } catch (e, st) {
         // A plugin that is missing or refuses on this platform rejects here,

@@ -122,9 +122,9 @@ class _PulsePlotterPageState extends State<PulsePlotterPage> {
     if (_picking) return;
     setState(() => _picking = true);
     try {
-      final file = await FilePicker.pickFile(
-        initialDirectory: await pickerStart(PickerPlace.disk),
-      );
+      final start = await pickerStart(PickerPlace.disk);
+      if (!mounted) return;
+      final file = await FilePicker.pickFile(initialDirectory: start);
       if (file == null) return;
       final path = file.path;
       if (path == null) {

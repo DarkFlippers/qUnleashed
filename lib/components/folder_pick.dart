@@ -144,13 +144,13 @@ bool get _pluginHidesFolderFailures {
 /// app-wide - `flibler/project/page.dart`'s button, for one, is enabled
 /// between the tap and the system dialog appearing.
 ///
-/// **It covers the folder half only.** `pickFiles` does not come through here
-/// and does not need to: it rethrows rather than swallowing, so a second file
-/// pick reports its own refusal, and the two surfaces that take more than one
-/// frame to open one hold a `_picking` flag of their own that also disables
-/// the control - which is the better shape, because the user sees why nothing
-/// happened. `test/double_tap_guards_test.dart` is that family (#244). One
-/// seam owning both would be the general answer and is bigger than #353.
+/// **It covers the folder half only.** File picks and saves do not come through
+/// here, and each surface that opens one refuses a second tap itself: Windows
+/// would open a second dialog, and [pickerStart] can take seconds there
+/// (#489). Some also disable the control, which is the better shape, because
+/// the user sees why nothing happened. `test/double_tap_guards_test.dart` is
+/// that family (#244). One seam owning both would be the general answer and is
+/// bigger than #353.
 bool _picking = false;
 
 /// Opens the system folder picker and answers the chosen directory, or null.
@@ -213,13 +213,15 @@ Future<String?> pickFolder(
         );
       }
     }
+    final start = await pickerStart(place);
+    if (!context.mounted) return null;
     // Deprecated for `pickDirectory()`, which on Android always answers a
     // `content://` tree URI, and every caller uses the answer as a path
     // (`_pluginChannelName`'s doc). #523.
     // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,
-      initialDirectory: await pickerStart(place),
+      initialDirectory: start,
     );
     await rememberPickerFolder(place, picked);
     return picked;

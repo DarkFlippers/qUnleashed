@@ -431,7 +431,23 @@ class KeyActionsSheet {
     await shareLocalFile(context, path);
   }
 
+  /// The keys whose save has not finished, by path.
+  static final _downloading = <String>{};
+
   static Future<void> _download(
+    BuildContext context,
+    ArchiveController controller,
+    ArchiveKey k,
+  ) async {
+    if (!_downloading.add(k.remotePath)) return;
+    try {
+      await _saveToDisk(context, controller, k);
+    } finally {
+      _downloading.remove(k.remotePath);
+    }
+  }
+
+  static Future<void> _saveToDisk(
     BuildContext context,
     ArchiveController controller,
     ArchiveKey k,

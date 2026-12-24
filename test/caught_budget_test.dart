@@ -555,11 +555,10 @@ import 'ratchet.dart';
 /// A sentry-native bump that changes the file's shape shows up here too. Once
 /// per start.
 ///
-/// The forty-fifth is `folderAnswers` in `storage/picker_memory.dart`, giving
-/// up on a folder that may be on the network (#489). The picker opens in the
-/// next candidate instead of the folder the user last used, which looks
-/// exactly like the app having forgotten it. Once per folder asked about, on a
-/// tap.
+/// The forty-fifth is the fourth in `storage/picker_memory.dart`:
+/// `folderAnswers`, for a folder on the network that did not answer (#489).
+/// The picker opens in the next candidate, which looks exactly like the app
+/// having forgotten the folder. At most once per such folder, on a tap.
 const Map<String, int> kBudget = {
   'services': 45,
   // `_openSetupWindow` unable to tell what the Windows download should do -
