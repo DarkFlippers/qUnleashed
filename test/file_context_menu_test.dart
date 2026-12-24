@@ -312,8 +312,13 @@ void main() {
     await settle(tester);
     expect(editor, findsNothing, reason: 'premise: under the name offered');
 
-    await tester.longPress(find.text('new.txt'));
+    // By way of the folder: a long press on a file here starts a drag.
+    await tester.longPress(find.text('badusb'));
     await settle(tester);
+    await tester.tap(find.text('new.txt'));
+    await tester.tap(find.text('badusb'));
+    await settle(tester);
+    expect(find.text(l10nGlobal.selectedCount(1)), findsOneWidget);
     await rightClick(tester, 'new.txt');
     await tester.tap(find.text(l10nGlobal.fmRename));
     await settle(tester);
