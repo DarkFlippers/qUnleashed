@@ -19,16 +19,17 @@ class AssemblerNotReadyException implements Exception {
   String toString() => message;
 }
 
-/// The toolchain ran and the app did not build. Rebuilding it elsewhere would
-/// fail the same way, so this one is shown to the user as is.
+/// The app did not build, or was refused before the toolchain ran. Building it
+/// elsewhere would fail the same way, so this one is shown to the user as is.
 class AssemblerBuildFailedException implements Exception {
   const AssemblerBuildFailedException(this.message, {this.failure});
 
   final String message;
 
-  /// The dartufbt failure [message] was read from, when there was one: what
-  /// the compiler printed and what ran, which a screen that shows the failure
-  /// needs and the one line does not carry.
+  /// The failure [message] was read from, when there was one: dartufbt's, with
+  /// what the compiler printed and what ran, which a screen that shows the
+  /// failure needs and the one line does not carry - or a refusal of the
+  /// manifest, which has neither. Already logged, see [isLoggedBuildFailure].
   final FapBuildException? failure;
 
   @override
@@ -44,14 +45,19 @@ bool isLocalEnvironmentFailure(Object error) =>
     error is ArchiveException;
 
 /// Whether the SDK or the toolchain on this computer could not do the build -
-/// not installed, would not start, or failed without saying why - and so it
-/// is certainly not the app's fault. Narrower than
+/// not installed, would not start, failed without a word, or said that a part
+/// of it is broken - and so it is certainly not the app's fault. Narrower than
 /// [isLocalEnvironmentFailure]: a file error can be the app's own, an icon
 /// folder its manifest names and that is not there.
 bool isToolchainFailure(Object error) =>
     error is AssemblerNotReadyException ||
     error is FapEnvironmentException ||
     error is ProcessException;
+
+/// Whether the build logged [error] before it threw it: whoever catches it
+/// then must not, or one failure is two reports. #357
+bool isLoggedBuildFailure(Object error) =>
+    error is AssemblerBuildFailedException && error.failure != null;
 
 class AssemblerBuildService {
   const AssemblerBuildService._();
@@ -200,7 +206,7 @@ class AssemblerBuildService {
       );
       // The builder logs what fails to compile, and has not been asked yet.
       builder.logger.error('$refusal');
-      throw refusal;
+      throw AssemblerBuildFailedException('$refusal', failure: refusal);
     }
     return builtFap(
       await builder.build(

@@ -331,7 +331,7 @@ class FliblerProjectController extends ChangeNotifier {
       // result, it kept before returning. Anything else is kept here.
       if (isToolchainFailure(e)) {
         _assembler.markLocalFault(e, stack);
-      } else if (e is! AssemblerBuildFailedException || e.failure == null) {
+      } else if (!isLoggedBuildFailure(e)) {
         _assembler.logger.error('$e');
       }
       notifyListeners();

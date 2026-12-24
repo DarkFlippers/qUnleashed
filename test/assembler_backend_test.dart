@@ -80,6 +80,7 @@ void main() {
       ),
       isTrue,
     );
+    expect(isLocalEnvironmentFailure(_noCompiler), isTrue);
     expect(
       isLocalEnvironmentFailure(const FileSystemException('state dir gone')),
       isTrue,
@@ -137,7 +138,13 @@ void main() {
     }
 
     Matcher refuses(String only) => throwsA(
-      isA<FapBuildException>().having((e) => '$e', 'message', contains(only)),
+      isA<AssemblerBuildFailedException>()
+          .having((e) => '$e', 'message', contains(only))
+          .having(
+            (e) => e.failure,
+            'failure, as the console has it',
+            isNotNull,
+          ),
     );
 
     test('gives the app it names, and not a neighbour or a plugin', () async {
@@ -154,7 +161,7 @@ void main() {
         build('other', [tool, game]),
         refuses('No app "other" to run in manifest, only tool (External), '),
       );
-      expect(said.single, contains('No app "other"'), reason: 'the console');
+      expect(said.single, contains('No app "other"'), reason: 'logged once');
     });
 
     test('is refused when what it names is not one to run', () async {
@@ -163,6 +170,14 @@ void main() {
 
     test('is refused with no app to run at all', () async {
       await expectLater(build('game2', [level]), refuses('level (Plugin)'));
+    });
+
+    // As it is, which is what sends the build to the server.
+    test('lets a broken toolchain through', () async {
+      await expectLater(
+        build('game', [game.replaceFirst('"b"', '"no_compiler"')]),
+        throwsA(same(_noCompiler)),
+      );
     });
 
     test('says what stopped it', () async {
@@ -180,14 +195,23 @@ void main() {
   });
 }
 
+const _noCompiler = FapEnvironmentException(
+  'gcc failed with exit code 1',
+  output: "gcc: fatal error: cannot execute 'cc1': execvp: No such file",
+);
+
 /// The builder with the compiling left out, which needs a toolchain. An app
-/// whose entry point is `broken` is one that does not compile.
+/// whose entry point is `broken` does not compile, and one whose entry point is
+/// `no_compiler` meets a broken toolchain.
 class _BuiltAlready extends FapBuilder {
   _BuiltAlready(Directory home, List<String> said)
     : super(
         logger: UfbtLogger(
           sink: (event) {
-            if (event is UfbtMessageEvent) said.add(event.message);
+            if (event is UfbtMessageEvent &&
+                event.level == UfbtLogLevel.error) {
+              said.add(event.message);
+            }
           },
         ),
         paths: UfbtPaths(home: home.path),
@@ -201,6 +225,7 @@ class _BuiltAlready extends FapBuilder {
   }) async {
     final app = FlipperApplication.loadManifest(appDir)
         .firstWhere((app) => app.appid == appid);
+    if (app.entryPoint == 'no_compiler') throw _noCompiler;
     if (app.entryPoint == 'broken') {
       return FapBuildResult(
         success: false,

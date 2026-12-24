@@ -1,10 +1,10 @@
 // A toolchain that is deployed and still fails without a word is an issue.
 //
 // The other local faults are ones the user can usually fix - an SDK not
-// downloaded, a toolchain binary gone - and stay logs. This one was ours: a
-// PATH that left Windows' `cc1.exe` without its DLL failed a local build
-// whenever the app's PATH held no other copy of it, and it reached Sentry only
-// as error *logs*, which nothing alerts on. ADR 0013 §2.
+// downloaded, a toolchain binary gone, a tool that says one is - and stay
+// logs. This one was ours: a PATH that left Windows' `cc1.exe` without its DLL
+// failed a local build whenever the app's PATH held no other copy of it, and it
+// reached Sentry only as error *logs*, which nothing alerts on. ADR 0013 §2.
 //
 // The second test checks in this order on purpose: the once-a-run latch
 // lives on the singleton, so the "raises nothing" checks have to run before
@@ -68,6 +68,13 @@ void main() {
       );
       controller.markLocalFault(
         const AssemblerNotReadyException('SDK is not installed'),
+        StackTrace.empty,
+      );
+      controller.markLocalFault(
+        const FapEnvironmentException(
+          'arm-none-eabi-gcc.exe failed with exit code 1',
+          output: "arm-none-eabi-gcc.exe: fatal error: cannot execute 'cc1'",
+        ),
         StackTrace.empty,
       );
     });

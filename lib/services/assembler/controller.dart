@@ -196,9 +196,10 @@ class AssemblerController extends ChangeNotifier {
     );
   }
 
-  /// Called when a local build could not run at all — a missing toolchain
-  /// binary, an unreadable state folder, a process that would not start. The
-  /// server takes over until the SDK or the toolchain is deployed again.
+  /// Called when this computer is what stopped a local build — a missing
+  /// toolchain binary, an unreadable state folder, a process that would not
+  /// start, a tool that says a part of its toolchain is broken. The server
+  /// takes over until the SDK or the toolchain is deployed again.
   ///
   /// Every fault is kept here, at error level and with what ran when a tool
   /// did: the builder throws it on unlogged, and neither caller logs what it

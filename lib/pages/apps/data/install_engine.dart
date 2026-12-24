@@ -9,6 +9,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/foundation.dart';
 
+import '../../../services/assembler/build_service.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/fap_icons.dart';
 import '../../../components/codec/fap/icon.dart';
@@ -431,8 +432,10 @@ class InstallEngine extends ChangeNotifier {
     // The fan-in for an install or uninstall that failed with the link up.
     // Link drops are rethrown past this to be requeued, and restore has no
     // catch of its own and fails through the queue worker instead. The cause
-    // stops here.
-    LogService.warn('[InstallEngine] $what $alias failed: $error');
+    // stops here, so it is logged, unless the build already did.
+    if (!isLoggedBuildFailure(error)) {
+      LogService.warn('[InstallEngine] $what $alias failed: $error');
+    }
     await Future<void>.delayed(const Duration(seconds: 2));
     _clearAction(alias);
     notifyListeners();

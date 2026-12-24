@@ -9,9 +9,9 @@ enum AppBuildStage { queued, download, build }
 /// Builds a catalog app from source without the caller knowing where. This
 /// computer compiles while its ufbt state is complete and working; the build
 /// server takes over when it is not, and on anything that says the local
-/// toolchain is unusable. A build the toolchain actually ran and failed stops
-/// here, because the server would fail the same way, and so does one refused
-/// for what its manifest holds.
+/// toolchain is unusable. An app that does not compile stops here, because the
+/// server would fail the same way, and so does one refused for what its
+/// manifest holds.
 class AppBuildRouter {
   const AppBuildRouter._();
 
