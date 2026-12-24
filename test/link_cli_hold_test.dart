@@ -29,8 +29,8 @@ import 'link_fixture.dart';
 /// its id out of both USB sets on the next reconcile, and the restore worked
 /// on that path all along; a channel that dies while the cable stays in is
 /// the one that did not, until #461.
-class _FakeChannel implements FlipperCliChannel {
-  _FakeChannel(this.device);
+class FakeCliChannel implements FlipperCliChannel {
+  FakeCliChannel(this.device);
 
   @override
   final FlipperDevice device;
@@ -40,9 +40,24 @@ class _FakeChannel implements FlipperCliChannel {
   @override
   bool get isOpen => _open;
 
+  final _text = StreamController<String>.broadcast();
+  final _connection = StreamController<FlipperConnectionState>.broadcast();
+
+  @override
+  Stream<String> get text => _text.stream;
+
+  @override
+  Stream<FlipperConnectionState> get connection => _connection.stream;
+
   /// A session fault, the firmware closing the CLI, an RPC error - whatever
   /// ended it, the cable is still in.
-  void die() => _open = false;
+  void die() {
+    _open = false;
+    unawaited(end());
+  }
+
+  /// What a page listens to, over. A case that puts one up ends every channel.
+  Future<void> end() => Future.wait([_text.close(), _connection.close()]);
 
   int closeCalls = 0;
 
@@ -60,9 +75,9 @@ class _FakeChannel implements FlipperCliChannel {
 /// hands back a channel a case can kill, and that can be made to fail or to
 /// wait first. The dial's `connectThrows` and `parkConnect` come along, for the
 /// cases where a Bluetooth dial has failed or is in the way.
-class _FakeCliClient extends FakeDialClient {
+class FakeCliClient extends FakeDialClient {
   /// Every `openCli`, in order.
-  final List<_FakeChannel> opened = [];
+  final List<FakeCliChannel> opened = [];
 
   /// Every `openCli` asked for, the ones that failed included.
   final List<String> asked = [];
@@ -86,7 +101,7 @@ class _FakeCliClient extends FakeDialClient {
     if (failure != null && (cliThrowsOn?.contains(device.id) ?? true)) {
       throw failure;
     }
-    final channel = _FakeChannel(device);
+    final channel = FakeCliChannel(device);
     opened.add(channel);
     return channel;
   }
@@ -95,10 +110,10 @@ class _FakeCliClient extends FakeDialClient {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late _FakeCliClient client;
+  late FakeCliClient client;
 
   setUp(() {
-    client = _FakeCliClient();
+    client = FakeCliClient();
     addTearDown(() async => client.close());
   });
 
@@ -143,7 +158,7 @@ void main() {
   /// the arrangement.
   Future<
     ({
-      _FakeChannel channel,
+      FakeCliChannel channel,
       List<FlipperCliChannel> handed,
       List<Object> failures,
     })
@@ -164,7 +179,7 @@ void main() {
           : 'premise: nothing dialled this cable, so A is not auto-tried',
     );
 
-    final channel = _FakeChannel(usb('A'));
+    final channel = FakeCliChannel(usb('A'));
     final handed = <FlipperCliChannel>[];
     final failures = <Object>[];
     links.holdCli(channel, onChannel: handed.add, onFailure: failures.add);
@@ -454,7 +469,7 @@ void main() {
       await settle();
       expect(hold.handed, hasLength(1), reason: 'premise: the first restore');
 
-      (hold.handed.single as _FakeChannel).die();
+      (hold.handed.single as FakeCliChannel).die();
       client.plugged();
       await settle();
 
@@ -486,7 +501,7 @@ void main() {
       );
 
       client.cliThrows = null;
-      final second = _FakeChannel(usb('A'));
+      final second = FakeCliChannel(usb('A'));
       final handed = <FlipperCliChannel>[];
       links.holdCli(second, onChannel: handed.add, onFailure: (_) {});
 
@@ -555,7 +570,6 @@ void main() {
     Future<
       ({
         LinkService links,
-        _FakeChannel channel,
         List<FlipperCliChannel> handed,
         List<Object> failures,
       })
@@ -571,12 +585,7 @@ void main() {
       await settle();
       expect(hold.failures, hasLength(1), reason: 'premise: it failed');
       expect(links.cliStalled, isTrue, reason: 'premise: and was the last one');
-      return (
-        links: links,
-        channel: hold.channel,
-        handed: hold.handed,
-        failures: hold.failures,
-      );
+      return (links: links, handed: hold.handed, failures: hold.failures);
     }
 
     test('says it is stalled, and says so to whoever listens', () async {
@@ -827,7 +836,7 @@ void main() {
         await settle();
         await links.disconnectDevice(usb('B'), id: 'B', link: FlipperLink.usb);
 
-        final channel = _FakeChannel(usb('A'));
+        final channel = FakeCliChannel(usb('A'));
         links.holdCli(channel, onChannel: (_) {}, onFailure: (_) {});
         client.cliThrows = StateError('no transport');
         channel.die();
@@ -847,7 +856,7 @@ void main() {
         await settle();
         await links.disconnectDevice(usb('A'), id: 'A', link: FlipperLink.usb);
 
-        final channel = _FakeChannel(usb('A'));
+        final channel = FakeCliChannel(usb('A'));
         final handed = <FlipperCliChannel>[];
         links.holdCli(channel, onChannel: handed.add, onFailure: (_) {});
         channel.die();
@@ -875,7 +884,7 @@ void main() {
         client.connectThrows = null;
 
         client.present = [usb('A')];
-        final channel = _FakeChannel(usb('A'))..die();
+        final channel = FakeCliChannel(usb('A'))..die();
         client.cliThrows = StateError('no transport');
         final failures = <Object>[];
         links.holdCli(channel, onChannel: (_) {}, onFailure: failures.add);

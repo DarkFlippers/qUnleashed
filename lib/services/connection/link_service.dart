@@ -93,9 +93,7 @@ class LinkEntry {
 /// there is nothing to hang a dialog on - and popping one for a cable event
 /// would be wrong even if there were. The condition also outlives the
 /// attempt: the port stays in `_UsbCable.autoTried` while it is present, so the
-/// Flipper that just failed is not dialled again until something changes - a
-/// replug, Android handing the app that cable, or Retry on a page that holds a
-/// CLI.
+/// Flipper that just failed is not dialled again until something changes.
 /// From the user's side the cable does nothing, forever, with no explanation.
 ///
 /// So the failure is kept rather than only logged, and the device page shows
@@ -210,11 +208,9 @@ class _UsbCable {
   /// the take-back never happened - which is the hang #465 is about, rebuilt
   /// out of its own fix. #465.
   ///
-  /// Two other things remove a port, both by [LinkService._askAgain]: Android
-  /// handing the app a cable the user just confirmed
-  /// ([LinkService.usbHandedOver]), and the user asking for another try
-  /// ([LinkService.retryCli]). [LinkService.releaseCli] removes the ones the
-  /// restore put here.
+  /// [LinkService._askAgain] is the other thing that removes a port, for the
+  /// events that make a cable a fresh question while it stays in: they are its
+  /// callers.
   final Set<String> autoTried = {};
 
   /// The ports this cable has been seen on, of those still present.
@@ -925,9 +921,7 @@ class LinkService extends ChangeNotifier {
     final tried = _cliHold?.tried ?? const {};
     _cliHold = null;
     if (tried.isEmpty) return;
-    for (final cable in _usbCables.values) {
-      cable.autoTried.removeAll(tried);
-    }
+    _usbPresent.where((d) => tried.contains(d.id)).forEach(_askAgain);
     _scheduleReconcile();
   }
 
@@ -1409,12 +1403,12 @@ class LinkService extends ChangeNotifier {
   /// Flipper, and one that stalls - the Flipper left range again, or its PIN
   /// prompt is up - holds the reconcile for up to
   /// `FlipperClient.bleAddressConnectTimeout`, 30 s of a Flipper on the cable
-  /// doing nothing. The reconcile cannot see the cable
-  /// meanwhile, because it is the one awaiting the dial. So a reconcile asked
-  /// for while it is - by a USB event, by [usbHandedOver] or [retryCli], by the sessions
-  /// event of the dial reaching the radio, by a setting turned on - runs this
-  /// instead, and it aborts the platform connect as a Disconnect does; the
-  /// reconcile then dials the cable.
+  /// doing nothing. The reconcile cannot see the cable meanwhile, because it is
+  /// the one awaiting the dial. So a reconcile asked for while it is - by a USB
+  /// event, by [usbHandedOver] or [retryCli], by the sessions event of the dial
+  /// reaching the radio, by a setting turned on - runs this instead, and it
+  /// aborts the platform connect as a Disconnect does; the reconcile then dials
+  /// the cable.
   ///
   /// flipperlib's reconnect is the same wait from the other side. It brings a
   /// dropped session back by itself - which keeps a transfer alive across a
@@ -1511,9 +1505,6 @@ class LinkService extends ChangeNotifier {
 
   /// Takes the CLI back on a cable, and says whether it got as far as
   /// trying - which is what ends the reconcile, success or not.
-  ///
-  /// False is two different things: no cable is in, or none that is in may be
-  /// tried. The second is [cliStalled], which is how the user hears of it.
   Future<bool> _restoreCli(_CliHold hold) async {
     final candidates = _cliCandidates(hold);
     if (candidates.isEmpty) return false;
@@ -1695,14 +1686,12 @@ class _CliHold {
 
   /// The cables [LinkService._restoreCli] has already tried for this hold.
   ///
-  /// On the hold rather than on the service, so that two of its six lifetime
-  /// rules are structural: a new hold is a new object, and letting one go
-  /// drops it. What is left to say is the other four - an entry goes when the
-  /// device goes absent, when a restore *worked*, because a channel that
-  /// opens and later dies is a new question rather than a retry of the one
-  /// before it, when Android hands the app that cable
-  /// ([LinkService.usbHandedOver]), and when the user asks for another try
-  /// ([LinkService.retryCli]).
+  /// On the hold rather than on the service, so that two of its lifetime rules
+  /// are structural: a new hold is a new object, and letting one go drops it.
+  /// What is left to say is that an entry goes when the device goes absent,
+  /// when a restore *worked*, because a channel that opens and later dies is a
+  /// new question rather than a retry of the one before it, and through
+  /// [LinkService._askAgain].
   ///
   /// What stays is a failed attempt, which is the loop it exists to not
   /// start. Not the same question as `_UsbCable.autoTried`, which asks
