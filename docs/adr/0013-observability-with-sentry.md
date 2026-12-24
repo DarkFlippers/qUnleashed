@@ -1012,7 +1012,7 @@ most of them are expected.
   collected and optional, and **approximate location** for the city Sentry
   derives from the address (§6.3); App Store privacy labels for Crash and
   Performance Data not linked to identity. The privacy policy at
-  `q.unleashedflip.com/legal/privacy-policy.html` has to describe consent as
+  `qunleashed.app/legal/privacy-policy.html` has to describe consent as
   the footing before the release that carries §1's window.
 - **The answer starts the SDK late, once per user, and Sentry measures that as
   a slow launch.** The app start it reports runs from the start of the process

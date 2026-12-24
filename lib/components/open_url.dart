@@ -10,7 +10,7 @@ import '../theme/theme.dart';
 /// reports and from the About page: Google Play wants it reachable from inside
 /// the app.
 const String kPrivacyPolicyUrl =
-    'https://q.unleashedflip.com/legal/privacy-policy.html';
+    'https://qunleashed.app/legal/privacy-policy.html';
 
 Future<void> openUrl(
   BuildContext context,

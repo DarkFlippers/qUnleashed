@@ -26,6 +26,6 @@ void main() {
     await tester.pump();
 
     // Spelled out: the constant against itself would pass with any address.
-    expect(opened, ['https://q.unleashedflip.com/legal/privacy-policy.html']);
+    expect(opened, ['https://qunleashed.app/legal/privacy-policy.html']);
   });
 }
