@@ -63,14 +63,15 @@ class FileColumnHeader extends StatelessWidget {
 }
 
 /// [child] in the place of column [c], by one rule for the header and a row.
-///
 /// The name, the column whose [FileCol.width] is 0, takes what the others
-/// leave. That is less than `c.width` in a row being renamed, which has a
-/// second button, and in a window too narrow for every column.
+/// leave.
 Widget _column(SizedFileCol c, Widget child) {
   final cell = Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
-    child: child,
+    child: Align(
+      alignment: c.col.right ? Alignment.centerRight : Alignment.centerLeft,
+      child: child,
+    ),
   );
   return c.col.width == 0
       ? Expanded(child: cell)
@@ -118,10 +119,7 @@ class _HeaderCell extends StatelessWidget {
     if (onSort != null) {
       cell = GestureDetector(onTap: onSort, child: cell);
     }
-    return Align(
-      alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
-      child: cell,
-    );
+    return cell;
   }
 }
 
@@ -309,16 +307,13 @@ class _FileTableRowState extends State<FileTableRow> {
   Widget _cell(QAppColors colors, FileCol col) {
     if (col.width == 0) return _nameCell(colors);
     final muted = widget.entry.isHidden || widget.entry.pending;
-    return Align(
-      alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
-      child: Text(
-        fileColumnValue(col, widget.entry),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: muted ? colors.textMuted : colors.textSecondary,
-          fontSize: 12,
-        ),
+    return Text(
+      fileColumnValue(col, widget.entry),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: muted ? colors.textMuted : colors.textSecondary,
+        fontSize: 12,
       ),
     );
   }

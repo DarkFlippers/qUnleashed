@@ -1335,14 +1335,13 @@ class _FileManagerPageState extends State<FileManagerPage>
       leading: FileIconBadge(entry: items.first, size: 40),
       title: context.l10n.selectedCount(items.length),
       subtitle: _ctrl.path,
-      actions: _selectionActions(),
+      actions: _selectionActions(items),
     );
   }
 
-  /// What can be done with the selection, for the sheet the app bar opens and
-  /// the menu a right-click on a selected row or tile does.
-  List<ActionItem> _selectionActions() {
-    final items = _selectedEntries;
+  /// What can be done with [items], the selection, for the sheet the app bar
+  /// opens and the menu a right-click on a selected row or tile does.
+  List<ActionItem> _selectionActions(List<RemoteEntry> items) {
     return [
       if (items.length == 1 && _ctrl.viewMode == FileViewMode.list)
         ActionItem(
@@ -1350,11 +1349,6 @@ class _FileManagerPageState extends State<FileManagerPage>
           label: context.l10n.fmRename,
           onTap: _renameSelected,
         ),
-      ActionItem(
-        icon: Icons.download_outlined,
-        label: context.l10n.fmDownload,
-        onTap: _downloadSelected,
-      ),
       ActionItem(
         icon: Icons.copy_outlined,
         label: context.l10n.fmCopy,
@@ -1364,6 +1358,11 @@ class _FileManagerPageState extends State<FileManagerPage>
         icon: Icons.drive_file_move_outlined,
         label: context.l10n.fmMove,
         onTap: _moveSelected,
+      ),
+      ActionItem(
+        icon: Icons.download_outlined,
+        label: context.l10n.fmDownload,
+        onTap: _downloadSelected,
       ),
       if (_allFap(items))
         ActionItem(
@@ -1569,6 +1568,8 @@ class _FileManagerPageState extends State<FileManagerPage>
           (selectionMode ? kFileSelectionWidth : 0),
       entries,
     );
+    // Made at the first lookup: a rebuilt list asks after every row it holds.
+    late final rowOf = {for (final (i, e) in entries.indexed) _entryKey(e): i};
     return Column(
       children: [
         FileColumnHeader(
@@ -1587,10 +1588,7 @@ class _FileManagerPageState extends State<FileManagerPage>
             itemCount: entries.length,
             // Keeps a row that a new file moved: it may hold a name being
             // typed, or be the one an open menu renames.
-            findChildIndexCallback: (key) {
-              final i = entries.indexWhere((e) => _entryKey(e) == key);
-              return i < 0 ? null : i;
-            },
+            findChildIndexCallback: (key) => rowOf[key],
             itemBuilder: (_, i) {
               final e = entries[i];
               return _dragSource(
@@ -1713,7 +1711,9 @@ class _FileManagerPageState extends State<FileManagerPage>
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
-      selectionActions: isSelected(e.name) ? _selectionActions : null,
+      selectionActions: isSelected(e.name)
+          ? () => _selectionActions(_selectedEntries)
+          : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir

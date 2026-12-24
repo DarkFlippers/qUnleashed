@@ -2,7 +2,7 @@
 // built from the same list as the sheet - or, on an entry that is part of a
 // selection, from the list the app bar's actions show. Which of the two an
 // entry gets is the page's decision, so those cases go through the real page.
-import 'package:flipperlib/flipperlib.dart' show ListResponse, Main;
+import 'package:flipperlib/flipperlib.dart' show Main;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,10 +27,9 @@ class _ChangingFlipper extends FolderAndFileFlipper {
   @override
   List<Main> framesFor(Main request) => request.hasStorageListRequest()
       ? [
-          Main(
-            storageListResponse: ListResponse()
-              ..file.addAll([dir('badusb'), for (final n in names) tag(n)]),
-          ),
+          listingOf({
+            '/ext': [dir('badusb'), for (final n in names) tag(n)],
+          }, request.storageListRequest.path),
         ]
       : const [];
 }
@@ -57,8 +56,29 @@ void main() {
     expect(find.text('badusb'), findsOneWidget);
   }
 
-  Future<void> rightClick(WidgetTester tester, Offset at) async {
+  Future<void> rightClickAt(WidgetTester tester, Offset at) async {
     await tester.tapAt(at, buttons: kSecondaryMouseButton);
+    await settle(tester);
+  }
+
+  /// Right-clicks the entry called [name], and answers where.
+  Future<Offset> rightClick(WidgetTester tester, String name) async {
+    final at = tester.getCenter(find.text(name));
+    await rightClickAt(tester, at);
+    return at;
+  }
+
+  Future<void> refresh(WidgetTester tester) async {
+    await tester
+        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+        .onRefresh();
+    await settle(tester);
+  }
+
+  Future<void> selectAll(WidgetTester tester) async {
+    await tester.longPress(find.text('badusb'));
+    await settle(tester);
+    await tester.tap(find.byIcon(Icons.select_all_rounded));
     await settle(tester);
   }
 
@@ -89,8 +109,7 @@ void main() {
     tester,
   ) async {
     await pumpBrowser(tester);
-    final row = tester.getCenter(find.text('notes.txt'));
-    await rightClick(tester, row);
+    final row = await rightClick(tester, 'notes.txt');
 
     final offered = menu(tester);
     expect(offered, contains(l10nGlobal.fmRename));
@@ -122,7 +141,7 @@ void main() {
       (l10nGlobal.fmCopy, l10nGlobal.fmCopying),
       (l10nGlobal.fmMove, l10nGlobal.fmMoving),
     ]) {
-      await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+      await rightClick(tester, 'notes.txt');
       await tester.tap(find.text(action));
       await settle(tester);
       expect(find.textContaining('$banner notes.txt'), findsOneWidget);
@@ -131,26 +150,9 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('a column stands under its header', (tester) async {
-    await pumpBrowser(tester);
-
-    expect(
-      tester.getTopLeft(find.text(l10nGlobal.typeExtFile('TXT'))).dx,
-      tester.getTopLeft(find.text('TYPE')).dx,
-    );
-    expect(
-      tester.getTopRight(find.text('64B')).dx,
-      tester.getTopRight(find.text('SIZE')).dx,
-    );
-    // And the name has what the two fixed ones leave of the 800.
-    expect(tester.getSize(find.text('notes.txt')).width, greaterThan(400));
-
-    await closeDevice(tester, device);
-  });
-
   testWidgets('and what is picked in it happens', (tester) async {
     await pumpBrowser(tester);
-    await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+    await rightClick(tester, 'notes.txt');
 
     await tester.tap(find.text(l10nGlobal.fmRename));
     await settle(tester);
@@ -164,7 +166,7 @@ void main() {
     // Not another menu over the editor: Rename in it would discard the name
     // typed so far.
     final row = find.byType(FileTableRow).last;
-    await rightClick(tester, tester.getBottomLeft(row) + const Offset(4, -4));
+    await rightClickAt(tester, tester.getBottomLeft(row) + const Offset(4, -4));
     expect(find.byType(MenuLine), findsNothing);
 
     await closeDevice(tester, device);
@@ -173,7 +175,7 @@ void main() {
   // Share sends one file, and there is nothing in a folder to edit.
   testWidgets('a folder offers what can be done with a folder', (tester) async {
     await pumpBrowser(tester);
-    await rightClick(tester, tester.getCenter(find.text('badusb')));
+    await rightClick(tester, 'badusb');
 
     expect(menu(tester), [
       l10nGlobal.fmRename,
@@ -189,8 +191,7 @@ void main() {
   // A tile has no editor, and Rename there renamed the file to its own name.
   testWidgets('a tile offers the same but for Rename', (tester) async {
     await pumpBrowser(tester, grid: true);
-    final tile = tester.getCenter(find.text('notes.txt'));
-    await rightClick(tester, tile);
+    final tile = await rightClick(tester, 'notes.txt');
 
     expect(menu(tester), [
       l10nGlobal.fmCopy,
@@ -213,12 +214,9 @@ void main() {
   group('while a menu is open', () {
     Future<void> openThen(WidgetTester tester, void Function() change) async {
       await pumpBrowser(tester);
-      await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+      await rightClick(tester, 'notes.txt');
       change();
-      await tester
-          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-          .onRefresh();
-      await settle(tester);
+      await refresh(tester);
     }
 
     Future<void> openThenMove(WidgetTester tester) async {
@@ -261,16 +259,13 @@ void main() {
 
   testWidgets('a name being typed survives a file that lands', (tester) async {
     await pumpBrowser(tester);
-    await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+    await rightClick(tester, 'notes.txt');
     await tester.tap(find.text(l10nGlobal.fmRename));
     await settle(tester);
     await tester.enterText(editor, 'better.txt');
 
     flipper.names.insert(0, 'landed.txt');
-    await tester
-        .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-        .onRefresh();
-    await settle(tester);
+    await refresh(tester);
 
     expect(find.text('landed.txt'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'better.txt'), findsOneWidget);
@@ -308,7 +303,7 @@ void main() {
       testWidgets('as a $where', (tester) async {
         await tester.pumpWidget(wrapWithDevice(Scaffold(body: child), device));
         await settle(tester);
-        await rightClick(tester, tester.getCenter(find.text('half.sub')));
+        await rightClick(tester, 'half.sub');
 
         expect(find.byType(MenuLine), findsNothing);
 
@@ -326,14 +321,14 @@ void main() {
       await tester.longPress(find.text('badusb'));
       await settle(tester);
 
-      await rightClick(tester, tester.getCenter(find.text('badusb')));
+      await rightClick(tester, 'badusb');
 
-      // In the selection's own order, which is not the entry's.
+      // In the order the menu of the entry alone has.
       expect(menu(tester), [
         if (!grid) l10nGlobal.fmRename,
-        l10nGlobal.fmDownload,
         l10nGlobal.fmCopy,
         l10nGlobal.fmMove,
+        l10nGlobal.fmDownload,
         l10nGlobal.commonDelete,
       ]);
       if (!grid) {
@@ -350,17 +345,14 @@ void main() {
       tester,
     ) async {
       await pumpBrowser(tester, grid: grid);
-      await tester.longPress(find.text('badusb'));
-      await settle(tester);
-      await tester.tap(find.byIcon(Icons.select_all_rounded));
-      await settle(tester);
+      await selectAll(tester);
 
-      await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+      await rightClick(tester, 'notes.txt');
       final offered = menu(tester);
       expect(offered, [
-        l10nGlobal.fmDownload,
         l10nGlobal.fmCopy,
         l10nGlobal.fmMove,
+        l10nGlobal.fmDownload,
         l10nGlobal.commonDelete,
       ]);
       // The app bar's sheet offers the same, and on a phone it is the only way
@@ -385,11 +377,8 @@ void main() {
         (l10nGlobal.fmCopy, l10nGlobal.fmCopying),
         (l10nGlobal.fmMove, l10nGlobal.fmMoving),
       ]) {
-        await tester.longPress(find.text('badusb'));
-        await settle(tester);
-        await tester.tap(find.byIcon(Icons.select_all_rounded));
-        await settle(tester);
-        await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+        await selectAll(tester);
+        await rightClick(tester, 'notes.txt');
         await tester.tap(find.text(action));
         await settle(tester);
         expect(
@@ -408,7 +397,7 @@ void main() {
       await tester.longPress(find.text('badusb'));
       await settle(tester);
 
-      await rightClick(tester, tester.getCenter(find.text('notes.txt')));
+      await rightClick(tester, 'notes.txt');
       // And leaves the selection as it was.
       expect(find.text(l10nGlobal.selectedCount(1)), findsOneWidget);
       await tester.tap(find.text(l10nGlobal.commonDelete));
@@ -419,6 +408,23 @@ void main() {
       await closeDevice(tester, device);
     });
   }
+
+  testWidgets('a column stands under its header', (tester) async {
+    await pumpBrowser(tester);
+
+    expect(
+      tester.getTopLeft(find.text(l10nGlobal.typeExtFile('TXT'))).dx,
+      tester.getTopLeft(find.text('TYPE')).dx,
+    );
+    expect(
+      tester.getTopRight(find.text('64B')).dx,
+      tester.getTopRight(find.text('SIZE')).dx,
+    );
+    // And the name has what the two fixed ones leave of the 800.
+    expect(tester.getSize(find.text('notes.txt')).width, greaterThan(400));
+
+    await closeDevice(tester, device);
+  });
 
   testWidgets('a label too long for a menu wraps in it', (tester) async {
     await tester.pumpWidget(

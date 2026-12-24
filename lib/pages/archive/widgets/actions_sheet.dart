@@ -58,9 +58,7 @@ class ActionsSheet {
 /// The menu a right-click opens at the pointer, [at], for the same [actions] an
 /// [ActionsSheet] would show.
 ///
-/// Runs the one picked whether or not [context] is still there, as the sheet
-/// does: a row that only moved in its list while the menu was open is built
-/// anew, and its file is where it was.
+/// Runs the one picked even if [context] is gone by then, as the sheet does.
 Future<void> showActionsMenu(
   BuildContext context, {
   required Offset at,
