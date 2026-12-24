@@ -5,3 +5,4 @@
 - Firmware: **A build that can't be downloaded says why on the card, suggests a VPN or proxy, and offers a file instead** (by @mishamyte | PR #701 | Closes #687)
 - macOS: **Long text no longer breaks in the middle of a word** (by @mishamyte | PR #706 | Closes #688)
 - Tools: **The first heading in Classic for registration no longer looks cut off** (by @mishamyte | PR #709)
+- Files: **Right-clicking a file on a computer opens its menu at the pointer, and on a selection the menu acts on all of it** (by @mishamyte | PR #713 | Closes #690)

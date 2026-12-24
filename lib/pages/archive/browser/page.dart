@@ -1334,7 +1334,20 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _showSelectionActions() async {
     final items = _selectedEntries;
     if (items.isEmpty) return;
-    final actions = <ActionItem>[
+    await ActionsSheet.show(
+      context,
+      leading: FileIconBadge(entry: items.first, size: 40),
+      title: context.l10n.selectedCount(items.length),
+      subtitle: _ctrl.path,
+      actions: _selectionActions(),
+    );
+  }
+
+  /// What can be done with the selection: the sheet the app bar opens, and the
+  /// menu a right-click on a selected row does.
+  List<ActionItem> _selectionActions() {
+    final items = _selectedEntries;
+    return [
       if (items.length == 1 && _ctrl.viewMode == FileViewMode.list)
         ActionItem(
           icon: Icons.drive_file_rename_outline,
@@ -1371,13 +1384,6 @@ class _FileManagerPageState extends State<FileManagerPage>
         onTap: _deleteSelected,
       ),
     ];
-    await ActionsSheet.show(
-      context,
-      leading: FileIconBadge(entry: items.first, size: 40),
-      title: context.l10n.selectedCount(items.length),
-      subtitle: _ctrl.path,
-      actions: actions,
-    );
   }
 
   Future<void> _handleBackButton() async {
@@ -1592,6 +1598,9 @@ class _FileManagerPageState extends State<FileManagerPage>
                   actions: _actionsFor(e),
                   selectionMode: selectionMode,
                   selected: isSelected(e.name),
+                  selectionActions: isSelected(e.name)
+                      ? _selectionActions
+                      : null,
                   progress: _ctrl.entryProgress(e.name),
                   onCancel: _cancelFor(e),
                   autoEdit: e.name == _pendingRenameName,
@@ -1634,6 +1643,7 @@ class _FileManagerPageState extends State<FileManagerPage>
             actions: _actionsFor(e),
             selectionMode: selectionMode,
             selected: isSelected(e.name),
+            selectionActions: isSelected(e.name) ? _selectionActions : null,
             progress: _ctrl.entryProgress(e.name),
             onCancel: _cancelFor(e),
             onTap: () => unawaited(

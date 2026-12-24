@@ -126,6 +126,7 @@ class FileTableRow extends StatefulWidget {
     this.onLongPress,
     this.selectionMode = false,
     this.selected = false,
+    this.selectionActions,
     this.autoEdit = false,
     this.progress,
     this.onCancel,
@@ -138,6 +139,10 @@ class FileTableRow extends StatefulWidget {
   final VoidCallback? onLongPress;
   final bool selectionMode;
   final bool selected;
+
+  /// What a right-click offers in place of [actions] while this row is part of
+  /// a selection, and null while it is not.
+  final ActionsBuilder? selectionActions;
   final bool autoEdit;
   final double? progress;
   final VoidCallback? onCancel;
@@ -219,14 +224,26 @@ class _FileTableRowState extends State<FileTableRow> {
     if (mounted) setState(() => _renaming = false);
   }
 
+  VoidCallback? get _onRename =>
+      widget.actions.onRename != null ? _startEdit : null;
+
   void _showActionsSheet() {
     FileActionsSheet.show(
       context,
       entry: widget.entry,
       actions: widget.actions,
-      onRenameInline: widget.actions.onRename != null ? _startEdit : null,
+      onRename: _onRename,
     );
   }
+
+  void _showActionsMenu(TapUpDetails details) => showFileActionsMenu(
+    context,
+    at: details.globalPosition,
+    entry: widget.entry,
+    actions: widget.actions,
+    selectionActions: widget.selectionActions,
+    onRename: _onRename,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +263,7 @@ class _FileTableRowState extends State<FileTableRow> {
             InkWell(
               onTap: blocked ? null : widget.onTap,
               onLongPress: blocked ? null : widget.onLongPress,
-              onSecondaryTap: blocked ? null : _showActionsSheet,
+              onSecondaryTapUp: blocked ? null : _showActionsMenu,
               child: Container(
                 height: kFileRowHeight,
                 decoration: BoxDecoration(
@@ -262,7 +279,11 @@ class _FileTableRowState extends State<FileTableRow> {
                     if (widget.selectionMode) _selectionIndicator(colors),
                     for (final e in widget.cols)
                       SizedBox(
-                        width: e.width,
+                        // The editor has two buttons after it where a name has
+                        // one, and the second comes out of the name's column.
+                        width: _editing && e.col.width == 0
+                            ? e.width - kFileTrailingWidth
+                            : e.width,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: _cell(colors, e.col),

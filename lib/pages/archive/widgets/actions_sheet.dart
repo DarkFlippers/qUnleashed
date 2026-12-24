@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/menu.dart';
 import '../../../theme/theme.dart';
 
-/// A single action shown as a square tile in [ActionsSheet].
+/// A single action: a square tile in [ActionsSheet], a line in
+/// [showActionsMenu].
 class ActionItem {
   ActionItem({
     required this.icon,
@@ -51,6 +53,35 @@ class ActionsSheet {
       ),
     );
   }
+}
+
+/// The menu a right-click opens at the pointer, [at], for the same [actions] an
+/// [ActionsSheet] would show.
+///
+/// Runs the one picked only while [context] is still there: an action may be
+/// the row's own, and the list can be read again while the menu is open.
+Future<void> showActionsMenu(
+  BuildContext context, {
+  required Offset at,
+  required List<ActionItem> actions,
+}) async {
+  if (actions.isEmpty) return;
+  final picked = await showPointerMenu<ActionItem>(
+    context,
+    at: at,
+    items: [
+      for (final action in actions)
+        PopupMenuItem(
+          value: action,
+          child: MenuLine(
+            icon: action.icon,
+            label: action.label,
+            destructive: action.destructive,
+          ),
+        ),
+    ],
+  );
+  if (context.mounted) picked?.onTap();
 }
 
 class _ActionsSheetBody extends StatelessWidget {

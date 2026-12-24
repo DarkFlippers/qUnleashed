@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../../components/clipboard.dart';
 import '../../../components/key_cap.dart';
+import '../../../components/menu.dart';
 import '../../../components/navigation.dart';
 import '../../../components/notification.dart';
 import '../../../components/selection.dart';
@@ -530,21 +531,7 @@ class _KeyDictPageState extends State<KeyDictPage>
     final lines = _selectedLines;
     final items = _menuItems(lines);
     if (items.isEmpty) return;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final local = overlay.globalToLocal(at);
-    // As far from either edge as from the other, so that the menu opens from
-    // the pointer in the reading direction, as a desktop's does: a popup menu
-    // otherwise grows towards the side with more room, as from a button, and
-    // a click right of the middle opened it to the left of the pointer.
-    final edge = Directionality.of(context) == TextDirection.rtl
-        ? overlay.size.width - local.dx
-        : local.dx;
-    final action = await showMenu<_RowAction>(
-      context: context,
-      position: RelativeRect.fromLTRB(edge, local.dy, edge, local.dy),
-      items: items,
-    );
+    final action = await showPointerMenu(context, at: at, items: items);
     // The lines it was opened on, which a list read again while it was open
     // no longer holds: then an edit finds none of them, and does nothing.
     if (action != null && mounted) _run(action, lines);
