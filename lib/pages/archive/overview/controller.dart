@@ -746,8 +746,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// The path of [key]'s local copy, were it called [fileName].
   String _localBeside(ArchiveKey key, String fileName) =>
-      '${io.File(key.localPath!).parent.path}'
-      '${io.Platform.pathSeparator}$fileName';
+      pathJoin([io.File(key.localPath!).parent.path, fileName]);
 
   /// Whether a file beside [key] is called [name] already, so that a write or a
   /// rename there would replace it. Throws when the Flipper does not say.
@@ -764,11 +763,13 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         !await io.FileSystemEntity.identical(local, key.localPath!)) {
       return true;
     }
-    final remote = _remoteBeside(key, fileName);
     return _client.isConnected &&
         key.onDevice &&
-        remote.toLowerCase() != key.remotePath.toLowerCase() &&
-        await existsOnFlipper(_client, remote);
+        await renameIsTaken(
+          _client,
+          key.remotePath,
+          _remoteBeside(key, fileName),
+        );
   }
 
   /// Renames [key] on the Flipper and in its local copy, or in neither when the
@@ -778,12 +779,13 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _renameKey(ArchiveKey key, String newName) async {
     _lastFailure = null;
-    if (newName.trim().isEmpty || newName.trim() == key.name) return;
+    final name = newName.trim();
+    if (name.isEmpty || name == key.name) return;
     final keyId = key.id;
-    final newFileName = '${newName.trim()}.${key.extension}';
+    final newFileName = '$name.${key.extension}';
     try {
       if (key.localPath != null) {
-        if (await _replacesFile(key, newName.trim())) {
+        if (await _replacesFile(key, name)) {
           _lastFailure = l10n.fmConflictRenameTaken;
           return;
         }
@@ -803,7 +805,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         await io.File(key.localPath!).rename(newLocalPath);
         final newKeyId = archiveKeyId(
           flipperDir: key.flipperDir,
-          name: newName.trim(),
+          name: name,
           extension: key.extension,
           subFolder: key.subFolder,
         );
@@ -819,7 +821,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
           );
         }
         _keys[newKeyId] = ArchiveKey(
-          name: newName.trim(),
+          name: name,
           category: key.category,
           state: key.state,
           extension: key.extension,

@@ -97,8 +97,7 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
 
   /// Blind to case: to the card, `a.txt` and `A.txt` are one file.
   bool _isTaken(String name) {
-    final wanted = name.toLowerCase();
-    if (_conflict.siblings.any((s) => s.toLowerCase() == wanted)) return true;
+    if (_conflict.siblings.contains(name.toLowerCase())) return true;
     final path = '${_folderOf(_conflict.name)}$name'.toLowerCase();
     for (var i = 0; i < _choices.length; i++) {
       final chosen = _choices[i].newName;

@@ -637,35 +637,17 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (cb == null) return;
     final into = _ctrl.path;
     setState(() => _clipboard = null);
-    var failures = 0;
-    var done = cb.items.length;
+    var pasted = (failed: 0, skipped: 0);
     FlipperCancelledException? cancelled;
     try {
-      await _ctrl.onOneFlipper(() async {
-        final toCopy = <RemoteEntry>[];
-        for (final item in cb.items) {
-          final dest = _ctrl.childPath(item.name, folder: into);
-          // Ask for a rename first. If the Flipper refuses it, or the name is
-          // taken, copy the item - which asks about the file that is there -
-          // and delete the original. A paste into the folder an item is in is
-          // for the copy to refuse: a rename to the same path succeeds.
-          if (cb.isCut &&
-              dest != item.path &&
-              await _ctrl.rename(item.path, dest)) {
-            continue;
-          }
-          toCopy.add(item);
-        }
-        if (toCopy.isEmpty) return;
-        final copied = await _ctrl.copyInto(
-          toCopy,
-          into: into,
-          move: cb.isCut,
-          resolve: _askReplace,
-        );
-        failures = copied.failed;
-        done -= copied.skipped;
-      });
+      pasted = cb.isCut
+          ? await _ctrl.moveInto(cb.items, into: into, resolve: _askReplace)
+          : await _ctrl.copyInto(
+              cb.items,
+              into: into,
+              move: false,
+              resolve: _askReplace,
+            );
     } on FlipperCancelledException catch (e) {
       cancelled = e;
     }
@@ -673,7 +655,8 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (!mounted) return;
     if (cancelled != null) {
       _notifyCancelled(cancelled);
-    } else if (failures == 0) {
+    } else if (pasted.failed == 0) {
+      final done = cb.items.length - pasted.skipped;
       // Nothing to say when every item was skipped: the user just chose that.
       if (done == 0) return;
       context.showNotification(
@@ -685,8 +668,8 @@ class _FileManagerPageState extends State<FileManagerPage>
     } else {
       context.showNotification(
         cb.isCut
-            ? _because(context.l10n.fmMoveFailedCount(failures))
-            : _because(context.l10n.fmCopyFailedCount(failures)),
+            ? _because(context.l10n.fmMoveFailedCount(pasted.failed))
+            : _because(context.l10n.fmCopyFailedCount(pasted.failed)),
         type: QNotificationType.error,
       );
     }

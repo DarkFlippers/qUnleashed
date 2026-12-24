@@ -77,7 +77,7 @@ void main() {
 
   // One file to the card, so the write would replace it. #725
   testWidgets('refuses a name that is taken in another case', (tester) async {
-    await openRename(tester, siblings: const ['Taken.sub', 'GATE (2).sub']);
+    await openRename(tester, siblings: const ['taken.sub', 'gate (2).sub']);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'gate (3).sub',

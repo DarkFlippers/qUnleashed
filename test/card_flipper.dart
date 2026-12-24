@@ -13,7 +13,7 @@ import 'archive_fakes.dart';
 /// It keeps the firmware's rules that lose files: a name is the same file in
 /// upper and lower case, `/any` is `/ext`, `/int` is its folder `.int`, a write
 /// empties the file that is there, and a rename deletes it first
-/// (`storage_common_rename`).
+/// (`storage_common_rename`). It renames no folders.
 class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
   CardFlipper(this.files);
 
@@ -79,30 +79,11 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
 
   void _rename(String from, String to) {
     renames.add('$from > $to');
-    final file = _file(from);
-    if (_onCard(from) == _onCard(to)) {
-      // It knows the two for one by `/int`, and does nothing. By `/any` it
-      // takes them for two: the file "there" goes, and nothing is left to copy.
-      if (from.startsWith('/any/') == to.startsWith('/any/')) return;
-      files.remove(file);
-      throw StateError('ERROR_STORAGE_NOT_EXIST');
-    }
-    if (file != null) {
-      final body = files.remove(file)!;
-      files
-        ..remove(_file(to))
-        ..[_onCard(to)] = body;
-      return;
-    }
-    if (!_there(from)) throw _missing();
-    if (_there(to) || '$to/'.startsWith('$from/')) {
-      throw StateError('ERROR_STORAGE_INVALID_NAME');
-    }
-    for (final path in _under(from).toList()) {
-      files[_onCard(to) + path.substring(_onCard(from).length)] = files.remove(
-        path,
-      )!;
-    }
+    final body = files.remove(_file(from));
+    if (body == null) throw _missing();
+    files
+      ..remove(_file(to))
+      ..[_onCard(to)] = body;
   }
 
   @override

@@ -5,7 +5,6 @@
 // Each case here ends in what is left on the card.
 import 'dart:io' as io;
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/path.dart';
@@ -19,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'archive_fakes.dart';
 import 'card_flipper.dart';
 import 'documents_root_fakes.dart';
+import 'file_browser_actions.dart';
 import 'firmware_fixture.dart';
 
 void main() {
@@ -56,33 +56,12 @@ void main() {
       await closeDevice(tester, device);
     }
 
-    Future<void> tap(WidgetTester tester, Finder what) async {
-      await tester.tap(what);
-      await settle(tester);
-      await settle(tester);
-    }
-
     Future<void> open(WidgetTester tester, String folder) =>
         tap(tester, find.widgetWithText(FileTableRow, folder));
 
-    Future<void> pick(WidgetTester tester, String name, String action) async {
-      await tester.tapAt(
-        tester.getCenter(find.text(name)),
-        buttons: kSecondaryMouseButton,
-      );
-      await settle(tester);
-      await tap(tester, find.text(action));
-    }
-
     Future<void> rename(WidgetTester tester, String name, String to) async {
       await pick(tester, name, l10nGlobal.fmRename);
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(FileTableRow),
-          matching: find.byType(TextField),
-        ),
-        to,
-      );
+      await tester.enterText(nameEditor, to);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
     }
@@ -164,7 +143,9 @@ void main() {
           await tap(tester, find.text(l10nGlobal.fmConflictSkip));
 
           expect(card.files, before);
-          expect(find.text(l10nGlobal.fmMovedMany(1)), findsNothing);
+          for (final count in [0, 1]) {
+            expect(find.text(l10nGlobal.fmMovedMany(count)), findsNothing);
+          }
         });
       });
     }
@@ -293,13 +274,16 @@ void main() {
 
     /// Answers every question with [choice], and notes what it was about.
     final asked = <String>[];
-    ConflictResolver answer(ConflictChoice choice) {
+    ConflictResolver answer(
+      ConflictChoice choice, {
+      bool skipIdentical = false,
+    }) {
       asked.clear();
       return (_, _, conflicts) async {
         asked.addAll(conflicts.map((c) => c.name));
         return ConflictResolution(
           choices: [for (final _ in conflicts) choice],
-          skipIdentical: false,
+          skipIdentical: skipIdentical,
         );
       };
     }
@@ -330,17 +314,21 @@ void main() {
 
     test('uploads the others when it cannot read a folder in there', () async {
       final folder = io.File(await local('gate.sub')).parent;
+      io.File('${folder.path}/deep/gate.sub')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('new');
       final file = await local('b.sub');
       final name = basename(folder.path.replaceAll(r'\', '/'));
       card
-        ..files['/ext/$name/gate.sub'] = 'old'
-        ..silent.add('/ext/$name');
+        ..files['/ext/$name/deep/gate.sub'] = 'old'
+        ..silent.add('/ext/$name/deep');
 
       expect(await ctrl.uploadLocal([folder.path, file], into: '/ext'), (
         files: 1,
         failed: 1,
       ));
-      expect(held(card, '/ext/$name'), {'gate.sub': 'old'});
+      expect(held(card, '/ext/$name'), isEmpty);
+      expect(held(card, '/ext/$name/deep'), {'gate.sub': 'old'});
       expect(held(card, '/ext')['b.sub'], 'new');
     });
 
@@ -412,6 +400,45 @@ void main() {
       expect(moved.failed, 1);
       expect(card.files, before);
       expect(ctrl.lastFailure, l10nGlobal.fmMoveIntoItself);
+    });
+
+    // The Flipper takes the two for different folders, and would start.
+    test('sends no rename of a folder into itself by that name', () async {
+      card.files['/ext/set/deep/a.sub'] = 'a';
+      final before = {...card.files};
+      final moved = await ctrl.moveInto([
+        folder('/any/set'),
+      ], into: '/ext/set/deep');
+
+      expect(moved.failed, 1);
+      expect(card.renames, isEmpty);
+      expect(card.files, before);
+      expect(ctrl.lastFailure, l10nGlobal.fmMoveIntoItself);
+    });
+
+    test('copies a file over the same one by leaving both', () async {
+      card.files['/ext/old/gate.sub'] = 'gate';
+      final before = {...card.files};
+      final copied = await ctrl.copyInto(
+        [RemoteEntry(path: '/ext/gate.sub', size: 4, isDir: false)],
+        into: '/ext/old',
+        move: false,
+        resolve: answer(const ConflictChoice.replace(), skipIdentical: true),
+      );
+
+      expect(copied, (failed: 0, skipped: 1));
+      expect(card.files, before);
+      expect(card.writes, 0);
+    });
+
+    test('replaces nothing with nobody to ask', () async {
+      final before = {...card.files};
+
+      expect(await ctrl.uploadLocal([await local('gate.sub')], into: '/ext'), (
+        files: 0,
+        failed: 0,
+      ));
+      expect(card.files, before);
     });
 
     test('renames no file to itself by its other name', () async {

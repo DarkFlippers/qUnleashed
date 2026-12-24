@@ -58,7 +58,8 @@ class FileConflict {
   final int existingSize;
 
   /// Names in the folder the file lands in, there already or arriving with the
-  /// same transfer, so a new name can be checked before it is tried.
+  /// same transfer, so a new name can be checked before it is tried. In lower
+  /// case, as the card tells no two apart by it.
   final Set<String> siblings;
 }
 
@@ -91,7 +92,7 @@ class ConflictResolution {
 }
 
 /// Asked once per transfer, before anything is written. A null answer skips
-/// every conflict.
+/// every conflict, and so does having nobody to ask.
 typedef ConflictResolver = Future<ConflictResolution?> Function(
   String destination,
   int items,
@@ -113,7 +114,7 @@ class _Job {
     required this.remote,
     required this.size,
     required this.run,
-    this.ifIdentical,
+    this.finish,
     this.existing,
     this.sourceMd5,
   });
@@ -131,9 +132,9 @@ class _Job {
   )
   run;
 
-  /// All there is to do when the file is on the Flipper already: a move deletes
-  /// its source. Null when that is nothing.
-  final Future<bool> Function()? ifIdentical;
+  /// What is left once the file is on the Flipper, written or there already: a
+  /// move deletes its source.
+  final Future<bool> Function()? finish;
 
   int? get existingSize {
     final hit = existing?[basename(remote)];
@@ -147,7 +148,7 @@ class _Outcome {
   final failedItems = <String>{};
   final skippedItems = <String>{};
 
-  /// The entries at least one file of was not skipped.
+  /// The entries with a file that was done.
   final doneItems = <String>{};
 
   void fail(_Job job) {
@@ -427,7 +428,7 @@ class FileManagerController extends ChangeNotifier {
   ///
   /// Not on the single-call operations. One request cannot be split across two
   /// devices: the session is resolved once, when it is sent. The page runs
-  /// several of them inside one call of this: deleting a selection, or pasting.
+  /// several of them inside one call of this to delete a selection.
   Future<T> onOneFlipper<T>(Future<T> Function() body) =>
       _client.runTask(FlipperRequestPriority.background, body);
 
@@ -520,25 +521,25 @@ class FileManagerController extends ChangeNotifier {
     final outcome = _Outcome();
     final skipped = <_Job>{};
     final renamed = <_Job, String>{};
-    var skipIdentical = false;
+    final unlessSame = <_Job>{};
     final conflicts = jobs.where((job) => job.existingSize != null).toList();
-    if (conflicts.isNotEmpty && resolve != null) {
-      final landing = <String, Set<String>>{};
+    if (conflicts.isNotEmpty) {
+      // By folder, and one set for all the conflicts in it.
+      final names = <String, Set<String>>{};
+      String folder(_Job job) => dirname(job.remote).toLowerCase();
       for (final job in jobs) {
-        (landing[dirname(job.remote).toLowerCase()] ??= {}).add(
-          basename(job.remote),
-        );
+        (names[folder(job)] ??= {
+          for (final name in job.existing?.keys ?? const <String>[])
+            name.toLowerCase(),
+        }).add(basename(job.remote).toLowerCase());
       }
-      final answer = await resolve(t.dir, jobs.length, [
+      final answer = await resolve?.call(t.dir, jobs.length, [
         for (final c in conflicts)
           FileConflict(
             name: _relative(t.dir, c.remote),
             size: c.size,
             existingSize: c.existingSize!,
-            siblings: {
-              ...c.existing!.keys,
-              ...landing[dirname(c.remote).toLowerCase()]!,
-            },
+            siblings: names[folder(c)]!,
           ),
       ]);
       for (var i = 0; i < conflicts.length; i++) {
@@ -547,7 +548,7 @@ class FileManagerController extends ChangeNotifier {
           case ConflictAction.skip:
             skipped.add(conflicts[i]);
           case ConflictAction.replace:
-            break;
+            if (answer!.skipIdentical) unlessSame.add(conflicts[i]);
           case ConflictAction.rename:
             renamed[conflicts[i]] = _join(
               dirname(conflicts[i].remote),
@@ -555,7 +556,6 @@ class FileManagerController extends ChangeNotifier {
             );
         }
       }
-      skipIdentical = answer?.skipIdentical ?? false;
     }
 
     final progress = _BatchProgress(jobs);
@@ -572,13 +572,8 @@ class FileManagerController extends ChangeNotifier {
         final job = jobs[i];
         _throwIfCancelled(t, job.remote);
         progress.start(job);
-        final identical =
-            skipIdentical &&
-            job.existingSize != null &&
-            !skipped.contains(job) &&
-            !renamed.containsKey(job) &&
-            await _sameContent(job);
-        if (skipped.contains(job) || (identical && job.ifIdentical == null)) {
+        final identical = unlessSame.contains(job) && await _sameContent(job);
+        if (skipped.contains(job) || (identical && job.finish == null)) {
           outcome.skip(job);
           progress.finish();
           publish();
@@ -598,12 +593,13 @@ class FileManagerController extends ChangeNotifier {
         // Flipper inside flipperlib, up to the reconnect's own deadline, and
         // been tried again - once - when it was back; a move's delete does the
         // same in [_deleteMoved]. Nothing here waits or retries.
-        final ok = identical
-            ? await job.ifIdentical!()
-            : await job.run(target, (p) {
-                progress.file = p;
-                publish();
-              });
+        final there =
+            identical ||
+            await job.run(target, (p) {
+              progress.file = p;
+              publish();
+            });
+        final ok = there && (await job.finish?.call() ?? true);
         if (ok) {
           outcome.doneItems.add(job.item);
         } else {
@@ -1161,6 +1157,41 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
+  /// Why [source] can go into [into] under no name there, or null when it can.
+  String? _refusal(RemoteEntry source, String into, {required bool move}) {
+    final from = devicePathKey(source.path);
+    // It would be written onto itself, and deleted after that by a move.
+    if (devicePathKey(_join(into, source.name)) == from) {
+      return l10n.fmConflictRenameTaken;
+    }
+    // The source goes last, and would take the copy inside it along.
+    if (move && '${devicePathKey(into)}/'.startsWith('$from/')) {
+      return l10n.fmMoveIntoItself;
+    }
+    return null;
+  }
+
+  /// Moves [sources] into the folder [into]. Takes and returns what [copyInto]
+  /// does.
+  ///
+  /// The Flipper renames what it can. The rest is copied and then deleted: what
+  /// it refuses, and what meets a taken name, which the copy asks about.
+  Future<({int failed, int skipped})> moveInto(
+    List<RemoteEntry> sources, {
+    required String into,
+    ConflictResolver? resolve,
+  }) => onOneFlipper(() async {
+    final rest = <RemoteEntry>[];
+    for (final source in sources) {
+      if (_refusal(source, into, move: true) != null ||
+          !await rename(source.path, _join(into, source.name))) {
+        rest.add(source);
+      }
+    }
+    if (rest.isEmpty) return (failed: 0, skipped: 0);
+    return copyInto(rest, into: into, move: true, resolve: resolve);
+  });
+
   /// Copies [sources] - files and whole folders, all of one directory of the
   /// Flipper - into its folder [into], deleting each source afterwards when
   /// [move].
@@ -1178,6 +1209,16 @@ class FileManagerController extends ChangeNotifier {
       upload: true,
       batch: sources.length > 1,
       body: (t) async {
+        final left = <String>{};
+        for (final source in sources) {
+          final refusal = _refusal(source, into, move: move);
+          if (refusal == null) continue;
+          _lastFailure = refusal;
+          left.add(source.name);
+        }
+        if (left.length == sources.length) {
+          return (failed: left.length, skipped: 0);
+        }
         final _Listing here;
         try {
           here = await _listing(t, into);
@@ -1187,25 +1228,11 @@ class FileManagerController extends ChangeNotifier {
         final dirs = <String>[];
         final jobs = <_Job>[];
         final isDir = <String, bool>{};
-        final unlisted = <String>{};
         for (final source in sources) {
           _throwIfCancelled(t, source.path);
           final name = source.name;
+          if (left.contains(name)) continue;
           final dest = _join(into, name);
-          // Written onto itself, and deleted after that by a move.
-          if (devicePathKey(dest) == devicePathKey(source.path)) {
-            _lastFailure = l10n.fmConflictRenameTaken;
-            unlisted.add(name);
-            continue;
-          }
-          // The source goes last, and would take the copy inside it along.
-          if (move &&
-              devicePathKey(_join(into, ''))
-                  .startsWith(devicePathKey(_join(source.path, '')))) {
-            _error = _lastFailure = l10n.fmMoveIntoItself;
-            unlisted.add(name);
-            continue;
-          }
           isDir[name] = source.isDir;
           if (!source.isDir) {
             jobs.add(
@@ -1228,7 +1255,7 @@ class FileManagerController extends ChangeNotifier {
               move,
             );
           } on _Unlisted {
-            unlisted.add(name);
+            left.add(name);
             continue;
           }
           dirs.addAll(itemDirs);
@@ -1245,12 +1272,12 @@ class FileManagerController extends ChangeNotifier {
           pendingDirs: isDir,
           resolve: resolve,
         );
-        final skipped = outcome.skippedItems.difference(outcome.doneItems);
-        var failures = unlisted.length + outcome.failedItems.length;
-        for (final source in move ? sources : const <RemoteEntry>[]) {
+        var failures = left.length + outcome.failedItems.length;
+        for (final source in sources) {
           final name = source.name;
-          if (!source.isDir ||
-              unlisted.contains(name) ||
+          if (!move ||
+              !source.isDir ||
+              left.contains(name) ||
               outcome.failedItems.contains(name) ||
               outcome.skippedItems.contains(name)) {
             continue;
@@ -1263,7 +1290,10 @@ class FileManagerController extends ChangeNotifier {
             failures++;
           }
         }
-        return (failed: failures, skipped: skipped.length);
+        return (
+          failed: failures,
+          skipped: outcome.skippedItems.difference(outcome.doneItems).length,
+        );
       },
     );
   }
@@ -1309,13 +1339,10 @@ class FileManagerController extends ChangeNotifier {
     sourceMd5: () => _remoteMd5(from),
     run: (target, onProgress) async {
       final bytes = await _read(t, from, size, (p) => onProgress(p / 2));
-      if (bytes == null) return false;
-      if (!await _write(t, target, bytes, (p) => onProgress(0.5 + p / 2))) {
-        return false;
-      }
-      return !move || await _deleteMoved(t, from);
+      return bytes != null &&
+          await _write(t, target, bytes, (p) => onProgress(0.5 + p / 2));
     },
-    ifIdentical: move ? () => _deleteMoved(t, from) : null,
+    finish: move ? () => _deleteMoved(t, from) : null,
   );
 
   /// Deletes the source of a file [t] has just moved, asking once more after
@@ -1362,13 +1389,10 @@ class FileManagerController extends ChangeNotifier {
   /// Renames [oldPath] to [newPath] - a move, when that is in another folder -
   /// and answers whether it did.
   ///
-  /// Not when [newPath] is taken: the firmware deletes the file there first
-  /// (`storage_common_rename`). The old name in another case is not taken, the
-  /// old file by another path is: from `/any` to `/ext`, that deletes it. #725
+  /// Not when the name is taken: the file there would be deleted. #725
   Future<bool> rename(String oldPath, String newPath) => onOneFlipper(() async {
     try {
-      if (newPath.toLowerCase() != oldPath.toLowerCase() &&
-          await existsOnFlipper(_client, newPath)) {
+      if (await renameIsTaken(_client, oldPath, newPath)) {
         _lastFailure = l10n.fmConflictRenameTaken;
         return false;
       }

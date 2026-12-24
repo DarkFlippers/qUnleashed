@@ -11,7 +11,6 @@ import 'dart:io' as io;
 import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
@@ -26,6 +25,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'archive_fakes.dart';
 import 'documents_root_fakes.dart';
+import 'file_browser_actions.dart';
 import 'firmware_fixture.dart';
 import 'picker_fakes.dart';
 
@@ -196,11 +196,6 @@ void main() {
     flipper.listed.clear();
   }
 
-  Future<void> tap(WidgetTester tester, Finder what) async {
-    await tester.tap(what);
-    await settle(tester);
-  }
-
   /// Opens `badusb`.
   Future<void> openBadusb(WidgetTester tester) async {
     await tap(tester, find.widgetWithText(FileTableRow, 'badusb'));
@@ -244,26 +239,10 @@ void main() {
     );
   }
 
-  /// Picks [action] in the menu a right-click on [name] opens.
-  Future<void> pick(WidgetTester tester, String name, String action) async {
-    await tester.tapAt(
-      tester.getCenter(find.text(name)),
-      buttons: kSecondaryMouseButton,
-    );
-    await settle(tester);
-    await tap(tester, find.text(action));
-  }
-
   Future<void> delete(WidgetTester tester, String name) async {
     await pick(tester, name, l10nGlobal.commonDelete);
     await tap(tester, find.widgetWithText(TextButton, l10nGlobal.commonDelete));
   }
-
-  /// Where a file is renamed, in its row.
-  final nameEditor = find.descendant(
-    of: find.byType(FileTableRow),
-    matching: find.byType(TextField),
-  );
 
   Future<void> letGo(WidgetTester tester) async {
     flipper.hold!.complete();
@@ -694,16 +673,15 @@ void main() {
     });
   });
 
-  // The Flipper refuses the rename, and the copy that follows it ended with a
-  // delete of the folder and everything in it, the copy too.
+  // The copy ended with a delete of the folder and everything in it, the copy
+  // too.
   testWidgets('a folder moved into itself stays', (tester) async {
     await pumpBrowser(tester);
-    flipper.renames = false;
     await pick(tester, 'badusb', l10nGlobal.fmMove);
     await openBadusb(tester);
     await tap(tester, find.text(l10nGlobal.fmPasteHere));
 
-    expect(flipper.asked, ['rename /ext/badusb /ext/badusb/badusb']);
+    expect(flipper.asked, isEmpty);
     expect(
       find.text(
         l10nGlobal.fmFailedBecause(
@@ -830,7 +808,14 @@ void main() {
       await file.writeAsString('x');
       await ctrl.refresh();
       flipper.hold = Completer<void>();
-      final done = ctrl.uploadLocal([file.path], into: '/ext');
+      final done = ctrl.uploadLocal(
+        [file.path],
+        into: '/ext',
+        resolve: (_, _, _) async => const ConflictResolution(
+          choices: [ConflictChoice.replace()],
+          skipIdentical: false,
+        ),
+      );
       await reached(() => flipper.asked.isNotEmpty);
 
       expect(ctrl.entries.where((e) => e.name == 'a.txt'), hasLength(1));

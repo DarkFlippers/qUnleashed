@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/components/archive/models/key.dart';
 import 'package:qunleashed/pages/archive/overview/controller.dart';
-import 'package:qunleashed/services/archive/storage.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'archive_fakes.dart';
@@ -59,11 +58,7 @@ void main() {
       '/ext/nfc/gate.nfc': 'gate',
       '/ext/nfc/Office.nfc': 'office',
     });
-    final storage = ArchiveStorage();
-    await storage.resolveRootDir();
-    final device = storage.deviceDir(archiveTestDevice);
-    if (device.existsSync()) device.deleteSync(recursive: true);
-    await storage.writeLastDeviceName(archiveTestDevice);
+    final storage = await freshArchiveStorage();
     copies = storage.categoryDir(archiveTestDevice, ArchiveCategory.nfc)
       ..createSync(recursive: true);
     copy('gate.nfc').writeAsStringSync('gate');
