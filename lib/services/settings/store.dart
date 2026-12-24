@@ -88,8 +88,9 @@ abstract class PrefsBackedSettings extends ChangeNotifier {
   /// the change on screen while the write of it still reaches the disk - so
   /// it reappears at the next launch. The stores here that are only written
   /// from a settings screen cannot be reached in that window;
-  /// `ArchiveSortSettings` and `KeyDictCleanUpSettings` can, and skip their
-  /// fields while [chosen] says the user has already picked.
+  /// `ArchiveSortSettings`, `KeyDictCleanUpSettings`, `CliSettings` and
+  /// `DiagnosticsSettings` can, and skip their fields while [chosen] says the
+  /// user has already picked.
   @protected
   void readFrom(PrefsReader reader);
 

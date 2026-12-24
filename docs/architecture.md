@@ -239,9 +239,11 @@ console.
 `package:sentry*`, which `test/sentry_import_guard_test.dart` holds at zero
 everywhere else. `Telemetry.start` is awaited in `_initCore` on both entry
 points and never throws; it sends nothing unless a DSN was compiled in and the
-Diagnostics switch is on. `telemetry/scrub.dart` owns one level of redaction,
-`Scrub.outbound`: home directories, filenames, coordinates and query strings,
-taken out of everything that leaves. Hex runs and learned device names were
+user has said yes, in the window `AppShell` raises or in Settings →
+Diagnostics. `telemetry/scrub.dart` owns one level of redaction,
+`Scrub.outbound`: home directories, filenames, coordinates, query strings and
+the user's own address where a server quotes it, taken out of everything that
+leaves. Hex runs and learned device names were
 rules here too and were removed deliberately - ADR 0013 §6.2. It runs
 in the sinks and not in `_emit`, so the console keeps the real path. ADR 0013.
 

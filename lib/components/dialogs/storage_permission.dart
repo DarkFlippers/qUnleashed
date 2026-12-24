@@ -85,9 +85,8 @@ class _StorageAccessExplainer extends StatelessWidget {
       backgroundColor: colors.dialogBackground,
       content: SizedBox(
         width: 340,
-        // Scrollable, and for the reason `diagnostics_notice.dart` records:
-        // every translation of these strings is longer than the English, and
-        // a fixed column overflowed that notice by 15 px on a short window.
+        // Scrollable: every translation of these strings is longer than the
+        // English, and a fixed column overflows on a short window.
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

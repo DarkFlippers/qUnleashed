@@ -8787,9 +8787,9 @@
   "@rkwLiveNoKeys": {
     "description": "No key recovered yet in a capture."
   },
-  "rkwCardHeading": "Выберите, какой меткой будет Flipper",
+  "rkwCardHeading": "Выберите метку для эмуляции",
   "@rkwCardHeading": {
-    "description": "Heading of the wizard's first step."
+    "description": "Heading of the wizard's first step: the tag the Flipper will emulate at the reader. The user types its UID, reads a real tag or picks a saved dump."
   },
   "rkwUidFrom": "Источник UID",
   "@rkwUidFrom": {

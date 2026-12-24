@@ -159,8 +159,8 @@ void main() {
 
         'key:NSPrivacyCollectedDataTypes',
         'array[',
-        // Sentry, on by default with one switch that turns it off
-        // (ADR 0013 §1). Unlinked because there are no accounts and
+        // Sentry, once the user has allowed it, with one switch that turns
+        // it off (ADR 0013 §1). Unlinked because there are no accounts and
         // `sendDefaultPii` is false (§6.1).
         ...collected('NSPrivacyCollectedDataTypeCrashData'),
         // `tracesSampleRate = 1.0` (telemetry/options.dart).
