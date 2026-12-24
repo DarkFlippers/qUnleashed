@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../components/format.dart';
 import '../../../../components/path.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../components/icon.dart';
 import '../../../../components/name_rule.dart';
@@ -368,7 +369,7 @@ class _ConflictCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                SensitiveText(
                   conflict.name,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../theme/theme.dart';
 
@@ -149,7 +150,7 @@ class _IrBrandsPageState extends State<IrBrandsPage> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(
+                      child: SensitiveText(
                         b.name,
                         style: TextStyle(
                           color: colors.textPrimary,

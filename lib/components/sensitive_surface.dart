@@ -33,10 +33,9 @@ mixin SensitiveSurface on Widget {}
 
 /// A widget a screen replay is **meant** to record, through `maskAllText`.
 ///
-/// The inverse of [SensitiveSurface], and it exists because the blanket was
-/// doing all the work. `maskAllText` masks every `Text`, `EditableText` and
-/// `RichText` in the app, so a replay came back with grey boxes where the
-/// buttons, the tabs and the titles were - unreadable, and so unused.
+/// The inverse of [SensitiveSurface], for what shows more than the app's own
+/// words. Those need no marker: `maskAllText` masks every text in the app, and
+/// `AppText` lets through each one that is exactly a message of the app's.
 ///
 /// **Only the safe direction is enumerated here, and that is deliberate.**
 /// Masking the sensitive surfaces instead would mean listing them, and this
@@ -44,16 +43,12 @@ mixin SensitiveSurface on Widget {}
 /// a second review pass. A surface nobody thought of stays masked under this
 /// arrangement. The failure mode is a duller replay, not a card dump.
 ///
-/// Three kinds of thing carry it, and they are not the same claim:
+/// Four kinds of thing carry it, and they are not the same claim:
 ///
-///  * **Chrome** - a label that is a translated constant. `_BottomTab` in
-///    `app/nav_bar.dart` carries it, and so does `_RailText` beside it, the
-///    side bar's names - the bar was icons alone until it could show them -
-///    and with them the update badge's status, whose only values are a
-///    qUnleashed release version from the update feed and a download
-///    percentage.
-///    Buttons are covered by a type rule in `telemetry/options.dart` instead,
-///    since they are the framework's and cannot be given a mixin.
+///  * **The navigation** - `_BottomTab` in `app/nav_bar.dart` and `_RailText`
+///    beside it, the side bar's names, and with them the update badge's status,
+///    whose only values are a qUnleashed release version from the update feed
+///    and a download percentage.
 ///  * **Device identity the project has decided it is willing to see** - the
 ///    Flipper's name, its serial, its BLE MAC and the rest of `device info`,
 ///    through `_DeviceSubtitle` and `FlipperInfoLine`. Not chrome: content,
@@ -61,6 +56,8 @@ mixin SensitiveSurface on Widget {}
 ///    same facts from the log and event channels in the same change.
 ///  * **The app's own pictures** - `QIcon` and `FlipperScreenAnimation`, which
 ///    draw with a `RawImage`, masked for everyone who does not say so.
+///  * **What is published for anyone to read** - `ReleaseNotes`, the app's and
+///    a firmware's.
 ///
 /// What it must **not** go on, and the first entry is the one that will be
 /// tempting: **a recovered MIFARE key or a card UID.** `diagnosticsShareSubtitle`
@@ -76,8 +73,7 @@ mixin SensitiveSurface on Widget {}
 /// [SensitiveSurface] *above* one still wins, because the breadth-first walk
 /// meets it first and never queues the subtree. A [SensitiveSurface] *below*
 /// one **loses**, and silently: the walk stops before it is ever visited. That
-/// is the hazard to check when adding a marker, and it applies to the
-/// `ButtonStyleButton` rule too, which covers every `IconButton` in the app.
+/// is the hazard to check when adding a marker.
 mixin VisibleSurface on Widget {}
 
 /// [SensitiveSurface] for a widget this project does not own.
@@ -99,4 +95,22 @@ class SensitiveSurfaceBox extends StatelessWidget with SensitiveSurface {
 
   @override
   Widget build(BuildContext context) => child;
+}
+
+/// A [Text] whose words are the user's: a file's name, a folder's, a signal's.
+///
+/// A recording masks every text that is not one of the app's own, so a name is
+/// covered already - until it is one of them too. A folder called `Settings`
+/// is, and this is what keeps it masked. `test/app_text_test.dart` finds a
+/// plain [Text] given what the code calls a name or a folder. One passed on as
+/// a `title` it cannot see.
+class SensitiveText extends Text with SensitiveSurface {
+  const SensitiveText(
+    super.data, {
+    super.key,
+    super.style,
+    super.textAlign,
+    super.maxLines,
+    super.overflow,
+  });
 }

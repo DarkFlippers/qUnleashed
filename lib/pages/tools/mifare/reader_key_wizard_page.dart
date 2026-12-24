@@ -20,6 +20,7 @@ import '../../../components/name_rule.dart';
 import '../../../components/notice.dart';
 import '../../../components/path.dart';
 import '../../../components/pulse_rings.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../components/step_strip.dart';
 import '../../../components/two_pane.dart';
 import '../../../services/guarded.dart';
@@ -861,7 +862,7 @@ class _DumpSource extends StatelessWidget {
         children: [
           Icon(Icons.sd_card_outlined, color: colors.textSecondary),
           Expanded(
-            child: Text(
+            child: SensitiveText(
               dump.name,
               style: TextStyle(
                 color: colors.textPrimary,

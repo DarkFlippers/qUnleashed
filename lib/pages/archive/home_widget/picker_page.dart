@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/guarded.dart';
 import '../../../components/archive/category.dart';
 import '../../../components/archive/models/key.dart';
@@ -85,7 +86,7 @@ class _HomeWidgetPickerPageState extends State<HomeWidgetPickerPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              SensitiveText(
                 k.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

@@ -8,6 +8,7 @@ import '../../../components/clipboard.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/format.dart';
 import '../../../components/notification.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/progress_throttle.dart';
@@ -754,7 +755,7 @@ class _CardList extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 8),
             color: colors.card,
             child: ListTile(
-              title: Text(
+              title: SensitiveText(
                 file.name.replaceAll(ulcFileExtension, ''),
                 style: TextStyle(
                   fontFamily: 'monospace',

@@ -120,7 +120,7 @@ class _FirmwareChangelogPageState extends State<FirmwareChangelogPage> {
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
                 child: switch (_html) {
-                  final String html => ChangelogRenderer(
+                  final String html => ReleaseNotes(
                     html: html,
                     textColor: colors.textPrimary,
                     mutedColor: colors.textSecondary,

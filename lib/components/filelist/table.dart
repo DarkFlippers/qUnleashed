@@ -4,6 +4,7 @@ import '../icon.dart';
 import '../../theme/theme.dart';
 import '../archive/category.dart';
 import '../archive/models/key.dart';
+import '../sensitive_surface.dart';
 import 'progress_fill.dart';
 import 'columns.dart';
 
@@ -264,7 +265,7 @@ class ArchiveTableRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text(
+        SensitiveText(
           k.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

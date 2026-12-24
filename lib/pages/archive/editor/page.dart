@@ -258,6 +258,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       appBar: QPageAppBar(
         client: DeviceScope.clientOf(context),
         title: _name,
+        titleIsName: true,
         backgroundColor: colors.accent,
         foregroundColor: colors.onAccent,
         actions: [

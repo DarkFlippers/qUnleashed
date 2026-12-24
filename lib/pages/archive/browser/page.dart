@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
@@ -1412,7 +1413,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       crumbs.add(Icon(Icons.chevron_right, size: 16, color: colors.textMuted));
       crumbs.add(
         chip(
-          Text(
+          SensitiveText(
             segments[i],
             style: TextStyle(
               color: isLast ? colors.accent : colors.textSecondary,

@@ -14,10 +14,8 @@
 // two of seven were found only on a second review pass.
 //
 // So the next marker should be a deliberate act rather than a line in a diff
-// nobody reads twice. Raising the number below is that act. What it cannot
-// see is the `ButtonStyleButton` rule in `telemetry/options.dart`, which is a
-// type rule and has no site in `lib/` to count - that one is pinned by
-// `telemetry_lifecycle_test.dart` instead.
+// nobody reads twice. Raising the number below is that act. A page that only
+// wants its own words legible needs no marker: `AppText` lets them through.
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -35,15 +33,16 @@ import 'ratchet.dart';
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
 /// title; `QIcon`, a picture from the app's assets or an app's own icon; and
 /// `FlipperScreenAnimation`, which plays an animation from the app's assets
-/// and never shows the connected Flipper's screen. The last two draw with a
-/// `RawImage`, which is masked for everyone who does not say so.
+/// and never shows the connected Flipper's screen. Those two draw with a
+/// `RawImage`, which is masked for everyone who does not say so. And
+/// `ReleaseNotes`, the published notes of a firmware or of the app.
 /// `lib/pages/devices` - `FlipperInfoLine`, the label/value row the device
 /// info card and the full-info sheet are built from, so the whole `device
 /// info` map the firmware answers with. That one is open-ended by nature: the
 /// decision was the dump, not a reviewed field list.
 const Map<String, int> kBudget = {
   'app': 2,
-  'components': 3,
+  'components': 4,
   'pages/devices': 1,
 };
 

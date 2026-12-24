@@ -1,3 +1,4 @@
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 
 import 'dart:convert';
@@ -609,7 +610,7 @@ class _AnimationCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
+                    SensitiveText(
                       project.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../components/sensitive_surface.dart';
 import '../../../../theme/theme.dart';
 
 class AppActionEntry {
@@ -98,7 +99,7 @@ class _ActionDialog extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        SensitiveText(
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,

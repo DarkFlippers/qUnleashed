@@ -20,12 +20,15 @@ The format gate takes its file list from `git ls-files`, because `dart format`
 does not read the analyzer's exclude list. Running `dart format .` reformats
 generated protobuf and the platform folders, which CI then rejects.
 
-There is **no `build_runner`** and no generation step to run by hand. Two
-steps generate from data inside the build: `flutter gen-l10n` compiles
-`translations/*.arb` into `lib/services/localization/gen/`, and Gradle's
-`generateWidgetStrings` runs `tool/widget_strings.dart` over those same files
-to write the home-screen widget's Android string resources, which cannot be
-Flutter strings - that file says why.
+There is **no `build_runner`**, and one generation step to run by hand: after
+adding or removing a message in `translations/app_en.arb`, or changing its
+placeholders, run `dart run tool/app_text.dart` and commit what it writes.
+`test/app_text_test.dart` fails until then. Two more steps generate from data
+inside the build: `flutter gen-l10n` compiles `translations/*.arb` into
+`lib/services/localization/gen/`, and Gradle's `generateWidgetStrings` runs
+`tool/widget_strings.dart` over those same files to write the home-screen
+widget's Android string resources, which cannot be Flutter strings - that file
+says why.
 
 Two generated files are gitignored and have to exist before the code
 compiles: `lib/services/notifications/firebase_options.dart`, for which

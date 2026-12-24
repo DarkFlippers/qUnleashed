@@ -1,3 +1,4 @@
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../services/logging.dart';
 
@@ -183,6 +184,7 @@ class _IrFileViewerState extends State<IrFileViewer> {
       appBar: QPageAppBar(
         client: widget.client,
         title: widget.fileName,
+        titleIsName: true,
         backgroundColor: colors.accent,
         foregroundColor: colors.onAccent,
       ),
@@ -235,7 +237,7 @@ class _IrFileViewerState extends State<IrFileViewer> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    SensitiveText(
                       widget.fileName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

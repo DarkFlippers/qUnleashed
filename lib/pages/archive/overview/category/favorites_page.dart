@@ -1,3 +1,4 @@
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/archive/sort_settings.dart';
 import '../../../../services/guarded.dart';
 import '../../../../services/localization/l10n.dart';
@@ -540,7 +541,7 @@ class _FapTableRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
+              SensitiveText(
                 favorite.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

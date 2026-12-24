@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../components/cancel_button.dart';
 import '../../../../components/name_rule.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../components/notification.dart';
 import '../../../../theme/theme.dart';
@@ -347,7 +348,7 @@ class _FileTableRowState extends State<FileTableRow> {
                   ),
                   onSubmitted: (_) => _commitEdit(),
                 )
-              : Text(
+              : SensitiveText(
                   _renaming ? _renameCtrl.text : widget.entry.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

@@ -708,36 +708,46 @@ gate it.
    **The blanket also made the feature unusable, and that is the amendment.**
    `maskAllText` reaches every `Text` in the app, so the first replays to
    arrive were a rectangle where each button, tab and title had been - five
-   minutes of silent video nobody could read. Two `unmask` rules answer it:
-   `VisibleSurface`, an app-owned marker that is the inverse of
-   `SensitiveSurface`, and `ButtonStyleButton`, which is every Material
-   button in one line.
+   minutes of silent video nobody could read. So what the app itself says is
+   shown, and that is decided per text and not per widget: `AppText` knows
+   every message in `app_en.arb` in the language the app is showing, and a
+   `Text` that is exactly one of them - with any numbers in it, in capitals, or
+   several joined by a dot - has no mask. A message with a name in it does not
+   count, and neither does a bare number, a size or a percentage. An `Icon`
+   shows too: a glyph the code picks, and a `RichText` underneath.
+
+   The list of messages is generated and checked in,
+   `telemetry/app_text.g.dart`, because the class `gen-l10n` writes cannot be
+   asked for its own messages. It holds their names and no translation, so only
+   a change to `app_en.arb` moves it: `dart run tool/app_text.dart`, and
+   `test/app_text_test.dart` fails until that is run.
 
    **Only the safe direction is enumerated, and that is the whole argument.**
    Turning `maskAllText` off and listing the sensitive surfaces instead is
    the enumeration this section already rejected once, and it fails the wrong
-   way round: a `Text` nobody thought of ships a card dump. Under an unmask
-   list the same oversight is a grey box. What carries the marker today is
-   the nav bar's bottom tab, the side bar's names, the app bar's device
-   subtitle, the app's own pictures and `FlipperInfoLine` - so a Flipper's name, its serial, its BLE MAC and the
-   rest of `device info` are legible, matching §6.2's half of the same
-   decision. The app bar *title* is deliberately not unmasked: seven of its
-   sixteen call sites pass something that is not a constant - a filename
-   (`archive/editor/page.dart`, `tools/infrared/widgets/ir_file_viewer.dart`),
-   a directory name (`tools/infrared/page.dart`), a brand or category from
-   downloaded data (`infrareds_page.dart`, `brands_page.dart`), a catalog
-   app's name (`apps/catalog/detail_page.dart`) and a version
-   (`firmware_changelog_page.dart`) - and one rule cannot tell those from the
-   nine constants.
+   way round: a `Text` nobody thought of ships a card dump. Here the same
+   oversight is a grey box.
 
-   **`ButtonStyleButton` is wider than the four obvious button types.** With
-   `useMaterial3: true` an `IconButton` builds an `_IconButtonM3` that
-   extends it, so every `IconButton` subtree is unmasked too, and
-   `SegmentedButton`, `MenuItemButton` and `DropdownMenu` would be if the app
-   used them. The audit that accepted the rule covered that whole set. The
-   hazard it leaves is the inverse of the usual one: a `SensitiveSurface`
-   placed *inside* a button is never reached, because `WidgetFilter` stops
-   descending on an unmask.
+   What is left is a name that is also one of the app's words, a folder called
+   `Settings`. `SensitiveText` is on what shows a file, a folder or a signal by
+   its name, and `QPageAppBar.titleIsName` says it of a page's title.
+   `test/app_text_test.dart` finds a plain `Text` or a title given what the
+   code calls a name or a folder. One passed on under another word, as a
+   widget's `title`, it cannot see.
+
+   **This replaced a rule for `ButtonStyleButton`**, which showed whatever a
+   button held - every `IconButton` too - and stopped the walk there, so a
+   `SensitiveSurface` inside one was never reached. The app bar's title, the
+   settings and the lists of tools are not buttons and stayed boxes. The title
+   could not be shown as a whole, because some pages pass it a file's name or a
+   catalog app's.
+
+   `VisibleSurface` stays for what is not the app's own words and has been
+   looked at: the side bar and the bottom tabs with their update badge, the app
+   bar's device subtitle and `FlipperInfoLine` - so a Flipper's name, its
+   serial, its BLE MAC and the rest of `device info` are legible, matching
+   §6.2's half of the same decision - the app's own pictures, and the notes of
+   a release, of the app or a firmware.
 
    Recovered MIFARE keys and card UIDs stay masked in the replay although
    §6.2 no longer takes them out of logs, and the reason is copy:

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/permissions/permission.dart';
 import '../../../components/cardlist.dart';
@@ -400,7 +401,7 @@ class _KeyFavTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              SensitiveText(
                 flipperKey.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -458,7 +459,7 @@ class _FapFavTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              SensitiveText(
                 favorite.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -469,14 +470,20 @@ class _FapFavTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                favorite.subFolder.isEmpty
-                    ? context.l10n.navApps
-                    : favorite.subFolder,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: colors.textMuted, fontSize: 12),
-              ),
+              if (favorite.subFolder.isEmpty)
+                Text(
+                  context.l10n.navApps,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.textMuted, fontSize: 12),
+                )
+              else
+                SensitiveText(
+                  favorite.subFolder,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: colors.textMuted, fontSize: 12),
+                ),
             ],
           ),
         ),
@@ -545,7 +552,7 @@ class _KeySubtitle extends StatelessWidget {
         ),
         const SizedBox(width: 14),
         Flexible(
-          child: Text(
+          child: SensitiveText(
             subFolder,
             style: style,
             maxLines: 1,

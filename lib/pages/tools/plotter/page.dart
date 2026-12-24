@@ -10,6 +10,7 @@ import '../../../theme/theme.dart';
 import '../../../components/format.dart';
 import '../../../components/notification.dart';
 import '../../../components/picked_file.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../services/storage/picker_memory.dart';
 import 'models.dart';
 import 'parsing.dart';
@@ -380,7 +381,10 @@ class _SignalSelector extends StatelessWidget {
         for (final (i, s) in signals.indexed)
           DropdownMenuItem(
             value: s,
-            child: Text(s.name ?? context.l10n.plotSignalNumber(i + 1)),
+            child: switch (s.name) {
+              final name? => SensitiveText(name),
+              null => Text(context.l10n.plotSignalNumber(i + 1)),
+            },
           ),
       ],
       onChanged: onChanged,

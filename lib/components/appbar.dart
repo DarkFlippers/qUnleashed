@@ -19,11 +19,16 @@ class QPageAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.subtitle,
     this.showDeviceStatus = true,
     this.centerTitle = false,
+    this.titleIsName = false,
     this.bottom,
     this.elevation = 0,
   });
 
   final String title;
+
+  /// Whether [title] is a file's or a folder's name and not the app's own word,
+  /// for a screen recording to keep hidden: [SensitiveText].
+  final bool titleIsName;
 
   /// The device whose name and link the subtitle shows.
   ///
@@ -79,6 +84,7 @@ class QPageAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: _PageTitle(
         client: client,
         title: title,
+        titleIsName: titleIsName,
         subtitle: subtitle,
         showDeviceStatus: showDeviceStatus,
         foregroundColor: foreground,
@@ -91,6 +97,7 @@ class _PageTitle extends StatefulWidget {
   const _PageTitle({
     required this.client,
     required this.title,
+    required this.titleIsName,
     required this.subtitle,
     required this.showDeviceStatus,
     required this.foregroundColor,
@@ -98,6 +105,7 @@ class _PageTitle extends StatefulWidget {
 
   final FlipperClient client;
   final String title;
+  final bool titleIsName;
   final String? subtitle;
   final bool showDeviceStatus;
   final Color foregroundColor;
@@ -179,16 +187,21 @@ class _PageTitleState extends State<_PageTitle> {
 
   @override
   Widget build(BuildContext context) {
+    const style = TextStyle(fontSize: 17, fontWeight: FontWeight.w700);
+    const overflow = TextOverflow.ellipsis;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-        ),
+        if (widget.titleIsName)
+          SensitiveText(
+            widget.title,
+            maxLines: 1,
+            overflow: overflow,
+            style: style,
+          )
+        else
+          Text(widget.title, maxLines: 1, overflow: overflow, style: style),
         if (widget.subtitle != null)
           _Subtitle(text: widget.subtitle!, color: widget.foregroundColor)
         else if (widget.showDeviceStatus)

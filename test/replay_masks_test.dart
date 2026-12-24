@@ -12,11 +12,14 @@ import 'package:analyzer/dart/ast/ast.dart' show ClassDeclaration;
 import 'package:flutter/cupertino.dart' show CupertinoMagnifier;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/appbar.dart';
+import 'package:qunleashed/components/changelog_renderer.dart';
 import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
 import 'package:qunleashed/components/hex_input/hex_input_controller.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
 import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/icon.dart';
+import 'package:qunleashed/components/sensitive_surface.dart';
 import 'package:qunleashed/pages/archive/editor/hex/document.dart';
 import 'package:qunleashed/pages/archive/editor/hex/inspector.dart';
 import 'package:qunleashed/pages/archive/editor/hex/keypad.dart';
@@ -30,6 +33,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:super_native_extensions/src/drag_interaction/shadow_image.dart';
 import 'package:super_native_extensions/widget_snapshot.dart';
 
+import 'firmware_fixture.dart' show FakeFlipperClient;
 import 'paint_controller_test.dart' show FakeDisplayClient;
 import 'ratchet.dart' show mixinsNamed, parseUnit;
 import 'replay_frame.dart';
@@ -158,6 +162,87 @@ void main() {
         .whereType<ClassDeclaration>()
         .singleWhere((c) => c.namePart.typeName.lexeme == '_MapPanel');
     expect(mixinsNamed(panel.withClause, 'SensitiveSurface'), hasLength(1));
+  });
+
+  group('text', () {
+    testWidgets('of the app\'s own shows, wherever it is', (tester) async {
+      await _pump(
+        tester,
+        Column(
+          children: [
+            Text(l10n.settingsTitle),
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: l10n.settingsTitle),
+                  TextSpan(text: ' · ${l10n.navApps}'),
+                ],
+              ),
+            ),
+            TextButton(onPressed: () {}, child: Text(l10n.commonSave)),
+            const Icon(Icons.settings),
+          ],
+        ),
+      );
+      expectShown(tester, find.byType(RichText));
+    });
+
+    testWidgets('of anybody else\'s does not, wherever it is', (tester) async {
+      const name = 'office badge.nfc';
+      await _pump(
+        tester,
+        Column(
+          children: [
+            const Text(name),
+            TextButton(onPressed: () {}, child: const Text(name)),
+            // A folder can be called what a page is.
+            SensitiveText(l10n.settingsTitle),
+            // What a screen reader says of it is the app's own.
+            Text.rich(TextSpan(text: name, semanticsLabel: l10n.settingsTitle)),
+            Text(name, semanticsLabel: l10n.settingsTitle),
+            // One word of the app's own does not vouch for the next.
+            Text.rich(
+              TextSpan(
+                text: l10n.settingsTitle,
+                children: const [TextSpan(text: ' $name')],
+              ),
+            ),
+            Text.rich(
+              TextSpan(
+                text: l10n.settingsTitle,
+                children: const [WidgetSpan(child: Text(name))],
+              ),
+            ),
+          ],
+        ),
+      );
+      expectHidden(tester, find.byType(RichText));
+    });
+
+    testWidgets('of a page\'s title shows, and of a file\'s name there does '
+        'not', (tester) async {
+      Widget bar({required bool titleIsName}) => QPageAppBar(
+        client: FakeFlipperClient(),
+        title: l10n.settingsTitle,
+        titleIsName: titleIsName,
+        showDeviceStatus: false,
+      );
+      await _pump(tester, bar(titleIsName: false));
+      expectShown(tester, find.text(l10n.settingsTitle));
+      await _pump(tester, bar(titleIsName: true));
+      expectHidden(tester, find.text(l10n.settingsTitle));
+    });
+
+    testWidgets('of a release\'s notes shows, and of a catalog app\'s does '
+        'not', (tester) async {
+      final html = buildChangelogHtml('Fixed the **thing** nobody saw');
+      await _pump(tester, ReleaseNotes(html: html));
+      await tester.pumpAndSettle();
+      expectShown(tester, find.byType(RichText));
+      await _pump(tester, ChangelogRenderer(html: html));
+      await tester.pumpAndSettle();
+      expectHidden(tester, find.byType(RichText));
+    });
   });
 
   group('hex', () {

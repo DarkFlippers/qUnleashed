@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flipperlib/flipperlib.dart' show FlipperClient;
 
+import '../../../components/sensitive_surface.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
@@ -210,7 +211,7 @@ class _EmulatePageState extends State<EmulatePage> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            SensitiveText(
                               k.name,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
