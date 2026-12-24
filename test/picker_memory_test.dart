@@ -90,20 +90,6 @@ bool _answersLate(String path) {
 
 bool _refuses(String path) => throw const io.FileSystemException('refused');
 
-/// A folder that exists, whatever the disk says.
-class _Exists implements io.Directory {
-  _Exists(this.path);
-
-  @override
-  final String path;
-
-  @override
-  bool existsSync() => true;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 /// Runs [body] as if on [platform], and puts the platform back after.
 Future<T> _on<T>(TargetPlatform platform, Future<T> Function() body) async {
   debugDefaultTargetPlatformOverride = platform;
@@ -228,52 +214,29 @@ void main() {
   // #489: Windows spends half a minute on a share whose machine is off, and
   // that was half a minute of a frozen app.
   group('a folder that may be on the network', () {
+    const share = Duration(seconds: 2);
+    // A drive may be a disk that is asleep, which takes longer than two of
+    // them to wake.
+    const drive = Duration(seconds: 10);
+
     test('is a share by name, or a drive the home folder is not on', () {
       const home = r'C:\Users\u';
-      expect(mayBeOnNetwork(r'\\nas\files', home), isTrue);
-      expect(mayBeOnNetwork(r'Z:\files', home), isTrue);
-      expect(mayBeOnNetwork(r'C:\files', home), isFalse);
-      expect(mayBeOnNetwork(r'c:\files', home), isFalse);
+      expect(networkLimit(r'\\nas\files', home), share);
+      expect(networkLimit(r'Z:\files', home), drive);
+      expect(networkLimit(r'C:\files', home), isNull);
+      expect(networkLimit(r'c:\files', home), isNull);
+      expect(networkLimit(r'\files', home), isNull, reason: 'names no drive');
       expect(
-        mayBeOnNetwork(r'C:\files', null),
-        isTrue,
+        networkLimit(r'C:\files', null),
+        drive,
         reason: 'with no home to compare with, the careful answer',
       );
     });
 
     test('is nothing on Linux or macOS', () {
-      expect(mayBeOnNetwork('/mnt/nas', '/home/u'), isFalse);
-      expect(mayBeOnNetwork('/mnt/nas', null), isFalse);
-      expect(mayBeOnNetwork('', '/home/u'), isFalse);
-    });
-
-    test('is not a Windows path that names no drive', () {
-      expect(mayBeOnNetwork(r'\files', r'C:\Users\u'), isFalse);
-    });
-
-    // On the fake clock, so the seconds cost nothing. A drive may be a disk
-    // that is asleep, which takes longer than two of them to wake.
-    testWidgets('has two seconds as a share, and ten as a drive', (
-      tester,
-    ) async {
-      final answers = <String, bool>{};
-      for (final path in [r'\\nas\files', r'D:\files']) {
-        unawaited(
-          folderAnswers(
-            path,
-            check: _answersLate,
-          ).then((answer) => answers[path] = answer),
-        );
-      }
-
-      await tester.pump(const Duration(milliseconds: 1999));
-      expect(answers, isEmpty);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(answers, {r'\\nas\files': false});
-      await tester.pump(const Duration(milliseconds: 7999));
-      expect(answers, hasLength(1));
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(answers, {r'\\nas\files': false, r'D:\files': false});
+      expect(networkLimit('/mnt/nas', '/home/u'), isNull);
+      expect(networkLimit('/mnt/nas', null), isNull);
+      expect(networkLimit('', '/home/u'), isNull);
     });
 
     test('is given up on, with the app still running meanwhile', () async {
@@ -288,7 +251,7 @@ void main() {
 
       final answer = await folderAnswers(
         'anything',
-        limit: const Duration(milliseconds: 200),
+        const Duration(milliseconds: 200),
         check: _answersLate,
       );
 
@@ -303,81 +266,82 @@ void main() {
     test('is used when it answers in time', () async {
       final here = io.Directory.current.path;
       const limit = Duration(minutes: 1);
-      expect(await folderAnswers(here, limit: limit), isTrue);
-      expect(
-        await folderAnswers('$here/no/such/folder', limit: limit),
-        isFalse,
-      );
+      expect(await folderAnswers(here, limit), isTrue);
+      expect(await folderAnswers('$here/no/such/folder', limit), isFalse);
     });
 
     test('and a check that throws is a no', () async {
-      expect(await folderAnswers('anything', check: _refuses), isFalse);
+      expect(await folderAnswers('anything', share, check: _refuses), isFalse);
     });
 
     group('and pickerStart', () {
-      const share = r'\\nas\files';
+      const folder = r'\\nas\files';
 
-      Future<(String?, List<String>)> start(
+      Future<(String?, List<(String, Duration)>)> start(
         PickerPlace place, {
         required bool answer,
       }) async {
-        final asked = <String>[];
-        final folder = await _on(
+        final asked = <(String, Duration)>[];
+        final opens = await _on(
           TargetPlatform.windows,
           () => pickerStart(
             place,
-            answers: (folder) async {
-              asked.add(folder);
+            answers: (folder, limit) async {
+              asked.add((folder, limit));
               return answer;
             },
           ),
         );
-        return (folder, asked);
+        return (opens, asked);
       }
 
       test('opens in one that answers', () async {
-        SharedPreferences.setMockInitialValues({'picker_last_disk': share});
-        final (folder, asked) = await start(PickerPlace.disk, answer: true);
-        expect(folder, share);
-        expect(asked, [share]);
+        SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+        final (opens, asked) = await start(PickerPlace.disk, answer: true);
+        expect(opens, folder);
+        expect(asked, [(folder, share)]);
       });
 
       test('passes over one that does not', () async {
-        SharedPreferences.setMockInitialValues({'picker_last_disk': share});
-        final (folder, asked) = await start(PickerPlace.disk, answer: false);
-        expect(folder, isNot(share));
-        expect(asked, [share], reason: 'and home is asked about here');
+        SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+        final (opens, asked) = await start(PickerPlace.disk, answer: false);
+        expect(opens, isNot(folder));
+        expect(asked, [
+          (folder, share),
+        ], reason: 'and home is asked about here');
       });
 
       test('asks the same way about the folder a place starts in', () async {
         final original = PathProviderPlatform.instance;
         addTearDown(() => PathProviderPlatform.instance = original);
-        PathProviderPlatform.instance = _Downloads(share);
+        PathProviderPlatform.instance = _Downloads(folder);
         SharedPreferences.setMockInitialValues({});
-        final (folder, asked) = await start(PickerPlace.firmware, answer: true);
-        expect(folder, share);
-        expect(asked, [share]);
+        final (opens, asked) = await start(PickerPlace.firmware, answer: true);
+        expect(opens, folder);
+        expect(asked, [(folder, share)]);
       });
     });
 
-    // The same with nothing standing in for the check. The override stands in for the file
-    // system on this isolate only, so a check made on the other one does not
-    // reach it: the share is named here if and only if this isolate asked.
+    // The same with nothing standing in for the check. The override stands in
+    // for the file system on this isolate only, so a check made on the other
+    // one does not reach it: the share is named here if and only if this
+    // isolate asked.
     test('is never asked about on the isolate that draws the app', () async {
-      const share = r'\\nosuchhost.invalid\share';
-      SharedPreferences.setMockInitialValues({'picker_last_disk': share});
+      const folder = r'\\nosuchhost.invalid\share';
+      SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
       final asked = <String>[];
+      final here = io.Directory.current;
 
       final start = await io.IOOverrides.runZoned(
         () => _on(TargetPlatform.windows, () => pickerStart(PickerPlace.disk)),
         createDirectory: (path) {
           asked.add(path);
-          return _Exists(path);
+          return here;
         },
       );
 
       expect(asked, isNotEmpty, reason: 'premise: the override is asked');
-      expect(asked, isNot(contains(share)));
+      expect(asked, isNot(contains(folder)));
       expect(start, asked.single, reason: 'and the next candidate is used');
     });
   });

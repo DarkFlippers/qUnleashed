@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io' as io;
-import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -89,8 +88,8 @@ bool get _remembers {
 ///
 /// The folder [place] was last used in, while it still exists - and answers,
 /// if it may be on the network; otherwise the first of [firstFoldersFor] that
-/// does. Null on Android and iOS, where
-/// nothing is passed down, and when no candidate exists at all.
+/// does. Null on Android and iOS, where nothing is passed down, and when no
+/// candidate exists at all.
 ///
 /// **Never throws**: it runs on the way to a picker the user tapped for, and
 /// a picker that opens in the wrong folder is better than one that does not
@@ -100,18 +99,20 @@ bool get _remembers {
 /// The checks are `existsSync` on purpose. They are a stat each, and the
 /// async form never completes under the fake clock a widget test runs on, so
 /// every page test that reaches a picker on a desktop would hang. The
-/// exception is a folder that [mayBeOnNetwork], where a stat can take half a
-/// minute: that one is asked elsewhere, and not for long ([folderAnswers],
-/// which [answers] is but in a test).
+/// exception is a folder [networkLimit] gives a limit: [answers] asks about
+/// that one on another isolate.
 Future<String?> pickerStart(
   PickerPlace place, {
   @visibleForTesting
-  Future<bool> Function(String folder) answers = folderAnswers,
+  Future<bool> Function(String folder, Duration limit) answers = folderAnswers,
 }) async {
   if (!_remembers) return null;
   final home = desktopHomeDirectory();
-  Future<bool> opens(String folder) async =>
-      mayBeOnNetwork(folder, home) ? answers(folder) : _isFolder(folder);
+  Future<bool> opens(String folder) async {
+    final limit = networkLimit(folder, home);
+    return limit == null ? _isFolder(folder) : answers(folder, limit);
+  }
+
   final last = await _lastFolder(place);
   if (last != null && await opens(last)) return last;
   // One switch rather than a test per argument, so a fourth `_FirstFolder`
@@ -237,19 +238,23 @@ String? parseXdgUserDir(String contents, String name, String home) {
   return null;
 }
 
-/// Whether [path] is a Windows path that may lead to another machine: a share
-/// by name (`\\nas\files`), or a drive other than the one [home] is on, which
-/// may be a share mapped to a letter.
+/// How long to wait for [path] to answer if it may lead to another machine, or
+/// null when it does not: a Windows share by name (`\\nas\files`), or a drive
+/// other than the one [home] is on, which may be a share mapped to a letter.
 ///
-/// A local second drive counts too. Telling it apart needs a system call, and
-/// counting it costs that drive an isolate's start and [folderAnswers]'s
-/// limit, which is set with one in mind. A share mounted on Linux or macOS
-/// looks like any other folder there, and is not recognised.
+/// A share is given two seconds. A drive is given ten, because it may as well
+/// be a local disk - telling the two apart needs a system call - and one that
+/// was asleep has to spin up first: passed over, it would open the picker
+/// somewhere else whenever that happened.
+///
+/// A share mounted on Linux or macOS looks like any other folder there, and is
+/// not recognised.
 @visibleForTesting
-bool mayBeOnNetwork(String path, String? home) {
-  if (path.startsWith(r'\\')) return true;
+Duration? networkLimit(String path, String? home) {
+  if (path.startsWith(r'\\')) return const Duration(seconds: 2);
   final drive = _driveOf(path);
-  return drive != null && drive != _driveOf(home);
+  if (drive == null || drive == _driveOf(home)) return null;
+  return const Duration(seconds: 10);
 }
 
 /// The drive letter [path] starts with, in lower case, or null.
@@ -267,28 +272,23 @@ String? _driveOf(String? path) =>
 /// its plugin resolves the folder it is given before it opens, which took 48 s
 /// for the same share and then failed the whole pick.
 ///
-/// A share is given two seconds. A drive is given ten, because it may be a
-/// disk that has to spin up first, and passing one over would open the picker
-/// somewhere else whenever the disk had been asleep.
-///
 /// [check] is what the other isolate runs. Giving up leaves it running: it is
 /// blocked in the system call, and ends when that returns.
 @visibleForTesting
 Future<bool> folderAnswers(
-  String path, {
-  Duration? limit,
+  String path,
+  Duration limit, {
   bool Function(String path) check = _isFolder,
 }) async {
-  final wait = limit ?? Duration(seconds: path.startsWith(r'\\') ? 2 : 10);
   try {
-    return await Isolate.run(() => check(path)).timeout(
-      wait,
+    return await compute(check, path).timeout(
+      limit,
       onTimeout: () {
         // `caught`, as for a store that will not read: the picker opens
         // somewhere else, and this is what says why. Without the path, which
         // names the user's own machines.
         LogService.caught(
-          '[Picker] a folder on a ${wait.inSeconds} s limit did not answer',
+          '[Picker] a folder on a ${limit.inSeconds} s limit did not answer',
         );
         return false;
       },

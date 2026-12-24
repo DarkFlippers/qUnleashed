@@ -398,8 +398,8 @@ import 'ratchet.dart';
 /// They are what answers "the app forgets my folder" when a report says it
 /// for a folder that could not be *read*: the dialog opening in home looks
 /// like a fresh install. A folder that did not *stick* is the other half, and
-/// `persistSetting` already answers that one with a `warn`. The forty-fifth
-/// below is the third. Desktop only, and at most once per pick.
+/// `persistSetting` already answers that one with a `warn`. Desktop only, and
+/// at most once per pick.
 ///
 /// **Three more are `storage/documents_root.dart` (#514)**, where every path
 /// in the app begins. With the moved line above that makes four counted sites
