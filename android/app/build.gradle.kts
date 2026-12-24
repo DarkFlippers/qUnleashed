@@ -117,7 +117,7 @@ android {
 
     externalNativeBuild {
         cmake {
-            // Top-level CMake builds both qunleashed_mfkey32 and qunleashed_hardnested.
+            // Builds every library in lib/modules/cpp.
             path = file("../../lib/modules/cpp/CMakeLists.txt")
         }
     }

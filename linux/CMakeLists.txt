@@ -54,9 +54,9 @@ endif()
 # `${CMAKE_C_FLAGS_RELEASE}` expands to **nothing** - the append would not
 # extend the defaults, it would replace them with ` -g` and shadow the cache
 # entry that `lib/modules/cpp`'s own `project(... LANGUAGES C)` writes later.
-# All three C libraries would then lose `-DNDEBUG`, and `qunleashed_mfkey32`
-# would lose `-O3` outright - hardnested and faaccrack's engine objects add
-# `-O3` themselves, so they keep it. They are the MIFARE and SubGHz
+# The C libraries would then all lose `-DNDEBUG`, and `qunleashed_mfkey32`
+# would lose `-O3` outright - hardnested, ulcbrute and faaccrack's engine
+# objects add `-O3` themselves, so they keep it. They are the MIFARE and SubGHz
 # bruteforce engines, where throughput is the point.
 #
 # None of that shows up in a warm build directory, where the cache entry
@@ -154,24 +154,19 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     COMPONENT Runtime)
 endforeach(bundled_library)
 
-# The three `lib/modules/cpp` libraries, which are not Flutter plugins and so
-# are not in the list above. They used to append to it from
-# `runner/CMakeLists.txt`, but `flutter/generated_plugins.cmake` clears that
-# variable and is included after this subdirectory - so they were silently
-# dropped and no Linux release has ever shipped them. See the note beside
-# `QUNLEASHED_FFI_LIBRARIES` in `runner/CMakeLists.txt`.
+# The `lib/modules/cpp` libraries. They are not Flutter plugins, and the note
+# beside `QUNLEASHED_FFI_LIBRARIES` in `runner/CMakeLists.txt` says why they
+# cannot go through the list above.
 #
 # Empty means `runner/CMakeLists.txt` stopped setting it, or something cleared
 # it the way `generated_plugins.cmake` clears the variable this replaced. A
-# `foreach` over nothing is CMake's quietest construct - it would configure,
-# build and install silently, and only `build/linux.sh` would notice, in a job
-# that runs on no pull request. Failing here puts it in front of anyone who
-# runs `flutter build linux` at all.
+# `foreach` over nothing would configure, build and install silently, and
+# `test/ffi_export_test.dart` reads the `set`, not what reaches this scope.
 if(NOT QUNLEASHED_FFI_LIBRARIES)
   message(FATAL_ERROR
-    "QUNLEASHED_FFI_LIBRARIES is empty, so the mfkey32, hardnested and "
-    "faaccrack libraries would not be installed into the bundle and the app "
-    "could not load them. See runner/CMakeLists.txt. (#338)")
+    "QUNLEASHED_FFI_LIBRARIES is empty, so the lib/modules/cpp libraries "
+    "would not be installed into the bundle and the app could not load them. "
+    "See runner/CMakeLists.txt. (#338)")
 endif()
 foreach(ffi_library ${QUNLEASHED_FFI_LIBRARIES})
   install(FILES "${ffi_library}"

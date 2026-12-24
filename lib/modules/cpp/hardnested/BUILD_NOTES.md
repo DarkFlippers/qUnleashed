@@ -113,9 +113,8 @@ on knowing: `.github/scripts/check_ffi_exports.sh` looks for each FFI entry poin
 across the main executable *and* every framework the bundle embeds.
 
 ## Build wiring (all platforms)
-`lib/modules/cpp/CMakeLists.txt` builds both `qunleashed_mfkey32` and
-`qunleashed_hardnested`. Windows/Linux runner CMake `add_subdirectory` it (and
-bundle both libraries); Android's gradle `externalNativeBuild` points at it.
+`lib/modules/cpp/CMakeLists.txt` builds this library and the others beside it.
+Windows/Linux runner CMake `add_subdirectory` it (and bundle them); Android's gradle `externalNativeBuild` points at it.
 Apple (macOS/iOS) uses a development **CocoaPods pod** in `apple/`
 (`qunleashed_hardnested.podspec` + `qunleashed_hardnested_unity.c` - a forwarder
 that `#include`s the shared sources into one TU, with `hn_namespace.h`
@@ -132,11 +131,12 @@ dead-strip roots, and shipping without it cost every MIFARE recovery path on bot
 Apple platforms. The note on the macro in `../mfkey32/nested_bridge.c` is the
 canonical account.
 
-Validated (MinGW gcc 13): the top-level CMake builds both libs and exports their
-bridges; the Apple unity forwarder compiles as one TU and recovers a known key.
-The **podspec/Podfile Ruby glue is only exercised by an Xcode build** (no Mac
-here) - the next tagged release's macOS/iOS CI job (`auto-release.yml`) is the
-check. Likely first-adjustment points if it fails: the pod's `HEADER_SEARCH_PATHS`
+Validated (MinGW gcc 13), when there were two libraries: the top-level CMake
+builds this one and `qunleashed_mfkey32` and exports their bridges; the Apple
+unity forwarder compiles as one TU and recovers a known key. The
+**podspec/Podfile Ruby glue is only exercised by an Xcode build** (no Mac here):
+the macOS/iOS job of `auto-release.yml`, on `main` and on tags, is the check.
+Likely first-adjustment points if it fails: the pod's `HEADER_SEARCH_PATHS`
 / `OTHER_CFLAGS` in the podspec, or the `:path` in the Podfiles.
 
 ## Remaining work

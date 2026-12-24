@@ -32,7 +32,7 @@ endif()
 # `/DEBUG`. The generated project therefore carries an empty
 # `DebugInformationFormat` and `GenerateDebugInformation=false`, and **not one
 # PDB is written** - not for the runner, not for a plugin DLL, not for the
-# three libraries in `lib/modules/cpp`.
+# libraries in `lib/modules/cpp`.
 #
 # That, and not the upload step, is why no Windows native frame has ever
 # symbolicated (#310). The upload was never empty - a PE carries an export
@@ -59,7 +59,7 @@ endif()
 # entry that `lib/modules/cpp`'s own `project(... LANGUAGES C)` writes later.
 # Measured on a cold configure: the generated project then carries
 # `Optimization=''`, no `/Ob2`, no `NDEBUG` and `RuntimeLibrary=''` for the
-# three C libraries - and an empty `RuntimeLibrary` emits no `/M` switch, so
+# C libraries - and an empty `RuntimeLibrary` emits no `/M` switch, so
 # cl defaults to `/MT`. Unoptimized, asserts live, and against the static CRT
 # while the clang-cl objects beside them stay `/MD`, which is the two-heap
 # `_aligned_free` fault `hardnested/CMakeLists.txt` records having already
@@ -96,9 +96,9 @@ set(CMAKE_SHARED_LINKER_FLAGS_RELEASE
 # Written out rather than reusing `BUILD_BUNDLE_DIR`, which is not defined
 # until the install block below. `CMAKE_PDB_OUTPUT_DIRECTORY` is captured into
 # a target's properties as that target is created, so a value set down there
-# would still reach the plugins - but not the runner, and not the three
+# would still reach the plugins - but not the runner, and not the
 # `lib/modules/cpp` libraries, which are created inside `add_subdirectory`
-# above it. Those are exactly the four `windows.ps1` checks. (A generator
+# above it. Those are exactly the ones `windows.ps1` checks. (A generator
 # expression would also suppress the per-configuration append, so the two
 # spellings are not interchangeable even where both are in scope.) What
 # catches the two drifting apart is `windows.ps1` refusing to package a build
