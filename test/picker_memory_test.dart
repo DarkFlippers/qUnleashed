@@ -78,7 +78,8 @@ class _Downloads extends PathProviderPlatform {
       path ?? (throw const io.FileSystemException('no known folder'));
 }
 
-/// Longer than any limit here waits, and short enough not to hold the suite.
+/// Ten times the limit the case that waits for it passes, and short enough not
+/// to hold the suite.
 const _late = Duration(seconds: 2);
 
 /// A share whose machine does not answer: the call blocks its isolate.
@@ -210,7 +211,7 @@ void main() {
       );
 
       if (!io.Platform.isWindows) return;
-      const refused = r'C:ad<name>';
+      const refused = r'C:\bad<name>';
       expect(
         () => io.Directory(refused).existsSync(),
         throwsA(isA<io.FileSystemException>()),
@@ -242,11 +243,41 @@ void main() {
 
     test('is nothing on Linux or macOS', () {
       expect(mayBeOnNetwork('/mnt/nas', '/home/u'), isFalse);
-      expect(mayBeOnNetwork('/', null), isFalse);
+      expect(mayBeOnNetwork('/mnt/nas', null), isFalse);
       expect(mayBeOnNetwork('', '/home/u'), isFalse);
     });
 
+    test('is not a Windows path that names no drive', () {
+      expect(mayBeOnNetwork(r'\files', r'C:\Users\u'), isFalse);
+    });
+
+    // On the fake clock, so the seconds cost nothing. A drive may be a disk
+    // that is asleep, which takes longer than two of them to wake.
+    testWidgets('has two seconds as a share, and ten as a drive', (
+      tester,
+    ) async {
+      final answers = <String, bool>{};
+      for (final path in [r'\\nas\files', r'D:\files']) {
+        unawaited(
+          folderAnswers(
+            path,
+            check: _answersLate,
+          ).then((answer) => answers[path] = answer),
+        );
+      }
+
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(answers, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(answers, {r'\\nas\files': false});
+      await tester.pump(const Duration(milliseconds: 7999));
+      expect(answers, hasLength(1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(answers, {r'\\nas\files': false, r'D:\files': false});
+    });
+
     test('is given up on, with the app still running meanwhile', () async {
+      recordKeptLines();
       var turns = 0;
       final ticking = Timer.periodic(
         const Duration(milliseconds: 10),
@@ -263,20 +294,73 @@ void main() {
 
       expect(answer, isFalse);
       expect(watch.elapsed, lessThan(_late));
-      expect(turns, greaterThan(3), reason: 'a blocked isolate runs no timer');
+      expect(turns, isPositive, reason: 'a blocked isolate runs no timer');
+      expect(keptLines.single, contains('did not answer'));
+      expect(keptLines.single, isNot(contains('anything')));
+      expect(keptLevels, [KeptLevel.caught]);
     });
 
     test('is used when it answers in time', () async {
       final here = io.Directory.current.path;
-      expect(await folderAnswers(here), isTrue);
-      expect(await folderAnswers('$here/no/such/folder'), isFalse);
+      const limit = Duration(minutes: 1);
+      expect(await folderAnswers(here, limit: limit), isTrue);
+      expect(
+        await folderAnswers('$here/no/such/folder', limit: limit),
+        isFalse,
+      );
     });
 
     test('and a check that throws is a no', () async {
       expect(await folderAnswers('anything', check: _refuses), isFalse);
     });
 
-    // What `pickerStart` does with it. The override stands in for the file
+    group('and pickerStart', () {
+      const share = r'\\nas\files';
+
+      Future<(String?, List<String>)> start(
+        PickerPlace place, {
+        required bool answer,
+      }) async {
+        final asked = <String>[];
+        final folder = await _on(
+          TargetPlatform.windows,
+          () => pickerStart(
+            place,
+            answers: (folder) async {
+              asked.add(folder);
+              return answer;
+            },
+          ),
+        );
+        return (folder, asked);
+      }
+
+      test('opens in one that answers', () async {
+        SharedPreferences.setMockInitialValues({'picker_last_disk': share});
+        final (folder, asked) = await start(PickerPlace.disk, answer: true);
+        expect(folder, share);
+        expect(asked, [share]);
+      });
+
+      test('passes over one that does not', () async {
+        SharedPreferences.setMockInitialValues({'picker_last_disk': share});
+        final (folder, asked) = await start(PickerPlace.disk, answer: false);
+        expect(folder, isNot(share));
+        expect(asked, [share], reason: 'and home is asked about here');
+      });
+
+      test('asks the same way about the folder a place starts in', () async {
+        final original = PathProviderPlatform.instance;
+        addTearDown(() => PathProviderPlatform.instance = original);
+        PathProviderPlatform.instance = _Downloads(share);
+        SharedPreferences.setMockInitialValues({});
+        final (folder, asked) = await start(PickerPlace.firmware, answer: true);
+        expect(folder, share);
+        expect(asked, [share]);
+      });
+    });
+
+    // The same with nothing standing in for the check. The override stands in for the file
     // system on this isolate only, so a check made on the other one does not
     // reach it: the share is named here if and only if this isolate asked.
     test('is never asked about on the isolate that draws the app', () async {

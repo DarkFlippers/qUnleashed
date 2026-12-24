@@ -398,8 +398,8 @@ import 'ratchet.dart';
 /// They are what answers "the app forgets my folder" when a report says it
 /// for a folder that could not be *read*: the dialog opening in home looks
 /// like a fresh install. A folder that did not *stick* is the other half, and
-/// `persistSetting` already answers that one with a `warn`. Desktop only, and
-/// at most once per pick.
+/// `persistSetting` already answers that one with a `warn`. The forty-fifth
+/// below is the third. Desktop only, and at most once per pick.
 ///
 /// **Three more are `storage/documents_root.dart` (#514)**, where every path
 /// in the app begins. With the moved line above that makes four counted sites
@@ -554,8 +554,14 @@ import 'ratchet.dart';
 /// Linux install is missing from the user counts of what the Dart side sends.
 /// A sentry-native bump that changes the file's shape shows up here too. Once
 /// per start.
+///
+/// The forty-fifth is `folderAnswers` in `storage/picker_memory.dart`, giving
+/// up on a folder that may be on the network (#489). The picker opens in the
+/// next candidate instead of the folder the user last used, which looks
+/// exactly like the app having forgotten it. Once per folder asked about, on a
+/// tap.
 const Map<String, int> kBudget = {
-  'services': 44,
+  'services': 45,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
