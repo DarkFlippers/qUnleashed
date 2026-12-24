@@ -5,7 +5,7 @@ import 'package:qunleashed/pages/archive/browser/columns.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 
 void main() {
-  final entries = [RemoteEntry(name: 'notes.txt', size: 64, isDir: false)];
+  final entries = [RemoteEntry(path: '/ext/notes.txt', size: 64, isDir: false)];
 
   List<SizedFileCol> at(double width) =>
       layoutFileColumns(fileColumns(), width, entries);

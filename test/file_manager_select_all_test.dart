@@ -118,12 +118,11 @@ void main() {
 //
 // **Four survive, and three of them are about a pending row**, which is the
 // limitation above rather than gaps: dropping `!e.pending` from
-// `_selectableNames`, dropping it from `_selectedEntries`, dropping
+// `_selectablePaths`, dropping it from `_selectedEntries`, dropping
 // `items.isNotEmpty` from `_allFap` (which neither caller normally hands an
 // empty list), and putting the old `entries.every(...)`
 // back in `build`. With no upload in flight all four are behaviour-identical
 // to what is here. `_selectAll`'s off direction
 // changed from `exitSelection()` to a `setAllSelected(..., selected: false)`
-// survives too and is not a defect either - the difference is a name that has
-// left the listing, which is what the page's comment says rather than claiming
-// a test holds it.
+// survives too and is not a defect either: every selected row is in the listing
+// on screen, so the two do the same.

@@ -58,7 +58,7 @@ void main() {
   }
 
   test('a folder is one transaction, with a span for each file', () async {
-    await ctrl.uploadLocal([folder()]);
+    await ctrl.uploadLocal([folder()], into: ctrl.path);
     await Sentry.close();
 
     expect(sent.map((t) => t.name), [
@@ -76,7 +76,7 @@ void main() {
   test('a single file is still a transaction of its own', () async {
     final file = io.File('${local.path}/one.nfc')..writeAsBytesSync([1, 2]);
 
-    await ctrl.uploadLocal([file.path]);
+    await ctrl.uploadLocal([file.path], into: ctrl.path);
     await Sentry.close();
 
     expect(sent.map((t) => t.name), ['file.transfer']);
@@ -86,7 +86,7 @@ void main() {
   test('a batch with failed files is marked failed and counts them', () async {
     client.writeFailure = StateError('ERROR_STORAGE_FULL');
 
-    final result = await ctrl.uploadLocal([folder()]);
+    final result = await ctrl.uploadLocal([folder()], into: ctrl.path);
     await Sentry.close();
 
     expect(result.failed, 3);
@@ -107,7 +107,7 @@ void main() {
       ..writeFailure = StateError('ERROR_STORAGE_FULL')
       ..connected = false;
 
-    await ctrl.uploadLocal([folder()]);
+    await ctrl.uploadLocal([folder()], into: ctrl.path);
     await Sentry.close();
 
     final batch = sent.single;
@@ -131,7 +131,7 @@ void main() {
       };
 
     await expectLater(
-      ctrl.uploadLocal([folder()]),
+      ctrl.uploadLocal([folder()], into: ctrl.path),
       throwsA(isA<FlipperWriteCancelledException>()),
       reason: 'the cancel still reaches the caller',
     );
@@ -169,6 +169,7 @@ void main() {
 
     final result = await ctrl.uploadLocal(
       files,
+      into: ctrl.path,
       // No answer skips every conflict.
       resolve: (_, _, _) async => null,
     );
@@ -185,7 +186,7 @@ void main() {
   test('a download is not traced', () async {
     await ctrl.downloadEntriesTo([
       for (final name in ['a.nfc', 'b.nfc'])
-        RemoteEntry(name: name, size: 0, isDir: false),
+        RemoteEntry(path: '/ext/$name', size: 0, isDir: false),
     ], destDir: local.path);
     await Sentry.close();
 

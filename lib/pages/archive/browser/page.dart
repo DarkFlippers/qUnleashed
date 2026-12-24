@@ -13,6 +13,7 @@ import '../../../components/navigation.dart';
 import '../../../components/dialogs/name.dart';
 import '../../../components/icon.dart';
 import '../../../components/name_rule.dart';
+import '../../../components/path.dart';
 import '../../../theme/theme.dart';
 
 import 'package:flipperlib/flipperlib.dart';
@@ -43,24 +44,10 @@ import '../../../components/filelist/empty_view.dart';
 import '../../../components/dialogs/connection.dart';
 import '../../devices/device_scope.dart';
 
-class _ClipEntry {
-  _ClipEntry({
-    required this.remotePath,
-    required this.name,
-    required this.isDir,
-    required this.size,
-  });
-
-  final String remotePath;
-  final String name;
-  final bool isDir;
-  final int size;
-}
-
 class _Clipboard {
   _Clipboard({required this.items, required this.isCut});
 
-  final List<_ClipEntry> items;
+  final List<RemoteEntry> items;
   final bool isCut;
 
   String get label =>
@@ -96,9 +83,9 @@ class _FileManagerPageState extends State<FileManagerPage>
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  /// Name of the entry whose row opens in inline rename mode, the next time it
+  /// Path of the entry whose row opens in inline rename mode, the next time it
   /// is built.
-  String? _pendingRenameName;
+  String? _pendingRename;
 
   @override
   void initState() {
@@ -107,6 +94,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       client: widget.client,
       initialPath: widget.initialPath,
     );
+    _ctrl.addListener(_dropGone);
     _ctrl.refresh();
   }
 
@@ -136,7 +124,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// [_opening], so "a path is opened once" held on one of them and not the
   /// other.
   Future<void> _openFile(RemoteEntry e) async {
-    final path = _ctrl.childPath(e.name);
+    final path = e.path;
     if (!_opening.add(path)) return;
     try {
       if (e.extension == 'fap') {
@@ -158,15 +146,13 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   Future<void> _onEntryTap(RemoteEntry e) async {
     if (selectionMode) {
-      toggleSelect(e.name);
+      toggleSelect(e.path);
       return;
     }
     if (e.isDir) {
-      // Not guarded: a listing is cheap, it replaces the view rather than
-      // stacking on it, and nothing is downloaded. The key would differ anyway -
-      // open() moves _path synchronously, so a second tap on the same folder
-      // computes a different child path.
-      await _ctrl.open(_ctrl.childPath(e.name));
+      // Not guarded: a listing replaces the view rather than stacking on it,
+      // and nothing is downloaded. A second tap opens the same folder.
+      await _ctrl.open(e.path);
       return;
     }
     await _openFile(e);
@@ -213,21 +199,17 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// at the first row that is not selected, which is the first one while
   /// browsing, and a materialised list would pay for every row before the
   /// question was asked.
-  static Iterable<String> _selectableNames(List<RemoteEntry> entries) =>
-      entries.where((e) => !e.pending).map((e) => e.name);
+  static Iterable<String> _selectablePaths(List<RemoteEntry> entries) =>
+      entries.where((e) => !e.pending).map((e) => e.path);
 
   /// Selects everything selectable, or clears the selection if it already is.
-  ///
-  /// The off direction is [exitSelection] rather than a remove of the same
-  /// ids, so a name that has since left the listing cannot keep the toolbar up
-  /// with nothing visible under it.
   void _selectAll() {
     // Read twice below, so this one is a list.
-    final names = _selectableNames(_ctrl.entries).toList();
-    if (allSelected(names)) {
+    final paths = _selectablePaths(_ctrl.entries).toList();
+    if (allSelected(paths)) {
       exitSelection();
     } else {
-      setAllSelected(names, selected: true);
+      setAllSelected(paths, selected: true);
     }
   }
 
@@ -236,13 +218,29 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// `!e.pending` as well as the selection, so a file the device is still
   /// being written cannot be deleted or downloaded from under the transfer.
   /// Two things would have to go wrong for that to be reachable - a selected
-  /// name would have to become pending, which needs the file to leave the
-  /// listing mid-selection - and the rows already refuse the gesture
+  /// path would have to become pending, which needs the file to leave the
+  /// listing mid-selection, and [_dropGone] deselects it then - and the rows
+  /// already refuse the gesture
   /// (`file_table.dart` and `file_row.dart` null `onTap`, `onLongPress` and
   /// `onSecondaryTapUp` while pending). This is the layer that makes it true of the *action*
   /// rather than of the gesture.
   List<RemoteEntry> get _selectedEntries =>
-      _ctrl.entries.where((e) => !e.pending && isSelected(e.name)).toList();
+      _ctrl.entries.where((e) => !e.pending && isSelected(e.path)).toList();
+
+  /// Drops what is selected and no longer listed: files deleted since they were
+  /// selected, or rows of the folder that was on screen while this one was being
+  /// opened. The app bar would go on counting them, with nothing to act on.
+  void _dropGone() {
+    if (!selectionMode || _ctrl.loading) return;
+    final listed = _ctrl.listedPaths;
+    // A listing that failed says nothing about the files of this folder, and
+    // they are back after a retry.
+    final failed = _ctrl.error != null;
+    keepSelected(
+      (path) =>
+          listed.contains(path) || (failed && dirname(path) == _ctrl.path),
+    );
+  }
 
   void _stopSearch() {
     _searchCtrl.clear();
@@ -302,7 +300,7 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   Future<void> _openTextEditor(RemoteEntry e) async {
     if (!_mayDownload([e])) return;
-    final remotePath = _ctrl.childPath(e.name);
+    final remotePath = e.path;
     await openRemoteFileInEditor(
       context,
       remotePath: remotePath,
@@ -345,7 +343,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// Wraps an on-device file in an [ArchiveKey] (path preserved verbatim) and
   /// opens the shared archive emulation flow.
   void _emulateEntry(RemoteEntry e, ArchiveCategory cat) {
-    final remotePath = _ctrl.childPath(e.name);
+    final remotePath = e.path;
     final dot = e.name.lastIndexOf('.');
     final name = dot > 0 ? e.name.substring(0, dot) : e.name;
     final key = ArchiveKey(
@@ -446,7 +444,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   Future<bool> _indexFapIcon(RemoteEntry e, {bool silent = false}) async {
-    final remotePath = _ctrl.childPath(e.name);
+    final remotePath = e.path;
     final appId = e.name.toLowerCase().endsWith('.fap')
         ? e.name.substring(0, e.name.length - 4)
         : e.name;
@@ -498,13 +496,13 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _indexFapIconsSelected() async {
     final items = _selectedEntries;
     if (items.isEmpty) return;
+    exitSelection();
     context.showNotification(context.l10n.fmIndexingIcons(items.length));
     var indexed = 0;
     for (final e in items) {
       if (await _indexFapIcon(e, silent: true)) indexed++;
       if (!mounted) return;
     }
-    exitSelection();
     context.showNotification(
       indexed == items.length
           ? context.l10n.fmIndexedIcons(indexed)
@@ -518,8 +516,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _deleteEntry(RemoteEntry e, {bool recursive = false}) async {
     final ok = await _confirm(context.l10n.fmDeleteOne(e.name));
     if (!ok) return;
-    final remotePath = _ctrl.childPath(e.name);
-    final success = await _ctrl.delete(remotePath, recursive: recursive);
+    final success = await _ctrl.delete(e.path, recursive: recursive);
     if (success) await _ctrl.refresh();
     if (!mounted) return;
     if (!success) {
@@ -535,15 +532,16 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (items.isEmpty) return;
     final ok = await _confirm(context.l10n.fmDeleteMany(items.length));
     if (!ok) return;
-    var failures = 0;
-    for (final e in items) {
-      final done = await _ctrl.delete(
-        _ctrl.childPath(e.name),
-        recursive: e.isDir,
-      );
-      if (!done) failures++;
-    }
+    // Now, and not after the work: by then there may be another selection, in
+    // another folder.
     exitSelection();
+    var failures = 0;
+    await _ctrl.onOneFlipper(() async {
+      for (final e in items) {
+        final done = await _ctrl.delete(e.path, recursive: e.isDir);
+        if (!done) failures++;
+      }
+    });
     await _ctrl.refresh();
     if (!mounted) return;
     context.showNotification(
@@ -556,27 +554,25 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   Future<void> _downloadSelected() async {
     final items = _selectedEntries;
-    await _downloadEntries(items);
     exitSelection();
+    await _downloadEntries(items);
   }
 
   void _renameSelected() {
     final items = _selectedEntries;
     if (items.length != 1) return;
-    final name = items.first.name;
     exitSelection();
-    setState(() => _pendingRenameName = name);
+    setState(() => _pendingRename = items.first.path);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _pendingRenameName = null;
+      _pendingRename = null;
     });
   }
 
   Future<void> _renameEntry(RemoteEntry e, String newName) async {
-    final from = _ctrl.childPath(e.name);
-    final to = _ctrl.childPath(newName);
-    final ok = await _ctrl.rename(from, to);
+    final to = _ctrl.childPath(newName, folder: dirname(e.path));
+    final ok = await _ctrl.rename(e.path, to);
     if (ok) {
-      _pendingRenameName = null;
+      _pendingRename = null;
       await _ctrl.refresh();
     }
     if (!mounted) return;
@@ -588,59 +584,33 @@ class _FileManagerPageState extends State<FileManagerPage>
     }
   }
 
-  /// Picks a free name based on [base] (e.g. `new.txt`, `new1.txt`, …) within
-  /// the current directory so creating a file never clobbers an existing one.
-  ///
-  /// [base] has to be a name `deviceNameRule` already accepts: this appends a
-  /// counter and nothing more, so a base the Flipper refuses stays refused.
-  /// Every caller passes a literal, which is why that is a note and not a
-  /// check.
-  String _uniqueName(String base) {
-    final taken = _ctrl.entries.map((e) => e.name).toSet();
-    if (!taken.contains(base)) return base;
-    final dot = base.lastIndexOf('.');
-    final stem = dot > 0 ? base.substring(0, dot) : base;
-    final ext = dot > 0 ? base.substring(dot) : '';
-    var i = 1;
-    while (taken.contains('$stem$i$ext')) {
-      i++;
-    }
-    return '$stem$i$ext';
-  }
-
   Future<void> _createEmptyFile() async {
-    final name = _uniqueName('new.txt');
-    final bool ok;
+    final into = _ctrl.path;
+    final String? path;
     try {
-      ok = await _ctrl.writeBytes(_ctrl.childPath(name), const <int>[]);
+      path = await _ctrl.createFile(into: into);
     } on FlipperCancelledException catch (e) {
       if (mounted) _notifyCancelled(e);
       return;
     }
     if (!mounted) return;
-    if (!ok) {
+    if (path == null) {
       context.showNotification(
         _because(context.l10n.fmCreateFileFailed),
         type: QNotificationType.error,
       );
       return;
     }
-    _pendingRenameName = name;
+    // Not for a folder left since, now or during the refresh: its name editor
+    // would open on the way back.
+    if (_ctrl.path == into) _pendingRename = path;
     await _ctrl.refresh();
+    if (_ctrl.path != into) _pendingRename = null;
   }
-
-  _ClipEntry _clip(RemoteEntry e) => _ClipEntry(
-    remotePath: _ctrl.childPath(e.name),
-    name: e.name,
-    isDir: e.isDir,
-    size: e.size,
-  );
 
   void _setClipboard(List<RemoteEntry> entries, {required bool isCut}) {
     if (entries.isEmpty) return;
-    setState(() {
-      _clipboard = _Clipboard(items: entries.map(_clip).toList(), isCut: isCut);
-    });
+    setState(() => _clipboard = _Clipboard(items: entries, isCut: isCut));
   }
 
   void _copyEntry(RemoteEntry e) => _setClipboard([e], isCut: false);
@@ -660,36 +630,36 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _paste() async {
     final cb = _clipboard;
     if (cb == null) return;
+    final into = _ctrl.path;
+    setState(() => _clipboard = null);
     var failures = 0;
-    final toCopy = <_ClipEntry>[];
-    for (final item in cb.items) {
-      final dest = _ctrl.childPath(item.name);
-      // Skip a no-op paste into the item's own source folder.
-      if (dest == item.remotePath) {
-        failures++;
-        continue;
-      }
-      // Try a fast in-place rename first; it can't span storage roots
-      // (e.g. /ext → /int), so fall back to copy-then-delete.
-      if (cb.isCut && await _ctrl.rename(item.remotePath, dest)) continue;
-      toCopy.add(item);
-    }
     FlipperCancelledException? cancelled;
-    if (toCopy.isNotEmpty) {
-      try {
+    try {
+      await _ctrl.onOneFlipper(() async {
+        final toCopy = <RemoteEntry>[];
+        for (final item in cb.items) {
+          final dest = _ctrl.childPath(item.name, folder: into);
+          // Skip a no-op paste into the item's own source folder.
+          if (dest == item.path) {
+            failures++;
+            continue;
+          }
+          // Ask for a rename first. If the Flipper refuses it, copy the item
+          // and delete the original.
+          if (cb.isCut && await _ctrl.rename(item.path, dest)) continue;
+          toCopy.add(item);
+        }
+        if (toCopy.isEmpty) return;
         failures += await _ctrl.copyInto(
-          [
-            for (final item in toCopy)
-              (path: item.remotePath, isDir: item.isDir, size: item.size),
-          ],
+          toCopy,
+          into: into,
           move: cb.isCut,
           resolve: _askReplace,
         );
-      } on FlipperCancelledException catch (e) {
-        cancelled = e;
-      }
+      });
+    } on FlipperCancelledException catch (e) {
+      cancelled = e;
     }
-    if (mounted) setState(() => _clipboard = null);
     await _ctrl.refresh();
     if (!mounted) return;
     if (cancelled != null) {
@@ -712,6 +682,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   Future<void> _createFolder() async {
+    final into = _ctrl.path;
     // QNameDialog rather than the hand-rolled prompt this had: that one
     // validated nothing, so `gate/one` went to `mkdir` and came back as
     // "Create folder failed" with no cause named. #277
@@ -733,7 +704,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     // Null is a dismissal. The dialog cannot answer with an empty name, so
     // nothing here checks for one.
     if (name == null) return;
-    final ok = await _ctrl.mkdir(name);
+    final ok = await _ctrl.mkdir(_ctrl.childPath(name, folder: into));
     if (ok) await _ctrl.refresh();
     if (!mounted) return;
     if (!ok) {
@@ -765,6 +736,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     // control to disable.
     if (_pickingFiles && refusesSecondTap) return;
     _pickingFiles = true;
+    final into = _ctrl.path;
     final List<PlatformFile> picked;
     try {
       final start = await pickerStart(PickerPlace.disk);
@@ -811,7 +783,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (paths.isNotEmpty) {
       await rememberPickedFile(PickerPlace.disk, paths.first);
     }
-    await _upload(paths, skipped: picked.length - paths.length);
+    await _upload(paths, into: into, skipped: picked.length - paths.length);
   }
 
   /// Records [line] and tells the user the pick failed.
@@ -831,6 +803,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   Future<void> _uploadFolder() async {
+    final into = _ctrl.path;
     final dir = await pickFolder(
       context,
       what: '[FileManager] the upload folder pick',
@@ -838,13 +811,17 @@ class _FileManagerPageState extends State<FileManagerPage>
       place: PickerPlace.disk,
     );
     if (!mounted || dir == null) return;
-    await _upload([dir]);
+    await _upload([dir], into: into);
   }
 
   /// [unreadable] dropped files never reached [paths]: on Android, for one,
   /// a file too large to load into memory, which used to close the app.
   /// QUNLEASHED-48.
-  Future<void> _uploadDropped(List<String> paths, int unreadable) async {
+  Future<void> _uploadDropped(
+    List<String> paths,
+    int unreadable, {
+    required String into,
+  }) async {
     // Before the connection check: connecting would not make these readable.
     if (paths.isEmpty) {
       context.showNotification(
@@ -860,7 +837,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       );
       return;
     }
-    await _upload(paths, unreadable: unreadable);
+    await _upload(paths, into: into, unreadable: unreadable);
   }
 
   /// [message], and under it a line counting the [unreadable] dropped files:
@@ -874,12 +851,13 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// dropped files are counted on a line of their own.
   Future<void> _upload(
     List<String> paths, {
+    required String into,
     int skipped = 0,
     int unreadable = 0,
   }) async {
     final ({int files, int failed}) result;
     try {
-      result = await _ctrl.uploadLocal(paths, resolve: _askReplace);
+      result = await _ctrl.uploadLocal(paths, into: into, resolve: _askReplace);
     } on FlipperCancelledException catch (e) {
       await _ctrl.refresh();
       if (mounted) _notifyCancelled(e, unreadable: unreadable);
@@ -1146,10 +1124,11 @@ class _FileManagerPageState extends State<FileManagerPage>
         animation: _ctrl,
         builder: (context, _) {
           final entries = _ctrl.entries;
+          final folder = _ctrl.path;
           // Gated on the mode: the toolbar that reads this is only built
           // while selecting, and the walk is the whole folder.
           final allPicked =
-              selectionMode && allSelected(_selectableNames(entries));
+              selectionMode && allSelected(_selectablePaths(entries));
           final canDismiss =
               ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
           final portrait =
@@ -1241,11 +1220,11 @@ class _FileManagerPageState extends State<FileManagerPage>
                     ],
             ),
             body: FileDropRegion(
-              label: context.l10n.fmDropToUpload(_ctrl.path),
+              label: context.l10n.fmDropToUpload(folder),
               onFiles: (paths, unreadable) => unawaited(
                 guarded(
                   '[FileManager] upload dropped',
-                  () => _uploadDropped(paths, unreadable),
+                  () => _uploadDropped(paths, unreadable, into: folder),
                 ),
               ),
               child: Column(
@@ -1571,7 +1550,7 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   /// With the folder in it: a name being typed must not go on to the
   /// entry of the same name in the folder opened next.
-  Key _entryKey(RemoteEntry e) => ValueKey((e.isDir, _ctrl.childPath(e.name)));
+  Key _entryKey(RemoteEntry e) => ValueKey((e.isDir, e.path));
 
   Widget _buildTable(List<RemoteEntry> entries, BoxConstraints constraints) {
     final cols = layoutFileColumns(
@@ -1612,18 +1591,18 @@ class _FileManagerPageState extends State<FileManagerPage>
                   cols: cols,
                   actions: _actionsFor(e),
                   selectionMode: selectionMode,
-                  selected: isSelected(e.name),
-                  progress: _ctrl.entryProgress(e.name),
+                  selected: isSelected(e.path),
+                  progress: _ctrl.entryProgress(e.path),
                   onCancel: _cancelFor(e),
-                  autoEdit: e.name == _pendingRenameName,
-                  onAutoEdit: () => _pendingRenameName = null,
+                  autoEdit: e.path == _pendingRename,
+                  onAutoEdit: () => _pendingRename = null,
                   onTap: () => unawaited(
                     guarded(
-                      '[FileManager] open ${_ctrl.childPath(e.name)}',
+                      '[FileManager] open ${e.path}',
                       () => _onEntryTap(e),
                     ),
                   ),
-                  onLongPress: () => enterSelection(e.name),
+                  onLongPress: () => enterSelection(e.path),
                 ),
               );
             },
@@ -1655,16 +1634,13 @@ class _FileManagerPageState extends State<FileManagerPage>
             entry: e,
             actions: _actionsFor(e),
             selectionMode: selectionMode,
-            selected: isSelected(e.name),
-            progress: _ctrl.entryProgress(e.name),
+            selected: isSelected(e.path),
+            progress: _ctrl.entryProgress(e.path),
             onCancel: _cancelFor(e),
             onTap: () => unawaited(
-              guarded(
-                '[FileManager] open ${_ctrl.childPath(e.name)}',
-                () => _onEntryTap(e),
-              ),
+              guarded('[FileManager] open ${e.path}', () => _onEntryTap(e)),
             ),
-            onLongPress: () => enterSelection(e.name),
+            onLongPress: () => enterSelection(e.path),
           ),
         );
       },
@@ -1685,12 +1661,11 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   DragFile _dragFile(RemoteEntry e) {
-    final remotePath = _ctrl.childPath(e.name);
     return DragFile(
-      id: remotePath,
+      id: e.path,
       name: e.name,
       load: (progress) => _ctrl.exportBytes(
-        remotePath,
+        e.path,
         expectedSize: e.size,
         onCancel: progress?.onCancel,
         onProgress: progress?.updateProgress,
@@ -1702,7 +1677,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// part of it. Folders and rows still arriving stay put.
   Widget _dragSource(RemoteEntry e, Widget child) {
     if (e.isDir || e.pending) return child;
-    final selected = isSelected(e.name);
+    final selected = isSelected(e.path);
     return FileDragSource(
       key: _entryKey(e),
       file: _dragFile(e),
@@ -1719,16 +1694,16 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   VoidCallback? _cancelFor(RemoteEntry e) {
-    if (_ctrl.entryProgress(e.name) == null || _ctrl.entryCancelling(e.name)) {
+    if (_ctrl.entryProgress(e.path) == null || _ctrl.entryCancelling(e.path)) {
       return null;
     }
-    return () => _ctrl.cancelEntry(e.name);
+    return () => _ctrl.cancelEntry(e.path);
   }
 
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
-      selectionActions: isSelected(e.name) ? _selectionActions : null,
+      selectionActions: isSelected(e.path) ? _selectionActions : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir
@@ -1738,7 +1713,7 @@ class _FileManagerPageState extends State<FileManagerPage>
               await shareRemoteFile(
                 context,
                 _ctrl,
-                _ctrl.childPath(e.name),
+                e.path,
                 expectedSize: e.size,
               );
             },
@@ -1758,10 +1733,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       onEdit: e.isDir
           ? null
           : () => unawaited(
-              guarded(
-                '[FileManager] open ${_ctrl.childPath(e.name)}',
-                () => _openFile(e),
-              ),
+              guarded('[FileManager] open ${e.path}', () => _openFile(e)),
             ),
     );
   }

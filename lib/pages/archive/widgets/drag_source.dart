@@ -322,7 +322,7 @@ class _DragImage extends StatelessWidget {
   static const int _maxKinds = 6;
 
   RemoteEntry _entry(DragFile file) =>
-      RemoteEntry(name: file.name, size: 0, isDir: false);
+      RemoteEntry(path: file.name, size: 0, isDir: false);
 
   Widget _icon(DragFile file) =>
       FileIconBadge(entry: _entry(file), size: _dragIcon);

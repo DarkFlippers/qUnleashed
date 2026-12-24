@@ -6512,6 +6512,11 @@
     }
   },
 
+  "fmMoveIntoItself": "A folder cannot be moved into itself",
+  "@fmMoveIntoItself": {
+    "description": "Why moving a folder failed, shown after 'Failed to move 1 item(s): '. The user tried to put a folder inside itself."
+  },
+
   "fmCopyFailedCount": "Failed to copy {count} item(s)",
   "@fmCopyFailedCount": {
     "description": "Toast shown when some copies failed.",

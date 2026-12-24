@@ -345,7 +345,7 @@ void main() {
     test('stops at a file that failed with the Flipper gone', () async {
       client.drop(reconnecting: false);
 
-      final result = await ctrl.uploadLocal(paths);
+      final result = await ctrl.uploadLocal(paths, into: ctrl.path);
 
       expect(writes, 1, reason: 'the files after it were not tried');
       expect(result.failed, 3, reason: 'and are counted as not sent');
@@ -357,7 +357,7 @@ void main() {
     test('goes on past a file the Flipper itself refused', () async {
       client.refuses = StateError('ERROR_STORAGE_DENIED');
 
-      final result = await ctrl.uploadLocal(paths);
+      final result = await ctrl.uploadLocal(paths, into: ctrl.path);
 
       expect(writes, 3);
       expect(result.failed, 3);
@@ -378,7 +378,7 @@ void main() {
         expect(binding.isAlive, isFalse);
         expect(binding.isConnecting, isTrue);
 
-        final result = await ctrl.uploadLocal(paths);
+        final result = await ctrl.uploadLocal(paths, into: ctrl.path);
 
         expect(
           ctrl.lastFailure,
@@ -410,7 +410,7 @@ void main() {
           ctrl
               .downloadEntriesTo([
                 for (final name in ['a.sub', 'b.sub'])
-                  RemoteEntry(name: name, size: 0, isDir: false),
+                  RemoteEntry(path: '/ext/$name', size: 0, isDir: false),
               ], destDir: local.path)
               .timeout(const Duration(seconds: 1)),
           throwsA(isA<FlipperReadCancelledException>()),
@@ -428,7 +428,7 @@ void main() {
         ..dropIsLinkDrop = true
         ..comesBackOnWait();
 
-      final result = await ctrl.uploadLocal(paths);
+      final result = await ctrl.uploadLocal(paths, into: ctrl.path);
 
       expect(writes, 4, reason: 'a.sub twice, inside flipperlib, then b and c');
       expect(result.failed, 0);
@@ -447,7 +447,9 @@ void main() {
         ..cancelsOnWait(ctrl.cancelTransfer);
 
       await expectLater(
-        ctrl.uploadLocal(paths).timeout(const Duration(seconds: 2)),
+        ctrl
+            .uploadLocal(paths, into: ctrl.path)
+            .timeout(const Duration(seconds: 2)),
         throwsA(isA<FlipperWriteCancelledException>()),
       );
       expect(writes, 1, reason: 'no restart after the cancel');
@@ -467,7 +469,7 @@ void main() {
           ctrl
               .downloadEntriesTo([
                 for (final name in ['a.sub', 'b.sub'])
-                  RemoteEntry(name: name, size: 0, isDir: false),
+                  RemoteEntry(path: '/ext/$name', size: 0, isDir: false),
               ], destDir: local.path)
               .timeout(const Duration(seconds: 2)),
           throwsA(isA<FlipperReadCancelledException>()),
@@ -490,9 +492,11 @@ void main() {
           ..dropIsLinkDrop = true;
       });
 
-      Future<int> move() => ctrl.copyInto([
-        (path: '/ext/src/x.sub', isDir: false, size: 0),
-      ], move: true);
+      Future<int> move() => ctrl.copyInto(
+        [RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0)],
+        into: ctrl.path,
+        move: true,
+      );
 
       test('goes again once its Flipper is back', () async {
         client
@@ -573,6 +577,7 @@ void main() {
 
       final result = await ctrl.uploadLocal(
         paths,
+        into: ctrl.path,
         resolve: (_, _, conflicts) async => ConflictResolution(
           choices: [for (final _ in conflicts) const ConflictChoice.skip()],
           skipIdentical: false,
@@ -596,10 +601,14 @@ void main() {
         if (++writes == 2) client.drop(reconnecting: false);
       };
 
-      final failures = await ctrl.copyInto([
-        (path: '/ext/src/X', isDir: true, size: 0),
-        (path: '/ext/src/Y', isDir: true, size: 0),
-      ], move: true);
+      final failures = await ctrl.copyInto(
+        [
+          RemoteEntry(path: '/ext/src/X', isDir: true, size: 0),
+          RemoteEntry(path: '/ext/src/Y', isDir: true, size: 0),
+        ],
+        into: ctrl.path,
+        move: true,
+      );
 
       expect(writes, 2, reason: 'x.sub went over, y.sub was the one refused');
       expect(client.deletes, [

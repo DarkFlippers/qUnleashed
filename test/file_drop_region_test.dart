@@ -26,10 +26,14 @@ class _Reader implements DataReader {
     this._error,
     this._asFile = false,
     this._starts = true,
+    this._after,
   });
 
   /// Offers a file URI, read as [uri].
   _Reader.uri(Uri? uri) : this._(uri: uri);
+
+  /// Offers a file URI, read as [uri] once [after] completes.
+  _Reader.slow(Uri uri, Future<void> after) : this._(uri: uri, after: after);
 
   /// Offers a file URI whose read fails with [error].
   _Reader.failing(Object error) : this._(error: error);
@@ -45,6 +49,7 @@ class _Reader implements DataReader {
   final Object? _error;
   final bool _asFile;
   final bool _starts;
+  final Future<void>? _after;
 
   @override
   bool canProvide(DataFormat format) => !_asFile && format == Formats.fileUri;
@@ -59,7 +64,8 @@ class _Reader implements DataReader {
     // Answered after this returns, as the platform readers do. A throw from
     // onValue has nowhere to go but the zone, which is the shape of the hang
     // a `file:` URI with a query used to cause.
-    scheduleMicrotask(() {
+    scheduleMicrotask(() async {
+      await _after;
       if (_error case final error?) {
         onError?.call(error);
       } else {
@@ -114,21 +120,29 @@ class _Session extends DropSession {
 }
 
 void main() {
+  Future<void> pumpRegion(
+    WidgetTester tester,
+    void Function(List<String>, int) onFiles,
+  ) => tester.pumpWidget(
+    MaterialApp(
+      theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+      home: FileDropRegion(
+        label: 'Drop here',
+        onFiles: onFiles,
+        child: const SizedBox.expand(),
+      ),
+    ),
+  );
+
   /// Drops [readers] on a fresh region and returns every `onFiles` call.
   Future<List<(List<String>, int)>> drop(
     WidgetTester tester,
     List<DataReader> readers,
   ) async {
     final handed = <(List<String>, int)>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
-        home: FileDropRegion(
-          label: 'Drop here',
-          onFiles: (paths, unreadable) => handed.add((paths, unreadable)),
-          child: const SizedBox.expand(),
-        ),
-      ),
+    await pumpRegion(
+      tester,
+      (paths, unreadable) => handed.add((paths, unreadable)),
     );
     final region = tester.widget<DropRegion>(find.byType(DropRegion));
     await region.onPerformDrop(
@@ -178,5 +192,23 @@ void main() {
     expect(handed, hasLength(1));
     expect(handed.single.$1, isEmpty);
     expect(handed.single.$2, 1);
+  });
+
+  // The page's callback carries the folder on screen, and that may be another
+  // one by the time a large file is read (#718).
+  testWidgets('hands them to the callback there was at the drop', (
+    tester,
+  ) async {
+    final read = Completer<void>();
+    final handed = await drop(tester, [_Reader.slow(readable, read.future)]);
+    expect(handed, isEmpty, reason: 'premise: still being read');
+
+    final later = <String>[];
+    await pumpRegion(tester, (paths, _) => later.addAll(paths));
+    read.complete();
+    await tester.pump();
+
+    expect(handed.single.$1, [readable.toFilePath()]);
+    expect(later, isEmpty);
   });
 }

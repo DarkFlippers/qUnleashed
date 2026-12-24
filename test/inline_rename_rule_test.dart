@@ -17,7 +17,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 void main() {
-  final entry = RemoteEntry(name: 'gate.sub', size: 10, isDir: false);
+  final entry = RemoteEntry(path: '/ext/gate.sub', size: 10, isDir: false);
 
   /// The row, in edit mode, with whatever rename handler the test wants.
   Future<void> pumpRow(
