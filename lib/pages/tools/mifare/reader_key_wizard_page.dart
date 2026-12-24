@@ -210,7 +210,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     try {
       identity = MfcIdentity.parse(picked.text);
     } on FormatException catch (e) {
-      LogService.warn('[ReaderKeyWizard] ${picked.name}: no card, $e');
+      LogService.warn('[ReaderKeyWizard] "${picked.name}.nfc": no card, $e');
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(

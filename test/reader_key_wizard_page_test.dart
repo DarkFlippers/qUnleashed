@@ -26,6 +26,7 @@ import 'package:qunleashed/pages/tools/mifare/reader_key_wizard_page.dart';
 import 'package:qunleashed/services/emulate/service.dart' show EmulateError;
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/native.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'fake_app_client.dart' show FakeAppClient;
@@ -34,6 +35,7 @@ import 'reader_key_wizard_test.dart'
 import 'recover_reader_keys_test.dart'
     show FakeReaderCrack, FakeReaderKeys, keyHex, line, liveFailed;
 import 'hex_input_helpers.dart';
+import 'kept_lines.dart';
 import 'view_size.dart';
 
 const _cuid = 0x11111111;
@@ -584,8 +586,9 @@ void main() {
   ) async {
     final answers = [
       (name: 'Office card', text: _dumpText(uid: '22 22 22 22')),
-      (name: 'Broken', text: _dumpText(uid: '22 ?? 22 22')),
+      (name: 'Broken gym', text: _dumpText(uid: '22 ?? 22 22')),
     ];
+    recordKeptLines();
     final h = _Harness(pickDump: (_) async => answers.removeAt(0));
     addTearDown(h.client.close);
     await tester.pumpWidget(h.page());
@@ -597,8 +600,12 @@ void main() {
     await tester.tap(find.text(l10n.rkwDumpChange));
     await _settle(tester);
 
-    expect(find.text(l10n.rkwDumpUnreadable('Broken')), findsOneWidget);
+    expect(find.text(l10n.rkwDumpUnreadable('Broken gym')), findsOneWidget);
     expect(find.text('Office card'), findsOneWidget);
+    // Named the way the scrubber can find the whole of it.
+    final line = keptAbout('[ReaderKeyWizard]').single;
+    expect(line, contains('Broken gym'));
+    expect(Scrub.outbound(line), isNot(contains('Broken')));
     await tester.tap(find.text(l10n.rkwStart));
     await _settle(tester);
     expect(h.built.single, [0x22, 0x22, 0x22, 0x22]);
