@@ -246,13 +246,13 @@ class FileManagerController extends ChangeNotifier {
 
   void cancelTransfer() => _cancel(_batch);
 
-  void cancelEntry(String name) => _cancel(_onEntry(name));
+  void cancelEntry(String path) => _cancel(_onEntry(path));
 
-  bool entryCancelling(String name) => _onEntry(name)?.cancelled ?? false;
+  bool entryCancelling(String path) => _onEntry(path)?.cancelled ?? false;
 
-  /// Inline transfer progress (0..1) for the entry named [name] in the current
-  /// directory while a transfer is working on it, or null when idle.
-  double? entryProgress(String name) => _onEntry(name)?.busyProgress;
+  /// Inline transfer progress (0..1) for the entry at [path] while a transfer
+  /// is working on it, or null when idle.
+  double? entryProgress(String path) => _onEntry(path)?.busyProgress;
 
   void _cancel(_Transfer? transfer) {
     if (transfer == null || transfer.cancelled) return;
@@ -260,9 +260,9 @@ class FileManagerController extends ChangeNotifier {
     _notify();
   }
 
-  _Transfer? _onEntry(String name) {
+  _Transfer? _onEntry(String path) {
     for (final t in _active) {
-      if (t.dir == _path && t.busy == name) return t;
+      if (t.busy case final busy? when _join(t.dir, busy) == path) return t;
     }
     return null;
   }
@@ -326,6 +326,10 @@ class FileManagerController extends ChangeNotifier {
   /// Folders followed by files.
   List<RemoteEntry> get entries => [..._folders, ..._files];
 
+  /// What the last listing had, with what [entries] leaves out because it is
+  /// hidden or searched past.
+  Set<String> get listedPaths => {for (final e in _entries) e.path};
+
   bool get canGoUp => _path.length > 1 && _path != '/';
 
   void setSortMode(FileSortMode mode) {
@@ -378,10 +382,10 @@ class FileManagerController extends ChangeNotifier {
     await open(parent);
   }
 
-  /// Where [name] is, or would be, in [folder] - the one on screen if not
-  /// given. For an entry that was listed that is its [RemoteEntry.path].
-  String childPath(String name, {String? folder}) =>
-      _join(folder ?? _path, name);
+  /// Where [name] would be in [folder]. For an entry that was listed use its
+  /// [RemoteEntry.path].
+  String childPath(String name, {required String folder}) =>
+      _join(folder, name);
 
   String _join(String dir, String name) =>
       dir.endsWith('/') ? '$dir$name' : '$dir/$name';
@@ -699,17 +703,22 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
+  Future<_Listing> _listFolder(String remoteDir) async {
+    final batch = await _client.storageList(
+      ListRequest(path: remoteDir),
+      timeout: const Duration(seconds: 30),
+    );
+    return {
+      for (final r in batch.items)
+        for (final f in r.file)
+          f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
+    };
+  }
+
+  /// [_listFolder], or nothing when that failed.
   Future<_Listing> _listing(String remoteDir) async {
     try {
-      final batch = await _client.storageList(
-        ListRequest(path: remoteDir),
-        timeout: const Duration(seconds: 30),
-      );
-      return {
-        for (final r in batch.items)
-          for (final f in r.file)
-            f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
-      };
+      return await _listFolder(remoteDir);
     } catch (e) {
       LogService.warn('[FileManager] list $remoteDir failed: $e');
       return const {};
@@ -994,30 +1003,68 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  Future<bool> writeBytes(String remotePath, List<int> data) {
+  Future<bool> writeBytes(String remotePath, List<int> data) => _transfer(
+    dir: dirname(remotePath),
+    upload: true,
+    batch: false,
+    body: (t) => _writeOne(t, remotePath, data),
+  );
+
+  Future<bool> _writeOne(_Transfer t, String remotePath, List<int> data) async {
     final name = basename(remotePath);
-    return _transfer(
-      dir: dirname(remotePath),
-      upload: true,
-      batch: false,
-      body: (t) async {
-        final outcome = await _runJobs(
-          t,
-          [
-            _Job(
-              item: name,
-              remote: remotePath,
-              size: data.length,
-              run: (target, onProgress) => _write(t, target, data, onProgress),
-            ),
-          ],
-          label: l10n.fmUploadingOf,
-          pendingDirs: {name: false},
-        );
-        return outcome.failed.isEmpty;
-      },
+    final outcome = await _runJobs(
+      t,
+      [
+        _Job(
+          item: name,
+          remote: remotePath,
+          size: data.length,
+          run: (target, onProgress) => _write(t, target, data, onProgress),
+        ),
+      ],
+      label: l10n.fmUploadingOf,
+      pendingDirs: {name: false},
     );
+    return outcome.failed.isEmpty;
   }
+
+  /// Makes an empty file in the folder [into], named [name] or, when that is
+  /// taken, `new1.txt` for `new.txt` and so on. Returns its path, or null when
+  /// it could not be made.
+  ///
+  /// The names come from the Flipper and not from [entries], which leave out
+  /// what is hidden or searched past, and are still the old folder's while
+  /// another one is being opened. A write to a name that is taken empties that
+  /// file. #718
+  ///
+  /// [name] has to be one `deviceNameRule` accepts: this adds a counter and
+  /// nothing more. Every caller passes a literal, which is why that is a note
+  /// and not a check.
+  Future<String?> createFile(String name, {required String into}) => _transfer(
+    dir: into,
+    upload: true,
+    batch: false,
+    body: (t) async {
+      final Set<String> taken;
+      try {
+        final here = await _listFolder(into);
+        // The card does not tell `new.txt` from `New.txt`.
+        taken = {for (final name in here.keys) name.toLowerCase()};
+      } catch (e) {
+        _transferFailed('list', into, e);
+        return null;
+      }
+      final dot = name.lastIndexOf('.');
+      final stem = dot > 0 ? name.substring(0, dot) : name;
+      final ext = dot > 0 ? name.substring(dot) : '';
+      var free = name;
+      for (var i = 1; taken.contains(free.toLowerCase()); i++) {
+        free = '$stem$i$ext';
+      }
+      final path = _join(into, free);
+      return await _writeOne(t, path, const []) ? path : null;
+    },
+  );
 
   Future<bool> delete(String remotePath, {bool recursive = false}) async {
     try {
@@ -1042,17 +1089,16 @@ class FileManagerController extends ChangeNotifier {
     return false;
   }
 
-  Future<bool> mkdir(String name) async {
-    final target = childPath(name);
+  Future<bool> mkdir(String remotePath) async {
     try {
       await _client.storageMkdir(
-        MkdirRequest(path: target),
+        MkdirRequest(path: remotePath),
         timeout: const Duration(seconds: 15),
       );
       return true;
     } catch (e) {
       _error = _lastFailure = '$e';
-      LogService.caught('[FileManager] mkdir $target failed: $e');
+      LogService.caught('[FileManager] mkdir $remotePath failed: $e');
       _notify();
       return false;
     }
@@ -1078,7 +1124,7 @@ class FileManagerController extends ChangeNotifier {
   }
 
   /// Copies [sources] - files and whole folders from anywhere on the Flipper -
-  /// into the current directory, deleting each source afterwards when [move].
+  /// into its folder [into], deleting each source afterwards when [move].
   /// Returns the number of sources that did not arrive whole.
   Future<int> copyInto(
     List<({String path, bool isDir, int size})> sources, {
@@ -1100,6 +1146,12 @@ class FileManagerController extends ChangeNotifier {
           _throwIfCancelled(t, source.path);
           final name = basename(source.path);
           final dest = _join(into, name);
+          // The source goes last, and would take the copy inside it along.
+          if (move && _join(into, '').startsWith(_join(source.path, ''))) {
+            _error = _lastFailure = l10n.fmMoveIntoItself;
+            unlisted.add(name);
+            continue;
+          }
           isDir[name] = source.isDir;
           if (!source.isDir) {
             jobs.add(
@@ -1388,12 +1440,12 @@ class FileManagerController extends ChangeNotifier {
         },
       );
 
-  /// Downloads [entries] of one directory into [destDir] (files and
+  /// Downloads [entries], at least one and all of one directory, into [destDir] (files and
   /// whole directory trees, recreated recursively). A first pass enumerates the
   /// tree and sums file sizes so [transferProgress] reflects true byte-level
   /// progress across the whole batch (the read RPC streams frames, observed via
   /// [FlipperStorageApi.storageReadChunked]). Returns the number of files that
-  /// failed to download.
+  /// failed to download, and of folders that could not be listed or made.
   Future<int> downloadEntriesTo(
     List<RemoteEntry> entries, {
     required String destDir,
@@ -1411,13 +1463,14 @@ class FileManagerController extends ChangeNotifier {
         final sep = io.Platform.pathSeparator;
         if (entries.length == 1) _track(t, entries.single.name);
         final jobs = <_Job>[];
+        var lostFolders = 0;
         for (final e in entries) {
           final remote = e.path;
           final local = '$destDir$sep${e.name}';
           _throwIfCancelled(t, remote);
           final plan = <(String, String, int)>[];
           if (e.isDir) {
-            await _planDownload(t, remote, local, plan);
+            lostFolders += await _planDownload(t, remote, local, plan);
           } else {
             plan.add((remote, local, e.size));
           }
@@ -1437,21 +1490,28 @@ class FileManagerController extends ChangeNotifier {
           }
         }
         final outcome = await _runJobs(t, jobs, label: l10n.fmDownloadingOf);
-        return outcome.failed.length;
+        return lostFolders + outcome.failed.length;
       },
     );
   }
 
   /// Recursively lists [remoteDir], creating local directories (so empty
   /// folders survive) and appending every file to [out] as (remote, local, size).
-  Future<void> _planDownload(
+  /// Returns how many folders could not be made or listed.
+  Future<int> _planDownload(
     _Transfer t,
     String remoteDir,
     String localDir,
     List<(String, String, int)> out,
   ) async {
     final sep = io.Platform.pathSeparator;
-    await io.Directory(localDir).create(recursive: true);
+    try {
+      await io.Directory(localDir).create(recursive: true);
+    } catch (e) {
+      _transferFailed('save', remoteDir, e);
+      return 1;
+    }
+    var lost = 0;
     try {
       final batch = await _client.storageList(
         ListRequest(path: remoteDir),
@@ -1463,7 +1523,7 @@ class FileManagerController extends ChangeNotifier {
           final childRemote = _join(remoteDir, f.name);
           final childLocal = '$localDir$sep${f.name}';
           if (f.type == File_FileType.DIR) {
-            await _planDownload(t, childRemote, childLocal, out);
+            lost += await _planDownload(t, childRemote, childLocal, out);
           } else {
             out.add((childRemote, childLocal, f.size));
           }
@@ -1473,7 +1533,9 @@ class FileManagerController extends ChangeNotifier {
       rethrow;
     } catch (e) {
       _transferFailed('list', remoteDir, e);
+      lost++;
     }
+    return lost;
   }
 
   /// Uploads [localPaths] - files and whole folders from this computer - into

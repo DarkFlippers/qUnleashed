@@ -18,7 +18,7 @@ import 'package:flutter/widgets.dart';
 /// at each of the pages to hold the same two fields.
 ///
 /// Ids are strings and the page says what one is: the archive pages pass
-/// `ArchiveKey.id`, the browser an entry's name, the key dictionaries one of
+/// `ArchiveKey.id`, the browser an entry's path, the key dictionaries one of
 /// their own for each line, and none has to be known here. Holding the items themselves instead would pin a stale copy of every
 /// selected row across a refresh, which is the opposite of what the pages do
 /// with a selection - all of them read theirs back out of the *current* list.
@@ -102,6 +102,12 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
     });
   }
 
+  /// Deselects everything that is not one of [ids].
+  void keepSelected(Set<String> ids) {
+    if (ids.containsAll(_selected)) return;
+    setState(() => _selected.retainAll(ids));
+  }
+
   /// Stops selecting, and is safe to call once the page has gone.
   ///
   /// QUNLEASHED-P. Every bulk action on these pages hands this to async code -
@@ -114,7 +120,7 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   /// Guarded here rather than at each call site because the call sites are the
   /// part that gets forgotten: of the six that reach it, four had a `mounted`
   /// check one statement away, around the toast beside the exit, and the one
-  /// the call-site fix missed - `browser/page.dart`'s `_deleteSelected` - has
+  /// the call-site fix missed - `browser/page.dart`'s `_deleteSelected` - had
   /// its own check two lines *below* the exit, which is why it read as
   /// covered. Nothing is lost by returning early: the selection this clears
   /// dies with the `State`.

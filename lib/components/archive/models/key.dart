@@ -77,7 +77,7 @@ class ArchiveKey {
   /// The overview pages each composed this inline to key a selection by, and
   /// the controller again for the favourites and its own `_keys` map (#375) -
   /// the file browser is the one selection that does not use it, as it keys
-  /// rows by an entry's name. Any of them spelling it differently would be a
+  /// rows by an entry's path. Any of them spelling it differently would be a
   /// selection that cannot be cleared, or a star that lands on nothing.
   ///
   /// Unique within a device's archive, but not by this string alone: `subghz`

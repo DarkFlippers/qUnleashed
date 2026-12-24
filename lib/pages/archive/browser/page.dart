@@ -108,6 +108,7 @@ class _FileManagerPageState extends State<FileManagerPage>
       client: widget.client,
       initialPath: widget.initialPath,
     );
+    _ctrl.addListener(_dropGone);
     _ctrl.refresh();
   }
 
@@ -236,13 +237,20 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// `!e.pending` as well as the selection, so a file the device is still
   /// being written cannot be deleted or downloaded from under the transfer.
   /// Two things would have to go wrong for that to be reachable - a selected
-  /// name would have to become pending, which needs the file to leave the
+  /// path would have to become pending, which needs the file to leave the
   /// listing mid-selection - and the rows already refuse the gesture
   /// (`file_table.dart` and `file_row.dart` null `onTap`, `onLongPress` and
   /// `onSecondaryTapUp` while pending). This is the layer that makes it true of the *action*
   /// rather than of the gesture.
   List<RemoteEntry> get _selectedEntries =>
       _ctrl.entries.where((e) => !e.pending && isSelected(e.path)).toList();
+
+  /// Drops what is selected and no longer listed: files just deleted, or rows
+  /// of the folder that was on screen while this one was being opened. The app
+  /// bar would go on counting them, with nothing to act on.
+  void _dropGone() {
+    if (selectionMode && !_ctrl.loading) keepSelected(_ctrl.listedPaths);
+  }
 
   void _stopSearch() {
     _searchCtrl.clear();
@@ -584,44 +592,25 @@ class _FileManagerPageState extends State<FileManagerPage>
     }
   }
 
-  /// Picks a free name based on [base] (e.g. `new.txt`, `new1.txt`, …) within
-  /// the current directory so creating a file never clobbers an existing one.
-  ///
-  /// [base] has to be a name `deviceNameRule` already accepts: this appends a
-  /// counter and nothing more, so a base the Flipper refuses stays refused.
-  /// Every caller passes a literal, which is why that is a note and not a
-  /// check.
-  String _uniqueName(String base) {
-    final taken = _ctrl.entries.map((e) => e.name).toSet();
-    if (!taken.contains(base)) return base;
-    final dot = base.lastIndexOf('.');
-    final stem = dot > 0 ? base.substring(0, dot) : base;
-    final ext = dot > 0 ? base.substring(dot) : '';
-    var i = 1;
-    while (taken.contains('$stem$i$ext')) {
-      i++;
-    }
-    return '$stem$i$ext';
-  }
-
   Future<void> _createEmptyFile() async {
-    final path = _ctrl.childPath(_uniqueName('new.txt'));
-    final bool ok;
+    final into = _ctrl.path;
+    final String? path;
     try {
-      ok = await _ctrl.writeBytes(path, const <int>[]);
+      path = await _ctrl.createFile('new.txt', into: into);
     } on FlipperCancelledException catch (e) {
       if (mounted) _notifyCancelled(e);
       return;
     }
     if (!mounted) return;
-    if (!ok) {
+    if (path == null) {
       context.showNotification(
         _because(context.l10n.fmCreateFileFailed),
         type: QNotificationType.error,
       );
       return;
     }
-    _pendingRename = path;
+    // Not for a folder left since: its name editor would open on the way back.
+    if (_ctrl.path == into) _pendingRename = path;
     await _ctrl.refresh();
   }
 
@@ -710,6 +699,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   Future<void> _createFolder() async {
+    final into = _ctrl.path;
     // QNameDialog rather than the hand-rolled prompt this had: that one
     // validated nothing, so `gate/one` went to `mkdir` and came back as
     // "Create folder failed" with no cause named. #277
@@ -731,7 +721,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     // Null is a dismissal. The dialog cannot answer with an empty name, so
     // nothing here checks for one.
     if (name == null) return;
-    final ok = await _ctrl.mkdir(name);
+    final ok = await _ctrl.mkdir(_ctrl.childPath(name, folder: into));
     if (ok) await _ctrl.refresh();
     if (!mounted) return;
     if (!ok) {
@@ -1619,7 +1609,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                   actions: _actionsFor(e),
                   selectionMode: selectionMode,
                   selected: isSelected(e.path),
-                  progress: _ctrl.entryProgress(e.name),
+                  progress: _ctrl.entryProgress(e.path),
                   onCancel: _cancelFor(e),
                   autoEdit: e.path == _pendingRename,
                   onAutoEdit: () => _pendingRename = null,
@@ -1662,7 +1652,7 @@ class _FileManagerPageState extends State<FileManagerPage>
             actions: _actionsFor(e),
             selectionMode: selectionMode,
             selected: isSelected(e.path),
-            progress: _ctrl.entryProgress(e.name),
+            progress: _ctrl.entryProgress(e.path),
             onCancel: _cancelFor(e),
             onTap: () => unawaited(
               guarded('[FileManager] open ${e.path}', () => _onEntryTap(e)),
@@ -1721,10 +1711,10 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   VoidCallback? _cancelFor(RemoteEntry e) {
-    if (_ctrl.entryProgress(e.name) == null || _ctrl.entryCancelling(e.name)) {
+    if (_ctrl.entryProgress(e.path) == null || _ctrl.entryCancelling(e.path)) {
       return null;
     }
-    return () => _ctrl.cancelEntry(e.name);
+    return () => _ctrl.cancelEntry(e.path);
   }
 
   FileEntryActions _actionsFor(RemoteEntry e) {
