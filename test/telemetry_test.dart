@@ -18,6 +18,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics_prefs.dart';
+import 'refusing_prefs.dart';
 import 'sentry_capture.dart';
 import 'unopenable_prefs.dart';
 
@@ -84,7 +85,7 @@ void main() {
       // silent build should do about it.
       final plan = _plan(consent: null);
       expect(plan.enabled, isFalse);
-      expect(plan.why, contains('not been asked'));
+      expect(plan.why, contains('not answered'));
     });
 
     test('no DSN wins over the answer, because it is the cheaper one', () {
@@ -332,6 +333,59 @@ void main() {
         (await read({'diagnostics.share_replay': false})).offerReplay,
         isFalse,
       );
+    });
+
+    test('nor where the store that would say so did not open', () async {
+      useUnopenablePrefs();
+      final settings = DiagnosticsSettings();
+      await settings.load();
+      expect(settings.offerReplay, isFalse);
+    });
+
+    test('a recording choice that would not store leaves the question open, '
+        'or the next launch would record who said no', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      useRefusingPrefs({
+        'diagnostics.share_replay': true,
+      }, 'diagnostics.share_replay');
+      final settings = DiagnosticsSettings();
+      await settings.load();
+
+      await settings.answer(allow: true, replay: false);
+      expect(settings.answerLost, isTrue);
+
+      SharedPreferences.resetStatic();
+      expect(await onDisk(), {'diagnostics.share_replay': true});
+    });
+
+    test('an answer that stored is not called lost', () async {
+      final settings = await read({});
+      await settings.answer(allow: true, replay: true);
+      expect(settings.answerLost, isFalse);
+    });
+
+    test('turning it off outlives a yes that is still being written', () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      final settings = await read({});
+
+      await Future.wait([
+        settings.answer(allow: true, replay: true),
+        settings.setShareLogs(false),
+      ]);
+
+      expect(settings.consent, isFalse);
+      expect((await onDisk())['diagnostics.consent'], isFalse);
+    });
+
+    test('no recording without sharing, whatever is stored', () async {
+      final settings = await read({
+        'diagnostics.consent': false,
+        'diagnostics.share_replay': true,
+      });
+      expect(settings.shareReplay, isFalse);
+      // The choice itself is kept for when sharing is turned on again.
+      await settings.setShareLogs(true);
+      expect(settings.shareReplay, isTrue);
     });
 
     test('an answer outlives a read that finishes after it', () async {

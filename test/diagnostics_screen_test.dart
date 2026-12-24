@@ -16,6 +16,7 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'diagnostics_prefs.dart';
+import 'refusing_prefs.dart';
 
 /// The switch the screen draws, fresh per test.
 ///
@@ -111,6 +112,34 @@ void main() {
     expect(lastSettings!.shareLogs, isFalse);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('diagnostics.consent'), isFalse);
+  });
+
+  testWidgets('says so when off did not reach the disk, and only then', (
+    tester,
+  ) async {
+    useRefusingPrefs(answeredYes);
+    await pumpPage(tester);
+    final warning = find.text(l10nGlobal.diagnosticsOffNotStored);
+
+    for (final title in [
+      l10nGlobal.diagnosticsReplayTitle,
+      l10nGlobal.diagnosticsShareTitle,
+    ]) {
+      await tester.tap(switchFor(title));
+      await tester.pump();
+      await tester.pump();
+      // Off for now, which is what was asked for. The next launch is not.
+      expect(switchValue(tester, title), isFalse, reason: title);
+      expect(warning, findsOneWidget, reason: title);
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+    }
+
+    await tester.tap(switchFor(l10nGlobal.diagnosticsShareTitle));
+    await tester.pump();
+    await tester.pump();
+    expect(warning, findsNothing, reason: 'on is asked for again by itself');
   });
 
   testWidgets('a value changed from elsewhere redraws the row', (tester) async {

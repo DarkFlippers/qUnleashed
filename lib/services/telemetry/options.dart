@@ -169,10 +169,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // unconditionally; `replayIsBuffering` only decides whether the replay id
   // goes on the scope. So the screen is captured continuously into a rolling
   // buffer the native SDK discards unless an error arrives. What makes that an
-  // acceptable default is the masking below, which runs at capture time - the
-  // buffer never holds tag bytes to begin with - and §1's switch, which is
-  // how a user says no to it. The Diagnostics subtitle says so in those terms;
-  // it is the one place the user is told, so the two must not drift.
+  // acceptable thing to offer switched on is the masking below, which runs at
+  // capture time - the buffer never holds tag bytes to begin with - and §1's
+  // switch, which is how a user says no to it. The user is told in two places,
+  // `diagnosticsConsentRecording` and `diagnosticsReplaySubtitle`, and a change
+  // to the masks has to keep both true.
   //
   // Session recording stays at zero on purpose and not pending a decision.
   // What it would add is not more recording - that is already happening - but a

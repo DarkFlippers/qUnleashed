@@ -244,7 +244,7 @@ should be able to say so without losing the first switch; that is a real
 choice, where "performance" against "metrics" was not.
 
 It is offered switched on, because nothing is recorded before **Allow** and
-the row that says so is in the window the button is in - except to somebody
+the switch is in the window the button is in - except to somebody
 who had already turned it off, for whom it starts off. **Don't allow** stores
 it as off as well, whatever it showed, so turning sharing on in Settings a
 month later does not start a recording along with it. Both halves are applied
@@ -733,7 +733,7 @@ gate it.
    descending on an unmask.
 
    Recovered MIFARE keys and card UIDs stay masked in the replay although
-   §6.2 now sends them in logs, and the reason is not privacy but copy:
+   §6.2 no longer takes them out of logs, and the reason is copy:
    `diagnosticsShareSubtitle` and §1's notice both promise in as many words
    that keys are never sent. Changing that promise is a translation cycle
    across eight locales, so it is its own task rather than a line in this
@@ -1018,9 +1018,9 @@ most of them are expected.
   device or other IDs, and - because replay is offered - screen recordings, as
   collected and optional, and **approximate location** for the city Sentry
   derives from the address (§6.3); App Store privacy labels for Crash and
-  Performance Data not linked to identity. The privacy policy is published at
-  `q.unleashedflip.com/legal/privacy-policy.html` and describes consent as the
-  footing from the release that carries §1's window.
+  Performance Data not linked to identity. The privacy policy at
+  `q.unleashedflip.com/legal/privacy-policy.html` has to describe consent as
+  the footing before the release that carries §1's window.
 - **The answer starts the SDK late, once per user, and Sentry measures that as
   a slow launch.** The app start it reports runs from the start of the process
   to the first frame after init, so the launch in which somebody taps **Allow**

@@ -28,9 +28,8 @@ Future<void> showDiagnosticsNoticeIfDue(
   BuildContext context,
   DiagnosticsSettings settings,
 ) async {
-  // The read is awaited rather than assumed: this runs on the first frame,
-  // which can be ahead of the store opening. `load` memoises, so the switch
-  // row asking later costs nothing.
+  // `Telemetry.start` has normally read it by now. Awaited all the same,
+  // because a read that failed there is tried again here.
   await settings.load();
   if (settings.consent != null) return;
   if (!context.mounted) return;
@@ -154,14 +153,20 @@ class _DiagnosticsNoticeState extends State<_DiagnosticsNotice> {
                       const SizedBox(height: 8),
                       Padding(
                         padding: _sides,
-                        child: _Swap(
-                          answered: _answer != null,
-                          alignment: Alignment.bottomCenter,
-                          question: _Footer(onAnswer: _choose),
-                          answer: _NoticeButton(
-                            label: context.l10n.commonContinue,
-                            filled: true,
-                            onPressed: () => Navigator.of(context).pop(),
+                        // Up to twice its size. It does not scroll, and at the
+                        // largest text a phone on its side had nothing but
+                        // these two buttons on it, with no question above them.
+                        child: MediaQuery.withClampedTextScaling(
+                          maxScaleFactor: 2,
+                          child: _Swap(
+                            answered: _answer != null,
+                            alignment: Alignment.bottomCenter,
+                            question: _Footer(onAnswer: _choose),
+                            answer: _NoticeButton(
+                              label: context.l10n.commonContinue,
+                              filled: true,
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
                           ),
                         ),
                       ),

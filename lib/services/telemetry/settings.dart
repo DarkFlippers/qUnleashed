@@ -77,14 +77,23 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// the whole time the app is open: `onErrorSampleRate` above zero starts the
   /// native recorder at init and the frames go into a rolling buffer. So it
   /// needs an answer of its own, and [answer] stores one either way.
-  bool get shareReplay => _shareReplay ?? false;
+  bool get shareReplay => shareLogs && (_shareReplay ?? false);
 
   /// Where the notice's recording switch starts.
   ///
-  /// On, unless the user has already said no to it - under the previous
-  /// notice, or in Settings. Asking everybody once more must not turn a
-  /// recording back on for somebody who found the switch and used it.
-  bool get offerReplay => _shareReplay ?? true;
+  /// On, unless the user has already turned it off in Settings - or may have,
+  /// and the store that would say so did not open. Asking everybody once more
+  /// must not turn a recording back on for somebody who found the switch and
+  /// used it.
+  bool get offerReplay => _shareReplay ?? loaded;
+
+  /// Whether the notice's answer did not reach the disk, so that it will be
+  /// asked for again at the next launch.
+  ///
+  /// `Telemetry.start` reports it. The store's own line about a refused write
+  /// is said before **Allow** has brought up anything to send it.
+  bool get answerLost => _answerLost;
+  bool _answerLost = false;
 
   @override
   void readFrom(PrefsReader reader) {
@@ -142,8 +151,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
     if (replaySupported) _shareReplay = allow && replay;
     markChosen();
     notifyListeners();
-    if (replaySupported && !await _persistReplay(allow && replay)) return;
-    await _persistConsent(allow);
+    _answerLost =
+        (replaySupported && !await _persistReplay(allow && replay)) ||
+        // Unless Settings has moved it while the recording was being written:
+        // that is the later answer, and it is already on the disk.
+        (_consent == allow && !await _persistConsent(allow));
   }
 
   /// Applies the Settings switch to this object and persists it, in that order.
@@ -154,18 +166,20 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// Listeners fire before the write lands, which is deliberate and is what
   /// `persistSetting` exists for: the switch stays where the user put it and
   /// `Telemetry` starts or stops from the listener, whether or not the disk
-  /// agreed. A write that does not stick is one line in the log, #120.
+  /// agreed. Returns whether it did, because off is the one setting whose
+  /// refused write matters to the user: the yes is still there, and the next
+  /// launch acts on it.
   ///
   /// Starting and stopping the SDK is **not** done here. `Telemetry` listens,
   /// so the dependency runs one way - telemetry knows about the switch, the
   /// switch knows nothing about Sentry - and so this stays testable without
   /// the SDK.
-  Future<void> setShareLogs(bool value) async {
-    if (value == _consent) return;
+  Future<bool> setShareLogs(bool value) async {
+    if (value == _consent) return true;
     _consent = value;
     markChosen();
     notifyListeners();
-    await _persistConsent(value);
+    return _persistConsent(value);
   }
 
   /// Applies the replay choice to this object and persists it.
@@ -175,11 +189,11 @@ class DiagnosticsSettings extends PrefsBackedSettings {
   /// pause API in this major, so a replay sample rate can only be changed by
   /// bringing the SDK down and up again. `Telemetry._reconcile` owns that;
   /// this still knows nothing about Sentry.
-  Future<void> setShareReplay(bool value) async {
-    if (value == _shareReplay) return;
+  Future<bool> setShareReplay(bool value) async {
+    if (value == _shareReplay) return true;
     _shareReplay = value;
     notifyListeners();
-    await _persistReplay(value);
+    return _persistReplay(value);
   }
 
   Future<bool> _persistConsent(bool value) => persistSetting(

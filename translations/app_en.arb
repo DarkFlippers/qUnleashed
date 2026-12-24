@@ -266,7 +266,7 @@
     "description": "Label of the switch that decides whether reports are sent to the developers. Off until the user has allowed it, here or in the window that asks at first launch. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
 
-  "diagnosticsShareSubtitle": "Errors, crashes, logs and performance data are sent automatically, with your Flipper''s name, serial and MAC. Keys, tag data, captures and your location are never sent.",
+  "diagnosticsShareSubtitle": "Errors, crashes, logs and performance data are sent automatically, with an install ID and your Flipper''s name, serial and MAC. Keys, tag data, captures and your location are never sent.",
   "@diagnosticsShareSubtitle": {
     "description": "Explains the switch above it. Two facts, in the order a user asks them: what is sent without any action from them, and what is never included. Both lists are complete and match the window that asked them, so every item has to survive translation. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
@@ -279,6 +279,11 @@
   "diagnosticsReplaySubtitle": "Recording runs the whole time the app is open, and leaves your device only when something goes wrong. Tag bytes, signal plots and the Flipper screen are hidden from it.",
   "@diagnosticsReplaySubtitle": {
     "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
+  },
+
+  "diagnosticsOffNotStored": "This could not be saved. It will be on again the next time you open the app.",
+  "@diagnosticsOffNotStored": {
+    "description": "Error shown when the user turned off sharing, or the screen recording, and the phone would not store the choice. It is off for now and comes back at the next launch, which the user has to know: they asked for something to stop being sent."
   },
 
   "diagnosticsConsentTitle": "Help us catch bugs?",
@@ -296,9 +301,9 @@
     "description": "Heading of the first row in the window: what a report contains. \"We\" is the developers."
   },
 
-  "diagnosticsConsentGet": "Errors, crashes, logs and performance data, with the app version and your Flipper''s name, serial and MAC",
+  "diagnosticsConsentGet": "Errors, crashes, logs and performance data, with the app version, an install ID and your Flipper''s name, serial and MAC",
   "@diagnosticsConsentGet": {
-    "description": "What a report contains. A complete list on purpose - the user is agreeing to it - so every item has to survive translation. Logs are the app's own log lines. Performance data is how long operations took. Serial is the serial number, MAC the Bluetooth address. No full stop, like the two rows below it."
+    "description": "What a report contains. A complete list on purpose - the user is agreeing to it - so every item has to survive translation. Logs are the app's own log lines. Performance data is how long operations took. An install ID is a random number made when the app is installed, which tells one installation from another. Serial is the serial number, MAC the Bluetooth address. No full stop, like the two rows below it."
   },
 
   "diagnosticsConsentNeverTitle": "What we never get",
@@ -356,14 +361,14 @@
     "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was turned off."
   },
 
-  "diagnosticsConsentOffTitle": "OK, nothing is sent",
+  "diagnosticsConsentOffTitle": "OK, no reports are sent",
   "@diagnosticsConsentOffTitle": {
-    "description": "Heading that replaces the question after Don't allow is tapped. Reassuring and neutral, with no hint of disappointment. Pixel font, up to about 25 characters."
+    "description": "Heading that replaces the question after Don't allow is tapped. Reassuring and neutral, with no hint of disappointment. About reports and not about \"nothing\": the app does make other connections of its own. Pixel font, up to about 25 characters."
   },
 
   "diagnosticsConsentOff": "The app works just the same.",
   "@diagnosticsConsentOff": {
-    "description": "Shown under \"OK, nothing is sent\". Tells the user that refusing costs them no feature."
+    "description": "Shown under \"OK, no reports are sent\". Tells the user that refusing costs them no feature."
   },
 
   "commonContinue": "Continue",

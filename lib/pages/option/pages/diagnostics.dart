@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../components/cardlist.dart';
+import '../../../components/notification.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/telemetry/settings.dart';
@@ -18,8 +19,7 @@ import '../diagnostics_scope.dart';
 ///
 /// A `StatelessWidget` for the same reason: the page held state only to keep a
 /// snapshot of the log, and reads the switch through [DiagnosticsScope] so the
-/// row redraws when anything else changes it — the one-time notice being the
-/// case that matters, since that is answered over whatever screen is showing.
+/// row redraws when anything else changes it.
 ///
 /// What a user gives up is worth stating plainly, because it is real: with
 /// reporting off, or in a build with no DSN, nothing records a failure that the
@@ -62,7 +62,7 @@ class DiagnosticsSettingsPage extends StatelessWidget {
         value: settings.shareLogs,
         onChanged: (next) => guarded(
           '[Diagnostics] turning sharing ${next ? 'on' : 'off'}',
-          () => settings.setShareLogs(next),
+          () => _move(context, next, settings.setShareLogs),
         ),
       ),
       if (settings.shareLogs && DiagnosticsSettings.replaySupported)
@@ -72,10 +72,28 @@ class DiagnosticsSettingsPage extends StatelessWidget {
           value: settings.shareReplay,
           onChanged: (next) => guarded(
             '[Diagnostics] turning replay ${next ? 'on' : 'off'}',
-            () => settings.setShareReplay(next),
+            () => _move(context, next, settings.setShareReplay),
           ),
         ),
     ];
+  }
+
+  /// Moves a switch, and says so when **off** did not reach the disk.
+  ///
+  /// Anywhere else a refused write is a line in the log, because the screen
+  /// already shows what the user chose. Not here: the next launch reads the yes
+  /// that is still stored and reports again, and turning reports off has just
+  /// closed what that line would have been sent through.
+  Future<void> _move(
+    BuildContext context,
+    bool next,
+    Future<bool> Function(bool) store,
+  ) async {
+    if (await store(next) || next || !context.mounted) return;
+    context.showNotification(
+      context.l10n.diagnosticsOffNotStored,
+      type: QNotificationType.error,
+    );
   }
 
   Widget _tile(BuildContext context, _Toggle row) {

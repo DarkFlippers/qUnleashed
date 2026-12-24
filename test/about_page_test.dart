@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/components/open_url.dart';
 import 'package:qunleashed/pages/about/page.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
@@ -42,6 +41,7 @@ void main() {
     await tester.tap(button);
     await tester.pump();
 
-    expect(opened, [kPrivacyPolicyUrl]);
+    // Spelled out: the constant against itself would pass with any address.
+    expect(opened, ['https://q.unleashedflip.com/legal/privacy-policy.html']);
   });
 }

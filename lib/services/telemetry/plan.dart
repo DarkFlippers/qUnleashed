@@ -13,8 +13,8 @@ import '../build_identity.dart';
 /// can be checked without a DSN, a platform channel or an SDK -
 /// [0002](../../../docs/adr/0002-dependencies-are-passed-in.md). The reasons
 /// reporting does not happen are the interesting part, and all three are
-/// decided here: no DSN compiled in, a user who has not been asked yet, and
-/// one who said no.
+/// decided here: no DSN compiled in, a user who has not answered yet, and one
+/// who said no.
 class TelemetryPlan {
   TelemetryPlan({
     required this.dsn,
@@ -35,7 +35,7 @@ class TelemetryPlan {
   /// compiled in — see `docs/releasing.md`.
   final String dsn;
 
-  /// What the user answered, or null while nobody has asked them.
+  /// What the user answered, or null while there is no answer.
   /// `DiagnosticsSettings.consent`.
   final bool? consent;
 
@@ -86,7 +86,7 @@ class TelemetryPlan {
   String? get why {
     if (dsn.isEmpty) return 'no DSN was compiled in';
     return switch (consent) {
-      null => 'the user has not been asked yet',
+      null => 'the user has not answered yet',
       false => 'sharing is off in Settings',
       true => null,
     };

@@ -20,7 +20,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart' show FlipperLogLevel, Log;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
-import 'package:flutter/widgets.dart' show SizedBox, Widget;
+import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
@@ -35,6 +35,7 @@ import 'diagnostics_prefs.dart';
 import 'kept_lines.dart';
 import 'native_install_id.dart';
 import 'quiet_log.dart';
+import 'refusing_prefs.dart';
 import 'sentry_capture.dart';
 import 'telemetry_sinks.dart';
 
@@ -331,10 +332,7 @@ void main() {
       expect(sdk.inits, 0);
       expect(telemetry.running, isFalse);
       expect(installedSinks, isEmpty);
-      expect(
-        keptLines.where((l) => l.contains('not been asked')),
-        hasLength(1),
-      );
+      expect(keptLines.where((l) => l.contains('not answered')), hasLength(1));
     });
 
     test('Allow brings it up, with the recording as it was left', () async {
@@ -355,6 +353,27 @@ void main() {
         expect(sdk.closes, 0);
         await telemetry.closeForExit();
       }
+    });
+
+    test('an answer the store refused is reported once something can be sent', () async {
+      // The store's own line is written before there is anything to send it, so
+      // somebody asked at every launch was somebody nobody heard about.
+      recordKeptLines();
+      useRefusingPrefs();
+      final telemetry = build();
+
+      final printed = await printedAsync(() async {
+        await telemetry.start();
+        await settings.answer(allow: true, replay: true);
+        await pumpEventQueue();
+      });
+
+      expect(telemetry.running, isTrue);
+      bool isIt(String line) => line.contains('the answer was not stored');
+      expect(printed.where(isIt), hasLength(onConsole));
+      // And after `Telemetry` had put its own sink in this recorder's place.
+      expect(keptLines.where(isIt), isEmpty);
+      expect(keptAbout('did not persist'), isNotEmpty);
     });
 
     test("Don't allow brings nothing up", () async {
@@ -682,22 +701,70 @@ void main() {
     // compiled out of release builds by `RuntimeChecker.kDebugMode`. So the
     // switch would say replay is on and nothing would ever be recorded, with
     // no line anywhere.
-    test('puts the recorder above the app when there is a DSN', () {
+    testWidgets('puts the recorder above the app when there is a DSN', (
+      tester,
+    ) async {
       const child = SizedBox.shrink();
-      final wrapped = build().wrap(child);
+      await tester.pumpWidget(build().wrap(child));
 
-      expect(wrapped, isA<SentryScreenshotWidget>());
-      expect((wrapped as SentryScreenshotWidget).child, same(child));
-    });
-
-    test('is SentryScreenshotWidget and not SentryWidget', () {
+      final recorder = tester.widget<SentryScreenshotWidget>(
+        find.byType(SentryScreenshotWidget),
+      );
+      expect(recorder.child, same(child));
       // `SentryWidget` is what every SDK example reaches for, and it also
       // mounts `SentryUserInteractionWidget` - which turns on a breadcrumb
       // carrying ten ancestors' labels past a scrubber that only rewrites
       // top-level strings, and a transaction per tap at `tracesSampleRate`
       // 1.0. `options.dart` pins both flags off; this is the other half of
       // that, and it is a one-word edit away from being undone.
-      expect(build().wrap(const SizedBox.shrink()), isNot(isA<SentryWidget>()));
+      expect(find.byType(SentryWidget), findsNothing);
+    });
+
+    testWidgets('tells the recorder the size of the window after a start that '
+        'comes from an answer', (tester) async {
+      // What `ReplayIntegration` does inside init: it registers for the next
+      // build, because init has just forgotten the last one. With no build
+      // there was no size, and on Android no recording, while the window said
+      // reports were on with one.
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final sizes = <Size?>[];
+      var builds = 0;
+      final telemetry = build(
+        init: (configure) async {
+          await sdk.init(configure);
+          // ignore: invalid_use_of_internal_member
+          SentryScreenshotWidget.reset();
+          // ignore: invalid_use_of_internal_member
+          SentryScreenshotWidget.onBuild((status, _) {
+            sizes.add(status.size);
+            return true;
+          });
+        },
+      );
+      // ignore: invalid_use_of_internal_member
+      addTearDown(SentryScreenshotWidget.reset);
+      await tester.runAsync(telemetry.start);
+      await tester.pumpWidget(
+        telemetry.wrap(
+          Builder(
+            builder: (_) {
+              builds++;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      expect(telemetry.running, isFalse);
+
+      await tester.runAsync(() async {
+        await settings.answer(allow: true, replay: true);
+        await pumpEventQueue();
+      });
+      expect(telemetry.running, isTrue);
+      await tester.pump();
+
+      expect(sizes, [const Size(800, 600)]);
+      expect(builds, 1, reason: 'the app under it is not built again');
     });
 
     test('hands the app back untouched with no DSN', () {
@@ -841,6 +908,25 @@ void main() {
       expect(sdk.inits, 2, reason: 'the tap was picked up after the start');
       expect(sdk.rates, [1.0, 0.0], reason: 'and it carried the new rate');
       expect(telemetry.running, isTrue);
+    });
+
+    test('nor is turning sharing off during one', () async {
+      var toggled = false;
+      final telemetry = build(
+        init: (configure) async {
+          await sdk.init(configure);
+          if (toggled) return;
+          toggled = true;
+          await settings.setShareLogs(false);
+        },
+      );
+
+      await telemetry.start();
+      await pumpEventQueue();
+
+      expect(sdk.inits, 1);
+      expect(sdk.closes, 1, reason: 'the last word was no');
+      expect(telemetry.running, isFalse);
     });
 
     test('the replay switch does nothing while sharing is off', () async {

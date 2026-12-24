@@ -431,10 +431,11 @@ flutter run --dart-define-from-file=dart-defines.local.json
 ```
 
 The build reports as `qunleashed@<version>-local+<build>` in the `local`
-environment, so its events are one filter away from anything shipped. With the
-DSN blank the app says `[Telemetry] not reporting: no DSN was compiled in` once
-on the Diagnostics screen's log and sends nothing — which is how to tell "I
-forgot the define" from "the SDK is broken".
+environment, so its events are one filter away from anything shipped. It sends
+nothing before **Allow** is tapped in the window it opens with, or the switch in
+Settings → Diagnostics is on. The console says `[Telemetry] not reporting:` and
+the reason — which is how to tell "I forgot the define" from "nobody has
+answered" from "the SDK is broken".
 
 ## The Linux runtime floor
 
@@ -544,7 +545,8 @@ the App Privacy answers in App Store Connect. What is declared today:
 | | |
 |---|---|
 | Crash data, performance data, other diagnostic data | Sentry, once the user has allowed it, with one switch that turns it off ([ADR 0013](adr/0013-observability-with-sentry.md) §1). `tracesSampleRate` is 1.0. Not linked to an identity and not used for tracking: there are no accounts and `sendDefaultPii` is false (§6.1). |
-| Device id | Firebase's installation id, which `firebase_core` init alone sends, plus the FCM token if iOS ever gains a push entitlement - it has none today, and no `remote-notification` background mode either, so no APNs token can be issued. |
+| Device id | Sentry's installation id, once the user has allowed reports (§6.1), and Firebase's, which `firebase_core` init alone sends, plus the FCM token if iOS ever gains a push entitlement - it has none today, and no `remote-notification` background mode either, so no APNs token can be issued. |
+| **Coarse location, not declared: decide before the next upload** | Sentry derives a city from the address a report comes from (§6.3). Google Play is told; this manifest and the App Privacy answers are not. |
 | **Precise location, deliberately absent** | The app reads location and never sends it. §6.2's scrubber replaces decimal coordinates of four or more places before any event leaves - deliberately narrow, and its own dartdoc says what that misses - and §6.4 masks `FlutterMap` in the replay for exactly this reason. Declaring it would be a false statement in the stricter direction. |
 
 **The API half** - `NSPrivacyAccessedAPITypes` - is the one that rejects an

@@ -237,6 +237,16 @@ void main() {
       expect(tester.hasRunningAnimations, isFalse);
     });
 
+    testWidgets('stops where the system starts asking for none', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.hasRunningAnimations, isTrue);
+      await pump(tester, still: true);
+      expect(tester.hasRunningAnimations, isFalse);
+    });
+
     testWidgets('says nothing to a screen reader', (tester) async {
       await pump(tester, still: true);
       expect(

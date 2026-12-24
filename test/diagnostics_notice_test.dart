@@ -5,11 +5,14 @@
 // is the one a user would report. A question that a swipe or Back can close
 // without an answer, or one that shares while it is still on the screen, is
 // the one that matters and that nobody would.
+import 'dart:io' show File;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/open_url.dart';
 import 'package:qunleashed/pages/option/diagnostics_notice.dart';
+import 'package:qunleashed/pages/option/widgets/ladybird_scene.dart';
 import 'package:qunleashed/services/localization/gen/l10n_generated.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
@@ -75,9 +78,10 @@ void main() {
   Future<DiagnosticsSettings> pumpNotice(
     WidgetTester tester, {
     Locale? locale,
+    bool animated = false,
   }) async {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
+        FakeAccessibilityFeatures(disableAnimations: !animated);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
     final settings = DiagnosticsSettings();
     await tester.pumpWidget(
@@ -89,7 +93,14 @@ void main() {
         home: _NoticeHost(settings),
       ),
     );
-    await tester.pumpAndSettle();
+    if (!animated) {
+      await tester.pumpAndSettle();
+      return settings;
+    }
+    // One frame for the read, one for the window, and the time it opens in.
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
     return settings;
   }
 
@@ -237,6 +248,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(recording(tester), isFalse);
       expect(settings.consent, isNull, reason: 'a switch is not an answer');
+      expect(await onDisk(), isEmpty);
       await tester.tap(allow());
       await tester.pumpAndSettle();
 
@@ -251,7 +263,10 @@ void main() {
       await pumpNotice(tester);
       expect(recording(tester), isTrue);
 
-      await tester.tap(find.text(l10n.diagnosticsConsentRecordingTitle));
+      final row = find.text(l10n.diagnosticsConsentRecordingTitle);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
       await tester.pumpAndSettle();
       expect(recording(tester), isFalse);
 
@@ -380,6 +395,34 @@ void main() {
     }, variant: desktop);
   });
 
+  group('the picture is told the answer, and comes to rest', () {
+    for (final (name, size) in const [
+      ('on a phone', Size(400, 900)),
+      ('on a desktop', Size(1200, 800)),
+    ]) {
+      for (final allowed in const [true, false]) {
+        testWidgets('$name, ${allowed ? 'Allow' : "Don't allow"}', (
+          tester,
+        ) async {
+          sizeView(tester, size);
+          await pumpNotice(tester, animated: true);
+          expect(question(), findsOneWidget);
+          expect(tester.hasRunningAnimations, isTrue);
+
+          await tester.tap(allowed ? allow() : refuse());
+          await tester.pump();
+          expect(
+            tester.widget<LadybirdScene>(find.byType(LadybirdScene)).answer,
+            allowed,
+          );
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 3));
+          expect(tester.hasRunningAnimations, isFalse);
+        });
+      }
+    }
+  });
+
   group('it fits', () {
     /// Both answers can be tapped, and every line can be scrolled to.
     Future<void> check(WidgetTester tester, L10n l10n) async {
@@ -437,6 +480,22 @@ void main() {
       await check(tester, l10n);
     });
 
+    testWidgets('on its side with the largest text there is', (tester) async {
+      // The buttons do not scroll, and took the whole of it: Allow could be
+      // tapped with nothing above it to say what was being allowed.
+      sizeView(tester, const Size(667, 375));
+      tester.platformDispatcher.textScaleFactorTestValue = 3.12;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpNotice(tester);
+      expect(tester.takeException(), isNull);
+      expect(allow(), findsOneWidget);
+      // One line of the longest text on it, and the rest by scrolling.
+      expect(
+        tester.getSize(find.byType(SingleChildScrollView)).height,
+        greaterThan(14 * 1.45 * 3.12),
+      );
+    });
+
     testWidgets('in every language', (tester) async {
       sizeView(tester, const Size(360, 640));
       for (final locale in L10n.supportedLocales) {
@@ -462,5 +521,19 @@ void main() {
     // Hidden and still laid out, so it has to be out of the reader's way too.
     expect(find.semantics.byLabel(l10n.diagnosticsConsentTitle), findsNothing);
     handle.dispose();
+  });
+
+  // What is answered here has to be what `Telemetry` listens to. With a second
+  // object Allow would start nothing and off would stop nothing, and no widget
+  // test can see it: pumping `main()` is not on offer. The way
+  // `rail_settings_test.dart` checks the same function.
+  test('main() hands the app the settings Telemetry listens to', () {
+    final whole = File('lib/main.dart').readAsStringSync();
+    final start = whole.indexOf('Future<void> _runApp(');
+    expect(start, isNonNegative, reason: '_runApp has moved');
+    expect(
+      whole.substring(start),
+      contains('diagnostics: core.telemetry.settings,'),
+    );
   });
 }

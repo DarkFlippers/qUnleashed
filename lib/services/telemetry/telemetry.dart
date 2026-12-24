@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart'
     show FlipperConnectErrorKind, FlipperLogLevel;
-import 'package:flutter/widgets.dart' show NavigatorObserver, Widget;
+import 'package:flutter/widgets.dart'
+    show NavigatorObserver, ValueListenableBuilder, ValueNotifier, Widget;
 import 'package:path_provider/path_provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
@@ -243,10 +244,26 @@ class Telemetry {
   /// build by default - so an app nobody reports from carries no wrapper, the
   /// same promise [navigatorObservers] makes about the observer.
   ///
+  /// **Built again after every start.** The recorder on Android does nothing
+  /// until it is told the size of the window, and it is told by a build of
+  /// this widget - one after `SentryFlutter.init`, which forgets the size it
+  /// had. A start before `runApp` gets that for free. One made by **Allow**, or
+  /// by the switch in Settings, would leave the app saying it records and
+  /// recording nothing until the phone was turned. [child] is the same widget
+  /// each time, so nothing below is rebuilt.
+  ///
   /// Returns a Flutter type and takes one, so `main.dart` and `app.dart` stay
   /// free of the SDK. §2.
-  Widget wrap(Widget child) =>
-      configured ? SentryScreenshotWidget(child: child) : child;
+  Widget wrap(Widget child) => configured
+      ? ValueListenableBuilder<int>(
+          valueListenable: _starts,
+          child: child,
+          builder: (_, _, child) => SentryScreenshotWidget(child: child!),
+        )
+      : child;
+
+  /// How many times the SDK has come up. [wrap] is built again on each.
+  final ValueNotifier<int> _starts = ValueNotifier(0);
 
   /// Brings the SDK up if it should be, and **never throws**.
   ///
@@ -308,8 +325,15 @@ class Telemetry {
       _running = true;
       _runningWithReplay = plan.shareReplay;
       _replayRestartAimedAt = null;
+      _starts.value++;
       _wireSinks(on: true);
       await tagScope(plan);
+      if (settings.answerLost) {
+        LogService.warn(
+          '[Diagnostics] the answer was not stored, so it is asked for again '
+          'at the next launch',
+        );
+      }
       // After `_init`, because sentry-native's init is what writes the file
       // the ID is read from, and the scope it goes on is the one `_init` made.
       if (installIdNeeded) {
