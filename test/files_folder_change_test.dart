@@ -361,20 +361,33 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  Future<void> refresh(WidgetTester tester) async {
+    unawaited(
+      tester
+          .widget<RefreshIndicator>(find.byType(RefreshIndicator))
+          .onRefresh(),
+    );
+    await settle(tester);
+  }
+
+  testWidgets('a refresh deselects a file that is gone', (tester) async {
+    flipper.made = 'new.txt';
+    await pumpBrowser(tester);
+    await select(tester, 'badusb', ['new.txt', 'notes.txt']);
+    flipper.made = null;
+    await refresh(tester);
+
+    expect(find.text('new.txt'), findsNothing, reason: 'premise: gone');
+    expect(find.text(l10nGlobal.selectedCount(1)), findsOneWidget);
+
+    await closeDevice(tester, device);
+  });
+
   testWidgets('a refresh that fails keeps the selection', (tester) async {
     await pumpBrowser(tester);
     await select(tester, 'badusb', ['a.txt', 'notes.txt']);
-    Future<void> refresh() async {
-      unawaited(
-        tester
-            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-            .onRefresh(),
-      );
-      await settle(tester);
-    }
-
     flipper.broken = '/ext';
-    await refresh();
+    await refresh(tester);
     expect(find.text('a.txt'), findsNothing, reason: 'premise: it failed');
     flipper.broken = null;
     await tap(tester, find.text(l10nGlobal.commonRetry));
@@ -666,10 +679,11 @@ void main() {
       await pumpBrowser(tester);
       flipper
         ..slow = '/ext'
-        ..listing = Completer<void>()
-        ..made = 'new.txt';
+        ..listing = Completer<void>();
       await newFile(tester);
+      expect(flipper.asked, ['write /ext/new.txt'], reason: 'premise: made');
       expect(flipper.listed, ['/ext'], reason: 'premise: refreshing');
+      flipper.made = 'new.txt';
       await openBadusb(tester);
       flipper.listing!.complete();
       await settle(tester);
