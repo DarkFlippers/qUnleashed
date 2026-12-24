@@ -220,7 +220,6 @@ class FileGridTile extends StatelessWidget {
   final FileEntryActions actions;
   final bool selectionMode;
   final bool selected;
-
   final double? progress;
   final VoidCallback? onCancel;
 

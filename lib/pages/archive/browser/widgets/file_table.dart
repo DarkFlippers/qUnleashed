@@ -43,14 +43,16 @@ class FileColumnHeader extends StatelessWidget {
           const SizedBox(width: 8),
           if (selectionMode) const SizedBox(width: kFileSelectionWidth),
           for (final e in cols)
-            _HeaderCell(
-              col: e.col,
-              width: e.width,
-              active: sortKey == e.col.sortKey,
-              asc: sortAsc,
-              onSort: e.col.sortKey != null
-                  ? () => onSort(e.col.sortKey!)
-                  : null,
+            _column(
+              e,
+              _HeaderCell(
+                col: e.col,
+                active: sortKey == e.col.sortKey,
+                asc: sortAsc,
+                onSort: e.col.sortKey != null
+                    ? () => onSort(e.col.sortKey!)
+                    : null,
+              ),
             ),
           const SizedBox(width: kFileTrailingWidth),
           const SizedBox(width: 8),
@@ -60,17 +62,29 @@ class FileColumnHeader extends StatelessWidget {
   }
 }
 
+/// [child] in the place of column [c], the same in the header and in a row.
+///
+/// The name takes what the other columns leave it, which is its own width
+/// until the editor puts a second button after it.
+Widget _column(SizedFileCol c, Widget child) {
+  final cell = Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: child,
+  );
+  return c.col.width == 0
+      ? Expanded(child: cell)
+      : SizedBox(width: c.width, child: cell);
+}
+
 class _HeaderCell extends StatelessWidget {
   const _HeaderCell({
     required this.col,
-    required this.width,
     required this.active,
     required this.asc,
     required this.onSort,
   });
 
   final FileCol col;
-  final double width;
   final bool active;
   final bool asc;
   final VoidCallback? onSort;
@@ -103,15 +117,9 @@ class _HeaderCell extends StatelessWidget {
     if (onSort != null) {
       cell = GestureDetector(onTap: onSort, child: cell);
     }
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Align(
-          alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
-          child: cell,
-        ),
-      ),
+    return Align(
+      alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
+      child: cell,
     );
   }
 }
@@ -272,13 +280,8 @@ class _FileTableRowState extends State<FileTableRow> {
                   children: [
                     const SizedBox(width: 8),
                     if (widget.selectionMode) _selectionIndicator(colors),
-                    for (final (:col, :width) in widget.cols)
-                      // The name takes what is left, which is its own width
-                      // until the editor puts a second button after it.
-                      if (col.width == 0)
-                        Expanded(child: _cell(colors, col))
-                      else
-                        SizedBox(width: width, child: _cell(colors, col)),
+                    for (final e in widget.cols)
+                      _column(e, _cell(colors, e.col)),
                     _trailing(colors),
                     const SizedBox(width: 8),
                   ],
@@ -304,12 +307,8 @@ class _FileTableRowState extends State<FileTableRow> {
     );
   }
 
-  Widget _cell(QAppColors colors, FileCol col) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 4),
-    child: col.width == 0 ? _nameCell(colors) : _valueCell(colors, col),
-  );
-
-  Widget _valueCell(QAppColors colors, FileCol col) {
+  Widget _cell(QAppColors colors, FileCol col) {
+    if (col.width == 0) return _nameCell(colors);
     final muted = widget.entry.isHidden || widget.entry.pending;
     return Align(
       alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,

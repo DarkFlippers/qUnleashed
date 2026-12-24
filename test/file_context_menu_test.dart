@@ -118,6 +118,22 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  // Share sends one file, and there is nothing in a folder to edit.
+  testWidgets('a folder offers what can be done with a folder', (tester) async {
+    await pumpBrowser(tester);
+    await rightClick(tester, tester.getCenter(find.text('badusb')));
+
+    expect(menu(tester), [
+      l10nGlobal.fmRename,
+      l10nGlobal.fmCopy,
+      l10nGlobal.fmMove,
+      l10nGlobal.fmDownload,
+      l10nGlobal.commonDelete,
+    ]);
+
+    await closeDevice(tester, device);
+  });
+
   // A tile has no editor, and Rename there renamed the file to its own name.
   testWidgets('a tile offers the same but for Rename', (tester) async {
     await pumpBrowser(tester, grid: true);
