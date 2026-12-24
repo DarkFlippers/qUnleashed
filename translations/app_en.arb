@@ -3891,7 +3891,7 @@
 
   "cliStartFailed": "[could not open the CLI session: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened, either at first or when the app tried to get a lost one back. Until a later attempt works the terminal accepts no input and no log arrives; once the app has stopped trying, a bar with cliStalled and a Retry button appears above. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened, either at first or when the app tried to get a lost one back. Until a later attempt works the terminal accepts no input and no log arrives; if it was a lost session and the app has stopped trying, a bar with cliStalled and a Retry button appears above. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"

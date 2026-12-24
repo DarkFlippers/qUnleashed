@@ -492,11 +492,10 @@ class LinkService extends ChangeNotifier {
   /// not read. Once that page is left, [releaseCli] has the cable dialled, and
   /// a hint about that is true. #467.
   ///
-  /// The hint goes up for a dial the user called off too, and says
-  /// "auto-connect failed". That is wrong, predates this, and wants the
-  /// remembered dial to grow the activity discipline the other two have -
-  /// which moves `LinkEntry.busy` on a connect path and is its own task, not
-  /// telemetry's.
+  /// The hint goes up for a remembered dial the user called off too, and says
+  /// "auto-connect failed". That is wrong, predates this, and wants that dial
+  /// to set an activity as [_open] does - which moves `LinkEntry.busy` on a
+  /// connect path and is its own task, not telemetry's.
   void _recordAutoFailure(
     String key,
     String name,
@@ -913,8 +912,9 @@ class LinkService extends ChangeNotifier {
   /// Lets the CLI go, and gives the cables its restore could not open back to
   /// auto-connect.
   ///
-  /// The restore marks a cable as auto-connect's own, so that nothing dials it
-  /// into RPC underneath the terminal. With the terminal gone that mark would
+  /// The restore marks a cable as one auto-connect has already dialled
+  /// ([_UsbCable.autoTried]), so that nothing dials it into RPC underneath the
+  /// terminal. With the terminal gone that mark would
   /// keep the cable from being dialled until a replug, and nothing on the
   /// device page would say so.
   void releaseCli() {
@@ -1405,7 +1405,7 @@ class LinkService extends ChangeNotifier {
   /// `FlipperClient.bleAddressConnectTimeout`, 30 s of a Flipper on the cable
   /// doing nothing. The reconcile cannot see the cable meanwhile, because it is
   /// the one awaiting the dial. So a reconcile asked for while it is - by a USB
-  /// event, by [usbHandedOver] or [retryCli], by the sessions event of the dial
+  /// event, by [usbHandedOver], [retryCli] or [releaseCli], by the sessions event of the dial
   /// reaching the radio, by a setting turned on - runs this instead, and it
   /// aborts the platform connect as a Disconnect does; the reconcile then dials
   /// the cable.
@@ -1517,7 +1517,7 @@ class LinkService extends ChangeNotifier {
     // Still marked auto-tried, so that a restore which fails does not leave
     // the USB branch free to dial the same cable into RPC underneath a user
     // who is asking for a terminal on it. Unchanged by #461, and not the
-    // clause that was wrong: what was wrong was *reading* this set here.
+    // clause that was wrong: what was wrong was *reading* this set to pick one.
     _cable(device).autoTried.add(device.id);
     final key = 'usb:${device.id}';
     LogService.info('[Link] restoring CLI on ${device.name}');

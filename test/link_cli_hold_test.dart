@@ -689,6 +689,23 @@ void main() {
       expect(client.dialled, ['usb:A']);
     });
 
+    test('and that one only', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      client.present = [usb('A'), usb('B')];
+      client.cliThrows = StateError('no transport');
+      client.cliThrowsOn = {'B'};
+      hold.channel.die();
+      client.plugged();
+      await settle();
+      expect(client.asked, ['A'], reason: 'premise: and A was taken back');
+
+      links.releaseCli();
+      await settle(forReconcile: false);
+
+      expect(client.dialled, isEmpty);
+    });
+
     test('and when it is let go with the restore still running', () async {
       final links = await serviceWith(bleAuto: false);
       final hold = await heldCliOnDialledCable(links);
@@ -755,6 +772,39 @@ void main() {
 
       expect(client.asked, ['A', 'B']);
       expect(hold.handed.single.device.id, 'B');
+    });
+
+    // A Flipper that restarts can come back on another port.
+    test('is stalled on a port it did not leave on', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      client.present = [usb('B')];
+      client.cliThrows = StateError('no transport');
+      hold.channel.die();
+      client.plugged();
+      await settle();
+      expect(client.asked, ['B'], reason: 'premise: it was tried there');
+      expect(links.cliStalled, isTrue);
+
+      client.cliThrows = null;
+      links.retryCli();
+      await settle();
+      expect(hold.handed.single.device.id, 'B');
+    });
+
+    test('is not stalled while that port is being opened', () async {
+      final links = await serviceWith(bleAuto: false);
+      final hold = await heldCliOnDialledCable(links);
+      final park = client.parkOpen = Completer<void>();
+      client.present = [usb('B')];
+      hold.channel.die();
+      client.plugged();
+      await settle();
+      expect(client.asked, ['B'], reason: 'premise: the open is in flight');
+      expect(links.cliStalled, isFalse);
+
+      park.complete();
+      await settle(forReconcile: false);
     });
 
     test('tries every cable again when the user asks', () async {

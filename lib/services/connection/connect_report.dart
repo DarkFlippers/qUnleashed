@@ -30,7 +30,7 @@ enum ConnectAttempt {
   /// Something the app started: `LinkService`'s debounced auto-dial, its CLI
   /// restore, or the home-screen widget's cold link. None of them shows a
   /// dialog: a failed auto-dial is the device page's hint, and a failed restore
-  /// is said on the page that holds the terminal. No gesture is behind any of
+  /// is said on the page that holds the CLI. No gesture is behind any of
   /// them but a restore asked for with Retry, which is the same attempt again
   /// and counted with the ones before it.
   auto,
@@ -68,7 +68,7 @@ ConnectFailureSink? connectFailureSink;
 /// `showConnectionFailedDialog` looks like the one place every one of these
 /// passes through, and it is not: it is skipped when the widget is gone, it is
 /// not on the auto paths at all - those become the device page's hint, a line
-/// on the page that holds the terminal, or nothing at all in the headless
+/// on the page that holds the CLI, or nothing at all in the headless
 /// isolate - and `AutoConnectHintCard`
 /// classifies inside `build`, so a report hung off the classifier there would
 /// fire on every rebuild, which is the shape of #135/#136.
@@ -107,7 +107,7 @@ void reportConnectFailure(
     // documents as real enough to catch, and the sink is somebody else's code.
     // Neither may cost the caller its own failure handling - every call site
     // is a `catch` that still has a user waiting on a dialog, a hint or a line
-    // in the terminal.
+    // on the page that holds the CLI.
     //
     // **The line carries what survived, not just what broke.** Two of the call
     // sites have no `LogService` line of their own, so for them this is the

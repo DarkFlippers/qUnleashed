@@ -846,7 +846,7 @@ class Telemetry {
   /// a USB failure - `timeout`, `not found`, `disconnected`, `unauthorized` -
   /// file it under a kind named for Bluetooth; what is left matches nothing.
   /// So an issue per unmatched USB string would be an issue per replug, since
-  /// `LinkService._autoTriedUsb` re-arms on one, in the list §2 keeps for
+  /// `_UsbCable.autoTried` re-arms on one, in the list §2 keeps for
   /// strings the classifier can *learn* - and there is nothing to learn into:
   /// USB needles are a flipperlib change, not a line here. The volume shape is
   /// the one that has already cost this project real errors. They stay a
