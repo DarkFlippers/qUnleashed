@@ -403,8 +403,8 @@ beside the app, as `setup.exe`.
 - **What only a build needs stays out.** `*.pdb`, `*.lib` and `*.exp` are
   excluded from the download and the setup alike; nothing loads them.
 - **Every pull request runs the launcher over a stand-in for the app**
-  (`windows_launcher_test.ps1`): both ways of starting the app, and what is put
-  back.
+  (`windows_launcher_test.ps1`), and so does the release job before it builds
+  the download: both ways of starting the app, and what is put back.
 - **The release job smoke-tests the download** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall

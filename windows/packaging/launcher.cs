@@ -332,7 +332,7 @@ internal static class Launcher
             {
                 // Windows did not start the app itself. Without another file of
                 // it, Windows starts it and it ends with an error.
-                ThrowIfMissing(workDir, files.FindAll(IsApp), ex);
+                ThrowIfMissing(workDir, files.FindAll(IsApp), failure ?? ex);
                 throw;
             }
         }

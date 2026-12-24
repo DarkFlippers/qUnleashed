@@ -4,7 +4,7 @@
 # the setup's switches, which windows_smoke_test.ps1 has.
 #
 # Needs 64-bit Windows and nothing else - csc.exe is part of it. `launcher-windows`
-# in ci.yml runs it. By hand:
+# in ci.yml runs it, and the release job before it builds the download. By hand:
 #
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_launcher_test.ps1
 $ErrorActionPreference = "Stop"
@@ -177,7 +177,9 @@ internal static class App
     [System.IO.File]::WriteAllBytes("$copy\qunleashed.exe", [byte[]]::new($size))
     $told = Start-Download
     Assert-That ($told -match "Win32Exception" -and $told -notmatch "one_tool") "an app that Windows refuses is not put down to another file"
-    Remove-Item "$copy\payload.zip", "$copy\qunleashed.exe"
+    Remove-Item "$copy\qunleashed.exe"
+    Assert-That ((Start-Download) -match "qunleashed\.exe is missing or incomplete in [^']+'[^']+payload\.zip'") "one that is gone is named, with why it cannot be put back"
+    Remove-Item "$copy\payload.zip"
 
     # Or only that one cannot.
     $held = [System.IO.File]::Open("$copy\one_tool.dll", "Create", "Write", "None")
