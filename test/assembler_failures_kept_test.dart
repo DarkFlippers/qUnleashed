@@ -94,6 +94,19 @@ void main() {
     );
   });
 
+  // dartufbt logs what failed a task, or throws it and the run logs that. Said
+  // from the task as well, it was in the log twice.
+  test('a task that failed says nothing of its own', () {
+    final lines = AssemblerController.instance.lines;
+    final kept = keptFrom(
+      () => logger.progress('sdk').fail(message: 'No space left on device'),
+    );
+
+    expect(kept, isEmpty);
+    expect(lines.map((line) => line.text), isNot(contains(contains('space'))));
+    expect(AssemblerController.instance.progress, isNull);
+  });
+
   test('the console still gets everything', () {
     // The forwarding is in addition to the console, not instead of it: the
     // Assembler screen is where somebody watches a build happen.

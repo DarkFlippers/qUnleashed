@@ -163,15 +163,52 @@ class AssemblerBuildService {
         );
       }
 
-      final builder = FapBuilder(logger: controller.logger, paths: paths);
-      final result = await builder.build(
+      final fap = await buildCatalogApp(
+        FapBuilder(logger: controller.logger, paths: paths),
         appDir: appDir,
+        alias: alias,
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
-      final fap = builtFap(result);
       controller.logger.info('Built ${fap.path}');
       return fap.readAsBytesSync();
     });
+  }
+
+  /// Builds the app the catalog calls [alias] from the manifest in [appDir],
+  /// with the plugins embedded in it, and nothing else that manifest has. It is
+  /// installed under that name, so this answers that app or throws, and never
+  /// another one.
+  ///
+  /// When no entry has that name, the one app to run is taken for it: with no
+  /// other to confuse it with, the two names are only spelled differently. An
+  /// entry that has the name and is not one to run is refused.
+  @visibleForTesting
+  static Future<File> buildCatalogApp(
+    FapBuilder builder, {
+    required Directory appDir,
+    required String alias,
+    required Directory outputDir,
+  }) async {
+    final apps = FlipperApplication.loadManifest(appDir);
+    final app =
+        apps.where((app) => app.appid == alias).firstOrNull ??
+        apps.where((app) => app.isRunnable).singleOrNull;
+    if (app == null || !app.isRunnable) {
+      final all = apps.map((app) => '${app.appid} (${app.apptype.value})');
+      final refusal = FapBuildException(
+        'No app "$alias" to run in manifest, only ${all.join(', ')}',
+      );
+      // The builder logs what fails to compile, and has not been asked yet.
+      builder.logger.error('$refusal');
+      throw refusal;
+    }
+    return builtFap(
+      await builder.build(
+        appDir: appDir,
+        appid: app.appid,
+        outputDir: outputDir,
+      ),
+    );
   }
 
   static Directory? findAppDir(Directory root) {

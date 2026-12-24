@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 
+import 'package:dartufbt/dartufbt.dart';
 import 'package:flipperlib/flipperlib.dart'
     show FlipperClient, FlipperRequestPriority;
 import 'package:flutter/material.dart';
@@ -23,6 +25,9 @@ class _QueuedFlipper implements FlipperClient {
   /// Completes once a task has reached the queue.
   final queued = Completer<void>();
   final release = Completer<void>();
+
+  @override
+  bool get isConnected => false;
 
   @override
   Future<T> runTask<T>(
@@ -169,6 +174,97 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('flibler_recent_sources'), hasLength(1));
+  });
+
+  // Embedded plugins are built before the app that carries them, and were taken
+  // for it: the screen said the plugin was built, with its size. #357
+  group('a project with a plugin of its own shows the app', () {
+    const app =
+        'App(appid="hello", apptype=FlipperAppType.EXTERNAL, '
+        'entry_point="hello_main")';
+    const plugin =
+        'App(appid="hello_plugin", apptype=FlipperAppType.PLUGIN, '
+        'entry_point="hello_plugin_ep", requires=["hello"], fal_embedded=True)';
+
+    /// Loads a project of [apps] and builds it, embedded plugins first as
+    /// dartufbt does - after [edited] has replaced them, when it is given.
+    Future<FliblerProjectController> built(
+      List<String> apps, {
+      List<String>? edited,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final dir = io.Directory.systemTemp.createTempSync('flibler_project');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final manifest = io.File(UfbtPaths.join(dir.path, 'application.fam'))
+        ..writeAsStringSync(apps.join('\n'));
+      final client = _QueuedFlipper()..release.complete();
+      final controller = FliblerProjectController(
+        client: client,
+        buildProject: ({required root}) async {
+          final apps = FlipperApplication.loadManifest(root);
+          return [
+            for (final app in [
+              ...apps.where((app) => app.falEmbedded),
+              ...apps.where((app) => !app.falEmbedded),
+            ])
+              FapBuildResult(
+                success: true,
+                app: app,
+                fap: io.File(
+                  UfbtPaths.join(
+                    root.path,
+                    '${app.appid}.${app.artifactExtension}',
+                  ),
+                ),
+                distPath: app.falEmbedded
+                    ? null
+                    : 'apps/Games/${app.appid}.${app.artifactExtension}',
+              ),
+          ];
+        },
+      );
+      addTearDown(controller.dispose);
+      controller.setFolder(dir.path);
+      expect(await controller.loadProject(), isTrue);
+      if (edited != null) manifest.writeAsStringSync(edited.join('\n'));
+      await controller.build();
+      expect(controller.built, hasLength((edited ?? apps).length));
+      return controller;
+    }
+
+    test('when it is loaded, and when it is built', () async {
+      final controller = await built([app, plugin]);
+      expect(controller.app?.appid, 'hello');
+      expect(controller.result?.app?.appid, 'hello');
+      expect(controller.fap?.uri.pathSegments.last, 'hello.fap');
+      expect(controller.targetPath, '/ext/apps/Games/hello.fap');
+    });
+
+    test('whichever its manifest names first', () async {
+      final controller = await built([plugin, app]);
+      expect(controller.app?.appid, 'hello');
+      expect(controller.result?.app?.appid, 'hello');
+    });
+
+    final separate = plugin
+        .replaceFirst('hello_plugin', 'separate')
+        .replaceFirst(', fal_embedded=True', '');
+
+    test('under its new name when that was edited since', () async {
+      final controller = await built(
+        [app, plugin],
+        edited: [app.replaceFirst('"hello"', '"renamed"'), plugin, separate],
+      );
+      expect(controller.app?.appid, 'renamed');
+      expect(controller.result?.app?.appid, 'renamed');
+      expect(controller.targetPath, '/ext/apps/Games/renamed.fap');
+    });
+
+    test('and the plugin it loaded when there is no app', () async {
+      final controller = await built([separate, plugin]);
+      expect(controller.app?.appid, 'separate');
+      expect(controller.result?.app?.appid, 'separate');
+    });
   });
 
   // The app's own update closes the app, so it asks first while a build is

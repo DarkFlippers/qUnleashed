@@ -10,3 +10,6 @@
 - Windows: **Choosing a file no longer freezes the app when the last folder was on a network drive that is offline** (by @mishamyte | PR #711 | Closes #489)
 - CLI: **The terminal and the device logs say when the app stopped reconnecting, and Retry tries again** (by @mishamyte | PR #710 | Closes #467)
 - Telemetry: **Reports leave out more file names, damaged key dictionary lines and unreadable capture lines** (by @mishamyte | PR #716)
+- Apps: **An app that has a plugin of its own installs as the app, not as the plugin, when it is built on this computer** (by @mishamyte | PR #714)
+- Fixed: **Apps with a value in their manifest's defines, and settings apps, build on this computer as they do with ufbt** (by @mishamyte | PR #714)
+- Fixed: **A toolchain download cut short on Windows is downloaded again, instead of failing every install after it** (by @mishamyte | PR #714)

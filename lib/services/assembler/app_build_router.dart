@@ -10,7 +10,8 @@ enum AppBuildStage { queued, download, build }
 /// computer compiles while its ufbt state is complete and working; the build
 /// server takes over when it is not, and on anything that says the local
 /// toolchain is unusable. A build the toolchain actually ran and failed stops
-/// here, because the server would fail the same way.
+/// here, because the server would fail the same way, and so does one refused
+/// for what its manifest holds.
 class AppBuildRouter {
   const AppBuildRouter._();
 

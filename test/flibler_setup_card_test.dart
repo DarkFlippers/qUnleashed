@@ -19,33 +19,8 @@ import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'firmware_fixture.dart';
+import 'ufbt_status_fixture.dart';
 import 'view_size.dart';
-
-/// What [UfbtInstaller.status] would say: the SDK there or not, and the
-/// toolchain at [toolchain] - null for none, or with [toolchainThere] a
-/// folder with no VERSION file of its own - against [needs], the version the
-/// SDK asks for, or ufbt's fallback when there is no SDK.
-UfbtStatus _status({
-  required bool sdk,
-  String? toolchain,
-  String needs = '39',
-  bool toolchainThere = false,
-}) => UfbtStatus(
-  stateDir: '',
-  downloadDir: '',
-  toolchainDir: '',
-  sdkDir: '',
-  previousTask: sdk
-      ? SdkDeployTask(hwTarget: 'f7', params: const {'version': '0.88.1'})
-      : null,
-  toolchain: UfbtToolchainInfo(
-    archDir: '',
-    version: needs,
-    url: '',
-    installedVersion: toolchain,
-    isDeployed: toolchain != null || toolchainThere,
-  ),
-);
 
 void main() {
   final l10n = l10nGlobal;
@@ -82,7 +57,7 @@ void main() {
       steps.add('sdk');
       await holdSdk?.future;
       if (!sdkWorks) return false;
-      status = _status(
+      status = ufbtStatus(
         sdk: true,
         toolchain: status.toolchain.installedVersion,
         needs: '40',
@@ -94,7 +69,7 @@ void main() {
       // here would be a toolchain for the SDK before the one just installed.
       steps.add('toolchain v${assembler.status!.toolchain.version}');
       if (!toolchainWorks) return false;
-      status = _status(
+      status = ufbtStatus(
         sdk: status.sdkDeployed,
         toolchain: status.toolchain.version,
         needs: status.toolchain.version,
@@ -102,9 +77,9 @@ void main() {
       return true;
     };
     // A failure left by the last test is cleared by the first ready read.
-    status = _status(sdk: true, toolchain: '39');
+    status = ufbtStatus(sdk: true, toolchain: '39');
     assembler.refreshStatus();
-    status = _status(sdk: false);
+    status = ufbtStatus(sdk: false);
     assembler.refreshStatus();
     assembler.clearLog();
   });
@@ -135,13 +110,13 @@ void main() {
     test('skips a toolchain the new SDK finds already in place', () async {
       // Before the SDK, the version it needs is ufbt's fallback, which the
       // toolchain here is not: read again after the SDK, it is.
-      status = _status(sdk: false, toolchain: '40', needs: '39');
+      status = ufbtStatus(sdk: false, toolchain: '40', needs: '39');
       expect(await assembler.installMissing(), isTrue);
       expect(steps, ['sdk']);
     });
 
     test('installs only what is missing', () async {
-      status = _status(sdk: true, toolchain: '38', needs: '39');
+      status = ufbtStatus(sdk: true, toolchain: '38', needs: '39');
       expect(await assembler.installMissing(), isTrue);
       expect(steps, ['toolchain v39']);
 
@@ -183,7 +158,7 @@ void main() {
       expect(await assembler.installMissing(), isFalse);
       expect(assembler.setupFailed, isTrue);
       // Installed from the settings page instead.
-      status = _status(sdk: true, toolchain: '39');
+      status = ufbtStatus(sdk: true, toolchain: '39');
       assembler.refreshStatus();
       expect(assembler.setupFailed, isFalse);
     });
@@ -249,17 +224,6 @@ void main() {
       expect('$refused', contains('setup'));
       expect(steps, ['sdk', 'toolchain v40']);
     });
-
-    test('a step that failed says why in the console', () {
-      // The toolchain's unpacking fails its task with the reason and returns
-      // false; ufbt's console prints that as an empty line.
-      assembler.logger.progress('').fail(message: 'No space left on device');
-      // Bare: an empty title adds no "title: " before it.
-      expect(
-        assembler.lines.map((line) => line.text),
-        contains('No space left on device'),
-      );
-    });
   });
 
   group('the card', () {
@@ -314,7 +278,7 @@ void main() {
     testWidgets('an old toolchain is named with the one it needs', (
       tester,
     ) async {
-      status = _status(sdk: true, toolchain: '38', needs: '39');
+      status = ufbtStatus(sdk: true, toolchain: '38', needs: '39');
       assembler.refreshStatus();
       await show(tester);
       expect(find.text('0.88.1 · f7'), findsOneWidget);
@@ -328,7 +292,7 @@ void main() {
     testWidgets('a toolchain with no version of its own reads v?', (
       tester,
     ) async {
-      status = _status(sdk: true, toolchainThere: true);
+      status = ufbtStatus(sdk: true, toolchainThere: true);
       assembler.refreshStatus();
       await show(tester);
       expect(find.text('v? → v39'), findsOneWidget);
@@ -337,7 +301,7 @@ void main() {
     testWidgets('counts only the SDK when the toolchain is in place', (
       tester,
     ) async {
-      status = _status(sdk: false, toolchain: '39');
+      status = ufbtStatus(sdk: false, toolchain: '39');
       assembler.refreshStatus();
       await show(tester);
       expect(find.text('v39'), findsOneWidget);
@@ -349,7 +313,7 @@ void main() {
     });
 
     testWidgets('is not there once both are in place', (tester) async {
-      status = _status(sdk: true, toolchain: '39');
+      status = ufbtStatus(sdk: true, toolchain: '39');
       assembler.refreshStatus();
       await show(tester);
       expect(find.text(l10n.fliblerGroupThisComputer), findsNothing);

@@ -44,7 +44,7 @@ class RemoteBuildCancelledException implements Exception {
 
 enum RemoteBuildPhase { queued, building, download }
 
-enum _RemoteCall { status, submit, poll, artifact }
+enum _RemoteCall { submit, poll, artifact }
 
 class RemoteServerStatus {
   const RemoteServerStatus({
@@ -120,8 +120,10 @@ class RemoteBuildService {
     );
     final text = await response.transform(utf8.decoder).join();
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      // Not [_serverError]: its sentences are about a build and its bundle, and
+      // this asks about neither.
       throw RemoteBuildException(
-        _serverError(response.statusCode, text, _RemoteCall.status),
+        l10n.remoteServerErrorCode(response.statusCode),
       );
     }
     final body = _decodeObject(text);

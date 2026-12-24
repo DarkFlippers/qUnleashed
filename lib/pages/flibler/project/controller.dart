@@ -109,12 +109,10 @@ class FliblerProjectController extends ChangeNotifier {
   FapInfo? get builtInfo => _builtInfo;
   List<FliblerRecentSource> get recent => _recent;
 
-  FapBuildResult? get result => _built.isEmpty
-      ? null
-      : _built.firstWhere(
-          (result) => result.app?.isExternal ?? false,
-          orElse: () => _built.first,
-        );
+  /// What [app] was built into, out of everything the project builds: its
+  /// embedded plugins come before it in [built]. Null until a build succeeds.
+  FapBuildResult? get result =>
+      _built.where((result) => result.app?.appid == _app?.appid).firstOrNull;
   String? get error => _error;
 
   /// The last build's failure, whole: the screen shows it as a card rather
@@ -257,12 +255,7 @@ class FliblerProjectController extends ChangeNotifier {
         throw GitSourceException(l10n.fliblerErrorNoManifest(root.path));
       }
       _appDir = appDir;
-      final apps = FlipperApplication.loadManifest(appDir);
-      _app = apps.firstWhere(
-        (candidate) => candidate.isExternal,
-        orElse: () => apps.first,
-      );
-      _icon = _loadIcon(_app!);
+      _readApp(appDir);
       _assembler.logger.info(
         'Loaded ${_app!.name.isEmpty ? _app!.appid : _app!.name}'
         '${_app!.fapAuthor.isEmpty ? '' : ' by ${_app!.fapAuthor}'}',
@@ -281,6 +274,18 @@ class FliblerProjectController extends ChangeNotifier {
       _loading = false;
       notifyListeners();
     }
+  }
+
+  /// Reads the project's app and its icon from the manifest: the first app to
+  /// run, or the manifest's first entry when it has none.
+  void _readApp(Directory appDir) {
+    final apps = FlipperApplication.loadManifest(appDir);
+    final app = apps.firstWhere(
+      (candidate) => candidate.isRunnable,
+      orElse: () => apps.first,
+    );
+    _app = app;
+    _icon = _loadIcon(app);
   }
 
   FlipperImage? _loadIcon(FlipperApplication app) {
@@ -308,6 +313,11 @@ class FliblerProjectController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // Again, for a manifest that was edited since: it is what gets built.
+      // One that is gone or was moved is left to the build, which says so.
+      if (AssemblerBuildService.findAppDir(appDir) case final found?) {
+        _readApp(found);
+      }
       _built = await _buildProject(root: appDir);
       _builtInfo = _parseBuilt();
       notifyListeners();

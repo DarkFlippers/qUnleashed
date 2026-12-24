@@ -106,4 +106,113 @@ void main() {
     );
     expect(isLocalEnvironmentFailure(StateError('cancelled')), isFalse);
   });
+
+  // What it answers is installed under the catalog's name for the app, so a
+  // manifest that holds more than one has to give the right one. #357
+  group('a catalog build', () {
+    final said = <String>[];
+    setUp(said.clear);
+
+    const tool =
+        'App(appid="tool", apptype=FlipperAppType.EXTERNAL, entry_point="a")';
+    const game =
+        'App(appid="game", apptype=FlipperAppType.EXTERNAL, entry_point="b")';
+    const level =
+        'App(appid="level", apptype=FlipperAppType.PLUGIN, entry_point="c", '
+        'requires=["game"], fal_embedded=True)';
+
+    /// The name of the file a catalog that calls the app [alias] is given.
+    Future<String> build(String alias, List<String> apps) async {
+      final dir = Directory.systemTemp.createTempSync('catalog_app');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File(UfbtPaths.join(dir.path, 'application.fam'))
+          .writeAsStringSync(apps.join('\n'));
+      final fap = await AssemblerBuildService.buildCatalogApp(
+        _BuiltAlready(dir, said),
+        appDir: dir,
+        alias: alias,
+        outputDir: dir,
+      );
+      return fap.uri.pathSegments.last;
+    }
+
+    Matcher refuses(String only) => throwsA(
+      isA<FapBuildException>().having((e) => '$e', 'message', contains(only)),
+    );
+
+    test('gives the app it names, and not a neighbour or a plugin', () async {
+      expect(await build('game', [tool, level, game]), 'game.fap');
+      expect(await build('tool', [game, level, tool]), 'tool.fap');
+    });
+
+    test('gives the only one there is under another name', () async {
+      expect(await build('Game', [level, game]), 'game.fap');
+    });
+
+    test('is refused when it could be any of them', () async {
+      await expectLater(
+        build('other', [tool, game]),
+        refuses('No app "other" to run in manifest, only tool (External), '),
+      );
+      expect(said.single, contains('No app "other"'), reason: 'the console');
+    });
+
+    test('is refused when what it names is not one to run', () async {
+      await expectLater(build('level', [level, game]), refuses('"level"'));
+    });
+
+    test('is refused with no app to run at all', () async {
+      await expectLater(build('game2', [level]), refuses('level (Plugin)'));
+    });
+
+    test('says what stopped it', () async {
+      await expectLater(
+        build('game', [game.replaceFirst('"b"', '"broken"')]),
+        throwsA(
+          isA<AssemblerBuildFailedException>().having(
+            (e) => e.message,
+            'message',
+            'game did not build',
+          ),
+        ),
+      );
+    });
+  });
+}
+
+/// The builder with the compiling left out, which needs a toolchain. An app
+/// whose entry point is `broken` is one that does not compile.
+class _BuiltAlready extends FapBuilder {
+  _BuiltAlready(Directory home, List<String> said)
+    : super(
+        logger: UfbtLogger(
+          sink: (event) {
+            if (event is UfbtMessageEvent) said.add(event.message);
+          },
+        ),
+        paths: UfbtPaths(home: home.path),
+      );
+
+  @override
+  Future<FapBuildResult> build({
+    required Directory appDir,
+    String? appid,
+    Directory? outputDir,
+  }) async {
+    final app = FlipperApplication.loadManifest(appDir)
+        .firstWhere((app) => app.appid == appid);
+    if (app.entryPoint == 'broken') {
+      return FapBuildResult(
+        success: false,
+        app: app,
+        error: '$appid did not build',
+      );
+    }
+    final file = '$appid.${app.artifactExtension}';
+    return FapBuildResult(
+      success: true,
+      app: app,
+      fap: File(UfbtPaths.join(outputDir!.path, file)),
+    );
+  }
 }
