@@ -92,8 +92,8 @@ dependencies:
   # own, though, because a *corrupted* stream still comes out of `decodeStream`
   # as a throw rather than a false. The gate has to take both answers.
   #
-  # 4.6.0 is then the version to migrate *to*, not away from, once all seven
-  # decode sites pass flags - two of them live in the `dartufbt` submodule, so
+  # 4.6.0 is then the version to migrate *to*, not away from, once all six
+  # decode sites pass flags - one of them lives in the `dartufbt` submodule, so
   # it is a PR in another repository plus a bump here. It also changes what
   # `ZipDecoder` hands back for an unreadable local header
   # (named-with-no-content, where 4.0.x and 4.5.x give a nameless entry),

@@ -27,6 +27,9 @@ class _QueuedFlipper implements FlipperClient {
   final release = Completer<void>();
 
   @override
+  bool get isConnected => false;
+
+  @override
   Future<T> runTask<T>(
     FlipperRequestPriority priority,
     Future<T> Function() body,
@@ -204,7 +207,19 @@ void main() {
               ...apps.where((app) => app.falEmbedded),
               ...apps.where((app) => !app.falEmbedded),
             ])
-              FapBuildResult(success: true, app: app),
+              FapBuildResult(
+                success: true,
+                app: app,
+                fap: io.File(
+                  UfbtPaths.join(
+                    root.path,
+                    '${app.appid}.${app.artifactExtension}',
+                  ),
+                ),
+                distPath: app.falEmbedded
+                    ? null
+                    : 'apps/Tools/${app.appid}.${app.artifactExtension}',
+              ),
           ];
         },
       );
@@ -221,6 +236,8 @@ void main() {
       final controller = await built([app, plugin]);
       expect(controller.app?.appid, 'hello');
       expect(controller.result?.app?.appid, 'hello');
+      expect(controller.fap?.uri.pathSegments.last, 'hello.fap');
+      expect(controller.targetPath, '/ext/apps/Tools/hello.fap');
     });
 
     test('whichever its manifest names first', () async {
@@ -239,6 +256,7 @@ void main() {
         edited: [app.replaceFirst('"hello"', '"renamed"'), plugin, separate],
       );
       expect(controller.result?.app?.appid, 'renamed');
+      expect(controller.targetPath, '/ext/apps/Tools/renamed.fap');
     });
 
     test('and the plugin it loaded when there is no app', () async {

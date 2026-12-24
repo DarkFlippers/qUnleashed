@@ -545,8 +545,8 @@ class AssemblerController extends ChangeNotifier {
       case UfbtRawEvent():
         _appendRaw(event.text, event.newline);
       case UfbtProgressEvent(:final progress):
-        // Why a task failed is not read here: dartufbt logs it as an error, or
-        // throws it on for [_runJob] to.
+        // A failed task's message is not shown from here: dartufbt also logs
+        // it as an error, or throws it and [_runJob] logs that.
         _progress = progress.isDone ? null : progress;
     }
     notifyListeners();

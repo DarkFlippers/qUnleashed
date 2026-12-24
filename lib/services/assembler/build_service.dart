@@ -163,24 +163,51 @@ class AssemblerBuildService {
         );
       }
 
-      final builder = FapBuilder(logger: controller.logger, paths: paths);
-      final result = await builder.build(
+      final fap = await buildCatalogApp(
+        FapBuilder(logger: controller.logger, paths: paths),
         appDir: appDir,
-        appid: appidFor(alias, FlipperApplication.loadManifest(appDir)),
+        alias: alias,
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
-      final fap = builtFap(result);
       controller.logger.info('Built ${fap.path}');
       return fap.readAsBytesSync();
     });
   }
 
-  /// Which of a bundle's [apps] the catalog means by [alias]: the one to run
-  /// with that appid. Null when there is no such app, which leaves the choice to
-  /// the builder.
+  /// Builds the app the catalog calls [alias] from the manifest in [appDir],
+  /// and nothing else that manifest has. It is installed under that name, so
+  /// this answers that app or throws, and never another one.
+  ///
+  /// The one app to run is taken for it whatever its appid is: with no other to
+  /// confuse it with, the two names are only spelled differently.
   @visibleForTesting
-  static String? appidFor(String alias, List<FlipperApplication> apps) =>
-      apps.any((app) => app.isRunnable && app.appid == alias) ? alias : null;
+  static Future<File> buildCatalogApp(
+    FapBuilder builder, {
+    required Directory appDir,
+    required String alias,
+    required Directory outputDir,
+  }) async {
+    final apps = FlipperApplication.loadManifest(appDir);
+    final toRun = apps.where((app) => app.isRunnable);
+    final app =
+        toRun.where((app) => app.appid == alias).firstOrNull ??
+        (apps.any((app) => app.appid == alias) ? null : toRun.singleOrNull);
+    if (app == null) {
+      final all = apps.map((app) => '${app.appid} (${app.apptype.value})');
+      final refusal = FapBuildException(
+        'No app "$alias" to run in manifest, only ${all.join(', ')}',
+      );
+      // The builder logs what fails to compile, and has not been asked yet.
+      builder.logger.error('$refusal');
+      throw refusal;
+    }
+    final results = await builder.buildOne(
+      appDir: appDir,
+      appid: app.appid,
+      outputDir: outputDir,
+    );
+    return builtFap(results.last);
+  }
 
   static Directory? findAppDir(Directory root) {
     final preferred = Directory(UfbtPaths.join(root.path, 'code'));

@@ -111,8 +111,8 @@ class FliblerProjectController extends ChangeNotifier {
 
   /// What [app] was built into, out of everything the project builds: its
   /// embedded plugins come before it in [built]. When [app] is not among them,
-  /// its manifest having been edited since it was loaded, the first app that
-  /// is.
+  /// its manifest having been edited since it was loaded, the first one a user
+  /// can run, or else the first built. Null before a build.
   FapBuildResult? get result =>
       _built.where((result) => result.app?.appid == _app?.appid).firstOrNull ??
       _built.where((result) => result.app?.isRunnable ?? false).firstOrNull ??
