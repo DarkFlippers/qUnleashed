@@ -3,9 +3,8 @@
 # something took a file out of the unpacked copy, and the app's own update. Not
 # the setup's switches, which windows_smoke_test.ps1 has.
 #
-# Needs 64-bit Windows and nothing else - csc.exe is part of it. The Windows
-# release job runs this before it builds the download; no pull request job is
-# on Windows, so run it by hand after a change to the launcher:
+# Needs 64-bit Windows and nothing else - csc.exe is part of it. `launcher-windows`
+# in ci.yml runs it. By hand:
 #
 #   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_launcher_test.ps1
 $ErrorActionPreference = "Stop"
@@ -17,7 +16,7 @@ $OldTemp = $env:TEMP, $env:TMP
 $Csc = "${env:SystemRoot}\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $script:Failed = 0
 
-function Assert-That([bool]$Holds, [string]$What) {
+function Assert-That($Holds, [string]$What) {
     if ($Holds) { Write-Host "ok    $What"; return }
     Write-Host "FAIL  $What"
     Get-Content "$Work\temp\qunleashed-launch-error.txt" -ErrorAction SilentlyContinue | Write-Host
@@ -59,29 +58,38 @@ function Start-Download([string]$Path = "$Work\download.exe", [string[]]$Argumen
     return "nothing in 20 seconds"
 }
 
-# A payload in which the file named comes a second time, a byte long. It stands
-# in for an antivirus: once unpacked, the first is not there as packed.
-function Add-Taken([string]$Name) {
+# Adds an empty file to the payload.
+function Add-Entry([string]$Name) {
     $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
-    $entry = $zip.CreateEntry($Name.ToUpper()).Open()
-    $entry.WriteByte(0)
-    $entry.Dispose()
+    $zip.CreateEntry($Name).Open().Dispose()
     $zip.Dispose()
+}
+
+# The payload's [Name] a second time, in capitals and empty. Windows takes the
+# two names for one file, so once unpacked the first is not there as packed. It
+# stands in for an antivirus.
+function Add-Taken([string]$Name) {
+    Add-Entry $Name.ToUpper()
 }
 
 try {
     # A folder with no file of its own is an entry of its own in the ZIP.
     New-Item -ItemType Directory -Path "$Work\app\data\packages\deep", "$Work\temp" | Out-Null
 
-    # Stands in for the app: exits with 0 when the files beside it are as
-    # packed, and with 5 - Windows' own box, for the real one - when not.
+    # Stands in for the app: exits with 0 when the two files it needs are as
+    # packed, and with 5 - Windows' own box, for the real one - when not. It
+    # does without the others. --exit=N ends it with N.
     @'
 using System;
 using System.IO;
 internal static class App
 {
-    private static int Main()
+    private static int Main(string[] args)
     {
+        foreach (string arg in args)
+        {
+            if (arg.StartsWith("--exit=")) return int.Parse(arg.Substring(7));
+        }
         string dir = AppDomain.CurrentDomain.BaseDirectory;
         try
         {
@@ -105,6 +113,8 @@ internal static class App
     Invoke-Csc /target:winexe "/out:$Work\stub.exe" /reference:System.IO.Compression.dll `
         /reference:System.IO.Compression.FileSystem.dll $Launcher
     New-Download "$Work\download.exe"
+
+    Copy-Item "$Work\payload.zip" "$Work\whole.zip"
 
     $env:TEMP = $env:TMP = "$Work\temp"
 
@@ -160,41 +170,73 @@ internal static class App
     Remove-Item "$copy\one_tool.dll"
     New-Item -ItemType Directory "$copy\payload.zip" | Out-Null
     Assert-That ((Start-Download) -eq 0) "a repair that fails does not stop the app"
-    Remove-Item "$copy\payload.zip"
+
+    # Windows takes this for the app, and refuses to start it.
+    $size = (Get-Item "$copy\qunleashed.exe").Length
+    Remove-Item "$copy\qunleashed.exe"
+    [System.IO.File]::WriteAllBytes("$copy\qunleashed.exe", [byte[]]::new($size))
+    $told = Start-Download
+    Assert-That ($told -match "Win32Exception" -and $told -notmatch "one_tool") "an app that Windows refuses is not put down to another file"
+    Remove-Item "$copy\payload.zip", "$copy\qunleashed.exe"
 
     # Or only that one cannot.
     $held = [System.IO.File]::Open("$copy\one_tool.dll", "Create", "Write", "None")
     try {
-        Remove-Item "$copy\qunleashed.exe"
         Assert-That ((Start-Download) -eq 0) "a file that cannot be put back stops neither the others nor the app"
     }
     finally {
         $held.Dispose()
     }
+    $null = Start-Download
+    Assert-That ((Get-Content "$copy\one_tool.dll") -ceq "for one tool") "and the next start puts that one back"
+
+    # As when a second double-click comes while the first still unpacks.
+    $first = New-Object System.Threading.Mutex($true, "Local\$(Split-Path $copy -Leaf)")
+    $second = Start-Process "$Work\download.exe" -PassThru -WindowStyle Hidden
+    $null = $second.Handle
+    Assert-That (-not $second.WaitForExit(1500)) "a second start waits for the first to unpack"
+    $first.ReleaseMutex()
+    $first.Dispose()
+    Assert-That ($second.WaitForExit(20000) -and $second.ExitCode -eq 0) "and then runs the app"
+
     Assert-That ((Get-ChildItem "$Work\temp" -Directory).Count -eq 1) "all of that in one folder"
+    Assert-That ((Start-Download -Arguments "--exit=7") -eq 7) "an app that ends with an error, all its files there, gets no box"
 
     $ready = "$Work\ready.txt"
+    $update = "--update", "--ready=`"$ready`""
     [System.IO.File]::WriteAllText($ready, "")
-    Assert-That ((Start-Download -Arguments "--update", "--ready=$ready") -eq 0) "an update starts the app"
-    Assert-That ((Get-Content $ready -Raw) -match "ended with code 0") "and tells the updating app how it ended"
+    Assert-That ((Start-Download -Arguments ($update + "--exit=7")) -eq 7) "an update starts the app"
+    Assert-That ((Get-Content $ready -Raw) -match "ended with code 7") "and tells the updating app how it ended"
     Assert-That ((Get-ChildItem "$Work\temp" -Directory).Count -eq 1) "and removes the folder it ran in"
 
+    # This one cannot be written: it goes below another file.
+    Add-Entry "empty.txt/refused"
+    New-Download "$Work\refused.exe"
+    Assert-That ((Start-Download "$Work\refused.exe") -eq 0) "a file refused at the first start does not stop it"
+    [System.IO.File]::WriteAllText($ready, "")
+    Assert-That ((Start-Download "$Work\refused.exe" $update) -eq 1) "but it does stop an update"
+    Assert-That ((Get-Content $ready -Raw) -match "could not start the update window") "and the updating app is told"
+
+    # The engine's own header, which ends in its name, begins 30 bytes before it.
+    $bytes = [System.IO.File]::ReadAllBytes("$Work\whole.zip")
+    $name = [System.Text.Encoding]::GetEncoding(28591).GetString($bytes).IndexOf("flutter_windows.dll")
+    $bytes[$name - 30] = 0
+    [System.IO.File]::WriteAllBytes("$Work\payload.zip", $bytes)
+    New-Download "$Work\damaged.exe"
+    Assert-That ((Start-Download "$Work\damaged.exe") -match "^System\.IO\.InvalidDataException") "a damaged download is not put down to an antivirus"
+
+    Copy-Item "$Work\whole.zip" "$Work\payload.zip"
     Add-Taken "one_tool.dll"
     New-Download "$Work\taken_tool.exe"
     Assert-That ((Start-Download "$Work\taken_tool.exe") -eq 0) "a file taken at once that the app does without stops nothing"
 
     Add-Taken "flutter_windows.dll"
     New-Download "$Work\taken_engine.exe"
-    Assert-That ((Start-Download "$Work\taken_engine.exe") -match "flutter_windows\.dll is missing from ") "one it needs is named in a box"
+    Assert-That ((Start-Download "$Work\taken_engine.exe") -match "flutter_windows\.dll is missing or incomplete in ") "one it needs is named in a box"
 
-    # Alone, as the box names the first that is missing.
-    $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
-    $zip.GetEntry("FLUTTER_WINDOWS.DLL").Delete()
-    $zip.GetEntry("ONE_TOOL.DLL").Delete()
-    $zip.Dispose()
     Add-Taken "qunleashed.exe"
     New-Download "$Work\taken_app.exe"
-    Assert-That ((Start-Download "$Work\taken_app.exe") -match "qunleashed\.exe is missing from ") "and so is the app itself"
+    Assert-That ((Start-Download "$Work\taken_app.exe") -match "qunleashed\.exe is missing or incomplete in ") "and so is the app itself"
 }
 finally {
     $env:TEMP, $env:TMP = $OldTemp

@@ -284,3 +284,19 @@ jobs:
 
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
+
+  # Every start of the Windows download goes through the launcher, installs and
+  # updates included. It is C# that Windows' own compiler builds, so nothing on
+  # the other runners can check it.
+  launcher-windows:
+    name: Test the Windows download's launcher
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Test the launcher
+        shell: pwsh
+        run: ./.github/scripts/windows_launcher_test.ps1

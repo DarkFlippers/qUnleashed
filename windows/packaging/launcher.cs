@@ -57,9 +57,14 @@ internal static class Launcher
     private const string AppTempPrefix = "qunleashed-self-";
     private const string SetupTempPrefix = "qunleashed-setup-";
 
-    // In %TEMP%, when the app could not be started. kLaunchErrorTempName in
+    // In %TEMP%, when the app could not be started, or ended with an error
+    // while a file of it was missing. kLaunchErrorTempName in
     // lib/services/storage/paths.dart, so "delete settings and cache" takes it.
     private const string LaunchErrorFile = "qunleashed-launch-error.txt";
+
+    // ERROR_DISK_FULL, as an IOException has it.
+    private const int DiskFull = unchecked((int)0x80070070);
+
     private static readonly byte[] Marker = Encoding.ASCII.GetBytes("\r\n__QUNLEASHED_PAYLOAD_BELOW__\r\n");
 
     // The launcher in front of the marker is about 150 KB, nearly all of it
@@ -289,8 +294,8 @@ internal static class Launcher
             string workDir = Path.Combine(Path.GetTempPath(), AppTempPrefix + hash);
 
             // One unpacking at a time per download. It shows nothing for a few
-            // seconds, and a second double-click in that time would write the
-            // same files.
+            // seconds, and a second double-click in that time could not open
+            // the ZIP, which the first holds.
             List<string> files;
             Exception failure;
             using (Mutex unpacking = new Mutex(false, "Local\\" + AppTempPrefix + hash))
@@ -325,7 +330,9 @@ internal static class Launcher
             }
             catch (Win32Exception ex)
             {
-                ThrowIfMissing(workDir, files, failure ?? ex);
+                // Windows did not start the app itself. Without another file of
+                // it, Windows starts it and it ends with an error.
+                ThrowIfMissing(workDir, files.FindAll(IsApp), ex);
                 throw;
             }
         }
@@ -346,7 +353,7 @@ internal static class Launcher
             return;
         }
         throw new FileNotFoundException(
-            NameIn(missing) + " is missing from " + workDir + "." +
+            NameIn(missing) + " is missing or incomplete in " + workDir + "." +
             (failure == null ? "" : "\n\n" + failure.Message) +
             "\n\nAn antivirus on this computer may have removed it. If so, allow qUnleashed there, then start it again.",
             failure);
@@ -367,8 +374,9 @@ internal static class Launcher
         }
     }
 
-    // The app could not be unpacked or started. In full where it can be found
-    // again - a winexe has no console to write it to - and the box says where.
+    // The app could not be unpacked or started, or ended with an error while a
+    // file of it was missing. In full where it can be found again - a winexe
+    // has no console to write it to - and the box says where.
     private static int ReportAppFailure(Exception ex)
     {
         string saved = "";
@@ -386,7 +394,7 @@ internal static class Launcher
         }
         MessageBox(
             IntPtr.Zero,
-            "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
+            "qUnleashed could not be started, or ended with an error:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
             // Downloaded again, it would find the same folder.
             (ex is FileNotFoundException ? "" : "\n\nIf it happens again, download it again from " + ReleasesUrl),
             "qUnleashed",
@@ -396,9 +404,10 @@ internal static class Launcher
 
     // Unpacks the app into [workDir], or puts back what an antivirus or a
     // cleaner took from a copy unpacked there before, and answers the files
-    // that make it up. Throws only when there is nothing to start: most files
-    // are for one tool or one screen, so for anything else [failure] has why,
-    // and the app starts without them.
+    // that make it up. Throws when there is no whole copy yet and none can be
+    // made. A file that cannot be written does not stop the start, nor does a
+    // repair that fails: most files are for one tool or one screen. [failure]
+    // has why.
     private static List<string> Unpack(string selfPath, string workDir, out Exception failure)
     {
         failure = null;
@@ -448,6 +457,12 @@ internal static class Launcher
         return found.Exists && file.StartsWith(found.Length + " ", StringComparison.Ordinal);
     }
 
+    // Whether [file], a line of the sentinel, is the app's own EXE.
+    private static bool IsApp(string file)
+    {
+        return string.Equals(NameIn(file), AppExe, StringComparison.OrdinalIgnoreCase);
+    }
+
     // The name in [file], a line of the sentinel.
     private static string NameIn(string file)
     {
@@ -458,7 +473,8 @@ internal static class Launcher
     // With [keepWhole] files already there at their size are left alone;
     // without, only when they cannot be written, as a copy of the app that is
     // running holds them. The answer is what the sentinel lists, and [failure]
-    // why the first file that is not there could not be written.
+    // why the first file that is not there could not be written. Throws when the
+    // download is damaged or the disk is full: only the user can help that.
     private static List<string> ExtractApp(string selfPath, string workDir, bool keepWhole, out Exception failure)
     {
         failure = null;
@@ -487,14 +503,34 @@ internal static class Launcher
                 }
                 catch (Exception ex)
                 {
-                    if (failure == null && !IsWhole(workDir, file))
+                    if (IsWhole(workDir, file))
                     {
-                        failure = ex;
+                        continue;
                     }
+                    DeletePartial(path);
+                    if (ex is InvalidDataException || ex.HResult == DiskFull)
+                    {
+                        throw;
+                    }
+                    failure = failure ?? ex;
                 }
             }
         }
         return files;
+    }
+
+    // Half of setup.exe would be offered as an install, and the install would
+    // then fail.
+    private static void DeletePartial(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception)
+        {
+            // Held by whatever kept it from being written.
+        }
     }
 
     // Windows removes it once it is closed, also when this process is killed.
