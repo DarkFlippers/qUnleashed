@@ -20,3 +20,7 @@
 - Telemetry: **Screen recordings show the app's own labels and icons, and still hide file names, tags and keys** (by @mishamyte | PR #720)
 - Files: **On an iPhone or iPad, uploading a folder and saving into one work for folders outside the app** (by @mishamyte | PR #723 | Closes #707)
 - Apps: **When the build tools on this computer are damaged, the build server builds the app instead** (by @mishamyte | PR #724 | Closes #357)
+- Files: **Renaming or moving a file onto a name that is taken no longer deletes the file that was there, in the Archive too** (by @mishamyte | PR #726 | Closes #725)
+- Fixed: **An upload, a copy or a move asks before it replaces a file whose name differs only in upper and lower case, and no longer replaces files without asking when the folder they go into can't be read** (by @mishamyte | PR #726)
+- Fixed: **Duplicating a key in the Archive never replaces another file, and a file skipped in the replace dialog is no longer counted as copied or moved** (by @mishamyte | PR #726)
+- Fixed: **Moving a folder deletes only the files it has moved, and no longer one it could not see, such as a file with a Cyrillic name** (by @mishamyte | PR #726)

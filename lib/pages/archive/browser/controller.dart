@@ -1,6 +1,7 @@
 import '../../../services/localization/l10n.dart';
 
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io' as io;
 
 import 'package:crypto/crypto.dart';
@@ -13,6 +14,7 @@ import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart';
 import '../../../services/logging.dart';
 import '../../../services/telemetry/traced.dart';
+import '../exists_on_flipper.dart';
 
 class RemoteEntry {
   RemoteEntry({
@@ -55,8 +57,9 @@ class FileConflict {
   final int size;
   final int existingSize;
 
-  /// Names already present in the folder the file lands in, so a new name can
-  /// be checked before it is tried.
+  /// Names in the folder the file lands in, there already or arriving with the
+  /// same transfer, so a new name can be checked before it is tried. In lower
+  /// case, because the card does not tell `a` from `A`.
   final Set<String> siblings;
 }
 
@@ -89,14 +92,21 @@ class ConflictResolution {
 }
 
 /// Asked once per transfer, before anything is written. A null answer skips
-/// every conflict.
+/// every conflict, and so does having nobody to ask.
 typedef ConflictResolver = Future<ConflictResolution?> Function(
   String destination,
   int items,
   List<FileConflict> conflicts,
 );
 
+/// What a folder on the Flipper holds, by name. Blind to case, as the card is.
 typedef _Listing = Map<String, ({bool isDir, int size})>;
+
+/// Thrown for a folder a transfer cannot work through, once the reason is
+/// reported: whoever catches it has only to count what is left out.
+class _LeftOut implements Exception {
+  const _LeftOut();
+}
 
 class _Job {
   _Job({
@@ -104,6 +114,7 @@ class _Job {
     required this.remote,
     required this.size,
     required this.run,
+    this.finish,
     this.existing,
     this.sourceMd5,
   });
@@ -121,6 +132,10 @@ class _Job {
   )
   run;
 
+  /// What is left once the file is on the Flipper, written or there already: a
+  /// move deletes its source.
+  final Future<bool> Function()? finish;
+
   int? get existingSize {
     final hit = existing?[basename(remote)];
     return hit == null || hit.isDir ? null : hit.size;
@@ -132,6 +147,10 @@ class _Outcome {
   final skipped = <String>[];
   final failedItems = <String>{};
   final skippedItems = <String>{};
+
+  /// The entries with at least one file that was written or moved, or was there
+  /// already with the same content.
+  final doneItems = <String>{};
 
   void fail(_Job job) {
     failed.add(job.remote);
@@ -410,7 +429,7 @@ class FileManagerController extends ChangeNotifier {
   ///
   /// Not on the single-call operations. One request cannot be split across two
   /// devices: the session is resolved once, when it is sent. The page runs
-  /// several of them inside one call of this: deleting a selection, or pasting.
+  /// several of them inside one call of this to delete a selection.
   Future<T> onOneFlipper<T>(Future<T> Function() body) =>
       _client.runTask(FlipperRequestPriority.background, body);
 
@@ -503,16 +522,25 @@ class FileManagerController extends ChangeNotifier {
     final outcome = _Outcome();
     final skipped = <_Job>{};
     final renamed = <_Job, String>{};
-    var skipIdentical = false;
+    final unlessSame = <_Job>{};
     final conflicts = jobs.where((job) => job.existingSize != null).toList();
-    if (conflicts.isNotEmpty && resolve != null) {
-      final answer = await resolve(t.dir, jobs.length, [
+    if (conflicts.isNotEmpty) {
+      // The names taken in each folder, one set for all the conflicts in it.
+      final names = <String, Set<String>>{};
+      String folder(_Job job) => dirname(job.remote).toLowerCase();
+      for (final job in jobs) {
+        (names[folder(job)] ??= {
+          for (final name in job.existing?.keys ?? const <String>[])
+            name.toLowerCase(),
+        }).add(basename(job.remote).toLowerCase());
+      }
+      final answer = await resolve?.call(t.dir, jobs.length, [
         for (final c in conflicts)
           FileConflict(
             name: _relative(t.dir, c.remote),
             size: c.size,
             existingSize: c.existingSize!,
-            siblings: c.existing!.keys.toSet(),
+            siblings: names[folder(c)]!,
           ),
       ]);
       for (var i = 0; i < conflicts.length; i++) {
@@ -521,7 +549,7 @@ class FileManagerController extends ChangeNotifier {
           case ConflictAction.skip:
             skipped.add(conflicts[i]);
           case ConflictAction.replace:
-            break;
+            if (answer!.skipIdentical) unlessSame.add(conflicts[i]);
           case ConflictAction.rename:
             renamed[conflicts[i]] = _join(
               dirname(conflicts[i].remote),
@@ -529,7 +557,6 @@ class FileManagerController extends ChangeNotifier {
             );
         }
       }
-      skipIdentical = answer?.skipIdentical ?? false;
     }
 
     final progress = _BatchProgress(jobs);
@@ -546,10 +573,10 @@ class FileManagerController extends ChangeNotifier {
         final job = jobs[i];
         _throwIfCancelled(t, job.remote);
         progress.start(job);
-        final replacing = job.existingSize != null && !renamed.containsKey(job);
-        if (skipped.contains(job) ||
-            (replacing && skipIdentical && await _sameContent(job))) {
+        final identical = unlessSame.contains(job) && await _sameContent(job);
+        if (skipped.contains(job) || (identical && job.finish == null)) {
           outcome.skip(job);
+          if (identical) outcome.doneItems.add(job.item);
           progress.finish();
           publish();
           continue;
@@ -568,11 +595,16 @@ class FileManagerController extends ChangeNotifier {
         // Flipper inside flipperlib, up to the reconnect's own deadline, and
         // been tried again - once - when it was back; a move's delete does the
         // same in [_deleteMoved]. Nothing here waits or retries.
-        final ok = await job.run(target, (p) {
-          progress.file = p;
-          publish();
-        });
-        if (!ok) {
+        final there =
+            identical ||
+            await job.run(target, (p) {
+              progress.file = p;
+              publish();
+            });
+        final ok = there && (await job.finish?.call() ?? true);
+        if (ok) {
+          outcome.doneItems.add(job.item);
+        } else {
           // Cancelled while it failed is cancelled, even on the last file,
           // which has no file after it to notice. Which failures of a
           // cancelled read or write flipperlib already reports as a cancel is
@@ -709,30 +741,51 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  Future<_Listing> _listing(String remoteDir) async {
+  /// The files and folders in [remoteDir], for [t] to work through. Throws
+  /// [_LeftOut] when the Flipper does not say.
+  Future<List<File>> _filesIn(_Transfer t, String remoteDir) async {
     try {
       final batch = await _client.storageList(
         ListRequest(path: remoteDir),
         timeout: const Duration(seconds: 30),
       );
-      return {
-        for (final r in batch.items)
-          for (final f in r.file)
-            f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
-      };
+      return [for (final r in batch.items) ...r.file];
     } catch (e) {
-      LogService.warn('[FileManager] list $remoteDir failed: $e');
-      return const {};
+      _throwIfCancelled(t, remoteDir);
+      _transferFailed('list', remoteDir, e);
+      throw const _LeftOut();
     }
   }
 
-  /// The listing of [remoteDir] when [parent] already has a folder named
-  /// [name] there, so files under it can be checked for conflicts.
+  /// What [remoteDir] holds, to ask about the files [t] would replace.
+  ///
+  /// Throws as [_filesIn] does. If a folder that could not be read passed for
+  /// an empty one, its files would be replaced without a question. #725
+  Future<_Listing> _listing(_Transfer t, String remoteDir) async =>
+      LinkedHashMap(
+        equals: (a, b) => a.toLowerCase() == b.toLowerCase(),
+        hashCode: (name) => name.toLowerCase().hashCode,
+      )..addAll({
+        for (final f in await _filesIn(t, remoteDir))
+          f.name: (isDir: f.type == File_FileType.DIR, size: f.size),
+      });
+
+  /// The listing of [remoteDir], so files under it can be checked for
+  /// conflicts, or null when it is not there yet. [beside] lists the folder it
+  /// is in, and is null when that is not there either.
+  ///
+  /// Throws [_LeftOut] when it cannot be read, or when a file has its name.
   Future<_Listing?> _existingDir(
-    _Listing? parent,
-    String name,
+    _Transfer t,
+    _Listing? beside,
     String remoteDir,
-  ) async => parent?[name]?.isDir == true ? _listing(remoteDir) : null;
+  ) async {
+    final there = beside?[basename(remoteDir)];
+    if (there == null) return null;
+    if (there.isDir) return _listing(t, remoteDir);
+    _transferFailed('mkdir', remoteDir, l10n.fmConflictRenameTaken);
+    throw const _LeftOut();
+  }
 
   Future<List<int>?> _read(
     _Transfer t,
@@ -853,14 +906,20 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
-  Future<void> _mkdirQuietly(String remotePath) async {
+  /// Makes the folder [remotePath] for a transfer, and answers whether it is
+  /// there now.
+  Future<bool> _ensureDir(String remotePath) async {
     try {
       await _client.storageMkdir(
         MkdirRequest(path: remotePath),
         timeout: const Duration(seconds: 15),
       );
-    } catch (_) {
-      // Destination directory may already exist; keep going.
+      return true;
+    } on FlipperRpcStorageExistException {
+      return true;
+    } catch (e) {
+      _transferFailed('mkdir', remotePath, e);
+      return false;
     }
   }
 
@@ -1044,7 +1103,7 @@ class FileManagerController extends ChangeNotifier {
     body: (t) async {
       var path = _join(into, 'new.txt');
       try {
-        for (var i = 1; await _exists(path); i++) {
+        for (var i = 1; await existsOnFlipper(_client, path); i++) {
           path = _join(into, 'new$i.txt');
         }
       } catch (e) {
@@ -1054,18 +1113,6 @@ class FileManagerController extends ChangeNotifier {
       return await _writeOne(t, path, const []) ? path : null;
     },
   );
-
-  Future<bool> _exists(String remotePath) async {
-    try {
-      await _client.storageStat(
-        StatRequest(path: remotePath),
-        timeout: const Duration(seconds: 10),
-      );
-      return true;
-    } on FlipperRpcStorageNotExistException {
-      return false;
-    }
-  }
 
   Future<bool> delete(String remotePath, {bool recursive = false}) async {
     try {
@@ -1124,11 +1171,51 @@ class FileManagerController extends ChangeNotifier {
     }
   }
 
+  /// The message for why [source] is not copied or moved into [into] at all, or
+  /// null when nothing stops it. A file with its name does not: the user is
+  /// asked about that one.
+  String? _refusal(RemoteEntry source, String into, {required bool move}) {
+    final from = devicePathKey(source.path);
+    // It would be written onto itself, and deleted after that by a move.
+    if (devicePathKey(_join(into, source.name)) == from) {
+      return l10n.fmConflictRenameTaken;
+    }
+    // The source goes last, and would take the copy inside it along.
+    if (move && '${devicePathKey(into)}/'.startsWith('$from/')) {
+      return l10n.fmMoveIntoItself;
+    }
+    return null;
+  }
+
+  /// Moves [sources] into the folder [into]. Takes and returns what [copyInto]
+  /// does.
+  ///
+  /// The Flipper renames what it can. The rest goes to [copyInto]: what the
+  /// Flipper did not rename, what meets a taken name, which is asked about
+  /// there, and what [_refusal] stops, which is counted there as failed.
+  Future<({int failed, int skipped})> moveInto(
+    List<RemoteEntry> sources, {
+    required String into,
+    ConflictResolver? resolve,
+  }) => onOneFlipper(() async {
+    final rest = <RemoteEntry>[];
+    for (final source in sources) {
+      if (_refusal(source, into, move: true) != null ||
+          !await rename(source.path, _join(into, source.name))) {
+        rest.add(source);
+      }
+    }
+    if (rest.isEmpty) return (failed: 0, skipped: 0);
+    return copyInto(rest, into: into, move: true, resolve: resolve);
+  });
+
   /// Copies [sources] - files and whole folders, all of one directory of the
   /// Flipper - into its folder [into], deleting each source afterwards when
-  /// [move]. Returns the number of sources that did not arrive whole or, with
-  /// [move], could not be deleted afterwards.
-  Future<int> copyInto(
+  /// [move].
+  ///
+  /// Returns how many sources did not arrive whole or, with [move], could not be
+  /// deleted afterwards, and how many the user skipped, with nothing copied.
+  Future<({int failed, int skipped})> copyInto(
     List<RemoteEntry> sources, {
     required String into,
     required bool move,
@@ -1139,21 +1226,30 @@ class FileManagerController extends ChangeNotifier {
       upload: true,
       batch: sources.length > 1,
       body: (t) async {
-        final here = await _listing(into);
-        final dirs = <String>[];
+        final left = <String>{};
+        for (final source in sources) {
+          final refusal = _refusal(source, into, move: move);
+          if (refusal == null) continue;
+          _lastFailure = refusal;
+          left.add(source.name);
+        }
+        if (left.length == sources.length) {
+          return (failed: left.length, skipped: 0);
+        }
+        final _Listing here;
+        try {
+          here = await _listing(t, into);
+        } on _LeftOut {
+          return (failed: sources.length, skipped: 0);
+        }
+        final dirs = <String, List<String>>{};
         final jobs = <_Job>[];
         final isDir = <String, bool>{};
-        final unlisted = <String>{};
         for (final source in sources) {
           _throwIfCancelled(t, source.path);
           final name = source.name;
+          if (left.contains(name)) continue;
           final dest = _join(into, name);
-          // The source goes last, and would take the copy inside it along.
-          if (move && _join(into, '').startsWith(_join(source.path, ''))) {
-            _error = _lastFailure = l10n.fmMoveIntoItself;
-            unlisted.add(name);
-            continue;
-          }
           isDir[name] = source.isDir;
           if (!source.isDir) {
             jobs.add(
@@ -1162,29 +1258,32 @@ class FileManagerController extends ChangeNotifier {
             continue;
           }
           if (sources.length == 1) _track(t, name, isDir: true);
-          final existing = await _existingDir(here, name, dest);
           final itemDirs = <String>[];
           final itemJobs = <_Job>[];
-          final listed = await _planCopy(
-            t,
-            source.path,
-            dest,
-            itemDirs,
-            itemJobs,
-            name,
-            existing,
-            move,
-          );
-          if (listed) {
-            dirs.addAll(itemDirs);
-            jobs.addAll(itemJobs);
-          } else {
-            unlisted.add(name);
+          try {
+            await _planCopy(
+              t,
+              source.path,
+              dest,
+              itemDirs,
+              itemJobs,
+              name,
+              here,
+              move,
+            );
+          } on _LeftOut {
+            left.add(name);
+            continue;
           }
+          dirs[name] = itemDirs;
+          jobs.addAll(itemJobs);
         }
-        for (final d in dirs) {
-          _throwIfCancelled(t, d);
-          await _mkdirQuietly(d);
+        for (final MapEntry(key: name, value: itemDirs) in dirs.entries) {
+          for (final d in itemDirs) {
+            _throwIfCancelled(t, d);
+            // An empty folder has no file to fail in its place.
+            if (!await _ensureDir(d)) left.add(name);
+          }
         }
         final outcome = await _runJobs(
           t,
@@ -1193,13 +1292,13 @@ class FileManagerController extends ChangeNotifier {
           pendingDirs: isDir,
           resolve: resolve,
         );
-        var failures = unlisted.length + outcome.failedItems.length;
-        if (!move) return failures;
+        final failed = {...left, ...outcome.failedItems};
         for (final source in sources) {
           final name = source.name;
-          if (!source.isDir ||
-              unlisted.contains(name) ||
-              outcome.failedItems.contains(name) ||
+          final itemDirs = dirs[name];
+          if (!move ||
+              itemDirs == null ||
+              failed.contains(name) ||
               outcome.skippedItems.contains(name)) {
             continue;
           }
@@ -1207,61 +1306,61 @@ class FileManagerController extends ChangeNotifier {
           // did not finish. A delete now would fail on the dead link and put
           // its error where the reason the batch stopped was.
           if (outcome.flipperGone ||
-              !await delete(source.path, recursive: true)) {
-            failures++;
+              !await _deleteEmptied(t, [
+                for (final d in itemDirs)
+                  '${source.path}${d.substring(_join(into, name).length)}',
+              ])) {
+            failed.add(name);
           }
         }
-        return failures;
+        return (
+          failed: failed.length,
+          skipped: outcome.skippedItems.difference(outcome.doneItems).length,
+        );
       },
     );
   }
 
-  Future<bool> _planCopy(
+  /// Deletes [folders], whose files [t] has moved out. The last one goes first:
+  /// a folder is listed before those in it.
+  ///
+  /// One by one, because the Flipper refuses to delete a folder that still
+  /// holds something. That is a file it does not list, or one the move itself
+  /// put there: `/ext/a/a/a` goes into `/ext/a/a` when `/ext/a/a` is moved to
+  /// `/ext`.
+  Future<bool> _deleteEmptied(_Transfer t, List<String> folders) async {
+    for (final folder in folders.reversed) {
+      _throwIfCancelled(t, folder);
+      if (!await _deleteMoved(t, folder)) {
+        _throwIfCancelled(t, folder);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// [beside] is as for [_existingDir].
+  Future<void> _planCopy(
     _Transfer t,
     String fromDir,
     String toDir,
     List<String> dirs,
     List<_Job> jobs,
     String item,
-    _Listing? existing,
+    _Listing? beside,
     bool move,
   ) async {
     dirs.add(toDir);
-    try {
-      final batch = await _client.storageList(
-        ListRequest(path: fromDir),
-        timeout: const Duration(seconds: 30),
-      );
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          _throwIfCancelled(t, fromDir);
-          final from = _join(fromDir, f.name);
-          final to = _join(toDir, f.name);
-          if (f.type == File_FileType.DIR) {
-            final child = await _existingDir(existing, f.name, to);
-            final listed = await _planCopy(
-              t,
-              from,
-              to,
-              dirs,
-              jobs,
-              item,
-              child,
-              move,
-            );
-            if (!listed) return false;
-          } else {
-            jobs.add(_copyJob(t, from, to, f.size, item, existing, move));
-          }
-        }
-      }
-      return true;
-    } on FlipperCancelledException {
-      rethrow;
-    } catch (e) {
+    final existing = await _existingDir(t, beside, toDir);
+    for (final f in await _filesIn(t, fromDir)) {
       _throwIfCancelled(t, fromDir);
-      _transferFailed('list', fromDir, e);
-      return false;
+      final from = _join(fromDir, f.name);
+      final to = _join(toDir, f.name);
+      if (f.type == File_FileType.DIR) {
+        await _planCopy(t, from, to, dirs, jobs, item, existing, move);
+      } else {
+        jobs.add(_copyJob(t, from, to, f.size, item, existing, move));
+      }
     }
   }
 
@@ -1281,16 +1380,14 @@ class FileManagerController extends ChangeNotifier {
     sourceMd5: () => _remoteMd5(from),
     run: (target, onProgress) async {
       final bytes = await _read(t, from, size, (p) => onProgress(p / 2));
-      if (bytes == null) return false;
-      if (!await _write(t, target, bytes, (p) => onProgress(0.5 + p / 2))) {
-        return false;
-      }
-      return !move || await _deleteMoved(t, from);
+      return bytes != null &&
+          await _write(t, target, bytes, (p) => onProgress(0.5 + p / 2));
     },
+    finish: move ? () => _deleteMoved(t, from) : null,
   );
 
-  /// Deletes the source of a file [t] has just moved, asking once more after
-  /// a link drop.
+  /// Deletes the source of a file [t] has just moved, or a folder it has
+  /// emptied, asking once more after a link drop.
   ///
   /// The read and the write before it wait out a reconnect inside flipperlib
   /// and go on, but `storageDelete` has no restart of its own. A drop during
@@ -1330,8 +1427,16 @@ class FileManagerController extends ChangeNotifier {
     t.stopped.future.then((_) => false),
   ]);
 
-  Future<bool> rename(String oldPath, String newPath) async {
+  /// Renames [oldPath] to [newPath] - a move, when that is in another folder -
+  /// and answers whether it did.
+  ///
+  /// Not when the name is taken: the file there would be deleted. #725
+  Future<bool> rename(String oldPath, String newPath) => onOneFlipper(() async {
     try {
+      if (await renameIsTaken(_client, oldPath, newPath)) {
+        _lastFailure = l10n.fmConflictRenameTaken;
+        return false;
+      }
       await _client.storageRename(
         RenameRequest(oldPath: oldPath, newPath: newPath),
         timeout: const Duration(seconds: 30),
@@ -1343,7 +1448,7 @@ class FileManagerController extends ChangeNotifier {
       _notify();
       return false;
     }
-  }
+  });
 
   /// Reads [remotePath] for a receiver outside the app - a drag that landed
   /// elsewhere - alongside whatever else is running. Null when the read failed
@@ -1516,37 +1621,30 @@ class FileManagerController extends ChangeNotifier {
       _transferFailed('save', remoteDir, e);
       return 1;
     }
-    var lost = 0;
+    final List<File> files;
     try {
-      final batch = await _client.storageList(
-        ListRequest(path: remoteDir),
-        timeout: const Duration(seconds: 30),
-      );
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          _throwIfCancelled(t, remoteDir);
-          final childRemote = _join(remoteDir, f.name);
-          final childLocal = '$localDir$sep${f.name}';
-          if (f.type == File_FileType.DIR) {
-            lost += await _planDownload(t, childRemote, childLocal, out);
-          } else {
-            out.add((childRemote, childLocal, f.size));
-          }
-        }
-      }
-    } on FlipperCancelledException {
-      rethrow;
-    } catch (e) {
+      files = await _filesIn(t, remoteDir);
+    } on _LeftOut {
+      return 1;
+    }
+    var lost = 0;
+    for (final f in files) {
       _throwIfCancelled(t, remoteDir);
-      _transferFailed('list', remoteDir, e);
-      lost++;
+      final childRemote = _join(remoteDir, f.name);
+      final childLocal = '$localDir$sep${f.name}';
+      if (f.type == File_FileType.DIR) {
+        lost += await _planDownload(t, childRemote, childLocal, out);
+      } else {
+        out.add((childRemote, childLocal, f.size));
+      }
     }
     return lost;
   }
 
   /// Uploads [localPaths] - files and whole folders from this computer - into
   /// the Flipper's folder [into]. Returns how many files were not skipped, and
-  /// how many could not be written.
+  /// how many could not be written. A folder that is left out whole counts as
+  /// one.
   Future<({int files, int failed})> uploadLocal(
     List<String> localPaths, {
     required String into,
@@ -1557,7 +1655,12 @@ class FileManagerController extends ChangeNotifier {
       upload: true,
       batch: localPaths.length > 1,
       body: (t) async {
-        final here = await _listing(into);
+        final _Listing here;
+        try {
+          here = await _listing(t, into);
+        } on _LeftOut {
+          return (files: 0, failed: localPaths.length);
+        }
         final dirs = <String>[];
         final jobs = <_Job>[];
         final isDir = <String, bool>{};
@@ -1570,16 +1673,24 @@ class FileManagerController extends ChangeNotifier {
             case io.FileSystemEntityType.directory:
               isDir[name] = true;
               if (localPaths.length == 1) _track(t, name, isDir: true);
-              final existing = await _existingDir(here, name, remote);
-              await _planUpload(
-                t,
-                io.Directory(local),
-                remote,
-                dirs,
-                jobs,
-                name,
-                existing,
-              );
+              final itemDirs = <String>[];
+              final itemJobs = <_Job>[];
+              try {
+                await _planUpload(
+                  t,
+                  io.Directory(local),
+                  remote,
+                  itemDirs,
+                  itemJobs,
+                  name,
+                  here,
+                );
+              } on _LeftOut {
+                missing++;
+                continue;
+              }
+              dirs.addAll(itemDirs);
+              jobs.addAll(itemJobs);
             case io.FileSystemEntityType.file:
               isDir[name] = false;
               final size = await io.File(local).length();
@@ -1592,7 +1703,8 @@ class FileManagerController extends ChangeNotifier {
         }
         for (final d in dirs) {
           _throwIfCancelled(t, d);
-          await _mkdirQuietly(d);
+          // Not counted: the files in it fail without it.
+          await _ensureDir(d);
         }
         final outcome = await _runJobs(
           t,
@@ -1609,6 +1721,7 @@ class FileManagerController extends ChangeNotifier {
     );
   }
 
+  /// [beside] is as for [_existingDir].
   Future<void> _planUpload(
     _Transfer t,
     io.Directory localDir,
@@ -1616,16 +1729,16 @@ class FileManagerController extends ChangeNotifier {
     List<String> dirs,
     List<_Job> jobs,
     String item,
-    _Listing? existing,
+    _Listing? beside,
   ) async {
     dirs.add(remoteDir);
+    final existing = await _existingDir(t, beside, remoteDir);
     await for (final entity in localDir.list(followLinks: false)) {
       _throwIfCancelled(t, remoteDir);
       final name = basename(entity.path.replaceAll('\\', '/'));
       final remote = _join(remoteDir, name);
       if (entity is io.Directory) {
-        final child = await _existingDir(existing, name, remote);
-        await _planUpload(t, entity, remote, dirs, jobs, item, child);
+        await _planUpload(t, entity, remote, dirs, jobs, item, existing);
       } else if (entity is io.File) {
         final size = await entity.length();
         jobs.add(_uploadJob(t, entity.path, remote, size, item, existing));

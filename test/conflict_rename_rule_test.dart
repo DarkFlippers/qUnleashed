@@ -14,11 +14,13 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 void main() {
-  /// The dialog, already in rename mode for one conflicting file.
+  /// The dialog, already in rename mode for one conflicting file, with [more]
+  /// to follow.
   Future<void> openRename(
     WidgetTester tester, {
     List<String> siblings = const [],
     String conflicting = 'gate.sub',
+    String? more,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -32,12 +34,13 @@ void main() {
               destination: '/ext',
               items: 1,
               conflicts: [
-                FileConflict(
-                  name: conflicting,
-                  size: 10,
-                  existingSize: 20,
-                  siblings: siblings.toSet(),
-                ),
+                for (final name in [conflicting, ?more])
+                  FileConflict(
+                    name: name,
+                    size: 10,
+                    existingSize: 20,
+                    siblings: siblings.toSet(),
+                  ),
               ],
             ),
             child: const Text('open'),
@@ -67,6 +70,33 @@ void main() {
     await openRename(tester, siblings: const ['taken.sub']);
 
     await tester.enterText(find.byType(TextField), 'taken.sub');
+    await tester.pump();
+
+    expect(find.text('A file with this name already exists'), findsOneWidget);
+  });
+
+  // One file to the card, so the write would replace it. #725
+  testWidgets('refuses a name that is taken in another case', (tester) async {
+    await openRename(tester, siblings: const ['taken.sub', 'gate (2).sub']);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'gate (3).sub',
+    );
+
+    await tester.enterText(find.byType(TextField), 'taken.SUB');
+    await tester.pump();
+
+    expect(find.text('A file with this name already exists'), findsOneWidget);
+  });
+
+  testWidgets('refuses the name chosen for the file before it', (tester) async {
+    await openRename(tester, more: 'gate.sub');
+    await tester.enterText(find.byType(TextField), 'New.sub');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'new.SUB');
     await tester.pump();
 
     expect(find.text('A file with this name already exists'), findsOneWidget);

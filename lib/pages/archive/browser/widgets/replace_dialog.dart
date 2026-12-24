@@ -95,13 +95,17 @@ class _ReplaceFilesDialogState extends State<ReplaceFilesDialog> {
     return parent.isEmpty ? '' : '$parent/';
   }
 
+  /// Blind to case: to the card, `a.txt` and `A.txt` are one file.
   bool _isTaken(String name) {
-    if (_conflict.siblings.contains(name)) return true;
-    final path = '${_folderOf(_conflict.name)}$name';
+    if (_conflict.siblings.contains(name.toLowerCase())) return true;
+    final path = '${_folderOf(_conflict.name)}$name'.toLowerCase();
     for (var i = 0; i < _choices.length; i++) {
       final chosen = _choices[i].newName;
       if (chosen == null) continue;
-      if ('${_folderOf(widget.conflicts[i].name)}$chosen' == path) return true;
+      if ('${_folderOf(widget.conflicts[i].name)}$chosen'.toLowerCase() ==
+          path) {
+        return true;
+      }
     }
     return false;
   }

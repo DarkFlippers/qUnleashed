@@ -637,31 +637,17 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (cb == null) return;
     final into = _ctrl.path;
     setState(() => _clipboard = null);
-    var failures = 0;
+    var pasted = (failed: 0, skipped: 0);
     FlipperCancelledException? cancelled;
     try {
-      await _ctrl.onOneFlipper(() async {
-        final toCopy = <RemoteEntry>[];
-        for (final item in cb.items) {
-          final dest = _ctrl.childPath(item.name, folder: into);
-          // Skip a no-op paste into the item's own source folder.
-          if (dest == item.path) {
-            failures++;
-            continue;
-          }
-          // Ask for a rename first. If the Flipper refuses it, copy the item
-          // and delete the original.
-          if (cb.isCut && await _ctrl.rename(item.path, dest)) continue;
-          toCopy.add(item);
-        }
-        if (toCopy.isEmpty) return;
-        failures += await _ctrl.copyInto(
-          toCopy,
-          into: into,
-          move: cb.isCut,
-          resolve: _askReplace,
-        );
-      });
+      pasted = cb.isCut
+          ? await _ctrl.moveInto(cb.items, into: into, resolve: _askReplace)
+          : await _ctrl.copyInto(
+              cb.items,
+              into: into,
+              move: false,
+              resolve: _askReplace,
+            );
     } on FlipperCancelledException catch (e) {
       cancelled = e;
     }
@@ -669,18 +655,21 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (!mounted) return;
     if (cancelled != null) {
       _notifyCancelled(cancelled);
-    } else if (failures == 0) {
+    } else if (pasted.failed == 0) {
+      final done = cb.items.length - pasted.skipped;
+      // Nothing to say when every item was skipped: the user just chose that.
+      if (done == 0) return;
       context.showNotification(
         cb.isCut
-            ? context.l10n.fmMovedMany(cb.items.length)
-            : context.l10n.fmCopiedMany(cb.items.length),
+            ? context.l10n.fmMovedMany(done)
+            : context.l10n.fmCopiedMany(done),
         type: QNotificationType.good,
       );
     } else {
       context.showNotification(
         cb.isCut
-            ? _because(context.l10n.fmMoveFailedCount(failures))
-            : _because(context.l10n.fmCopyFailedCount(failures)),
+            ? _because(context.l10n.fmMoveFailedCount(pasted.failed))
+            : _because(context.l10n.fmCopyFailedCount(pasted.failed)),
         type: QNotificationType.error,
       );
     }

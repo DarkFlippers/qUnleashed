@@ -35,6 +35,10 @@ class _SpyController extends ArchiveController {
   @override
   String? get lastFailure => failure;
 
+  /// The one name another key has.
+  @override
+  bool isNameTaken(ArchiveKey key, String name) => name == 'garage';
+
   @override
   Future<void> renameKey(ArchiveKey key, String newName) async {
     renames.add(newName);
@@ -160,6 +164,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.renames, isEmpty);
+  });
+
+  testWidgets('cannot confirm the name of another key', (tester) async {
+    await openPrompt(tester);
+
+    await tester.enterText(find.byType(TextField), 'garage');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Rename').last);
+    await tester.pumpAndSettle();
+
+    expect(controller.renames, isEmpty);
+    expect(find.text('A file with this name already exists'), findsOneWidget);
   });
 
   // The rule the prompt carries, through the shared dialog: a name the device

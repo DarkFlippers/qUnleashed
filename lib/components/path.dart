@@ -196,6 +196,29 @@ String dirname(String path) {
   return slash < 0 ? '' : path.substring(0, slash);
 }
 
+/// [path] on the Flipper, spelled one way for every name the card has for it.
+///
+/// Two paths with the same answer are one file there: the card is blind to
+/// case, `/any` is another name for `/ext` (`storage_get_data` in the
+/// firmware), and `/int` is its folder `.int` (`storage_process_alias`). Older
+/// firmware kept `/int` on a storage of its own, so there `/int/a` and
+/// `/ext/.int/a` are two files. Use a match only as a reason to leave a file
+/// alone.
+///
+/// For comparing. A request is sent the path as it was listed. #725
+String devicePathKey(String path) {
+  final lower = path.toLowerCase();
+  for (final (alias, folder) in const [
+    ('/any', '/ext'),
+    ('/int', '/ext/.int'),
+  ]) {
+    if (lower == alias || lower.startsWith('$alias/')) {
+      return '$folder${lower.substring(alias.length)}';
+    }
+  }
+  return lower;
+}
+
 /// Why a name the user typed cannot be written to the Flipper, or null when
 /// nothing is.
 ///

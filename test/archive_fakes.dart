@@ -379,12 +379,23 @@ typedef MountedArchive = ({
   ArchiveSortSettings sortSettings,
 });
 
+/// The archive's storage with its root resolved, the device folder wiped and
+/// the device name written, ready for a test to put its local files in.
+Future<ArchiveStorage> freshArchiveStorage() async {
+  final storage = ArchiveStorage();
+  await storage.resolveRootDir();
+  final device = storage.deviceDir(archiveTestDevice);
+  if (device.existsSync()) device.deleteSync(recursive: true);
+  await storage.writeLastDeviceName(archiveTestDevice);
+  return storage;
+}
+
 /// Brings up an archive controller over [client] and pumps [page] on it.
 ///
 /// Written out by hand, with small differences, in every archive test that
-/// pumped a page (#376). The disk half alone is still hand-written where no
-/// page is mounted - `archive_partial_walk_test.dart` and
-/// `archive_sync_link_drop_test.dart`. It runs inside [WidgetTester.runAsync]
+/// pumped a page (#376). [freshArchiveStorage] is the disk half alone, still
+/// hand-written in `archive_partial_walk_test.dart` and
+/// `archive_sync_link_drop_test.dart`. This function runs inside [WidgetTester.runAsync]
 /// for the reason [runUntil] gives, and a test that skips that hangs at
 /// `initialize()` until the timeout rather than failing.
 ///
@@ -408,14 +419,10 @@ Future<MountedArchive> mountArchivePage(
   page,
   Future<void> Function(ArchiveStorage storage)? seed,
 }) async {
-  final storage = ArchiveStorage();
   final settings = ArchiveSortSettings();
   late ArchiveController controller;
   await tester.runAsync(() async {
-    await storage.resolveRootDir();
-    final device = storage.deviceDir(archiveTestDevice);
-    if (device.existsSync()) device.deleteSync(recursive: true);
-    await storage.writeLastDeviceName(archiveTestDevice);
+    final storage = await freshArchiveStorage();
     await seed?.call(storage);
     controller = ArchiveController(client: client, storage: storage);
     await controller.initialize();
