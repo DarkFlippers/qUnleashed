@@ -19,6 +19,7 @@ import 'pick_follow.dart';
 import 'tile_http_client.dart';
 import '../../../components/icon.dart';
 import '../../../components/navigation.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../components/archive/models/pin.dart';
 import '../../../components/filelist/empty_view.dart';
 

@@ -5,7 +5,8 @@
 // get there. Pure: options in, options mutated, nothing of `Telemetry`'s own
 // state touched - which is why these are top-level functions rather than
 // methods.
-import 'package:flutter/material.dart' show ButtonStyleButton;
+import 'package:flutter/material.dart'
+    show ButtonStyleButton, Image, RawImage, RawMagnifier;
 import 'package:flutter_map/flutter_map.dart' show FlutterMap;
 import 'package:re_editor/re_editor.dart' show CodeEditor;
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -173,7 +174,8 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   // session ends or an hour is up. There is no option to send only the buffer:
   // `BufferCaptureStrategy.convert` on Android, `startFullReplay` on iOS. What
   // makes that an acceptable thing to offer is the masking below, which runs at
-  // capture time - the buffer never holds tag bytes to begin with - and §1's
+  // capture time - the buffer never holds tag bytes to begin with, and
+  // `ScreenRecording` has what else it could be told from - and §1's
   // switch, which starts off and is how a user says yes to it. The user is told
   // in two places, `diagnosticsConsentRecording` and
   // `diagnosticsReplaySubtitle`, and a change to the masks has to keep both
@@ -188,40 +190,37 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   //
   // **Native-backed, so this is Android and iOS only.** `ReplayIntegration`
   // gates on `supportsReplay`, so the four desktop targets record nothing
-  // whatever these say.
+  // whatever these say. Nor does an iOS below 17:
+  // `DiagnosticsSettings.replaySupported`.
   options.replay.onErrorSampleRate = plan.shareReplay ? 1.0 : 0.0;
   options.replay.sessionSampleRate = 0.0;
 
   // §6.4's gate, and the whole reason replay could not simply be switched on.
   //
   // `maskAllText` and `maskAllImages` are both true by default and neither
-  // reaches any of the three surfaces below. `buildMaskingConfig` adds rules
-  // for `Text`, `EditableText` and `RichText`, and one for `Image` that spares
-  // root-bundle assets. (`maskAllText`'s own dartdoc says "only `Text` and
+  // reaches any of the surfaces below. `buildMaskingConfig` adds rules for
+  // `Text`, `EditableText` and `RichText`, and one for `Image` that spares
+  // root-bundle assets; a `CustomPainter` or a `RenderBox` that draws its own
+  // glyphs is none of them. (`maskAllText`'s own dartdoc says "only `Text` and
   // `EditableText`" and is stale; the config is the source of truth. Read it
   // and not the doc when adding a surface - a `SelectableText` dump is already
   // covered by the `RichText` rule, a painted one is not.)
   //
-  // The defaults do not reach any of this. `buildMaskingConfig` adds rules for
-  // `Text`, `EditableText` and `RichText`, and one for `Image` that spares
-  // root-bundle assets; a `CustomPainter` or a `RenderBox` that draws its own
-  // glyphs is none of them. (`maskAllText`'s own dartdoc says "only `Text` and
-  // `EditableText`" and is stale; read the config, not the doc.)
-  //
-  // **Four rules and not a list of seven, because the list was the problem.**
+  // **A marker and not a list of seven types, because the list was the problem.**
   // Two of those seven were found only on a second review pass, and the
   // mechanism that would have caught them is not statically visible:
   // `CodeEditor` is a `StatefulWidget` whose `RenderBox` is built inside a
   // private `State`. Worse, masking by render mechanism was wrong in **both**
   // directions - the net `mask<RawImage>()` caught every `QIcon` in the app,
   // because an icon is a `RawImage` here, so a replay came back with grey
-  // boxes where the chrome was; meanwhile the paint tool's canvas, a
+  // boxes where the chrome was (it is back below, now that an icon says it may
+  // be seen); meanwhile the paint tool's canvas, a
   // `CustomPaint` over the user's own artwork, was not masked at all.
   //
-  // So the app declares it instead. `SensitiveSurface` is mixed into
-  // `HexTable`, `RemoteScreen`, `PlotterView`, `CanvasView` and
-  // `ProjectPreview`, where the next author will see it, and that file carries
-  // the reasoning. The three from packages keep a type rule each:
+  // So the app declares it instead. `SensitiveSurface` is mixed into the
+  // widgets themselves - `HexTable`, `RemoteScreen`, `PlotterView` - where the
+  // next author will see it, and that file carries the reasoning. The three
+  // from packages keep a type rule each:
   //
   // - `FlutterMap` carries the user's own position, auto-centred, with
   //   GPS-tagged capture pins on it. The whole widget and not its tile layer:
@@ -249,10 +248,9 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   //
   // Per-call `// ignore:` and not `ignore_for_file:`, which would silently
   // remove the wall that leaves `attachViewHierarchy` alone a few lines above,
-  // turning an enforced decision into stale advice. Trailing, so it costs four
-  // lines rather than eight.
+  // turning an enforced decision into stale advice.
   //
-  // **No `description:` argument, deliberately.** Left out, the SDK defaults it
+  // **No `description:` argument on these, deliberately.** Left out, the SDK defaults it
   // to the literal `'mask'` (or `'unmask'`), and `privacy.toJson()` is public
   // and emits `'<name>: <description>'` - so a test can assert the *decision*
   // over public API. With a description of our own it cannot: `mask<T>()` and
@@ -277,6 +275,11 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.privacy.mask<FlutterMap>(); // ignore: experimental_member_use
   options.privacy.mask<CodeEditor>(); // ignore: experimental_member_use
   options.privacy.mask<TerminalView>(); // ignore: experimental_member_use
+
+  // The glass over a text field while its cursor is dragged, on both phones:
+  // an enlarged copy of the text under it, drawn by a filter somewhere other
+  // than where that text is masked.
+  options.privacy.mask<RawMagnifier>(); // ignore: experimental_member_use
 
   // §6.4's gate the other way round, and the reason the feature was unusable.
   //
@@ -332,6 +335,25 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.privacy.unmask<VisibleSurface>(); // ignore: experimental_member_use
   options.privacy
       .unmask<ButtonStyleButton>(); // ignore: experimental_member_use
+
+  // The walk stops at a `QIcon`, which is above its own `RawImage`, and never
+  // gets to this. A `RawImage` nobody vouched for is a picture of something:
+  // the one that was missed is the picture under a dragged file, which has its
+  // name on it and is put on screen by a package, from a class that cannot be
+  // named here. One inside an `Image` is the app's own: the SDK's rule for
+  // those lets only a picture from the app's assets get this far.
+  //
+  // This one has a `description`, since the SDK's own for a callback says only
+  // that it is one. Neither says what it decides: `test/replay_masks_test.dart`
+  // runs it.
+  // ignore: experimental_member_use
+  options.privacy.maskCallback<RawImage>((element, _) {
+    if (element.findAncestorWidgetOfExactType<Image>() != null) {
+      // ignore: experimental_member_use
+      return SentryMaskingDecision.continueProcessing;
+    }
+    return SentryMaskingDecision.mask; // ignore: experimental_member_use
+  }, description: 'mask unless in an Image');
 
   // Off, and not because it is unwanted. Frame timings need
   // `SentryWidgetsFlutterBinding`, and `_initCore` installs Flutter's own -

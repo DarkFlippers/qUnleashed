@@ -131,7 +131,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
     super.dispose();
   }
 
-  bool get _onPad => HexPad.replacesKeyboardOn(Theme.of(context).platform);
+  bool get _onPad => HexPad.replacesKeyboard(context);
 
   /// The card in the source shown; null until there is one.
   MfcIdentity? get _identity => switch (_source) {
@@ -288,7 +288,7 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: padUp ? _closePad : null,
-                      child: _cardStep(HexPad.replacesKeyboardOn(platform)),
+                      child: _cardStep(),
                     ),
                   ),
                   if (padUp) HexPadDock(controller: _uidCells),
@@ -304,11 +304,11 @@ class _ReaderKeyWizardPageState extends State<ReaderKeyWizardPage> {
 
   /// Step 1, rebuilt as the UID is typed: it decides Start and what the
   /// screen shows.
-  Widget _cardStep(bool onPad) => ListenableBuilder(
+  Widget _cardStep() => ListenableBuilder(
     listenable: Listenable.merge([_uid, _uidCells]),
     builder: (context, _) => _CardStep(
       controller: _uid,
-      uidCells: onPad ? _uidCells : null,
+      uidCells: _onPad ? _uidCells : null,
       onOpenPad: _openPad,
       onRollUid: _rollUid,
       // Read at the key press, not at the last build: a hardware Enter can
@@ -674,6 +674,8 @@ class _UidField extends StatelessWidget {
     return TextField(
       controller: controller,
       autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
       textCapitalization: TextCapitalization.characters,
       style: const TextStyle(
         fontFamily: 'monospace',

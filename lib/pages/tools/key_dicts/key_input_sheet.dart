@@ -23,8 +23,8 @@ typedef KeyInput = ({String key, bool top});
 ///
 /// On Android and iOS, phones and tablets alike, the key is typed on a hex pad
 /// into one cell per digit, so it cannot hold anything but hex or run past its
-/// length; see `HexCells`. On a desktop, which has a keyboard, it is a text
-/// field read by [parseKeyInput].
+/// length; see `HexCells`. On a desktop, which has a keyboard, and on a phone
+/// whose screen is being recorded, it is a text field read by [parseKeyInput].
 Future<KeyInput?> showKeyInputSheet(
   BuildContext context, {
   required KeyDictKind kind,
@@ -173,7 +173,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     );
   }
 
-  /// The key as a text field, for a desktop's keyboard.
+  /// The key as a text field, where [HexPad.replacesKeyboard] is false.
   Widget _fieldInput({
     required String? error,
     required String? helper,
@@ -186,6 +186,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
       autofocus: true,
       autocorrect: false,
       enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
       textCapitalization: TextCapitalization.characters,
       onChanged: (_) => setState(() {}),
       onSubmitted: (_) => _submit(pad: false),
@@ -210,7 +211,7 @@ class _KeyInputSheetState extends State<_KeyInputSheet> {
     final colors = context.appColors;
     final l10n = context.l10n;
     final total = widget.kind.keyChars;
-    final pad = HexPad.replacesKeyboardOn(Theme.of(context).platform);
+    final pad = HexPad.replacesKeyboard(context);
 
     final String? key;
     final int digits;

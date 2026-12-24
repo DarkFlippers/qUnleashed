@@ -15,11 +15,16 @@ import 'package:flutter/widgets.dart';
 /// a surface is sensitive is not a property the analyzer can see: `CodeEditor`
 /// is a `StatefulWidget` whose `RenderBox` is built inside a private `State`,
 /// and the alternative of masking by render mechanism is wrong in both
-/// directions. `mask<RawImage>()` caught every [QIcon] in the app - icons are
+/// directions. `mask<RawImage>()` caught every `QIcon` in the app - icons are
 /// `RawImage` here - so a replay came back with grey boxes where the chrome
 /// was, while the paint tool's canvas, a `CustomPaint` over the user's own
 /// artwork, went unmasked. "Does this show device or user content" is
-/// knowledge only the page has.
+/// knowledge only the page has. (A `RawImage` is masked again now that `QIcon`
+/// says it may be seen: the rule is a net under this list, not instead of it.)
+///
+/// **The mask is a rectangle where the layout puts the widget.** What is drawn
+/// outside of that, or can be told from where the screen was touched, needs
+/// more than this: `ScreenRecording` has the two cases there are.
 ///
 /// Mixed into an app-owned widget, so every use of it is covered rather than
 /// every use the author remembered. For a widget from a package, which cannot
@@ -39,7 +44,7 @@ mixin SensitiveSurface on Widget {}
 /// a second review pass. A surface nobody thought of stays masked under this
 /// arrangement. The failure mode is a duller replay, not a card dump.
 ///
-/// Two kinds of thing carry it, and they are not the same claim:
+/// Three kinds of thing carry it, and they are not the same claim:
 ///
 ///  * **Chrome** - a label that is a translated constant. `_BottomTab` in
 ///    `app/nav_bar.dart` carries it, and so does `_RailText` beside it, the
@@ -54,6 +59,8 @@ mixin SensitiveSurface on Widget {}
 ///    through `_DeviceSubtitle` and `FlipperInfoLine`. Not chrome: content,
 ///    looked at and accepted. `telemetry/scrub.dart` stopped redacting the
 ///    same facts from the log and event channels in the same change.
+///  * **The app's own pictures** - `QIcon` and `FlipperScreenAnimation`, which
+///    draw with a `RawImage`, masked for everyone who does not say so.
 ///
 /// What it must **not** go on, and the first entry is the one that will be
 /// tempting: **a recovered MIFARE key or a card UID.** `diagnosticsShareSubtitle`

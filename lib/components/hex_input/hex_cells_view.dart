@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/theme.dart';
+import '../sensitive_surface.dart';
 import 'hex_input_controller.dart';
 
 /// [controller]'s cells as a grid of one cell per hex digit, in groups of
 /// [group] - four, as the key dictionaries print a key; two, the bytes of a
 /// UID - with the cursor's cell outlined, none once the cursor is past the
 /// last. A tap on a cell puts the cursor there, and calls [onTap].
-class HexCellsView extends StatelessWidget {
+class HexCellsView extends StatelessWidget with SensitiveSurface {
   const HexCellsView({
     super.key,
     required this.controller,

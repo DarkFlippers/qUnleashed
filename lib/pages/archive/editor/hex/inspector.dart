@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../components/clipboard.dart';
+import '../../../../components/sensitive_surface.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../theme/theme.dart';
 import '../style.dart';
@@ -15,7 +16,7 @@ import 'style.dart';
 
 /// Reads the bytes at the cursor as every common number type, and sums up the
 /// selection.
-class HexInspector extends StatefulWidget {
+class HexInspector extends StatefulWidget with SensitiveSurface {
   const HexInspector({super.key, required this.document, this.onClose});
 
   final HexDocument document;

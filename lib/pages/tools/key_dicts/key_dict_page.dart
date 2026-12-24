@@ -11,6 +11,7 @@ import '../../../components/menu.dart';
 import '../../../components/navigation.dart';
 import '../../../components/notification.dart';
 import '../../../components/selection.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../services/guarded.dart';
 import '../../../services/key_dicts/key_dict_document.dart';
 import '../../../services/localization/l10n.dart';
@@ -1134,22 +1135,28 @@ class _KeyDictPageState extends State<KeyDictPage>
       if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
       // No drag handles under a filter: a row dropped between two others that
       // are not next to each other in the list has no position to go to.
-      return ListView.builder(
-        padding: const EdgeInsets.only(bottom: 88),
-        itemCount: shown.length,
-        itemBuilder: (_, n) => row(shown[n], reorderable: false),
+      return SensitiveSurfaceBox(
+        child: ListView.builder(
+          padding: const EdgeInsets.only(bottom: 88),
+          itemCount: shown.length,
+          itemBuilder: (_, n) => row(shown[n], reorderable: false),
+        ),
       );
     }
 
-    return ReorderableListView.builder(
-      buildDefaultDragHandles: false,
-      padding: const EdgeInsets.only(bottom: 88),
-      itemCount: entries.length,
-      onReorderItem: _controller.move,
-      // The same list while the Flipper is away, without its handles:
-      // another kind of list in its place would start again from the top,
-      // at every drop of the link and every return.
-      itemBuilder: (_, i) => row(i, reorderable: editable),
+    // Masked whole, as every list of keys here is: one line of text at a time,
+    // a mask is only as good as its position.
+    return SensitiveSurfaceBox(
+      child: ReorderableListView.builder(
+        buildDefaultDragHandles: false,
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: entries.length,
+        onReorderItem: _controller.move,
+        // The same list while the Flipper is away, without its handles:
+        // another kind of list in its place would start again from the top,
+        // at every drop of the link and every return.
+        itemBuilder: (_, i) => row(i, reorderable: editable),
+      ),
     );
   }
 
@@ -1195,33 +1202,35 @@ class _KeyDictPageState extends State<KeyDictPage>
         if (_matches(key)) key,
     ];
     if (shown.isEmpty) return _Hint(l10n.keyDictsNoMatch);
-    return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 88),
-      itemCount: shown.length,
-      itemBuilder: (_, n) {
-        final key = shown[n];
-        final mine = yours.contains(key);
-        return _Hovered(
-          builder: (context, hovered) => ListTile(
-            dense: true,
-            title: _KeyText(groupKey(key)),
-            subtitle: mine ? _Tag(l10n.keyDictsInUser) : null,
-            trailing: _showOnHover(
-              hovered,
-              IconButton(
-                tooltip: l10n.keyDictsAddToUser,
-                icon: const Icon(Icons.playlist_add),
-                onPressed:
-                    mine ||
-                        _controller.document == null ||
-                        !_controller.connected
-                    ? null
-                    : () => _addBuiltIn(key),
+    return SensitiveSurfaceBox(
+      child: ListView.builder(
+        padding: const EdgeInsets.only(bottom: 88),
+        itemCount: shown.length,
+        itemBuilder: (_, n) {
+          final key = shown[n];
+          final mine = yours.contains(key);
+          return _Hovered(
+            builder: (context, hovered) => ListTile(
+              dense: true,
+              title: _KeyText(groupKey(key)),
+              subtitle: mine ? _Tag(l10n.keyDictsInUser) : null,
+              trailing: _showOnHover(
+                hovered,
+                IconButton(
+                  tooltip: l10n.keyDictsAddToUser,
+                  icon: const Icon(Icons.playlist_add),
+                  onPressed:
+                      mine ||
+                          _controller.document == null ||
+                          !_controller.connected
+                      ? null
+                      : () => _addBuiltIn(key),
+                ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

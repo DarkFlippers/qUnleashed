@@ -33,14 +33,17 @@ import 'ratchet.dart';
 /// qUnleashed release version from the update feed, or a download
 /// percentage. Never the Flipper's own name.
 /// `lib/components` - `_DeviceSubtitle`, the Flipper's name under the app bar
-/// title.
+/// title; `QIcon`, a picture from the app's assets or an app's own icon; and
+/// `FlipperScreenAnimation`, which plays an animation from the app's assets
+/// and never shows the connected Flipper's screen. The last two draw with a
+/// `RawImage`, which is masked for everyone who does not say so.
 /// `lib/pages/devices` - `FlipperInfoLine`, the label/value row the device
 /// info card and the full-info sheet are built from, so the whole `device
 /// info` map the firmware answers with. That one is open-ended by nature: the
 /// decision was the dump, not a reviewed field list.
 const Map<String, int> kBudget = {
   'app': 2,
-  'components': 1,
+  'components': 3,
   'pages/devices': 1,
 };
 

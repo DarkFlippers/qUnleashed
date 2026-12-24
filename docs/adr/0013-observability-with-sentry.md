@@ -17,7 +17,8 @@ SDK discards unless a failure arrives. The first one sends the last 30 seconds
 of it and then everything that follows, until the session ends or an hour is
 up; no option sends only the buffer. What makes that acceptable to offer
 is that the masks in §6.4 run **at capture time**, so the buffer never holds
-card bytes, a key, a capture or a location to begin with; what makes it honest
+card bytes, a key, a capture or a location to begin with - and that §6.4 looks
+after what a masked one could still be told from; what makes it honest
 is that `diagnosticsReplaySubtitle` and §1's notice both say so in those terms,
 rather than letting a user infer "errors only" means "recorded only then".
 
@@ -28,9 +29,9 @@ the device, into the same cache measured discarding error events under load
 captured that day), buying nothing the buffered minute before a failure does
 not already carry.
 
-**Replay is Android and iOS only.** `ReplayIntegration` gates on
+**Replay is Android and iOS 17 only.** `ReplayIntegration` gates on
 `supportsReplay`, so the four desktop targets and web record nothing whatever
-the rates say. The Diagnostics row is therefore dropped on those platforms
+the rates say; below iOS 17 it would, and §6.4 has why it may not. The Diagnostics row is therefore dropped on those platforms
 (`DiagnosticsSettings.replaySupported`), which is the same judgement that
 drops it when sharing is off: a switch that does nothing is worse than no
 switch, and here it also promised a recording that never happens. Restarting
@@ -680,8 +681,12 @@ gate it.
      recorded the user's own position, auto-centred, with GPS-tagged pins on
      it, while §1's notice promised their location is never sent.
    - `RawImage` itself, as the net under the mechanism rather than another
-     inventory only as good as its last reader. In this app a raw image is
-     device or user content by construction.
+     inventory only as good as its last reader. It was taken out again,
+     because an icon is a `RawImage` in this app and every one came back as a
+     box, and is back since the icons vouch for themselves: `QIcon` carries
+     `VisibleSurface`, and a raw image nobody vouched for is masked. What it
+     caught on its return is the picture under a dragged file, which has the
+     file's name on it.
 
    Masked by enclosing type rather than per surface, and `WidgetFilter`
    stops descending on a mask decision, so a new widget inside any of them is
@@ -696,7 +701,9 @@ gate it.
    `unmask` is the worst available outcome, because it applies to the subtree
    and short-circuits later rules, so it would defeat `maskAllText` inside the
    hex table too. The assertion now reads `privacy.toJson()`, which is public
-   and carries the SDK's own `'mask'`/`'unmask'` description.
+   and carries the SDK's own `'mask'`/`'unmask'` description. The rule for a
+   `RawImage` decides case by case and has a description of ours, so what that
+   one does is `test/replay_masks_test.dart`'s to say.
 
    **The blanket also made the feature unusable, and that is the amendment.**
    `maskAllText` reaches every `Text` in the app, so the first replays to
@@ -711,8 +718,8 @@ gate it.
    the enumeration this section already rejected once, and it fails the wrong
    way round: a `Text` nobody thought of ships a card dump. Under an unmask
    list the same oversight is a grey box. What carries the marker today is
-   the nav bar's bottom tab, the app bar's device subtitle and
-   `FlipperInfoLine` - so a Flipper's name, its serial, its BLE MAC and the
+   the nav bar's bottom tab, the side bar's names, the app bar's device
+   subtitle, the app's own pictures and `FlipperInfoLine` - so a Flipper's name, its serial, its BLE MAC and the
    rest of `device info` are legible, matching §6.2's half of the same
    decision. The app bar *title* is deliberately not unmasked: seven of its
    sixteen call sites pass something that is not a constant - a filename
@@ -832,9 +839,38 @@ gate it.
    because the symptom was replay quota in a console, which no count can see.
    `test/capture_exception_budget_test.dart` counts what can restore it.
 
-   Two things this gate still owes. **No surface has been checked in a
-   recorded replay on a device** - the test proves the rules the options block
-   recorded, not what the SDK does with them. And there is **no runtime
+   **A mask is a rectangle where the layout says a widget is, and three things
+   go around one.** Found on 2026-12-24 by looking at thirteen recordings:
+
+   - *Content drawn somewhere else.* Android stretches a list pulled past its
+     end with a shader, which the render tree the masks are placed by knows
+     nothing about: in a recording from 0.19.0 half of every key in Key
+     Dictionaries stands beside its mask. `AppScrollBehavior` has no stretch
+     while the screen is recorded, and a list of keys has one mask over the
+     whole of it. The glass that enlarges the text under a dragged cursor is
+     the same thing done by a filter, and is masked.
+   - *Content drawn as a picture*, which is the `RawImage` rule above.
+   - *Content that was never on the screen.* A recording holds where every
+     touch landed, 114 of them in the one above, and a hex pad's keys do not
+     move: the touches spell a typed key out whatever is painted over the pad.
+     So while the screen is recorded there are no digits to touch, and hex is
+     typed on the phone's own keyboard, whose touches the app is not given. On
+     iOS that is so only from 17, where the keyboard became a process of its
+     own, so below 17 nothing is recorded:
+     `DiagnosticsSettings.replaySupported`.
+
+   What the touches still say is what the user pressed in the app and the line
+   a finger drew: the strokes of a drawing in Pixel Draw, whose canvas is
+   masked, can be read back from them.
+
+   `test/replay_masks_test.dart` runs the SDK's own `WidgetFilter` with these
+   rules over real widgets, so what the rules come to is tested and not only
+   that they are there. It cannot show a stretch: a test has no shaders, and
+   Flutter falls back to a transform the masks do follow.
+
+   Two things this gate still owes. **The hex editor and the remote-desktop
+   screen have not been looked for in a recording**, which §1 asks for: nobody
+   wrote down whether the thirteen had either in them. And there is **no runtime
    signal** if a rule stops matching: every SDK diagnostic about masking and
    capture is behind `RuntimeChecker.kDebugMode` and compiled out of release,
    so a mask that silently stops applying, or a missing

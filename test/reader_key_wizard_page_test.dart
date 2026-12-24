@@ -18,6 +18,7 @@ import 'package:qunleashed/components/hex_slots.dart';
 import 'package:qunleashed/components/icon.dart';
 import 'package:qunleashed/components/info_panel.dart';
 import 'package:qunleashed/components/key_cap.dart';
+import 'package:qunleashed/components/screen_recording.dart';
 import 'package:qunleashed/components/step_strip.dart';
 import 'package:qunleashed/pages/tools/mifare/card_reader.dart';
 import 'package:qunleashed/pages/tools/mifare/mfc_dump.dart';
@@ -422,6 +423,20 @@ void main() {
       variant: _everyInput,
     );
   }
+
+  // The touches are in the recording too, and the pad's keys do not move.
+  testWidgets('a UID is typed on the phone\'s keyboard while the screen is '
+      'recorded', (tester) async {
+    final harness = _Harness();
+    await tester.pumpWidget(ScreenRecording(on: true, child: harness.page()));
+
+    expect(find.byType(HexCellsView), findsNothing);
+    await tester.enterText(find.byType(TextField), '04A1B2C3');
+    await tester.pump();
+
+    expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);
+    expect(find.byType(HexPad), findsNothing);
+  }, variant: TargetPlatformVariant.mobile());
 
   testWidgets('the UID counts its digits, and Start waits for all of them', (
     tester,

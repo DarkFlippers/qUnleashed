@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/dialogs/confirm.dart';
 import '../../../components/progress_button.dart';
+import '../../../components/sensitive_surface.dart';
 import '../../../theme/theme.dart';
 import 'cuid_dict_format.dart';
 import '../../../services/storage/key_dict_storage.dart';
@@ -228,7 +229,8 @@ class _SourceHeader extends StatelessWidget {
   }
 }
 
-class _CardBlock extends StatelessWidget {
+/// One card's results: its UID, and the keys found for it.
+class _CardBlock extends StatelessWidget with SensitiveSurface {
   const _CardBlock({required this.cuidHex, required this.entries});
 
   /// Null for entries no card can be attributed to; the block then renders

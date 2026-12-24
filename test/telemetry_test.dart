@@ -609,7 +609,10 @@ void main() {
     // short of the upstream API - but it can pin the shape, so a careless edit
     // does not silently hide the row on a phone, or show it on a desktop where
     // applying a rate would cost an uninterruptible native close.
-    tearDown(() => debugDefaultTargetPlatformOverride = null);
+    tearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      DiagnosticsSettings.debugIosVersion = null;
+    });
 
     test('is the two platforms the recorder exists on', () {
       for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
@@ -620,6 +623,38 @@ void main() {
           reason: '$platform',
         );
       }
+    });
+
+    test('but not on an iOS whose keyboard is part of the app', () async {
+      SharedPreferences.setMockInitialValues(answeredYes);
+      final settings = DiagnosticsSettings();
+      addTearDown(settings.dispose);
+      await settings.load();
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      for (final (version, apart) in [
+        ('Version 15.8.4 (Build 19H390)', false),
+        ('Version 16.7.12 (Build 20H364)', false),
+        ('Version 17.0 (Build 21A329)', true),
+        ('Версія 27.2.1 (Складання 25C80)', true),
+        // Nothing to go by is not a yes.
+        ('', false),
+      ]) {
+        DiagnosticsSettings.debugIosVersion = version;
+        expect(DiagnosticsSettings.replaySupported, apart, reason: version);
+        expect(settings.shareReplay, apart, reason: version);
+      }
+    });
+
+    test('and a yes stored where it could is no yes where it cannot', () async {
+      SharedPreferences.setMockInitialValues(answeredYes);
+      final settings = DiagnosticsSettings();
+      addTearDown(settings.dispose);
+      await settings.load();
+      expect(settings.shareReplay, isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      expect(settings.shareReplay, isFalse);
+      expect(settings.shareLogs, isTrue, reason: 'the rest of the yes stands');
     });
 
     test('and nowhere else', () {
