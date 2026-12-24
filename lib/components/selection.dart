@@ -105,7 +105,7 @@ mixin ListSelection<T extends StatefulWidget> on State<T> {
   /// Stops selecting, and is safe to call once the page has gone.
   ///
   /// QUNLEASHED-P. Every bulk action on these pages hands this to async code -
-  /// a `VoidCallback` on a sheet entry, or its own continuation after an await
+  /// a `VoidCallback` on a sheet or menu entry, or its own continuation after an await
   /// - so the page can be gone by the time it runs, and then the `setState`
   /// below reaches a disposed `State`. In a release build there is no
   /// lifecycle assertion left there and the null check on `_element` is what

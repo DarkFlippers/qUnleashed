@@ -96,7 +96,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  /// Name of the entry whose row should open in inline rename mode.
+  /// Name of the entry whose row opens in inline rename mode, the next time it
+  /// is built.
   String? _pendingRenameName;
 
   @override
@@ -130,8 +131,8 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   /// Opens a non-directory entry in whichever viewer suits it, once.
   ///
-  /// Both doors come through here. There are two - the row tap and the actions
-  /// sheet's Edit - and Edit used to repeat this dispatch inline and never touch
+  /// Both doors come through here. There are two - the row tap, and Edit in the
+  /// row's actions - and Edit used to repeat this dispatch inline and never touch
   /// [_opening], so "a path is opened once" held on one of them and not the
   /// other.
   Future<void> _openFile(RemoteEntry e) async {
@@ -237,8 +238,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// Two things would have to go wrong for that to be reachable - a selected
   /// name would have to become pending, which needs the file to leave the
   /// listing mid-selection - and the rows already refuse the gesture
-  /// (`file_table.dart` and `file_row.dart` null `onTap` and `onLongPress`
-  /// while pending). This is the layer that makes it true of the *action*
+  /// (`file_table.dart` and `file_row.dart` null `onTap`, `onLongPress` and
+  /// `onSecondaryTapUp` while pending). This is the layer that makes it true of the *action*
   /// rather than of the gesture.
   List<RemoteEntry> get _selectedEntries =>
       _ctrl.entries.where((e) => !e.pending && isSelected(e.name)).toList();
@@ -489,12 +490,8 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   /// True when every one of [items] is a `.fap`, which is the only case where
-  /// batch icon indexing makes sense.
-  ///
-  /// Asks about the list the sheet is built from rather than about the
-  /// selection: `_selectedEntries` drops a pending row, so a selection of one
-  /// can arrive here empty - and `every` over nothing is true, which would put
-  /// the entry in the sheet over no files at all.
+  /// batch icon indexing makes sense. False for no items, which `every` alone
+  /// would call true.
   static bool _allFap(List<RemoteEntry> items) =>
       items.isNotEmpty && items.every((e) => !e.isDir && e.extension == 'fap');
 
@@ -1343,18 +1340,26 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _showSelectionActions() async {
     final items = _selectedEntries;
     if (items.isEmpty) return;
-    final actions = <ActionItem>[
+    await ActionsSheet.show(
+      context,
+      leading: FileIconBadge(entry: items.first, size: 40),
+      title: context.l10n.selectedCount(items.length),
+      subtitle: _ctrl.path,
+      actions: _selectionActions(),
+    );
+  }
+
+  /// What can be done with the selection, for the sheet the app bar opens and
+  /// the menu a right-click on a selected row or tile does.
+  List<ActionItem> _selectionActions() {
+    final items = _selectedEntries;
+    return [
       if (items.length == 1 && _ctrl.viewMode == FileViewMode.list)
         ActionItem(
           icon: Icons.drive_file_rename_outline,
           label: context.l10n.fmRename,
           onTap: _renameSelected,
         ),
-      ActionItem(
-        icon: Icons.download_outlined,
-        label: context.l10n.fmDownload,
-        onTap: _downloadSelected,
-      ),
       ActionItem(
         icon: Icons.copy_outlined,
         label: context.l10n.fmCopy,
@@ -1364,6 +1369,11 @@ class _FileManagerPageState extends State<FileManagerPage>
         icon: Icons.drive_file_move_outlined,
         label: context.l10n.fmMove,
         onTap: _moveSelected,
+      ),
+      ActionItem(
+        icon: Icons.download_outlined,
+        label: context.l10n.fmDownload,
+        onTap: _downloadSelected,
       ),
       if (_allFap(items))
         ActionItem(
@@ -1380,13 +1390,6 @@ class _FileManagerPageState extends State<FileManagerPage>
         onTap: _deleteSelected,
       ),
     ];
-    await ActionsSheet.show(
-      context,
-      leading: FileIconBadge(entry: items.first, size: 40),
-      title: context.l10n.selectedCount(items.length),
-      subtitle: _ctrl.path,
-      actions: actions,
-    );
   }
 
   Future<void> _handleBackButton() async {
@@ -1566,6 +1569,10 @@ class _FileManagerPageState extends State<FileManagerPage>
     );
   }
 
+  /// With the folder in it: a name being typed must not go on to the
+  /// entry of the same name in the folder opened next.
+  Key _entryKey(RemoteEntry e) => ValueKey((e.isDir, _ctrl.childPath(e.name)));
+
   Widget _buildTable(List<RemoteEntry> entries, BoxConstraints constraints) {
     final cols = layoutFileColumns(
       fileColumns(),
@@ -1574,6 +1581,8 @@ class _FileManagerPageState extends State<FileManagerPage>
           (selectionMode ? kFileSelectionWidth : 0),
       entries,
     );
+    // Made at the first lookup: a rebuilt list asks after every row it holds.
+    late final rowOf = {for (final (i, e) in entries.indexed) _entryKey(e): i};
     return Column(
       children: [
         FileColumnHeader(
@@ -1590,12 +1599,15 @@ class _FileManagerPageState extends State<FileManagerPage>
             ),
             padding: const EdgeInsets.only(bottom: 80),
             itemCount: entries.length,
+            // Keeps a row that a new file moved: it may hold a name being
+            // typed, or be the one an open menu renames.
+            findChildIndexCallback: (key) => rowOf[key],
             itemBuilder: (_, i) {
               final e = entries[i];
               return _dragSource(
                 e,
                 FileTableRow(
-                  key: ValueKey('${e.isDir}:${e.name}'),
+                  key: _entryKey(e),
                   entry: e,
                   cols: cols,
                   actions: _actionsFor(e),
@@ -1604,6 +1616,7 @@ class _FileManagerPageState extends State<FileManagerPage>
                   progress: _ctrl.entryProgress(e.name),
                   onCancel: _cancelFor(e),
                   autoEdit: e.name == _pendingRenameName,
+                  onAutoEdit: () => _pendingRenameName = null,
                   onTap: () => unawaited(
                     guarded(
                       '[FileManager] open ${_ctrl.childPath(e.name)}',
@@ -1638,7 +1651,7 @@ class _FileManagerPageState extends State<FileManagerPage>
         return _dragSource(
           e,
           FileGridTile(
-            key: ValueKey('${e.isDir}:${e.name}'),
+            key: _entryKey(e),
             entry: e,
             actions: _actionsFor(e),
             selectionMode: selectionMode,
@@ -1691,7 +1704,7 @@ class _FileManagerPageState extends State<FileManagerPage>
     if (e.isDir || e.pending) return child;
     final selected = isSelected(e.name);
     return FileDragSource(
-      key: ValueKey('${e.isDir}:${e.name}'),
+      key: _entryKey(e),
       file: _dragFile(e),
       group: selected
           ? () => [
@@ -1715,6 +1728,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   FileEntryActions _actionsFor(RemoteEntry e) {
     final cat = e.isDir ? null : ArchiveCategory.fromExtension(e.extension);
     return FileEntryActions(
+      selectionActions: isSelected(e.name) ? _selectionActions : null,
       onRename: (n) => _renameEntry(e, n),
       onDelete: () => _deleteEntry(e, recursive: e.isDir),
       onShare: e.isDir

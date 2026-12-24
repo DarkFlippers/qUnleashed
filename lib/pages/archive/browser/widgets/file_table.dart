@@ -43,14 +43,16 @@ class FileColumnHeader extends StatelessWidget {
           const SizedBox(width: 8),
           if (selectionMode) const SizedBox(width: kFileSelectionWidth),
           for (final e in cols)
-            _HeaderCell(
-              col: e.col,
-              width: e.width,
-              active: sortKey == e.col.sortKey,
-              asc: sortAsc,
-              onSort: e.col.sortKey != null
-                  ? () => onSort(e.col.sortKey!)
-                  : null,
+            _column(
+              e,
+              _HeaderCell(
+                col: e.col,
+                active: sortKey == e.col.sortKey,
+                asc: sortAsc,
+                onSort: e.col.sortKey != null
+                    ? () => onSort(e.col.sortKey!)
+                    : null,
+              ),
             ),
           const SizedBox(width: kFileTrailingWidth),
           const SizedBox(width: 8),
@@ -60,17 +62,30 @@ class FileColumnHeader extends StatelessWidget {
   }
 }
 
+/// [child] in the place of column [c], by one rule for the header and a row.
+Widget _column(SizedFileCol c, Widget child) {
+  final cell = Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Align(
+      alignment: c.col.right ? Alignment.centerRight : Alignment.centerLeft,
+      child: child,
+    ),
+  );
+  final width = c.width;
+  return width == null
+      ? Expanded(child: cell)
+      : SizedBox(width: width, child: cell);
+}
+
 class _HeaderCell extends StatelessWidget {
   const _HeaderCell({
     required this.col,
-    required this.width,
     required this.active,
     required this.asc,
     required this.onSort,
   });
 
   final FileCol col;
-  final double width;
   final bool active;
   final bool asc;
   final VoidCallback? onSort;
@@ -103,16 +118,7 @@ class _HeaderCell extends StatelessWidget {
     if (onSort != null) {
       cell = GestureDetector(onTap: onSort, child: cell);
     }
-    return SizedBox(
-      width: width,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Align(
-          alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
-          child: cell,
-        ),
-      ),
-    );
+    return cell;
   }
 }
 
@@ -127,6 +133,7 @@ class FileTableRow extends StatefulWidget {
     this.selectionMode = false,
     this.selected = false,
     this.autoEdit = false,
+    this.onAutoEdit,
     this.progress,
     this.onCancel,
   });
@@ -139,6 +146,10 @@ class FileTableRow extends StatefulWidget {
   final bool selectionMode;
   final bool selected;
   final bool autoEdit;
+
+  /// Called as [autoEdit] opens the editor, during a build: it is asked for
+  /// once, and asked for again it has to be off in between.
+  final VoidCallback? onAutoEdit;
   final double? progress;
   final VoidCallback? onCancel;
 
@@ -169,6 +180,7 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _beginAutoEdit() {
+    widget.onAutoEdit?.call();
     _editing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -190,6 +202,10 @@ class _FileTableRowState extends State<FileTableRow> {
   }
 
   void _startEdit() {
+    // Picked in a menu or a sheet that was open when the row left the list: its
+    // file went, new files pushed it out of view, or the whole list went, as it
+    // does when the connection is lost.
+    if (!mounted) return;
     _renameCtrl.text = widget.entry.name;
     setState(() => _editing = true);
   }
@@ -224,9 +240,16 @@ class _FileTableRowState extends State<FileTableRow> {
       context,
       entry: widget.entry,
       actions: widget.actions,
-      onRenameInline: widget.actions.onRename != null ? _startEdit : null,
+      onOpenEditor: _startEdit,
     );
   }
+
+  void _showActionsMenu(TapUpDetails details) => showFileActionsMenu(
+    context,
+    at: details.globalPosition,
+    actions: widget.actions,
+    onOpenEditor: _startEdit,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -246,7 +269,7 @@ class _FileTableRowState extends State<FileTableRow> {
             InkWell(
               onTap: blocked ? null : widget.onTap,
               onLongPress: blocked ? null : widget.onLongPress,
-              onSecondaryTap: blocked ? null : _showActionsSheet,
+              onSecondaryTapUp: blocked ? null : _showActionsMenu,
               child: Container(
                 height: kFileRowHeight,
                 decoration: BoxDecoration(
@@ -261,13 +284,7 @@ class _FileTableRowState extends State<FileTableRow> {
                     const SizedBox(width: 8),
                     if (widget.selectionMode) _selectionIndicator(colors),
                     for (final e in widget.cols)
-                      SizedBox(
-                        width: e.width,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: _cell(colors, e.col),
-                        ),
-                      ),
+                      _column(e, _cell(colors, e.col)),
                     _trailing(colors),
                     const SizedBox(width: 8),
                   ],
@@ -296,16 +313,13 @@ class _FileTableRowState extends State<FileTableRow> {
   Widget _cell(QAppColors colors, FileCol col) {
     if (col.width == 0) return _nameCell(colors);
     final muted = widget.entry.isHidden || widget.entry.pending;
-    return Align(
-      alignment: col.right ? Alignment.centerRight : Alignment.centerLeft,
-      child: Text(
-        fileColumnValue(col, widget.entry),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: muted ? colors.textMuted : colors.textSecondary,
-          fontSize: 12,
-        ),
+    return Text(
+      fileColumnValue(col, widget.entry),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: muted ? colors.textMuted : colors.textSecondary,
+        fontSize: 12,
       ),
     );
   }

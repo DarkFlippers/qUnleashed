@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../../components/menu.dart';
 import '../../../../../theme/colors/display.dart';
 import '../../../../../theme/theme.dart';
 
@@ -90,25 +91,6 @@ class EditorAppBar extends StatelessWidget implements PreferredSizeWidget {
           ],
           onSelected: (v) => v == 0 ? onImport() : onExport(),
         ),
-      ],
-    );
-  }
-}
-
-class MenuLine extends StatelessWidget {
-  const MenuLine({super.key, required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.appColors;
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: colors.textSecondary),
-        const SizedBox(width: 10),
-        Text(label, style: TextStyle(color: colors.textPrimary, fontSize: 14)),
       ],
     );
   }

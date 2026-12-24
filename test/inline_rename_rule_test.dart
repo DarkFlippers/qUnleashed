@@ -34,12 +34,12 @@ void main() {
             entry: entry,
             // The name column alone, which is the one the editor replaces.
             cols: const [
-              (col: FileCol('Name', 0, sortKey: 'name'), width: 400),
+              (col: FileCol('Name', 0, sortKey: 'name'), width: null),
             ],
             actions: FileEntryActions(onRename: onRename),
             onTap: () {},
-            // Opens the editor without going through the actions sheet, which
-            // is what the page passes after a rename is asked for.
+            // Opens the editor at once, as the page does for Rename on a
+            // selection and for a file it has just created.
             autoEdit: true,
           ),
         ),

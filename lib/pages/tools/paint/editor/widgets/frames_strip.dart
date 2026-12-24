@@ -5,11 +5,11 @@ import 'dart:typed_data';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../../components/menu.dart';
 import '../../../../../theme/colors/display.dart';
 import '../../../../../theme/theme.dart';
 import '../controller.dart';
 import '../painters.dart';
-import 'editor_toolbars.dart';
 
 /// Thumbnail (and side button) height; the strip is exactly this tall.
 const double _thumbHeight = 54;

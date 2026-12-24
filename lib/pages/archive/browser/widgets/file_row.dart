@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../services/guarded.dart';
 import '../../../../services/localization/l10n.dart';
 import '../../../../components/cancel_button.dart';
 import '../../../../components/cardlist.dart';
@@ -16,7 +19,8 @@ import '../controller.dart';
 import 'file_type.dart';
 
 /// Shared callbacks for a directory entry, threaded into both the list row and
-/// the grid tile so the action set stays identical across view modes.
+/// the grid tile so the action set stays the same across view modes, but for
+/// Rename, which needs the row's editor.
 class FileEntryActions {
   const FileEntryActions({
     this.onDelete,
@@ -29,6 +33,7 @@ class FileEntryActions {
     this.hasExtensionApp = false,
     this.onEdit,
     this.onIndexIcon,
+    this.selectionActions,
   });
 
   final VoidCallback? onDelete;
@@ -51,8 +56,14 @@ class FileEntryActions {
   final bool hasExtensionApp;
   final VoidCallback? onEdit;
 
-  /// Returns a Future so the caller can block taps during the network op.
+  /// Takes the new name. A Future so the caller can block taps during the
+  /// network op.
   final Future<void> Function(String)? onRename;
+
+  /// The actions of the selection this entry is part of, which a right-click
+  /// on it offers in place of its own. Null while it is part of none. Asked
+  /// when the menu opens, because building it walks the whole folder.
+  final List<ActionItem> Function()? selectionActions;
 }
 
 // ─── Icon badge ───────────────────────────────────────────────────────────────
@@ -213,10 +224,6 @@ class FileGridTile extends StatelessWidget {
   final double? progress;
   final VoidCallback? onCancel;
 
-  void _showActionsSheet(BuildContext context) {
-    FileActionsSheet.show(context, entry: entry, actions: actions);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -237,9 +244,13 @@ class FileGridTile extends StatelessWidget {
           InkWell(
             onTap: entry.pending ? null : onTap,
             onLongPress: entry.pending ? null : onLongPress,
-            onSecondaryTap: entry.pending
+            onSecondaryTapUp: entry.pending
                 ? null
-                : () => _showActionsSheet(context),
+                : (details) => showFileActionsMenu(
+                    context,
+                    at: details.globalPosition,
+                    actions: actions,
+                  ),
             borderRadius: radius,
             child: Padding(
               // Fixed top inset + fixed name height → the icon always sits at
@@ -302,11 +313,67 @@ class FileGridTile extends StatelessWidget {
   }
 }
 
-// ─── Actions bottom sheet ─────────────────────────────────────────────────────
+// ─── Actions: the sheet, and the menu at the pointer ──────────────────────────
 
-/// Builds the file-manager action set for a [RemoteEntry] and presents it via
-/// the shared [ActionsSheet], so it stays visually and behaviourally identical
-/// to the archive category pages.
+/// What the file manager offers for one entry, in the order both the sheet
+/// and the menu show it.
+///
+/// [onOpenEditor] opens the row's own editor. Without one there is no Rename: a
+/// grid tile has nowhere to type a name.
+List<ActionItem> _fileActionItems(
+  FileEntryActions actions, {
+  VoidCallback? onOpenEditor,
+}) {
+  final items = <ActionItem>[];
+
+  void add(
+    IconData icon,
+    String label,
+    VoidCallback? onTap, {
+    bool destructive = false,
+  }) {
+    if (onTap == null) return;
+    items.add(
+      ActionItem(
+        icon: icon,
+        label: label,
+        destructive: destructive,
+        onTap: onTap,
+      ),
+    );
+  }
+
+  add(
+    Icons.drive_file_rename_outline,
+    l10n.fmRename,
+    actions.onRename == null ? null : onOpenEditor,
+  );
+  add(Icons.copy_outlined, l10n.fmCopy, actions.onCopy);
+  add(Icons.drive_file_move_outlined, l10n.fmMove, actions.onCut);
+  add(Icons.download_outlined, l10n.fmDownload, actions.onDownload);
+  add(Icons.image_outlined, l10n.fmIndexIcon, actions.onIndexIcon);
+  add(
+    actions.hasExtensionApp ? Icons.open_in_new : Icons.play_arrow,
+    actions.hasExtensionApp ? l10n.fileOpenOnFlipper : l10n.fileEmulate,
+    actions.onEmulate,
+  );
+  add(Icons.edit_note, l10n.fileEdit, actions.onEdit);
+  add(
+    isShareSupported ? Icons.ios_share : Icons.content_copy,
+    isShareSupported ? l10n.shareShare : l10n.fileClipboard,
+    actions.onShare,
+  );
+  add(
+    Icons.delete_outline,
+    l10n.commonDelete,
+    actions.onDelete,
+    destructive: true,
+  );
+  return items;
+}
+
+/// Presents [_fileActionItems] via the shared [ActionsSheet], so it stays
+/// visually and behaviourally identical to the archive category pages.
 class FileActionsSheet {
   const FileActionsSheet._();
 
@@ -314,59 +381,9 @@ class FileActionsSheet {
     BuildContext context, {
     required RemoteEntry entry,
     required FileEntryActions actions,
-    VoidCallback? onRenameInline,
+    required VoidCallback onOpenEditor,
   }) {
-    final isDir = entry.isDir;
-    final items = <ActionItem>[];
-
-    void add(
-      IconData icon,
-      String label,
-      VoidCallback? onTap, {
-      bool destructive = false,
-    }) {
-      if (onTap == null) return;
-      items.add(
-        ActionItem(
-          icon: icon,
-          label: label,
-          destructive: destructive,
-          onTap: onTap,
-        ),
-      );
-    }
-
-    final renameTap =
-        onRenameInline ??
-        (actions.onRename != null
-            ? () => actions.onRename!.call(entry.name)
-            : null);
-    add(Icons.drive_file_rename_outline, l10n.fmRename, renameTap);
-    add(Icons.copy_outlined, l10n.fmCopy, actions.onCopy);
-    add(Icons.drive_file_move_outlined, l10n.fmMove, actions.onCut);
-    add(Icons.download_outlined, l10n.fmDownload, actions.onDownload);
-    add(Icons.image_outlined, l10n.fmIndexIcon, actions.onIndexIcon);
-    add(
-      actions.hasExtensionApp ? Icons.open_in_new : Icons.play_arrow,
-      actions.hasExtensionApp ? l10n.fileOpenOnFlipper : l10n.fileEmulate,
-      actions.onEmulate,
-    );
-    add(Icons.edit_note, l10n.fileEdit, actions.onEdit);
-    if (!isDir) {
-      add(
-        isShareSupported ? Icons.ios_share : Icons.content_copy,
-        isShareSupported ? l10n.shareShare : l10n.fileClipboard,
-        actions.onShare,
-      );
-    }
-    add(
-      Icons.delete_outline,
-      l10n.commonDelete,
-      actions.onDelete,
-      destructive: true,
-    );
-
-    final subtitle = isDir
+    final subtitle = entry.isDir
         ? l10n.typeFolder
         : '${fileTypeLabel(entry)} · ${formatBytes(entry.size)}';
 
@@ -375,7 +392,27 @@ class FileActionsSheet {
       leading: FileIconBadge(entry: entry, size: 40),
       title: entry.name,
       subtitle: subtitle,
-      actions: items,
+      actions: _fileActionItems(actions, onOpenEditor: onOpenEditor),
     );
   }
 }
+
+/// The menu a right-click on a row or a tile opens at the pointer: on the
+/// selection when it is part of one, and otherwise on its own entry alone.
+void showFileActionsMenu(
+  BuildContext context, {
+  required Offset at,
+  required FileEntryActions actions,
+  VoidCallback? onOpenEditor,
+}) => unawaited(
+  guarded(
+    '[FileManager] open the row menu',
+    () => showActionsMenu(
+      context,
+      at: at,
+      actions:
+          actions.selectionActions?.call() ??
+          _fileActionItems(actions, onOpenEditor: onOpenEditor),
+    ),
+  ),
+);

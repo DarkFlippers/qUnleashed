@@ -193,17 +193,17 @@ void main() {
       expect(storage.reads, 2, reason: 'a different file is a legitimate open');
     });
 
-    // Both doors. The actions sheet's Edit repeated the same dispatch inline
+    // Both doors. Edit in the row's actions repeated the same dispatch inline
     // and never touched `_opening`, so the invariant held on the row tap and
-    // not here: open the sheet on a large file, tap Edit, then tap the row -
+    // not here: open the actions of a large file, tap Edit, then tap the row -
     // two downloads and two stacked editors, from one page, with the guard in
     // place.
-    testWidgets('once from the actions sheet, not again from the row', (
+    testWidgets('once from the row menu, not again from the row', (
       tester,
     ) async {
       await openBrowser(tester);
 
-      // Right click is how the sheet opens on a desktop.
+      // The menu's Edit is the sheet's: both are built from one list.
       await tester.tap(find.text('notes.txt'), buttons: kSecondaryMouseButton);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
@@ -267,9 +267,9 @@ void main() {
   });
 
   // Not about opening twice: here for the fake above, which already lists a
-  // folder. A T5577 dump is opened in the T5577 app, so the sheet offers that
+  // folder. A T5577 dump is opened in the T5577 app, so its menu offers that
   // in place of Emulate - and a card beside it is still emulated.
-  group('the actions sheet in the 125 kHz folder', () {
+  group('the row menu in the 125 kHz folder', () {
     late DeviceController device;
     late _ParkedStorage storage;
 
@@ -278,7 +278,7 @@ void main() {
       storage = _ParkedStorage();
     });
 
-    Future<void> openSheetOn(WidgetTester tester, String name) async {
+    Future<void> openMenuOn(WidgetTester tester, String name) async {
       await tester.pumpWidget(
         wrapWithDevice(
           FileManagerPage(client: storage, initialPath: '/ext/lfrfid'),
@@ -291,14 +291,14 @@ void main() {
     }
 
     testWidgets('offers to open a T5577 dump on the Flipper', (tester) async {
-      await openSheetOn(tester, 'badge.t5577');
+      await openMenuOn(tester, 'badge.t5577');
 
       expect(find.text('Open on Flipper'), findsOneWidget);
       expect(find.text('Emulate'), findsNothing);
     });
 
     testWidgets('offers to emulate the card beside it', (tester) async {
-      await openSheetOn(tester, 'card.rfid');
+      await openMenuOn(tester, 'card.rfid');
 
       expect(find.text('Emulate'), findsOneWidget);
       expect(find.text('Open on Flipper'), findsNothing);

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../components/menu.dart';
 import '../../../theme/theme.dart';
 
-/// A single action shown as a square tile in [ActionsSheet].
+/// A single action: a square tile in [ActionsSheet], a line in
+/// [showActionsMenu].
 class ActionItem {
   ActionItem({
     required this.icon,
@@ -52,6 +54,30 @@ class ActionsSheet {
     );
   }
 }
+
+/// The menu a right-click opens at the pointer, [at], for the same [actions] an
+/// [ActionsSheet] would show.
+///
+/// Runs the one picked even if [context] is gone by then, as the sheet does.
+Future<void> showActionsMenu(
+  BuildContext context, {
+  required Offset at,
+  required List<ActionItem> actions,
+}) => showPointerMenu(
+  context,
+  at: at,
+  items: [
+    for (final action in actions)
+      PopupMenuItem(
+        onTap: action.onTap,
+        child: MenuLine(
+          icon: action.icon,
+          label: action.label,
+          destructive: action.destructive,
+        ),
+      ),
+  ],
+);
 
 class _ActionsSheetBody extends StatelessWidget {
   const _ActionsSheetBody({
