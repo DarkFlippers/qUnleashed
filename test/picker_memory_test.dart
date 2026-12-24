@@ -129,7 +129,7 @@ void main() {
             'reported. Await `pickerStart(place)`, check `mounted`, and pass '
             'the answer as `initialDirectory`; once the pick succeeds, '
             '`rememberPickedFile(place, path)`. A folder pick is '
-            '`pickFolder(..., place: ...)`, which does all of it.',
+            '`withPickedFolder(..., place: ...)`, which does all of it.',
       );
       // The vacuity guard: seven picker calls, the five folder picks sharing
       // one through `pickFolder` and the two text saves one through

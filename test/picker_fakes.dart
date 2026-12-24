@@ -19,7 +19,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// The channel `file_picker` registers on Android and iOS.
+/// The channel `file_picker` registers, which a folder pick goes to on Android.
 ///
 /// A test-side copy of a name the *plugin* owns, deliberately not imported
 /// from `lib/`: a test that asserts the shim talks on this channel would
@@ -31,7 +31,15 @@ const MethodChannel folderPickChannel = MethodChannel(
   'miguelruivo.flutter.plugins.filepicker',
 );
 
-/// Answers [folderPickChannel] for the duration of the test.
+/// The channel of this app's own picker on iOS, `ios/Runner/FolderPicker.swift`.
+///
+/// Copied for the same reason. `ios_folder_picker_guard_test.dart` holds that
+/// the Swift side and `lib/` say the same.
+const MethodChannel iosFolderPickChannel = MethodChannel(
+  'qunleashed/folder_picker',
+);
+
+/// Answers [channel] for the duration of the test.
 ///
 /// [path] is what a `dir` call answers - null for a cancelled pick, which is
 /// what both mobile platforms report. [failure] is thrown instead, and [gate]
@@ -42,22 +50,37 @@ const MethodChannel folderPickChannel = MethodChannel(
 /// unregistered channel under `flutter_test` does not answer at all, so the
 /// future never completes and the case hangs for the whole timeout. A missing
 /// plugin is [MissingPluginException] *thrown* from here.
+///
+/// [onRelease] gets each folder the app gives back, which happens only on iOS.
+///
+/// [iosFolderPickChannel] answers null to a pick while another is open, as the
+/// Swift side does while its picker is on screen.
 void answerFolderPick({
+  MethodChannel channel = folderPickChannel,
   String? path,
   Object? failure,
   Completer<void>? gate,
   List<MethodCall>? calls,
+  void Function(String folder)? onRelease,
 }) {
+  var open = false;
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .setMockMethodCallHandler(folderPickChannel, (call) async {
+      .setMockMethodCallHandler(channel, (call) async {
         calls?.add(call);
+        if (call.method == 'release') {
+          onRelease?.call(call.arguments as String);
+          return null;
+        }
+        if (open && channel == iosFolderPickChannel) return null;
+        open = true;
         if (gate != null) await gate.future;
+        open = false;
         if (failure != null) throw failure;
         return path;
       });
   addTearDown(
     () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(folderPickChannel, null),
+        .setMockMethodCallHandler(channel, null),
   );
 }
 

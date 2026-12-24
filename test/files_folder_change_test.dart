@@ -13,7 +13,6 @@ import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flipperlib/flipperlib.dart' as fl show File;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:qunleashed/components/path.dart';
@@ -181,12 +180,7 @@ void main() {
     flipper = _Flipper();
     useStubPathProvider(StubPathProvider());
     SharedPreferences.setMockInitialValues({});
-    // For the cases that run real async: see `file_manager_drop_outcome_test`.
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-          const MethodChannel('dev.irondash.engine_context'),
-          (_) => Completer<Object?>().future,
-        );
+    holdDragAndDropPlugin();
   });
 
   Future<void> pumpBrowser(WidgetTester tester) async {

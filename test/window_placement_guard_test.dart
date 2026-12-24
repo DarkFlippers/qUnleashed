@@ -1,6 +1,6 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
+
+import 'source_code.dart';
 
 /// The desktop runners' window memory, which no pull request job compiles.
 ///
@@ -24,85 +24,10 @@ const _installer = 'windows/packaging/qunleashed.iss';
 const _setupWindow = 'lib/pages/windows_setup/setup_window.dart';
 const _macWindow = 'macos/Runner/MainFlutterWindow.swift';
 
-String _read(String path) {
-  final file = File(path);
-  expect(
-    file.existsSync(),
-    isTrue,
-    reason: '$path is missing, so this guard checked nothing',
-  );
-  return file.readAsStringSync();
-}
-
-/// [source] without its comments, so that prose naming a call, or a call
-/// switched off, cannot stand in for the call: whole-line `//` and `;`
-/// comments first, then block comments - `/* */` in C++, Swift and Dart,
-/// `{ }` and `(* *)` in the .iss. Over the whole .iss the brace pattern also
-/// takes Inno constants like `{app}` and `{#AppExe}`, which no checked key
-/// uses. `//` and `;` comments trailing code stay, and a `{` or `/*` in one
-/// still opens a block.
-String _codeOnly(String source, {bool pascal = false}) {
-  final blocks = pascal
-      ? RegExp(r'\{[^}]*\}|\(\*.*?\*\)', dotAll: true)
-      : RegExp(r'/\*.*?\*/', dotAll: true);
-  return source
-      .split('\n')
-      .where((line) {
-        final trimmed = line.trimLeft();
-        return !trimmed.startsWith('//') && !trimmed.startsWith(';');
-      })
-      .join('\n')
-      .replaceAll(blocks, '');
-}
-
-/// The code of a source file, or of one function in it, that names the file
-/// in every failure.
-class _Code {
-  _Code(this.path, {bool pascal = false})
-    : text = _codeOnly(_read(path), pascal: pascal);
-
-  _Code._piece(this.path, this.text);
-
-  final String path;
-  final String text;
-
-  /// Where [needle] is, failing the test when it is not there.
-  int at(String needle, {String? reason}) {
-    final at = text.indexOf(needle);
-    expect(
-      at,
-      isNot(-1),
-      reason: reason ?? '$path no longer contains `$needle`',
-    );
-    return at;
-  }
-
-  int count(String needle) => needle.allMatches(text).length;
-
-  /// The function [signature] opens, up to the brace that closes its body.
-  ///
-  /// Counted brace by brace rather than cut at the next `}` that starts a
-  /// line: a body emptied to `{}` would otherwise run on into the next
-  /// function, and a call found there would pass for its own.
-  _Code function(String signature) {
-    final start = at(signature);
-    final open = text.indexOf('{', start);
-    expect(open, isNot(-1), reason: 'no body to `$signature` in $path');
-    var depth = 0;
-    for (var i = open; i < text.length; i++) {
-      if (text[i] == '{') depth++;
-      if (text[i] == '}' && --depth == 0) {
-        return _Code._piece(path, text.substring(start, i + 1));
-      }
-    }
-    fail('no end to `$signature` in $path');
-  }
-}
-
 void main() {
   test('the uninstaller deletes the key the runner writes', () {
     final match = RegExp(r'kWindowPlacementKey\[\]\s*=\s*L"([^"]+)"')
-        .firstMatch(_Code(_placementHeader).text);
+        .firstMatch(SourceCode(_placementHeader).text);
     expect(
       match,
       isNotNull,
@@ -113,7 +38,7 @@ void main() {
     // A C++ literal doubles its backslashes; Inno's Pascal does not.
     final key = match!.group(1)!.replaceAll(r'\\', r'\');
 
-    final installer = _Code(_installer, pascal: true).text;
+    final installer = SourceCode(_installer, pascal: true).text;
     final deleteAppData = RegExp(
       r'procedure DeleteAppData\(\);.*?\nend;',
       dotAll: true,
@@ -153,7 +78,7 @@ void main() {
   });
 
   test('the end of a drag is seen before window_manager answers it', () {
-    final handler = _Code(_flutterWindow)
+    final handler = SourceCode(_flutterWindow)
         .function('FlutterWindow::MessageHandler(');
     // window_manager answers WM_EXITSIZEMOVE itself and the message goes no
     // further, so a keeper that saw it after would never see a drag end.
@@ -167,7 +92,7 @@ void main() {
   });
 
   test('the keeper saves each change once a drag settles', () {
-    final placement = _Code(_placementSource);
+    final placement = SourceCode(_placementSource);
     // A window shown maximized reports no other frame until it is restored,
     // so without the frame it had before, a run that starts and ends
     // maximized saves an empty frame, and the next opens at the default.
@@ -202,7 +127,7 @@ void main() {
     );
     placement.function('bool Save(').at(') == ERROR_SUCCESS;');
 
-    final header = _Code(_placementHeader);
+    final header = SourceCode(_placementHeader);
     // A maximize on the same monitor changes the flag and not the frame:
     // compared on the frame alone, it would not be written until the frame
     // next changed.
@@ -223,7 +148,7 @@ void main() {
   test('window_manager is still the line these guards were written for', () {
     final entry = RegExp(
       r'\n  window_manager:\n(?:    .*\n)*?    version: "([^"]+)"',
-    ).firstMatch(_read('pubspec.lock'));
+    ).firstMatch(readSource('pubspec.lock'));
     expect(entry, isNotNull, reason: 'no window_manager in pubspec.lock');
     expect(
       entry!.group(1),
@@ -237,14 +162,14 @@ void main() {
   });
 
   test('the runner creates the window where the last run left it', () {
-    final main = _Code(_runnerMain);
+    final main = SourceCode(_runnerMain);
     main.at('LoadWindowPlacement()');
     main.at('FlutterWindow window(project, saved && saved->maximized)');
     main.at('window.Create(L"qUnleashed", saved->frame)');
   });
 
   test('only a window the user can resize is kept', () {
-    final runner = _Code(_flutterWindow);
+    final runner = SourceCode(_flutterWindow);
     // The flutter template's own `this->Show()` here would show the window
     // the same way every time, and keep nothing.
     runner.function('bool FlutterWindow::OnCreate()').at('this->ShowFirst();');
@@ -274,7 +199,7 @@ void main() {
     // A window the user cannot resize is how the runner tells the setup,
     // update and uninstall windows from the app's: it keeps nothing for them,
     // and does not show them maximized when the app was left maximized.
-    _Code(_setupWindow)
+    SourceCode(_setupWindow)
         .function('Future<void> fitWindowToSetup() async {')
         .at(
           'setResizable(false)',
@@ -286,7 +211,7 @@ void main() {
   });
 
   test('macOS reads the kept frame back before it names it', () {
-    final mac = _Code(_macWindow);
+    final mac = SourceCode(_macWindow);
     final xib = mac.at('self.setFrame(windowFrame');
     // Renamed, every Mac forgets where its window was.
     mac.at('frameName: NSWindow.FrameAutosaveName = "MainWindow"');

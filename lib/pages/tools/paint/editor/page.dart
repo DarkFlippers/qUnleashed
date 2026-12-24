@@ -293,77 +293,77 @@ class _PaintPageState extends State<PaintPage> {
   Future<void> _exportDolphin() async {
     final name = await _resolveExportName();
     if (name == null) return;
-    final dest = await _pickDestination();
-    if (dest == null) return;
-    try {
-      final animDir = io.Directory(pathJoin([dest, name]));
-      await _writeDolphinTo(animDir);
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintDolphinExported(animDir.path),
-        type: QNotificationType.good,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintExportDolphinFailed('$e'),
-        type: QNotificationType.error,
-      );
-    }
+    await _intoDestination((dest) async {
+      try {
+        final animDir = io.Directory(pathJoin([dest, name]));
+        await _writeDolphinTo(animDir);
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintDolphinExported(animDir.path),
+          type: QNotificationType.good,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintExportDolphinFailed('$e'),
+          type: QNotificationType.error,
+        );
+      }
+    });
   }
 
   Future<void> _exportGif() async {
     final name = await _resolveExportName();
     if (name == null) return;
-    final dest = await _pickDestination();
-    if (dest == null) return;
-    try {
-      final delays = List.filled(_ctrl.frames.length, kAnimFrameDelay);
-      final gif = FlipperGifEncoder.encode(
-        width: kCanvasWidth,
-        height: kCanvasHeight,
-        frames: _ctrl.frames.map((f) => Uint8List.fromList(f)).toList(),
-        delaysMs: delays,
-        color0: const Color(0xFFDFDFDF).toARGB32(),
-        color1: const Color(0xFF000000).toARGB32(),
-      );
-      final file = io.File(pathJoin([dest, '$name.gif']));
-      await file.writeAsBytes(gif, flush: true);
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintSavedTo(file.path),
-        type: QNotificationType.good,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintExportGifFailed('$e'),
-        type: QNotificationType.error,
-      );
-    }
+    await _intoDestination((dest) async {
+      try {
+        final delays = List.filled(_ctrl.frames.length, kAnimFrameDelay);
+        final gif = FlipperGifEncoder.encode(
+          width: kCanvasWidth,
+          height: kCanvasHeight,
+          frames: _ctrl.frames.map((f) => Uint8List.fromList(f)).toList(),
+          delaysMs: delays,
+          color0: const Color(0xFFDFDFDF).toARGB32(),
+          color1: const Color(0xFF000000).toARGB32(),
+        );
+        final file = io.File(pathJoin([dest, '$name.gif']));
+        await file.writeAsBytes(gif, flush: true);
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintSavedTo(file.path),
+          type: QNotificationType.good,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintExportGifFailed('$e'),
+          type: QNotificationType.error,
+        );
+      }
+    });
   }
 
   Future<void> _exportPng() async {
     final name = await _resolveExportName();
     if (name == null) return;
-    final dest = await _pickDestination();
-    if (dest == null) return;
-    try {
-      final png = await BmCodec.frameToPng(_ctrl.frames[_ctrl.currentFrame]);
-      final file = io.File(pathJoin([dest, '$name.png']));
-      await file.writeAsBytes(png, flush: true);
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintSavedTo(file.path),
-        type: QNotificationType.good,
-      );
-    } catch (e) {
-      if (!mounted) return;
-      context.showNotification(
-        context.l10n.paintExportPngFailed('$e'),
-        type: QNotificationType.error,
-      );
-    }
+    await _intoDestination((dest) async {
+      try {
+        final png = await BmCodec.frameToPng(_ctrl.frames[_ctrl.currentFrame]);
+        final file = io.File(pathJoin([dest, '$name.png']));
+        await file.writeAsBytes(png, flush: true);
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintSavedTo(file.path),
+          type: QNotificationType.good,
+        );
+      } catch (e) {
+        if (!mounted) return;
+        context.showNotification(
+          context.l10n.paintExportPngFailed('$e'),
+          type: QNotificationType.error,
+        );
+      }
+    });
   }
 
   /// Writes the current frames to [dir] as a Dolphin animation.
@@ -395,35 +395,38 @@ class _PaintPageState extends State<PaintPage> {
     return name;
   }
 
-  /// Opens the system folder picker; returns null when cancelled and when the
-  /// picker refused.
+  /// Opens the system folder picker and runs [write] on the chosen folder. Does
+  /// nothing when it was cancelled and when the picker refused.
   ///
-  /// The three export entry points await this *before* their own `try`, and
+  /// The three export entry points await this *outside* their own `try`, and
   /// each is reached from a sheet entry - so a rejection from here would have
   /// no listener anywhere and would land in the zone as a fatal uncaught
   /// error, which is the mechanism of QUNLEASHED-K. [pickFolder] is where that
   /// is held now: it never rejects, it reports the failure itself, and on
   /// Android and iOS it sees the refusal the plugin's own call swallowed.
   ///
-  /// **The two nulls are not distinguishable, and the callers rely on that.**
-  /// All three treat null as "cancelled" and return silently, which is right
-  /// only because the refusal is reported before it answers. What they do keep
+  /// **A cancel and a refusal are not distinguishable, and the callers rely on
+  /// that.** All three do nothing more after either, which is right only
+  /// because the refusal is reported before it answers. What they do keep
   /// across either one is the name [_resolveExportName] prompted for.
-  Future<String?> _pickDestination() async {
+  Future<void> _intoDestination(
+    Future<void> Function(String dest) write,
+  ) async {
     // Mounted first, because this one is reached *after* an await - the three
     // export paths resolve a name through a dialog above it - and the title is
-    // read from the context here rather than inside [pickFolder]. On a page
-    // the user left while the name prompt was open, `context.l10n` trips
+    // read from the context here rather than inside the pick. On a page the
+    // user left while the name prompt was open, `context.l10n` trips
     // `dependOnInheritedWidgetOfExactType`'s active-ancestor assertion, and
     // the three entry points are invoked bare from a sheet entry: nothing
-    // would be listening to that throw. The other four sites read their title
+    // would be listening to that throw. The other five sites read their title
     // synchronously from a tap.
-    if (!mounted) return null;
-    return pickFolder(
+    if (!mounted) return;
+    await withPickedFolder(
       context,
       what: '[Paint] the export folder pick',
       dialogTitle: context.l10n.paintChooseExportLocation,
       place: PickerPlace.paint,
+      use: write,
     );
   }
 

@@ -32,10 +32,11 @@
 // catches its own `PlatformException` on Android and iOS and answers null, so
 // a refusal and a cancellation were the same value at every one of those
 // sites, and the shim reaches past that Dart layer to the plugin's own method
-// channel. It satisfies all four conditions below - the channel call and the
-// delegation to the plugin are both awaited inside one unqualified catch that
-// reports and does not rethrow - and what it hands its callers is null, never
-// a rejection, which is why none of them has a `try` any more.
+// channel - on iOS, since #707, to this app's own picker. It satisfies all four
+// conditions below - the channel calls and the delegation to the plugin are all
+// awaited inside one unqualified catch that reports and does not rethrow - and
+// what it hands its callers is null, never a rejection, which is why none of
+// them has a `try` any more.
 //
 // **It holds the four things that put a listener on the rejection**, because
 // any one of them missing is the incident again:
@@ -226,7 +227,8 @@ bool isPluginFolderPick(MethodInvocation node) {
   return first is SimpleStringLiteral && first.value == 'dir';
 }
 
-/// The `what:` tag of every `pickFolder(...)` call in [unit], by line.
+/// The `what:` tag of every `pickFolder(...)` and `withPickedFolder(...)` call in
+/// [unit], by line.
 ///
 /// The sentence on screen carries no cause and two of the surfaces now
 /// share it, so the tag is what tells one report from another - and
@@ -258,7 +260,8 @@ class _FolderPickTagVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (node.methodName.name == 'pickFolder' && node.target == null) {
+    if (isUnqualifiedCall(node, 'pickFolder') ||
+        isUnqualifiedCall(node, 'withPickedFolder')) {
       final line = unit.lineInfo.getLocation(node.offset).lineNumber;
       tags[line] = _tagOf(node.argumentList);
     }
@@ -309,10 +312,15 @@ void main() {
   late Map<String, List<String>> tags;
   late List<String> unreadableTags;
 
+  /// The files that pick a folder without `withPickedFolder`.
+  final keeping = <String>{};
+
   setUpAll(() {
     final collected = <String, List<String>>{};
     final unreadable = <String>[];
     found = countAcrossLib((unit, path) {
+      // The shim, whose `withPickedFolder` passes on the tag it was given.
+      if (isExempt(path, kFolderPickShim)) return const [];
       folderPickTagsIn(unit).forEach((line, tag) {
         if (tag == null) {
           unreadable.add('$path:$line');
@@ -320,6 +328,12 @@ void main() {
           collected.putIfAbsent(tag, () => <String>[]).add('$path:$line');
         }
       });
+      if (linesWhere(
+        unit,
+        (node) => isUnqualifiedCall(node, 'pickFolder'),
+      ).isNotEmpty) {
+        keeping.add(path);
+      }
       return pluginFolderPicksIn(unit, path);
     });
     tags = collected;
@@ -336,12 +350,27 @@ void main() {
           'The plugin catches its own PlatformException in getDirectoryPath '
           'and answers null on Android and iOS, so a refused folder pick is '
           'indistinguishable from a cancelled one and five surfaces said '
-          'nothing at all (#353). components/folder_pick.dart reaches the '
-          "plugin's own method channel instead, which sees the refusal, and "
-          'it is the only file allowed to call getDirectoryPath. Call '
-          'pickFolder(context, what: ..., dialogTitle: ...) - it never '
-          'rejects, it records the failure and it shows the sentence, so the '
-          'site needs no try of its own.',
+          'nothing at all (#353). components/folder_pick.dart calls a method '
+          'channel instead, which sees the refusal, and it is the only file '
+          'allowed to call getDirectoryPath. Call withPickedFolder(context, '
+          'what: ..., dialogTitle: ..., use: ...) - the pick never rejects, '
+          'it records the failure and it shows the sentence, so the site '
+          'needs no try of its own.',
+    );
+  });
+
+  test('and is withPickedFolder\'s, where iOS has the page', () {
+    expect(
+      keeping,
+      {
+        'lib/components/storage_notice.dart',
+        'lib/pages/flibler/project/page.dart',
+      },
+      reason:
+          'pickFolder answers a folder that iOS keeps open until it is given '
+          'back, and only withPickedFolder gives it back (#707). These two '
+          'call it because they keep the path for later, and neither is shown '
+          'on iOS.',
     );
   });
 

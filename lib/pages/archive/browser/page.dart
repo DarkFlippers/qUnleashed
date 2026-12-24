@@ -373,21 +373,25 @@ class _FileManagerPageState extends State<FileManagerPage>
       return;
     }
     if (!_mayDownload(entries)) return;
-    // Null is a cancellation *or* a failure, and the two do not need telling
-    // apart here: [pickFolder] reports the failure itself, cause and all,
-    // before answering. Both of this page's folder picks used to say
-    // `fmFolderPickUnsupported` ("Choosing a folder is not supported on this
-    // platform") for every throw and record nothing, which was the wrong
-    // sentence for all but one of them - a platform with no picker is a
-    // `MissingPluginException`, and that is the one the shim still says it
-    // for. #353.
-    final destDir = await pickFolder(
+    // A cancel and a failure do not need telling apart here: [pickFolder]
+    // reports the failure itself, cause and all. Both of this page's folder
+    // picks used to say `fmFolderPickUnsupported` ("Choosing a folder is not
+    // supported on this platform") for every throw and record nothing, which
+    // was the wrong sentence for all but one of them - a platform with no
+    // picker is a `MissingPluginException`, and that is the one the shim still
+    // says it for. #353.
+    await withPickedFolder(
       context,
       what: '[FileManager] the download folder pick',
       dialogTitle: context.l10n.fmChooseDownloadLocation,
       place: PickerPlace.disk,
+      use: (destDir) => _downloadInto(destDir, entries),
     );
-    if (!mounted || destDir == null || !_mayDownload(entries)) return;
+  }
+
+  Future<void> _downloadInto(String destDir, List<RemoteEntry> entries) async {
+    // Asked again: another may have started while the picker was open.
+    if (!mounted || !_mayDownload(entries)) return;
 
     final int failures;
     try {
@@ -805,14 +809,15 @@ class _FileManagerPageState extends State<FileManagerPage>
 
   Future<void> _uploadFolder() async {
     final into = _ctrl.path;
-    final dir = await pickFolder(
+    await withPickedFolder(
       context,
       what: '[FileManager] the upload folder pick',
       dialogTitle: context.l10n.fmChooseFolderToUpload,
       place: PickerPlace.disk,
+      use: (dir) async {
+        if (mounted) await _upload([dir], into: into);
+      },
     );
-    if (!mounted || dir == null) return;
-    await _upload([dir], into: into);
   }
 
   /// [unreadable] dropped files never reached [paths]: on Android, for one,

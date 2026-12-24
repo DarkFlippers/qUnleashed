@@ -485,3 +485,19 @@ io.Directory useTempArchiveRoot(String prefix) {
   });
   return root;
 }
+
+/// Keeps the drag and drop plugin from starting, for a page test that runs real
+/// async ([runUntil]).
+///
+/// The page's drop region starts the plugin, which first asks the engine for a
+/// handle. A page test without real async leaves that call unanswered for good.
+/// With it the call fails, the plugin goes on to a channel the test has no
+/// handler for, and the throw lands in whichever test is running, as it did on
+/// Linux CI. Held unanswered here.
+void holdDragAndDropPlugin() => TestDefaultBinaryMessengerBinding
+    .instance
+    .defaultBinaryMessenger
+    .setMockMethodCallHandler(
+      const MethodChannel('dev.irondash.engine_context'),
+      (_) => Completer<Object?>().future,
+    );
