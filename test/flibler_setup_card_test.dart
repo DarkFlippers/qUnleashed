@@ -249,17 +249,6 @@ void main() {
       expect('$refused', contains('setup'));
       expect(steps, ['sdk', 'toolchain v40']);
     });
-
-    test('a step that failed says why in the console', () {
-      // The toolchain's unpacking fails its task with the reason and returns
-      // false; ufbt's console prints that as an empty line.
-      assembler.logger.progress('').fail(message: 'No space left on device');
-      // Bare: an empty title adds no "title: " before it.
-      expect(
-        assembler.lines.map((line) => line.text),
-        contains('No space left on device'),
-      );
-    });
   });
 
   group('the card', () {

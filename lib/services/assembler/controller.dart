@@ -139,6 +139,10 @@ class AssemblerController extends ChangeNotifier {
   @visibleForTesting
   late UfbtStatus Function() readStatus = () => installer.status();
 
+  /// The build server [builderAvailable] asks, or a test's own.
+  @visibleForTesting
+  RemoteBuildService remote = RemoteBuildService.instance;
+
   void setChannel(UfbtUpdateChannel value) {
     if (_channel == value || busy) return;
     _channel = value;
@@ -258,7 +262,7 @@ class AssemblerController extends ChangeNotifier {
   Future<bool> builderAvailable({bool force = false}) {
     refreshStatus();
     if (backend == AssemblerBackend.local) return Future.value(true);
-    if (!RemoteBuildService.instance.canBuild) return Future.value(false);
+    if (!remote.canBuild) return Future.value(false);
     final cached = _serverReachable;
     if (!force && cached != null && _sinceProbe.elapsed < _probeTtl) {
       return Future.value(cached);
@@ -269,10 +273,15 @@ class AssemblerController extends ChangeNotifier {
   Future<bool> _probeServer() async {
     var reachable = false;
     try {
-      await RemoteBuildService.instance.serverStatus().timeout(_probeTimeout);
+      await remote.serverStatus().timeout(_probeTimeout);
       reachable = true;
-    } catch (e) {
-      debugPrint('[Assembler] build server unreachable: $e');
+    } catch (e, st) {
+      // The catalog offers no builds from source for as long as this answer is
+      // kept, and does not say why, so this line is the only record of it.
+      // `caught`: being offline is most of it, and nothing to alert on. #357
+      LogService.caught(
+        '[Assembler] build server unreachable: ${LogService.describe(e, st)}',
+      );
     }
     _serverReachable = reachable;
     _sinceProbe
@@ -330,13 +339,8 @@ class AssemblerController extends ChangeNotifier {
   Future<bool> downloadSdk({bool force = false}) =>
       _run(AssemblerJob.sdk, () => _deploySdk(force: force));
 
-  /// Forced while no SDK is deployed, which skips only the check whether the
-  /// one there is up to date: on Windows a toolchain installed first leaves
-  /// the SDK's folder behind with no state file in it, and that check throws
-  /// on it every time. dartufbt is where this belongs.
-  Future<bool> _deploySdk({bool force = false}) => installer.installSdk(
-    taskForChannel(force: force || !(_status?.sdkDeployed ?? false)),
-  );
+  Future<bool> _deploySdk({bool force = false}) =>
+      installer.installSdk(taskForChannel(force: force));
 
   Future<bool> downloadToolchain({bool force = false}) =>
       _run(AssemblerJob.toolchain, () => _deployToolchain(force: force));
@@ -541,25 +545,9 @@ class AssemblerController extends ChangeNotifier {
       case UfbtRawEvent():
         _appendRaw(event.text, event.newline);
       case UfbtProgressEvent(:final progress):
+        // Why a task failed is not read here: dartufbt logs it as an error, or
+        // throws it on for [_runJob] to.
         _progress = progress.isDone ? null : progress;
-        // ufbt's own console prints a failed task as an empty line, and the
-        // toolchain's unpacking says why it failed nowhere else: without this
-        // a Windows extract that ran out of disk reads "Toolchain deploy
-        // failed" and nothing more (tar elsewhere gives only its exit code).
-        // A failed download logs its reason as well, so that one is said
-        // twice. Reported as a warning, though the console shows it as an
-        // error: the step's own failure is the error report, and this is its
-        // reason.
-        final message = progress.message;
-        if (progress.state == UfbtProgressState.failed && message != null) {
-          final text = progress.title.isEmpty
-              ? message
-              : '${progress.title}: $message';
-          _append(
-            AssemblerLine(text, AssemblerLineKind.message, UfbtLogLevel.error),
-          );
-          LogService.warn('[Assembler] $text');
-        }
     }
     notifyListeners();
   }

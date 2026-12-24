@@ -109,12 +109,12 @@ class FliblerProjectController extends ChangeNotifier {
   FapInfo? get builtInfo => _builtInfo;
   List<FliblerRecentSource> get recent => _recent;
 
-  FapBuildResult? get result => _built.isEmpty
-      ? null
-      : _built.firstWhere(
-          (result) => result.app?.isExternal ?? false,
-          orElse: () => _built.first,
-        );
+  /// What [app] was built into, out of everything the project builds: its
+  /// embedded plugins come before it in [built]. The last one when [app] is
+  /// not among them, its manifest having been edited since it was loaded.
+  FapBuildResult? get result =>
+      _built.where((result) => result.app?.appid == _app?.appid).firstOrNull ??
+      _built.lastOrNull;
   String? get error => _error;
 
   /// The last build's failure, whole: the screen shows it as a card rather
@@ -259,7 +259,7 @@ class FliblerProjectController extends ChangeNotifier {
       _appDir = appDir;
       final apps = FlipperApplication.loadManifest(appDir);
       _app = apps.firstWhere(
-        (candidate) => candidate.isExternal,
+        (candidate) => candidate.isRunnable,
         orElse: () => apps.first,
       );
       _icon = _loadIcon(_app!);

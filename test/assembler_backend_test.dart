@@ -106,4 +106,22 @@ void main() {
     );
     expect(isLocalEnvironmentFailure(StateError('cancelled')), isFalse);
   });
+
+  // What it answers is installed under the catalog's name for the app, so a
+  // manifest that holds two has to give the right one. #357
+  test('a catalog build asks for the app the catalog names', () {
+    final dir = Directory.systemTemp.createTempSync('catalog_appid');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File(UfbtPaths.join(dir.path, 'application.fam')).writeAsStringSync(
+      'App(appid="tool", apptype=FlipperAppType.EXTERNAL, entry_point="a")\n'
+      'App(appid="game", apptype=FlipperAppType.EXTERNAL, entry_point="b")\n'
+      'App(appid="level", apptype=FlipperAppType.PLUGIN, entry_point="c", '
+      'requires=["game"])\n',
+    );
+    final apps = FlipperApplication.loadManifest(dir);
+
+    expect(AssemblerBuildService.appidFor('game', apps), 'game');
+    expect(AssemblerBuildService.appidFor('level', apps), isNull);
+    expect(AssemblerBuildService.appidFor('other_name', apps), isNull);
+  });
 }

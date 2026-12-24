@@ -554,8 +554,13 @@ import 'ratchet.dart';
 /// Linux install is missing from the user counts of what the Dart side sends.
 /// A sentry-native bump that changes the file's shape shows up here too. Once
 /// per start.
+///
+/// The forty-fifth is `_probeServer`, whose build server did not answer. The
+/// catalog then offers no builds from source and does not say why, and what it
+/// printed instead reached no log at all (#357). At most once in five minutes,
+/// which is how long the answer is kept, and only while the catalog asks.
 const Map<String, int> kBudget = {
-  'services': 44,
+  'services': 45,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead

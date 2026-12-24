@@ -166,6 +166,7 @@ class AssemblerBuildService {
       final builder = FapBuilder(logger: controller.logger, paths: paths);
       final result = await builder.build(
         appDir: appDir,
+        appid: appidFor(alias, FlipperApplication.loadManifest(appDir)),
         outputDir: Directory(UfbtPaths.join(root.path, 'dist')),
       );
       final fap = builtFap(result);
@@ -173,6 +174,12 @@ class AssemblerBuildService {
       return fap.readAsBytesSync();
     });
   }
+
+  /// Which of a bundle's [apps] the catalog means by [alias]: the one with
+  /// that appid. Null when none has it, which leaves the choice to the builder.
+  @visibleForTesting
+  static String? appidFor(String alias, List<FlipperApplication> apps) =>
+      apps.any((app) => app.isRunnable && app.appid == alias) ? alias : null;
 
   static Directory? findAppDir(Directory root) {
     final preferred = Directory(UfbtPaths.join(root.path, 'code'));

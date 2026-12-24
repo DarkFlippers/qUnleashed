@@ -5,3 +5,5 @@
 - Firmware: **A build that can't be downloaded says why on the card, suggests a VPN or proxy, and offers a file instead** (by @mishamyte | PR #701 | Closes #687)
 - macOS: **Long text no longer breaks in the middle of a word** (by @mishamyte | PR #706 | Closes #688)
 - Tools: **The first heading in Classic for registration no longer looks cut off** (by @mishamyte | PR #709)
+- Apps: **An app that has a plugin of its own installs as the app, not as the plugin, when it is built on this computer** (by @mishamyte | PR #714)
+- Fixed: **Apps with a value in their manifest's defines, and settings apps, build on this computer as they do with ufbt** (by @mishamyte | PR #714)
