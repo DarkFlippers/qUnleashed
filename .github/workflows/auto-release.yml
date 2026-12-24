@@ -469,6 +469,12 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "No ISCC.exe at $iscc after installing Inno Setup" }
           "ISCC_PATH=$iscc" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # ci.yml has it on pull requests, but a push to main publishes without
+      # waiting for that one.
+      - name: Test the Windows download's launcher
+        shell: pwsh
+        run: ./.github/scripts/windows_launcher_test.ps1
+
       - name: Build the Windows download
         shell: pwsh
         env:

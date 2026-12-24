@@ -556,8 +556,8 @@ void main() {
   });
 
   group('what the packaging files must agree on', () {
-    // qunleashed.iss, launcher.cs and windows.ps1 run in no test and no PR
-    // job, so the names both halves use are checked here, from the Dart side.
+    // qunleashed.iss, launcher.cs and windows.ps1 run in no PR job, so the
+    // names both halves use are checked here, from the Dart side.
     final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
 
     test('the switches the uninstaller starts the app with', () {

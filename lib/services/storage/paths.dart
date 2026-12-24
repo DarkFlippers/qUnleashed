@@ -129,8 +129,9 @@ const String kFirmwareTempPrefix = 'qunleashed-fw-';
 const String kManifestTempPrefix = 'qunleashed-manifest-';
 const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
 
-/// What the one Windows download writes when it cannot start the app:
-/// `LaunchErrorFile` in `windows/packaging/launcher.cs`.
+/// What the one Windows download writes when it cannot start the app, or when
+/// the app ends with an error and a file of it is missing: `LaunchErrorFile` in
+/// `windows/packaging/launcher.cs`.
 const String kLaunchErrorTempName = 'qunleashed-launch-error.txt';
 
 /// Where the one Windows download unpacks the app to run it, and - in a

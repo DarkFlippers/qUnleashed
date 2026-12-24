@@ -18,7 +18,8 @@ param(
 #
 # Not covered here, and by hand only: an uninstall started from Windows, which
 # hands over to the app's window (InitializeUninstall); the app's own update,
-# which the download runs through the app's window (--update); and /RELAUNCH.
+# which the download runs through the app's window (--update), and of which
+# windows_launcher_test.ps1 has only the download's part; and /RELAUNCH.
 #
 # Not run on a developer's machine unless asked: it installs into, and then
 # removes, the same %LOCALAPPDATA%\Programs\qUnleashed a real install uses,

@@ -121,8 +121,10 @@ class WindowsSetupController extends ChangeNotifier {
   /// setup beside it, and nothing else does. False for an installed copy and
   /// for `flutter run`, which start the app as always.
   ///
-  /// True on every start of the download, "Just run" chosen before or not: it
-  /// is the installer, and whoever starts it is choosing. Remembering it left
+  /// True on every start of the download, "Just run" chosen before or not,
+  /// unless something keeps taking the setup away: the app then starts without
+  /// the choice. The download is the installer, and whoever starts it is
+  /// choosing. Remembering it left
   /// that download no way to install - ADR 0018 §9 has why (#581).
   ///
   /// An installed copy is ruled out by its marker as well as by having no

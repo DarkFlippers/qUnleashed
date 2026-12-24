@@ -83,8 +83,8 @@ void main() {
   });
 
   group('what the packaging files must agree on', () {
-    // qunleashed.iss and launcher.cs run in no test and no PR job, so the
-    // names both halves use are checked here, from the Dart side.
+    // qunleashed.iss and launcher.cs run in no PR job, so the names both
+    // halves use are checked here, from the Dart side.
     test('the uninstall entry is the one the setup writes', () {
       final iss = File('windows/packaging/qunleashed.iss').readAsStringSync();
       // `{{` is Inno Setup's escape for a literal brace.

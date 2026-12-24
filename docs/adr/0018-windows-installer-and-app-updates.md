@@ -7,7 +7,8 @@ runs in that window, "Updating qUnleashed…", rather than with nothing on
 screen - §5. Amended 2026-12-08 for #581: the download no longer remembers
 Just run, and goes through §9's choice on every start - §9. Amended again the
 same day: an installed copy of this version or newer is offered Open beside
-Reinstall rather than started without asking - §9.
+Reinstall rather than started without asking - §9. Amended 2026-12-24: the
+download puts back what went missing from its unpacked copy - §9.
 
 Implemented, apart from §7: the installer is `windows/packaging/qunleashed.iss`,
 built by `.github/scripts/build/windows.ps1` in the Windows job of
@@ -307,7 +308,11 @@ beside the app, as `setup.exe`.
   and the updating app has already stopped waiting, a box says so
   instead.
 - **Started any other way**, it unpacks the app to
-  `%TEMP%\qunleashed-self-<hash>` and starts it, as before. The app finds
+  `%TEMP%\qunleashed-self-<hash>` and starts it, as before. A later start
+  checks that every file it unpacked is still there at its size, and puts
+  back those that an antivirus or a cleaner took. One that cannot be put back
+  does not stop the start: when the app then fails, a box names it, and
+  without `setup.exe` it opens with no window to choose in. The app finds
   `setup.exe` beside itself - nothing else puts one there - and, between
   `_initCore` and `_runApp`, opens a small fixed window in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
@@ -397,7 +402,10 @@ beside the app, as `setup.exe`.
   is not a silent one.
 - **What only a build needs stays out.** `*.pdb`, `*.lib` and `*.exp` are
   excluded from the download and the setup alike; nothing loads them.
-- **The release job smoke-tests it** (`windows_smoke_test.ps1`) before anything
+- **Every pull request runs the launcher over a stand-in for the app**
+  (`windows_launcher_test.ps1`), and so does the release job before it builds
+  the download: both ways of starting the app, and what is put back.
+- **The release job smoke-tests the download** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall
   call with a list written by hand, which it deletes, removing the install
@@ -448,6 +456,10 @@ would keep it small, at the price of an install that needs a network.
   after the 20 seconds would stand beside the stock uninstall, and answering
   both would run two uninstallers at once. A file each side deletes is one
   only the first can delete.
+- **A folder outside `%TEMP%` for the download's unpacked copy, or a fresh one
+  at each start.** An antivirus takes files from any folder, and elsewhere no
+  cleaner would ever remove the copies of older versions. Unpacking at each
+  start writes a hundred megabytes and shows nothing meanwhile.
 
 ## Consequences
 

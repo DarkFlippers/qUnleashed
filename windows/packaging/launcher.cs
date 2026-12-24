@@ -17,16 +17,19 @@
 //   and runs setup.exe from beside itself. The folder is removed once the app
 //   has exited.
 // - With anything else, it unpacks the app into %TEMP% once per download and
-//   runs it there.
+//   runs it there. Later starts put back what went missing from that copy.
 //
 // Compiled by the .NET Framework's csc.exe, which knows C# 5 and no later: no
 // string interpolation, no `?.`, no expression-bodied members.
 
 using System;
+using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -36,6 +39,10 @@ internal static class Launcher
 {
     private const string AppExe = "qunleashed.exe";
     private const string SetupExe = "setup.exe";
+
+    // Written once the app is unpacked, with the files that make it up: the
+    // size and the name of each on a line of its own, and how many they are on
+    // the last - so a list cut short is known for one.
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private const string PayloadFile = "payload.zip";
 
@@ -50,9 +57,14 @@ internal static class Launcher
     private const string AppTempPrefix = "qunleashed-self-";
     private const string SetupTempPrefix = "qunleashed-setup-";
 
-    // In %TEMP%, when the app could not be started. kLaunchErrorTempName in
+    // In %TEMP%, when the app could not be started, or ended with an error
+    // while a file of it was missing. kLaunchErrorTempName in
     // lib/services/storage/paths.dart, so "delete settings and cache" takes it.
     private const string LaunchErrorFile = "qunleashed-launch-error.txt";
+
+    // ERROR_DISK_FULL, as an IOException has it.
+    private const int DiskFull = unchecked((int)0x80070070);
+
     private static readonly byte[] Marker = Encoding.ASCII.GetBytes("\r\n__QUNLEASHED_PAYLOAD_BELOW__\r\n");
 
     // The launcher in front of the marker is about 150 KB, nearly all of it
@@ -141,18 +153,16 @@ internal static class Launcher
         {
             Directory.CreateDirectory(workDir);
             string setupPath = Path.Combine(workDir, SetupExe);
-            string payloadPath = Path.Combine(workDir, PayloadFile);
-            WritePayload(selfPath, payloadPath);
-            using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+            using (FileStream payload = CreatePayload(workDir))
             {
-                ZipArchiveEntry entry = zip.GetEntry(SetupExe);
+                WritePayload(selfPath, payload);
+                ZipArchiveEntry entry = new ZipArchive(payload).GetEntry(SetupExe);
                 if (entry == null)
                 {
                     throw new InvalidDataException("This download carries no " + SetupExe + ".");
                 }
                 entry.ExtractToFile(setupPath);
             }
-            File.Delete(payloadPath);
             return RunAndWait(setupPath, Environment.CurrentDirectory, args);
         }
         catch (Exception ex)
@@ -186,7 +196,12 @@ internal static class Launcher
         try
         {
             Directory.CreateDirectory(workDir);
-            ExtractApp(selfPath, workDir);
+            Exception failure;
+            ExtractApp(selfPath, workDir, false, out failure);
+            if (failure != null)
+            {
+                ExceptionDispatchInfo.Capture(failure).Throw();
+            }
             int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
             TellUpdatingApp(args, "The update window ended with code " + code + " without taking the update.");
             return code;
@@ -277,11 +292,12 @@ internal static class Launcher
         {
             string hash = GetFileHashPrefix(selfPath);
             string workDir = Path.Combine(Path.GetTempPath(), AppTempPrefix + hash);
-            string appPath = Path.Combine(workDir, AppExe);
 
-            // One unpacking at a time per download. Unpacking shows nothing for
-            // a few seconds, and a second double-click in that time would find
-            // no sentinel and delete the folder from under the first.
+            // One unpacking at a time per download. It shows nothing for a few
+            // seconds, and a second double-click in that time could not open
+            // the ZIP, which the first holds.
+            List<string> files;
+            Exception failure;
             using (Mutex unpacking = new Mutex(false, "Local\\" + AppTempPrefix + hash))
             {
                 try
@@ -291,11 +307,11 @@ internal static class Launcher
                 catch (AbandonedMutexException)
                 {
                     // Owned now all the same. The one before was killed
-                    // mid-way, and the sentinel says whether it finished.
+                    // mid-way, and Unpack sees what is left to do.
                 }
                 try
                 {
-                    Unpack(selfPath, workDir, appPath);
+                    files = Unpack(selfPath, workDir, out failure);
                 }
                 finally
                 {
@@ -303,12 +319,44 @@ internal static class Launcher
                 }
             }
 
-            return RunAndWait(appPath, workDir, args);
+            try
+            {
+                int code = RunAndWait(Path.Combine(workDir, AppExe), workDir, args);
+                if (code != 0)
+                {
+                    ThrowIfMissing(workDir, files, failure);
+                }
+                return code;
+            }
+            catch (Win32Exception ex)
+            {
+                // Windows did not start the app itself. Without another file of
+                // it, Windows starts it and it ends with an error.
+                ThrowIfMissing(workDir, files.FindAll(IsApp), failure ?? ex);
+                throw;
+            }
         }
         catch (Exception ex)
         {
             return ReportAppFailure(ex);
         }
+    }
+
+    // The app did not start, or ended with an error. When a file of it is
+    // missing, names that instead: Windows' own box, if it showed one, says
+    // neither where the file should be nor what to do.
+    private static void ThrowIfMissing(string workDir, List<string> files, Exception failure)
+    {
+        string missing = files.Find(file => !IsWhole(workDir, file));
+        if (missing == null)
+        {
+            return;
+        }
+        throw new FileNotFoundException(
+            NameIn(missing) + " is missing or incomplete in " + workDir + "." +
+            (failure == null ? "" : "\n\n" + failure.Message) +
+            "\n\nAn antivirus on this computer may have removed it. If so, allow qUnleashed there, then start it again.",
+            failure);
     }
 
     private static int RunAndWait(string appPath, string workingDirectory, string[] args)
@@ -326,8 +374,9 @@ internal static class Launcher
         }
     }
 
-    // The app could not be unpacked or started. In full where it can be found
-    // again - a winexe has no console to write it to - and the box says where.
+    // The app could not be unpacked or started, or ended with an error while a
+    // file of it was missing. In full where it can be found again - a winexe
+    // has no console to write it to - and the box says where.
     private static int ReportAppFailure(Exception ex)
     {
         string saved = "";
@@ -345,44 +394,156 @@ internal static class Launcher
         }
         MessageBox(
             IntPtr.Zero,
-            "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
-            "\n\nIf it happens again, download it again from " + ReleasesUrl,
+            "qUnleashed could not be started, or ended with an error:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
+            // Downloaded again, it would find the same folder.
+            (ex is FileNotFoundException ? "" : "\n\nIf it happens again, download it again from " + ReleasesUrl),
             "qUnleashed",
             MbIconError);
         return 1;
     }
 
-    // Unpacks the app into [workDir] unless a finished unpacking is there.
-    private static void Unpack(string selfPath, string workDir, string appPath)
+    // Unpacks the app into [workDir], or puts back what an antivirus or a
+    // cleaner took from a copy unpacked there before, and answers the files
+    // that make it up. Throws when there is no whole copy yet and none can be
+    // made. A file that cannot be written does not stop the start, nor does a
+    // repair that fails: most files are for one tool or one screen. [failure]
+    // has why.
+    private static List<string> Unpack(string selfPath, string workDir, out Exception failure)
     {
+        failure = null;
         string sentinelPath = Path.Combine(workDir, SentinelFile);
-        if (File.Exists(appPath) && File.Exists(sentinelPath))
+        List<string> files = ReadSentinel(sentinelPath);
+        if (files == null)
         {
-            return;
+            Directory.CreateDirectory(workDir);
+            files = ExtractApp(selfPath, workDir, false, out failure);
+            File.WriteAllText(sentinelPath, string.Join("\n", files) + "\n" + files.Count);
         }
-        if (Directory.Exists(workDir))
+        else if (!files.TrueForAll(file => IsWhole(workDir, file)))
         {
-            Directory.Delete(workDir, true);
+            try
+            {
+                ExtractApp(selfPath, workDir, true, out failure);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
         }
-        Directory.CreateDirectory(workDir);
-        ExtractApp(selfPath, workDir);
-        File.WriteAllText(sentinelPath, DateTime.UtcNow.ToString("O"));
+        return files;
     }
 
-    // The whole app, from the ZIP after the marker, into [workDir], which
-    // exists.
-    private static void ExtractApp(string selfPath, string workDir)
+    // The files [sentinelPath] lists, or null without a whole list.
+    private static List<string> ReadSentinel(string sentinelPath)
     {
-        string payloadPath = Path.Combine(workDir, PayloadFile);
-        WritePayload(selfPath, payloadPath);
-        ZipFile.ExtractToDirectory(payloadPath, workDir);
-        File.Delete(payloadPath);
+        if (!File.Exists(sentinelPath))
+        {
+            return null;
+        }
+        List<string> files = new List<string>(File.ReadAllLines(sentinelPath));
+        int count = files.Count - 1;
+        if (count < 1 || files[count] != count.ToString())
+        {
+            return null;
+        }
+        files.RemoveAt(count);
+        return files;
     }
 
-    // Copies the ZIP after the marker into [payloadPath], streaming: the
+    // Whether [workDir] has [file], a line of the sentinel, at its size.
+    private static bool IsWhole(string workDir, string file)
+    {
+        FileInfo found = new FileInfo(Path.Combine(workDir, NameIn(file)));
+        return found.Exists && file.StartsWith(found.Length + " ", StringComparison.Ordinal);
+    }
+
+    // Whether [file], a line of the sentinel, is the app's own EXE.
+    private static bool IsApp(string file)
+    {
+        return string.Equals(NameIn(file), AppExe, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // The name in [file], a line of the sentinel.
+    private static string NameIn(string file)
+    {
+        return file.Substring(file.IndexOf(' ') + 1);
+    }
+
+    // The app, from the ZIP after the marker, into [workDir], which exists.
+    // With [keepWhole] files already there at their size are left alone;
+    // without, only when they cannot be written, as a copy of the app that is
+    // running holds them. The answer is what the sentinel lists, and [failure]
+    // why the first file that is not there could not be written. Throws when the
+    // download is damaged or the disk is full: only the user can help that.
+    private static List<string> ExtractApp(string selfPath, string workDir, bool keepWhole, out Exception failure)
+    {
+        failure = null;
+        List<string> files = new List<string>();
+        using (FileStream payload = CreatePayload(workDir))
+        {
+            WritePayload(selfPath, payload);
+            foreach (ZipArchiveEntry entry in new ZipArchive(payload).Entries)
+            {
+                string path = Path.Combine(workDir, entry.FullName);
+                if (entry.Name.Length == 0)
+                {
+                    Directory.CreateDirectory(path);
+                    continue;
+                }
+                string file = entry.Length + " " + entry.FullName;
+                files.Add(file);
+                if (keepWhole && IsWhole(workDir, file))
+                {
+                    continue;
+                }
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    entry.ExtractToFile(path, true);
+                }
+                catch (Exception ex)
+                {
+                    if (IsWhole(workDir, file))
+                    {
+                        continue;
+                    }
+                    DeletePartial(path);
+                    if (ex is InvalidDataException || ex.HResult == DiskFull)
+                    {
+                        throw;
+                    }
+                    failure = failure ?? ex;
+                }
+            }
+        }
+        return files;
+    }
+
+    // Half of setup.exe would be offered as an install, and the install would
+    // then fail.
+    private static void DeletePartial(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception)
+        {
+            // Held by whatever kept it from being written.
+        }
+    }
+
+    // Windows removes it once it is closed, also when this process is killed.
+    private static FileStream CreatePayload(string workDir)
+    {
+        return new FileStream(
+            Path.Combine(workDir, PayloadFile), FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+    }
+
+    // Copies the ZIP after the marker into [payload], streaming: the
     // download is tens of megabytes, and the stub needs only its first few to
     // find the marker.
-    private static void WritePayload(string selfPath, string payloadPath)
+    private static void WritePayload(string selfPath, Stream payload)
     {
         using (FileStream input = File.OpenRead(selfPath))
         {
@@ -403,10 +564,7 @@ internal static class Launcher
                 throw new InvalidDataException("Embedded payload marker not found.");
             }
             input.Seek(markerIndex + Marker.Length, SeekOrigin.Begin);
-            using (FileStream output = File.Create(payloadPath))
-            {
-                input.CopyTo(output);
-            }
+            input.CopyTo(payload);
         }
     }
 
