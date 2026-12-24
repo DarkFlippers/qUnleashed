@@ -1881,7 +1881,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         }
       } catch (e) {
         _lastError = _lastFailure = '$e';
-        LogService.warn('[Archive] restore ${key.fileName} failed: $e');
+        LogService.warn('[Archive] restore ${key.remotePath} failed: $e');
       }
     }
     await refresh();
@@ -1950,7 +1950,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       return (outcome: _Download.saved, error: null);
     } catch (e) {
       _lastReadError = l10n.archiveSaveFailed(key.fileName, '$e');
-      LogService.caught('[Archive] ${_lastReadError!}');
+      LogService.caught('[Archive] save ${key.remotePath} failed: $e');
       // A local write failed, not the link. The next file is still worth
       // asking for - a full disk is per-file, and so is a name the platform
       // refuses.
@@ -2046,7 +2046,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       // catch, so sharing a key on a full phone produced an unlabelled
       // [uncaught] and a share sheet that never opened. #110.
       _lastError = _lastFailure = '$e';
-      LogService.warn('[Archive] cache ${k.fileName} failed: $e');
+      LogService.warn('[Archive] cache ${k.remotePath} failed: $e');
       return null;
     }
   }

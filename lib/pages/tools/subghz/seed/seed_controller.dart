@@ -393,7 +393,7 @@ class SeedController extends ChangeNotifier {
         // warn, not info: info const-folds away in release, so a file whose
         // hops were half dropped would otherwise reach a user as "no seed
         // found" with nothing anywhere saying why.
-        LogService.warn('[Seed] ${file.name}: ${parsed.reasons.join('; ')}');
+        LogService.warn('[Seed] ${file.path}: ${parsed.reasons.join('; ')}');
       }
       if (parsed.capture == null) _error = SeedFailure.unreadableCapture;
     } catch (e) {
@@ -721,7 +721,7 @@ class SeedController extends ChangeNotifier {
       // caller that skipped the affordance. Which capture, which name, and
       // whether a search had run are the first three questions asked of it.
       LogService.error(
-        '[Seed] save refused for "$baseName"${replace ? ' (replace)' : ''}: '
+        '[Seed] save refused for "$baseName.sub"${replace ? ' (replace)' : ''}: '
         '${blocked?.name ?? 'nothing loaded'}, '
         'after ${result?.outcome.name ?? 'no search'}',
       );
@@ -742,7 +742,7 @@ class SeedController extends ChangeNotifier {
       // `ERROR_STORAGE_INVALID_NAME`, which names no character. The rule goes
       // in the log as well as the name: for a 63-character or non-ASCII name
       // it is not deducible from the name alone.
-      LogService.error('[Seed] refused "$baseName": ${problem.name}');
+      LogService.error('[Seed] refused "$baseName.sub": ${problem.name}');
       _error = SeedFailure.invalidName;
       _changed();
       return;

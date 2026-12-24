@@ -9,7 +9,6 @@
 // must leave alone.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
-import 'package:qunleashed/services/storage/paths.dart' show kDevicesFolderName;
 import 'package:qunleashed/services/telemetry/scrub.dart';
 
 void main() {
@@ -134,29 +133,31 @@ void main() {
       );
     });
 
+    // `.bak` here and below, because no other rule claims it: a card or a script
+    // would be taken by the rule for files anywhere, and prove nothing.
     group('whatever the folder is called, it stays and the file goes', () {
       // A folder pattern that stops at a character stops the match, and a file
       // name behind a slash is one no other rule looked at: `b_up.sub` under
       // `My Folder` left whole.
       const lines = {
-        'write /ext/subghz/My Folder/b_up.txt failed':
-            'write /ext/subghz/My Folder/<name>.txt failed',
-        'write /ext/subghz/v1.2/front gate.txt failed':
-            'write /ext/subghz/v1.2/<name>.txt failed',
-        'write /ext/subghz/v1.2 pack/Gates/front gate.txt failed':
-            'write /ext/subghz/v1.2 pack/Gates/<name>.txt failed',
-        "write /ext/nfc/Bob's car/front gate.txt failed":
-            "write /ext/nfc/Bob's car/<name>.txt failed",
-        'write /ext/nfc/Home, work/front gate.txt failed':
-            'write /ext/nfc/Home, work/<name>.txt failed',
+        'write /ext/subghz/My Folder/b_up.bak failed':
+            'write /ext/subghz/My Folder/<name>.bak failed',
+        'write /ext/subghz/v1.2/front gate.bak failed':
+            'write /ext/subghz/v1.2/<name>.bak failed',
+        'write /ext/subghz/v1.2 pack/Gates/front gate.bak failed':
+            'write /ext/subghz/v1.2 pack/Gates/<name>.bak failed',
+        "write /ext/nfc/Bob's car/front gate.bak failed":
+            "write /ext/nfc/Bob's car/<name>.bak failed",
+        'write /ext/nfc/Home, work/front gate.bak failed':
+            'write /ext/nfc/Home, work/<name>.bak failed',
         // The one folder that is not kept whole: it reads as a file.
-        'write /ext/subghz/v.beta pack/front gate.txt failed':
-            'write /ext/subghz/<name>.beta pack/<name>.txt failed',
+        'write /ext/subghz/v.beta pack/front gate.bak failed':
+            'write /ext/subghz/<name>.beta pack/<name>.bak failed',
         // Two paths on one line, and nothing between them that ends the first.
-        'rename /ext/a/x.txt to /ext/My Folder/y.txt: refused':
-            'rename /ext/a/<name>.txt to /ext/My Folder/<name>.txt: refused',
-        'moving /ext/nfc to /ext/My Folder/x.txt failed':
-            'moving /ext/nfc to /ext/My Folder/<name>.txt failed',
+        'rename /ext/a/x.bak to /ext/My Folder/y.bak: refused':
+            'rename /ext/a/<name>.bak to /ext/My Folder/<name>.bak: refused',
+        'moving /ext/nfc to /ext/My Folder/x.bak failed':
+            'moving /ext/nfc to /ext/My Folder/<name>.bak failed',
       };
       for (final MapEntry(key: line, value: sent) in lines.entries) {
         test(line, () => expect(Scrub.outbound(line), sent));
@@ -164,8 +165,6 @@ void main() {
     });
 
     group('whatever the file is called, all of it goes', () {
-      // `.txt`, which no other rule claims: a card extension would be taken
-      // from here by the rule for files anywhere, and prove nothing.
       for (final name in const [
         "Bob's car",
         "Під'їзд Олени",
@@ -174,32 +173,44 @@ void main() {
         'old; do not use',
         '433.92 garage',
         'J.Smith badge',
+        // The rules for a card or a coordinate would each end these early.
+        'Bob.sub and Alice',
+        '50.4501 gate',
+        'Login failed',
       ]) {
         test(name, () {
           expect(
-            Scrub.outbound('write /ext/badusb/$name.txt failed: refused'),
-            'write /ext/badusb/<name>.txt failed: refused',
+            Scrub.outbound('write /ext/badusb/$name.bak failed: refused'),
+            'write /ext/badusb/<name>.bak failed: refused',
           );
         });
       }
 
+      test('with its extension in capitals', () {
+        expect(
+          Scrub.outbound('write /ext/badusb/HOME WIFI.BAK failed'),
+          'write /ext/badusb/<name>.BAK failed',
+        );
+      });
+
       test('at the longest a name can be', () {
         final name = 'gate ' * 50;
         expect(
-          Scrub.outbound('write /ext/badusb/$name.txt failed'),
-          'write /ext/badusb/<name>.txt failed',
+          Scrub.outbound('write /ext/badusb/$name.bak failed'),
+          'write /ext/badusb/<name>.bak failed',
         );
       });
     });
 
     group('and the rest of the message stays', () {
-      // What ends a path: ` failed`, a colon, a quote, the end of the line.
+      // What ends a path: ` failed` and what follows it, a colon, a double
+      // quote, the end of the line.
       // Each line is a folder and then something that looks like a file.
       for (final line in const [
         'listing /ext/nfc failed, see notes.txt',
         'listing /ext/nfc: see notes.txt',
         'listing "/ext/nfc" beside notes.txt',
-        'listing /ext/nfc failed (package:qunleashed/services/logging.dart:12)',
+        'listing /ext/nfc failed (see notes.txt)',
         'listing /ext/nfc failed, see /usr/lib/libusb.so',
         'listing /ext/nfc\nsee /usr/lib/libusb.so',
         'read /ext/nfc 3/7 files in 2.5 s',
@@ -209,15 +220,15 @@ void main() {
       }
     });
 
-    test('a quote around a path still ends it', () {
+    test('two quoted paths on one line both keep their folders', () {
       expect(
-        Scrub.outbound("rename '/ext/a b/x.sub' to '/ext/c d/y.sub' failed"),
-        "rename '/ext/a b/<name>.sub' to '/ext/c d/<name>.sub' failed",
+        Scrub.outbound("rename '/ext/a b/x.bak' to '/ext/c d/y.bak' failed"),
+        "rename '/ext/a b/<name>.bak' to '/ext/c d/<name>.bak' failed",
       );
     });
 
     test('/int is covered as well as /ext', () {
-      expect(Scrub.outbound('/int/Secret.txt'), '/int/<name>.txt');
+      expect(Scrub.outbound('/int/Secret.bak'), '/int/<name>.bak');
     });
   });
 
@@ -239,43 +250,48 @@ void main() {
       );
     });
 
-    test('goes from a Windows path, and says it was under a home', () {
+    test('goes from a Windows path, which keeps its folders', () {
       expect(
         Scrub.outbound(r'reading C:\Users\Myte\Docs\Office badge.NFC failed'),
         r'reading ~\Docs\<name>.NFC failed',
       );
+      // As a FileSystemException writes it. The rule for a quoted name took
+      // the whole path for one, and with it the only sign of where it was.
+      expect(
+        Scrub.outbound(
+          r"path = 'C:\Users\Myte\OneDrive\Gates\Office badge.sub' (OS Error",
+        ),
+        r"path = '~\OneDrive\Gates\<name>.sub' (OS Error",
+      );
     });
 
-    test("goes from the app's copy of a Flipper, whatever kind it is", () {
-      // Every category, because a script is a `.txt` or a `.js` and neither is
-      // an extension the rule for files anywhere can claim.
+    test('goes whatever kind of file it is', () {
+      // Every category, so that a new one whose extension the scrubber does
+      // not know fails here rather than sending names.
       for (final category in ArchiveCategory.values) {
-        for (final dir in category.flipperDirs) {
-          for (final extension in category.extensions) {
-            final folder = '/data/$kDevicesFolderName/Ubl4te/$dir';
-            expect(
-              Scrub.outbound('read $folder/my own.$extension failed'),
-              'read $folder/<name>.$extension failed',
-            );
-          }
+        for (final extension in category.extensions) {
+          expect(
+            Scrub.outbound('read /sdcard/Download/my own.$extension failed'),
+            'read /sdcard/Download/<name>.$extension failed',
+          );
         }
       }
     });
 
-    test('goes from a script folder picked from anywhere', () {
-      for (final dir in ArchiveCategory.badusb.flipperDirs) {
-        expect(
-          Scrub.outbound('read D:\\scripts\\$dir\\home wifi.txt failed'),
-          'read D:\\scripts\\$dir\\<name>.txt failed',
-        );
-      }
+    test('goes at the longest a name can be', () {
+      final name = 'gate ' * 50;
+      expect(
+        Scrub.outbound('read /sdcard/$name.sub failed'),
+        'read /sdcard/<name>.sub failed',
+      );
+      expect(Scrub.outbound('refused "$name.sub"'), 'refused "<name>.sub"');
     });
 
     test('and every other file keeps its name', () {
       for (final line in const [
         '/usr/lib/libusb.so',
         "rename to '/data/user/0/com.x/files/http_cache/9f3f.body' failed",
-        'see /home/ci/CMakeLists.txt',
+        'see /home/ci/release.keystore',
       ]) {
         expect(Scrub.outbound(line), line, reason: line);
       }
@@ -284,9 +300,32 @@ void main() {
     test('a file on a server keeps its name', () {
       // Published, not the user's, and which one could not be fetched is the
       // whole report.
-      const line = 'GET https://example.com/irdb/TVs/Samsung.ir failed: 503';
-      expect(Scrub.outbound(line), line);
+      for (final line in const [
+        'GET https://example.com/irdb/TVs/Samsung.ir failed: 503',
+        'GET https://example.com/irdb/TVs/LG%20AKB.ir failed: 503',
+      ]) {
+        expect(Scrub.outbound(line), line, reason: line);
+      }
+      expect(
+        Scrub.outbound('GET https://example.com/a.ir to /sdcard/Bob tv.ir'),
+        'GET https://example.com/a.ir to /sdcard/<name>.ir',
+      );
     });
+  });
+
+  test('a second pass changes nothing', () {
+    // Most lines get one: the sink scrubs them, and `beforeSend` does again.
+    // The query rule is the exception, which `guarded_replay_test.dart` pins.
+    for (final line in const [
+      'write /ext/subghz/v.beta pack/front gate.txt failed',
+      "read local /sdcard/Fz/Office badge.nfc failed: path = 'C:\\a b\\c.sub'",
+      '[Seed] refused "Garage gate.sub", restore Office badge.nfc failed',
+      'at 50.450100,30.523400',
+    ]) {
+      final once = Scrub.outbound(line);
+      expect(once, isNot(line), reason: line);
+      expect(Scrub.outbound(once), once, reason: line);
+    }
   });
 
   group('the address a server quotes back', () {

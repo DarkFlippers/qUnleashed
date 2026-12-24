@@ -590,9 +590,11 @@ gate it.
    so the file behind it left whole; a comma, an apostrophe or a dot let part
    of a name out; and a copy in the phone's or the computer's own storage was
    not looked at, having no `/ext` in front. A name now runs to what ends a
-   path in a message - a colon, a quote, ` failed`, the end of the line - and
-   the app's own copies count as the Flipper's. A file with one of the
-   Flipper's extensions loses its name wherever it is.
+   path in a message - a colon, a double quote, ` failed:`, the end of the
+   line. A file with one of the Flipper's extensions loses its name in any
+   path, not only the Flipper's; in a URL it keeps it. What is left is a name
+   logged with no path and no quotes, which loses only its last word, and a
+   script logged that way loses nothing - so a call site logs the path.
    Folders stay, as they were meant to. The user's own address goes too, in the
    one sentence that quotes it (`rate limit exceeded for <address>`); any other
    address in a message is the far end's, and stays.

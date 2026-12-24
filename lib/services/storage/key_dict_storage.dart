@@ -548,7 +548,7 @@ class KeyDictStorage {
         //
         // The dictionary's name without its extension, because with one the
         // scrubber takes it for the user's own file, and which dictionary it
-        // is says whether the app or an edit put the line there.
+        // is says whether the line came with the firmware or with an edit.
         final name = basename(path).replaceFirst('.nfc', '');
         LogService.caught(
           '[KeyDict] $name: ${skippedLengths.length} line(s) are not '

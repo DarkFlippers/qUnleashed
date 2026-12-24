@@ -17,6 +17,7 @@ import 'package:qunleashed/pages/tools/subghz/seed/faaccrack_recoverer.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_capture_format.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_controller.dart';
 import 'package:qunleashed/pages/tools/subghz/seed/seed_models.dart';
+import 'package:qunleashed/services/telemetry/scrub.dart';
 
 import 'kept_lines.dart';
 import 'seed_fakes.dart';
@@ -50,8 +51,8 @@ void main() {
 
     expect(controller.captureWarnings, contains(contains('4010149Z')));
     expect(
-      keptAbout('[Seed] one.txt').single,
-      endsWith('unreadable hop; no key; repeated hop'),
+      Scrub.outbound(keptAbout('one.txt').single),
+      endsWith('<name>.txt: unreadable hop of length 8; no key; repeated hop'),
     );
   });
 
@@ -394,7 +395,7 @@ void main() {
       expect(controller.error, SeedFailure.saveFailed);
       expect(
         keptLines.singleWhere((l) => l.contains('[Seed] save refused')),
-        contains('noFrequency'),
+        allOf(contains('noFrequency'), contains('"garage.sub"')),
       );
     });
   });

@@ -231,7 +231,7 @@ void main() {
     // identical body, so a count cannot tell "said once" from "said twice".
     expect(
       keptLines,
-      contains(contains('[Archive] restore card.nfc failed')),
+      contains(contains('[Archive] restore /ext/nfc/card.nfc failed')),
       reason: 'a restore that failed with the page gone reached no record',
     );
     expect(keptLevels, contains(KeptLevel.warning));

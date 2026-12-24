@@ -1,3 +1,5 @@
+import 'dart:convert' show LineSplitter;
+
 import 'seed_models.dart';
 
 /// Where the Flipper-side capture app writes its files.
@@ -24,9 +26,11 @@ const seedCaptureExtension = '.txt';
 /// reported because the hop count on screen would otherwise disagree with the
 /// file for no visible reason. The drop site says the rest.
 ///
-/// `reasons` is the same list for the log, which is sent: what was wrong with
-/// each line and not what the line said. The user is told that captures are
-/// never sent, and a line of one is a piece of one.
+/// `reasons` is the same list for the log, which is sent. A line that would not
+/// read, a repeated hop and a field given twice are named without their values:
+/// the user is told that captures are never sent, and a line of one is a piece
+/// of one. The file type, version, manufacturer and protocol are still quoted,
+/// because they say what kind of file it is.
 typedef SeedCaptureParse = ({
   SeedCapture? capture,
   List<String> skipped,
@@ -79,7 +83,7 @@ class SeedCaptureFormat {
     // Hop lines that parsed, duplicates included; see the cross-check below.
     var hopLines = 0;
 
-    for (final raw in text.split('\n')) {
+    for (final raw in const LineSplitter().convert(text)) {
       final line = raw.trim();
       if (line.isEmpty || line.startsWith('#')) continue;
 
@@ -97,7 +101,7 @@ class SeedCaptureFormat {
       if (key == 'Hop') {
         final hop = _hex(value);
         if (hop == null) {
-          skip('unreadable hop', '"$value"');
+          skip('unreadable hop of length ${value.length}', '"$value"');
           continue;
         }
         hopLines++;

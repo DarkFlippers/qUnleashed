@@ -296,7 +296,17 @@ Protocol: Faac SLH
       // "what it refuses", against code that did not refuse.
       final parsed = SeedCaptureFormat.parse('$_capture\nFix: 11111111\n');
       expect(parsed.capture, isNull);
-      expect(parsed.skipped, contains(contains('given twice')));
+      expect(parsed.skipped, ['Fix given twice: "A0DC9330" then "11111111"']);
+      // What is sent, and it carries neither.
+      expect(parsed.reasons, ['Fix given twice']);
+    });
+
+    test('a file with carriage returns for line ends still reads', () {
+      // Split on `\n` alone it was one line, and the refusal quoted all of it
+      // as the file type - into the log as well.
+      final parsed = SeedCaptureFormat.parse(_capture.replaceAll('\n', '\r'));
+      expect(parsed.capture, isNotNull);
+      expect(parsed.skipped, isEmpty);
     });
 
     test('a frequency that is not one', () {

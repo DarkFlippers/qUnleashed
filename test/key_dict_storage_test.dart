@@ -452,7 +452,7 @@ void _widthGroup() {
       const short = 'A0A1A2A3A4A';
       final device = _device({
         mfClassicKeyDict.user:
-            'FFFFFFFFFFFF\n$short\n${'B' * 32}\n${'C\n' * 4}',
+            'FFFFFFFFFFFF\n$short\r\n${'B' * 32}\n${'C\n' * 4}',
       });
       final storage = KeyDictStorage.withSeams(
         paths: mfClassicKeyDict,
@@ -466,7 +466,7 @@ void _widthGroup() {
       // As it is sent: the scrubber takes a dictionary's file name, and the
       // line has to say which dictionary it was all the same.
       final line = Scrub.outbound(keptAbout('not treated').single);
-      expect(line, contains('mf_classic_dict_user: 6 line(s)'));
+      expect(line, contains('mf_classic_dict_user: 6 line(s) are not 12 hex'));
       expect(line, endsWith('the first of length 11, 32, 1, 1, 1'));
       expect(line, isNot(contains(short)));
       expect(line, isNot(contains('BBBB')));

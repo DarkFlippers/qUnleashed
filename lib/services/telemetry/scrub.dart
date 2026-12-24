@@ -61,11 +61,9 @@ abstract final class Scrub {
   ///
   /// Not sorted. Order does not matter here because each pattern is anchored
   /// against continuing a name, so a home that is a prefix of another cannot
-  /// leave the remainder behind - the anchor carries what sorting would. This used to say "longest first", which a reader
-  /// would reasonably have taken for a guarantee.
+  /// leave the remainder behind - the anchor carries what sorting would.
   ///
-  /// The log is something a user copies into a public issue, and absolute
-  /// paths are the one category that leaks every time it fires: the IR
+  /// Absolute paths are the one category that leaks every time it fires: the IR
   /// recovery names the tree it could not clear — at every launch — and any
   /// FileSystemException prints `path = '<absolute>'`. All of them begin with
   /// the account name.
@@ -84,8 +82,8 @@ abstract final class Scrub {
   /// a stack frame prints a URI, `file:///C:/Users/Myte/...`, with the
   /// separators flipped and the drive behind a scheme. Matching only the
   /// environment value catches the first and misses the second, which is
-  /// exactly backwards: the entries carrying stacks are the ones most likely
-  /// to be pasted into an issue.
+  /// exactly backwards: the entries carrying stacks are the ones most worth
+  /// sending.
   ///
   /// Each is anchored so that the next character cannot continue a name.
   /// Without that, a HOME of `/root` — ordinary in a container — would rewrite
@@ -156,26 +154,21 @@ abstract final class Scrub {
   /// One character of a file or folder name inside a path.
   ///
   /// What the Flipper's card cannot hold in a name ends it, and so does
-  /// ` failed`: the one thing a message puts straight after a path that a name
-  /// could hold. **Everything else belongs to the name** - spaces, commas,
-  /// dots, apostrophes - even where that takes a few words of prose with it. A
-  /// lost word can be asked for, a sent name cannot be taken back.
+  /// ` failed` where a message goes on after it: `failed: $e`, `failed (...)`,
+  /// `failed, see`. A name can hold the word too - `Login failed.txt` - and
+  /// that one goes whole. **Everything else belongs to the name** - spaces,
+  /// commas, dots, apostrophes - even where that takes a few words of prose
+  /// with it. A lost word can be asked for, a sent name cannot be taken back.
   static final String _inName =
-      r'(?:(?! failed\b)[^\n'
+      r'(?:(?! failed(?:[:,;\n]| \(|$))[^\n'
       '${reservedNameChars.split('').map(RegExp.escape).join()}])';
 
-  /// A path whose files are the user's own, from its root to where it ends.
-  ///
-  /// `/ext` and `/int` are the Flipper's two filesystems. `Devices` is where
-  /// the app keeps its copies of them (`kDevicesFolderName`), and `badusb` and
-  /// `badkb` are the folders a script is picked from: neither has an `/ext` in
-  /// front, and a script is a `.txt`, which [_flipperExtensions] cannot claim.
+  /// A path on the Flipper, from `/ext` or `/int` to where it ends.
   static final RegExp _flipperPath = RegExp(
-    '(?:/(?:ext|int)|[/\\\\](?:Devices|badusb|badkb))'
-    '(?:[/\\\\](?:$_inName|<name>)+)+',
+    '/(?:ext|int)(?:[/\\\\]$_inName+)+',
   );
 
-  /// A *file* in a [_flipperPath]: the name, then the extension.
+  /// A file in a [_flipperPath]: the name, then the extension.
   ///
   /// The directory says what kind of thing failed - `/ext/nfc`, `/ext/subghz` -
   /// and that is diagnostic; the filename is the user's own and is often the
@@ -204,7 +197,7 @@ abstract final class Scrub {
   /// card, and a bare `.log` is more often a host file than a nonce log. The
   /// instances that matter - `/ext/nfc/.mfkey32.log` and its siblings - are
   /// written with their path, and [_fileInPath] takes any extension, because
-  /// the directory is the evidence there.
+  /// the directory is the evidence there. [_hostFile] adds `txt` for itself.
   static const List<String> _flipperExtensions = [
     'nfc',
     'sub',
@@ -221,22 +214,26 @@ abstract final class Scrub {
     'u2f',
   ];
 
+  /// A URL, for the rules to pass over: a file on a server is named by whoever
+  /// published it, and which one could not be fetched is the report.
+  static const String _url = 'https?://[^\\s"\\x27<>]*';
+
   /// A Flipper file at the end of a path that is not the Flipper's: the copy in
   /// the phone's or the computer's own storage, or a file being uploaded.
   ///
   /// `path = '/storage/emulated/0/Download/Office badge.nfc'` is how one
   /// arrives. The separator in front says where the name starts, so it goes
-  /// whole, which [_bareFile] cannot do. Anything that is not a card, a remote
-  /// or an app stays - `http_cache/9f3f.body.tmp` is the app's own file, and
-  /// which one failed is the report.
+  /// whole, which [_bareFile] cannot do. It is also what makes `txt` and `js`
+  /// safe to claim here: those are Bad USB and JavaScript scripts, and there is
+  /// no other sign of one once it has left the Flipper.
   ///
-  /// The first alternative is a URL, matched so that it is passed over: a file
-  /// on a server is named by whoever published it, and which one could not be
-  /// fetched is the report again.
+  /// Any other file stays - `http_cache/9f3f.body.tmp` is the app's own, and
+  /// which one failed is the report. An infrared library's file goes, though it
+  /// is nobody's secret: `TVs/Samsung/BN59.ir` cannot be told from the user's
+  /// own folders.
   static final RegExp _hostFile = RegExp(
-    'https?://[^\\s"\\x27<>]*|'
-    '(?<=[/\\\\])$_inName{1,255}?'
-    '(\\.(?:${_flipperExtensions.join('|')}))(?![-\\w])',
+    '$_url|(?<=[/\\\\])$_inName{1,255}'
+    '(\\.(?:${[..._flipperExtensions, 'txt', 'js'].join('|')}))(?![-\\w])',
     caseSensitive: false,
   );
 
@@ -245,9 +242,11 @@ abstract final class Scrub {
   /// The quotes are what make a multi-word name safe to match: they delimit
   /// the stem, so spaces inside it cannot run backwards across the sentence.
   /// `[Seed] refused "Garage gate.sub"` is the shape this is for. Only the
-  /// quote that opened it closes it, so `"Bob's gate.sub"` goes whole.
+  /// quote that opened it closes it, so `"Bob's gate.sub"` goes whole. A
+  /// separator of either kind ends the match: a quoted path is the rules' above,
+  /// and its folders stay.
   static final RegExp _quotedFile = RegExp(
-    '(["\\x27])(?:(?!\\1)[^"/\\n]){1,255}?'
+    '(["\\x27])(?:(?!\\1)[^"/\\\\\\n]){1,255}?'
     '\\.(${_flipperExtensions.join('|')})\\1',
     caseSensitive: false,
   );
@@ -265,8 +264,8 @@ abstract final class Scrub {
   /// `restore Office <name>.nfc`. Quote the name at the call site and it goes
   /// whole.
   static final RegExp _bareFile = RegExp(
-    '(?<![-\\w/.])[^\\s/\\\\"\\x27<>,;:]{1,64}?'
-    '\\.(${_flipperExtensions.join('|')})'
+    '$_url|(?<![-\\w/.])[^\\s/\\\\"\\x27<>,;:]{1,64}?'
+    '(\\.(?:${_flipperExtensions.join('|')}))'
     '(?![-\\w])',
     caseSensitive: false,
   );
@@ -321,7 +320,7 @@ abstract final class Scrub {
   /// The user's own address, quoted back by a server that is refusing them.
   ///
   /// GitHub answers whoever is over its hourly limit with `API rate limit
-  /// exceeded for 203.0.113.7`, the infrared library and the apps catalogue
+  /// exceeded for 203.0.113.7`, the infrared library and the ATP app list
   /// report that body with the failure, and the address then sat in the log
   /// text - where Sentry's "Prevent Storing of IP Addresses" does not look,
   /// because it is prose by then.
@@ -337,8 +336,10 @@ abstract final class Scrub {
 
   /// [msg] made fit to leave the device.
   ///
-  /// §6.2's whole list, in an order that matters only among the file rules; the
-  /// comment inside says how.
+  /// §6.2's whole list, and the order is part of it. The query goes before the
+  /// file rules, because a `<name>` inside one would end it early and leave the
+  /// key behind it. Coordinates go after them, because a `<coord>` inside a name
+  /// would end the name.
   ///
   /// Every rule replaces rather than drops. A scrubber that returned null on
   /// something it did not recognise would lose exactly the failures nobody has
@@ -346,24 +347,19 @@ abstract final class Scrub {
   static String outbound(String msg) {
     var out = _paths(msg);
     out = out.replaceAllMapped(_query, (m) => '${m[1]}?<query>');
-    // The path rules first, so that the two after them only ever see a file
-    // nobody named a directory for. Quoted before bare: it is the stricter
-    // match, and running it second would find nothing left to quote.
-    out = out.replaceAllMapped(
-      _hostFile,
-      (m) => m[1] == null ? m[0]! : '<name>${m[1]}',
-    );
+    String unlessUrl(Match m) => m[1] == null ? m[0]! : '<name>${m[1]}';
     // The path first and the names inside it second, so that a folder that
     // looks like a file (`v.beta pack`) cannot hide the file behind it.
     out = out.replaceAllMapped(
       _flipperPath,
       (path) => path[0]!.replaceAllMapped(_fileInPath, (m) => '<name>${m[1]}'),
     );
+    out = out.replaceAllMapped(_hostFile, unlessUrl);
     out = out.replaceAllMapped(
       _quotedFile,
       (m) => '${m[1]}<name>.${m[2]}${m[1]}',
     );
-    out = out.replaceAllMapped(_bareFile, (m) => '<name>.${m[1]}');
+    out = out.replaceAllMapped(_bareFile, unlessUrl);
     out = out.replaceAll(_coordinate, '<coord>');
     out = out.replaceAllMapped(_refusedAddress, (m) => '${m[1]}<address>');
     return out;
