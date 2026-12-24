@@ -12,7 +12,7 @@ import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
-import 'archive_fakes.dart' show listingOf, tag;
+import 'archive_fakes.dart' show dir, listingOf, tag;
 import 'documents_root_fakes.dart' show useTempRoot;
 import 'fake_device.dart';
 
@@ -484,7 +484,8 @@ void main() {
     // it waits for its Flipper and asks once more instead. Its drops are
     // link drops to flipperlib in every case here.
     group("a move's delete", () {
-      const folder = RemoteEntry(path: '/ext/src/X', isDir: true, size: 0);
+      final file = RemoteEntry(path: '/ext/src/x.sub', isDir: false, size: 0);
+      final folder = RemoteEntry(path: '/ext/src/X', isDir: true, size: 0);
 
       setUp(() {
         client
@@ -496,15 +497,9 @@ void main() {
           ..dropIsLinkDrop = true;
       });
 
-      Future<int> move([
-        RemoteEntry source = const RemoteEntry(
-          path: '/ext/src/x.sub',
-          isDir: false,
-          size: 0,
-        ),
-      ]) async {
+      Future<int> move([RemoteEntry? source]) async {
         final moved = await ctrl.copyInto(
-          [source],
+          [source ?? file],
           into: ctrl.path,
           move: true,
         );

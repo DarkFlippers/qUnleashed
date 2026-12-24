@@ -30,8 +30,15 @@ class _Card extends CardFlipper {
     return super.framesFor(request);
   }
 
+  /// Whether it comes back as soon as something has seen it gone.
+  bool returns = false;
+
   @override
-  bool get isConnected => connected;
+  bool get isConnected {
+    final now = connected;
+    connected |= returns;
+    return now;
+  }
 }
 
 void main() {
@@ -174,6 +181,23 @@ void main() {
     expect(local(), copied);
     expect(ctrl.lastFailure, contains('no answer about'));
   });
+
+  // It was not asked about the name, so it gets no file of that name either.
+  test(
+    'a duplicate stays here when the Flipper comes back meanwhile',
+    () async {
+      card
+        ..files['/ext/nfc/gate 1.nfc'] = 'new'
+        ..connected = false
+        ..returns = true;
+      final before = {...card.files};
+      await ctrl.duplicateKey(key('gate'));
+
+      expect(card.isConnected, isTrue, reason: 'premise: it came back');
+      expect(card.files, before);
+      expect(local(), containsPair('gate 1.nfc', 'gate'));
+    },
+  );
 
   group('a key the Flipper is not known to have', () {
     // As when the app is opened before the Flipper connects.
