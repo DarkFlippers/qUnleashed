@@ -53,7 +53,14 @@ class _PickerVisitor extends RecursiveAstVisitor<void> {
       // false. The first version of this check read that way and the same
       // mutation walked straight through it. The deprecated spelling is the
       // one [namedArgument]'s own doc says to use.
-      if (where == null || where.argumentExpression is NullLiteral) {
+      //
+      // Nor awaited right there: the page can go while it waits, and then the
+      // picker opens over another one. Awaited first, there is room for the
+      // `mounted` check. #489
+      final folder = where?.argumentExpression;
+      if (folder == null ||
+          folder is NullLiteral ||
+          folder is AwaitExpression) {
         unplaced.add(line);
       }
     }
@@ -119,23 +126,26 @@ void main() {
             'A picker with no initialDirectory opens wherever the system '
             'likes - the root, on a Linux desktop - while the others open '
             'where the user left off, which is the inconsistency users '
-            'reported. Pass `initialDirectory: await pickerStart(place)` '
-            'and, once the pick succeeds, `rememberPickedFile(place, path)`. '
-            'A folder pick is `pickFolder(..., place: ...)`, which does both.',
+            'reported. Await `pickerStart(place)`, check `mounted`, and pass '
+            'the answer as `initialDirectory`; once the pick succeeds, '
+            '`rememberPickedFile(place, path)`. A folder pick is '
+            '`pickFolder(..., place: ...)`, which does all of it.',
       );
-      // The vacuity guard: six picker calls when this went in - ten picker
-      // surfaces, the five folder picks sharing one call through `pickFolder`
-      // - and a walk that found none would pass the rule above.
+      // The vacuity guard: seven picker calls, the five folder picks sharing
+      // one through `pickFolder` and the two text saves one through
+      // `saveTextToPickedFile` - and a walk that found none would pass the rule
+      // above.
       // The floor is exact on purpose: losing a single site to a matcher that
       // stopped matching fails here rather than passing quietly.
-      expect(total, greaterThanOrEqualTo(6));
+      expect(total, greaterThanOrEqualTo(7));
     });
 
     // The rule's red direction, which nothing exercised. `picker_guard_test`
     // drives its own visitors over synthetic source both ways; this one had
     // only the aggregate, and a matcher loosened by mistake left this file
     // green while two unrelated ratchets caught it.
-    test('the rule counts a picker that names no folder, and a null one', () {
+    test('the rule counts a picker that names no folder, a null one, and one '
+        'it waits for', () {
       List<int> unplacedIn(String source) => _visit(parseUnit(source)).unplaced;
 
       expect(
@@ -149,6 +159,13 @@ void main() {
         ),
         hasLength(1),
         reason: 'initialDirectory: null is the same call, spelled longer',
+      );
+      expect(
+        unplacedIn(
+          'f() async => FilePicker.pickFiles(initialDirectory: await g());',
+        ),
+        hasLength(1),
+        reason: 'the page may be gone by the time that has answered',
       );
       expect(
         unplacedIn("f() async => FilePicker.pickFiles(initialDirectory: 'x');"),

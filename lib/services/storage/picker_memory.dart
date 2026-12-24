@@ -83,6 +83,15 @@ bool get _remembers {
   }
 }
 
+/// Whether a control that opens a picker has to refuse a second tap itself:
+/// on the desktops, where [pickerStart] can take seconds and Windows would open
+/// a second dialog.
+///
+/// Not on a phone, where the plugin allows one picker at a time. On iOS the
+/// second tap is also what frees it: a picker swiped away while it was still
+/// appearing answers nobody, and only the next request ends the first.
+bool get refusesSecondTap => _remembers;
+
 /// The folder a picker for [place] should open in, or null for the system's
 /// own choice.
 ///
@@ -98,7 +107,7 @@ bool get _remembers {
 /// not.
 ///
 /// It can take seconds, so a caller checks `mounted` before it opens its
-/// picker, and refuses a second tap meanwhile.
+/// picker, and refuses a second tap meanwhile ([refusesSecondTap]).
 ///
 /// The checks are `existsSync` on purpose. They are a stat each, and the
 /// async form never completes under the fake clock a widget test runs on, so
@@ -252,7 +261,7 @@ String? parseXdgUserDir(String contents, String name, String home) {
 /// this computer and only slow to wake: a WSL distribution, which starts when
 /// it is asked, and a drive other than the one [home] is on. That drive may be
 /// a share mapped to a letter or a disk that has to spin up, and only a system
-/// call tells which.
+/// call tells which. With no [home] to compare with, that is every drive.
 ///
 /// A share mounted into a folder is not recognised - the usual way on Linux
 /// and macOS - and neither is one on the drive [home] is on.
@@ -294,7 +303,8 @@ Future<bool> folderAnswers(
   try {
     return await compute(check, path).timeout(limit);
   } catch (e) {
-    // It took too long, or Windows could not reach the machine at all.
+    // It took too long, or the system refused the path, which is usually a
+    // machine Windows could not reach.
     // `caught`, as for a store that will not read: the picker opens somewhere
     // else, and this is what says why. Without the path, which names the
     // user's own machines and is in the exception's own text.

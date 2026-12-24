@@ -36,8 +36,8 @@
 // arguments to the channel, each fail "the call is the one the plugin makes";
 // dropping the line the fall-back leaves fails "a channel that is gone falls
 // back"; dropping the `_picking` guard fails "a second pick"; dropping the
-// `context.mounted` check fails "a refusal that arrives after the page is
-// gone"; narrowing the innermost catch to an `on` clause fails "a sentence
+// `context.mounted` check in the catch fails "a refusal that arrives after the
+// page is gone"; narrowing the innermost catch to an `on` clause fails "a sentence
 // that cannot be shown"; answering every failure with `commonPickFailed` fails
 // "a platform with no picker says so"; and a toast at
 // `QNotificationType.good` fails "and says so". Twenty-two in all against this

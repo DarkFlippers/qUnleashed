@@ -564,7 +564,7 @@ class _PaintPageState extends State<PaintPage> {
   bool _importing = false;
 
   Future<void> _onImport() async {
-    if (_importing) return;
+    if (_importing && refusesSecondTap) return;
     _importing = true;
     try {
       final start = await pickerStart(PickerPlace.paint);

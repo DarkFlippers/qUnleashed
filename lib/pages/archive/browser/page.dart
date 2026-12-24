@@ -766,7 +766,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   Future<void> _uploadFromPath() async {
     // Not `setState`: the sheet this is tapped in is gone, so there is no
     // control to disable.
-    if (_pickingFiles) return;
+    if (_pickingFiles && refusesSecondTap) return;
     _pickingFiles = true;
     final List<PlatformFile> picked;
     try {

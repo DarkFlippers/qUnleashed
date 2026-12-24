@@ -558,7 +558,7 @@ import 'ratchet.dart';
 /// The forty-fifth is the fourth in `storage/picker_memory.dart`:
 /// `folderAnswers`, for a folder on the network that did not answer (#489).
 /// The picker opens in the next candidate, which looks exactly like the app
-/// having forgotten the folder. At most once per such folder, on a tap.
+/// having forgotten the folder. At most once per such folder and pick.
 const Map<String, int> kBudget = {
   'services': 45,
   // `_openSetupWindow` unable to tell what the Windows download should do -

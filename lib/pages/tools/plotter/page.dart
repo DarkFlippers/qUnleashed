@@ -108,7 +108,8 @@ class _PulsePlotterPageState extends State<PulsePlotterPage> {
     return PlotData(centerFreqHz: frequency, pulses: pulses);
   }
 
-  // True while the file picker is open.
+  // True from the tap until what was picked is loaded: the wait for the
+  // picker's folder, which can take seconds (#489), the picker, and the read.
   //
   // `_loading` gates both buttons, but it is armed inside `_handleBytes` -
   // *after* the picker returns - which is the too-late guard the firmware

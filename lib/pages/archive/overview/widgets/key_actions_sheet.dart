@@ -431,19 +431,22 @@ class KeyActionsSheet {
     await shareLocalFile(context, path);
   }
 
-  /// The keys whose save has not finished, by path.
-  static final _downloading = <String>{};
+  /// The keys whose save has not finished, by path, and the page each is on.
+  static final _downloading = <String, BuildContext>{};
 
   static Future<void> _download(
     BuildContext context,
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    if (!_downloading.add(k.remotePath)) return;
+    final path = k.remotePath;
+    // A save whose page is gone opens no picker, so it refuses none.
+    if (refusesSecondTap && (_downloading[path]?.mounted ?? false)) return;
+    final Object page = _downloading[path] = context;
     try {
       await _saveToDisk(context, controller, k);
     } finally {
-      _downloading.remove(k.remotePath);
+      if (identical(_downloading[path], page)) _downloading.remove(path);
     }
   }
 
