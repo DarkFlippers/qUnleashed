@@ -158,9 +158,10 @@ class _StorageRootNoticeState extends State<StorageRootNotice> {
   Future<void> _pick() async {
     setState(() => _picking = true);
     try {
-      // Never rejects, and a null is a cancel, a refusal or a second pick -
-      // deliberately indistinguishable, with the cause already in the log
-      // under this tag. Returning silently is the right shape for all three.
+      // Never rejects, and a null is a cancel, a refusal, a second pick or a
+      // page that is gone - deliberately indistinguishable, with the cause of a
+      // failure already in the log under this tag. Returning silently is the
+      // right shape for all of them.
       final picked = await pickFolder(
         context,
         what: '[Paths] choosing a folder for the app files',

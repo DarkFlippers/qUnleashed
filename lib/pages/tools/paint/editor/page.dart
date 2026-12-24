@@ -560,11 +560,18 @@ class _PaintPageState extends State<PaintPage> {
     );
   }
 
+  /// True from the tap until what was picked is on the canvas.
+  bool _importing = false;
+
   Future<void> _onImport() async {
+    if (_importing && refusesSecondTap) return;
+    _importing = true;
     try {
+      final start = await pickerStart(PickerPlace.paint);
+      if (!mounted) return;
       final file = await FilePicker.pickFile(
         type: FileType.any,
-        initialDirectory: await pickerStart(PickerPlace.paint),
+        initialDirectory: start,
       );
       if (file == null) return;
 
@@ -626,6 +633,8 @@ class _PaintPageState extends State<PaintPage> {
         context.l10n.paintImportFailed('$e'),
         type: QNotificationType.error,
       );
+    } finally {
+      _importing = false;
     }
   }
 

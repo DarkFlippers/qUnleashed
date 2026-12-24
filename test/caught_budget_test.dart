@@ -554,8 +554,13 @@ import 'ratchet.dart';
 /// Linux install is missing from the user counts of what the Dart side sends.
 /// A sentry-native bump that changes the file's shape shows up here too. Once
 /// per start.
+///
+/// The forty-fifth is the fourth in `storage/picker_memory.dart`:
+/// `folderAnswers`, for a folder on the network that did not answer (#489).
+/// The picker opens in the next candidate, which looks exactly like the app
+/// having forgotten the folder. At most once per such folder and pick.
 const Map<String, int> kBudget = {
-  'services': 44,
+  'services': 45,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
