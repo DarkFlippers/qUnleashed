@@ -1,12 +1,13 @@
 # Runs windows/packaging/launcher.cs, the front of the Windows download, over a
-# stand-in for the app: what it unpacks, what it reuses, and what it puts back
-# when something took a file out of the unpacked copy.
+# stand-in for the app: what it unpacks, what it reuses, what it puts back when
+# something took a file out of the unpacked copy, and the app's own update. Not
+# the setup's switches, which windows_smoke_test.ps1 has.
 #
-# Needs Windows and nothing else - csc.exe is part of it. The Windows release
-# job runs this before it builds the download; no pull request job is on
-# Windows, so run it by hand after a change to the launcher:
+# Needs 64-bit Windows and nothing else - csc.exe is part of it. The Windows
+# release job runs this before it builds the download; no pull request job is
+# on Windows, so run it by hand after a change to the launcher:
 #
-#   powershell -File .github\scripts\windows_launcher_test.ps1
+#   powershell -ExecutionPolicy Bypass -File .github\scripts\windows_launcher_test.ps1
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
@@ -19,6 +20,7 @@ $script:Failed = 0
 function Assert-That([bool]$Holds, [string]$What) {
     if ($Holds) { Write-Host "ok    $What"; return }
     Write-Host "FAIL  $What"
+    Get-Content "$Work\temp\qunleashed-launch-error.txt" -ErrorAction SilentlyContinue | Write-Host
     $script:Failed++
 }
 
@@ -35,20 +37,40 @@ function New-Download([string]$Path) {
             [System.IO.File]::ReadAllBytes("$Work\payload.zip")))
 }
 
-# The launcher's exit code, which is the app's. A launcher that shows a box
-# waits for somebody to close it, so one still running is stopped: null.
-function Start-Download([string]$Path = "$Work\download.exe", [int]$Seconds = 20) {
-    $process = Start-Process $Path -PassThru -WindowStyle Hidden
+# The launcher's exit code, which is the app's. One that shows a box waits for
+# somebody to close it, so it is stopped once it has written what the box says:
+# the answer is that text.
+function Start-Download([string]$Path = "$Work\download.exe", [string[]]$Arguments) {
+    $told = "$Work\temp\qunleashed-launch-error.txt"
+    Remove-Item $told -ErrorAction SilentlyContinue
+    $start = @{ FilePath = $Path; PassThru = $true; WindowStyle = "Hidden" }
+    if ($Arguments) { $start.ArgumentList = $Arguments }
+    $process = Start-Process @start
     $null = $process.Handle
-    if (-not $process.WaitForExit($Seconds * 1000)) {
-        $process.Kill()
-        return $null
+    foreach ($i in 1..200) {
+        if ($process.WaitForExit(100)) { return $process.ExitCode }
+        if (Test-Path $told) { break }
     }
-    return $process.ExitCode
+    Start-Sleep -Milliseconds 300
+    $process.Kill()
+    $process.WaitForExit()
+    if (Test-Path $told) { return Get-Content $told -Raw }
+    return "nothing in 20 seconds"
+}
+
+# A payload in which the file named comes a second time, a byte long. It stands
+# in for an antivirus: once unpacked, the first is not there as packed.
+function Add-Taken([string]$Name) {
+    $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
+    $entry = $zip.CreateEntry($Name.ToUpper()).Open()
+    $entry.WriteByte(0)
+    $entry.Dispose()
+    $zip.Dispose()
 }
 
 try {
-    New-Item -ItemType Directory -Path "$Work\app\data\deep", "$Work\temp" | Out-Null
+    # A folder with no file of its own is an entry of its own in the ZIP.
+    New-Item -ItemType Directory -Path "$Work\app\data\packages\deep", "$Work\temp" | Out-Null
 
     # Stands in for the app: exits with 0 when the files beside it are as
     # packed, and with 5 - Windows' own box, for the real one - when not.
@@ -63,7 +85,7 @@ internal static class App
         try
         {
             return File.ReadAllText(Path.Combine(dir, "flutter_windows.dll")) == "the engine"
-                && File.ReadAllText(Path.Combine(dir, @"data\deep\asset.txt")) == "an asset" ? 0 : 5;
+                && File.ReadAllText(Path.Combine(dir, @"data\packages\deep\asset.txt")) == "an asset" ? 0 : 5;
         }
         catch (IOException)
         {
@@ -74,8 +96,9 @@ internal static class App
 '@ | Set-Content "$Work\app.cs" -Encoding ASCII
     Invoke-Csc /target:winexe "/out:$Work\app\qunleashed.exe" "$Work\app.cs"
     [System.IO.File]::WriteAllText("$Work\app\flutter_windows.dll", "the engine")
-    [System.IO.File]::WriteAllText("$Work\app\data\deep\asset.txt", "an asset")
+    [System.IO.File]::WriteAllText("$Work\app\data\packages\deep\asset.txt", "an asset")
     [System.IO.File]::WriteAllText("$Work\app\empty.txt", "")
+    [System.IO.File]::WriteAllText("$Work\app\one_tool.dll", "for one tool")
 
     Compress-Archive -Path "$Work\app\*" -DestinationPath "$Work\payload.zip"
     Invoke-Csc /target:winexe "/out:$Work\stub.exe" /reference:System.IO.Compression.dll `
@@ -86,14 +109,21 @@ internal static class App
 
     Assert-That ((Start-Download) -eq 0) "a first start unpacks the app and runs it"
     $copy = (Get-ChildItem "$Work\temp" -Directory -Filter "qunleashed-self-*").FullName
+    if (-not $copy) { throw "No unpacked copy to go on with." }
+    $list = "$copy\.qunleashed_payload_extracted"
     Assert-That (-not (Test-Path "$copy\payload.zip")) "and leaves no ZIP behind"
 
-    Set-Content "$copy\kept.txt" "kept"
+    # A whole copy is not unpacked again: that would write the ZIP here.
+    $written = (Get-Item $copy).LastWriteTimeUtc
     Assert-That ((Start-Download) -eq 0) "a second start runs it again"
-    Assert-That (Test-Path "$copy\kept.txt") "from the same copy"
+    Assert-That ((Get-Item $copy).LastWriteTimeUtc -eq $written) "and writes nothing"
+
+    [System.IO.File]::WriteAllText("$copy\payload.zip", "left behind")
+    Assert-That ((Start-Download) -eq 0 -and -not (Test-Path "$copy\payload.zip")) "a ZIP left there is removed"
 
     Remove-Item "$copy\flutter_windows.dll"
     Assert-That ((Start-Download) -eq 0) "a library that was removed is put back"
+    Assert-That (Test-Path "$copy\flutter_windows.dll") "in the same copy"
 
     Remove-Item "$copy\data" -Recurse
     Assert-That ((Start-Download) -eq 0) "and so is a folder"
@@ -104,36 +134,57 @@ internal static class App
     Remove-Item "$copy\qunleashed.exe"
     Assert-That ((Start-Download) -eq 0) "and the app itself"
 
-    # A copy that is running keeps its files, and a whole one is not written to.
-    Remove-Item "$copy\data\deep\asset.txt"
+    # A copy that is running holds its files.
+    Remove-Item "$copy\data\packages\deep\asset.txt"
     $held = [System.IO.File]::Open("$copy\flutter_windows.dll", "Open", "Read", "Read")
     try {
         Assert-That ((Start-Download) -eq 0) "while another file of the copy is in use"
+
+        Remove-Item $list
+        Remove-Item "$copy\empty.txt"
+        Assert-That ((Start-Download) -eq 0) "also when the list of files is gone"
+        Assert-That (Test-Path "$copy\empty.txt") "and the rest of the copy is whole again"
     }
     finally {
         $held.Dispose()
     }
 
-    # Unpacking that did not finish leaves files nobody can vouch for.
-    Remove-Item "$copy\.qunleashed_payload_extracted"
-    [System.IO.File]::WriteAllText("$copy\flutter_windows.dll", "XXXXXXXXXX")
-    Assert-That ((Start-Download) -eq 0) "a copy that was not finished is unpacked from the start"
+    # Without a whole list, a file of the right size can still be a wrong one.
+    foreach ($case in @(
+            @{ List = $null; What = "a copy that was not finished" },
+            @{ List = ""; What = "one with an empty list" },
+            @{ List = ((Get-Content $list)[0..1] -join "`n"); What = "and one with a list cut short" })) {
+        Remove-Item $list -ErrorAction SilentlyContinue
+        if ($null -ne $case.List) { [System.IO.File]::WriteAllText($list, $case.List) }
+        [System.IO.File]::WriteAllText("$copy\flutter_windows.dll", "XXXXXXXXXX")
+        Assert-That ((Start-Download) -eq 0) "$($case.What) is unpacked from the start"
+    }
 
-    [System.IO.File]::WriteAllText("$copy\.qunleashed_payload_extracted", "")
-    Remove-Item "$copy\flutter_windows.dll"
-    Assert-That ((Start-Download) -eq 0) "and so is one whose list of files is gone"
+    # Something keeps one file from being put back. The app does without it.
+    $held = [System.IO.File]::Open("$copy\one_tool.dll", "Create", "Write", "None")
+    try {
+        Remove-Item "$copy\qunleashed.exe"
+        Assert-That ((Start-Download) -eq 0) "a file that cannot be put back stops neither the others nor the app"
+        Assert-That (-not (Test-Path "$copy\payload.zip")) "and leaves no ZIP behind either"
+    }
+    finally {
+        $held.Dispose()
+    }
+    Assert-That ((Get-ChildItem "$Work\temp" -Directory).Count -eq 1) "all of that in one folder"
 
-    # An antivirus that takes a file at once. A second entry of the same name
-    # stands in for it: once it is unpacked, the first is not there as packed.
-    $zip = [System.IO.Compression.ZipFile]::Open("$Work\payload.zip", "Update")
-    $entry = $zip.CreateEntry("FLUTTER_WINDOWS.DLL").Open()
-    $entry.WriteByte(0)
-    $entry.Dispose()
-    $zip.Dispose()
+    $ready = "$Work\ready.txt"
+    [System.IO.File]::WriteAllText($ready, "")
+    Assert-That ((Start-Download -Arguments "--update", "--ready=$ready") -eq 0) "an update starts the app"
+    Assert-That ((Get-Content $ready -Raw) -match "ended with code 0") "and tells the updating app how it ended"
+    Assert-That ((Get-ChildItem "$Work\temp" -Directory).Count -eq 1) "and removes the folder it ran in"
+
+    Add-Taken "one_tool.dll"
     New-Download "$Work\taken.exe"
-    Assert-That ($null -eq (Start-Download "$Work\taken.exe" 5)) "a file taken while unpacking is reported in a box"
-    $told = Get-Content "$Work\temp\qunleashed-launch-error.txt" -Raw -ErrorAction SilentlyContinue
-    Assert-That ($told -match "flutter_windows\.dll was removed as soon as it was unpacked") "which names it"
+    Assert-That ((Start-Download "$Work\taken.exe") -eq 0) "a file taken at once that the app does without stops nothing"
+
+    Add-Taken "flutter_windows.dll"
+    New-Download "$Work\taken.exe"
+    Assert-That ((Start-Download "$Work\taken.exe") -match "flutter_windows\.dll is missing from ") "one it needs is named in a box"
 }
 finally {
     $env:TEMP, $env:TMP = $OldTemp

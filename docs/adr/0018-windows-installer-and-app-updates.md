@@ -308,8 +308,9 @@ beside the app, as `setup.exe`.
   instead.
 - **Started any other way**, it unpacks the app to
   `%TEMP%\qunleashed-self-<hash>` and starts it, as before. A later start
-  checks that copy against the list of files made when it was unpacked, and
-  puts back what an antivirus or a cleaner took out of it. The app finds
+  checks that every file it unpacked is still there at its size, and puts
+  back those that an antivirus or a cleaner took. One that cannot be put back
+  does not stop the start: when the app then fails, a box names it. The app finds
   `setup.exe` beside itself - nothing else puts one there - and, between
   `_initCore` and `_runApp`, opens a small fixed window in place of itself
   (`lib/pages/windows_setup/setup_window.dart`), in the app's theme and
@@ -399,6 +400,9 @@ beside the app, as `setup.exe`.
   is not a silent one.
 - **What only a build needs stays out.** `*.pdb`, `*.lib` and `*.exp` are
   excluded from the download and the setup alike; nothing loads them.
+- **The release job runs the launcher over a stand-in for the app**
+  (`windows_launcher_test.ps1`) before it builds the download: both ways of
+  starting the app, and what is put back.
 - **The release job smoke-tests it** (`windows_smoke_test.ps1`) before anything
   is uploaded: install, reinstall with the update's `/CLOSEAPPLICATIONS` and
   `/WAITPID`, a silent uninstall that keeps the data, and the app's uninstall

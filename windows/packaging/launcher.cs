@@ -24,6 +24,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -38,8 +39,9 @@ internal static class Launcher
     private const string AppExe = "qunleashed.exe";
     private const string SetupExe = "setup.exe";
 
-    // Written once the app is unpacked, with the files that make it up: how
-    // many, and then the size and the name of each on a line of its own.
+    // Written once the app is unpacked, with the files that make it up: the
+    // size and the name of each on a line of its own, and how many they are on
+    // the last - so a list cut short is known for one.
     private const string SentinelFile = ".qunleashed_payload_extracted";
     private const string PayloadFile = "payload.zip";
 
@@ -190,7 +192,12 @@ internal static class Launcher
         try
         {
             Directory.CreateDirectory(workDir);
-            ExtractApp(selfPath, workDir);
+            Exception failure;
+            ExtractApp(selfPath, workDir, false, out failure);
+            if (failure != null)
+            {
+                throw failure;
+            }
             int code = RunAndWait(Path.Combine(workDir, AppExe), Path.GetTempPath(), args);
             TellUpdatingApp(args, "The update window ended with code " + code + " without taking the update.");
             return code;
@@ -283,9 +290,11 @@ internal static class Launcher
             string workDir = Path.Combine(Path.GetTempPath(), AppTempPrefix + hash);
             string appPath = Path.Combine(workDir, AppExe);
 
-            // One unpacking at a time per download. Unpacking shows nothing for
-            // a few seconds, and a second double-click in that time would find
-            // no sentinel and delete the folder from under the first.
+            // One unpacking at a time per download. It shows nothing for a few
+            // seconds, and a second double-click in that time would write the
+            // same files.
+            List<string> files;
+            Exception failure;
             using (Mutex unpacking = new Mutex(false, "Local\\" + AppTempPrefix + hash))
             {
                 try
@@ -295,11 +304,11 @@ internal static class Launcher
                 catch (AbandonedMutexException)
                 {
                     // Owned now all the same. The one before was killed
-                    // mid-way, and the sentinel says whether it finished.
+                    // mid-way, and Unpack sees what is left to do.
                 }
                 try
                 {
-                    Unpack(selfPath, workDir);
+                    files = Unpack(selfPath, workDir, out failure);
                 }
                 finally
                 {
@@ -307,12 +316,42 @@ internal static class Launcher
                 }
             }
 
-            return RunAndWait(appPath, workDir, args);
+            try
+            {
+                int code = RunAndWait(appPath, workDir, args);
+                if (code != 0)
+                {
+                    ThrowIfMissing(workDir, files, failure);
+                }
+                return code;
+            }
+            catch (Win32Exception ex)
+            {
+                ThrowIfMissing(workDir, files, failure ?? ex);
+                throw;
+            }
         }
         catch (Exception ex)
         {
             return ReportAppFailure(ex);
         }
+    }
+
+    // The app did not start, or ended with an error. When a file of it is
+    // missing, names that instead: Windows' own box, if it showed one, says
+    // neither where the file should be nor what to do.
+    private static void ThrowIfMissing(string workDir, List<string> files, Exception failure)
+    {
+        string missing = files.Find(file => !IsWhole(workDir, file));
+        if (missing == null)
+        {
+            return;
+        }
+        throw new FileNotFoundException(
+            NameIn(missing) + " is missing from " + workDir + "." +
+            (failure == null ? "" : "\n\n" + failure.Message) +
+            "\n\nAn antivirus on this computer may have removed it. If so, allow qUnleashed there, then start it again.",
+            failure);
     }
 
     private static int RunAndWait(string appPath, string workingDirectory, string[] args)
@@ -350,36 +389,50 @@ internal static class Launcher
         MessageBox(
             IntPtr.Zero,
             "qUnleashed could not be started:\n\n" + ex.GetType().Name + ": " + ex.Message + saved +
-            "\n\nIf it happens again, download it again from " + ReleasesUrl,
+            // Downloaded again, it would find the same folder.
+            (ex is FileNotFoundException ? "" : "\n\nIf it happens again, download it again from " + ReleasesUrl),
             "qUnleashed",
             MbIconError);
         return 1;
     }
 
-    // Unpacks the app into [workDir], or puts back what is missing from a
-    // finished unpacking there. %TEMP% is not ours alone: an antivirus or a
-    // cleaner can take one file and leave the rest, and Windows then answers
-    // every start with "flutter_windows.dll was not found" - also of the same
-    // download downloaded again, which has the same folder.
-    private static void Unpack(string selfPath, string workDir)
+    // Unpacks the app into [workDir], or puts back what is missing from a copy
+    // unpacked there before, and answers the files that make it up. %TEMP% is
+    // not ours alone: an antivirus or a cleaner can take one file and leave the
+    // rest. Not put back, Windows would answer every start with
+    // "flutter_windows.dll was not found" - also of the same download
+    // downloaded again, which has the same folder.
+    //
+    // Throws only when there is nothing to start. What else went wrong is in
+    // [failure]: most files are for one tool or one screen, and the app starts
+    // without them.
+    private static List<string> Unpack(string selfPath, string workDir, out Exception failure)
     {
+        failure = null;
         string sentinelPath = Path.Combine(workDir, SentinelFile);
         List<string> files = ReadSentinel(sentinelPath);
         if (files == null)
         {
-            // Not finished, so a file of the right size may still be wrong.
-            if (Directory.Exists(workDir))
-            {
-                Directory.Delete(workDir, true);
-            }
             Directory.CreateDirectory(workDir);
+            files = ExtractApp(selfPath, workDir, false, out failure);
+            File.WriteAllText(sentinelPath, string.Join("\n", files) + "\n" + files.Count);
         }
         else if (files.TrueForAll(file => IsWhole(workDir, file)))
         {
-            return;
+            DeletePayload(workDir);
         }
-        files = ExtractApp(selfPath, workDir);
-        File.WriteAllText(sentinelPath, files.Count + "\n" + string.Join("\n", files));
+        else
+        {
+            try
+            {
+                ExtractApp(selfPath, workDir, true, out failure);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        }
+        return files;
     }
 
     // The files [sentinelPath] lists, or null without a whole list.
@@ -390,57 +443,90 @@ internal static class Launcher
             return null;
         }
         List<string> files = new List<string>(File.ReadAllLines(sentinelPath));
-        if (files.Count < 2 || files[0] != (files.Count - 1).ToString())
+        int count = files.Count - 1;
+        if (count < 1 || files[count] != count.ToString())
         {
             return null;
         }
-        files.RemoveAt(0);
+        files.RemoveAt(count);
         return files;
     }
 
     // Whether [workDir] has [file], a line of the sentinel, at its size.
     private static bool IsWhole(string workDir, string file)
     {
-        int space = file.IndexOf(' ');
-        FileInfo found = new FileInfo(Path.Combine(workDir, file.Substring(space + 1)));
-        return found.Exists && found.Length.ToString() == file.Substring(0, space);
+        FileInfo found = new FileInfo(Path.Combine(workDir, NameIn(file)));
+        return found.Exists && found.Length.ToString() == file.Substring(0, file.IndexOf(' '));
+    }
+
+    // The name in [file], a line of the sentinel.
+    private static string NameIn(string file)
+    {
+        return file.Substring(file.IndexOf(' ') + 1);
     }
 
     // The app, from the ZIP after the marker, into [workDir], which exists.
-    // Files already there at their size are left alone: a copy of the app that
-    // is running holds them. The answer is what the sentinel lists.
-    private static List<string> ExtractApp(string selfPath, string workDir)
+    // With [keepWhole] files already there at their size are left alone;
+    // without, only when they cannot be written, as a copy of the app that is
+    // running holds them. The answer is what the sentinel lists, and [failure]
+    // why the first file that is not there could not be written.
+    private static List<string> ExtractApp(string selfPath, string workDir, bool keepWhole, out Exception failure)
     {
+        failure = null;
         List<string> files = new List<string>();
         string payloadPath = Path.Combine(workDir, PayloadFile);
-        WritePayload(selfPath, payloadPath);
-        using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
+        try
         {
-            foreach (ZipArchiveEntry entry in zip.Entries)
+            WritePayload(selfPath, payloadPath);
+            using (ZipArchive zip = ZipFile.OpenRead(payloadPath))
             {
-                string path = Path.Combine(workDir, entry.FullName);
-                if (entry.Name.Length == 0)
+                foreach (ZipArchiveEntry entry in zip.Entries)
                 {
-                    Directory.CreateDirectory(path);
-                    continue;
-                }
-                string file = entry.Length + " " + entry.FullName;
-                files.Add(file);
-                if (!IsWhole(workDir, file))
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    entry.ExtractToFile(path, true);
+                    string path = Path.Combine(workDir, entry.FullName);
+                    if (entry.Name.Length == 0)
+                    {
+                        Directory.CreateDirectory(path);
+                        continue;
+                    }
+                    string file = entry.Length + " " + entry.FullName;
+                    files.Add(file);
+                    if (keepWhole && IsWhole(workDir, file))
+                    {
+                        continue;
+                    }
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        entry.ExtractToFile(path, true);
+                    }
+                    catch (Exception ex)
+                    {
+                        if (failure == null && !IsWhole(workDir, file))
+                        {
+                            failure = ex;
+                        }
+                    }
                 }
             }
         }
-        File.Delete(payloadPath);
-        string gone = files.Find(file => !IsWhole(workDir, file));
-        if (gone != null)
+        finally
         {
-            throw new FileNotFoundException(
-                gone.Substring(gone.IndexOf(' ') + 1) + " was removed as soon as it was unpacked. An antivirus on this computer may have done that.");
+            DeletePayload(workDir);
         }
         return files;
+    }
+
+    // Left for the next start when something is reading it, such as an
+    // antivirus: the app does not need it gone.
+    private static void DeletePayload(string workDir)
+    {
+        try
+        {
+            File.Delete(Path.Combine(workDir, PayloadFile));
+        }
+        catch (Exception)
+        {
+        }
     }
 
     // Copies the ZIP after the marker into [payloadPath], streaming: the
