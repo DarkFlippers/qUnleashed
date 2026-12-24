@@ -34,10 +34,10 @@
 //
 // A fourth case was deliberately removed rather than kept. It tapped the FAB
 // again and asserted the sheet reopened, claiming to watch for "a guard left
-// armed" the way `oversized_pick_test.dart` does for the plotter. The plotter
-// has `_picking` and a `finally`; this page has neither, the sheet is popped
-// before the call, and the toast sits at the top of the overlay while the FAB
-// is bottom-right. No mutation of this fix failed that case without also
+// armed" the way `oversized_pick_test.dart` does for the plotter. This page had
+// no flag to leave armed then; `picker_wait_test.dart` holds the one it has
+// now. The sheet is popped before the call, and the toast sits at the top of
+// the overlay while the FAB is bottom-right. No mutation of this fix failed that case without also
 // failing the first, which makes it the second detector wearing a third name -
 // the "trusting that a test fails for the reason its name says" shape CLAUDE.md
 // lists.

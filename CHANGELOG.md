@@ -7,5 +7,6 @@
 - macOS: **Long text no longer breaks in the middle of a word** (by @mishamyte | PR #706 | Closes #688)
 - Tools: **The first heading in Classic for registration no longer looks cut off** (by @mishamyte | PR #709)
 - Files: **Right-clicking a file on a computer opens its menu at the pointer, and on a selection the menu acts on all of it** (by @mishamyte | PR #712 | Closes #690)
+- Windows: **Choosing a file no longer freezes the app when the last folder was on a network drive that is offline** (by @mishamyte | PR #711 | Closes #489)
 - CLI: **The terminal and the device logs say when the app stopped reconnecting, and Retry tries again** (by @mishamyte | PR #710 | Closes #467)
 - Telemetry: **Reports leave out more file names, damaged key dictionary lines and unreadable capture lines** (by @mishamyte | PR #716)

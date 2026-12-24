@@ -128,7 +128,9 @@ bool get _pluginHidesFolderFailures {
   }
 }
 
-/// Whether a folder pick is on screen, so a second one is not started.
+/// The page whose folder pick is on screen or on its way there, so a second one
+/// is not started. Once that page is gone its pick opens nothing, and nobody is
+/// waiting for one it has open, so neither refuses the next page's.
 ///
 /// The platform allows one picker at a time and says so badly: Android
 /// answers `already_active` (`FilePickerDelegate.kt`), iOS `multiple_request`.
@@ -144,19 +146,19 @@ bool get _pluginHidesFolderFailures {
 /// app-wide - `flibler/project/page.dart`'s button, for one, is enabled
 /// between the tap and the system dialog appearing.
 ///
-/// **It covers the folder half only.** `pickFiles` does not come through here
-/// and does not need to: it rethrows rather than swallowing, so a second file
-/// pick reports its own refusal, and the two surfaces that take more than one
-/// frame to open one hold a `_picking` flag of their own that also disables
-/// the control - which is the better shape, because the user sees why nothing
-/// happened. `test/double_tap_guards_test.dart` is that family (#244). One
-/// seam owning both would be the general answer and is bigger than #353.
-bool _picking = false;
+/// **It covers the folder half only.** File picks and saves do not come through
+/// here, and each surface that opens one refuses a second tap itself where
+/// [refusesSecondTap] says to (#489). Some also disable the control, which is
+/// the better shape, because the user sees why nothing happened.
+/// `test/picker_wait_test.dart` holds most of them. One seam owning both would
+/// be the general answer and is bigger than #353.
+BuildContext? _picking;
 
 /// Opens the system folder picker and answers the chosen directory, or null.
 ///
-/// **Never rejects.** Null means the user cancelled, the pick failed, or a
-/// pick was already open, and those are deliberately not distinguishable to
+/// **Never rejects.** Null means the user cancelled, the pick failed, a pick
+/// was already open or on its way, or the page was gone before the picker could
+/// open, and those are deliberately not distinguishable to
 /// the caller: a cancellation is by far the common case and a sentence on
 /// every cancel is worse than silence, so a failure is reported from in
 /// here - one line at [LogService.caught] under [what], and a sentence on
@@ -187,8 +189,8 @@ Future<String?> pickFolder(
   required String dialogTitle,
   required PickerPlace place,
 }) async {
-  if (_picking) return null;
-  _picking = true;
+  if (_picking?.mounted ?? false) return null;
+  final Object page = _picking = context;
   try {
     if (_pluginHidesFolderFailures) {
       try {
@@ -213,13 +215,15 @@ Future<String?> pickFolder(
         );
       }
     }
+    final start = await pickerStart(place);
+    if (!context.mounted) return null;
     // Deprecated for `pickDirectory()`, which on Android always answers a
     // `content://` tree URI, and every caller uses the answer as a path
     // (`_pluginChannelName`'s doc). #523.
     // ignore: deprecated_member_use
     final picked = await FilePicker.getDirectoryPath(
       dialogTitle: dialogTitle,
-      initialDirectory: await pickerStart(place),
+      initialDirectory: start,
     );
     await rememberPickerFolder(place, picked);
     return picked;
@@ -254,6 +258,6 @@ Future<String?> pickFolder(
     }
     return null;
   } finally {
-    _picking = false;
+    if (identical(_picking, page)) _picking = null;
   }
 }

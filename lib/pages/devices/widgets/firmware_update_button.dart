@@ -361,11 +361,20 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (_isCustom || fromFile) {
       final PlatformFile? file;
       try {
+        final start = await pickerStart(PickerPlace.firmware);
+        if (!mounted) {
+          // Said for the reason given below, where the pick itself is dropped.
+          LogService.warn(
+            '[Firmware] the button was gone before the archive picker opened; '
+            'nothing was written',
+          );
+          return;
+        }
         file = await FilePicker.pickFile(
           dialogTitle: l10n.fwuPickArchiveTitle,
           type: FileType.custom,
           allowedExtensions: const ['tgz', 'gz', 'tar'],
-          initialDirectory: await pickerStart(PickerPlace.firmware),
+          initialDirectory: start,
         );
       } catch (e, st) {
         // A plugin that is missing or refuses on this platform rejects here,
@@ -406,9 +415,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         return;
       }
       await rememberPickedFile(PickerPlace.firmware, picked);
-      // The picker is the one await here that can outlive this widget - the
-      // dialog is modal to the OS, not to Flutter, so the page behind it can be
-      // navigated away or rebuilt while it is open. Without this the setState
+      // The page can go while the picker is open too - the dialog is modal to
+      // the OS, not to Flutter, so the page behind it can be navigated away or
+      // rebuilt while it is open. Without this the setState
       // below throws "setState() called after dispose()" from an async gap, and
       // the flash starts anyway with nothing on screen to report it.
       if (!mounted) {

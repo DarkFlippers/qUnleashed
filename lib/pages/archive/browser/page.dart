@@ -88,6 +88,9 @@ class FileManagerPage extends StatefulWidget {
 class _FileManagerPageState extends State<FileManagerPage>
     with ListSelection<FileManagerPage> {
   late final FileManagerController _ctrl;
+
+  /// True from the tap on Upload files until its picker has answered.
+  bool _pickingFiles = false;
   _Clipboard? _clipboard;
 
   final TextEditingController _searchCtrl = TextEditingController();
@@ -758,13 +761,17 @@ class _FileManagerPageState extends State<FileManagerPage>
   /// grounds that `unawaited_futures` covers it - and that lint fires only in
   /// an `async` body, which a tap closure is not. #23 has the gap.
   Future<void> _uploadFromPath() async {
+    // Not `setState`: the sheet this is tapped in is gone, so there is no
+    // control to disable.
+    if (_pickingFiles && refusesSecondTap) return;
+    _pickingFiles = true;
     final List<PlatformFile> picked;
     try {
+      final start = await pickerStart(PickerPlace.disk);
+      if (!mounted) return;
       // `pickFiles`, which picks several: this is the one surface that means
       // it.
-      picked = await FilePicker.pickFiles(
-        initialDirectory: await pickerStart(PickerPlace.disk),
-      );
+      picked = await FilePicker.pickFiles(initialDirectory: start);
     } catch (e, st) {
       // The pick rejects rather than answering, and this is reached from a
       // `ListTile.onTap` - so before this catch the rejection had no listener
@@ -788,6 +795,8 @@ class _FileManagerPageState extends State<FileManagerPage>
       // selected-versus-returned.
       _pickFailed('the file pick failed: ${LogService.describe(e, st)}');
       return;
+    } finally {
+      _pickingFiles = false;
     }
     // Empty is the cancellation, and in 13.x it is only that. Every
     // implementation maps the channel's null to `[]`, and on Android nothing

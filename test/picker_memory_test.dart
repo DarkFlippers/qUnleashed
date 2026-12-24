@@ -13,6 +13,7 @@
 // likes, and nothing else in the suite would notice. A folder pick goes
 // through `pickFolder`, which takes a required `place:` and so is held by the
 // compiler instead.
+import 'dart:async';
 import 'dart:io' as io;
 
 import 'package:analyzer/dart/ast/ast.dart';
@@ -52,7 +53,14 @@ class _PickerVisitor extends RecursiveAstVisitor<void> {
       // false. The first version of this check read that way and the same
       // mutation walked straight through it. The deprecated spelling is the
       // one [namedArgument]'s own doc says to use.
-      if (where == null || where.argumentExpression is NullLiteral) {
+      //
+      // Nor awaited right there: the page can go while it waits, and then the
+      // picker opens over another one. Awaited first, there is room for the
+      // `mounted` check. #489
+      final folder = where?.argumentExpression;
+      if (folder == null ||
+          folder is NullLiteral ||
+          folder is AwaitExpression) {
         unplaced.add(line);
       }
     }
@@ -76,6 +84,18 @@ class _Downloads extends PathProviderPlatform {
   Future<String?> getDownloadsPath() async =>
       path ?? (throw const io.FileSystemException('no known folder'));
 }
+
+/// Ten times the limit the case that waits for it passes, and short enough not
+/// to hold the suite.
+const _late = Duration(seconds: 2);
+
+/// A share whose machine does not answer: the call blocks its isolate.
+bool _answersLate(String path) {
+  io.sleep(_late);
+  return true;
+}
+
+bool _refuses(String path) => throw io.FileSystemException('refused', path);
 
 /// Runs [body] as if on [platform], and puts the platform back after.
 Future<T> _on<T>(TargetPlatform platform, Future<T> Function() body) async {
@@ -106,23 +126,26 @@ void main() {
             'A picker with no initialDirectory opens wherever the system '
             'likes - the root, on a Linux desktop - while the others open '
             'where the user left off, which is the inconsistency users '
-            'reported. Pass `initialDirectory: await pickerStart(place)` '
-            'and, once the pick succeeds, `rememberPickedFile(place, path)`. '
-            'A folder pick is `pickFolder(..., place: ...)`, which does both.',
+            'reported. Await `pickerStart(place)`, check `mounted`, and pass '
+            'the answer as `initialDirectory`; once the pick succeeds, '
+            '`rememberPickedFile(place, path)`. A folder pick is '
+            '`pickFolder(..., place: ...)`, which does all of it.',
       );
-      // The vacuity guard: six picker calls when this went in - ten picker
-      // surfaces, the five folder picks sharing one call through `pickFolder`
-      // - and a walk that found none would pass the rule above.
+      // The vacuity guard: seven picker calls, the five folder picks sharing
+      // one through `pickFolder` and the two text saves one through
+      // `saveTextToPickedFile` - and a walk that found none would pass the rule
+      // above.
       // The floor is exact on purpose: losing a single site to a matcher that
       // stopped matching fails here rather than passing quietly.
-      expect(total, greaterThanOrEqualTo(6));
+      expect(total, greaterThanOrEqualTo(7));
     });
 
     // The rule's red direction, which nothing exercised. `picker_guard_test`
     // drives its own visitors over synthetic source both ways; this one had
     // only the aggregate, and a matcher loosened by mistake left this file
     // green while two unrelated ratchets caught it.
-    test('the rule counts a picker that names no folder, and a null one', () {
+    test('the rule counts a picker that names no folder, a null one, and one '
+        'it waits for', () {
       List<int> unplacedIn(String source) => _visit(parseUnit(source)).unplaced;
 
       expect(
@@ -136,6 +159,13 @@ void main() {
         ),
         hasLength(1),
         reason: 'initialDirectory: null is the same call, spelled longer',
+      );
+      expect(
+        unplacedIn(
+          'f() async => FilePicker.pickFiles(initialDirectory: await g());',
+        ),
+        hasLength(1),
+        reason: 'the page may be gone by the time that has answered',
       );
       expect(
         unplacedIn("f() async => FilePicker.pickFiles(initialDirectory: 'x');"),
@@ -184,7 +214,7 @@ void main() {
       );
 
       if (!io.Platform.isWindows) return;
-      const refused = r'C:ad<name>';
+      const refused = r'C:\bad<name>';
       expect(
         () => io.Directory(refused).existsSync(),
         throwsA(isA<io.FileSystemException>()),
@@ -195,6 +225,233 @@ void main() {
         isFalse,
         reason: 'and `_isFolder` turns that throw into an answer',
       );
+    });
+  });
+
+  // #489: Windows spends half a minute on a share whose machine is off, and
+  // that was half a minute of a frozen app.
+  group('a folder that may be on the network', () {
+    const share = Duration(seconds: 2);
+    // A drive may be a disk that is asleep, which takes longer than a share's
+    // two seconds to wake.
+    const drive = Duration(seconds: 10);
+
+    test('is a share by name, or a drive the home folder is not on', () {
+      const home = r'C:\Users\u';
+      expect(networkLimit(r'\\nas\files', home), share);
+      expect(networkLimit(r'Z:\files', home), drive);
+      expect(networkLimit(r'C:\files', home), isNull);
+      expect(networkLimit(r'c:\files', home), isNull);
+      expect(networkLimit(r'\files', home), isNull, reason: 'names no drive');
+      expect(
+        networkLimit(r'C:\files', null),
+        drive,
+        reason: 'with no home to compare with, the careful answer',
+      );
+    });
+
+    test('is a WSL distribution, which starts when it is asked', () {
+      const home = r'C:\Users\u';
+      expect(networkLimit(r'\\wsl.localhost\Ubuntu\src', home), drive);
+      expect(networkLimit(r'\\wsl$\Ubuntu\src', home), drive);
+      expect(networkLimit(r'\\WSL$\Ubuntu', home), drive);
+      expect(networkLimit(r'\\wslhost\files', home), share, reason: 'a name');
+      expect(networkLimit(r'\\wsl$nas\files', home), share, reason: 'and so');
+    });
+
+    test('is nothing on Linux or macOS', () {
+      expect(networkLimit('/mnt/nas', '/home/u'), isNull);
+      expect(networkLimit('/mnt/nas', null), isNull);
+      expect(networkLimit('/', '/home/u'), isNull);
+      expect(networkLimit('', '/home/u'), isNull);
+    });
+
+    test('is given up on, with the app still running meanwhile', () async {
+      recordKeptLines();
+      var turns = 0;
+      final ticking = Timer.periodic(
+        const Duration(milliseconds: 10),
+        (_) => turns++,
+      );
+      addTearDown(ticking.cancel);
+      final watch = Stopwatch()..start();
+
+      final answer = await folderAnswers(
+        PickerPlace.firmware,
+        'anything',
+        const Duration(milliseconds: 200),
+        check: _answersLate,
+      );
+
+      expect(answer, isFalse);
+      expect(watch.elapsed, lessThan(_late));
+      expect(turns, isPositive, reason: 'a blocked isolate runs no timer');
+      expect(keptLines.single, contains('the firmware picker did not answer'));
+      expect(keptLines.single, contains('0:00:00.2'), reason: 'after how long');
+      expect(keptLines.single, isNot(contains('anything')));
+      expect(keptLevels, [KeptLevel.caught]);
+    });
+
+    // Far longer than either answer takes, so a slow machine cannot turn one
+    // into the timeout's.
+    const patience = Duration(minutes: 1);
+    Future<bool> asked(String path) =>
+        folderAnswers(PickerPlace.disk, path, patience);
+
+    test('is used when it answers in time', () async {
+      recordKeptLines();
+      final here = io.Directory.current.path;
+      expect(await asked(here), isTrue);
+      expect(await asked('$here/no/such/folder'), isFalse);
+      expect(keptLines, isEmpty, reason: 'a folder that is only gone');
+    });
+
+    test(
+      'and a check that throws is a no, on record without the path',
+      () async {
+        recordKeptLines();
+        expect(
+          await folderAnswers(
+            PickerPlace.disk,
+            r'\\nas\files',
+            patience,
+            check: _refuses,
+          ),
+          isFalse,
+        );
+        expect(keptLines.single, contains('refused'));
+        expect(keptLines.single, isNot(contains('nas')));
+      },
+    );
+
+    // What Windows answers at once for a machine it cannot find, where one
+    // that is only switched off keeps it waiting.
+    test('and so is a share on a machine that is not there', () async {
+      recordKeptLines();
+      expect(await asked(r'\\nosuchhost.invalid\share'), isFalse);
+      expect(keptLines.single, contains('did not answer'));
+      expect(keptLines.single, contains('errno'));
+      expect(keptLines.single, isNot(contains('nosuchhost')));
+    }, skip: io.Platform.isWindows ? false : 'a Windows path');
+
+    // Nothing stands in for the check here. `\\?\` is the long-path prefix: a
+    // local folder that `networkLimit` takes for a share, on any Windows. The
+    // others allow a colon in a name, so there it is a drive that is not one.
+    test('is opened when it is there', () async {
+      final String folder;
+      if (io.Platform.isWindows) {
+        folder = '\\\\?\\${io.Directory.systemTemp.absolute.path}';
+      } else {
+        folder = r'Z:\files';
+        final before = io.Directory.current;
+        final inside = io.Directory.systemTemp.createTempSync('drive');
+        addTearDown(() {
+          io.Directory.current = before;
+          inside.deleteSync(recursive: true);
+        });
+        io.Directory.current = inside;
+        io.Directory(folder).createSync();
+      }
+      SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+      expect(networkLimit(folder, null), isNotNull, reason: 'premise');
+      expect(
+        await _on(TargetPlatform.windows, () => pickerStart(PickerPlace.disk)),
+        folder,
+      );
+    });
+
+    group('and pickerStart', () {
+      const folder = r'\\nas\files';
+
+      Future<(String?, List<(String, Duration)>)> start(
+        PickerPlace place, {
+        required bool answer,
+      }) async {
+        final asked = <(String, Duration)>[];
+        final opens = await _on(
+          TargetPlatform.windows,
+          () => pickerStart(
+            place,
+            answers: (named, folder, limit) async {
+              expect(named, place);
+              asked.add((folder, limit));
+              return answer;
+            },
+          ),
+        );
+        return (opens, asked);
+      }
+
+      test('opens in one that answers', () async {
+        SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+        final (opens, asked) = await start(PickerPlace.disk, answer: true);
+        expect(opens, folder);
+        expect(asked, [(folder, share)]);
+      });
+
+      test('passes over one that does not', () async {
+        SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+        final (opens, asked) = await start(PickerPlace.disk, answer: false);
+        expect(opens, isNot(folder));
+        expect(asked, [
+          (folder, share),
+        ], reason: 'and home is asked about here');
+      });
+
+      test(
+        'asks about a drive the home folder is not on, for longer',
+        () async {
+          const mapped = r'Z:\files';
+          SharedPreferences.setMockInitialValues({'picker_last_disk': mapped});
+          final (opens, asked) = await start(PickerPlace.disk, answer: true);
+          expect(opens, mapped);
+          expect(asked, [(mapped, drive)]);
+        },
+      );
+
+      for (final (name, last, answer) in [
+        ('asks the same way about the folder a place starts in', null, true),
+        ('passes over that one too', null, false),
+        ('and does not wait for the same one twice', folder, false),
+      ]) {
+        test(name, () async {
+          final original = PathProviderPlatform.instance;
+          addTearDown(() => PathProviderPlatform.instance = original);
+          PathProviderPlatform.instance = _Downloads(folder);
+          SharedPreferences.setMockInitialValues({
+            'picker_last_firmware': ?last,
+          });
+          final (opens, asked) = await start(
+            PickerPlace.firmware,
+            answer: answer,
+          );
+          expect(opens, answer ? folder : isNot(anyOf(folder, isNull)));
+          expect(asked, [(folder, share)]);
+        });
+      }
+    });
+
+    // The same with nothing standing in for the check. The override stands in
+    // for the file system on this isolate only, so a check made on the other
+    // one does not reach it: the share is named here if and only if this
+    // isolate asked.
+    test('is never asked about on the isolate that draws the app', () async {
+      const folder = r'\\nosuchhost.invalid\share';
+      SharedPreferences.setMockInitialValues({'picker_last_disk': folder});
+      final asked = <String>[];
+      final here = io.Directory.current;
+
+      final start = await io.IOOverrides.runZoned(
+        () => _on(TargetPlatform.windows, () => pickerStart(PickerPlace.disk)),
+        createDirectory: (path) {
+          asked.add(path);
+          return here;
+        },
+      );
+
+      expect(asked, isNotEmpty, reason: 'premise: the override is asked');
+      expect(asked, isNot(contains(folder)));
+      expect(start, asked.single, reason: 'and the next candidate is used');
     });
   });
 
