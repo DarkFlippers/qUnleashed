@@ -202,39 +202,107 @@
   },
   "settingsDiagnosticsTitle": "진단",
   "@settingsDiagnosticsTitle": {
-    "description": "Title of the Diagnostics screen and of its tile on the Settings screen. Holds the switch for sharing failures with the developers, and below it the log of errors and warnings this device recorded. Was called \"Log\" before the switch was added."
+    "description": "Title of the Diagnostics screen and of its tile on the Settings screen. Holds the switch for sharing failures with the developers and, on Android and iOS, the one for the screen recording."
   },
-  "settingsDiagnosticsSubtitle": "실패 내용 공유 및 로그 확인",
+  "settingsDiagnosticsSubtitle": "개발자와 공유할 내용 선택",
   "@settingsDiagnosticsSubtitle": {
-    "description": "Subtitle under the Diagnostics tile on the Settings screen. Names both halves of the screen: the sharing switch and the recorded log."
+    "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
   "diagnosticsShareTitle": "개발자와 로그 공유",
   "@diagnosticsShareTitle": {
-    "description": "Label of the switch that decides whether errors and crashes are sent to the developers. On by default. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
+    "description": "Label of the switch that decides whether reports are sent to the developers. Off until the user has allowed it, here or in the window that asks at first launch. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."
   },
-  "diagnosticsShareSubtitle": "오류와 충돌은 수정될 수 있도록 자동으로 전송됩니다. 태그 데이터, 키, 캡처는 절대 전송되지 않습니다.",
+  "diagnosticsShareSubtitle": "오류, 충돌, 로그, 성능 데이터가 앱 버전, 설치 ID, Flipper의 이름, 일련번호, MAC 주소와 함께 자동으로 전송됩니다. 키, 태그 데이터, 캡처, 위치는 절대 전송되지 않습니다.",
   "@diagnosticsShareSubtitle": {
-    "description": "Explains the switch above it. Two facts, in the order a user asks them: that sending needs no action from them, and what is never included. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
+    "description": "Explains the switch above it. Two facts, in the order a user asks them: what is sent without any action from them, and what is never included. Both lists match the window that asked, and every item in them has to survive translation. \"Are never sent\" is the point of the second. The second half matters because this app handles tag dumps, keys and radio captures, and the user has no way to verify the claim themselves."
   },
   "diagnosticsReplayTitle": "화면 녹화 포함",
   "@diagnosticsReplayTitle": {
-    "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. On by default, and only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
+    "description": "Label of the second switch on the Diagnostics screen, below the sharing switch and shown only while sharing is on. Decides whether a recording of the screen is kept and sent when something fails. Only ever active on Android and iOS. \"Replay\" is what the service calls it; the label says what it is instead, because the user has no reason to know the term."
   },
-  "diagnosticsReplaySubtitle": "녹화는 앱이 열려 있는 동안 계속 실행되며, 문제가 생길 때만 기기를 떠납니다. 태그 바이트, 신호 그래프, Flipper 화면은 녹화에서 가려집니다.",
+  "diagnosticsReplaySubtitle": "녹화는 앱이 열려 있는 동안 계속 실행됩니다. 오류가 발생한 경우에만 그 30초 전부터 앱을 닫을 때까지의 녹화가 기기를 떠납니다. 태그 바이트, 신호 그래프, Flipper 화면은 녹화에서 가려집니다.",
   "@diagnosticsReplaySubtitle": {
-    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, that the recording only leaves the device on a failure, and what stays hidden even then. The first is deliberate and must survive translation - the sample rate gates the upload, not the capture, so a user reading only the switch label would think nothing is recorded until something breaks. The third is a promise three masking rules keep rather than a reassurance. Renders at up to six lines and ellipsises after that, so if the translation runs long, keep the first and third facts ahead of the second. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
+    "description": "Explains the switch above it. Three facts in the order a user asks them: that recording is continuous, which part of it leaves the device and when, and what stays hidden even then. The first two must survive translation: nothing is sent while nothing fails, and the first error sends the 30 seconds before it and everything after it until the app is closed. The third is a promise three masking rules keep rather than a reassurance. \"Hidden\" rather than \"blacked out\": the mask is painted in the theme's primary colour, not black. Tag bytes are the contents of the NFC and RFID tags the app reads, as shown in its hex views."
   },
-  "diagnosticsNoticeTitle": "실패 내용은 개발자와 공유됩니다",
-  "@diagnosticsNoticeTitle": {
-    "description": "Heading of the one-time notice shown on the first launch, and once more for people already using the app when sharing was added. States the fact rather than asking a question, because reporting is already on while the notice is on screen - it is a notice, not a consent prompt."
+  "diagnosticsOffNotStored": "선택을 저장하지 못했습니다. 다음에 앱을 열면 다시 켜져 있을 수 있습니다.",
+  "@diagnosticsOffNotStored": {
+    "description": "Error shown when the user turned off sharing or the screen recording, or tapped \"Don't allow\" in the window that asks, and an older choice may still be stored on the phone or computer. It is off for now and can come back at the next launch, which the user has to know: they asked for something not to be sent."
   },
-  "diagnosticsNoticeBody": "문제가 생기면 오류와 충돌이 앱 버전 및 해당 빌드 정보와 함께 자동으로 전송됩니다. Android와 iOS에서는 화면 녹화도 함께 전송됩니다. 태그 데이터, 키, 캡처, 위치는 그 녹화에서 가려지며 절대 전송되지 않습니다. 지금 끄거나 언제든지 설정 → 진단에서 끌 수 있습니다.",
-  "@diagnosticsNoticeBody": {
-    "description": "Body of the one-time notice. Four things in the order a user asks them: what is sent, that a screen recording is part of it, what never is, and how to stop it. The recording sentence names the two platforms because replay is native-backed and does nothing on desktop, so saying it unconditionally would be false for most desktop users. \"Hidden from that recording\" is a claim five masking rules keep, not a reassurance - keep it attached to the recording sentence in translation, because apart they read as two unrelated promises. No link to a privacy policy, because the project has none yet; the text carries the substance instead. Tag data is what the app reads off NFC and RFID tags."
+  "diagnosticsConsentTitle": "버그 잡기를 도와주시겠습니까?",
+  "@diagnosticsConsentTitle": {
+    "description": "Heading of the window that asks, once, whether the app may send reports. It blocks: nothing is sent before one of the two buttons is tapped. A real question, so keep the question mark. \"Bugs\" is a pun the picture above it plays on - a ladybird walks past, and is caught in a jar or flies away depending on the answer - so keep a word that works for both if the language has one, and plain \"errors\" if it does not. Drawn in the pixel font, in a large size, up to about 25 characters."
   },
-  "diagnosticsNoticeTurnOff": "끄기",
-  "@diagnosticsNoticeTurnOff": {
-    "description": "The dismissing action on the one-time notice that also turns sharing off. Present so that opting out costs one tap at the moment the user is being told, rather than a hunt through Settings afterwards."
+  "diagnosticsConsentBody": "보고서는 무엇이 고장 났고 무엇을 먼저 고쳐야 하는지 알려 줍니다. 선택하시기 전에는 보고서가 전송되지 않습니다.",
+  "@diagnosticsConsentBody": {
+    "description": "First paragraph of that window. Two facts: what the reports are for, and that none has been sent yet. The second is a promise the code keeps, so do not soften it - and keep it about reports, not about \"nothing\" or \"no data\", because the app does make other connections of its own at launch."
+  },
+  "diagnosticsConsentGetTitle": "받는 정보",
+  "@diagnosticsConsentGetTitle": {
+    "description": "Heading of the first row in the window: what a report contains. \"We\" is the developers."
+  },
+  "diagnosticsConsentGet": "오류, 충돌, 로그, 성능 데이터와 앱 버전, 설치 ID, Flipper의 이름, 일련번호, MAC 주소",
+  "@diagnosticsConsentGet": {
+    "description": "What a report contains. The user is agreeing to this list, so every item has to survive translation. Logs are the app's own log lines. Performance data is how long operations took. An install ID is a random number made when reports are first turned on, which tells one installation from another. Serial is the serial number, MAC the Bluetooth address. No full stop, like the row below it."
+  },
+  "diagnosticsConsentNeverTitle": "절대 받지 않는 정보",
+  "@diagnosticsConsentNeverTitle": {
+    "description": "Heading of the second row in the window: what no report contains."
+  },
+  "diagnosticsConsentNever": "키, 태그 데이터, 캡처, 위치",
+  "@diagnosticsConsentNever": {
+    "description": "What no report contains. Keys are access keys the app recovers or reads from cards. Tag data is what it reads off NFC and RFID tags. Captures are recorded Sub-GHz radio signals. Location is the phone's GPS position."
+  },
+  "diagnosticsConsentRecordingTitle": "화면 녹화",
+  "@diagnosticsConsentRecordingTitle": {
+    "description": "Heading of the third row in the window, beside a switch. Shown on Android and iOS only, where a recording is possible. The switch starts on, unless the user had turned the recording off in an earlier version."
+  },
+  "diagnosticsConsentRecording": "앱이 열려 있는 동안 녹화합니다. 오류가 발생한 경우에만 그 30초 전부터 앱을 닫을 때까지의 녹화가 전송됩니다. 키와 지도는 가려집니다.",
+  "@diagnosticsConsentRecording": {
+    "description": "Explains the switch beside it. Three facts, and all must survive translation: recording is continuous; nothing is sent until an error happens, and then the 30 seconds before it and everything after it until the app is closed; keys and maps are covered in it."
+  },
+  "diagnosticsConsentAllow": "허용",
+  "@diagnosticsConsentAllow": {
+    "description": "The button that agrees to sending reports. Same size as the one beside it. Short: about 10 characters in the pixel font. Use the word the phone's own permission dialogs use."
+  },
+  "diagnosticsConsentRefuse": "허용 안 함",
+  "@diagnosticsConsentRefuse": {
+    "description": "The button that refuses. Same size as the one beside it, and it must read as an ordinary choice rather than a warning. Short: about 14 characters in the pixel font. Use the word the phone's own permission dialogs use."
+  },
+  "diagnosticsConsentChange": "설정에서 언제든지 변경할 수 있습니다",
+  "@diagnosticsConsentChange": {
+    "description": "Small line under the two buttons. \"It\" is the answer. Settings is the app's own Settings screen."
+  },
+  "diagnosticsConsentThanksTitle": "잡았습니다, 감사합니다!",
+  "@diagnosticsConsentThanksTitle": {
+    "description": "Heading that replaces the question after Allow is tapped. \"Got it\" is a pun: at that moment the picture above shows the ladybird caught in a jar. Keep it if the language has one, and a plain thank-you if not. Pixel font, up to about 25 characters."
+  },
+  "diagnosticsConsentOn": "보고서 전송이 켜졌습니다.",
+  "@diagnosticsConsentOn": {
+    "description": "Shown under \"Got it, thank you!\" on a computer, where there is no screen recording to mention."
+  },
+  "diagnosticsConsentOnWithRecording": "보고서 전송이 켜졌습니다. 화면 녹화가 포함됩니다.",
+  "@diagnosticsConsentOnWithRecording": {
+    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was on."
+  },
+  "diagnosticsConsentOnWithoutRecording": "보고서 전송이 켜졌습니다. 화면 녹화는 포함되지 않습니다.",
+  "@diagnosticsConsentOnWithoutRecording": {
+    "description": "Shown under \"Got it, thank you!\" on a phone when the recording switch was off."
+  },
+  "diagnosticsConsentOffTitle": "보고서를 보내지 않습니다",
+  "@diagnosticsConsentOffTitle": {
+    "description": "Heading that replaces the question after Don't allow is tapped. Reassuring and neutral, with no hint of disappointment. About reports and not about \"nothing\": the app does make other connections of its own. Pixel font, up to about 25 characters."
+  },
+  "diagnosticsConsentOff": "앱은 똑같이 작동합니다.",
+  "@diagnosticsConsentOff": {
+    "description": "Shown under \"OK, no reports are sent\". Tells the user that refusing costs them no feature."
+  },
+  "commonContinue": "계속",
+  "@commonContinue": {
+    "description": "Button that closes a window whose question has been answered and goes on to the app."
+  },
+  "commonPrivacyPolicy": "개인정보 처리방침",
+  "@commonPrivacyPolicy": {
+    "description": "Link to the project's privacy policy on its website. Used as a small underlined link in the window that asks about reports, and as a button on the About page."
   },
   "commonGotIt": "확인했습니다",
   "@commonGotIt": {
@@ -3214,7 +3282,7 @@
   },
   "cliStartFailed": "[CLI 세션을 열 수 없었습니다: {error}]",
   "@cliStartFailed": {
-    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened at all - the initial nudge failed, or the page could not get as far as connecting. Nothing works on the page after this: the terminal accepts no input, and no log arrives. {error} is the untranslated exception text.",
+    "description": "Written into the CLI terminal or the device logs page, in red, when the session could not be opened, either at first or when the app tried to get a lost one back. Until a later attempt works the terminal accepts no input and no log arrives; if it was a lost session and the app has stopped trying, a bar with cliStalled and a Retry button appears above. {error} is the untranslated exception text.",
     "placeholders": {
       "error": {
         "type": "String"
@@ -3224,6 +3292,10 @@
   "cliDisconnected": "[연결 끊김]",
   "@cliDisconnected": {
     "description": "Written into the CLI terminal or the device logs page, in red, when the device goes away. Explains why the terminal stopped responding, or why the log stopped; the log picks up again when the device is back."
+  },
+  "cliStalled": "앱이 다시 연결하려는 시도를 중단했습니다. \"다시 시도\"를 탭하거나 Flipper의 케이블을 뺐다가 다시 꽂으세요.",
+  "@cliStalled": {
+    "description": "Shown in a bar at the top of the CLI terminal and the device logs page, next to a Retry button, when the USB session was lost, the cable is still in, and the app will not reconnect by itself, usually because its attempt failed. The bar goes away while a new attempt runs, and comes back if that one fails too. \"Retry\" in the text is that button's label (commonRetry), so use the same word for both."
   },
   "cliSendCtrlC": "Ctrl+C 보내기",
   "@cliSendCtrlC": {
@@ -5339,6 +5411,10 @@
       }
     }
   },
+  "fmMoveIntoItself": "폴더를 그 폴더 안으로 이동할 수 없습니다",
+  "@fmMoveIntoItself": {
+    "description": "Why moving a folder failed, shown after 'Failed to move 1 item(s): '. The user tried to put a folder inside itself."
+  },
   "fmCopyFailedCount": "항목 {count}개를 복사하지 못했습니다",
   "@fmCopyFailedCount": {
     "description": "Toast shown when some copies failed.",
@@ -7322,6 +7398,10 @@
   "commonPickFailed": "시스템 선택 창이 실패하여 아무것도 선택되지 않았습니다",
   "@commonPickFailed": {
     "description": "Toast shown when the operating system's file or folder picker answered with an error instead of a selection, so the operation did not start. TRANSLATORS: 'the system picker' is the operating system's own dialog, not a screen of this app. It deliberately says neither 'file' nor 'folder': one of the four screens that show this is choosing files to upload and the other three are choosing a folder to save into, so a word for either would be wrong somewhere - pick a noun that covers both, or drop it. The app also cannot say why the dialog failed, which is why the sentence does not try to. The second half is there because the user has just been in that dialog and needs to know the pick did not half-happen: nothing was uploaded, saved or exported."
+  },
+  "commonFolderUnreadable": "앱에서 이 폴더를 열 수 없습니다. 다른 폴더를 선택하세요.",
+  "@commonFolderUnreadable": {
+    "description": "Error toast shown right after a folder was chosen in the phone's system folder picker, when the phone does not let the app open that folder. Nothing was uploaded or saved. It is shown for a folder to upload and for a folder to save into, so do not say which."
   },
   "seedReplaceTitle": "파일을 바꿀까요?",
   "@seedReplaceTitle": {
