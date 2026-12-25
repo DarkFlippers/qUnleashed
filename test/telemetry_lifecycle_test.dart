@@ -129,8 +129,9 @@ class _FakeSdk {
 /// `_wireSinks(on: true)` that lands *between* cases puts a stale instance's
 /// `_reportKept` here, and the next `setUp`'s `recordKeptLines` overwrites it
 /// with the recorder before any assertion runs - so a recurrence whose only
-/// leaked hook is this one reads as clean. The other four have no such cover.
-/// Found by review, by reproducing the leak: it showed four sinks, not five.
+/// leaked hook is this one reads as clean. The other five have no such cover.
+/// Found by review, by reproducing the leak: it showed four sinks of the five
+/// there were then.
 bool get telemetryKeptSinkInstalled =>
     LogService.keptSink != null && LogService.keptSink != keptRecorder;
 

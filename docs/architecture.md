@@ -171,9 +171,11 @@ pub.dev's own 0.6.
 
 **What `usb_serial` 0.6 leaves to `usb/android.dart`:** raising DTR after the
 open and lowering it before the close, which starts and ends the Flipper's
-shell; ending the link when a write fails, which it does after about two seconds
-in which the Flipper takes nothing more; and telling a fault from a cable that
-was pulled out, by whether the device is still listed a second later.
+shell; ending the link when a write fails, as one does when the Flipper has not
+taken all of it in about two seconds; and telling a fault from a cable that was
+pulled out, by whether the device stays listed for a second. Until that is
+known the drop is an info line in the log, the session's lines included
+(`Transport.logFault`).
 
 **Connection and reconnect** (`client/client.dart`):
 
@@ -267,8 +269,8 @@ back into.
 failed on a USB link on Android while the cable was in: which operation, how,
 with which driver, how many bytes the write had and how long it took. Each one
 is a `device.usb.failed` counter and an error line in the log, and the first of
-its kind in a run is an issue. Those two counters are the only metrics the app
-emits.
+its operation and kind in a run is an issue. Those two counters are the only
+metrics the app emits.
 
 ## 9. Models and serialization
 

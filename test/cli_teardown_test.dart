@@ -350,11 +350,10 @@ void main() {
     expect(_terminalText(tester), contains('not sent'));
   });
 
-  // A failed write does not mean the session is gone. Android USB fails one
-  // write on a PlatformException without raising a transport fault, so the
-  // transport stays usable - and a page that shut itself down on the first
-  // failure would be dead for good, with nothing on screen saying how to
-  // revive it. A session that has really gone raises a disconnect instead.
+  // A failed write alone does not tell the page that the session is gone: one
+  // that has really gone raises a disconnect. A page that shut itself down on
+  // the first failure with the session still up would be dead for good, with
+  // nothing on screen saying how to revive it.
   testWidgets('a failed write leaves a still-live page usable', (tester) async {
     final client = _FakeClient();
     addTearDown(client.text.close);

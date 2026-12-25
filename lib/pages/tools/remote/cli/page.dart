@@ -109,12 +109,12 @@ class _CliPageState extends State<CliPage> {
   ///
   /// One line, not one per keystroke. Clearing [_ready] instead would stop new
   /// input but not the writes already in flight — on Android a write can sit
-  /// for ten seconds before it rejects, so a whole burst fails at once — and it
-  /// would not be safe anyway: Android USB fails a single write on a
-  /// PlatformException without raising a transport fault, so one transient
-  /// error would leave the page permanently dead with nothing on screen saying
-  /// how to revive it. A session that has really gone raises a disconnect, and
-  /// [_onConnectionState] is what acts on that.
+  /// for ten seconds before it rejects, so a whole burst fails at once. It would
+  /// not be this field's to say either: a failed write is no word on the
+  /// session, and one that has really gone raises a disconnect, which
+  /// [_onConnectionState] acts on. A page that shut itself down here with the
+  /// session still up would stay dead, with nothing on screen saying how to
+  /// revive it.
   ///
   /// Cleared when the device says anything, since that proves the link works
   /// and makes the next failure news again.

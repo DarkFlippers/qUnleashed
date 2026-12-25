@@ -498,8 +498,8 @@ class Telemetry {
   /// (`traceLifecycle` is `static`, so `finish` sends), breadcrumbs ride on
   /// the next event, and an issue queues its own send.
   ///
-  /// A connect that failed as the user quit is the one this would otherwise
-  /// have lost.
+  /// A connect or a USB link that failed as the user quit is what this would
+  /// otherwise have lost.
   bool _batchedSinceStart = false;
 
   /// Closes the SDK and takes the hooks off. **Never throws.**
@@ -616,9 +616,9 @@ class Telemetry {
   /// `_guard` is what keeps a rejected send from reaching the zone as an
   /// unlabelled `[uncaught]`.
   void _reportKept(KeptLevel level, String body) {
-    // One of the two things that can leave something in the SDK's buffers, so
-    // one of the two that make the exit flush worth paying for - §2's connect
-    // counter is the other. See [closeForExit].
+    // One of the things that can leave something in the SDK's buffers, and so
+    // make the exit flush worth paying for. §2's two counters are the others.
+    // See [closeForExit].
     _batchedSinceStart = true;
     final text = Scrub.outbound(body);
     _guard('a kept log line was not sent', () async {
@@ -958,19 +958,19 @@ class Telemetry {
     );
   }
 
-  /// The USB failures this run has raised an issue for, as their fingerprints.
+  /// The USB failures this run has raised an issue for, as `operation kind`.
   final Set<String> _raisedUsbFaults = {};
 
-  /// Turns one USB failure on Android into a count, and the first of its kind
-  /// in a run into an issue. §2.
+  /// Turns one USB failure on Android into a count, and the first of its
+  /// operation and kind in a run into an issue. §2.
   ///
   /// flipperlib calls this only for a cable that is still in, so pulling one
   /// out raises nothing: it is a breadcrumb.
   ///
   /// **Once per operation and kind**, because a Flipper that stopped taking
-  /// data fails every reconnect the same way, and a run of issues is what
-  /// discards real errors (§8). None is lost by it: every failure is counted,
-  /// and flipperlib keeps a log line with the same facts for each.
+  /// data fails every reconnect the same way, and a burst is what has
+  /// discarded real errors before (§5). None is lost by it: every failure is
+  /// counted, and flipperlib keeps a log line with the same facts for each.
   ///
   /// An event with a message and not an exception, for the reason
   /// [_reportGuarded] gives: an exception would upload a replay.
@@ -1013,7 +1013,8 @@ class Telemetry {
             'bytes': ?fault.writeBytes,
             'elapsed_ms': fault.elapsed.inMilliseconds,
             'link_ms': ?fault.linkAge?.inMilliseconds,
-            // The SDK adds this method's own stack. There is no other.
+            // The SDK adds the stack of the reporting code. The failure has
+            // none of its own.
             'stack': 'reporter',
           });
         },
@@ -1249,8 +1250,8 @@ class Telemetry {
   /// switch.
   ///
   /// `try`/`await` rather than `Future.sync(...).catchError(...)`, for the
-  /// reason [guarded]'s doc carries at length. It bit harder here: two
-  /// callers hand this a `Future<SentryId>`, which is
+  /// reason [guarded]'s doc carries at length. It bit harder here: callers
+  /// hand this a `Future<SentryId>`, which is
   /// `Future<SentryId>`, and because this returns `void` the `ArgumentError`
   /// had nobody to reject at and went to the zone as an unlabelled
   /// `[uncaught]` - the one outcome this helper exists to prevent, arriving

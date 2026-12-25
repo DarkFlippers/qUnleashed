@@ -151,10 +151,10 @@ Future<CapturedSignals> captureSignals() async {
 ///
 /// `Telemetry.start` wires six sinks - `_wireSinks` is the list - and going
 /// through it rather than assigning one by hand is what keeps a test honest:
-/// that list is the one that ships. The two asserted below are the ones every
-/// caller so far drives; `resetTelemetrySinks` puts all six back, and this
-/// registers it, so a file that forgets cannot leave a sink pointing at a
-/// closed hub for the next one to trip over.
+/// that list is the one that ships. The two asserted below stand for the whole
+/// of it; `resetTelemetrySinks` puts all six back, and this registers it, so a
+/// file that forgets cannot leave a sink pointing at a closed hub for the next
+/// one to trip over.
 ///
 /// **One of the six is `LogService.keptSink`**, so a `recordKeptLines()` has
 /// to come *after* this call or telemetry's own sink replaces the recorder.

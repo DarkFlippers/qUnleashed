@@ -86,7 +86,7 @@ void main() {
       flipperUsbFaultSink!(_fault());
     }
     flipperUsbFaultSink!(_fault(kind: FlipperUsbFaultKind.error));
-    flipperUsbFaultSink!(_fault(operation: FlipperUsbOperation.read));
+    flipperUsbFaultSink!(_fault(operation: FlipperUsbOperation.dtr));
     await settleAndClose(
       seen,
       until: () => seen.metrics.length >= 5 && seen.events.length >= 3,
@@ -95,7 +95,7 @@ void main() {
     expect(seen.metrics, hasLength(5));
     expect([
       for (final event in seen.events) event.fingerprint!.skip(1).join(' '),
-    ], unorderedEquals(['write timeout', 'write error', 'read timeout']));
+    ], unorderedEquals(['write timeout', 'write error', 'dtr timeout']));
   });
 
   test('a failure the driver says nothing about is still an issue', () async {
@@ -121,12 +121,16 @@ void main() {
     final seen = await wiredHub();
 
     flipperUsbFaultSink!(_fault(detail: 'no /ext/nfc/Office badge.nfc'));
-    await settleAndClose(seen, until: () => seen.events.isNotEmpty);
+    await settleAndClose(
+      seen,
+      until: () => seen.metrics.isNotEmpty && seen.events.isNotEmpty,
+    );
 
     expect(
       (seen.events.single.contexts['usb'] as Map)['detail'],
       'no /ext/nfc/<name>.nfc',
     );
+    expect('${seen.attributes}', isNot(contains('Office badge')));
   });
 
   test('the log line keeps its numbers through the scrubber', () {
