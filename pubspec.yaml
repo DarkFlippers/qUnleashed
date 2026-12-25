@@ -272,16 +272,6 @@ dependency_overrides:
     git:
       url: https://github.com/DarkFlippers/flutter_libserialport.git
       ref: 887d7627638415bb438eec134ccdf2bc63cc57fa
-  # The same reason, and the same publishing rule: flipperlib declares
-  # `usb_serial: ^0.5.2`, and 0.5.2 calls `jcenter()` too. The fork is
-  # upstream's 0.5.2 with its two `jcenter()` calls replaced by
-  # `mavenCentral()`. 0.6.0 builds on Gradle 9
-  # but replaces the Android drivers, so it waits for a device check (#657);
-  # delete this when it lands (#658).
-  usb_serial:
-    git:
-      url: https://github.com/DarkFlippers/usb_serial.git
-      ref: 6b9aee8417556122bd5d1f6122850a3cf971bfbe
   super_clipboard:
     path: lib/modules/extensions/super_clipboard
   super_native_extensions:
