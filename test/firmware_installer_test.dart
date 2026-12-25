@@ -202,21 +202,27 @@ class _LocalArchive implements FirmwareSource {
   ) async => path;
 }
 
-/// Writes a `.tgz` of `root/<name>` entries and returns its path.
-String archiveOf(Map<String, String> files, {String root = 'f7-update-1.0'}) {
+/// Writes a `.tgz` of `f7-update-1.0/<name>` entries and returns its path.
+String archiveOf(Map<String, String> files) =>
+    fileOf('update.tgz', GZipEncoder().encode(tarOf(files)));
+
+/// Writes [bytes] to a file called [name] and returns its path.
+String fileOf(String name, List<int> bytes) {
   final dir = io.Directory.systemTemp.createTempSync('flash_test');
   addTearDown(() => dir.deleteSync(recursive: true));
+  final path = '${dir.path}${io.Platform.pathSeparator}$name';
+  io.File(path).writeAsBytesSync(bytes);
+  return path;
+}
 
+/// A tar of `f7-update-1.0/<name>` entries.
+List<int> tarOf(Map<String, String> files) {
   final archive = Archive();
   files.forEach((name, content) {
     final bytes = utf8Bytes(content);
-    archive.addFile(ArchiveFile('$root/$name', bytes.length, bytes));
+    archive.addFile(ArchiveFile('f7-update-1.0/$name', bytes.length, bytes));
   });
-
-  final tar = TarEncoder().encode(archive);
-  final path = '${dir.path}${io.Platform.pathSeparator}update.tgz';
-  io.File(path).writeAsBytesSync(GZipEncoder().encode(tar));
-  return path;
+  return TarEncoder().encode(archive);
 }
 
 List<int> utf8Bytes(String s) => s.codeUnits;
@@ -317,6 +323,52 @@ void main() {
       contains('/ext/update/f7-update-1.0/flipper.bin'),
       reason: 'the files still went up; it is the start that is refused',
     );
+  });
+
+  // The file dialog offers `.tar`, and Safari on a Mac makes one of a
+  // downloaded `.tgz`. Each of them used to fail in the gzip decoder. #734.
+  group('a firmware file that is not a .tgz', () {
+    const files = {'update.fuf': 'manifest', 'flipper.bin': 'image'};
+
+    test('installs from a plain .tar', () async {
+      final outcome = await flash(fileOf('update.tar', tarOf(files)));
+
+      expect(outcome, isA<UpdateDone>());
+      expect(client.uploaded, [
+        '/ext/update/f7-update-1.0/update.fuf',
+        '/ext/update/f7-update-1.0/flipper.bin',
+      ]);
+      expect(client.started, '/ext/update/f7-update-1.0/update.fuf');
+    });
+
+    test('goes by the content, not by the name', () async {
+      final tar = tarOf(files);
+
+      expect(await flash(fileOf('update.tgz', tar)), isA<UpdateDone>());
+      expect(
+        await flash(fileOf('update.tar', GZipEncoder().encode(tar))),
+        isA<UpdateDone>(),
+      );
+    });
+
+    final page = utf8Bytes('<html><a href="/fw/a.tgz">x</a>\n' * 100);
+    for (final (what, bytes) in [
+      ('a web page', page),
+      ('a web page in a gzip', GZipEncoder().encode(page)),
+      // Has digits where a tar has its checksum, but not the right ones.
+      ('a list of paths', utf8Bytes('fw/01234567\n' * 100)),
+    ]) {
+      test('writes nothing to the Flipper for $what, and says so', () async {
+        expect(await flash(fileOf('update.tar', bytes)), isA<UpdateError>());
+
+        expect(client.made, isEmpty);
+        expect(client.uploaded, isEmpty);
+        expect(
+          keptLines.single,
+          startsWith('[error] [FirmwareInstaller] update failed: '),
+        );
+      });
+    }
   });
 
   group('a complete archive', () {

@@ -592,15 +592,13 @@ class FirmwareInstaller {
   }
 
   static Future<({String? dirName, List<_UpdateFile> files})> _extractFlat(
-    String tgzPath,
-  ) => compute(_extractFlatIsolate, tgzPath);
+    String archivePath,
+  ) => compute(_extractFlatIsolate, archivePath);
 
   static ({String? dirName, List<_UpdateFile> files}) _extractFlatIsolate(
-    String tgzPath,
+    String archivePath,
   ) {
-    final bytes = io.File(tgzPath).readAsBytesSync();
-    final gz = GZipDecoder().decodeBytes(bytes);
-    final archive = TarDecoder().decodeBytes(gz);
+    final archive = _readArchive(io.File(archivePath).readAsBytesSync());
 
     String? dirName;
     final files = <_UpdateFile>[];
@@ -626,6 +624,18 @@ class FirmwareInstaller {
     }
 
     return (dirName: dirName, files: files);
+  }
+
+  /// The archive in a firmware file: a `.tgz`, or the plain `.tar` that Safari
+  /// on a Mac makes of a downloaded one by default.
+  ///
+  /// Told apart by their content, because the name does not have to match it.
+  /// `verify` is what refuses a file that is neither: without it a web page
+  /// decodes to files with pieces of the page for names. #734.
+  static Archive _readArchive(Uint8List bytes) {
+    final isGzip = bytes.length > 1 && bytes[0] == 0x1F && bytes[1] == 0x8B;
+    final tar = isGzip ? GZipDecoder().decodeBytes(bytes) : bytes;
+    return TarDecoder().decodeBytes(tar, verify: true);
   }
 
   static Future<bool> _remoteMatches(

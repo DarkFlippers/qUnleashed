@@ -4,6 +4,7 @@
 ## Other changes
 - Telemetry: **Reports from Windows and Linux carry the install ID, so their users are counted** (by @mishamyte | PR #699 | Closes #698)
 - Firmware: **A build that can't be downloaded says why on the card, suggests a VPN or proxy, and offers a file instead** (by @mishamyte | PR #701 | Closes #687)
+- Firmware: **Installing from a file works with a plain .tar too** (by @mishamyte | PR #735 | Closes #734)
 - Windows: **The downloaded app opens again after an antivirus or a cleaner removed one of its unpacked files, instead of saying that flutter_windows.dll was not found** (by @mishamyte | PR #722)
 - macOS: **Long text no longer breaks in the middle of a word** (by @mishamyte | PR #706 | Closes #688)
 - Files: **Opening another folder while files are being deleted or moved no longer deletes files of the same name there, or moves the rest into it** (by @mishamyte | PR #721 | Closes #718)
