@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/dialogs/name.dart';
 import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/components/progress_button.dart';
+import 'package:qunleashed/pages/apps/catalog/widgets/action_button.dart';
 import 'package:qunleashed/pages/apps/data/atp/atp_source.dart';
 import 'package:qunleashed/pages/apps/data/binary_sources.dart';
 import 'package:qunleashed/pages/apps/data/catalog_api.dart';
@@ -393,6 +394,52 @@ void main() {
     await tester.tap(find.text(l10nGlobal.fmConflictReplace));
     await runTurns(tester);
     expect(find.text(l10nGlobal.installFileReplaceFailed), findsOneWidget);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a replace cancelled part way says the same', (tester) async {
+    flipper.hold = Completer<void>();
+    await show(tester, name: 'doom.fap');
+    await tapInstall(tester);
+    await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+    await runTurns(tester);
+    expect(engine.actions['doom']!.stage, AppActionStage.upload);
+    await tester.tap(find.byType(AppProgressButton));
+    flipper.hold!.complete();
+    await shown(tester, find.text(l10nGlobal.installFileReplaceFailed));
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a replace cancelled while it waits in line says nothing', (
+    tester,
+  ) async {
+    flipper.hold = Completer<void>();
+    final first = engine.restore(
+      alias: 'first',
+      fapPath: '/ext/apps/Tools/first.fap',
+      fapBytes: fap,
+    );
+    await show(tester, name: 'doom.fap');
+    await tapInstall(tester);
+    await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+    await runTurns(tester);
+    expect(engine.actions['doom']!.stage, AppActionStage.queued);
+
+    await tester.tap(find.byType(AppProgressButton));
+    await runTurns(tester);
+    expect(find.text(l10nGlobal.installFileReplaceFailed), findsNothing);
+    expect(install, findsOneWidget);
+    expect(flipper.files['/ext/apps/Games/doom.fap'], 'x');
+
+    flipper.hold!.complete();
+    await runUntil(
+      tester,
+      () => engine.actions.isEmpty,
+      reason: 'the first install should end',
+      steps: 400,
+      frame: const Duration(milliseconds: 20),
+    );
+    expect(await first, isTrue);
     await closeDevice(tester, device);
   });
 

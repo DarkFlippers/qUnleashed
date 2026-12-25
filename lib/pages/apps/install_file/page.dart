@@ -69,7 +69,9 @@ class _InstallFilePageState extends State<InstallFilePage> {
   /// From the tap to the last word about it, which is longer than the engine
   /// has an action for it.
   bool _installing = false;
-  bool _cancelled = false;
+
+  /// How far the install was when the user cancelled it.
+  AppActionStage? _cancelledAt;
   String? _installedAt;
 
   FlipperClient get _client => widget.engine.client;
@@ -162,7 +164,7 @@ class _InstallFilePageState extends State<InstallFilePage> {
     }
     // Another Flipper by now, which was not asked.
     if (flipper.isStale) return;
-    _cancelled = false;
+    _cancelledAt = null;
     final ok = await widget.engine.installFile(
       fapPath: path,
       fapBytes: widget.bytes,
@@ -171,11 +173,13 @@ class _InstallFilePageState extends State<InstallFilePage> {
     if (!mounted || flipper.isStale) return;
     if (ok) {
       setState(() => _installedAt = path);
+    } else if (_cancelledAt == AppActionStage.queued) {
+      // It had not started, so nothing on the Flipper changed.
     } else if (replaces) {
       // After a cancel too. The first bytes written empty the file that was
       // there, and a cancel deletes what is left of it.
       _fail(l10n.installFileReplaceFailed);
-    } else if (!_cancelled) {
+    } else if (_cancelledAt == null) {
       _fail(l10n.installFileFailed);
     }
   }
@@ -285,7 +289,7 @@ class _InstallFilePageState extends State<InstallFilePage> {
       return AppProgressButton(
         engine: widget.engine,
         action: action,
-        onCancel: () => _cancelled = true,
+        onCancel: () => _cancelledAt = action.stage,
       );
     }
     if (_installing) {

@@ -542,6 +542,8 @@ class InstallEngine extends ChangeNotifier {
       final dir = lastSlash > 0 ? fapPath.substring(0, lastSlash) : kAppsRoot;
       await _ensureDir(kAppsRoot);
       await _ensureDir(dir);
+      // Before the first byte, so that `queued` says nothing was written.
+      _setActionState(alias, stage: AppActionStage.upload);
       await client.storageWriteChunked(
         fapPath,
         fapBytes,
