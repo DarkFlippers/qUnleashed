@@ -9533,5 +9533,90 @@
   "rkwSlotNoKeys": "Kein Schlüssel wiederhergestellt",
   "@rkwSlotNoKeys": {
     "description": "A sector the reader tried with no key recovered for it."
+  },
+  "nameForFlipperTitle": "Name auf dem Flipper",
+  "@nameForFlipperTitle": {
+    "description": "Title of the prompt for another name, when the Flipper cannot keep a file under the one it has. Under the field is why."
+  },
+  "editorUpload": "Auf den Flipper hochladen",
+  "@editorUpload": {
+    "description": "Button in the editor that sends the open file to the connected Flipper."
+  },
+  "incomingUploaded": "Hochgeladen nach {folder}",
+  "@incomingUploaded": {
+    "description": "Shown after a file from another app was uploaded to the Flipper. The folder is a path, such as /ext/subghz.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingUnsupportedTitle": "Datei wird nicht unterstützt",
+  "@incomingUnsupportedTitle": {
+    "description": "Title of the message when another app opened or shared a file this app cannot open. Under it is the file's name."
+  },
+  "incomingUnsupported": "qUnleashed öffnet diese Dateien: {extensions}",
+  "@incomingUnsupported": {
+    "description": "Under the name of a file from another app that is none of these. The extensions are a list, such as .nfc, .sub, .ir",
+    "placeholders": {
+      "extensions": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingUnreadableTitle": "Datei konnte nicht geöffnet werden",
+  "@incomingUnreadableTitle": {
+    "description": "Title of the message when a file from another app could not be read, or is too large."
+  },
+  "incomingUnreadable": "qUnleashed konnte sie nicht lesen. Speichern Sie die Datei auf dem Telefon und öffnen Sie sie dann von dort.",
+  "@incomingUnreadable": {
+    "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+  "incomingTooLarge": "Diese Datei ist zu groß. qUnleashed öffnet Dateien bis {size}.",
+  "@incomingTooLarge": {
+    "description": "Under the name of a file from another app that is over the limit.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileFolder": "Ordner auf dem Flipper",
+  "@installFileFolder": {
+    "description": "Label beside the menu that chooses the Apps folder a .fap file is installed into."
+  },
+  "installFileFoldersFailed": "Der App-Ordner auf dem Flipper konnte nicht gelesen werden",
+  "@installFileFoldersFailed": {
+    "description": "Above a Retry button, on the page that installs a .fap file."
+  },
+  "installFileReplaceTitle": "App ersetzen?",
+  "@installFileReplaceTitle": {
+    "description": "Title of the confirmation when the Flipper already has an app under the name of the .fap file."
+  },
+  "installFileReplace": "In {folder} gibt es bereits eine App mit diesem Dateinamen. Beim Installieren wird sie ersetzt.",
+  "@installFileReplace": {
+    "description": "Body of the confirmation before a .fap file replaces an app on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileDone": "In {folder} installiert",
+  "@installFileDone": {
+    "description": "Shown above the Open button once a .fap file is on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileFailed": "Die App wurde nicht installiert. Prüfen Sie, ob der Flipper verbunden und auf seiner SD-Karte Platz frei ist.",
+  "@installFileFailed": {
+    "description": "Shown when a .fap file could not be installed."
+  },
+  "installFileReplaceFailed": "Die App wurde nicht installiert, und die App, die sie ersetzen sollte, ist womöglich nicht mehr vorhanden. Wiederholen Sie die Installation.",
+  "@installFileReplaceFailed": {
+    "description": "Shown when a .fap file was to replace an app on the Flipper, and the install failed or was canceled part way."
   }
 }

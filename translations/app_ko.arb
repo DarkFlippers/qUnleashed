@@ -9533,5 +9533,90 @@
   "rkwSlotNoKeys": "복구된 키 없음",
   "@rkwSlotNoKeys": {
     "description": "A sector the reader tried with no key recovered for it."
+  },
+  "nameForFlipperTitle": "Flipper에서 사용할 이름",
+  "@nameForFlipperTitle": {
+    "description": "Title of the prompt for another name, when the Flipper cannot keep a file under the one it has. Under the field is why."
+  },
+  "editorUpload": "Flipper에 업로드",
+  "@editorUpload": {
+    "description": "Button in the editor that sends the open file to the connected Flipper."
+  },
+  "incomingUploaded": "{folder}에 업로드했습니다",
+  "@incomingUploaded": {
+    "description": "Shown after a file from another app was uploaded to the Flipper. The folder is a path, such as /ext/subghz.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingUnsupportedTitle": "지원되지 않는 파일",
+  "@incomingUnsupportedTitle": {
+    "description": "Title of the message when another app opened or shared a file this app cannot open. Under it is the file's name."
+  },
+  "incomingUnsupported": "qUnleashed에서 열 수 있는 파일: {extensions}",
+  "@incomingUnsupported": {
+    "description": "Under the name of a file from another app that is none of these. The extensions are a list, such as .nfc, .sub, .ir",
+    "placeholders": {
+      "extensions": {
+        "type": "String"
+      }
+    }
+  },
+  "incomingUnreadableTitle": "파일을 열 수 없음",
+  "@incomingUnreadableTitle": {
+    "description": "Title of the message when a file from another app could not be read, or is too large."
+  },
+  "incomingUnreadable": "qUnleashed에서 파일을 읽을 수 없었습니다. 파일을 휴대폰에 저장한 뒤 저장한 위치에서 여세요.",
+  "@incomingUnreadable": {
+    "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+  "incomingTooLarge": "파일이 너무 큽니다. qUnleashed에서는 {size} 이하의 파일을 열 수 있습니다.",
+  "@incomingTooLarge": {
+    "description": "Under the name of a file from another app that is over the limit.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileFolder": "Flipper의 폴더",
+  "@installFileFolder": {
+    "description": "Label beside the menu that chooses the Apps folder a .fap file is installed into."
+  },
+  "installFileFoldersFailed": "Flipper의 앱 폴더를 읽을 수 없습니다",
+  "@installFileFoldersFailed": {
+    "description": "Above a Retry button, on the page that installs a .fap file."
+  },
+  "installFileReplaceTitle": "앱을 바꿀까요?",
+  "@installFileReplaceTitle": {
+    "description": "Title of the confirmation when the Flipper already has an app under the name of the .fap file."
+  },
+  "installFileReplace": "{folder}에 파일 이름이 같은 앱이 이미 있습니다. 설치하면 기존 앱을 바꿉니다.",
+  "@installFileReplace": {
+    "description": "Body of the confirmation before a .fap file replaces an app on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileDone": "{folder}에 설치했습니다",
+  "@installFileDone": {
+    "description": "Shown above the Open button once a .fap file is on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "installFileFailed": "앱이 설치되지 않았습니다. Flipper가 연결되어 있는지, SD 카드에 여유 공간이 있는지 확인하세요.",
+  "@installFileFailed": {
+    "description": "Shown when a .fap file could not be installed."
+  },
+  "installFileReplaceFailed": "앱이 설치되지 않았고, 바꾸려던 기존 앱은 삭제되었을 수 있습니다. 다시 설치하세요.",
+  "@installFileReplaceFailed": {
+    "description": "Shown when a .fap file was to replace an app on the Flipper, and the install failed or was canceled part way."
   }
 }
