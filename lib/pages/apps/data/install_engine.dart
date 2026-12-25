@@ -562,6 +562,30 @@ class InstallEngine extends ChangeNotifier {
     }, needsLink: true);
   }
 
+  /// Puts a `.fap` the user has as a file on the Flipper, at [fapPath].
+  ///
+  /// A [restore], and then what an install tells the rest of the app: that the
+  /// app is there, and its icon. No manifest is written, because there is no
+  /// catalog entry to write one from.
+  Future<bool> installFile({
+    required String fapPath,
+    required List<int> fapBytes,
+  }) async {
+    final token = client.deviceToken;
+    final alias = aliasFromFapPath(fapPath);
+    final ok = await restore(
+      alias: alias,
+      fapPath: fapPath,
+      fapBytes: fapBytes,
+    );
+    // Another Flipper by now: the lists describe that one.
+    if (ok && token.isCurrent) {
+      await _cacheFapIcon(alias, fapBytes);
+      await onInstalled(alias: alias, devicePath: fapPath, fapBytes: fapBytes);
+    }
+    return ok;
+  }
+
   void _setActionState(
     String alias, {
     AppActionStage? stage,

@@ -564,8 +564,14 @@ import 'ratchet.dart';
 /// catalog then offers no builds from source and does not say why, and what it
 /// printed instead reached no log at all (#357). At most once in five minutes,
 /// which is how long the answer is kept, and only while the catalog asks.
+///
+/// The forty-seventh is `IncomingFiles.take`, for a file another app opened or
+/// shared with this one that could not be read (#737). The message on screen
+/// says only that; the line has the type of what the other app's side threw,
+/// which tells a refused permission from a file that is gone. Never the file's
+/// name. At most once per file.
 const Map<String, int> kBudget = {
-  'services': 46,
+  'services': 47,
   // `_openSetupWindow` unable to tell what the Windows download should do -
   // the uninstall entry or the build's own version would not read - so the
   // download runs the app, as it did before the setup window existed, instead
@@ -576,7 +582,11 @@ const Map<String, int> kBudget = {
   // Not a value of the wrong type - `PrefsReader` reports those - but a
   // string that is not a size this build would keep: written by hand, or by a
   // build that kept it in another shape. At most once per launch, on Linux.
-  'app': 1,
+  //
+  // The second is `openIncomingFile` unable to read or rename the app's own
+  // copy of a file from another app, by the type of the error. The message on
+  // screen does not say why. At most once per file.
+  'app': 2,
   // The twenty-fifth is `_runJobs` stopping a batch whose Flipper is gone:
   // once per batch that had files left, naming the file it stopped after and
   // how many were not tried. No per-file line says so, because those files
@@ -589,7 +599,9 @@ const Map<String, int> kBudget = {
   // on a tap of the follow-me button, the picker's button or the panel's
   // location link, and on a resume after one that ended denied, with the
   // service off or in error; a call while one runs joins it (#620).
-  'pages/archive': 27,
+  // The twenty-eighth is `IncomingFilePage` unable to save a file from another
+  // app to the phone, by the type of the error, once per Save.
+  'pages/archive': 28,
   // The twelfth, thirteenth and fourteenth are Ultralight-C key recovery, one
   // each:
   //
@@ -674,7 +686,9 @@ const Map<String, int> kBudget = {
   // The key sheet's paste moved to `components` with the hex input (#679).
   'pages/tools': 27,
   'pages/flibler': 0,
-  'pages/apps': 1,
+  // The second is `InstallFilePage`, when the Flipper did not say which app
+  // folders it has. The page offers Retry and gives no reason. Once per try.
+  'pages/apps': 2,
   // `FirmwareInstaller` when the Flipper refuses to stage the update it was
   // sent, naming the reason the firmware gave. The sentence the user is shown
   // covers several reasons at once, so the exact one is kept here and on the

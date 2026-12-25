@@ -14,7 +14,7 @@ import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart';
 import '../../../services/logging.dart';
 import '../../../services/telemetry/traced.dart';
-import '../exists_on_flipper.dart';
+import '../../../services/exists_on_flipper.dart';
 
 class RemoteEntry {
   RemoteEntry({
@@ -1644,10 +1644,11 @@ class FileManagerController extends ChangeNotifier {
   /// Uploads [localPaths] - files and whole folders from this computer - into
   /// the Flipper's folder [into]. Returns how many files were not skipped, and
   /// how many could not be written. A folder that is left out whole counts as
-  /// one.
+  /// one. With [createInto], [into] is made first when it is not there.
   Future<({int files, int failed})> uploadLocal(
     List<String> localPaths, {
     required String into,
+    bool createInto = false,
     ConflictResolver? resolve,
   }) {
     return _transfer(
@@ -1655,6 +1656,8 @@ class FileManagerController extends ChangeNotifier {
       upload: true,
       batch: localPaths.length > 1,
       body: (t) async {
+        // Not asked whether it worked: the listing below fails without it.
+        if (createInto) await _ensureDir(into);
         final _Listing here;
         try {
           here = await _listing(t, into);

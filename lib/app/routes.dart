@@ -1,5 +1,8 @@
 import '../components/navigation.dart';
 import '../pages/about/page.dart';
+import '../pages/apps/data/apps_backend.dart';
+import '../pages/apps/install_file/page.dart';
+import '../pages/archive/incoming/page.dart';
 import '../pages/archive/map/page.dart';
 import '../pages/flibler/page.dart';
 import '../pages/flibler/project/page.dart';
@@ -50,5 +53,23 @@ void registerAppRoutes() {
   registerRoute(AppRoute.keyDictionary, (_, args) {
     final dict = args as KeyDictionaryArgs;
     return KeyDictsPage(client: dict.client, open: dict.remotePath);
+  });
+  registerRoute(AppRoute.incomingFile, (_, args) {
+    final file = args as IncomingFileArgs;
+    return IncomingFilePage(
+      client: file.client,
+      localPath: file.localPath,
+      category: file.category,
+    );
+  });
+  registerRoute(AppRoute.installApp, (_, args) {
+    final app = args as InstallAppArgs;
+    final backend = AppsBackend.instance;
+    return InstallFilePage(
+      engine: backend.engine,
+      catalog: backend.catalog,
+      fileName: app.fileName,
+      bytes: app.bytes,
+    );
   });
 }

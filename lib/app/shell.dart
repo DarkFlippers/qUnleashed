@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter/material.dart';
 
+import 'incoming_file.dart';
 import 'nav_bar.dart';
 import 'rail_settings.dart';
 import 'update_badge.dart';
@@ -28,6 +29,7 @@ import '../pages/option/diagnostics_scope.dart';
 import '../services/archive/sort_settings.dart';
 import '../services/guarded.dart';
 import '../services/home_widget/service.dart';
+import '../services/incoming_file/service.dart';
 import '../services/localization/l10n.dart';
 import '../services/notifications/push_intent.dart';
 import '../services/notifications/push_service.dart';
@@ -36,7 +38,12 @@ import '../services/permissions/scope.dart';
 import '../theme/theme.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.client, required this.rail});
+  const AppShell({
+    super.key,
+    required this.client,
+    required this.rail,
+    this.incomingFiles,
+  });
 
   /// The Flipper the archive this shell owns talks to. Handed down rather
   /// than resolved here: `main.dart` calls itself the one place the client is
@@ -47,6 +54,10 @@ class AppShell extends StatefulWidget {
   /// first frame by `main()`, which is why it is handed in rather than owned
   /// and loaded here: see [RailSettings].
   final RailSettings rail;
+
+  /// Files other apps open or share with this one, each opened over whatever
+  /// is on screen. Null everywhere but on Android.
+  final IncomingFiles? incomingFiles;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -124,12 +135,32 @@ class _AppShellState extends State<AppShell> {
           context,
           DiagnosticsScope.notifierOf(context),
         ),
-      );
+      ).whenComplete(_watchIncomingFiles);
+    });
+  }
+
+  /// Only once the window about reports is answered: a file opened over it
+  /// would be a way past the question.
+  void _watchIncomingFiles() {
+    if (!mounted) return;
+    widget.incomingFiles?.addListener(_onIncomingFile);
+    // The one the app was started with.
+    _onIncomingFile();
+  }
+
+  void _onIncomingFile() {
+    guarded('[IncomingFile] opening one', () async {
+      final file = await widget.incomingFiles?.take();
+      if (file == null) return;
+      // Two can come at once, and the word of the second be lost.
+      _onIncomingFile();
+      if (mounted) await openIncomingFile(context, file, widget.client);
     });
   }
 
   @override
   void dispose() {
+    widget.incomingFiles?.removeListener(_onIncomingFile);
     HomeWidgetService.instance.pickRequests.removeListener(
       _onWidgetPickRequest,
     );

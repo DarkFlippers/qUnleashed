@@ -8,6 +8,7 @@ import android.hardware.usb.UsbManager
 import android.location.GnssStatus
 import android.location.LocationManager
 import android.os.Build
+import com.darkflippers.qunleashed.incoming.IncomingFileChannel
 import com.darkflippers.qunleashed.widget.FlutterEngineHolder
 import com.darkflippers.qunleashed.widget.HomeWidgetChannel
 import com.darkflippers.qunleashed.widget.KeyWidgetReceiver
@@ -36,6 +37,7 @@ class MainActivity : FlutterActivity() {
         HomeWidgetChannel.activity = this
         HomeWidgetChannel.promote(flutterEngine)
         handleWidgetIntent(intent)
+        IncomingFileChannel.attach(this, flutterEngine)
         usbMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qunleashed/usb")
         handleUsbIntent(intent)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, gnssChannel)

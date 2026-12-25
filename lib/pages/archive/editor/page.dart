@@ -34,11 +34,17 @@ class TextEditorPage extends StatefulWidget {
     this.onSave,
     this.onSaveFailureReason,
     this.onRun,
+    this.onUpload,
+    this.status,
   });
 
   final String localPath;
   final String? title;
-  final Future<bool> Function(List<int> bytes)? onSave;
+
+  /// Puts the saved bytes where they belong, and answers whether it did. Null
+  /// is neither: the user was asked something and backed out, so the page
+  /// stays as it is and says nothing.
+  final Future<bool?> Function(List<int> bytes)? onSave;
 
   /// Why the last [onSave] returned false, read straight after it did.
   ///
@@ -48,6 +54,13 @@ class TextEditorPage extends StatefulWidget {
   /// `sendFailureReason` in the infrared file page. #110.
   final String? Function()? onSaveFailureReason;
   final VoidCallback? onRun;
+
+  /// Sends what is on screen, saved or not, to the Flipper. Says itself how it
+  /// went, and never rejects.
+  final Future<void> Function(List<int> bytes)? onUpload;
+
+  /// Drawn under the title bar: how an upload is going.
+  final Widget? status;
 
   @override
   State<TextEditorPage> createState() => _TextEditorPageState();
@@ -67,6 +80,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
   TextLineBreak _lineBreak = TextLineBreak.lf;
   bool _loading = true;
   bool _saving = false;
+  bool _uploading = false;
   String? _error;
 
   @override
@@ -206,15 +220,18 @@ class _TextEditorPageState extends State<TextEditorPage> {
     }
   }
 
+  /// What is on screen, as it would be written.
+  List<int> _bytes() => _mode == EditorMode.hex
+      ? _hexDoc!.bytes
+      : utf8.encode(_controller.codeLines.asString(_lineBreak));
+
   Future<void> _save() async {
     final doc = _doc;
     final hex = _hexDoc;
     if (_mode == EditorMode.hex ? hex == null : doc == null) return;
     setState(() => _saving = true);
-    final bytes = _mode == EditorMode.hex
-        ? hex!.bytes
-        : utf8.encode(_controller.codeLines.asString(_lineBreak));
-    var ok = true;
+    final bytes = _bytes();
+    var written = true;
     try {
       await Future(
         () => io.File(widget.localPath).writeAsBytesSync(bytes, flush: true),
@@ -224,20 +241,21 @@ class _TextEditorPageState extends State<TextEditorPage> {
       // why, and a local write fails for reasons worth knowing - a full disk,
       // a file gone read-only.
       LogService.warn('[TextEditor] write ${widget.localPath} failed: $e');
-      ok = false;
+      written = false;
     }
     final onSave = widget.onSave;
-    if (ok && onSave != null) ok = await onSave(bytes);
+    final ok = written && onSave != null ? await onSave(bytes) : written;
     if (!mounted) return;
     setState(() {
       _saving = false;
-      if (!ok) return;
+      if (ok != true) return;
       if (_mode == EditorMode.hex) {
         hex!.markSaved();
       } else {
         doc!.markSaved(_controller.codeLines);
       }
     });
+    if (ok == null) return;
     final reason = ok ? null : widget.onSaveFailureReason?.call();
     context.showNotification(
       ok
@@ -247,12 +265,20 @@ class _TextEditorPageState extends State<TextEditorPage> {
           : context.l10n.fmFailedBecause(context.l10n.editorSaveFailed, reason),
       type: ok ? QNotificationType.good : QNotificationType.error,
     );
-    if (ok) Navigator.of(context).pop(true);
+    // With an upload beside it, saving is not all there is to do here.
+    if (ok && widget.onUpload == null) Navigator.of(context).pop(true);
+  }
+
+  Future<void> _upload(Future<void> Function(List<int> bytes) send) async {
+    setState(() => _uploading = true);
+    await send(_bytes());
+    if (mounted) setState(() => _uploading = false);
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final onUpload = widget.onUpload;
     return Scaffold(
       backgroundColor: colors.background,
       appBar: QPageAppBar(
@@ -284,6 +310,14 @@ class _TextEditorPageState extends State<TextEditorPage> {
                   : Icons.data_array_rounded,
             ),
           ),
+          if (onUpload != null)
+            QPageAppBarAction(
+              tooltip: context.l10n.editorUpload,
+              onPressed: (_uploading || _loading || !_hasContent)
+                  ? null
+                  : () => _upload(onUpload),
+              icon: const Icon(Icons.upload_rounded),
+            ),
           QPageAppBarAction(
             tooltip: context.l10n.commonSave,
             onPressed: (_saving || _loading || !_hasContent) ? null : _save,
@@ -300,7 +334,14 @@ class _TextEditorPageState extends State<TextEditorPage> {
           ),
         ],
       ),
-      body: _buildBody(colors),
+      body: widget.status == null
+          ? _buildBody(colors)
+          : Column(
+              children: [
+                widget.status!,
+                Expanded(child: _buildBody(colors)),
+              ],
+            ),
     );
   }
 

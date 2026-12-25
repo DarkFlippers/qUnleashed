@@ -3,6 +3,24 @@ import 'package:flutter/material.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
 import '../name_rule.dart';
+import '../path.dart';
+
+/// [fileName] as the Flipper can keep it, for a file that got its name
+/// elsewhere. Asks for another only when it cannot, with the extension fixed;
+/// null when the user backs out.
+Future<String?> nameForFlipper(BuildContext context, String fileName) async {
+  if (deviceNameRule.check(fileName) == null) return fileName;
+  final dot = fileName.lastIndexOf('.');
+  final extension = fileName.substring(dot + 1);
+  final name = await QNameDialog.show(
+    context,
+    title: context.l10n.nameForFlipperTitle,
+    rule: NameRule.ofBytes(deviceNameBudgetFor(extension)),
+    initial: fileName.substring(0, dot),
+    suffixText: '.$extension',
+  );
+  return name == null ? null : '$name.$extension';
+}
 
 /// Asks for one name, checked while it is typed.
 ///

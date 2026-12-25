@@ -10605,5 +10605,100 @@
 
 
   "rkwSlotNoKeys": "No key recovered",
-  "@rkwSlotNoKeys": {"description": "A sector the reader tried with no key recovered for it."}
+  "@rkwSlotNoKeys": {"description": "A sector the reader tried with no key recovered for it."},
+
+  "nameForFlipperTitle": "Name on the Flipper",
+  "@nameForFlipperTitle": {
+    "description": "Title of the prompt for another name, when the Flipper cannot keep a file under the one it has. Under the field is why."
+  },
+
+  "editorUpload": "Upload to Flipper",
+  "@editorUpload": {
+    "description": "Button in the editor that sends the open file to the connected Flipper."
+  },
+
+  "incomingUploaded": "Uploaded to {folder}",
+  "@incomingUploaded": {
+    "description": "Shown after a file from another app was uploaded to the Flipper. The folder is a path, such as /ext/subghz.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "incomingUnsupportedTitle": "Not a Flipper file",
+  "@incomingUnsupportedTitle": {
+    "description": "Title of the message when another app opened or shared a file this app cannot open. Under it is the file's name."
+  },
+
+  "incomingUnsupported": "qUnleashed opens these files: {extensions}",
+  "@incomingUnsupported": {
+    "description": "Under the name of a file from another app that is none of these. The extensions are a list, such as .nfc, .sub, .ir",
+    "placeholders": {
+      "extensions": {
+        "type": "String"
+      }
+    }
+  },
+
+  "incomingUnreadableTitle": "Could not open the file",
+  "@incomingUnreadableTitle": {
+    "description": "Title of the message when a file from another app could not be read, or is too large."
+  },
+
+  "incomingUnreadable": "qUnleashed could not read it. Save the file on the phone, then open it from there.",
+  "@incomingUnreadable": {
+    "description": "Under the name of a file that another app opened or shared, but that could not be read."
+  },
+
+  "incomingTooLarge": "The file is larger than {size}, which is too large to open here.",
+  "@incomingTooLarge": {
+    "description": "Under the name of a file from another app that is over the limit.",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+
+  "installFileFolder": "Folder on the Flipper",
+  "@installFileFolder": {
+    "description": "Label beside the menu that chooses the Apps folder a .fap file is installed into."
+  },
+
+  "installFileFoldersFailed": "Could not read the apps folder on the Flipper",
+  "@installFileFoldersFailed": {
+    "description": "Above a Retry button, on the page that installs a .fap file."
+  },
+
+  "installFileReplaceTitle": "Replace the app?",
+  "@installFileReplaceTitle": {
+    "description": "Title of the confirmation when the Flipper already has an app under the name of the .fap file."
+  },
+
+  "installFileReplace": "The Flipper already has this app in {folder}. Installing replaces it.",
+  "@installFileReplace": {
+    "description": "Body of the confirmation before a .fap file replaces an app on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "installFileDone": "Installed in {folder}",
+  "@installFileDone": {
+    "description": "Shown above the Open button once a .fap file is on the Flipper.",
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+
+  "installFileFailed": "The app was not installed. Check that the Flipper is connected and its SD card has free space.",
+  "@installFileFailed": {
+    "description": "Shown when a .fap file could not be installed."
+  }
 }

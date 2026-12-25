@@ -78,6 +78,84 @@
                 android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
                 android:resource="@xml/device_filter" />
         </activity>
+        <!-- "Open with" and "Share" from any other app. Shows nothing itself: it
+             has the file copied and brings up MainActivity. Its own comment says
+             why it is not MainActivity that is listed here.
+
+             Android has no type for a Flipper file, so most arrive as unknown
+             binary data, and the app is offered for other files of that type
+             too. It says so when it cannot open one. -->
+        <activity
+            android:name=".incoming.OpenFileActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- By type. A mail or a browser may call a .sub a subtitle. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-javascript" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="image/vnd.dvb.subtitle" />
+                <data android:mimeType="text/vnd.dvb.subtitle" />
+                <data android:mimeType="text/x-microdvd" />
+                <data android:mimeType="text/x-mpsub" />
+                <data android:mimeType="text/x-subviewer" />
+            </intent-filter>
+            <!-- By name, whatever the type: some apps put the name in the
+                 address. A pathPattern stops at the first dot in it, which a
+                 pathSuffix, from Android 12, does not. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.sub" />
+                <data android:pathPattern=".*\\.nfc" />
+                <data android:pathPattern=".*\\.rfid" />
+                <data android:pathPattern=".*\\.t5577" />
+                <data android:pathPattern=".*\\.ibtn" />
+                <data android:pathPattern=".*\\.ir" />
+                <data android:pathPattern=".*\\.js" />
+                <data android:pathPattern=".*\\.fap" />
+                <data android:pathSuffix=".sub" tools:targetApi="s" />
+                <data android:pathSuffix=".nfc" tools:targetApi="s" />
+                <data android:pathSuffix=".rfid" tools:targetApi="s" />
+                <data android:pathSuffix=".t5577" tools:targetApi="s" />
+                <data android:pathSuffix=".ibtn" tools:targetApi="s" />
+                <data android:pathSuffix=".ir" tools:targetApi="s" />
+                <data android:pathSuffix=".js" tools:targetApi="s" />
+                <data android:pathSuffix=".fap" tools:targetApi="s" />
+            </intent-filter>
+            <!-- With no type at all. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+            </intent-filter>
+            <!-- Without text/plain, which is what a shared link and a piece of
+                 text are: the app would be offered for each of them. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/javascript" />
+                <data android:mimeType="application/x-javascript" />
+                <data android:mimeType="text/javascript" />
+                <data android:mimeType="image/vnd.dvb.subtitle" />
+                <data android:mimeType="text/vnd.dvb.subtitle" />
+                <data android:mimeType="text/x-microdvd" />
+                <data android:mimeType="text/x-mpsub" />
+                <data android:mimeType="text/x-subviewer" />
+            </intent-filter>
+        </activity>
         <!-- Home-screen key widgets: the provider draws them, the receiver
              serves taps on the shared Flutter engine. -->
         <receiver
@@ -100,6 +178,9 @@
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"
             android:foregroundServiceType="connectedDevice|location"
+            android:exported="false" />
+        <service
+            android:name=".incoming.CopyFileService"
             android:exported="false" />
 
         <provider
