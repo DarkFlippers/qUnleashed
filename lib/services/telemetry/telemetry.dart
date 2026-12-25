@@ -922,19 +922,11 @@ class Telemetry {
       return;
     }
 
-    _batchedSinceStart = true;
-    _guard(
-      'a connect failure was not counted',
-      () async => Sentry.metrics.count(
-        'device.connect.failed',
-        1,
-        attributes: {
-          'kind': SentryAttribute.string(kind.name),
-          'transport': SentryAttribute.string(transport),
-          'attempt': SentryAttribute.string(attempt.name),
-        },
-      ),
-    );
+    _count('device.connect.failed', {
+      'kind': kind.name,
+      'transport': transport,
+      'attempt': attempt.name,
+    });
 
     // `category: 'connection'` rather than `'flipperlib'`, so §4's timeline
     // and this are distinguishable in an event that carries both - and not
@@ -981,19 +973,11 @@ class Telemetry {
   void _reportUsbFault(FlipperUsbFault fault) {
     final operation = fault.operation.name;
     final kind = fault.kind.name;
-    _batchedSinceStart = true;
-    _guard(
-      'a USB failure was not counted',
-      () async => Sentry.metrics.count(
-        'device.usb.failed',
-        1,
-        attributes: {
-          'operation': SentryAttribute.string(operation),
-          'kind': SentryAttribute.string(kind),
-          'driver': SentryAttribute.string(fault.driver),
-        },
-      ),
-    );
+    _count('device.usb.failed', {
+      'operation': operation,
+      'kind': kind,
+      'driver': fault.driver,
+    });
 
     if (!_raisedUsbFaults.add('$operation $kind')) return;
     _guard(
@@ -1009,7 +993,8 @@ class Telemetry {
             'operation': operation,
             'kind': kind,
             'driver': fault.driver,
-            'detail': ?_scrubbed(fault.detail),
+            if (fault.detail case final detail?)
+              'detail': Scrub.outbound(detail),
             'bytes': ?fault.writeBytes,
             'elapsed_ms': fault.elapsed.inMilliseconds,
             'link_ms': ?fault.linkAge?.inMilliseconds,
@@ -1022,8 +1007,22 @@ class Telemetry {
     );
   }
 
-  static String? _scrubbed(String? text) =>
-      text == null ? null : Scrub.outbound(text);
+  /// Adds one to [metric]. The count waits in the SDK's buffer, so it also makes
+  /// the exit flush worth paying for: see [closeForExit].
+  void _count(String metric, Map<String, String> attributes) {
+    _batchedSinceStart = true;
+    _guard(
+      'a $metric was not counted',
+      () async => Sentry.metrics.count(
+        metric,
+        1,
+        attributes: {
+          for (final MapEntry(:key, :value) in attributes.entries)
+            key: SentryAttribute.string(value),
+        },
+      ),
+    );
+  }
 
   /// The connect failures that become an issue rather than a number.
   ///
