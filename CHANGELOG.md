@@ -27,3 +27,4 @@
 - Telemetry: **On a phone, the window that asks about reports shows the screen recording switch without scrolling, and starts it on unless you had turned the recording off** (by @mishamyte | PR #727)
 - Apps: **An app built again on this computer no longer carries the plugins of its earlier versions, which could make it much larger** (by @mishamyte | PR #731 | Closes #729)
 - Android: **USB uses new drivers, reconnects when the Flipper stops accepting data, and says in reports what failed** (by @mishamyte | PR #732 | Closes #657, #658)
+- Firmware: **An install over USB no longer stops partway on Macs that damage some of the Flipper's answers** (by @mishamyte | PR #736 | Closes #733)
