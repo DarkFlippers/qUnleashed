@@ -63,6 +63,7 @@ void main() {
 
     final event = seen.events.single;
     expect(event.message?.formatted, 'Android USB write failed: timeout');
+    expect(event.level, SentryLevel.error);
     expect(event.fingerprint, ['device.usb', 'write', 'timeout']);
     expect(event.contexts['usb'], {
       'operation': 'write',

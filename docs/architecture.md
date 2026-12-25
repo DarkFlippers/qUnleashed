@@ -173,9 +173,10 @@ pub.dev's own 0.6.
 open and lowering it before the close, which starts and ends the Flipper's
 shell; ending the link when a write fails, as one does when the Flipper has not
 taken all of it in about two seconds; and telling a fault from a cable that was
-pulled out, by whether the device stays listed for a second. Until that is
-known the drop is an info line in the log, the session's lines included
-(`Transport.logFault`).
+pulled out, by whether the call ran out of its time or the device stays listed
+for a second. Until that is known the lines that say the link dropped are info,
+the session's included (`Transport.logFault`); a step the drop cut short may
+still log an error of its own.
 
 **Connection and reconnect** (`client/client.dart`):
 

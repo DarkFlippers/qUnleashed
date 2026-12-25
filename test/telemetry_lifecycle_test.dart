@@ -1192,7 +1192,8 @@ void main() {
     });
 
     test('closes the SDK when a USB failure was counted', () async {
-      // Or the counter of a failure just before the exit stays in the buffer.
+      // Any counter makes the flush worth it. In the app this one comes from
+      // Android, where no exit flushes.
       final telemetry = build();
       await telemetry.start();
       flipperUsbFaultSink!(

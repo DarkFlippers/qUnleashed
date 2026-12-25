@@ -498,8 +498,9 @@ class Telemetry {
   /// (`traceLifecycle` is `static`, so `finish` sends), breadcrumbs ride on
   /// the next event, and an issue queues its own send.
   ///
-  /// A connect or a USB link that failed as the user quit is what this would
-  /// otherwise have lost.
+  /// A connect that failed as the user quit is what this would otherwise have
+  /// lost. A USB failure sets it too, though only Android reports one and only
+  /// a desktop exit flushes.
   bool _batchedSinceStart = false;
 
   /// Closes the SDK and takes the hooks off. **Never throws.**
@@ -1250,8 +1251,8 @@ class Telemetry {
   ///
   /// `try`/`await` rather than `Future.sync(...).catchError(...)`, for the
   /// reason [guarded]'s doc carries at length. It bit harder here: callers
-  /// hand this a `Future<SentryId>`, which is
-  /// `Future<SentryId>`, and because this returns `void` the `ArgumentError`
+  /// hand this a `Future<SentryId>`, so a `catchError` handler would have to
+  /// answer with one, and because this returns `void` the `ArgumentError`
   /// had nobody to reject at and went to the zone as an unlabelled
   /// `[uncaught]` - the one outcome this helper exists to prevent, arriving
   /// only ever on top of something already wrong.
