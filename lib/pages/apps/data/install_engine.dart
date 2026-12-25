@@ -174,7 +174,10 @@ class InstallEngine extends ChangeNotifier {
         // batch. The bool handed to task.done is discarded by every caller
         // but one, and a corrupted upload arrives as a StateError this
         // engine raised itself, which flipperlib never saw.
-        LogService.warn('[InstallEngine] task "${task.alias}" failed: $e');
+        //
+        // With the extension: for a file the user installs, the alias is the
+        // name they gave it, and `Scrub` knows a name by its extension.
+        LogService.warn('[InstallEngine] task "${task.alias}.fap" failed: $e');
         if (_clearAction(task.alias)) notifyListeners();
       }
       if (requeued) continue;
@@ -539,6 +542,8 @@ class InstallEngine extends ChangeNotifier {
       final dir = lastSlash > 0 ? fapPath.substring(0, lastSlash) : kAppsRoot;
       await _ensureDir(kAppsRoot);
       await _ensureDir(dir);
+      // Before the first byte, so that `queued` says nothing was written.
+      _setActionState(alias, stage: AppActionStage.upload);
       await client.storageWriteChunked(
         fapPath,
         fapBytes,
@@ -560,6 +565,30 @@ class InstallEngine extends ChangeNotifier {
       notifyListeners();
       return true;
     }, needsLink: true);
+  }
+
+  /// Puts a `.fap` the user has as a file on the Flipper, at [fapPath].
+  ///
+  /// A [restore], and then what an install tells the rest of the app: that the
+  /// app is there, and its icon. No manifest is written, because there is no
+  /// catalog entry to write one from.
+  Future<bool> installFile({
+    required String fapPath,
+    required List<int> fapBytes,
+  }) async {
+    final token = client.deviceToken;
+    final alias = aliasFromFapPath(fapPath);
+    final ok = await restore(
+      alias: alias,
+      fapPath: fapPath,
+      fapBytes: fapBytes,
+    );
+    // Another Flipper by now: the lists describe that one.
+    if (ok && token.isCurrent) {
+      await _cacheFapIcon(alias, fapBytes);
+      await onInstalled(alias: alias, devicePath: fapPath, fapBytes: fapBytes);
+    }
+    return ok;
   }
 
   void _setActionState(

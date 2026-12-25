@@ -37,12 +37,7 @@ class AppActionButton extends StatelessWidget {
     if (action != null) {
       return _ActionRow(
         size: size,
-        primary: _buildProgressButton(
-          type: action.type,
-          stage: action.stage,
-          progress: action.progress,
-          cancelling: engine.isCancelling(app.alias),
-        ),
+        primary: AppProgressButton(engine: engine, action: action, size: size),
       );
     }
 
@@ -96,36 +91,6 @@ class AppActionButton extends StatelessWidget {
     }
   }
 
-  Widget _buildProgressButton({
-    required AppActionType type,
-    required AppActionStage stage,
-    required double progress,
-    required bool cancelling,
-  }) {
-    final progressState = _ProgressState.resolve(type, stage, cancelling);
-    final isLarge = size == AppActionButtonSize.large;
-    final indeterminate =
-        cancelling ||
-        stage == AppActionStage.queued ||
-        stage == AppActionStage.check ||
-        stage == AppActionStage.build ||
-        type == AppActionType.delete;
-    return ProgressButton(
-      text: progressState.label,
-      color: progressState.color,
-      onPressed: cancelling ? null : () => engine.cancel(app.alias),
-      progress: indeterminate ? null : progress,
-      indeterminate: indeterminate,
-      showPercent: !indeterminate,
-      height: isLarge ? 48 : 32,
-      borderRadius: isLarge ? 10 : 8,
-      horizontalPadding: isLarge ? 12 : 8,
-      textStyle: ProgressButton.defaultTextStyle.copyWith(
-        fontSize: isLarge ? 40 : 20,
-      ),
-    );
-  }
-
   Widget _buildButton({
     required String label,
     required Color color,
@@ -169,6 +134,60 @@ class AppActionButton extends StatelessWidget {
 
   Future<void> _confirmDelete(BuildContext context) =>
       confirmDeleteApp(context, engine: engine, app: app, category: category);
+}
+
+/// How far [action] has come, as a button that cancels it.
+class AppProgressButton extends StatelessWidget {
+  const AppProgressButton({
+    super.key,
+    required this.engine,
+    required this.action,
+    this.size = AppActionButtonSize.large,
+    this.onCancel,
+  });
+
+  final InstallEngine engine;
+  final AppAction action;
+  final AppActionButtonSize size;
+
+  /// Called as the user cancels, before the engine is told.
+  final VoidCallback? onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final cancelling = engine.isCancelling(action.alias);
+    final progressState = _ProgressState.resolve(
+      action.type,
+      action.stage,
+      cancelling,
+    );
+    final isLarge = size == AppActionButtonSize.large;
+    final indeterminate =
+        cancelling ||
+        action.stage == AppActionStage.queued ||
+        action.stage == AppActionStage.check ||
+        action.stage == AppActionStage.build ||
+        action.type == AppActionType.delete;
+    return ProgressButton(
+      text: progressState.label,
+      color: progressState.color,
+      onPressed: cancelling
+          ? null
+          : () {
+              onCancel?.call();
+              engine.cancel(action.alias);
+            },
+      progress: indeterminate ? null : action.progress,
+      indeterminate: indeterminate,
+      showPercent: !indeterminate,
+      height: isLarge ? 48 : 32,
+      borderRadius: isLarge ? 10 : 8,
+      horizontalPadding: isLarge ? 12 : 8,
+      textStyle: ProgressButton.defaultTextStyle.copyWith(
+        fontSize: isLarge ? 40 : 20,
+      ),
+    );
+  }
 }
 
 enum AppActionButtonSize { compact, large }

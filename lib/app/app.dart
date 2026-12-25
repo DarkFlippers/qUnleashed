@@ -7,6 +7,7 @@ import '../pages/devices/device_scope.dart';
 import '../pages/option/app_update_scope.dart';
 import '../pages/option/diagnostics_scope.dart';
 import '../services/app_update/controller.dart';
+import '../services/incoming_file/service.dart';
 import '../services/localization/controller.dart';
 import '../services/location/position_feed.dart';
 import '../services/location/scope.dart';
@@ -34,6 +35,7 @@ class QUnleashedApp extends StatefulWidget {
     this.appUpdate,
     this.rail,
     this.snow,
+    this.incomingFiles,
   });
 
   /// The one the composition root resolved. Everything below is given this
@@ -98,6 +100,10 @@ class QUnleashedApp extends StatefulWidget {
   /// pumps the app would run with snow from December 1 to January 14 and
   /// without it the rest of the year.
   final SnowSettings? snow;
+
+  /// Files other apps open or share with this one, on their way to
+  /// [AppShell]. Null everywhere but on Android.
+  final IncomingFiles? incomingFiles;
 
   @override
   State<QUnleashedApp> createState() => _QUnleashedAppState();
@@ -170,7 +176,11 @@ class _QUnleashedAppState extends State<QUnleashedApp> {
               ),
             ),
           ),
-          home: AppShell(client: widget.client, rail: _rail),
+          home: AppShell(
+            client: widget.client,
+            rail: _rail,
+            incomingFiles: widget.incomingFiles,
+          ),
         );
       },
     );

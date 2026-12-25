@@ -3,6 +3,24 @@ import 'package:flutter/material.dart';
 import '../../services/localization/l10n.dart';
 import '../../theme/theme.dart';
 import '../name_rule.dart';
+import '../path.dart';
+
+/// [fileName], which has an extension, or another name the user gives when the
+/// Flipper cannot store a file under that one. The extension stays. Null when
+/// the user backs out.
+Future<String?> nameForFlipper(BuildContext context, String fileName) async {
+  if (deviceNameRule.check(fileName) == null) return fileName;
+  final dot = fileName.lastIndexOf('.');
+  final extension = fileName.substring(dot + 1);
+  final name = await QNameDialog.show(
+    context,
+    title: context.l10n.nameForFlipperTitle,
+    rule: NameRule.ofBytes(deviceNameBudgetFor(extension)),
+    initial: fileName.substring(0, dot),
+    suffixText: '.$extension',
+  );
+  return name == null ? null : '$name.$extension';
+}
 
 /// Asks for one name, checked while it is typed.
 ///

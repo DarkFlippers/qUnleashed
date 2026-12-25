@@ -24,7 +24,7 @@ import '../../../services/storage/fap_icons.dart' as icon_repo;
 import '../../../components/archive/models/fap.dart';
 import '../../../components/archive/models/key.dart';
 import '../../../services/logging.dart';
-import '../exists_on_flipper.dart';
+import '../../../services/exists_on_flipper.dart';
 
 enum SyncPhase { checking, downloading }
 

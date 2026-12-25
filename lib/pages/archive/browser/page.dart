@@ -37,10 +37,10 @@ import 'columns.dart';
 import 'widgets/file_row.dart';
 import 'widgets/file_table.dart';
 import 'widgets/replace_dialog.dart';
+import 'widgets/transfer_bar.dart';
 import '../widgets/drag_source.dart';
 import '../widgets/drop_region.dart';
 import '../widgets/actions_sheet.dart';
-import '../../../components/filelist/sync_progress_bar.dart';
 import '../../../components/filelist/empty_view.dart';
 import '../../../components/dialogs/connection.dart';
 import '../../devices/device_scope.dart';
@@ -434,19 +434,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   String? _cancelledMessage(FlipperCancelledException e) =>
       _ctrl.cancelAcknowledged(e) ? context.l10n.fmTransferCancelled : null;
 
-  Future<ConflictResolution?> _askReplace(
-    String destination,
-    int items,
-    List<FileConflict> conflicts,
-  ) {
-    if (!mounted) return Future.value();
-    return ReplaceFilesDialog.show(
-      context,
-      destination: destination,
-      items: items,
-      conflicts: conflicts,
-    );
-  }
+  ConflictResolver get _askReplace => ReplaceFilesDialog.resolver(context);
 
   Future<bool> _indexFapIcon(RemoteEntry e, {bool silent = false}) async {
     final remotePath = e.path;
@@ -1226,7 +1214,8 @@ class _FileManagerPageState extends State<FileManagerPage>
                 children: [
                   _buildBreadcrumbs(colors),
                   if (_clipboard != null) _buildClipboardBanner(colors),
-                  if (_ctrl.transferLabel != null) _buildTransferBar(colors),
+                  if (_ctrl.transferLabel != null)
+                    TransferBar(files: _ctrl, label: _ctrl.transferLabel!),
                   Expanded(child: _buildBody(context, entries)),
                 ],
               ),
@@ -1432,19 +1421,6 @@ class _FileManagerPageState extends State<FileManagerPage>
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
       ),
-    );
-  }
-
-  Widget _buildTransferBar(QAppColors colors) {
-    final cancelling = _ctrl.cancelRequested;
-    return SyncProgressBar(
-      icon: _ctrl.transferIsUpload
-          ? Icons.upload_rounded
-          : Icons.download_rounded,
-      label: cancelling ? context.l10n.fmCancelling : _ctrl.transferLabel!,
-      progress: _ctrl.transferProgress,
-      color: colors.accent,
-      onCancel: cancelling ? null : _ctrl.cancelTransfer,
     );
   }
 

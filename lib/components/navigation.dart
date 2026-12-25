@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import 'archive/category.dart';
+
 /// Screens one feature opens in another. The pages themselves are registered by
 /// `app/routes.dart`, so a feature never has to import a sibling feature.
 enum AppRoute {
@@ -17,6 +19,8 @@ enum AppRoute {
   assemblerConsole,
   assemblerSettings,
   keyDictionary,
+  incomingFile,
+  installApp,
 }
 
 /// Arguments for [AppRoute.keyDictionary]: the user or the system file of a
@@ -29,6 +33,35 @@ class KeyDictionaryArgs {
 
   /// The Flipper the file is on. ADR 0002.
   final FlipperClient client;
+}
+
+/// Arguments for [AppRoute.incomingFile]: a file from another app, open in the
+/// editor.
+class IncomingFileArgs {
+  const IncomingFileArgs({
+    required this.localPath,
+    required this.name,
+    required this.category,
+    required this.client,
+  });
+
+  /// This app's own copy, alone in its folder. The page deletes both.
+  final String localPath;
+
+  /// What the file is called. The copy has a name of its own.
+  final String name;
+  final ArchiveCategory category;
+
+  /// The Flipper it can be uploaded to. ADR 0002.
+  final FlipperClient client;
+}
+
+/// Arguments for [AppRoute.installApp]: a `.fap` that is not from a catalog.
+class InstallAppArgs {
+  const InstallAppArgs({required this.fileName, required this.bytes});
+
+  final String fileName;
+  final Uint8List bytes;
 }
 
 /// Arguments for [AppRoute.pixelEditor]: one image file on the Flipper.
