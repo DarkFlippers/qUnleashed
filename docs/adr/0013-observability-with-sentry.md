@@ -80,16 +80,16 @@ envelope pressure this document uses to justify `sessionSampleRate: 0`. Both
 flags are pinned off in `options.dart` so a later swap back to `SentryWidget`
 costs a failing diff rather than reopening either quietly.
 
-**Metrics are wired, as one counter.** §2's `classifyConnectError` row is the
-whole of them: a kind the classifier knows becomes `device.connect.failed`,
-carrying the kind, the transport and whether the app dialled or the user did,
-plus a breadcrumb in a `connection` category of its own. An unknown string over
-BLE goes the other way, to an issue fingerprinted on that string with device
-identifiers taken out of it - so the list is one entry per unlearned string
-rather than one per Flipper, which is what makes it the classifier's to-do
-list. The identifier rule stops at twelve characters and not eight, because
-eight merged two Windows HRESULTs into one issue and the second cause would
-never have been learned.
+**Metrics are wired, as two counters.** §2's USB row is one, and its
+`classifyConnectError` row the other: a kind the classifier knows becomes
+`device.connect.failed`, carrying the kind, the transport and whether the app
+dialled or the user did, plus a breadcrumb in a `connection` category of its
+own. An unknown string over BLE goes the other way, to an issue fingerprinted
+on that string with device identifiers taken out of it - so the list is one
+entry per unlearned string rather than one per Flipper, which is what makes it
+the classifier's to-do list. The identifier rule stops at twelve characters and
+not eight, because eight merged two Windows HRESULTs into one issue and the
+second cause would never have been learned.
 
 `connectFailureSink` is the fifth hook `_wireSinks` installs, and it is filled
 from the `catch` of every connect attempt the app makes rather than from one
@@ -329,6 +329,7 @@ as it does now.
 | `guarded(what, …)` | An issue, fingerprinted on `what` and the error type — the best grouping key the app has. |
 | `AssemblerController.markLocalFault` | Added after the fact, in the same shape: a `FapToolchainException` - a toolchain binary that is there and would not start, or ran and exited non-zero without printing anything - is an issue through `recordFailure`, which is `guarded`'s own record and sink, once a run - besides the error line `markLocalFault` keeps for it every time, so the first of a run is kept twice. The other local faults are ones the user's machine raises and the user can usually fix - an SDK not downloaded, a binary gone, a `gcc` that says its compiler is (#357), a folder that cannot be read - and stay error logs, which `markLocalFault` writes with what ran when a tool did: dartufbt throws them on unlogged. The case that earned it was a PATH that left Windows' `cc1.exe` without its DLL: a local build failed whenever the app's PATH held no other copy of it, and Sentry had it only as error logs nothing alerts on, on 0.17.2 and 0.18.2. |
 | `classifyConnectError` | `unknown` over BLE becomes an issue; every other kind, and `unknown` over USB, is a metric and a breadcrumb. The issue list is then the BLE platform strings the classifier has not learned yet. USB is counted instead because the needles were written against BLE stacks: a USB failure either matches one of the generic ones (`timeout`, `not found`, `unauthorized`) and lands under a Bluetooth-flavoured kind, or matches nothing - and an issue per unmatched string is one per replug, in a list there is no USB vocabulary to learn it into. Giving the classifier that vocabulary is a flipperlib change, §3. A cancel is neither a count nor an issue: a dial the user called off is not a failure. |
+| `flipperUsbFaultSink` | Added 2026-12-25 with usb_serial 0.6 (#657), whose drivers can fail where 0.5.2 passed everything for sent. A USB failure on Android with the cable still in - an open, the port's settings, a DTR change, a write, a link that ended by itself, a close that left the Flipper's shell running - is a `device.usb.failed` counter with the operation, the kind and the driver, an error log line, and an issue for the first of its operation and kind in a run, with the size of the write and the times beside the driver's own sentence. Once a run, because a Flipper that stopped taking data fails every reconnect the same way. A cable that is pulled out fails whatever was going on in the same words, so flipperlib waits a second and reports nothing if the device went in it or is not listed after it: then the lines that say the link dropped are breadcrumbs, though a step the drop cut short - an open, the CLI handshake, a device info fetch - may still log an error of its own. It fails them at once, so a call that ran out of its time is reported without the wait: a frozen Flipper is what people unplug. Never the bytes, a file or a name. A USB permission the user did not give is not a failure. |
 | `AppHttp` | Hand-made spans. Nothing instruments `dart:io` `HttpClient`, and the map's tile client is left out: URLs and query strings are always sent, and tile URLs carry the Carto key. |
 
 A `traced(name, ...)` helper in the same folder covers the operations a user
@@ -398,6 +399,11 @@ No submodule depends on Sentry. Each says what happened in its own types, and
   it reaches `_requireSessionFor(priority)` directly rather than through
   `callRpcFrames` (`client/client.dart:1342`) - so the observer goes in at the
   session, or in both, or every multi-frame call is untraced.
+
+  Beside `Log.sink` the library has one hook, `flipperUsbFaultSink`, §2. It is
+  global too, not a constructor parameter: a switch puts it on and takes it off
+  while links are open, and the transport that calls it is made by a `const`
+  platform class, which has nowhere to keep one.
 - **dartufbt.** No change. `UfbtLogger.addSink` gives the app its events:
   `error` and `critical` go to `LogService.error` — today they reach only the
   Assembler console — and progress `started → finished/failed` becomes a span.
@@ -931,7 +937,7 @@ analyzer and the suite are green across the downgrade. 10 changes that
 constraint, so the move also undoes this.
 
 Code is written so that 10 is close to a version bump: no SDK profiling, and
-no `enableMetrics` - phase 3's counter does not want one. `Sentry.metrics` is
+no `enableMetrics` - phase 3's counters do not want one. `Sentry.metrics` is
 the same three calls in both majors, and the option gates only what the SDK's
 own integrations capture by themselves, which is nothing here; 10 drops it
 altogether. It is not quite free any more - phase 2 sets

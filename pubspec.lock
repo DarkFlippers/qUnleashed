@@ -1373,14 +1373,13 @@ packages:
     source: hosted
     version: "3.1.7"
   usb_serial:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "."
-      ref: "6b9aee8417556122bd5d1f6122850a3cf971bfbe"
-      resolved-ref: "6b9aee8417556122bd5d1f6122850a3cf971bfbe"
-      url: "https://github.com/DarkFlippers/usb_serial.git"
-    source: git
-    version: "0.5.2+qunleashed.1"
+      name: usb_serial
+      sha256: d70a3792bd6b45c3908f9d9f8dcf1c9216fba9552aebd385a7bc7be9a360c30a
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.0"
   uuid:
     dependency: transitive
     description:

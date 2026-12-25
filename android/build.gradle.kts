@@ -46,8 +46,8 @@ subprojects {
 // androidx artifacts declare a `minCompileSdk` of 34 in their AAR metadata,
 // and three subprojects here were below it - `compileSdkVersion 31` in
 // `super_native_extensions/android/build.gradle` and
-// `irondash/engine_context/dart/android/build.gradle`, and `33` in the
-// `usb_serial` package. AGP 8.11.1 built that; 8.13 fails
+// `irondash/engine_context/dart/android/build.gradle`, and `33` in
+// `usb_serial` 0.5.2 (0.6 has 36). AGP 8.11.1 built that; 8.13 fails
 // `:super_native_extensions:checkReleaseAarMetadata` with twenty issues, and
 // stops at the first subproject rather than listing the three.
 //

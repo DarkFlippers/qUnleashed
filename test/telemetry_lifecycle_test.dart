@@ -17,7 +17,14 @@
 // The DSN, the init and the shutdown are injected for exactly this.
 import 'dart:async';
 
-import 'package:flipperlib/flipperlib.dart' show FlipperLogLevel, Log;
+import 'package:flipperlib/flipperlib.dart'
+    show
+        FlipperLogLevel,
+        FlipperUsbFault,
+        FlipperUsbFaultKind,
+        FlipperUsbOperation,
+        Log,
+        flipperUsbFaultSink;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
@@ -122,12 +129,13 @@ class _FakeSdk {
 /// `_wireSinks(on: true)` that lands *between* cases puts a stale instance's
 /// `_reportKept` here, and the next `setUp`'s `recordKeptLines` overwrites it
 /// with the recorder before any assertion runs - so a recurrence whose only
-/// leaked hook is this one reads as clean. The other four have no such cover.
-/// Found by review, by reproducing the leak: it showed four sinks, not five.
+/// leaked hook is this one reads as clean. The other five have no such cover.
+/// Found by review, by reproducing the leak: it showed four sinks of the five
+/// there were then.
 bool get telemetryKeptSinkInstalled =>
     LogService.keptSink != null && LogService.keptSink != keptRecorder;
 
-/// Which of the five hooks are installed, by name.
+/// Which of the six hooks are installed, by name.
 ///
 /// Named rather than counted, because the one time this file has failed on CI
 /// the message was `Expected: false / Actual: <true>` and the investigation had
@@ -141,6 +149,7 @@ Set<String> get installedSinks => <String>{
   if (LogService.breadcrumbSink != null) 'LogService.breadcrumbSink',
   if (AppHttp.exchangeSink != null) 'AppHttp.exchangeSink',
   if (connectFailureSink != null) 'connectFailureSink',
+  if (flipperUsbFaultSink != null) 'flipperUsbFaultSink',
 };
 
 /// The masking rules the options block added, §6.4's gate, as
@@ -203,13 +212,13 @@ Iterable<String> maskingRules(SentryFlutterOptions options) =>
             const <dynamic>[])
         .cast<String>();
 
-/// Whether all five are.
+/// Whether all six are.
 ///
 /// Derived from [installedSinks] rather than restating the list: `_wireSinks`
 /// is one list in production precisely so that adding a sink means editing one
 /// place, and `telemetry_sinks.dart` is the other half of that argument. This
 /// file should not become the third.
-bool get allSinksInstalled => installedSinks.length == 5;
+bool get allSinksInstalled => installedSinks.length == 6;
 
 void main() {
   setUp(recordKeptLines);
@@ -230,7 +239,7 @@ void main() {
   /// `_reconcile` ends in `_guard(..., start/stop)`, which is fire-and-forget
   /// by design - nothing waits on reporting - so an instance can still have a
   /// transition in flight when its case returns, and `_wireSinks` is the only
-  /// thing in `lib/` that writes any of the five sinks. A case that finished
+  /// thing in `lib/` that writes any of the six sinks. A case that finished
   /// could therefore install hooks into the next one's `expect`, which is the
   /// shape #423 names.
   ///
@@ -288,7 +297,7 @@ void main() {
   }
 
   group('coming up', () {
-    test('installs all five hooks and raises the library pin', () async {
+    test('installs all six hooks and raises the library pin', () async {
       // The pin is derived from whether `breadcrumbSink` is set, and
       // `attachFlipperlibSink()` has to run after the assignment. Swap the two
       // and §4's whole breadcrumb timeline is silently empty - nothing else
@@ -696,7 +705,7 @@ void main() {
   });
 
   group('going down', () {
-    test('clears all five hooks and lowers the pin', () async {
+    test('clears all six hooks and lowers the pin', () async {
       final telemetry = build();
       await telemetry.start();
 
@@ -1123,7 +1132,7 @@ void main() {
     test('stops following the switch', () async {
       // The path that matters for #423: `_reconcile` is a listener, it ends in
       // a fire-and-forget `_guard(..., start)`, and `_wireSinks` is the only
-      // thing in lib/ that writes any of the five sinks. So "the switch moved
+      // thing in lib/ that writes any of the six sinks. So "the switch moved
       // after the case ended" is the one route by which a finished case could
       // start a transition that lands inside another case, and the latch is
       // what closes it.
@@ -1158,7 +1167,7 @@ void main() {
       //
       // `closeForExit` returns at `!_batchedSinceStart` without reaching
       // `_tearDown`, so nothing calls `_wireSinks(on: false)`. The instance is
-      // latched - it can start nothing further - and all five of its hooks are
+      // latched - it can start nothing further - and all six of its hooks are
       // still sitting in the statics.
       //
       // Only on this path, and the name says so: once anything has been
@@ -1174,12 +1183,31 @@ void main() {
 
       expect(
         installedSinks,
-        hasLength(5),
+        hasLength(6),
         reason:
             'if closeForExit ever starts taking the hooks off, this case is '
             'the one that should fail - and the comment above it is what '
             'needs rewriting, not the assertion',
       );
+    });
+
+    test('closes the SDK when a USB failure was counted', () async {
+      // Any counter makes the flush worth it. In the app this one comes from
+      // Android, where no exit flushes.
+      final telemetry = build();
+      await telemetry.start();
+      flipperUsbFaultSink!(
+        const FlipperUsbFault(
+          operation: FlipperUsbOperation.write,
+          kind: FlipperUsbFaultKind.timeout,
+          driver: 'usb_serial CdcAcm',
+          elapsed: Duration(seconds: 2),
+        ),
+      );
+
+      await quietlyAsync(telemetry.closeForExit);
+
+      expect(sdk.closes, 1);
     });
 
     test('does not stop a transition already in flight', () async {
@@ -1190,7 +1218,7 @@ void main() {
       // again across `settings.load()`, `BuildIdentity.resolve()` or `_init`.
       // For a transition parked in any of those `_running` is still false, so
       // `closeForExit` returns at its own first gate - and the transition then
-      // finishes and wires all five. Wider than `closeForExit`'s own doc,
+      // finishes and wires all six. Wider than `closeForExit`'s own doc,
       // which speaks only of one "already past `_init`": a start parked in
       // `settings.load()` does the same.
       //
@@ -1214,7 +1242,7 @@ void main() {
 
       expect(
         installedSinks,
-        hasLength(5),
+        hasLength(6),
         reason:
             'the transition in flight did not finish, so this case is no '
             'longer about the gap it is named for',
