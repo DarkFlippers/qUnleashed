@@ -697,6 +697,7 @@ List<String> constantTexts(L10n l) => [
   l.installFileFailed,
   l.installFileFolder,
   l.installFileFoldersFailed,
+  l.installFileReplaceFailed,
   l.installFileReplaceTitle,
   l.irBrowseIrdb,
   l.irConnectFirst,

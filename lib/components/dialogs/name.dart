@@ -5,9 +5,9 @@ import '../../theme/theme.dart';
 import '../name_rule.dart';
 import '../path.dart';
 
-/// [fileName] as the Flipper can keep it, for a file that got its name
-/// elsewhere. Asks for another only when it cannot, with the extension fixed;
-/// null when the user backs out.
+/// [fileName], which has an extension, or another name the user gives when the
+/// Flipper cannot store a file under that one. The extension stays. Null when
+/// the user backs out.
 Future<String?> nameForFlipper(BuildContext context, String fileName) async {
   if (deviceNameRule.check(fileName) == null) return fileName;
   final dot = fileName.lastIndexOf('.');

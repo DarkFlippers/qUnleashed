@@ -583,9 +583,9 @@ const Map<String, int> kBudget = {
   // string that is not a size this build would keep: written by hand, or by a
   // build that kept it in another shape. At most once per launch, on Linux.
   //
-  // The second is `openIncomingFile` unable to read or rename the app's own
-  // copy of a file from another app, by the type of the error. The message on
-  // screen does not say why. At most once per file.
+  // The second is `openIncomingFile` unable to read the app's own copy of a
+  // file from another app, by the type of the error. The message on screen
+  // does not say why. At most once per file.
   'app': 2,
   // The twenty-fifth is `_runJobs` stopping a batch whose Flipper is gone:
   // once per batch that had files left, naming the file it stopped after and
@@ -686,9 +686,10 @@ const Map<String, int> kBudget = {
   // The key sheet's paste moved to `components` with the hex input (#679).
   'pages/tools': 27,
   'pages/flibler': 0,
-  // The second is `InstallFilePage`, when the Flipper did not say which app
-  // folders it has. The page offers Retry and gives no reason. Once per try.
-  'pages/apps': 2,
+  // The second and third are `InstallFilePage`, when the Flipper did not say
+  // which app folders it has, and when it did not say whether the app is there
+  // already. The page offers another try and gives no reason. Once per try.
+  'pages/apps': 3,
   // `FirmwareInstaller` when the Flipper refuses to stage the update it was
   // sent, naming the reason the firmware gave. The sentence the user is shown
   // covers several reasons at once, so the exact one is kept here and on the

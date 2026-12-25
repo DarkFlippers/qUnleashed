@@ -3,6 +3,7 @@ import 'dart:io' as io;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../guarded.dart';
 import '../logging.dart';
 
 /// Files another app opened or shared with this one: the Dart half of
@@ -41,6 +42,14 @@ class IncomingFiles extends ChangeNotifier {
   }
 }
 
+/// Deletes a [ReadableFile.copy] and the folder it is in. Never rejects: what
+/// stays behind goes the next time the app is started.
+Future<void> discardCopy(io.File copy) =>
+    guarded('[IncomingFile] deleting a copy', () async {
+      final folder = copy.parent;
+      if (await folder.exists()) await folder.delete(recursive: true);
+    });
+
 sealed class IncomingFile {
   const IncomingFile({required this.name});
 
@@ -52,14 +61,14 @@ sealed class IncomingFile {
 class ReadableFile extends IncomingFile {
   const ReadableFile({required super.name, required this.copy});
 
-  /// Alone in a folder of its own, which whoever opens it deletes.
+  /// Alone in a folder of its own. Whoever opens it calls [discardCopy].
   final io.File copy;
 }
 
 class UnreadableFile extends IncomingFile {
   const UnreadableFile({required super.name, this.maxBytes});
 
-  /// The most that is taken, when the file was larger. Null when the app that
-  /// sent it did not let it be read.
+  /// The most that is taken, when the file was larger. Null when it could not
+  /// be read for any other reason.
   final int? maxBytes;
 }

@@ -2,6 +2,7 @@ package com.darkflippers.qunleashed.widget
 
 import android.content.Context
 import com.darkflippers.qunleashed.MediaRemoteChannel
+import com.darkflippers.qunleashed.incoming.IncomingFileChannel
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineCache
@@ -54,5 +55,6 @@ object FlutterEngineHolder {
         if (mediaRemoteChannel == null) {
             mediaRemoteChannel = MediaRemoteChannel(context.applicationContext, engine)
         }
+        IncomingFileChannel.attach(context, engine)
     }
 }

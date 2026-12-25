@@ -20,6 +20,7 @@ import 'fap_fixture.dart';
 import 'firmware_fixture.dart';
 import 'incoming_fakes.dart';
 import 'kept_lines.dart';
+import 'pump_until.dart';
 import 'view_size.dart';
 
 /// A file from another app, from its arrival to the page it opens on, in the
@@ -50,18 +51,14 @@ void main() {
     return {'name': name, 'path': copy.path};
   }
 
-  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
-    for (var i = 0; i < (until == null ? 15 : 400); i++) {
-      if (until?.call() ?? false) break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-  }
-
   Future<void> shows(WidgetTester tester, Finder what) async {
-    await settle(tester, until: () => what.evaluate().isNotEmpty);
+    await runUntil(
+      tester,
+      () => what.evaluate().isNotEmpty,
+      reason: '${what.describeMatch(Plurality.one)} should come up',
+      steps: 400,
+      frame: const Duration(milliseconds: 20),
+    );
     await tester.pump(const Duration(seconds: 1));
     expect(what, findsOneWidget);
   }
@@ -80,7 +77,7 @@ void main() {
         incomingFiles: IncomingFiles(),
       ),
     );
-    await settle(tester);
+    await runTurns(tester);
   }
 
   const sub = 'Filetype: Flipper SubGhz Key File\n';
@@ -107,7 +104,7 @@ void main() {
     await shows(tester, find.text('Two.nfc'));
 
     await tester.pageBack();
-    await settle(tester);
+    await runTurns(tester);
     await shows(tester, find.text('One.sub'));
     await closeDevice(tester, device);
   });
@@ -119,8 +116,13 @@ void main() {
     ]);
     await start(tester);
     final pages = find.byType(IncomingFilePage, skipOffstage: false);
-    await settle(tester, until: () => pages.evaluate().length == 2);
-    expect(pages, findsNWidgets(2));
+    await runUntil(
+      tester,
+      () => pages.evaluate().length == 2,
+      reason: 'both files should be open',
+      steps: 400,
+      frame: const Duration(milliseconds: 20),
+    );
     await closeDevice(tester, device);
   });
 
@@ -172,26 +174,25 @@ void main() {
     await start(tester);
     await shows(tester, find.text(l10nGlobal.incomingTooLarge('32.0 MB')));
     await tester.tap(find.text(l10nGlobal.commonOk));
-    await settle(tester);
+    await runTurns(tester);
 
     await phone.send({'error': 'unreadable', 'cause': 'SecurityException'});
     await shows(tester, find.text(l10nGlobal.incomingUnreadable));
     await closeDevice(tester, device);
   });
 
-  testWidgets(
-    'a copy that is gone says so, and its name stays out of the log',
-    (tester) async {
-      phone.waiting.add({
-        'name': 'My garage.sub',
-        'path': '${cache.path}/gone/content',
-      });
-      await start(tester);
-      await shows(tester, find.text(l10nGlobal.incomingUnreadable));
-      final said = keptLines.where((l) => l.contains('[IncomingFile]'));
-      expect(said.single, contains('PathNotFoundException'));
-      expect(said.single, isNot(contains('garage')));
-      await closeDevice(tester, device);
-    },
-  );
+  testWidgets('a copy that is gone says so, and the log says why', (
+    tester,
+  ) async {
+    phone.waiting.add({
+      'name': 'My garage.sub',
+      'path': '${cache.path}/gone/content',
+    });
+    await start(tester);
+    await shows(tester, find.text(l10nGlobal.incomingUnreadable));
+    expect(find.text('My garage.sub'), findsOneWidget);
+    final said = keptLines.where((l) => l.contains('[IncomingFile]'));
+    expect(said.single, contains('PathNotFoundException'));
+    await closeDevice(tester, device);
+  });
 }

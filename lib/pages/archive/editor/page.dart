@@ -2,6 +2,7 @@ import '../../../services/localization/l10n.dart';
 
 import 'dart:convert';
 import 'dart:io' as io;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:qunleashed/components/appbar.dart';
@@ -44,7 +45,7 @@ class TextEditorPage extends StatefulWidget {
   /// Puts the saved bytes where they belong, and answers whether it did. Null
   /// is neither: the user was asked something and backed out, so the page
   /// stays as it is and says nothing.
-  final Future<bool?> Function(List<int> bytes)? onSave;
+  final Future<bool?> Function(Uint8List bytes)? onSave;
 
   /// Why the last [onSave] returned false, read straight after it did.
   ///
@@ -57,7 +58,7 @@ class TextEditorPage extends StatefulWidget {
 
   /// Sends what is on screen, saved or not, to the Flipper. Says itself how it
   /// went, and never rejects.
-  final Future<void> Function(List<int> bytes)? onUpload;
+  final Future<void> Function(Uint8List bytes)? onUpload;
 
   /// Drawn under the title bar: how an upload is going.
   final Widget? status;
@@ -221,7 +222,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
   }
 
   /// What is on screen, as it would be written.
-  List<int> _bytes() => _mode == EditorMode.hex
+  Uint8List _bytes() => _mode == EditorMode.hex
       ? _hexDoc!.bytes
       : utf8.encode(_controller.codeLines.asString(_lineBreak));
 
@@ -269,7 +270,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
     if (ok && widget.onUpload == null) Navigator.of(context).pop(true);
   }
 
-  Future<void> _upload(Future<void> Function(List<int> bytes) send) async {
+  Future<void> _upload(Future<void> Function(Uint8List bytes) send) async {
     setState(() => _uploading = true);
     await send(_bytes());
     if (mounted) setState(() => _uploading = false);

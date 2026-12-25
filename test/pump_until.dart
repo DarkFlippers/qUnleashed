@@ -30,6 +30,8 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Bounded rather than a bare `while`: a condition that never comes true
 /// should fail in seconds rather than hang until the ten-minute timeout.
+/// [frame] moves the fake clock on each time, for code that waits on a timer.
+///
 /// [steps] is not a measured margin - the live-page case in
 /// `archive_bulk_outlives_page_test.dart` is what certifies it, because that
 /// one fails if the budget is too short for the continuation to run.
@@ -42,14 +44,31 @@ Future<void> runUntil(
   FutureOr<bool> Function() done, {
   required String reason,
   int steps = 200,
+  Duration frame = Duration.zero,
 }) async {
   for (var i = 0; i < steps && !await done(); i++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 5)),
-    );
-    await tester.pump();
+    await _turn(tester, frame);
   }
   expect(await done(), isTrue, reason: reason);
+}
+
+/// The same slices for what must *not* come, which has no sign to wait for.
+/// Give it the time a wrong answer would take, and an animation its [frame]s.
+Future<void> runTurns(
+  WidgetTester tester, {
+  int turns = 15,
+  Duration frame = const Duration(milliseconds: 20),
+}) async {
+  for (var i = 0; i < turns; i++) {
+    await _turn(tester, frame);
+  }
+}
+
+Future<void> _turn(WidgetTester tester, Duration frame) async {
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 5)),
+  );
+  await tester.pump(frame);
 }
 
 /// Runs [body] as if on [platform].

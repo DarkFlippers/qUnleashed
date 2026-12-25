@@ -10627,7 +10627,7 @@
     }
   },
 
-  "incomingUnsupportedTitle": "Not a Flipper file",
+  "incomingUnsupportedTitle": "File not supported",
   "@incomingUnsupportedTitle": {
     "description": "Title of the message when another app opened or shared a file this app cannot open. Under it is the file's name."
   },
@@ -10652,7 +10652,7 @@
     "description": "Under the name of a file that another app opened or shared, but that could not be read."
   },
 
-  "incomingTooLarge": "The file is larger than {size}, which is too large to open here.",
+  "incomingTooLarge": "This file is too large. qUnleashed opens files of up to {size}.",
   "@incomingTooLarge": {
     "description": "Under the name of a file from another app that is over the limit.",
     "placeholders": {
@@ -10677,7 +10677,7 @@
     "description": "Title of the confirmation when the Flipper already has an app under the name of the .fap file."
   },
 
-  "installFileReplace": "The Flipper already has this app in {folder}. Installing replaces it.",
+  "installFileReplace": "{folder} already has an app with this file name. Installing replaces it.",
   "@installFileReplace": {
     "description": "Body of the confirmation before a .fap file replaces an app on the Flipper.",
     "placeholders": {
@@ -10700,5 +10700,10 @@
   "installFileFailed": "The app was not installed. Check that the Flipper is connected and its SD card has free space.",
   "@installFileFailed": {
     "description": "Shown when a .fap file could not be installed."
+  },
+
+  "installFileReplaceFailed": "The app was not installed, and the one it was to replace may be gone. Install it again.",
+  "@installFileReplaceFailed": {
+    "description": "Shown when a .fap file was to replace an app on the Flipper, and the install failed or was canceled part way."
   }
 }

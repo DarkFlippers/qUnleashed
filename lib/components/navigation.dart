@@ -40,12 +40,16 @@ class KeyDictionaryArgs {
 class IncomingFileArgs {
   const IncomingFileArgs({
     required this.localPath,
+    required this.name,
     required this.category,
     required this.client,
   });
 
   /// This app's own copy, alone in its folder. The page deletes both.
   final String localPath;
+
+  /// What the file is called. The copy has a name of its own.
+  final String name;
   final ArchiveCategory category;
 
   /// The Flipper it can be uploaded to. ADR 0002.

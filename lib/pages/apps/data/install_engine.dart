@@ -174,7 +174,10 @@ class InstallEngine extends ChangeNotifier {
         // batch. The bool handed to task.done is discarded by every caller
         // but one, and a corrupted upload arrives as a StateError this
         // engine raised itself, which flipperlib never saw.
-        LogService.warn('[InstallEngine] task "${task.alias}" failed: $e');
+        //
+        // With the extension: for a file the user installs, the alias is the
+        // name they gave it, and `Scrub` knows a name by its extension.
+        LogService.warn('[InstallEngine] task "${task.alias}.fap" failed: $e');
         if (_clearAction(task.alias)) notifyListeners();
       }
       if (requeued) continue;

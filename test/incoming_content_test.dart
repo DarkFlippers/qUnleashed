@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
+import 'package:qunleashed/components/codec/fap/info.dart';
 import 'package:qunleashed/services/incoming_file/content.dart';
 
 import 'fap_fixture.dart';
@@ -82,14 +83,25 @@ void main() {
     test('what is no Flipper file is nothing', () {
       expect(identifyIncoming('a.pdf', text('%PDF-1.4')), isNull);
       expect(identifyIncoming('a', text('')), isNull);
+      expect(identifyIncoming('nfc', text('')), isNull);
       expect(identifyIncoming('a', text('Filetype: Something else')), isNull);
-      // An ELF that is no app: a program for some computer.
-      final elf = Uint8List(64)..setAll(0, [0x7f, 0x45, 0x4c, 0x46, 1, 1]);
-      expect(identifyIncoming('a', elf), isNull);
+    });
+
+    test('nor is a program that is no app', () {
+      final program = buildFap();
+      final name = '.fapmeta'.codeUnits;
+      for (var i = 0; i < program.length - name.length; i++) {
+        if (listEquals(program.sublist(i, i + name.length), name)) {
+          program[i + 1] = 'x'.codeUnitAt(0);
+        }
+      }
+      expect(FapInfo.parse(program), isNotNull, reason: 'still a program');
+      expect(FapInfo.parse(program)!.manifest, isNull);
+      expect(identifyIncoming('a', program), isNull);
     });
   });
 
-  // It becomes a path in this app's folder, and the other app chose it.
+  // The other app chose it, and it is asked for on the Flipper and the phone.
   group('the name is one safe segment', () {
     String named(String raw) => editable(raw, sub)!.$1;
 
@@ -107,15 +119,6 @@ void main() {
 
     test('nothing a file system refuses', () {
       expect(named('a\u0000b:c?.sub'), 'a_b_c_.sub');
-    });
-
-    test('short enough, with its extension', () {
-      for (final long in ['x' * 5000, '\u0416' * 5000, '\u{1F600}' * 5000]) {
-        final name = named('$long.sub');
-        expect(utf8.encode(name).length, lessThanOrEqualTo(200));
-        expect(name, endsWith('.sub'));
-        expect(long, startsWith(name.substring(0, name.length - 4)));
-      }
     });
 
     test('and otherwise what it was', () {

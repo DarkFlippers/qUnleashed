@@ -71,11 +71,26 @@ class QNotification {
     QNotificationType type = QNotificationType.info,
     Duration duration = defaultDuration,
     VoidCallback? onTap,
+  }) => showOn(
+    Overlay.of(context, rootOverlay: true),
+    message: message,
+    type: type,
+    duration: duration,
+    onTap: onTap,
+  );
+
+  /// [show] for work that may outlive the page that started it: take the root
+  /// [overlay] before the work, while there is a context to take it from.
+  static QNotificationHandle showOn(
+    OverlayState overlay, {
+    required String message,
+    QNotificationType type = QNotificationType.info,
+    Duration duration = defaultDuration,
+    VoidCallback? onTap,
   }) {
     _debugLog(message: message, type: type);
     _current?.close();
 
-    final overlay = Overlay.of(context, rootOverlay: true);
     final notification = QNotificationHandle._();
 
     final entry = OverlayEntry(

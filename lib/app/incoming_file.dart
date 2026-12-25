@@ -1,10 +1,13 @@
+import 'dart:io' as io;
+
 import 'package:flipperlib/flipperlib.dart' hide File;
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter/material.dart';
 
 import '../components/format.dart';
 import '../components/navigation.dart';
-import '../components/path.dart';
 import '../components/sensitive_surface.dart';
+import '../services/guarded.dart';
 import '../services/incoming_file/content.dart';
 import '../services/incoming_file/service.dart';
 import '../services/localization/l10n.dart';
@@ -39,55 +42,59 @@ Future<void> _open(
   ReadableFile file,
   FlipperClient client,
 ) async {
-  final folder = file.copy.parent;
-  final (AppRoute, Object) page;
+  final Uint8List bytes;
+  final IncomingContent? content;
   try {
-    final bytes = await file.copy.readAsBytes();
-    switch (identifyIncoming(file.name, bytes)) {
-      case ArchiveFile(:final name, :final category):
-        final copy = await file.copy.rename(pathJoin([folder.path, name]));
-        page = (
-          AppRoute.incomingFile,
-          IncomingFileArgs(
-            localPath: copy.path,
-            category: category,
-            client: client,
-          ),
-        );
-      case AppFile(:final name):
-        await folder.delete(recursive: true);
-        page = (
-          AppRoute.installApp,
-          InstallAppArgs(fileName: name, bytes: bytes),
-        );
-      case null:
-        await folder.delete(recursive: true);
-        if (!context.mounted) return;
-        await _refuse(
-          context,
-          title: context.l10n.incomingUnsupportedTitle,
-          name: file.name,
-          reason: context.l10n.incomingUnsupported(
-            incomingExtensions.join(', '),
-          ),
-        );
-        return;
+    bytes = await file.copy.readAsBytes();
+    content = identifyIncoming(file.name, bytes);
+  } catch (e, st) {
+    if (e is io.FileSystemException) {
+      // The app's own copy, so this is the phone: a cache that was cleared, a
+      // disk that fails.
+      LogService.caught(
+        '[IncomingFile] could not read a copy: ${e.runtimeType}',
+      );
+    } else {
+      recordFailure('[IncomingFile] telling what a file is', e, st);
     }
-  } catch (e) {
-    // The app's own copy, so this is the phone: a full disk, a cache that was
-    // cleared. By type, because the message holds the file's name.
-    LogService.caught('[IncomingFile] could not open one: ${e.runtimeType}');
+    await discardCopy(file.copy);
     if (!context.mounted) return;
-    await _refuse(
+    return _refuse(
       context,
       title: context.l10n.incomingUnreadableTitle,
       name: file.name,
       reason: context.l10n.incomingUnreadable,
     );
-    return;
   }
+  // The editor works on the copy, and deletes it. Nothing else needs it.
+  if (content is! ArchiveFile) await discardCopy(file.copy);
   if (!context.mounted) return;
-  await openRoute(context, page.$1, args: page.$2);
+  switch (content) {
+    case ArchiveFile(:final name, :final category):
+      await openRoute(
+        context,
+        AppRoute.incomingFile,
+        args: IncomingFileArgs(
+          localPath: file.copy.path,
+          name: name,
+          category: category,
+          client: client,
+        ),
+      );
+    case AppFile(:final name):
+      await openRoute(
+        context,
+        AppRoute.installApp,
+        args: InstallAppArgs(fileName: name, bytes: bytes),
+      );
+    case null:
+      await _refuse(
+        context,
+        title: context.l10n.incomingUnsupportedTitle,
+        name: file.name,
+        reason: context.l10n.incomingUnsupported(incomingExtensions.join(', ')),
+      );
+  }
 }
 
 Future<void> _refuse(

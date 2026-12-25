@@ -7,6 +7,8 @@
 // nobody can act on - and the whole reason errors are reported at all. So
 // every rule here has a case for what it takes out *and* a case for what it
 // must leave alone.
+import 'dart:io' as io;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
 import 'package:qunleashed/services/storage/key_dict_storage.dart';
@@ -44,6 +46,24 @@ void main() {
       expect(
         Scrub.outbound('[Seed] refused "Garage gate.sub": tooLong'),
         '[Seed] refused "<name>.sub": tooLong',
+      );
+    });
+
+    test('an app the user installs from a file is logged by its file', () {
+      // lib/pages/apps/data/install_engine.dart and device_source.dart know it
+      // by an alias, which nothing here can tell from any other word.
+      for (final (file, line) in [
+        ('install_engine.dart', r'task "${task.alias}.fap" failed'),
+        ('device_source.dart', r'local copy of "$alias.fap" failed'),
+      ]) {
+        expect(
+          io.File('lib/pages/apps/data/$file').readAsStringSync(),
+          contains(line),
+        );
+      }
+      expect(
+        Scrub.outbound('[InstallEngine] task "office cloner.fap" failed: x'),
+        '[InstallEngine] task "<name>.fap" failed: x',
       );
     });
 

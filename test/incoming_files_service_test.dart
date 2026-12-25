@@ -13,7 +13,7 @@ void main() {
 
   setUp(recordKeptLines);
 
-  test('a file that was copied is handed out once', () async {
+  test('a file that was copied is handed out', () async {
     final phone = FakePhone()
       ..waiting.add({'name': 'Gate.sub', 'path': '/cache/1/content'});
     final files = IncomingFiles();

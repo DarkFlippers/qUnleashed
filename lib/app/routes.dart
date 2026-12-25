@@ -59,15 +59,14 @@ void registerAppRoutes() {
     return IncomingFilePage(
       client: file.client,
       localPath: file.localPath,
+      name: file.name,
       category: file.category,
     );
   });
   registerRoute(AppRoute.installApp, (_, args) {
     final app = args as InstallAppArgs;
-    final backend = AppsBackend.instance;
     return InstallFilePage(
-      engine: backend.engine,
-      catalog: backend.catalog,
+      engine: AppsBackend.instance.engine,
       fileName: app.fileName,
       bytes: app.bytes,
     );

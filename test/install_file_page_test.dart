@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' show md5;
 import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/components/dialogs/name.dart';
 import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/apps/data/atp/atp_source.dart';
@@ -25,6 +26,16 @@ import 'card_flipper.dart';
 import 'fap_fixture.dart';
 import 'firmware_fixture.dart';
 import 'kept_lines.dart';
+import 'pump_until.dart';
+
+/// One Flipper, until another takes its place.
+class _Token implements DeviceToken {
+  @override
+  bool isCurrent = true;
+
+  @override
+  bool get isStale => !isCurrent;
+}
 
 /// A card that keeps the bytes of an app, and a link that comes and goes.
 class _AppFlipper extends CardFlipper {
@@ -32,6 +43,21 @@ class _AppFlipper extends CardFlipper {
 
   bool ready = true;
   final _links = StreamController<FlipperConnectionState>.broadcast();
+
+  _Token _token = _Token();
+
+  /// Holds the writes that come after it is set.
+  Completer<void>? hold;
+
+  /// Another Flipper with [there] on its card.
+  void swap(Map<String, String> there) {
+    _token.isCurrent = false;
+    _token = _Token();
+    files
+      ..clear()
+      ..addAll(there);
+    link(up: true);
+  }
 
   void link({required bool up}) {
     ready = up;
@@ -51,7 +77,7 @@ class _AppFlipper extends CardFlipper {
   Stream<FlipperConnectionState> get connectionStream => _links.stream;
 
   @override
-  DeviceToken get deviceToken => const DeviceToken.fixed(current: true);
+  DeviceToken get deviceToken => _token;
 
   @override
   Future<String> awaitName() async => 'TestFlipper';
@@ -74,6 +100,7 @@ class _AppFlipper extends CardFlipper {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    await hold?.future;
     if (writeFailure != null) throw writeFailure!;
     String? path;
     final body = StringBuffer();
@@ -108,7 +135,6 @@ void main() {
   late DeviceController device;
   late _AppFlipper flipper;
   late InstallEngine engine;
-  late CatalogContext catalog;
   late List<String> told;
   late io.Directory root;
   final fap = buildFap();
@@ -133,7 +159,7 @@ void main() {
       '/ext/apps/assets/b.bin': 'x',
     });
     final api = AppsCatalogApi();
-    catalog = CatalogContext(client: flipper, api: api);
+    final catalog = CatalogContext(client: flipper, api: api);
     engine = InstallEngine(
       client: flipper,
       api: api,
@@ -151,16 +177,6 @@ void main() {
     );
   });
 
-  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
-    for (var i = 0; i < (until == null ? 15 : 400); i++) {
-      if (until?.call() ?? false) break;
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 5)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
-  }
-
   Future<void> show(
     WidgetTester tester, {
     String name = 'snake.fap',
@@ -169,16 +185,11 @@ void main() {
     (device, _) = mountedDevice();
     await tester.pumpWidget(
       wrapWithDevice(
-        InstallFilePage(
-          engine: engine,
-          catalog: catalog,
-          fileName: name,
-          bytes: bytes ?? fap,
-        ),
+        InstallFilePage(engine: engine, fileName: name, bytes: bytes ?? fap),
         device,
       ),
     );
-    await settle(tester);
+    await runTurns(tester);
   }
 
   final install = find.widgetWithText(
@@ -186,9 +197,25 @@ void main() {
     l10nGlobal.appActionInstall,
   );
 
+  Future<void> shown(WidgetTester tester, Finder what) => runUntil(
+    tester,
+    () => what.evaluate().isNotEmpty,
+    reason: '${what.describeMatch(Plurality.one)} should come up',
+    steps: 400,
+    frame: const Duration(milliseconds: 20),
+  );
+
+  Future<void> installed(WidgetTester tester) => runUntil(
+    tester,
+    () => told.isNotEmpty,
+    reason: 'the app should be installed',
+    steps: 400,
+    frame: const Duration(milliseconds: 20),
+  );
+
   Future<void> tapInstall(WidgetTester tester) async {
     await tester.tap(install);
-    await settle(tester);
+    await runTurns(tester);
   }
 
   testWidgets('installs into Tools, byte for byte, and tells the app list', (
@@ -197,7 +224,7 @@ void main() {
     await show(tester);
     expect(find.text('Test App'), findsWidgets);
     await tapInstall(tester);
-    await settle(tester, until: () => told.isNotEmpty);
+    await installed(tester);
 
     const path = '/ext/apps/Tools/snake.fap';
     expect(latin1.encode(flipper.files[path]!), fap);
@@ -215,15 +242,15 @@ void main() {
   ) async {
     await show(tester);
     await tester.tap(find.byIcon(Icons.arrow_drop_down));
-    await settle(tester);
+    await runTurns(tester);
     expect(find.text('Games'), findsOneWidget);
     expect(find.text('Scripts'), findsNothing);
     expect(find.text('assets'), findsNothing);
 
     await tester.tap(find.text('Games'));
-    await settle(tester);
+    await runTurns(tester);
     await tapInstall(tester);
-    await settle(tester, until: () => told.isNotEmpty);
+    await installed(tester);
     expect(told, ['/ext/apps/Games/snake.fap']);
     await closeDevice(tester, device);
   });
@@ -238,12 +265,12 @@ void main() {
     await tapInstall(tester);
     expect(find.text(l10nGlobal.installFileReplace('Games')), findsOneWidget);
     await tester.tap(find.text(l10nGlobal.commonCancel));
-    await settle(tester);
+    await runTurns(tester);
     expect(flipper.files['/ext/apps/Games/doom.fap'], 'x');
 
     await tapInstall(tester);
     await tester.tap(find.text(l10nGlobal.fmConflictReplace));
-    await settle(tester, until: () => told.isNotEmpty);
+    await installed(tester);
     expect(told, ['/ext/apps/Games/doom.fap']);
     expect(
       flipper.files.keys.where((f) => basename(f).startsWith('doom')),
@@ -261,7 +288,7 @@ void main() {
     expect(install, findsNothing);
 
     flipper.link(up: true);
-    await settle(tester);
+    await runTurns(tester);
     expect(install, findsOneWidget);
     expect(find.text('Tools'), findsOneWidget);
     await closeDevice(tester, device);
@@ -280,7 +307,7 @@ void main() {
     await tester.tap(
       find.widgetWithText(ProgressButton, l10nGlobal.commonRetry.toUpperCase()),
     );
-    await settle(tester);
+    await runTurns(tester);
     expect(install, findsOneWidget);
     await closeDevice(tester, device);
   });
@@ -291,7 +318,7 @@ void main() {
       ..['/ext/readme.txt'] = '';
     await show(tester);
     await tapInstall(tester);
-    await settle(tester, until: () => told.isNotEmpty);
+    await installed(tester);
     expect(told, ['/ext/apps/Tools/snake.fap']);
     expect(flipper.folders, contains('/ext/apps/Tools'));
     await closeDevice(tester, device);
@@ -307,6 +334,94 @@ void main() {
     expect(find.text(l10nGlobal.installFileFailed), findsOneWidget);
     expect(told, isEmpty);
     expect(install, findsOneWidget);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a name that was changed is looked up before it is replaced', (
+    tester,
+  ) async {
+    await show(tester, name: '\u0417\u043c\u0435\u0439\u043a\u0430.fap');
+    await tapInstall(tester);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(QNameDialog),
+        matching: find.byType(TextField),
+      ),
+      'clock',
+    );
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await runTurns(tester, turns: 60);
+    expect(find.text(l10nGlobal.installFileReplace('Tools')), findsOneWidget);
+    expect(flipper.files['/ext/apps/Tools/clock.fap'], 'x');
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('so is an app that is in two folders', (tester) async {
+    flipper.files['/ext/apps/Tools/doom.fap'] = 'x';
+    await show(tester, name: 'doom.fap');
+    final other = find.text('Games').evaluate().isEmpty ? 'Games' : 'Tools';
+    await tester.tap(find.byIcon(Icons.arrow_drop_down));
+    await runTurns(tester);
+    await tester.tap(find.text(other).last);
+    await runTurns(tester);
+    await tapInstall(tester);
+    expect(find.text(l10nGlobal.installFileReplace(other)), findsOneWidget);
+    expect(flipper.writes, 0);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('nothing is written when the Flipper does not say', (
+    tester,
+  ) async {
+    await show(tester);
+    flipper.silent.add('/ext/apps/Tools/snake.fap');
+    await tapInstall(tester);
+    expect(find.text(l10nGlobal.installFileFailed), findsOneWidget);
+    expect(flipper.writes, 0);
+    expect(keptLevels, [KeptLevel.caught]);
+    expect(install, findsOneWidget);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a failed replace says that the old app may be gone', (
+    tester,
+  ) async {
+    flipper.writeFailure = StateError('ERROR_STORAGE_NOT_READY');
+    await show(tester, name: 'doom.fap');
+    await tapInstall(tester);
+    await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+    await runTurns(tester);
+    expect(find.text(l10nGlobal.installFileReplaceFailed), findsOneWidget);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('another Flipper is asked for its own folders', (tester) async {
+    await show(tester);
+    await tapInstall(tester);
+    await installed(tester);
+    await shown(tester, find.text(l10nGlobal.installFileDone('Tools')));
+
+    flipper.swap({'/ext/apps/Media/snake.fap': 'x'});
+    await shown(tester, find.text('Media'));
+    expect(find.text(l10nGlobal.installFileDone('Tools')), findsNothing);
+    expect(install, findsOneWidget);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('an install that ends on the last Flipper says nothing here', (
+    tester,
+  ) async {
+    flipper.hold = Completer<void>();
+    await show(tester);
+    await tapInstall(tester);
+    flipper.swap({'/ext/readme.txt': ''});
+    await runTurns(tester);
+    flipper.hold!.complete();
+    await shown(tester, install);
+    expect(find.text(l10nGlobal.installFileDone('Tools')), findsNothing);
+    expect(find.text(l10nGlobal.installFileFailed), findsNothing);
+    expect(told, isEmpty);
     await closeDevice(tester, device);
   });
 

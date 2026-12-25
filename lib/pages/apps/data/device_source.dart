@@ -525,7 +525,8 @@ class DeviceSource extends ChangeNotifier {
       // callback. And the entry below is written regardless, with an empty
       // localPath, so the manager shows a backup that is not there until the
       // user taps Restore and is told there is none.
-      LogService.warn('[DeviceSource] local copy of "$alias" failed: $e');
+      // The extension is for `Scrub`: the name can be a user's own file's.
+      LogService.warn('[DeviceSource] local copy of "$alias.fap" failed: $e');
     }
     if (token.isStale) return;
     // Queued like every other writer of the two maps, so a parse pass never

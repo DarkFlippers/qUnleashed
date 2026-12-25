@@ -10,8 +10,7 @@ import '../../components/path.dart';
 sealed class IncomingContent {
   const IncomingContent(this.name);
 
-  /// Safe as one segment of a path, with the extension the Flipper knows the
-  /// file by.
+  /// One segment of a path, with the extension the Flipper knows the file by.
   final String name;
 }
 
@@ -30,10 +29,11 @@ class AppFile extends IncomingContent {
 /// The extensions [identifyIncoming] answers something for, as they are said
 /// to a user.
 final List<String> incomingExtensions = [
-  for (final category in ArchiveCategory.values)
-    // Wardriving is `.sub` files in a folder of their own.
-    if (category != ArchiveCategory.wardriving)
+  // A set, because two of the categories are `.sub`.
+  ...{
+    for (final category in ArchiveCategory.values)
       for (final extension in category.extensions) '.$extension',
+  },
   '.fap',
 ];
 
@@ -42,7 +42,7 @@ final List<String> incomingExtensions = [
 /// `SUBGHZ_RAW_FILE_TYPE`, `NFC_FILE_HEADER`, `LFRFID_DICT_FILETYPE`,
 /// `T5577_FILE_TYPE`, `IBUTTON_FILE_TYPE`, `INFRARED_FILE_HEADER` and
 /// `INFRARED_LIBRARY_HEADER`.
-const Map<String, String> _extensionOf = {
+const Map<String, String> _extensionByType = {
   'Flipper SubGhz Key File': 'sub',
   'Flipper SubGhz RAW File': 'sub',
   'Flipper NFC device': 'nfc',
@@ -62,13 +62,13 @@ const Map<String, String> _extensionOf = {
 /// gets the extension back.
 IncomingContent? identifyIncoming(String? rawName, Uint8List bytes) {
   final name = _safeName(rawName);
-  final extension = _extensionIn(name);
+  final extension = _extensionOf(name);
+  final named = _content(name, extension);
   // Not for the others: a `.sub` with a broken first line is what the editor
   // is there to mend.
-  final asked = extension == null || extension == 'txt';
-  final said = asked ? _extensionInside(bytes) : null;
-  if (said != null) return _content(_withExtension(name, said), said);
-  return extension == null ? null : _content(name, extension);
+  if (named != null && extension != 'txt') return named;
+  final said = _extensionInside(bytes);
+  return said == null ? named : _content(_withExtension(name, said), said);
 }
 
 IncomingContent? _content(String name, String extension) {
@@ -77,14 +77,10 @@ IncomingContent? _content(String name, String extension) {
   return category == null ? null : ArchiveFile(name, category);
 }
 
-/// The extension of [name] in small letters, null when it is none of ours.
-String? _extensionIn(String name) {
+/// In small letters, and empty when there is none.
+String _extensionOf(String name) {
   final dot = name.lastIndexOf('.');
-  if (dot < 0) return null;
-  final extension = name.substring(dot + 1).toLowerCase();
-  return extension == 'fap' || ArchiveCategory.fromExtension(extension) != null
-      ? extension
-      : null;
+  return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
 }
 
 String? _extensionInside(Uint8List bytes) {
@@ -95,7 +91,7 @@ String? _extensionInside(Uint8List bytes) {
   );
   final type = RegExp(r'^\uFEFF?\s*Filetype:[ \t]*([^\r\n]*)')
       .firstMatch(head)?[1];
-  return _extensionOf[type?.trim()];
+  return _extensionByType[type?.trim()];
 }
 
 /// `Gate.sub.txt` and `Gate.` are both `Gate.sub`.
@@ -105,26 +101,11 @@ String _withExtension(String name, String extension) {
   return stem.toLowerCase().endsWith('.$extension') ? stem : '$stem.$extension';
 }
 
-/// Leaves room for an extension in the 255 bytes a file name may have on
-/// Android.
-const int _maxNameBytes = 200;
-
-/// [raw] as one name in this app's own folder: another app chose it, so it can
-/// hold a path, be a path's `..`, or be as long as it likes.
+/// [raw] as one name: another app chose it, so it can hold a path or be a
+/// path's `..`.
 String _safeName(String? raw) {
   final last = (raw ?? '').split(RegExp(r'[/\\]')).last;
   // A name that starts with a dot is hidden, here and on the Flipper.
   final name = sanitizePathSegment(last).replaceFirst(RegExp(r'^[.\s]+'), '');
-  if (name.isEmpty) return 'file';
-  final dot = name.lastIndexOf('.');
-  final tail = dot > 0 && name.length - dot <= 10 ? name.substring(dot) : '';
-  final stem = StringBuffer();
-  var room = _maxNameBytes - utf8.encode(tail).length;
-  for (final rune in name.substring(0, name.length - tail.length).runes) {
-    final char = String.fromCharCode(rune);
-    room -= utf8.encode(char).length;
-    if (room < 0) break;
-    stem.write(char);
-  }
-  return '$stem$tail';
+  return name.isEmpty ? 'file' : name;
 }

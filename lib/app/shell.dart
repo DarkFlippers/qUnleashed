@@ -152,7 +152,7 @@ class _AppShellState extends State<AppShell> {
     guarded('[IncomingFile] opening one', () async {
       final file = await widget.incomingFiles?.take();
       if (file == null) return;
-      // Two can come at once, and the word of the second be lost.
+      // There may be more: what came before this listened was not announced.
       _onIncomingFile();
       if (mounted) await openIncomingFile(context, file, widget.client);
     });

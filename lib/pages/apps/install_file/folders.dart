@@ -3,8 +3,8 @@ import 'package:flipperlib/flipperlib.dart' hide File;
 import '../../../services/exists_on_flipper.dart';
 import '../data/catalog_context.dart';
 
-/// The folder an app goes to when nothing says otherwise. The Flipper has it
-/// in its own menu.
+/// The folder an app goes to when nothing says otherwise. The firmware keeps
+/// an app of its own there.
 const String kDefaultAppFolder = 'Tools';
 
 /// In the apps folder, and not for apps: what the firmware keeps for itself,

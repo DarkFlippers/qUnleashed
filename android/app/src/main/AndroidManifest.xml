@@ -109,8 +109,10 @@
                 <data android:mimeType="text/x-subviewer" />
             </intent-filter>
             <!-- By name, whatever the type: some apps put the name in the
-                 address. A pathPattern stops at the first dot in it, which a
-                 pathSuffix, from Android 12, does not. -->
+                 address. A pathPattern does not match an address with a dot
+                 before that one (a.b.sub). A pathSuffix does, from Android 12.
+                 Without the host the paths would be ignored, and the app offered
+                 for every file. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

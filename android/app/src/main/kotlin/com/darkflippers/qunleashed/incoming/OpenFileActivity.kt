@@ -44,11 +44,11 @@ class OpenFileActivity : Activity() {
     }
 
     /**
-     * Exactly as a launcher starts it, and with nothing about the file. Android
-     * keeps this intent for the task: a launcher tap that did not match it would
-     * open a second MainActivity over whatever is on top, and one that lent a
-     * file would make the app's card in Recents do nothing once the right to
-     * that file had ended.
+     * With a launcher's action, category and component, and nothing about the
+     * file. Android keeps this intent for the task: a launcher tap that did not
+     * match it would open a second MainActivity over whatever is on top, and one
+     * that lent a file would make the app's card in Recents do nothing once the
+     * right to that file had ended.
      */
     private fun showApp() = startActivity(
         Intent.makeMainActivity(ComponentName(this, MainActivity::class.java)).addFlags(
@@ -58,7 +58,7 @@ class OpenFileActivity : Activity() {
         ),
     )
 
-    /** The file [intent] is about, or null. What is in it is another app's. */
+    /** The file [intent] is about, or null. */
     private fun fileIn(intent: Intent?): Uri? = try {
         when (intent?.action) {
             Intent.ACTION_VIEW -> intent.data

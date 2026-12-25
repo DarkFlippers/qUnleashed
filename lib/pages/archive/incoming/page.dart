@@ -8,16 +8,16 @@ import 'package:flutter/material.dart';
 import '../../../components/archive/category.dart';
 import '../../../components/dialogs/connection.dart';
 import '../../../components/dialogs/name.dart';
-import '../../../components/filelist/sync_progress_bar.dart';
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
+import '../../../services/incoming_file/service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/picker_memory.dart';
-import '../../../theme/theme.dart';
 import '../browser/controller.dart';
 import '../browser/widgets/replace_dialog.dart';
+import '../browser/widgets/transfer_bar.dart';
 import '../editor/page.dart';
 
 /// The editor on a file another app opened or shared with this one.
@@ -30,6 +30,7 @@ class IncomingFilePage extends StatefulWidget {
     super.key,
     required this.client,
     required this.localPath,
+    required this.name,
     required this.category,
   });
 
@@ -39,7 +40,11 @@ class IncomingFilePage extends StatefulWidget {
   /// The copy, alone in a folder of its own.
   final String localPath;
 
-  /// Whose folder on the Flipper it goes to.
+  /// What the file is called. The copy has a name of its own, which keeps this
+  /// one out of paths, and so out of the log.
+  final String name;
+
+  /// Decides the folder on the Flipper it goes to.
   final ArchiveCategory category;
 
   @override
@@ -51,33 +56,36 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     client: widget.client,
   );
   late final io.File _copy = io.File(widget.localPath);
-  late final String _name = basename(widget.localPath.replaceAll('\\', '/'));
 
+  /// Taken early, because an upload goes on when the page is closed, and how
+  /// it went is said all the same.
+  late OverlayState _overlay;
   Future<void> _lastSend = Future<void>.value();
   String? _saveFailure;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _overlay = Overlay.of(context, rootOverlay: true);
+  }
+
+  @override
   void dispose() {
-    final folder = _copy.parent;
-    final lastSend = _lastSend;
-    guarded('[IncomingFile] deleting the copy', () async {
-      // An upload still running goes on without this page, and reads the copy.
-      await lastSend;
-      if (await folder.exists()) await folder.delete(recursive: true);
-    });
+    // What an upload sends is in the same folder.
+    _lastSend.whenComplete(() => discardCopy(_copy));
     _files.dispose();
     super.dispose();
   }
 
-  Future<bool?> _saveToPhone(List<int> bytes) async {
+  Future<bool?> _saveToPhone(Uint8List bytes) async {
     _saveFailure = null;
     try {
-      final title = context.l10n.archiveSaveOne(_name);
+      final title = context.l10n.archiveSaveOne(widget.name);
       final start = await pickerStart(PickerPlace.disk);
       final saved = await FilePicker.saveFile(
         dialogTitle: title,
-        fileName: _name,
-        bytes: Uint8List.fromList(bytes),
+        fileName: widget.name,
+        bytes: bytes,
         initialDirectory: start,
       );
       return saved == null ? null : true;
@@ -91,7 +99,7 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     }
   }
 
-  Future<void> _upload(List<int> bytes) => _lastSend = guarded(
+  Future<void> _upload(Uint8List bytes) => _lastSend = guarded(
     '[IncomingFile] uploading',
     () => _send(bytes),
     onFailure: (e) => _say(
@@ -100,12 +108,12 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     ),
   );
 
-  Future<void> _send(List<int> bytes) async {
+  Future<void> _send(Uint8List bytes) async {
     if (!widget.client.isRpcReady) {
       await promptConnectDevice(context);
       if (!mounted || !widget.client.isRpcReady) return;
     }
-    final name = await nameForFlipper(context, _name);
+    final name = await nameForFlipper(context, widget.name);
     if (name == null) return;
 
     // What is on screen, which need not be what is in the copy. In a folder
@@ -113,15 +121,24 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     final outgoing = io.File(pathJoin([_copy.parent.path, 'upload', name]));
     await outgoing.parent.create(recursive: true);
     await outgoing.writeAsBytes(bytes, flush: true);
+    if (!mounted) return;
 
     final folder = widget.category.remoteDir;
+    final ask = ReplaceFilesDialog.resolver(context);
+    var kept = false;
     final ({int files, int failed}) result;
     try {
       result = await _files.uploadLocal(
         [outgoing.path],
         into: folder,
         createInto: true,
-        resolve: _askReplace,
+        resolve: (destination, items, conflicts) async {
+          final answer = await ask(destination, items, conflicts);
+          kept =
+              (answer?.choices.first.action ?? ConflictAction.skip) ==
+              ConflictAction.skip;
+          return answer;
+        },
       );
     } on FlipperCancelledException catch (e) {
       // Only what the Flipper acknowledged: the file manager says no more
@@ -136,50 +153,32 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
         l10n.fmUploadFailedCount(result.failed, _files.lastFailure ?? ''),
         QNotificationType.error,
       );
-    } else if (result.files > 0) {
+    } else if (!kept) {
+      // Also when nothing was written, because the same file was there.
       _say(l10n.incomingUploaded(folder), QNotificationType.good);
     }
-    // Neither: the user chose to keep the file that was there.
   }
 
   void _say(String message, QNotificationType type) {
-    if (mounted) context.showNotification(message, type: type);
-  }
-
-  Future<ConflictResolution?> _askReplace(
-    String destination,
-    int items,
-    List<FileConflict> conflicts,
-  ) {
-    if (!mounted) return Future.value();
-    return ReplaceFilesDialog.show(
-      context,
-      destination: destination,
-      items: items,
-      conflicts: conflicts,
-    );
+    if (!_overlay.mounted) return;
+    QNotification.showOn(_overlay, message: message, type: type);
   }
 
   @override
   Widget build(BuildContext context) => TextEditorPage(
     localPath: widget.localPath,
+    title: widget.name,
     onSave: _saveToPhone,
     onSaveFailureReason: () => _saveFailure,
     onUpload: _upload,
     status: ListenableBuilder(
       listenable: _files,
-      builder: (context, _) {
-        final label = _files.transferLabel;
-        if (label == null) return const SizedBox.shrink();
-        final cancelling = _files.cancelRequested;
-        return SyncProgressBar(
-          icon: Icons.upload_rounded,
-          label: cancelling ? context.l10n.fmCancelling : label,
-          progress: _files.transferProgress,
-          color: context.appColors.accent,
-          onCancel: cancelling ? null : _files.cancelTransfer,
-        );
-      },
+      builder: (context, _) => _files.transferring
+          ? TransferBar(
+              files: _files,
+              label: context.l10n.fmUploadingOf(widget.name, 1, 1),
+            )
+          : const SizedBox.shrink(),
     ),
   );
 }

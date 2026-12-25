@@ -15,11 +15,13 @@ import '../../../components/icon.dart';
 import '../../../components/notification.dart';
 import '../../../components/progress_button.dart';
 import '../../../components/sensitive_surface.dart';
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/guarded.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../theme/theme.dart';
 import '../actions.dart';
+import '../catalog/widgets/action_button.dart';
 import '../data/catalog_context.dart';
 import '../data/install_engine.dart';
 import 'folders.dart';
@@ -30,16 +32,11 @@ class InstallFilePage extends StatefulWidget {
   const InstallFilePage({
     super.key,
     required this.engine,
-    required this.catalog,
     required this.fileName,
     required this.bytes,
   });
 
   final InstallEngine engine;
-
-  /// Read for the firmware of the connected Flipper alone, which says whether
-  /// the app will start there.
-  final CatalogContext catalog;
 
   /// With its `.fap`.
   final String fileName;
@@ -63,14 +60,15 @@ class _InstallFilePageState extends State<InstallFilePage> {
 
   StreamSubscription<FlipperConnectionState>? _link;
 
-  /// The Flipper [_folders] are of.
+  /// The Flipper that [_folders] were read from.
   DeviceToken? _asked;
   List<String>? _folders;
   String? _folder;
-
-  /// The folder that already holds an app of this name.
-  String? _current;
   bool _foldersFailed = false;
+
+  /// From the tap to the last word about it, which is longer than the engine
+  /// has an action for it.
+  bool _installing = false;
   bool _cancelled = false;
   String? _installedAt;
 
@@ -82,20 +80,14 @@ class _InstallFilePageState extends State<InstallFilePage> {
   @override
   void initState() {
     super.initState();
-    widget.engine.addListener(_changed);
     _link = _client.connectionStream.listen((_) => _onLink());
     _onLink();
   }
 
   @override
   void dispose() {
-    widget.engine.removeListener(_changed);
     _link?.cancel();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
   }
 
   /// Asks a Flipper that is new to this page where its apps are.
@@ -104,10 +96,9 @@ class _InstallFilePageState extends State<InstallFilePage> {
     final asked = _asked;
     if (asked != null && asked.isStale) {
       _asked = null;
-      _folders = _folder = _current = _installedAt = null;
+      _folders = _folder = _installedAt = null;
     }
     if (_client.isRpcReady && _asked == null && _installable) {
-      _asked = _client.deviceToken;
       guarded('[InstallFile] reading the app folders', _readFolders);
     }
     setState(() {});
@@ -117,12 +108,11 @@ class _InstallFilePageState extends State<InstallFilePage> {
     final token = _asked = _client.deviceToken;
     setState(() => _foldersFailed = false);
     try {
-      await widget.catalog.ensureDeviceFilters();
+      await widget.engine.catalog.ensureDeviceFilters();
       final found = await findAppFolders(_client, _fileName);
       if (!mounted || token.isStale) return;
       setState(() {
         _folders = found.folders;
-        _current = found.current;
         _folder ??= found.current ?? kDefaultAppFolder;
       });
     } catch (e) {
@@ -134,42 +124,65 @@ class _InstallFilePageState extends State<InstallFilePage> {
 
   Future<void> _install() async {
     final folder = _folder;
-    if (folder == null) return;
+    if (folder == null || _installing) return;
     final name = await nameForFlipper(context, _fileName);
     if (name == null || !mounted) return;
-    setState(() => _fileName = name);
-    if (_current == folder) {
-      final replace = await QConfirmDialog.show(
+    setState(() {
+      _fileName = name;
+      _installing = true;
+    });
+    try {
+      await _put(folder, '$kAppsRoot/$folder/$name');
+    } finally {
+      if (mounted) setState(() => _installing = false);
+    }
+  }
+
+  Future<void> _put(String folder, String path) async {
+    final flipper = _client.deviceToken;
+    // Asked now and of this very path: the name may be new, and the app may be
+    // in more than one folder.
+    final bool replaces;
+    try {
+      replaces = await existsOnFlipper(_client, path);
+    } catch (e) {
+      LogService.caught('[InstallFile] could not look for the app: $e');
+      _fail(l10n.installFileFailed);
+      return;
+    }
+    if (!mounted) return;
+    if (replaces) {
+      final agreed = await QConfirmDialog.show(
         context,
         title: context.l10n.installFileReplaceTitle,
         message: context.l10n.installFileReplace(folder),
         confirmLabel: context.l10n.fmConflictReplace,
       );
-      if (!replace || !mounted) return;
+      if (!agreed || !mounted) return;
     }
+    // Another Flipper by now, which was not asked.
+    if (flipper.isStale) return;
     _cancelled = false;
-    final path = '$kAppsRoot/$folder/$name';
     final ok = await widget.engine.installFile(
       fapPath: path,
       fapBytes: widget.bytes,
     );
-    if (!mounted) return;
+    // And here the page is about that other one already.
+    if (!mounted || flipper.isStale) return;
     if (ok) {
-      setState(() {
-        _installedAt = path;
-        _current = folder;
-      });
+      setState(() => _installedAt = path);
+    } else if (replaces) {
+      // After a cancel too. The first bytes written empty the file that was
+      // there, and a cancel deletes what is left of it.
+      _fail(l10n.installFileReplaceFailed);
     } else if (!_cancelled) {
-      context.showNotification(
-        context.l10n.installFileFailed,
-        type: QNotificationType.error,
-      );
+      _fail(l10n.installFileFailed);
     }
   }
 
-  void _cancel() {
-    _cancelled = true;
-    widget.engine.cancel(_alias);
+  void _fail(String message) {
+    if (!mounted) return;
+    context.showNotification(message, type: QNotificationType.error);
   }
 
   @override
@@ -196,8 +209,8 @@ class _InstallFilePageState extends State<InstallFilePage> {
                   const SizedBox(height: 16),
                   FapFactsPanel(
                     info: _info,
-                    deviceApi: widget.catalog.deviceApi,
-                    deviceTarget: widget.catalog.deviceTarget,
+                    deviceApi: widget.engine.catalog.deviceApi,
+                    deviceTarget: widget.engine.catalog.deviceTarget,
                   ),
                 ],
               ),
@@ -205,7 +218,10 @@ class _InstallFilePageState extends State<InstallFilePage> {
             if (_installable)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: _footer(colors),
+                child: ListenableBuilder(
+                  listenable: widget.engine,
+                  builder: (context, _) => _footer(colors),
+                ),
               ),
           ],
         ),
@@ -266,21 +282,17 @@ class _InstallFilePageState extends State<InstallFilePage> {
     final strings = context.l10n;
     final action = widget.engine.actions[_alias];
     if (action != null) {
-      final cancelling = widget.engine.isCancelling(_alias);
-      final sending = action.stage == AppActionStage.upload && !cancelling;
+      return AppProgressButton(
+        engine: widget.engine,
+        action: action,
+        onCancel: () => _cancelled = true,
+      );
+    }
+    if (_installing) {
       return ProgressButton(
-        text: cancelling
-            ? strings.appActionCancel
-            : switch (action.stage) {
-                AppActionStage.queued => strings.appActionQueued,
-                AppActionStage.check => strings.appActionCheck,
-                _ => strings.appActionUpload,
-              },
+        text: strings.appActionCheck,
         color: colors.accent,
-        onPressed: cancelling ? null : _cancel,
-        progress: sending ? action.progress : null,
-        indeterminate: !sending,
-        showPercent: sending,
+        indeterminate: true,
       );
     }
     if (!_client.isRpcReady) {
@@ -345,7 +357,9 @@ class _InstallFilePageState extends State<InstallFilePage> {
         ProgressButton(
           text: strings.appActionInstall,
           color: folders == null ? colors.textMuted : colors.accent,
-          onPressed: folders == null ? null : _install,
+          onPressed: folders == null
+              ? null
+              : () => guarded('[InstallFile] installing', _install),
         ),
       ],
     );

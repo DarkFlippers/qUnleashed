@@ -39,6 +39,17 @@ class ReplaceFilesDialog extends StatefulWidget {
     ),
   );
 
+  /// Asks over [context], and skips every conflict once that is gone.
+  static ConflictResolver resolver(BuildContext context) =>
+      (destination, items, conflicts) async => context.mounted
+      ? show(
+          context,
+          destination: destination,
+          items: items,
+          conflicts: conflicts,
+        )
+      : null;
+
   @override
   State<ReplaceFilesDialog> createState() => _ReplaceFilesDialogState();
 }

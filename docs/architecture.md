@@ -110,7 +110,7 @@ There is no routing package (`go_router` is absent) and no named routes
 **Mixed**, two mechanisms:
 
 1. **A hand-rolled registry** for cross-feature navigation.
-   `lib/components/navigation.dart` declares `enum AppRoute` (10 values),
+   `lib/components/navigation.dart` declares `enum AppRoute` (13 values),
    `registerRoute()`, `openRoute()` and typed arguments (`PixelEditorArgs`,
    `PlotterArgs`). `lib/app/routes.dart:15` is the only place that knows about
    every feature page at once; `registerAppRoutes()` runs from `_initCore`
@@ -288,7 +288,10 @@ metrics the app emits.
 `MainActivity.kt`, `MediaRemoteChannel.kt`, and 7 home-screen widget files —
 `widget/FlutterEngineHolder.kt`, `HomeWidgetChannel.kt`,
 `KeyWidgetProvider.kt`, `KeyWidgetReceiver.kt`, `KeyWidgetRenderer.kt`,
-`KeyWidgetStore.kt`, `WidgetSettings.kt`.
+`KeyWidgetStore.kt`, `WidgetSettings.kt`. "Open with" and "Share" from other
+apps come in through `incoming/OpenFileActivity.kt`; `CopyFileService.kt` holds
+the right to the file while `IncomingFileChannel.kt` copies it, and
+`lib/services/incoming_file/` takes it from there (#737).
 
 **iOS** (`ios/Runner/`): `AppDelegate.swift`, `SceneDelegate.swift`, and
 `FolderPicker.swift`, the folder picker behind

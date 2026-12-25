@@ -14,7 +14,7 @@ const _kotlin =
     'android/app/src/main/kotlin/com/darkflippers/qunleashed/incoming/';
 
 /// The type Android gives a file it has no type for, which is every Flipper
-/// format but two.
+/// format but `.txt` and `.js`.
 const _unknown = 'application/octet-stream';
 
 void main() {
@@ -57,8 +57,13 @@ void main() {
     }
   });
 
-  test('a file opened is read through the app that has it', () {
+  test('a file is read through the app that has it', () {
     // Never `file`: read with this app's rights, it could be this app's own.
+    // A shared one passes no filter, so the copy looks again.
+    expect(
+      File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),
+      contains('if (uri.scheme != ContentResolver.SCHEME_CONTENT) return'),
+    );
     for (final filter in filtersFor('VIEW')) {
       expect(values(filter, 'scheme'), {'content'});
     }
@@ -79,6 +84,9 @@ void main() {
     // `.txt` is `text/plain` wherever it comes from, so it needs no pattern.
     final named = {...incomingExtensions}..remove('.txt');
     expect(values(byName, 'mimeType'), {'*/*'});
+    // Paths count only beside a host. Without one this offers the app for
+    // every file there is.
+    expect(values(byName, 'host'), {'*'});
     expect(values(byName, 'pathPattern'), {
       for (final extension in named) '.*\\\\$extension',
     });
@@ -116,6 +124,24 @@ void main() {
     expect(start, contains('makeMainActivity'));
     expect(start, isNot(matches(RegExp('Extra|clipData|[dD]ata|GRANT|file'))));
     expect('startActivity('.allMatches(source), hasLength(1));
+  });
+
+  test('both ends of the channel are there, and a file is given out once', () {
+    expect(
+      File(
+        'android/app/src/main/kotlin/com/darkflippers/qunleashed/widget/'
+        'FlutterEngineHolder.kt',
+      ).readAsStringSync(),
+      contains('IncomingFileChannel.attach(context, engine)'),
+    );
+    expect(
+      File('lib/main.dart').readAsStringSync(),
+      contains('Platform.isAndroid ? IncomingFiles() : null'),
+    );
+    expect(
+      File('${_kotlin}IncomingFileChannel.kt').readAsStringSync(),
+      contains('"take" -> result.success(ready.removeFirstOrNull())'),
+    );
   });
 
   test('both sides use the same words', () {

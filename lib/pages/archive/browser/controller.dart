@@ -240,7 +240,11 @@ class FileManagerController extends ChangeNotifier {
   String? get lastFailure => _lastFailure;
 
   bool get showHidden => _showHidden;
+  bool get transferring => _batch != null;
   double get transferProgress => _batch?.progress ?? 0;
+
+  /// Null for a transfer of one file too, which the file manager shows on the
+  /// file's own row.
   String? get transferLabel => _batch?.label;
   bool get transferIsUpload => _batch?.upload ?? false;
   bool get cancelRequested => _batch?.cancelled ?? false;
