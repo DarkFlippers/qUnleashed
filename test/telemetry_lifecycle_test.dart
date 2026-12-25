@@ -18,7 +18,13 @@
 import 'dart:async';
 
 import 'package:flipperlib/flipperlib.dart'
-    show FlipperLogLevel, Log, flipperUsbFaultSink;
+    show
+        FlipperLogLevel,
+        FlipperUsbFault,
+        FlipperUsbFaultKind,
+        FlipperUsbOperation,
+        Log,
+        flipperUsbFaultSink;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
@@ -1182,6 +1188,24 @@ void main() {
             'the one that should fail - and the comment above it is what '
             'needs rewriting, not the assertion',
       );
+    });
+
+    test('closes the SDK when a USB failure was counted', () async {
+      // Or the counter of a failure just before the exit stays in the buffer.
+      final telemetry = build();
+      await telemetry.start();
+      flipperUsbFaultSink!(
+        const FlipperUsbFault(
+          operation: FlipperUsbOperation.write,
+          kind: FlipperUsbFaultKind.timeout,
+          driver: 'usb_serial CdcAcm',
+          elapsed: Duration(seconds: 2),
+        ),
+      );
+
+      await quietlyAsync(telemetry.closeForExit);
+
+      expect(sdk.closes, 1);
     });
 
     test('does not stop a transition already in flight', () async {
