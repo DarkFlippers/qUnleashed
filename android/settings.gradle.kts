@@ -23,11 +23,11 @@ plugins {
     // `flutter_local_notifications` 23 sets through `androidx.core` 1.19.0. It
     // requires Gradle 9.3.1 (`gradle/wrapper/gradle-wrapper.properties`). #654.
     //
-    // Gradle 9 removed `jcenter()` and `Project.exec`, and three dependencies
-    // still used one of them. Each is fixed in a DarkFlippers fork:
-    // - `flutter_libserialport` and `usb_serial` call `jcenter()`. Their forks
-    //   come in through `dependency_overrides` in `pubspec.yaml`, which says
-    //   why the override lives there and not in flipperlib.
+    // Gradle 9 removed `jcenter()` and `Project.exec`, and two dependencies
+    // still use one of them. Each is fixed in a DarkFlippers fork:
+    // - `flutter_libserialport` calls `jcenter()`. Its fork comes in through
+    //   `dependency_overrides` in `pubspec.yaml`, which says why the override
+    //   lives there and not in flipperlib.
     // - cargokit, in the irondash and super_native_extensions submodules, read
     //   `compileSdkVersion` as a bare integer (AGP 9 reports `android-37.0`)
     //   and ran its build through `project.exec`.

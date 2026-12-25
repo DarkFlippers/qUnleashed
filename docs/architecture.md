@@ -163,11 +163,17 @@ model/     common/     dfu/     proto/generated/
 
 Packages: `universal_ble` (BLE), `usb_serial` (USB on Android) and
 `flutter_libserialport` (USB on desktop); the constraints are in flipperlib's
-`pubspec.yaml`. The app builds both USB packages from DarkFlippers forks,
+`pubspec.yaml`. The app builds `flutter_libserialport` from a DarkFlippers fork,
 through `dependency_overrides` in its own `pubspec.yaml`, which says why: the
-releases flipperlib's constraints allow (flutter_libserialport 0.6.0, usb_serial
-0.5.x) call `jcenter()`, which Gradle 9 removed, and flipperlib, being
-published, cannot depend on git.
+release flipperlib's constraint allows, 0.6.0, calls `jcenter()`, which Gradle 9
+removed, and flipperlib, being published, cannot depend on git. `usb_serial` is
+pub.dev's own 0.6.
+
+**What `usb_serial` 0.6 leaves to `usb/android.dart`:** raising DTR after the
+open and lowering it before the close, which starts and ends the Flipper's
+shell; ending the link when a write fails, which it does after about two seconds
+in which the Flipper takes nothing more; and telling a fault from a cable that
+was pulled out, by whether the device is still listed a second later.
 
 **Connection and reconnect** (`client/client.dart`):
 
@@ -247,15 +253,22 @@ leaves. Hex runs and learned device names were
 rules here too and were removed deliberately - ADR 0013 §6.2. It runs
 in the sinks and not in `_emit`, so the console keeps the real path. ADR 0013.
 
-Of the five hooks `Telemetry` installs, `connectFailureSink`
-(`lib/services/connection/connect_report.dart`) is the newest: a connect
+Of the six hooks `Telemetry` installs, `connectFailureSink`
+(`lib/services/connection/connect_report.dart`) takes failed connects: a connect
 attempt that failed — but was not cancelled by the user — is classified by
 flipperlib's `classifyConnectError`, the kinds it recognises become a
 `device.connect.failed` counter and a breadcrumb, and an unrecognised string
 over BLE becomes an issue grouped on that string. Over USB an unrecognised
 string is counted rather than raised: the classifier's needles were written
 against BLE stacks, so there is no USB vocabulary for such an issue to feed
-back into. That counter is the only metric the app emits.
+back into.
+
+`flipperUsbFaultSink` is flipperlib's (`model/usb_fault.dart`), and takes what
+failed on a USB link on Android while the cable was in: which operation, how,
+with which driver, how many bytes the write had and how long it took. Each one
+is a `device.usb.failed` counter and an error line in the log, and the first of
+its kind in a run is an issue. Those two counters are the only metrics the app
+emits.
 
 ## 9. Models and serialization
 

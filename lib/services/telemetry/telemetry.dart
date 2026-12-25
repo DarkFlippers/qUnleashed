@@ -1,5 +1,9 @@
 import 'package:flipperlib/flipperlib.dart'
-    show FlipperConnectErrorKind, FlipperLogLevel;
+    show
+        FlipperConnectErrorKind,
+        FlipperLogLevel,
+        FlipperUsbFault,
+        flipperUsbFaultSink;
 import 'package:flutter/widgets.dart'
     show NavigatorObserver, ValueListenableBuilder, ValueNotifier, Widget;
 import 'package:path_provider/path_provider.dart';
@@ -27,8 +31,8 @@ import 'settings.dart';
 /// and tracing - and phase 3 apart from §3's flipperlib observer: replay with
 /// `onErrorSampleRate` behind §1's
 /// second switch, `sessionSampleRate` at zero and §6.4's gate opened with four
-/// masking rules rather than stepped over, plus the one metric §2 asks for in
-/// [_reportConnectFailure].
+/// masking rules rather than stepped over, plus the two metrics of §2, in
+/// [_reportConnectFailure] and [_reportUsbFault].
 ///
 /// This paragraph has now said the opposite twice, each time because a phase
 /// landed and made it false.
@@ -402,7 +406,7 @@ class Telemetry {
     }
   }
 
-  /// Puts the five hooks on or takes them off, in one place.
+  /// Puts the six hooks on or takes them off, in one place.
   ///
   /// One list rather than two mirrored ones, because adding a sink meant
   /// remembering two methods - and the ordering constraint below was stated in
@@ -418,6 +422,7 @@ class Telemetry {
     LogService.breadcrumbSink = on ? _dropCrumb : null;
     AppHttp.exchangeSink = on ? _recordExchange : null;
     connectFailureSink = on ? _reportConnectFailure : null;
+    flipperUsbFaultSink = on ? _reportUsbFault : null;
     LogService.attachFlipperlibSink();
   }
 
@@ -953,6 +958,72 @@ class Telemetry {
     );
   }
 
+  /// The USB failures this run has raised an issue for, as their fingerprints.
+  final Set<String> _raisedUsbFaults = {};
+
+  /// Turns one USB failure on Android into a count, and the first of its kind
+  /// in a run into an issue. §2.
+  ///
+  /// flipperlib calls this only for a cable that is still in, so pulling one
+  /// out raises nothing: it is a breadcrumb.
+  ///
+  /// **Once per operation and kind**, because a Flipper that stopped taking
+  /// data fails every reconnect the same way, and a run of issues is what
+  /// discards real errors (§8). None is lost by it: every failure is counted,
+  /// and flipperlib keeps a log line with the same facts for each.
+  ///
+  /// An event with a message and not an exception, for the reason
+  /// [_reportGuarded] gives: an exception would upload a replay.
+  ///
+  /// The driver's sentence is the only free text, and the drivers write sizes,
+  /// offsets and times into it, never the bytes. It is scrubbed all the same,
+  /// here because `scrubEvent` does not walk a context.
+  void _reportUsbFault(FlipperUsbFault fault) {
+    final operation = fault.operation.name;
+    final kind = fault.kind.name;
+    _batchedSinceStart = true;
+    _guard(
+      'a USB failure was not counted',
+      () async => Sentry.metrics.count(
+        'device.usb.failed',
+        1,
+        attributes: {
+          'operation': SentryAttribute.string(operation),
+          'kind': SentryAttribute.string(kind),
+          'driver': SentryAttribute.string(fault.driver),
+        },
+      ),
+    );
+
+    if (!_raisedUsbFaults.add('$operation $kind')) return;
+    _guard(
+      'a USB failure was not captured',
+      () => Sentry.captureEvent(
+        SentryEvent(
+          message: SentryMessage('Android USB $operation failed: $kind'),
+          level: SentryLevel.error,
+        ),
+        withScope: (scope) {
+          scope.fingerprint = ['device.usb', operation, kind];
+          scope.setContexts('usb', {
+            'operation': operation,
+            'kind': kind,
+            'driver': fault.driver,
+            'detail': ?_scrubbed(fault.detail),
+            'bytes': ?fault.writeBytes,
+            'elapsed_ms': fault.elapsed.inMilliseconds,
+            'link_ms': ?fault.linkAge?.inMilliseconds,
+            // The SDK adds this method's own stack. There is no other.
+            'stack': 'reporter',
+          });
+        },
+      ),
+    );
+  }
+
+  static String? _scrubbed(String? text) =>
+      text == null ? null : Scrub.outbound(text);
+
   /// The connect failures that become an issue rather than a number.
   ///
   /// Two kinds reach here. `unknown` is the list §2 asks for by name: a string
@@ -1128,7 +1199,7 @@ class Telemetry {
         _replayRestartAimedAt = null;
       } else if (_running && settings.shareReplay != _replayRestartAimedAt) {
         _replayRestartAimedAt = settings.shareReplay;
-        // The restart is a reporting blackout: all five sinks come off and the
+        // The restart is a reporting blackout: all six sinks come off and the
         // native handler goes down for a native close plus a native init, a
         // `BuildIdentity.resolve()` and a platform channel. A crash lost in
         // that window is indistinguishable from no crash, so the gap is named
@@ -1172,7 +1243,7 @@ class Telemetry {
   /// failed would be reported by capturing it again, without bound. The
   /// import is fine and already here; it is the call that would recurse.
   ///
-  /// [what] is the operation, because one message for five callers is a
+  /// [what] is the operation, because one message for every caller is a
   /// message that cannot say which part of reporting broke. A failed Sentry
   /// log send used to arrive in the log as a problem with the Diagnostics
   /// switch.

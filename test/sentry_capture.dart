@@ -149,14 +149,14 @@ Future<CapturedSignals> captureSignals() async {
 
 /// Brings a hub up with the production sinks installed over it.
 ///
-/// `Telemetry.start` wires five sinks - `_wireSinks` is the list - and going
+/// `Telemetry.start` wires six sinks - `_wireSinks` is the list - and going
 /// through it rather than assigning one by hand is what keeps a test honest:
 /// that list is the one that ships. The two asserted below are the ones every
-/// caller so far drives; `resetTelemetrySinks` puts all five back, and this
+/// caller so far drives; `resetTelemetrySinks` puts all six back, and this
 /// registers it, so a file that forgets cannot leave a sink pointing at a
 /// closed hub for the next one to trip over.
 ///
-/// **One of the five is `LogService.keptSink`**, so a `recordKeptLines()` has
+/// **One of the six is `LogService.keptSink`**, so a `recordKeptLines()` has
 /// to come *after* this call or telemetry's own sink replaces the recorder.
 ///
 /// The SDK's own init is a no-op: the hub is already up, and

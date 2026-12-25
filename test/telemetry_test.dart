@@ -1,7 +1,7 @@
 // What a build decides before anything leaves it.
 //
 // The SDK's own init is not driven here - it is a static that brings up a
-// native layer, and `Telemetry.start` is five assignments once the decision
+// native layer, and `Telemetry.start` is six assignments once the decision
 // is made. The decision is what this covers: the three reasons nothing is
 // sent, the release name 0014 §5 pins, the tags §3 asks for, and the scrubber
 // §6 puts in front of every event.
