@@ -8,6 +8,7 @@ import 'package:qunleashed/components/config.dart';
 import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
+import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
@@ -260,7 +261,7 @@ void main() {
   testWidgets('another failure is not kept', (tester) async {
     await show(tester, button());
     await press(tester);
-    await end(tester, const UpdateError('link lost'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
 
     expect(find.text(l10n.fwuFailed('link lost')), findsOneWidget);
     await drainToast(tester);
@@ -298,7 +299,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await end(tester, const UpdateError('link lost'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
 
     expect(find.text(_reason), findsNothing);
 

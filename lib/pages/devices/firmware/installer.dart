@@ -15,6 +15,7 @@ import '../../../services/guarded.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart' show kFirmwareTempPrefix;
 import '../../../services/telemetry/traced.dart';
+import 'install_failure.dart';
 import 'source.dart';
 import 'update_state.dart';
 import '../../../services/logging.dart';
@@ -76,28 +77,45 @@ class FirmwareInstaller {
   /// would be a successful transaction, which is worse than none - a real
   /// duration with a false verdict.
   ///
-  /// `outcome` carries the state's type and nothing from inside it. The error
-  /// text is a localised, user-facing string that may name a file.
+  /// `outcome` carries the state's type and `failure` its [InstallFailure].
+  /// The error text goes to neither: it is a localised, user-facing string
+  /// that may name a file.
   static Future<UpdateState> install({
     required FirmwareSource source,
     required FlipperClient client,
     required void Function(UpdateState) onState,
   }) => traced('firmware.install', (trace) async {
     trace.note('source', source.isRemote ? 'remote' : 'local');
-    final state = await client.activity.run(
-      FlipperWork.firmwareUpdate,
-      () => client.runTask(
-        FlipperRequestPriority.background,
-        () => _install(
-          source: source,
-          client: client,
-          onState: onState,
-          trace: trace,
+    final UpdateState state;
+    try {
+      state = await client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => client.runTask(
+          FlipperRequestPriority.background,
+          () => _install(
+            source: source,
+            client: client,
+            onState: onState,
+            trace: trace,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      // The temp directory, or a Flipper that was gone before the first step.
+      trace.failed(InstallFailure.of(e, client).name);
+      rethrow;
+    }
     trace.note('outcome', state.runtimeType.toString());
-    if (state is UpdateError) trace.failed();
+    switch (state) {
+      case UpdateError(failure: InstallFailure.disconnected):
+        trace.cancelled();
+      case UpdateError(:final failure):
+        trace.failed(failure.name);
+      case UpdateDownloadFailed():
+        trace.failed(InstallFailure.download.name);
+      default:
+        break;
+    }
     return state;
   });
 
@@ -123,10 +141,19 @@ class FirmwareInstaller {
 
       final extracted = await _extractFlat(archivePath);
       if (extracted.dirName == null || extracted.files.isEmpty) {
-        return _report(onState, UpdateError(l10n.firmwareErrorEmptyArchive));
+        return _report(
+          onState,
+          UpdateError(
+            l10n.firmwareErrorEmptyArchive,
+            InstallFailure.badArchive,
+          ),
+        );
       }
 
       if (!client.isConnected) {
+        // Noted here, so that a recovery is told from an install whether it
+        // works or not. Its failures and an install's have nothing in common.
+        trace.note('recovery', true);
         // Awaited rather than returned straight: the catch below is what
         // turns a throw into an UpdateError, and a future handed back
         // unawaited leaves the try before it can.
@@ -193,7 +220,10 @@ class FirmwareInstaller {
       }
 
       if (manifestPath == null) {
-        return _report(onState, UpdateError(l10n.firmwareErrorNoManifest));
+        return _report(
+          onState,
+          UpdateError(l10n.firmwareErrorNoManifest, InstallFailure.badBundle),
+        );
       }
 
       _log('starting update: $manifestPath');
@@ -214,7 +244,6 @@ class FirmwareInstaller {
     } on FlipperUpdateRefusedException catch (e) {
       // Nothing was flashed, and the exception carries no stack - the session
       // fails a request without one - so the reason is the whole record. #617.
-      trace.failed('refused:${e.reason.name}');
       final line = '$_tag the Flipper refused the update: $e';
       if (source.isRemote && !_isTheFlippersOwn(e.reason)) {
         // A package from the feed was checked against its sha256 where the
@@ -228,11 +257,13 @@ class FirmwareInstaller {
         // theirs: kept for a report, not raised.
         LogService.caught(line);
       }
-      return _report(onState, UpdateError(_refusalMessage(e)));
+      return _report(
+        onState,
+        UpdateError(_refusalMessage(e), InstallFailure.refused(e.reason)),
+      );
     } on FirmwareDownloadException catch (e, st) {
       // The user's network, at the level the list of versions failing the
       // same way has. The cause is only here: the UI is given the server.
-      trace.failed('download');
       LogService.warn('$_tag update failed: ${LogService.describe(e, st)}');
       return _report(onState, UpdateDownloadFailed(e.host));
     } catch (e, st) {
@@ -240,8 +271,15 @@ class FirmwareInstaller {
       // e.toString() and no stack, so this is the only place the stack for
       // a flash that died mid-write exists at all - and that is the one
       // failure in this app most worth reproducing from a bug report.
-      LogService.error('$_tag update failed: $e\n$st');
-      return _report(onState, UpdateError(e.toString()));
+      final failure = InstallFailure.of(e, client);
+      final line = '$_tag update failed: $e\n$st';
+      if (failure == InstallFailure.disconnected) {
+        // The user's own doing, so there is nothing to look into.
+        LogService.caught(line);
+      } else {
+        LogService.error(line);
+      }
+      return _report(onState, UpdateError(e.toString(), failure));
     } finally {
       try {
         tempDir.deleteSync(recursive: true);
@@ -418,7 +456,7 @@ class FirmwareInstaller {
   ) => traced('firmware.dfu', (trace) async {
     final state = await _dfu(files, onState);
     trace.note('outcome', state.runtimeType.toString());
-    if (state is UpdateError) trace.failed();
+    if (state is UpdateError) trace.failed(state.failure.name);
     return state;
   });
 
@@ -435,15 +473,21 @@ class FirmwareInstaller {
     if (firmware == null) {
       return _report(
         onState,
-        UpdateError(l10n.firmwareErrorNoBinary(firmwareName)),
+        UpdateError(
+          l10n.firmwareErrorNoBinary(firmwareName),
+          InstallFailure.badBundle,
+        ),
       );
     }
     if (fuf == null) {
-      return _report(onState, UpdateError(l10n.firmwareErrorBadManifest));
+      return _report(
+        onState,
+        UpdateError(l10n.firmwareErrorBadManifest, InstallFailure.badBundle),
+      );
     }
     final obError = fuf.optionBytesError;
     if (obError != null) {
-      return _report(onState, UpdateError(obError));
+      return _report(onState, UpdateError(obError, InstallFailure.badBundle));
     }
     final radio = fuf.radio == null ? null : byName[fuf.radio!];
     _log(
@@ -466,7 +510,7 @@ class FirmwareInstaller {
 
     onState(const UpdateUploading(0));
     final done = Completer<void>();
-    Object? failure;
+    UpdateError? failed;
     final sub = runRecovery(request).listen(
       (message) {
         switch (message) {
@@ -495,25 +539,23 @@ class FirmwareInstaller {
             // What crosses the port is the outcome, and without this a failed
             // flash leaves nothing behind in a build that prints nothing.
             LogService.error('[DFU] recovery failed ($reason): $error');
-            failure = _dfuFailureMessage(reason, error);
+            failed = UpdateError(
+              _dfuFailureMessage(reason, error),
+              InstallFailure.ofRecovery(reason, error),
+            );
             if (!done.isCompleted) done.complete();
         }
       },
       onError: (Object e, StackTrace st) {
         LogService.error('[DFU] recovery stream failed: $e\n$st');
-        failure = e;
+        failed = UpdateError('$e', InstallFailure.recoveryOther);
         if (!done.isCompleted) done.complete();
       },
     );
     await done.future;
     await sub.cancel();
 
-    return _report(
-      onState,
-      failure != null
-          ? UpdateError(failure.toString())
-          : const UpdateWaitingForReconnect(),
-    );
+    return _report(onState, failed ?? const UpdateWaitingForReconnect());
   }
 
   static String _dfuFailureMessage(DfuHostFailure failure, String error) {

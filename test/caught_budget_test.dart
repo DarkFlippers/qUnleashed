@@ -697,7 +697,11 @@ const Map<String, int> kBudget = {
   // for the Flipper's own storage; a feed package the Flipper refuses is
   // raised as an error instead. Nothing was flashed, and the exception
   // carries no stack. Once per install (#617).
-  'pages/devices': 1,
+  //
+  // The second is the same installer when the user disconnected the Flipper
+  // while it was being installed on. The install did not finish, and it is
+  // their own doing, so it is not the error it was. Once per install (#752).
+  'pages/devices': 2,
   'components': 6,
 };
 

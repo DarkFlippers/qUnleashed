@@ -9,6 +9,7 @@ import 'package:qunleashed/components/progress_button.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/repository.dart';
+import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_settings.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
@@ -558,7 +559,7 @@ void main() {
         required void Function(UpdateState) onState,
       }) async {
         installs++;
-        const failed = UpdateError('bad archive');
+        const failed = UpdateError('bad archive', InstallFailure.badArchive);
         onState(failed);
         return failed;
       }
