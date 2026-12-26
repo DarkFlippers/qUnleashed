@@ -811,6 +811,7 @@ void main() {
 
       expect(span.data['recovery'], true);
       expect(span.data['failure'], 'bad-bundle');
+      expect(span.childSpans.single['data']['failure'], 'bad-bundle');
     });
 
     test('is not marked as one when it was', () async {
