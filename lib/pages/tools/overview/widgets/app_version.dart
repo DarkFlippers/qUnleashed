@@ -58,9 +58,9 @@ class _AppVersionLabelState extends State<AppVersionLabel> {
     return Platform.operatingSystem;
   }
 
-  /// `qUnleashed for Android v0.16.0-dev (108080 · abc1234)`.
+  /// `qUnleashed for Android v0.16.0-dev (118080 · abc1234)`.
   ///
-  /// The number is six digits because 0014 §6 floors it at 100000 - the old
+  /// The number is six digits because 0014 §6 floors it at 110000 - the old
   /// formula's high-water mark was 14001, which is why the floor exists, and
   /// this example used to quote it.
   ///

@@ -19,9 +19,10 @@ terminal open.
    is there to make you look at it. What CI also does is refuse a build whose
    version is wrong (below).
 3. **The build number is a counter and means nothing else:**
-   `100000 + commits on main × 10 + slot`, where the slot is `0` for a dev
+   `110000 + commits on main × 10 + slot`, where the slot is `0` for a dev
    build and the run attempt for a release. It carries all the ordering,
-   because every dev build in a cycle shares one version name.
+   because every dev build in a cycle shares one version name. Every file of a
+   build has the same one, on GitHub and on Google Play.
 4. **Three channels.** `dev` is every push to `main`; `release` is a tag you
    cut; `local` is anybody's own `flutter run`. The channel comes from the
    trigger, never from the tag's prefix.
@@ -43,7 +44,8 @@ matter: they are how a submodule revision reaches a bug report at all.
 **Every push to `main` builds all five platforms and replaces one rolling
 prerelease tagged `dev`.** One tag, one link to bookmark, no history — the
 assets are overwritten each time. A push notification goes to the `app_dev`
-topic.
+topic, and Google Play's closed track gets the same build - see
+[Google Play](#google-play).
 
 You do nothing for this. Three things worth knowing:
 
@@ -88,7 +90,8 @@ Four steps. The version is the only decision.
    changelog *before* tagging: it is the release body, and no check runs on a
    tag push — `ci.yml` triggers on a push to `main` and on pull requests only.
    It also **closes the milestone named after the released version**, if one
-   is open — see [Milestones](#milestones).
+   is open — see [Milestones](#milestones) — and **sends the App Bundle to
+   Google Play** — see [Google Play](#google-play).
 4. **Open the next cycle immediately.** The release run opens a draft pull
    request that bumps `pubspec.yaml` and resets the changelog; set the version
    and merge it. This is not optional — see below.
@@ -327,7 +330,7 @@ other shallow build. The script refuses rather than produce one.
 
 **Re-run it.** Re-running a release increments the run attempt, which is the
 slot in the build number, so the retry produces a number the stores have not
-already refused — `100031` becomes `100032`.
+already refused — `110031` becomes `110032`.
 
 Re-running `publish` alone is safe: it reuses the artifacts from the first
 attempt, and the version and number it quotes come from the build job's
@@ -351,9 +354,123 @@ Re-run the **whole workflow** when the failure was in a build, or when you do
 not know which it was — the binaries then get the new slot as well as the
 release text.
 
+`google-play` can be re-run alone too: it sends the bundle the first attempt
+built, and nothing reaches Google Play until its last call succeeds. GitHub also
+re-runs it after `publish`. If it then goes red because the number has already
+been used, that build is on Google Play and there is nothing to fix. Re-running
+the whole workflow of a release after a successful upload sends it again under
+the new number, so testers get one more update.
+
 A dev build is the opposite: re-running one produces the same number on
 purpose. It is disposable, and the fix for wanting a fresh one is another
-commit.
+commit. Google Play refuses a number it already has, so re-running all of a dev
+build that was sent there ends red at `google-play`, with nothing to fix.
+
+## Google Play
+
+Every build that is published on GitHub is also sent to Google Play. The tracks
+are two lines at the top of `auto-release.yml`:
+
+| Line | What goes there | Now | Later |
+|---|---|---|---|
+| `PLAY_TRACK_DEV` | every dev build, as `0.20.1-dev (121160)` | `alpha` | `alpha` |
+| `PLAY_TRACK_RELEASE` | releases, as `0.20.1` | `alpha` | `production` |
+
+They take the API's names, not Play Console's: `alpha` is the closed testing
+track called Alpha, `beta` is **open** testing, `production` is everyone. A
+name that does not exist fails the job, and the error lists the ones that do.
+
+Google can review an upload before testers get it, and with managed publishing
+on, somebody then has to publish it in Play Console. A new upload cancels a
+review that is still running and sends its own build instead, so on a busy day
+testers may only get the last one.
+
+**While both lines say the same track, tag a release after the dev build of its
+commit is done, and before the next push.** Google refuses a number lower than
+the track already has. A dev build that comes second is harmless: its run goes
+red and testers have the release. A release that comes second does not get to
+Google Play at all.
+
+The reasons for all of it are in [ADR 0020](adr/0020-google-play-from-ci.md).
+
+### Setting it up, once
+
+There is no key and no GitHub secret: Google is told to trust this repository's
+own runs. Until this is done dev builds skip Google Play, and a release goes red
+at the `google-play` job.
+
+**1. Google Cloud.** Any project will do, the Firebase one included. As its
+owner, open [Cloud Shell](https://shell.cloud.google.com), put the project's id
+in the first line and run:
+
+```bash
+PROJECT=your-project-id
+gcloud config set project "$PROJECT"
+gcloud services enable androidpublisher.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com sts.googleapis.com cloudresourcemanager.googleapis.com
+
+# The account that uploads. It gets no role in the project and no key.
+gcloud iam service-accounts create play-upload --display-name="qUnleashed Google Play upload"
+
+# Trust GitHub for pushes to main and for pushed tags, of this repository only.
+# The number is DarkFlippers/qUnleashed's id, which nobody can take over by
+# taking the name.
+gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
+gcloud iam workload-identity-pools providers create-oidc qunleashed \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri="https://token.actions.githubusercontent.com" \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
+  --attribute-condition="assertion.repository_id == '1223564890' && assertion.event_name == 'push' && (assertion.ref == 'refs/heads/main' || assertion.ref_type == 'tag')"
+
+# Let those runs use the account.
+NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+gcloud iam service-accounts add-iam-policy-binding "play-upload@$PROJECT.iam.gserviceaccount.com" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository_id/1223564890"
+
+echo "PLAY_SERVICE_ACCOUNT = play-upload@$PROJECT.iam.gserviceaccount.com"
+echo "PLAY_WORKLOAD_IDENTITY_PROVIDER = projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/qunleashed"
+```
+
+**2. Play Console**, as the owner or an admin: Users and permissions → Invite
+new users → the `play-upload@…` address. Under **App permissions** add
+qUnleashed and tick only **Release apps to testing tracks**. Nothing under
+Account permissions. If the upload answers with a permission error, add **View
+app information (read-only)**: Google's help does not say whether the first one
+includes it.
+
+**3. GitHub**: Settings → Secrets and variables → Actions → **Variables**, and
+add the two lines the script printed. They are not secrets.
+
+The next push to `main` that builds is the first real run. To try it without
+one, choose **Re-run all jobs** on the last `main` run, unless that build has
+already been sent. If the upload fails, the GitHub release is not affected: fix
+the setup and choose **Re-run failed jobs**.
+
+### The signing key, before open testing or production
+
+A phone can move between the GitHub APK and Google Play only if both are signed
+with the same key. The GitHub one's certificate is, as SHA-256:
+
+```
+A7:03:93:80:39:47:E7:9A:87:0B:8D:E1:47:40:1E:45:8C:B4:D4:F1:04:6B:25:39:6B:AF:E4:73:C2:E7:8A:EE
+```
+
+Compare it with **App signing key certificate** on Play Console's Play app
+signing page. If it is different, Google made a key of its own, and everybody
+who changes source has to uninstall first. It can be replaced with ours only
+**before the app is released to open testing or production**
+([Google's help](https://support.google.com/googleplay/android-developer/answer/9842756)).
+
+### Moving to production
+
+1. In Play Console, give the service account **Release to production, exclude
+   devices, and use Play App Signing** for qUnleashed.
+2. Set `PLAY_TRACK_RELEASE: production` in a pull request. A release uses the
+   workflow as it is in the tagged commit, so merge it before tagging.
+3. Decide in the same pull request whether everybody gets a release at once, and
+   what a dev build does while Google reviews a release - ADR 0020,
+   Consequences.
 
 ## Building locally with the things CI has
 
@@ -622,7 +739,7 @@ Honest list, so nobody waits for something that is not coming.
 
 | | |
 |---|---|
-| Store uploads | Nothing uploads to TestFlight or the Play internal track. The ADR is shaped for it; the jobs do not exist. |
+| TestFlight | Nothing uploads to it. ADR 0014 is shaped for it; the job does not exist. Google Play [has one](#google-play). |
 | The *decision* in the version bump after a release | `open-next-cycle` proposes a minor bump and opens the pull request; which digit moves is still a person's call (fact 2). |
 | Release commits in the submodules | Each Sentry release gets the app's commits automatically. [ADR 0013](adr/0013-observability-with-sentry.md) §3 wants flipperlib's and dartufbt's too, so a suspect commit can be found in a submodule; they go as event tags today, not as release commits. |
 | winget | [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §7: the first submission to `microsoft/winget-pkgs` is a manual pull request, and the `komac update` step that follows each stable release needs a classic token with `public_repo` and a fork of `winget-pkgs`. Neither exists yet. |
@@ -641,7 +758,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
-| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the cycle opener and the two milestone jobs. |
+| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
 | `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
 | `windows/packaging/launcher.cs` | The one Windows download's own code: started with a `/` switch it runs the setup inside it with the same switches, started with `--update` it unpacks the app into a folder it removes afterwards and runs it - the in-app update's window - and otherwise it unpacks the app and runs it. Winget and the smoke test rely on the first, the in-app update on the second - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §5 and §9. `windows_launcher_test.ps1` tests the second and the third over a stand-in for the app, on every pull request and in the release job before the build. |

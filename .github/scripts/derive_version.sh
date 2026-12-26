@@ -239,7 +239,7 @@ done <<< "$published_tags"
 
 # --- the build number is a counter, and means nothing else -------------------
 #
-#   100000 + <commits on main> × 10 + slot      (§6)
+#   110000 + <commits on main> × 10 + slot      (§6)
 #
 # The name and the number are decoupled, because §2 makes every dev build in a
 # cycle share one name - so the name carries no ordering at all and the number
@@ -248,12 +248,12 @@ done <<< "$published_tags"
 # cycle the same number: it fails on the second build of a cycle rather than
 # after a thousand commits.
 #
-# `100000 +` clears every number ever shipped in one step - the highest is
-# 14001 - so nothing has to remember what the high-water mark was. `× 10`
-# leaves ten slots per commit, which is what lets two builds of one commit
-# differ; a release is frequently tagged at a commit a dev build already came
-# from. The ceiling Android imposes is 2 100 000 000, which is 210 million
-# commits away.
+# `110000 +` puts every build above all that came before it. Never lower it: up
+# to 0.20.0 it was `100000 +`, with as much as 4000 on top in the per-ABI APKs,
+# and phones have those installed. §6 has the numbers. `× 10` leaves ten slots
+# per commit, which is what lets two builds of one commit differ; a release is
+# frequently tagged at a commit a dev build already came from. The ceiling
+# Android imposes is 2 100 000 000, which is 210 million commits away.
 commit_count="${QU_COMMIT_COUNT:-}"
 if [[ -z "$commit_count" ]]; then
   # A shallow checkout answers 1, which is not an error anything else would
@@ -289,7 +289,7 @@ if [[ ! "$slot" =~ ^[0-9]$ ]]; then
   exit 1
 fi
 
-version_code=$((100000 + commit_count * 10 + slot))
+version_code=$((110000 + commit_count * 10 + slot))
 if (( version_code > 2100000000 )); then
   echo "::error::Build number $version_code is above the 2100000000 Android allows." >&2
   exit 1
