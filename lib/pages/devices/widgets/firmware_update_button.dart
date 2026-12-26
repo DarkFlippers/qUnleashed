@@ -497,11 +497,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
             _onState(target, state, reinstallOf: reinstallOf, overlay: overlay),
       );
       // The outcome decides this, not a prediction made at press time. It used
-      // to be guarded on `_dfuOnly` read before the archive was fetched, but
-      // install() picks the DFU path from client.isConnected much later - so a
-      // link that dropped during a 90-second download flashed over DFU and
-      // was then never waited for, leaving the button disabled on RESTARTING
-      // for good. #118.
+      // to be guarded on `_dfuOnly`, which can disagree with the path install()
+      // takes by itself, and a DFU flash that was then never waited for left
+      // the button disabled on RESTARTING for good. #118.
       //
       // Read from what install() returned rather than from the last state it
       // published. Both answer the same today, and only because
