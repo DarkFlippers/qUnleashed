@@ -626,7 +626,7 @@ What it rests on, as of 0.20.1:
 |---|---|
 | TLS and the hashes | HTTPS through `package:http`, and `crypto`'s SHA-256/MD5 for firmware and update manifests. Standard, and exempt. |
 | Crypto-1 | `lib/modules/cpp/hardnested` implements MIFARE Classic's cipher to attack it. A 48-bit symmetric key, under the 56-bit threshold that brings a symmetric algorithm into scope. |
-| KeeLoq | `lib/modules/cpp/faaccrack` implements the cipher of rolling-code remotes to search for the seed a remote's key comes from. A 64-bit key, **over the threshold**. The search decrypts the codes captured from the remote; once it has the seed, it encrypts one code under the recovered key for the `.sub` file the user can save. |
+| KeeLoq | `lib/modules/cpp/faaccrack` implements the cipher of rolling-code remotes to search for the seed a remote's key comes from. A 64-bit key, **over the threshold**. The search decrypts the codes captured from the remote, and for some makes it encrypts each seed it tries, because that is how their key is made. Once it has the seed, it encrypts one code under the recovered key for the `.sub` file the user can save. |
 | 3DES | `lib/modules/cpp/ulcbrute` implements two-key 3DES to search for the key of a counterfeit MIFARE Ultralight C tag. 112 bits, **over the threshold**. The search only decrypts what the tag sent; the encrypting direction is in its self-test alone. |
 
 **So the app does carry two ciphers above 56 bits, and the answer is still
