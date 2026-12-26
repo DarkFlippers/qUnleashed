@@ -2,6 +2,22 @@ import 'package:flipperlib/flipperlib.dart' show RecoveryStep;
 
 sealed class UpdateState {
   const UpdateState();
+
+  /// Whether the install is still under way, rather than not started or over.
+  bool get isRunning => switch (this) {
+    UpdateFetching() ||
+    UpdateDownloading() ||
+    UpdateVerifying() ||
+    UpdateUploading() ||
+    UpdateStarting() ||
+    UpdateInstalling() ||
+    UpdateRecovering() ||
+    UpdateWaitingForReconnect() => true,
+    UpdateIdle() ||
+    UpdateDone() ||
+    UpdateError() ||
+    UpdateDownloadFailed() => false,
+  };
 }
 
 class UpdateIdle extends UpdateState {

@@ -24,6 +24,11 @@ abstract final class DeviceInfoReader {
     return l10n.deviceStateNoDevice;
   }
 
+  /// The number of the Flipper's own chip: the same over every connection, and
+  /// different on every Flipper. Null until the Flipper has said it.
+  static String? hardwareUid(Map<String, String> info) =>
+      str(info, const ['hardware_uid', 'hardware.uid', 'uid']);
+
   static List<MapEntry<String, String>> infoEntries(Map<String, String> info) =>
       [
         MapEntry(l10n.infoFirmwareVersion, firmwareVersion(info)),

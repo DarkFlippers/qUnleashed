@@ -42,7 +42,10 @@ void main() {
         // FirmwareUpdateTracker is a process-wide singleton, so a state left by
         // one case disables the button in the next - the guard under test reads
         // _inProgress, which is derived from it.
-        FirmwareUpdateTracker.instance.clear(client.scopedDeviceId);
+        FirmwareUpdateTracker.instance.clear((
+          deviceId: client.scopedDeviceId,
+          uid: null,
+        ));
       });
     });
 
