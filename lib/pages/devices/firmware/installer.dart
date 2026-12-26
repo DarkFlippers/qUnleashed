@@ -189,7 +189,7 @@ class FirmwareInstaller {
 
           onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
           checking.start();
-          final kept = await _remoteMatches(client, flipperPath, f.md5, trace);
+          final kept = await _isOnFlipper(client, flipperPath, f, trace);
           checking.stop();
           if (kept) {
             _log('keeping ${f.name}: md5 matches (${f.md5})');
@@ -279,7 +279,15 @@ class FirmwareInstaller {
       } else {
         LogService.error(line);
       }
-      return _report(onState, UpdateError(e.toString(), failure));
+      return _report(
+        onState,
+        UpdateError(
+          failure == InstallFailure.noAnswer
+              ? l10n.firmwareErrorNoAnswer
+              : e.toString(),
+          failure,
+        ),
+      );
     } finally {
       try {
         tempDir.deleteSync(recursive: true);
@@ -683,32 +691,103 @@ class FirmwareInstaller {
     return TarDecoder().decodeBytes(tar, verify: true);
   }
 
-  static Future<bool> _remoteMatches(
+  /// How long the Flipper has to answer a question it answers at once when it
+  /// is free. Long, because it does one thing at a time, and a checksum it was
+  /// asked for earlier comes first.
+  static const Duration _answerLimit = Duration(seconds: 30);
+
+  /// How many times in a row the connection may drop during the check of one
+  /// file, and be back each time, before the install gives up.
+  static const int _maxDrops = 3;
+
+  /// How long the Flipper has to compute the md5 of [size] bytes.
+  ///
+  /// By the size, because the time is: it reads the whole file from its card,
+  /// 512 bytes at a time. The limit was a minute for any file, and a healthy
+  /// Flipper needs most of that for a build's resources - one that needed a
+  /// little more was given up on, still computing. #751. This is about a
+  /// quarter of the speed they are usually read at.
+  static Duration _md5Limit(int size) =>
+      _answerLimit + Duration(seconds: size ~/ (64 * 1024));
+
+  /// Whether [file] is on the Flipper at [path] already.
+  ///
+  /// Throws when the Flipper does not answer, or the connection ended for
+  /// good. Both used to count as "no", and the upload that followed was sent
+  /// to a Flipper that was not reading: it took no more than its buffers hold,
+  /// the write failed, and the install ended with a lost connection. #751.
+  static Future<bool> _isOnFlipper(
     FlipperClient client,
     String path,
-    String localMd5,
+    _UpdateFile file,
     TraceScope trace,
   ) async {
+    for (var drops = 0; ; drops++) {
+      try {
+        return await _holdsSame(client, path, file, trace);
+      } catch (e) {
+        // Counted so that a check that failed does not read in `md5_ms` as
+        // one that was slow.
+        trace.count('md5_failed');
+        if (e is TimeoutException) rethrow;
+        if (!client.isLinkDropError(e)) {
+          // Uploaded instead, so the install goes on. Per file at info, after
+          // ADR 0013's ruling on the archive sync's per-file md5 line; the
+          // count on the span is the tally.
+          _log('md5 check $path failed, uploading it: $e');
+          return false;
+        }
+        _log('md5 check $path interrupted by link drop: $e');
+        if (drops == _maxDrops ||
+            !await client.waitForRpcSession(client.reconnectWindow)) {
+          rethrow;
+        }
+      }
+    }
+  }
+
+  /// Compares the sizes first. That is answered at once, and what an upload
+  /// that broke off leaves behind is shorter than the file: its md5 is the
+  /// long wait that a retry does not need.
+  static Future<bool> _holdsSame(
+    FlipperClient client,
+    String path,
+    _UpdateFile file,
+    TraceScope trace,
+  ) async {
+    final size = file.data.length;
+    if (await _sizeOnFlipper(client, path) != size) return false;
     try {
       final batch = await client.storageMd5sum(
         Md5sumRequest(path: path),
-        timeout: const Duration(seconds: 60),
+        timeout: _md5Limit(size),
       );
-      final remote = (batch.items.isNotEmpty ? batch.items.first.md5sum : '')
-          .trim()
-          .toLowerCase();
-      return remote.isNotEmpty && remote == localMd5;
-    } on FlipperRpcStorageNotExistException {
-      // Not there yet: every file of a first install.
-      return false;
-    } catch (e) {
-      // Uploaded instead, so the install goes on. Per file at info, after
-      // ADR 0013's ruling on the archive sync's per-file md5 line; the count
-      // on the span is the tally, and without it a check that timed out
-      // reads in `md5_ms` as one that was slow.
+      final remote = batch.items.firstOrNull?.md5sum.trim().toLowerCase();
+      return remote == file.md5;
+    } on TimeoutException catch (e) {
+      // Only the answer may have got lost. A Flipper that answers this is free
+      // to take the file; one that does not has to be left alone, and this
+      // throws for it.
+      _log('md5 check $path was not answered: $e');
+      await _sizeOnFlipper(client, path);
       trace.count('md5_failed');
-      _log('md5 check $path failed, uploading it: $e');
       return false;
+    }
+  }
+
+  /// The size of the file at [path] on the Flipper, or null when there is
+  /// none: every file of a first install.
+  ///
+  /// Asked twice before it throws, because an answer can get lost on a link
+  /// that is up.
+  static Future<int?> _sizeOnFlipper(FlipperClient client, String path) async {
+    Future<FlipperRpcBatch<StatResponse>> ask() =>
+        client.storageStat(StatRequest(path: path), timeout: _answerLimit);
+    try {
+      final batch = await ask().onError<TimeoutException>((_, _) => ask());
+      return batch.items.firstOrNull?.file.size;
+    } on FlipperRpcStorageNotExistException {
+      return null;
     }
   }
 

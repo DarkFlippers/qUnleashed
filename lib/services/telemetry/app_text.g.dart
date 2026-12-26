@@ -412,6 +412,7 @@ List<String> constantTexts(L10n l) => [
   l.firmwareErrorDfuDriverMissing,
   l.firmwareErrorDfuPermissionDenied,
   l.firmwareErrorEmptyArchive,
+  l.firmwareErrorNoAnswer,
   l.firmwareErrorNoManifest,
   l.firmwareErrorNoVersion,
   l.firmwareErrorObMask,
