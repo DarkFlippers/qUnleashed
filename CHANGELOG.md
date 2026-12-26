@@ -1,5 +1,5 @@
 ## Main changes
-- Version: 0.19.1
+- Version: 0.20.0
 - Telemetry: **The app asks before it sends a report, and links its privacy policy** (by @mishamyte | PR #717 | Closes #705)
 - Android: **Flipper files from other apps open in the editor, and can be uploaded to the Flipper from there** (by @mishamyte | PR #738 | Closes #737)
 ## Other changes
