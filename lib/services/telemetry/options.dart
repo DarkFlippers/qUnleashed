@@ -363,9 +363,9 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
 
 /// Puts 0014 §3's version and commits on every event.
 ///
-/// That is errors and transactions. Logs and metrics take `setAttributes`
-/// instead, which is not used here, and the spans inside a transaction get
-/// neither.
+/// That is errors, transactions and screen recordings. Logs and metrics take
+/// `setAttributes` instead, which is not used here, and the spans inside a
+/// transaction get neither.
 ///
 /// On the scope rather than in the options, because the SDK has no
 /// options-level tag map - and the scope is the right place regardless: it

@@ -1,9 +1,9 @@
 // What a build decides before anything leaves it.
 //
-// `Telemetry.start` is not driven here - it brings up a native layer, and is
-// six assignments once the decision is made. The decision is what this covers:
-// the three reasons nothing is sent, the release name 0014 §5 pins, the tags §3
-// asks for, and the scrubber §6 puts in front of every event.
+// `Telemetry.start` is not driven here: `telemetry_lifecycle_test.dart` does
+// that. The decision it acts on is what this covers: the three reasons nothing
+// is sent, the release name 0014 §5 pins, the tags §3 asks for, and the
+// scrubber §6 puts in front of every event.
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
