@@ -431,7 +431,10 @@ void main() {
     setUp(() {
       (device, client) = mountedDevice();
       addTearDown(
-        () => FirmwareUpdateTracker.instance.clear(client.scopedDeviceId),
+        () => FirmwareUpdateTracker.instance.clear((
+          deviceId: client.scopedDeviceId,
+          uid: null,
+        )),
       );
     });
 

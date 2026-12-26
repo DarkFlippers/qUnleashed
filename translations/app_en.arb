@@ -2923,6 +2923,11 @@
     }
   },
 
+  "fwuDescAlreadyInstalling": "Firmware is already being installed on this Flipper",
+  "@fwuDescAlreadyInstalling": {
+    "description": "Under a disabled install button, and as a notice after a press. The install that is running may be of another firmware, or over the Flipper's other connection: Bluetooth or USB."
+  },
+
   "fwuDescStartingUpdater": "Starting updater on the device…",
   "@fwuDescStartingUpdater": {
     "description": "Explanation while the on-device updater is launched."

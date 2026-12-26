@@ -581,6 +581,7 @@ List<String> constantTexts(L10n l) => [
   l.fmUploadFolder,
   l.fwuAlreadyOnFlipper,
   l.fwuConnectFirst,
+  l.fwuDescAlreadyInstalling,
   l.fwuDescCantCheck,
   l.fwuDescChecking,
   l.fwuDescCheckingFiles,

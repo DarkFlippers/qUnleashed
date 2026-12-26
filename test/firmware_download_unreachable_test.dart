@@ -55,7 +55,7 @@ void main() {
     // A process-wide singleton: a failure left here is said in the next case.
     addTearDown(() {
       for (final id in ['fake', 'other']) {
-        FirmwareUpdateTracker.instance.clear(id);
+        FirmwareUpdateTracker.instance.clear((deviceId: id, uid: null));
       }
     });
   });

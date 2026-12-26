@@ -44,7 +44,10 @@ void main() {
     addTearDown(() {
       // A process-wide singleton: a state left here disables the button in
       // the next case.
-      FirmwareUpdateTracker.instance.clear(client.scopedDeviceId);
+      FirmwareUpdateTracker.instance.clear((
+        deviceId: client.scopedDeviceId,
+        uid: null,
+      ));
     });
   });
 
