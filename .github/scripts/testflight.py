@@ -33,8 +33,11 @@ def refuse(why):
     raise SystemExit(1)
 
 
-def run(*command):
-    subprocess.run([str(part) for part in command], check=True)
+def run(*command, **options):
+    done = subprocess.run([str(part) for part in command], **options)
+    if done.returncode:
+        refuse(f"{command[0]} failed ({done.returncode}). What it said is above.")
+    return done.stdout
 
 
 def unpack(ipa, into):
@@ -120,11 +123,9 @@ def export(archive, destination, into, key):
 def check_signed(app, version, number):
     """Refuses a signed app that lost its notifications or its number."""
     check_numbers(app, version, number)
-    signature = subprocess.run(
-        ["codesign", "--display", "--entitlements", "-", "--xml", str(app)],
-        check=True,
-        stdout=subprocess.PIPE,
-    ).stdout
+    signature = run(
+        "codesign", "--display", "--entitlements", "-", "--xml", app, stdout=subprocess.PIPE
+    )
     push = plistlib.loads(signature).get("aps-environment") if signature else None
     if push != "production":
         refuse(

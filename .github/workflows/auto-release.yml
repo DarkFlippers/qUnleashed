@@ -123,10 +123,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # The identity the binaries were actually built with, for `publish`,
-    # `google-play` and `testflight` to quote. They must not re-derive it: on a release the
-    # slot is GITHUB_RUN_ATTEMPT, so re-running only the failed `publish` job
-    # would increment it and announce a build number no artifact in the
-    # release carries.
+    # `google-play` and `testflight` to quote. They must not re-derive it: on a
+    # release the slot is GITHUB_RUN_ATTEMPT, so re-running only the failed
+    # `publish` job would increment it and announce a build number no artifact in
+    # the release carries.
     outputs:
       version-name: ${{ steps.version.outputs.version_name }}
       version-code: ${{ steps.version.outputs.version_code }}
@@ -1146,7 +1146,7 @@ jobs:
         env:
           VERSION: ${{ needs.build-android.outputs.version-name }}
           NUMBER: ${{ needs.build-android.outputs.version-code }}
-        run: echo "Sent $VERSION ($NUMBER) to TestFlight. It is available there once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Sent $VERSION ($NUMBER) to TestFlight. It is there once Apple has processed it. If it is not there in an hour, look for an email from App Store Connect, because Apple may have refused it." >> "$GITHUB_STEP_SUMMARY"
 
   assert-published:
     name: Assert the release published
@@ -1175,9 +1175,9 @@ jobs:
       # and gate on its `channel` output: `google-play`, `testflight`,
       # `open-next-cycle`, `close-release-milestone` and
       # `ensure-cycle-milestone`. They match literals, so a value matching none
-      # skips them all on a green run -
-      # and a skipped `open-next-cycle` is the expensive one, leaving `main`
-      # red with no pull request to merge and nothing saying why.
+      # skips them all on a green run - and a skipped `open-next-cycle` is the
+      # expensive one, leaving `main` red with no pull request to merge and
+      # nothing saying why.
       #
       # Not a third channel: `derive_version.sh` refuses any value but `dev`
       # and `release` before it prints one, and `derive_version_test.sh`

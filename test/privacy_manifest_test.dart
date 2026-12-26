@@ -12,8 +12,8 @@ import 'source_files.dart';
 /// the required reason APIs the app uses - a hard gate since 1 May 2024, not a
 /// warning. Nothing in this project can see that gate: no job on a pull request
 /// builds iOS, the release job builds an unsigned app, and the first machine
-/// that checks is Apple's, when the `testflight` job uploads. So the manifest is
-/// guarded here, where it costs a second.
+/// that checks is Apple's, after the `testflight` job has uploaded. So the
+/// manifest is guarded here, where it costs a second.
 ///
 /// **iOS only, deliberately.** Apple's own sentence names the platforms:
 /// "Describe the reasons your app or third-party SDK on iOS, iPadOS, tvOS,

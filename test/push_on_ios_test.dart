@@ -14,6 +14,7 @@ import 'package:qunleashed/services/notifications/push_service.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'source_code.dart';
 import 'view_size.dart';
 
 void main() {
@@ -51,18 +52,35 @@ void main() {
       ]);
     });
 
-    test('and the workflow sends to the iOS one', () {
+    test('and the workflow sends to the iOS one, with the App Store link', () {
       expect(
         File('.github/workflows/app-store-push.yml').readAsStringSync(),
-        contains('notify_push.py ${PushTopics.appReleaseIos} '),
+        allOf(
+          contains('notify_push.py ${PushTopics.appReleaseIos} '),
+          contains(r'{\"type\":\"app\",\"url\":\"itms-apps://apps.apple.com/'),
+        ),
       );
     });
+
+    // Read as text: the service starts only where `Platform.isIOS`, which no
+    // test can make true.
+    test('and one that arrives with the app open is left to iOS', () {
+      SourceCode('lib/services/notifications/push_service.dart')
+          .function('Future<void> _showForeground(RemoteMessage message)')
+          .at('if (defaultTargetPlatform == TargetPlatform.iOS) return;');
+    });
+  });
+
+  test('a tap that starts the app has somebody to go to on iOS', () {
+    SourceCode('ios/Runner/AppDelegate.swift')
+        .function('didFinishLaunchingWithOptions launchOptions')
+        .at('FLTFirebaseMessagingPlugin.configureNotificationCenterDelegate()');
   });
 
   group('Settings, Notifications', () {
     setUp(() => SharedPreferences.setMockInitialValues(const {}));
 
-    Future<int> devSwitches(WidgetTester tester, TargetPlatform platform) =>
+    Future<Finder> appDevSwitch(WidgetTester tester, TargetPlatform platform) =>
         on(platform, () async {
           sizeView(tester, const Size(900, 1600));
           await tester.pumpWidget(
@@ -74,17 +92,19 @@ void main() {
           await tester.pumpAndSettle();
           // The control: the page is there, with firmware's switches on it.
           expect(find.text('Firmware releases'), findsOneWidget);
-          return find.text('Dev channel').evaluate().length;
+          return find.text('Also get notified about new dev app builds.');
         });
 
-    testWidgets('has the app and the firmware dev channels on Android', (
+    testWidgets('has a switch for dev builds of the app on Android', (
       tester,
     ) async {
-      expect(await devSwitches(tester, TargetPlatform.android), 2);
+      final app = await appDevSwitch(tester, TargetPlatform.android);
+      expect(app, findsOneWidget);
     });
 
-    testWidgets('has only the firmware one on iOS', (tester) async {
-      expect(await devSwitches(tester, TargetPlatform.iOS), 1);
+    testWidgets('and none on iOS', (tester) async {
+      final app = await appDevSwitch(tester, TargetPlatform.iOS);
+      expect(app, findsNothing);
     });
   });
 

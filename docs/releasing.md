@@ -359,10 +359,9 @@ release text.
 `google-play` and `testflight` can be re-run alone too: they send what the first
 attempt built, and nothing reaches a store until the last call succeeds. GitHub
 also re-runs them after `publish`. If one then goes red because the number has
-already been used, that build is in its store and there is nothing to fix.
-Re-running
-the whole workflow of a release after a successful upload sends it again under
-the new number, so testers get one more update.
+already been used, that build was sent the first time and there is nothing to
+fix. Re-running the whole workflow of a release after a successful upload sends
+it again under the new number, so testers get one more update.
 
 A dev build is the opposite: re-running one produces the same number on
 purpose. It is disposable, and the fix for wanting a fresh one is another
@@ -500,6 +499,8 @@ helps.
   take an hour. A group of internal testers then gets it, if it was made with
   **Enable automatic distribution**. A group of external testers gets a build
   only when somebody adds it there, and the first one after a beta review.
+- Apple can still refuse a build while processing it. The run is green by then,
+  and only an email from App Store Connect says so.
 - **Tag a release after the dev build of its commit is done, and before the next
   push**, as for [Google Play](#google-play): Apple is reported to refuse a
   number lower than the last one within a version.
@@ -547,7 +548,10 @@ another key than the one in step 3, and it goes nowhere else.
 | `APP_STORE_ID` | variable | the app's **Apple ID**, a number, under App Information in App Store Connect |
 | `APPLE_TEAM_ID` | variable | the Team ID from step 1. **Add it last**: it is what turns the job on. |
 
-The next push to `main` that builds is the first real run.
+The next push to `main` that builds is the first real run. When its build is on
+an iPhone, send a message to the topic `app_release_ios` from the Firebase
+console, under Messaging. Firebase reports success even when Apple's key is
+wrong, so only the iPhone shows that step 4 worked.
 
 ### Telling iPhones about a release
 
@@ -731,7 +735,7 @@ warning and not a review note - it happens before a human sees the build.
 
 Nothing in this project can see that gate. No job on a pull request builds iOS,
 the release job builds unsigned, and the first machine that checks is Apple's,
-when the `testflight` job uploads.
+after the `testflight` job has uploaded.
 `test/privacy_manifest_test.dart` stands in for it and is the reason to read
 this section before changing the file.
 

@@ -29,13 +29,13 @@ jobs:
           APP_STORE_ID: ${{ vars.APP_STORE_ID }}
           VERSION: ${{ inputs.version }}
         run: |
-          if [[ -z "$APP_STORE_ID" ]]; then
-            echo "::error::Nothing sent: the repository variable APP_STORE_ID is not set. It is the app's Apple ID, a number, on its App Information page in App Store Connect."
+          if [[ ! "$APP_STORE_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Nothing sent: the repository variable APP_STORE_ID has to be the app's Apple ID, a number, from its App Information page in App Store Connect."
             exit 1
           fi
           live="$(curl -fsS "https://itunes.apple.com/lookup?id=$APP_STORE_ID" | jq -r '.results[0].version // "nothing"')"
           if [[ "$live" != "$VERSION" ]]; then
-            echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here."
+            echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here. If it has nothing at all, check APP_STORE_ID."
             exit 1
           fi
 

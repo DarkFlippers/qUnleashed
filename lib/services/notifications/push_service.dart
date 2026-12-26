@@ -440,8 +440,8 @@ class PushService {
     // partial apply is a switch that reads off while the topic is still
     // subscribed until the next launch reapplies it.
     //
-    // One line and not one each: when a topic call fails the reason is usually the
-    // connection, so the rest fail the same way. `error.message` rides along
+    // One line and not one each: when a topic call fails the reason is usually
+    // the connection, so the rest fail the same way. `error.message` rides along
     // because `convertPlatformException` defaults `code` to `unknown` when the
     // native error carries nothing it maps, and `unknown` on its own is not a
     // report. Topic names are constants from [PushTopics] and carry nothing of
@@ -543,9 +543,9 @@ class PushService {
   ///
   /// Registration can take seconds on a cold network, and 20 covers that.
   ///
-  /// It is bounded at all because the token may never come: the iOS Simulator
-  /// usually never registers, and a denied permission or no network do the
-  /// same. Nobody watches it elapse either - the Settings toggles reach
+  /// It is bounded at all because the token may never come: a Debug build has
+  /// no entitlement for one, the iOS Simulator usually never registers, and a
+  /// denied permission or no network do the same. Nobody watches it elapse either - the Settings toggles reach
   /// [_applySubscriptions] through four `set*Enabled` methods that
   /// `lib/pages/option/pages/push.dart` fires and forgets, so this is a
   /// detached future with no spinner in front of it. The bound is about how

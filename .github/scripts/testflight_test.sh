@@ -28,7 +28,8 @@ cat >"$TMP/bin/codesign" <<'STUB'
 #!/usr/bin/env python3
 import os, pathlib, plistlib, sys
 if "--display" in sys.argv:
-    sys.stdout.buffer.write(plistlib.dumps({"aps-environment": os.environ["SIGNED_PUSH"]}))
+    push = os.environ["SIGNED_PUSH"]
+    sys.stdout.buffer.write(plistlib.dumps({"aps-environment": push} if push else {}))
 else:
     given = "--entitlements" in sys.argv
     push = plistlib.loads(pathlib.Path(sys.argv[-2]).read_bytes())["aps-environment"] if given else "none"
@@ -51,6 +52,8 @@ print(
     arg("-authenticationKeyID"), arg("-authenticationKeyIssuerID"),
     file=open(os.environ["TOOL_LOG"], "a"),
 )
+if options["destination"] == os.environ.get("REFUSED"):
+    sys.exit("Apple said no")
 if options["destination"] == "export":
     out = pathlib.Path(arg("-exportPath"))
     out.mkdir()
@@ -102,6 +105,13 @@ does 'another build is not sent' 121310 1 '' '0.21.0 (121300), and this run buil
 
 SIGNED_PUSH=development does 'an app that would get no notifications is not uploaded' 121300 1 "$SIGNED
 export TEAM False KEY ISSUER" 'aps-environment development'
+
+SIGNED_PUSH='' does 'nor is one that lost the entitlement' 121300 1 "$SIGNED
+export TEAM False KEY ISSUER" 'aps-environment None'
+
+REFUSED=upload does 'an upload that Apple refuses is a failure' 121300 1 "$SIGNED
+export TEAM False KEY ISSUER
+upload TEAM False KEY ISSUER" 'xcodebuild failed (1)'
 
 SIGNED_NUMBER=121301 does 'an app that came back with another number is not uploaded' 121300 1 "$SIGNED
 export TEAM False KEY ISSUER" '0.21.0 (121301)'

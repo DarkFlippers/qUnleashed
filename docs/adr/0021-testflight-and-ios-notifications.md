@@ -9,9 +9,10 @@ nothing has been uploaded yet.
 
 ## Context
 
-The release run builds an unsigned IPA, and GitHub is the only place it goes. The App Store and notifications both need a signed app:
-Apple gives no push token to one without the `aps-environment` entitlement, so
-the notification code in the app has never received anything on an iPhone.
+The release run builds an unsigned IPA, and GitHub is the only place it goes.
+The App Store and notifications both need a signed app: Apple gives no push
+token to one without the `aps-environment` entitlement, so the notification code
+in the app has never received anything on an iPhone.
 
 [0020](0020-google-play-from-ci.md) is the model for the store upload. What is
 different at Apple is the signing, and that a release is not out when it is
@@ -47,8 +48,7 @@ published: Apple reviews it, for as long as that takes.
 **One topic for both, with another link for iOS.** Firebase can put different
 content in one message for each platform, but not send it on different days.
 
-**The version check in the app**, which could drop the `app_release` message on
-an iPhone. iOS shows a notification itself, without asking the app.
+**A version check in the app**, to drop the `app_release` message on an iPhone. iOS shows a notification itself, without asking the app.
 
 **Sending it from a job that asks the App Store every few hours.** It would need
 to remember which version it has already announced, to save one click per
