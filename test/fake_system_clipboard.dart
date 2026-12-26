@@ -123,6 +123,7 @@ Future<Object?> _onDataProviderManager(MethodCall call) async {
   switch (call.method) {
     case 'registerDataProvider':
       final args = call.arguments as Map;
+      current._suggestedName = args['suggestedName'] as String?;
       for (final representation
           in (args['representations'] as Iterable).cast<Map>()) {
         if (representation['type'] == 'simple') {
@@ -144,6 +145,7 @@ Future<Object?> _onClipboardWriter(MethodCall call) async {
     case 'writeToClipboard':
       if (current.writeFailure case final failure?) throw failure;
       current.copied = current._registered;
+      current.copiedName = current._suggestedName;
       return null;
     case 'releaseDataProvider':
       return null;
@@ -183,12 +185,19 @@ class FakeSystemClipboard {
   /// Awaited at the head of a read, before any item exists.
   final Completer<void>? gate;
 
-  /// The last text a write landed, null if none has. The provider is
-  /// registered before the write, so a write that threw never gets here.
+  /// The last data a write landed - the text for a plain-text item, the
+  /// encoded file reference for a file one - null if none has. The provider
+  /// is registered before the write, so a write that threw never gets here.
   String? copied;
+
+  /// The name the last landed write suggested, null if it suggested none -
+  /// a text copy does, a file copy names its file. Set with [copied], so a
+  /// write that threw leaves both at their previous values.
+  String? copiedName;
 
   /// How many times a read asked for a reader.
   int reads = 0;
 
   String? _registered;
+  String? _suggestedName;
 }

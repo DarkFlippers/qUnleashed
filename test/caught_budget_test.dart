@@ -319,11 +319,13 @@ import 'ratchet.dart';
 /// `QIcon` with that key re-asks and sixteen icons on a cold start are sixteen
 /// bodies that cannot fold. #441.
 ///
-/// **The fifth is `clipboard.dart`'s** - *the clipboard refused a copy*, in
+/// **The fifth is `clipboard.dart`'s** - *a copy that did not land*, in
 /// `copyTextToClipboard`. Android carries the write over a Binder
 /// transaction capped near a megabyte, and since #594 the CLI's Copy all
 /// hands it a whole scrollback, so the refusal arrives exactly when the
-/// payload is biggest. Once per copy the user asked for, with the length.
+/// payload is biggest - and once the cap turned into a file, the file
+/// write itself can fail too, and both reach this one catch. Once per copy
+/// the user asked for, with the length.
 ///
 /// **The sixth is `hex_input_controller.dart`'s** - *the clipboard could not
 /// be read* for a paste into hex cells: the hex pad's Paste, or Ctrl/Cmd+V,

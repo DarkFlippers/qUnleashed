@@ -125,6 +125,7 @@ const String kAppUpdateTempName = 'qunleashed-update';
 const String kShareTempName = 'qunleashed_share';
 const String kDroppedTempName = 'qunleashed_dropped';
 const String kDraggedTempName = 'qunleashed_dragged';
+const String kCopiedTempName = 'qunleashed_copied';
 const String kFirmwareTempPrefix = 'qunleashed-fw-';
 const String kManifestTempPrefix = 'qunleashed-manifest-';
 const String kIrDownloadTempPrefix = 'qunleashed-irdb-';
@@ -147,6 +148,7 @@ const List<String> kAppTempNames = [
   kShareTempName,
   kDroppedTempName,
   kDraggedTempName,
+  kCopiedTempName,
   kFirmwareTempPrefix,
   kManifestTempPrefix,
   kIrDownloadTempPrefix,
@@ -178,6 +180,23 @@ Future<io.Directory> droppedFilesDirectory() =>
 /// another application is handed its path.
 Future<io.Directory> draggedFilesDirectory() =>
     _transferScratch(kDraggedTempName);
+
+/// Where a text too big for the clipboard's own write carries as a file, one
+/// uniquely named `.txt` per copy, for `copyTextToClipboard` in
+/// `components/clipboard.dart`.
+///
+/// Under the temporary folder rather than Documents, because the file has to
+/// outlive the app - the clipboard buffer does - but is scratch, not a
+/// document: the OS reclaims what it keeps, and Windows' "delete settings and
+/// cache" takes the whole folder with [kAppTempNames]. Nothing prunes it
+/// while the app runs, the same as the dropped and dragged folders beside it;
+/// every copy adds a file and none is ever removed until then.
+Future<io.Directory> copiedFilesDirectory() async {
+  final base = await getTemporaryDirectory();
+  final dir = io.Directory(pathJoin([base.path, kCopiedTempName]));
+  await dir.create(recursive: true);
+  return dir;
+}
 
 Future<io.Directory> _transferScratch(String name) async {
   final base = await getTemporaryDirectory();
