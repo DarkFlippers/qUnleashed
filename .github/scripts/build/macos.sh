@@ -11,6 +11,9 @@ VERSION_NAME="${QUNLEASHED_ASSET_VERSION:-${QUNLEASHED_VERSION_NAME:-}}"
 DIST_DIR="$ROOT_DIR/dist"
 BUILD_APP="$ROOT_DIR/build/macos/Build/Products/Release/$APP_NAME.app"
 BACKGROUND_SOURCE="$ROOT_DIR/assets/img/bg.jpg"
+# Without a certificate the DMG is unsigned, and its readme.txt says how to open it.
+SIGN="$ROOT_DIR/.github/scripts/macos_sign.py"
+CERTIFICATE="${MACOS_CERTIFICATE_P12_BASE64:-}"
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "The macOS DMG can only be built on macOS." >&2
@@ -263,6 +266,36 @@ retry_step() {
   run_step "$description (retry)" "$@"
 }
 
+if [[ -n "$CERTIFICATE" ]]; then
+  cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
+qUnleashed for macOS
+====================
+
+1. Drag qUnleashed.app to the Applications folder.
+2. Open it from there.
+
+The app is signed, and Apple checks every build for malicious software. If
+macOS says that it could not check this one, connect to the internet and open
+the app again. If that does not help, Apple has not finished with this build
+yet: try again in a few hours.
+
+
+qUnleashed для macOS
+====================
+
+1. Перетащите qUnleashed.app в папку Applications.
+2. Откройте его оттуда.
+
+Приложение подписано, и Apple проверяет каждую сборку на вредоносный код. Если
+macOS сообщает, что не удалось проверить эту сборку, подключитесь к интернету и
+откройте приложение ещё раз. Если это не помогло, Apple ещё не закончила
+проверку: попробуйте снова через несколько часов.
+INSTRUCTIONS
+
+  echo "Signing the app..."
+  retry_step "Signing the app" "$SIGN" sign "$STAGING_DIR/$APP_NAME.app"
+fi
+
 echo "Creating DMG..."
 retry_step "hdiutil create" \
   hdiutil create \
@@ -333,6 +366,12 @@ run_step "hdiutil convert" \
   -format UDZO \
   -imagekey zlib-level=9 \
   -o "$OUT_FILE"
+
+if [[ -n "$CERTIFICATE" ]]; then
+  echo "Signing the DMG..."
+  retry_step "Signing the DMG" "$SIGN" sign "$OUT_FILE"
+  "$SIGN" notarize "$OUT_FILE"
+fi
 
 echo "Built macOS DMG:"
 echo "$OUT_FILE"
