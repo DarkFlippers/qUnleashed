@@ -148,7 +148,8 @@ void main() {
     expect(sent.single.data['restarts'], 1);
   });
 
-  // Read off progress falling back, which has none to fall back from here.
+  // The count used to be read off progress falling back, and here there is
+  // none.
   test('and one that came before the first frame', () async {
     client.dropAfterFrames = 0;
 

@@ -16,8 +16,9 @@ import 'firmware_fixture.dart';
 
 /// What is asked before a firmware goes over Bluetooth. #750.
 ///
-/// Uploading a whole build takes half of them longer than 36 minutes, against
-/// 11 for all of the update with a cable, and the app said so nowhere.
+/// Of the installs that upload a whole build, half need more than 36 minutes
+/// for that alone, against 11 for all of the update with a cable. The app said
+/// so nowhere.
 void main() {
   late DeviceController device;
   late FakeFlipperClient client;
