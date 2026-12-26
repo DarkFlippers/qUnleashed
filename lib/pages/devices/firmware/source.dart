@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../components/config.dart';
 import '../../../services/http/app_http.dart';
 import 'directory.dart';
+import 'install_failure.dart';
 
 abstract class FirmwareSource {
   Future<String> resolveArchive(
@@ -48,14 +49,20 @@ class RemoteFirmwareSource implements FirmwareSource {
 
     final version = parser.getLatestVersionById(channelId);
     if (version == null) {
-      throw FirmwareSourceException(l10n.firmwareErrorNoVersion);
+      throw FirmwareSourceException(
+        l10n.firmwareErrorNoVersion,
+        InstallFailure.noBuild,
+      );
     }
 
     final FirmwareFile? tgzFile = parser is UnleashedParser
         ? parser.getUpdatePackage(channelId, target: target, variant: variant)
         : version.updatePackageFor(target);
     if (tgzFile == null) {
-      throw FirmwareSourceException(l10n.firmwareErrorNoPackage(target));
+      throw FirmwareSourceException(
+        l10n.firmwareErrorNoPackage(target),
+        InstallFailure.noBuild,
+      );
     }
 
     final tgzPath = '$tmpDir/update.tgz';
@@ -93,7 +100,10 @@ class RemoteFirmwareSource implements FirmwareSource {
     final want = expected.trim().toLowerCase();
     final got = await compute(_fileSha256, path);
     if (got != want) {
-      throw FirmwareSourceException(l10n.firmwareErrorChecksum);
+      throw FirmwareSourceException(
+        l10n.firmwareErrorChecksum,
+        InstallFailure.badDownload,
+      );
     }
   }
 
@@ -130,7 +140,10 @@ class LocalFirmwareSource implements FirmwareSource {
     void Function(double progress) onProgress,
   ) async {
     if (!io.File(path).existsSync()) {
-      throw FirmwareSourceException(l10n.firmwareErrorFileNotFound(path));
+      throw FirmwareSourceException(
+        l10n.firmwareErrorFileNotFound(path),
+        InstallFailure.localFile,
+      );
     }
     return path;
   }
@@ -149,8 +162,9 @@ class FirmwareDownloadException implements Exception {
 }
 
 class FirmwareSourceException implements Exception {
-  const FirmwareSourceException(this.message);
+  const FirmwareSourceException(this.message, this.failure);
   final String message;
+  final InstallFailure failure;
 
   @override
   String toString() => message;

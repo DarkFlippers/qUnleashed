@@ -1,5 +1,7 @@
 import 'package:flipperlib/flipperlib.dart' show RecoveryStep;
 
+import 'install_failure.dart';
+
 sealed class UpdateState {
   const UpdateState();
 
@@ -82,8 +84,14 @@ class UpdateDone extends UpdateState {
 }
 
 class UpdateError extends UpdateState {
-  const UpdateError(this.message);
+  const UpdateError(this.message, this.failure);
+
+  /// What the user is told. Most are in their language, but an error nobody
+  /// worded is its own text, and it may name a file.
   final String message;
+
+  /// What a report is told.
+  final InstallFailure failure;
 }
 
 /// The build, or the list of versions it is looked up in, could not be fetched

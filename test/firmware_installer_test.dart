@@ -14,6 +14,7 @@ import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
+import 'package:sentry_flutter/sentry_flutter.dart' show SentryTransaction;
 
 import 'fake_device.dart';
 import 'firmware_fixture.dart' show channelJson, feed, unleashed, versionJson;
@@ -53,6 +54,9 @@ class FakeFlashClient implements FlipperClient {
   /// Raised instead of answering any md5 check, when set: the check itself
   /// failing, as opposed to the file not being there.
   Object? md5Throws;
+
+  /// Whether the Flipper is back, for each time the install waits for it.
+  final returns = <bool>[];
 
   /// Raised instead of taking any write, when set.
   Object? writeThrows;
@@ -127,6 +131,12 @@ class FakeFlashClient implements FlipperClient {
     return const [];
   }
 
+  @override
+  Duration get reconnectTimeout => const Duration(seconds: 90);
+
+  @override
+  Future<bool> waitForRpcSession(Duration timeout) async => returns.removeAt(0);
+
   /// `callRpc` is a method on the client rather than an extension, so unlike
   /// the storage and system API it does not route through `callRpcFrames` by
   /// itself. Picking the items out of the frames is all the real one adds.
@@ -151,10 +161,11 @@ class FakeFlashClient implements FlipperClient {
   @override
   Future<void> disconnect() async {}
 
-  /// A refused write is the Flipper's answer, not a link that dropped, so the
-  /// upload does not wait for a session to come back.
+  /// The real one, so that a test cannot call something a lost link that
+  /// flipperlib would not.
   @override
-  bool isLinkDropError(Object e) => false;
+  bool isLinkDropError(Object e) => _real.isLinkDropError(e);
+  final _real = FlipperClient();
 
   /// Every chunked write arrives here. The first frame carries the path.
   @override
@@ -733,6 +744,108 @@ void main() {
     });
   });
 
+  // Almost no failed install said why on its span, and the only way to a reason
+  // was to read each one's log. #752.
+  group('an install that failed, on its span', () {
+    final files = {'update.fuf': 'manifest'};
+
+    /// Installs [archivePath] and returns what its transaction carried.
+    Future<SentryTransaction> spanOf(String archivePath) async {
+      final sent = await captureTransactions();
+      await flash(archivePath);
+      return sent.single;
+    }
+
+    test('says that the archive was empty', () async {
+      final span = await spanOf(archiveOf(const {}));
+
+      expect(span.status, 'internal_error');
+      expect(span.data['failure'], 'bad-archive');
+    });
+
+    test('says that the file is no archive', () async {
+      final span = await spanOf(fileOf('update.tgz', utf8Bytes('<html>')));
+
+      expect(span.data['failure'], 'bad-archive');
+    });
+
+    test('says that the manifest is missing', () async {
+      final span = await spanOf(archiveOf(const {'flipper.bin': 'image'}));
+
+      expect(span.data['failure'], 'bad-bundle');
+    });
+
+    test('says what ended the upload, without the text of it', () async {
+      client.writeThrows = TimeoutException('/ext/update/my-own-name.bin');
+
+      final span = await spanOf(archiveOf(files));
+
+      expect(span.status, 'internal_error');
+      expect(span.data['failure'], 'no-answer');
+      expect('${span.data}', isNot(contains('my-own-name')));
+    });
+
+    for (final (moment, happens) in <(String, void Function(Object))>[
+      (
+        'during the upload',
+        (e) => client
+          ..writeThrows = e
+          ..returns.add(false),
+      ),
+      ('at the start', (e) => client.updateThrows = e),
+    ]) {
+      test('does not count a disconnect the user asked for $moment', () async {
+        happens(StateError('Disconnected: disconnect requested'));
+
+        final span = await spanOf(archiveOf(files));
+
+        expect(span.status, 'cancelled');
+        expect(span.data['failure'], 'cancelled');
+        expect(
+          keptLevelOf(keptAbout('update failed').single),
+          KeptLevel.caught,
+        );
+      });
+    }
+
+    // Made before anything is caught, so it is the one failure `install`
+    // throws.
+    test('names a temp directory that cannot be made', () async {
+      final sent = await captureTransactions();
+      final archive = archiveOf(files);
+      final nowhere = io.Directory('${io.File(archive).parent.path}/gone');
+
+      await expectLater(
+        io.IOOverrides.runZoned(
+          () => flash(archive),
+          getSystemTempDirectory: () => nowhere,
+        ),
+        throwsA(isA<io.FileSystemException>()),
+      );
+
+      expect(sent.single.status, 'internal_error');
+      expect(sent.single.data['failure'], 'local-file');
+    });
+
+    test('is marked as a recovery when no Flipper was connected', () async {
+      client.connected = false;
+
+      final span = await spanOf(archiveOf(files));
+
+      expect(span.data['recovery'], true);
+      expect(span.data['failure'], 'bad-bundle');
+      expect(span.childSpans.single['data']['failure'], 'bad-bundle');
+    });
+
+    test('is not marked as one when it was', () async {
+      final span = await spanOf(archiveOf(files));
+
+      expect(span.status, 'ok');
+      expect(span.data, isNot(contains('recovery')));
+      expect(span.data, isNot(contains('failure')));
+    });
+  });
+
   // The button words these for the user and keeps them on the card, so what
   // counts as one is decided here. Against a server rather than a source that
   // throws: which failures a blocked network produces is the point. #687.
@@ -889,7 +1002,7 @@ void main() {
         await response.close();
       });
 
-      expect(outcome, isA<UpdateError>());
+      expect((outcome as UpdateError).failure.name, 'bad-download');
       expect(errorText(), l10n.firmwareErrorChecksum);
       expect(client.uploaded, isEmpty);
     });

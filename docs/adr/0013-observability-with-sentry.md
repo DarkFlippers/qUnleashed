@@ -360,10 +360,23 @@ recognises one; the third is what §6 names outright. What the recovery reports
 is which nonce sources existed and how many units of work the run had.
 
 It gained `trace.failed()`, which §2 did not anticipate: several of these
-return a failure instead of raising one - `FirmwareInstaller.install` is
-documented as never throwing - so without it every failed install would arrive
-as a successful transaction. A real duration with a false verdict is worse than
+return a failure instead of raising one - `FirmwareInstaller.install` answers
+with a state - so without it every failed install would arrive as a successful
+transaction. A real duration with a false verdict is worse than
 no transaction at all.
+
+**Amended 2026-12-26: a failed install says why** (#752). In the two weeks
+before it, `firmware.install` failed for reasons its span did not hold, and the
+only way to them was the log of each session, read one by one. `failure` is now
+a name from a fixed list, `InstallFailure`: `link-lost`, `no-answer`,
+`usb-write`, `flipper:<status>`, `recovery:<what>` and the rest, and `other` for
+an exception the list does not know yet. It is never the error's text, which can hold a
+file name or an address, so §6 has nothing to take out of it. `UpdateError` cannot
+be built without one, and a test holds the sentences of flipperlib it is read
+from to the ones flipperlib writes.
+An install ended by the user's own disconnect is `cancelled` and not a failure,
+and `recovery` marks one that ran as a DFU recovery, because the two fail for
+different reasons and were counted together.
 
 What is **not** an issue: an ordinary `LogService.error`. It carries a string,
 not the exception, and many are expected — a timeout, a dropped link. Those
