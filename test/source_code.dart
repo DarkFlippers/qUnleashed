@@ -1,6 +1,5 @@
-// Reads this app's native sources as text, for the guards on code no pull
-// request job compiles: `window_placement_guard_test.dart`,
-// `macos_renderer_guard_test.dart` and `ios_folder_picker_guard_test.dart`.
+// Reads this app's sources as text, for the guards on code no pull request job
+// compiles and on what no test can run.
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

@@ -5,6 +5,15 @@ import '../localization/l10n.dart';
 class NotificationCenter {
   NotificationCenter._();
   static final NotificationCenter instance = NotificationCenter._();
+
+  /// The drawable Android shows as a notification's icon.
+  static const String androidIcon = 'ic_notification';
+
+  /// The manifest's meta-data that names [androidIcon]. The comment there says
+  /// who reads it.
+  static const String androidIconMetaData =
+      'com.google.firebase.messaging.default_notification_icon';
+
   static const String _windowsAppName = 'qUnleashed';
   static const String _windowsAppUserModelId = 'com.darkflippers.qunleashed';
   static const String _windowsGuid = 'd3b5f2a1-7c4e-4b9a-9f1e-2a6c8d0e4f71';
@@ -24,7 +33,7 @@ class NotificationCenter {
     if (_initialized) return;
 
     final settings = InitializationSettings(
-      android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+      android: const AndroidInitializationSettings(androidIcon),
       iOS: DarwinInitializationSettings(
         requestAlertPermission: requestPermissions,
         requestBadgePermission: false,
