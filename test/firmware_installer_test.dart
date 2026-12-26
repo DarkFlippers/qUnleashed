@@ -66,6 +66,13 @@ class FakeFlashClient implements FlipperClient {
   final statAsked = <String>[];
   final md5Asked = <String, Duration>{};
 
+  /// What [storageBusy] answers, one per question, and false after them: a
+  /// file that something else in the app is sending.
+  final busy = <bool>[];
+
+  @override
+  bool get storageBusy => busy.isNotEmpty && busy.removeAt(0);
+
   /// Whether the Flipper is back, for each time the install waits for it.
   final returns = <bool>[];
 
@@ -621,12 +628,28 @@ void main() {
       // An answer can get lost on a link that is up, and the Flipper is then
       // free to take the file.
       test('uploads the file when only the answer was lost', () async {
+        final sent = await captureTransactions();
         client.md5Throws.add(TimeoutException('md5'));
 
         await flash(archiveOf(files));
 
         expect(client.statAsked.where((p) => p == image), hasLength(2));
         expect(client.uploaded, contains(image));
+        expect(client.started, isNotNull);
+        expect(sent.single.data['md5_failed'], 1);
+      });
+
+      // The file manager's upload holds the link, and the question waits
+      // behind it unsent. Restarting that Flipper would break the upload.
+      test('waits for a Flipper that is busy with another file', () async {
+        client
+          ..statThrows.addAll(List.filled(5, TimeoutException('stat')))
+          ..busy.addAll([true, true, true, true]);
+
+        await flash(archiveOf(files));
+
+        expect(client.statThrows, isEmpty, reason: 'asked past all five');
+        expect(client.uploaded, isNotEmpty);
         expect(client.started, isNotNull);
       });
 
@@ -643,6 +666,7 @@ void main() {
           hasLength(2),
           reason: 'once more, and no more',
         );
+        expect(client.made, isEmpty);
         expect(client.uploaded, isEmpty);
         expect(client.started, isNull);
         expect(errorText(), l10n.firmwareErrorNoAnswer);

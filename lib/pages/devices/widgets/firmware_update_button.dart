@@ -468,6 +468,11 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         ? widget.deviceVersion
         : null;
 
+    // Taken now, because a Flipper that reconnects during the install shows no
+    // version until it has said it, and the card replaces this State for that:
+    // an install that failed after it told nobody. #751.
+    final overlay = Overlay.of(context, rootOverlay: true);
+
     // Captured before the flash starts, and used for every report it makes:
     // the progress belongs to the Flipper being written, not to whichever one
     // the user is looking at by the time a frame of it arrives.
@@ -487,7 +492,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       final outcome = await (widget.install ?? FirmwareInstaller.install)(
         source: source,
         client: widget.client,
-        onState: (state) => _onState(target, state, reinstallOf: reinstallOf),
+        onState: (state) =>
+            _onState(target, state, reinstallOf: reinstallOf, overlay: overlay),
       );
       // The outcome decides this, not a prediction made at press time. It used
       // to be guarded on `_dfuOnly` read before the archive was fetched, but
@@ -581,6 +587,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     FlipperRef target,
     UpdateState state, {
     required String? reinstallOf,
+    required OverlayState overlay,
   }) {
     if (state is UpdateDownloadFailed) {
       state = UpdateDownloadFailed(state.host, reinstallOf: reinstallOf);
@@ -609,24 +616,26 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     } else {
       _tracker.clear(target);
     }
-    if (!mounted) return;
-    setState(() {
-      _inlineMessage = null;
-      _outcome = tracked ? null : state;
-    });
     final failure = switch (state) {
       UpdateDownloadFailed(:final host) => l10n.fwuDescDownloadFailed(host),
       UpdateError(:final message) => l10n.fwuFailed(message),
       _ => null,
     };
-    if (failure != null) {
-      QNotification.show(
-        context,
+    // Without this button too, unless the tracker holds it: that one is on the
+    // card of whichever button came after.
+    if (failure != null && overlay.mounted && (mounted || !tracked)) {
+      QNotification.showOn(
+        overlay,
         message: failure,
         type: QNotificationType.error,
         duration: const Duration(seconds: 6),
       );
     }
+    if (!mounted) return;
+    setState(() {
+      _inlineMessage = null;
+      _outcome = tracked ? null : state;
+    });
     // A notice rather than the description: the starting state lasts as long
     // as one command, and over BLE the install is reported done straight
     // after it.

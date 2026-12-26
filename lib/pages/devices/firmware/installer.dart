@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../services/connection/link_service.dart';
 import '../../../services/flipper_activity.dart';
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/guarded.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart' show kFirmwareTempPrefix;
@@ -163,6 +164,9 @@ class FirmwareInstaller {
       final remoteDir = '$_remoteRoot/${extracted.dirName}';
       _log('archive root: ${extracted.dirName}; remote dir: $remoteDir');
 
+      // Asked first, so that nothing below is sent to a Flipper that is busy
+      // with something else, or does not answer at all.
+      await _sizeOnFlipper(client, _remoteRoot);
       await _mkdirSafe(client, _remoteRoot);
       await _mkdirSafe(client, remoteDir);
 
@@ -691,11 +695,6 @@ class FirmwareInstaller {
     return TarDecoder().decodeBytes(tar, verify: true);
   }
 
-  /// How long the Flipper has to answer a question it answers at once when it
-  /// is free. Long, because it does one thing at a time, and a checksum it was
-  /// asked for earlier comes first.
-  static const Duration _answerLimit = Duration(seconds: 30);
-
   /// How many times in a row the connection may drop during the check of one
   /// file, and be back each time, before the install gives up.
   static const int _maxDrops = 3;
@@ -708,7 +707,7 @@ class FirmwareInstaller {
   /// little more was given up on, still computing. #751. This is about a
   /// quarter of the speed they are usually read at.
   static Duration _md5Limit(int size) =>
-      _answerLimit + Duration(seconds: size ~/ (64 * 1024));
+      Duration(seconds: 30 + size ~/ (64 * 1024));
 
   /// Whether [file] is on the Flipper at [path] already.
   ///
@@ -775,19 +774,21 @@ class FirmwareInstaller {
     }
   }
 
-  /// The size of the file at [path] on the Flipper, or null when there is
-  /// none: every file of a first install.
+  /// [sizeOnFlipper], asked once more when there is no answer: one can get lost
+  /// on a link that is up. Throws a [TimeoutException] when there is none to
+  /// the second either.
   ///
-  /// Asked twice before it throws, because an answer can get lost on a link
-  /// that is up.
+  /// A file that something else in the app is sending or reading holds the
+  /// link, and the question waits behind it unsent. That Flipper is busy and
+  /// not silent, so it is asked again for as long as that takes.
   static Future<int?> _sizeOnFlipper(FlipperClient client, String path) async {
-    Future<FlipperRpcBatch<StatResponse>> ask() =>
-        client.storageStat(StatRequest(path: path), timeout: _answerLimit);
-    try {
-      final batch = await ask().onError<TimeoutException>((_, _) => ask());
-      return batch.items.firstOrNull?.file.size;
-    } on FlipperRpcStorageNotExistException {
-      return null;
+    for (var unanswered = 0; ;) {
+      try {
+        return await sizeOnFlipper(client, path);
+      } on TimeoutException {
+        if (client.storageBusy) continue;
+        if (++unanswered == 2) rethrow;
+      }
     }
   }
 
