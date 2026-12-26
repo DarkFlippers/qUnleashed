@@ -867,12 +867,11 @@ void main() {
     // An install over USB waits for the cable, not for this session: one the
     // app made over Bluetooth while the Flipper was away. #750.
     test('calls it off for a USB install that waits for its cable', () async {
-      final installed = Completer<void>();
-      final running = client.activity.run(FlipperWork.firmwareUpdate, () async {
-        await links.awaitUsbReturn(usb('A'));
-        installed.complete();
-      });
       await reconnecting();
+      final running = client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => links.awaitUsbReturn(usb('A')),
+      );
 
       client.present = [usb('A')];
       client.plugged();
@@ -881,8 +880,7 @@ void main() {
 
       await dropped();
       client.reportSessions([connected(usb('A'))]);
-      await installed.future.timeout(const Duration(seconds: 5));
-      await running;
+      await running.timeout(const Duration(seconds: 5));
     });
 
     test('leaves a Bluetooth connect the user asked for', () async {
