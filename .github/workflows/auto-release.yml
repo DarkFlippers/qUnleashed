@@ -733,6 +733,7 @@ jobs:
     outputs:
       channel: ${{ steps.channel.outputs.channel }}
       version: ${{ steps.channel.outputs.version }}
+      whats-new: ${{ steps.whats-new.outputs.text }}
     needs:
       - build-android
       - build-linux
@@ -894,6 +895,27 @@ jobs:
 
           echo "body_path=$body_path" >> "$GITHUB_OUTPUT"
 
+      # Here and not in `google-play`, which holds access to Google Play and so
+      # reads nothing of the repository. No reason to hold a release back:
+      # without the text the build still goes up, and Play Console takes one by
+      # hand.
+      #
+      # No line of the text can be the delimiter: each is an entry, which starts
+      # with a bullet, or the line under them.
+      - name: Write "What's new" for Google Play
+        id: whats-new
+        continue-on-error: true
+        env:
+          CHANNEL: ${{ steps.channel.outputs.channel }}
+        run: |
+          text="$(.github/scripts/play_whats_new.py --channel "$CHANNEL")"
+          if [ -z "$text" ]; then
+            echo "::notice::Nothing in CHANGELOG.md is about Android yet, so Google Play shows no \"What's new\" for this build."
+            exit 0
+          fi
+          echo "$text"
+          printf 'text<<END\n%s\nEND\n' "$text" >> "$GITHUB_OUTPUT"
+
       - name: Write SHA256SUMS
         run: |
           .github/scripts/checksums.sh dist
@@ -1036,6 +1058,18 @@ jobs:
           echo "track=$track" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
+      # The upload fails on a folder that is not there, so it is named only when
+      # there is a text to put in it.
+      - name: Write "What's new" where the upload reads it
+        id: notes
+        if: ${{ needs.publish.outputs.whats-new != '' }}
+        env:
+          TEXT: ${{ needs.publish.outputs.whats-new }}
+        run: |
+          mkdir whatsnew
+          printf '%s' "$TEXT" > whatsnew/whatsnew-en-US
+          echo "directory=whatsnew" >> "$GITHUB_OUTPUT"
+
       - name: Download the App Bundle
         uses: actions/download-artifact@v4
         with:
@@ -1059,6 +1093,7 @@ jobs:
           releaseFiles: dist/*.aab
           tracks: ${{ steps.play.outputs.track }}
           releaseName: ${{ steps.play.outputs.name }}
+          whatsNewDirectory: ${{ steps.notes.outputs.directory }}
           status: completed
 
       - name: Say what was uploaded
