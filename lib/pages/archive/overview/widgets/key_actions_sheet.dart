@@ -333,10 +333,11 @@ class KeyActionsSheet {
   /// is no copy or it cannot be read.
   ///
   /// Null bytes come with the reason of the last read that ran, and with none
-  /// when nothing was there to read. The controller's field is looked at only
-  /// after its own read: until then it holds whatever the *previous* action
-  /// failed with, and a stale excuse on a fresh message is worse than no
-  /// excuse at all. #110.
+  /// when no read did: the copy is gone, and the Flipper is not connected or
+  /// does not have the key. [ArchiveController.lastFailure] is looked at only
+  /// after `readKeyBytes`, which clears it: until then it holds whatever the
+  /// *previous* action failed with, and a stale excuse on a fresh message is
+  /// worse than no excuse at all. #110.
   static Future<({List<int>? bytes, String? reason})> _readKey(
     ArchiveController controller,
     ArchiveKey k,
@@ -350,8 +351,8 @@ class KeyActionsSheet {
           return (bytes: await file.readAsBytes(), reason: null);
         }
       } on io.FileSystemException catch (e) {
-        // A file that is there and that the system will not open. Kept even
-        // when the Flipper has the key, because nothing on screen says so.
+        // Logged even when the Flipper's copy is used instead, because nothing
+        // on screen says that this one could not be read.
         LogService.warn('[Archive] local ${k.remotePath} unreadable: $e');
         reason = failureReason(e);
       }

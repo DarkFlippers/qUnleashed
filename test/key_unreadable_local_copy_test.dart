@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -20,21 +21,21 @@ import 'firmware_fixture.dart';
 import 'kept_lines.dart';
 import 'picker_fakes.dart';
 
-/// A key's local copy that is there and that the system may refuse to open
-/// (QUNLEASHED-5B): `exists()` says yes, and the read throws.
 const _localPath = 'local-copy/door.sub';
 
-/// What Windows says, in the language of the system.
-const _refused = 'Access is denied.';
+/// Windows' message for error 5. The real one is in the system's language.
+const _refused = 'Access is denied';
 
+/// A key's local copy, which the system refuses to open when it has no bytes:
+/// `exists()` says yes, and the read throws (QUNLEASHED-5B).
 class _LocalCopy implements io.File {
-  _LocalCopy(this._bytes);
+  _LocalCopy({this._bytes, this._gone = false});
 
-  /// Null for a copy the system will not open.
   final Uint8List? _bytes;
+  final bool _gone;
 
   @override
-  Future<bool> exists() async => true;
+  Future<bool> exists() async => !_gone;
 
   @override
   Future<Uint8List> readAsBytes() async =>
@@ -45,10 +46,12 @@ class _LocalCopy implements io.File {
         'Cannot open file',
       ));
 
-  // The sheet looks for coordinates before it opens.
+  // Not a FileSystemException, which the code under test takes for a refusal.
+  // The sheet does get here: it reads the copy as text for its coordinates
+  // before it opens, and takes any error for "none".
   @override
   dynamic noSuchMethod(Invocation invocation) =>
-      throw const io.FileSystemException('not faked');
+      throw UnsupportedError('${invocation.memberName} is not faked');
 }
 
 base class _Disk extends io.IOOverrides {
@@ -107,12 +110,8 @@ void main() {
     });
   });
 
-  void localCopy(String? content) {
-    io.IOOverrides.global = _Disk(
-      _LocalCopy(
-        content == null ? null : Uint8List.fromList(content.codeUnits),
-      ),
-    );
+  void localCopy(_LocalCopy copy) {
+    io.IOOverrides.global = _Disk(copy);
     addTearDown(() => io.IOOverrides.global = null);
   }
 
@@ -122,6 +121,15 @@ void main() {
     state: state,
     localPath: _localPath,
   );
+
+  /// Leaves an earlier action's failure behind, which is no reason for what
+  /// comes next, and takes the Flipper away.
+  Future<void> failOnceAndDisconnect() async {
+    flipper.content = null;
+    await archive.readKeyBytes(key(ArchiveKeyState.synced));
+    expect(archive.lastFailure, isNotNull, reason: 'premise');
+    flipper.isConnected = false;
+  }
 
   Future<void> choose(
     WidgetTester tester,
@@ -149,8 +157,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   }
 
-  // Each action that starts by reading the key: its label, what it was given
-  // to go on with, and the message it has for a key it could not read.
+  // The two actions that read a key's bytes, from either place: the label, the
+  // bytes it went on with, and its message for a key it could not read.
   final actions = <String, (String, String? Function(), String)>{
     'Download': (
       l10nGlobal.fmDownload,
@@ -171,7 +179,7 @@ void main() {
       in actions.entries) {
     group('$name, with a local copy that', () {
       testWidgets('opens, does not ask the Flipper', (tester) async {
-        localCopy('from the disk');
+        localCopy(_LocalCopy(bytes: ascii.encode('from the disk')));
         await choose(tester, label);
 
         expect(given(), 'from the disk');
@@ -180,7 +188,7 @@ void main() {
       });
 
       testWidgets('is refused, reads the key from the Flipper', (tester) async {
-        localCopy(null);
+        localCopy(_LocalCopy());
         await choose(tester, label);
 
         expect(given(), 'from the Flipper');
@@ -189,12 +197,8 @@ void main() {
       });
 
       testWidgets('is refused, says why with no Flipper', (tester) async {
-        localCopy(null);
-        // An earlier action's failure, which is not this one's reason.
-        flipper.content = null;
-        await archive.readKeyBytes(key(ArchiveKeyState.synced));
-        expect(archive.lastFailure, isNotNull, reason: 'premise');
-        flipper.isConnected = false;
+        localCopy(_LocalCopy());
+        await failOnceAndDisconnect();
         await choose(tester, label);
 
         expect(find.text('$failed: $_refused'), findsOneWidget);
@@ -206,7 +210,7 @@ void main() {
       testWidgets('is refused, says why when the Flipper has no such key', (
         tester,
       ) async {
-        localCopy(null);
+        localCopy(_LocalCopy());
         await choose(tester, label, state: ArchiveKeyState.local);
 
         expect(find.text('$failed: $_refused'), findsOneWidget);
@@ -219,27 +223,51 @@ void main() {
       testWidgets('is refused, says why the Flipper did not give it either', (
         tester,
       ) async {
-        localCopy(null);
+        localCopy(_LocalCopy());
         flipper.content = null;
         await choose(tester, label);
 
-        expect(find.textContaining('the card is gone'), findsOneWidget);
+        expect(
+          find.textContaining(RegExp('^$failed: .*the card is gone')),
+          findsOneWidget,
+        );
         expect(given(), isNull);
         await drainToast(tester);
         await closeDevice(tester, device);
       });
 
-      // On a screen that has moved on to the Flipper's copy nothing says that
-      // the local one is refused, so the log is where it is.
+      // The Flipper's copy is used and nothing on screen says that the local
+      // one was refused, so the log is the only record.
       testWidgets('is refused, keeps the error code in the log', (
         tester,
       ) async {
-        localCopy(null);
+        localCopy(_LocalCopy());
         await choose(tester, label);
 
         final line = keptAbout('local /ext/subghz/door.sub unreadable').single;
         expect(line, contains('errno = 5'));
         expect(keptLevelOf(line), KeptLevel.warning);
+        await closeDevice(tester, device);
+      });
+
+      testWidgets('is gone, reads the key from the Flipper', (tester) async {
+        localCopy(_LocalCopy(gone: true));
+        await choose(tester, label);
+
+        expect(given(), 'from the Flipper');
+        expect(keptAbout('unreadable'), isEmpty);
+        await closeDevice(tester, device);
+      });
+
+      testWidgets('is gone, gives no reason with no Flipper', (tester) async {
+        localCopy(_LocalCopy(gone: true));
+        await failOnceAndDisconnect();
+        await choose(tester, label);
+
+        expect(find.text(failed), findsOneWidget);
+        expect(keptAbout('unreadable'), isEmpty);
+        expect(given(), isNull);
+        await drainToast(tester);
         await closeDevice(tester, device);
       });
     });
