@@ -8,3 +8,4 @@
 - Connection: **An upload the Flipper refuses stops at once instead of sending the rest of the file** (by @mishamyte | PR #749)
 - Android: **Google Play says what is new in a build** (by @mishamyte | PR #754)
 - Firmware: **An install says when the Flipper stopped answering and what to do, instead of breaking off midway** (by @mishamyte | PR #756 | Closes #751)
+- Archive: **Download and Plotter no longer do nothing when a key's local copy cannot be opened** (by @mishamyte | PR #763 | Closes #761)
