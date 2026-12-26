@@ -2872,6 +2872,18 @@
   "@fwuReinstallConfirm": {
     "description": "Button that confirms installing the same firmware build again."
   },
+  "fwuBluetoothTitle": "Install over Bluetooth?",
+  "@fwuBluetoothTitle": {
+    "description": "Title of the question shown before a firmware install while the Flipper is connected over Bluetooth."
+  },
+  "fwuBluetoothOrCableMessage": "Over Bluetooth this usually takes about 35 minutes, with a USB cable about 10. To use a cable, plug the Flipper in, choose it in the list of devices and press the button again. Over Bluetooth, keep the Flipper close until everything is uploaded.",
+  "@fwuBluetoothOrCableMessage": {
+    "description": "Body of the question under fwuBluetoothTitle, on platforms where the Flipper can be connected with a USB cable. The list of devices is the card on the same page that has the Search row; a plugged-in Flipper gets a row of its own there. The button beside Cancel installs over Bluetooth."
+  },
+  "fwuBluetoothMessage": "This usually takes about 35 minutes. Keep the Flipper close until everything is uploaded.",
+  "@fwuBluetoothMessage": {
+    "description": "Body of the question under fwuBluetoothTitle on iPhone and iPad, where Bluetooth is the only connection to the Flipper, so no cable is mentioned."
+  },
   "fwuAlreadyOnFlipper": "Already on your Flipper, nothing to upload",
   "@fwuAlreadyOnFlipper": {
     "description": "Notice shown when every file of the firmware being installed is already on the Flipper's SD card with the same contents, so the update starts without uploading anything."

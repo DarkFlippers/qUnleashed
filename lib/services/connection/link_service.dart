@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 
+import '../flipper_activity.dart';
 import '../guarded.dart';
 import '../logging.dart';
 import '../telemetry/traced.dart';
@@ -1408,6 +1409,10 @@ class LinkService extends ChangeNotifier {
   /// permission is refused - the reconcile waits for the remembered Flipper
   /// again.
   ///
+  /// Not while a firmware is being installed: that install waits for the
+  /// Bluetooth session it runs on, and ends with it. The cable is taken after
+  /// it, if the connection has not come back. #750.
+  ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
   /// [_userDisconnectedKey] holds one key - so it would let go of a cable the
@@ -1415,6 +1420,7 @@ class LinkService extends ChangeNotifier {
   Future<void> _yieldToCable() async {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
+    if (_c.activity.running.contains(FlipperWork.firmwareUpdate)) return;
     await _refreshUsb();
     if (_yieldableBle() != id) return;
     final hold = _cliDown;

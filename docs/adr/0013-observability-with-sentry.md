@@ -353,6 +353,10 @@ through a fake that drops the link mid-stream rather than trusting that
 reading. It is counted before the controller's own notify throttle, which
 usually swallows the backwards step.
 
+**Amended 2026-12-26: a firmware install restarts more than once** (#750). Its
+uploads are `persistent`, and its span counts them through the `onRestart`
+callback, which misses none.
+
 **What is deliberately not attached**, because §6 governs this more than the
 types do: a build alias, an app alias and a MIFARE card's UID or keys. The
 first two are the user's own names for things and no pattern in `Scrub`

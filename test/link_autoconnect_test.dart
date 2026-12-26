@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/connection/device_settings.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/connection/link_service.dart';
+import 'package:qunleashed/services/flipper_activity.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -820,6 +821,24 @@ void main() {
       client.connectThrows = StateError('out of range');
       final entry = links.entries.firstWhere((e) => e.key == 'ble:b1');
       await expectLater(links.connect(entry), throwsStateError);
+    });
+
+    // The install runs on the session that is coming back. #750.
+    test('leaves the reconnect to a firmware install', () async {
+      final install = Completer<void>();
+      final running = client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => install.future,
+      );
+      await reconnecting();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+
+      expect(client.disconnects, isEmpty);
+      install.complete();
+      await running;
     });
 
     test('leaves a Bluetooth connect the user asked for', () async {
