@@ -196,8 +196,9 @@
         </provider>
 
         <!-- The icon of the pushes Firebase shows itself, which are the ones that
-             arrive while the app is in the background. flutter_foreground_task
-             reads it from here too: it takes an icon by the name of a meta-data.
+             arrive while the app is in the background. The service that keeps the
+             Bluetooth link takes its icon from here too, by this name, and has
+             none without it.
 
              Naming it here is also what keeps the file in a release build. The
              resource shrinker cannot see the name the Dart side gives. -->
