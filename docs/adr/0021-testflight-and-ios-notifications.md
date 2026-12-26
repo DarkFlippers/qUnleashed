@@ -39,9 +39,8 @@ published: Apple reviews it, for as long as that takes.
    to no topic for dev builds: TestFlight tells its testers itself. Firmware
    topics are shared.
 6. **That notification is sent by hand, by a workflow that asks the App Store
-   first.** It refuses while the App Store still has another version. Its link
-   is made from the repository variable `APP_STORE_ID`, the only place with the
-   app's App Store address.
+   first.** It refuses while the App Store still has another version. The
+   answer also gives the app's address there, so no other place holds it.
 
 ## Rejected alternatives (and why)
 
@@ -71,8 +70,5 @@ upload failed. `xcodebuild` signs the app anyway, and can send it.
   this app has none. So the script signs it with no identity first. Leaving that
   out gives a build that uploads and never gets a notification, so the script
   reads the finished signature before it sends anything.
-- The rule about order in [0020](0020-google-play-from-ci.md) holds here too:
-  within a version, Apple is reported to take only a number higher than the last
-  one.
 - No pull request builds iOS, so a mistake in this job is first seen on `main`.
   `testflight_test.sh` covers the script with stand-ins for Apple's tools.

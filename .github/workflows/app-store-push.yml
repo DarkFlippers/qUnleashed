@@ -22,22 +22,21 @@ jobs:
     timeout-minutes: 10
 
     steps:
-      # APP_STORE_ID is the one place that holds the app's App Store address.
+      # The answer also has the number that the app's App Store address is made
+      # of, so nothing else has to hold it.
       - name: Check that the App Store has it
+        id: store
         shell: bash
         env:
-          APP_STORE_ID: ${{ vars.APP_STORE_ID }}
           VERSION: ${{ inputs.version }}
         run: |
-          if [[ ! "$APP_STORE_ID" =~ ^[0-9]+$ ]]; then
-            echo "::error::Nothing sent: the repository variable APP_STORE_ID has to be the app's Apple ID, a number, from its App Information page in App Store Connect."
-            exit 1
-          fi
-          live="$(curl -fsS "https://itunes.apple.com/lookup?id=$APP_STORE_ID" | jq -r '.results[0].version // "nothing"')"
+          found="$(curl -fsS "https://itunes.apple.com/lookup?bundleId=com.darkflippers.qunleashed" | jq -r '.results[0] | "\(.version // "nothing") \(.trackId)"')"
+          live="${found% *}"
           if [[ "$live" != "$VERSION" ]]; then
-            echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here. If it has nothing at all, check APP_STORE_ID."
+            echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here."
             exit 1
           fi
+          echo "id=${found#* }" >> "$GITHUB_OUTPUT"
 
       - name: Checkout
         uses: actions/checkout@v7
@@ -55,7 +54,7 @@ jobs:
       - name: Send the push notification
         env:
           FCM_SERVICE_ACCOUNT_BASE64: ${{ secrets.FCM_SERVICE_ACCOUNT_BASE64 }}
-          APP_STORE_ID: ${{ vars.APP_STORE_ID }}
+          APP_STORE_ID: ${{ steps.store.outputs.id }}
           VERSION: ${{ inputs.version }}
         run: |
           python .github/scripts/notify_push.py app_release_ios \

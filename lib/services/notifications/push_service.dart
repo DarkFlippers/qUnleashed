@@ -627,9 +627,9 @@ class PushService {
   }
 
   Future<void> _showForeground(RemoteMessage message) async {
-    // iOS shows the notification itself, because [start] asked it to. One
-    // posted from here would be a second one.
-    if (defaultTargetPlatform == TargetPlatform.iOS) return;
+    // Apple's systems show the notification themselves, because [start] asked
+    // them to. One posted from here would be a second one.
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     // The same gate as `ConnectionNotificationService._show`, which carries
     // the reasoning. `start` recorded this answer; here it is read back.
     if (_permissions.isDenied(AppPermission.pushNotifications)) return;
@@ -651,10 +651,6 @@ class PushService {
               l10n.notificationChannelFirmwareUpdatesDescription,
           importance: Importance.high,
           priority: Priority.high,
-        ),
-        macOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
         ),
       ),
     );

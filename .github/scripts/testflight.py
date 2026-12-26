@@ -43,10 +43,8 @@ def run(*command, **options):
 def unpack(ipa, into):
     """The one app inside [ipa], unpacked."""
     run("unzip", "-q", ipa, "-d", into)
-    apps = list((into / "Payload").glob("*.app"))
-    if len(apps) != 1:
-        refuse(f"{ipa} has {len(apps)} apps in it, not one.")
-    return apps[0]
+    [app] = (into / "Payload").glob("*.app")
+    return app
 
 
 def check_numbers(app, version, number):
@@ -154,11 +152,8 @@ def main():
 
         # Looked at before it is sent: a number that has been uploaded once
         # cannot be used again.
-        signed = export(archive, "export", work, key)
-        ipas = list(signed.glob("*.ipa"))
-        if len(ipas) != 1:
-            refuse(f"Xcode wrote {len(ipas)} signed apps, not one.")
-        check_signed(unpack(ipas[0], work / "signed"), version, number)
+        [signed] = export(archive, "export", work, key).glob("*.ipa")
+        check_signed(unpack(signed, work / "signed"), version, number)
 
         export(archive, "upload", work, key)
     print(f"Sent {version} ({number}) to App Store Connect.")

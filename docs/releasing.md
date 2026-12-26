@@ -545,7 +545,6 @@ another key than the one in step 3, and it goes nowhere else.
 | `APP_STORE_CONNECT_KEY_P8` | secret | the whole text of the `.p8` file from step 3 |
 | `APP_STORE_CONNECT_KEY_ID` | variable | the Key ID from step 3 |
 | `APP_STORE_CONNECT_ISSUER_ID` | variable | the Issuer ID from step 3 |
-| `APP_STORE_ID` | variable | the app's **Apple ID**, a number, under App Information in App Store Connect |
 | `APPLE_TEAM_ID` | variable | the Team ID from step 1. **Add it last**: it is what turns the job on. |
 
 The next push to `main` that builds is the first real run. When its build is on
