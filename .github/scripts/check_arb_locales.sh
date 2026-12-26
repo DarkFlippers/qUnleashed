@@ -15,10 +15,9 @@
 #
 # ## Why anything has to be normalised
 #
-# Crowdin writes `@@locale` from its own language code and `crowdin.yml`'s
-# `languages_mapping` decides the filename, and the two are different
-# mechanisms: the mapping renames the file and never touches what is inside it.
-# Spanish is where that first showed. Crowdin has no plain `es` to choose - its
+# Crowdin writes `@@locale` from its own language id and names the file by its
+# two-letter code, and the two can differ. Spanish is where that
+# first showed. Crowdin has no plain `es` to choose - its
 # "Spanish" *is* `es-ES` - so `app_es.arb` comes back saying
 # `"@@locale": "es-ES"` and `gen-l10n` refuses the pair:
 #
@@ -31,10 +30,9 @@
 # underscores - `parserResult.toString().replaceAll('-', '_')`, in the
 # `AppResourceBundle(File)` factory in gen_l10n_types.dart, which is also where
 # the throw lives. So the comparison is `es-ES` against `es_ES`, and no
-# filename can produce a dashed left-hand side. Every hyphenated entry in
-# `crowdin.yml`'s `languages_mapping` is the same shape, the script subtag
-# `sr-Latn` among them - that file is the one place the list lives, and
-# Spanish is simply the first entry anybody enabled.
+# filename can produce a dashed left-hand side. Every hyphenated language id
+# is the same shape - `pt-BR`, `zh-CN`, `sr-CS` - and Spanish is simply the
+# first one anybody enabled.
 #
 # ## Where this runs
 #
@@ -61,8 +59,8 @@
 # two commits that cancel each other, nothing else in it. The rewrite moved to
 # Crowdin, to a Custom Post-Export Processor app that applies this same rule to
 # the export before the download - the rule above in JavaScript, kept in this
-# repository at `.github/crowdin/normalise_locale.js`. The mapping cannot do it
-# for the reason given there, and docs/adr/0016-the-translation-branch-has-one-owner.md
+# repository at `.github/crowdin/normalise_locale.js`. Naming the file otherwise
+# cannot do it, for the reason above, and docs/adr/0016-the-translation-branch-has-one-owner.md
 # is why the export is where it is fixed.
 #
 # --write stays as a hand lever: check_translation_sources.sh refuses a hand
@@ -72,11 +70,10 @@
 #
 # ## Why the filename wins, and why the key is kept
 #
-# The filename is already the decision: `crowdin.yml` chose it deliberately,
-# and its note explains that `gen-l10n` refuses a country-coded ARB unless the
-# base file for that language sits beside it - which is why the main variant of
-# every family keeps the bare code. So `app_es.arb` holding Crowdin's `es-ES`
-# Spanish is intended, and `@@locale` is the side that is wrong.
+# The filename is the one that can be right. `gen-l10n` refuses a country-coded
+# ARB unless the base file for that language sits beside it, so the main variant
+# of a language has to keep the bare code. So `app_es.arb` holding Crowdin's
+# `es-ES` Spanish is intended, and `@@locale` is the side that is wrong.
 #
 # Dropping the key would also build - `gen-l10n` falls back to the filename -
 # but it would retire the one mistake that check does catch, a file renamed by
@@ -119,7 +116,7 @@ fi
 shopt -s nullglob
 # Every `*.arb`, not `app_*.arb`: gen-l10n enumerates `arb-dir` with
 # `(\w+)\.arb$` and locale-checks whatever it finds, so a stray `es.arb` or a
-# one-character slip in crowdin.yml's mapping is a file it reads and this would
+# one-character slip in crowdin.yml's pattern is a file it reads and this would
 # not have looked at.
 files=("$dir"/*.arb)
 
