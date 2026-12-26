@@ -274,6 +274,35 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  // A Flipper that reconnects during the install shows no version until it has
+  // said it, so the button that was pressed is gone by the time the install
+  // fails. It ended without a word. #751.
+  testWidgets('another failure reaches the user after a reconnect too', (
+    tester,
+  ) async {
+    await show(tester, button());
+    await press(tester);
+    await show(tester, button(onFlipper: '-'));
+    await end(tester, const UpdateError('link lost', InstallFailure.linkLost));
+
+    expect(find.text(l10n.fwuFailed('link lost')), findsOneWidget);
+
+    await drainToast(tester);
+    await closeDevice(tester, device);
+  });
+
+  testWidgets('a disconnect the user asked for is not told as a failure', (
+    tester,
+  ) async {
+    await show(tester, button());
+    await press(tester);
+    await end(tester, const UpdateError('gone', InstallFailure.disconnected));
+
+    expect(find.text(l10n.fwuFailed('gone')), findsNothing);
+
+    await closeDevice(tester, device);
+  });
+
   // The changelog page hosts a second button over the card's, which stays
   // mounted under it. The card's failure is over once that one has installed
   // something, however it ended.

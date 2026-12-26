@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../services/connection/link_service.dart';
 import '../../../services/flipper_activity.dart';
+import '../../../services/exists_on_flipper.dart';
 import '../../../services/guarded.dart';
 import '../../../services/progress_throttle.dart';
 import '../../../services/storage/paths.dart' show kFirmwareTempPrefix;
@@ -131,6 +132,10 @@ class FirmwareInstaller {
     // firmware - and an unpacked bundle has no business sitting on disk for
     // it.
     FlipperDevice? awaitReturnOf;
+    // Read before the download: a connection that drops during it is waited
+    // for below. It used to turn the install into a recovery, which looked for
+    // a Flipper in DFU mode and found none.
+    final recovery = !client.isConnected;
     try {
       if (source.isRemote) onState(const UpdateFetching());
 
@@ -150,7 +155,7 @@ class FirmwareInstaller {
         );
       }
 
-      if (!client.isConnected) {
+      if (recovery) {
         // Noted here, so that a recovery is told from an install whether it
         // works or not. Its failures and an install's have nothing in common.
         trace.note('recovery', true);
@@ -163,8 +168,10 @@ class FirmwareInstaller {
       final remoteDir = '$_remoteRoot/${extracted.dirName}';
       _log('archive root: ${extracted.dirName}; remote dir: $remoteDir');
 
-      await _mkdirSafe(client, _remoteRoot);
-      await _mkdirSafe(client, remoteDir);
+      if (await _sizeOnFlipper(client, _remoteRoot) == null) {
+        await _makeFolder(client, _remoteRoot);
+      }
+      await _makeFolder(client, remoteDir);
 
       final files = extracted.files;
       String? manifestPath;
@@ -189,7 +196,7 @@ class FirmwareInstaller {
 
           onState(UpdateVerifying(fileIndex: i + 1, fileCount: files.length));
           checking.start();
-          final kept = await _remoteMatches(client, flipperPath, f.md5, trace);
+          final kept = await _isOnFlipper(client, flipperPath, f, trace);
           checking.stop();
           if (kept) {
             _log('keeping ${f.name}: md5 matches (${f.md5})');
@@ -201,16 +208,22 @@ class FirmwareInstaller {
           onState(
             UpdateUploading(0, fileIndex: i + 1, fileCount: files.length),
           );
-          await client.storageWriteChunked(
-            flipperPath,
-            f.data,
-            onProgress: (p) {
-              if (uploadThrottle.shouldEmit(p)) {
-                onState(
-                  UpdateUploading(p, fileIndex: i + 1, fileCount: files.length),
-                );
-              }
-            },
+          await _untilSent(
+            () => client.storageWriteChunked(
+              flipperPath,
+              f.data,
+              onProgress: (p) {
+                if (uploadThrottle.shouldEmit(p)) {
+                  onState(
+                    UpdateUploading(
+                      p,
+                      fileIndex: i + 1,
+                      fileCount: files.length,
+                    ),
+                  );
+                }
+              },
+            ),
           );
           uploaded++;
         }
@@ -229,7 +242,8 @@ class FirmwareInstaller {
       _log('starting update: $manifestPath');
       onState(UpdateStarting(alreadyOnFlipper: uploaded == 0));
       final target = client.bindCurrentSession().device;
-      await client.runUpdate(UpdateRequest(updateManifest: manifestPath));
+      final request = UpdateRequest(updateManifest: manifestPath);
+      await _ask(client, () => client.runUpdate(request));
 
       // Over USB the Flipper is followed through the install: it switches its
       // USB controller off to reboot into the updater, and the port coming
@@ -279,7 +293,10 @@ class FirmwareInstaller {
       } else {
         LogService.error(line);
       }
-      return _report(onState, UpdateError(e.toString(), failure));
+      return _report(
+        onState,
+        UpdateError(_messageFor(failure) ?? e.toString(), failure),
+      );
     } finally {
       try {
         tempDir.deleteSync(recursive: true);
@@ -300,6 +317,16 @@ class FirmwareInstaller {
     _log('${target.name} is back on the cable');
     return _report(onState, const UpdateDone());
   }
+
+  /// What the user can do about [failure], or null when it takes the error's
+  /// own words to say.
+  static String? _messageFor(InstallFailure failure) => switch (failure) {
+    InstallFailure.noAnswer => l10n.firmwareErrorNoAnswer,
+    InstallFailure.linkLost ||
+    InstallFailure.usbRemoved ||
+    InstallFailure.usbWrite => l10n.firmwareErrorLinkLost,
+    _ => null,
+  };
 
   /// Publishes [state] and hands it back, so a terminal state is named once
   /// rather than built twice.
@@ -683,57 +710,134 @@ class FirmwareInstaller {
     return TarDecoder().decodeBytes(tar, verify: true);
   }
 
-  static Future<bool> _remoteMatches(
+  /// How many times the connection may drop during one question, and be back
+  /// each time, before the install gives up.
+  static const int _maxDrops = 3;
+
+  /// Runs [request] again for as long as its time runs out before it is sent.
+  ///
+  /// A file that something else in the app is sending holds the link, and the
+  /// request waits behind it. That says nothing about the Flipper.
+  static Future<T> _untilSent<T>(Future<T> Function() request) async {
+    while (true) {
+      try {
+        return await request();
+      } on FlipperUnsentTimeoutException catch (e) {
+        _log('the link was busy, asking again: $e');
+      }
+    }
+  }
+
+  /// Asks the Flipper for something, again after each dropped connection that
+  /// came back, and [tries] times when no answer comes: one can get lost on a
+  /// link that is up.
+  ///
+  /// Throws when the Flipper does not answer, or the connection ended for
+  /// good, and nothing may be sent after that. A check that failed used to
+  /// count as "the file is not there", and the upload that followed went to a
+  /// Flipper that was not reading: it took no more than its buffers hold, the
+  /// write failed, and the install ended with a lost connection. #751.
+  static Future<T> _ask<T>(
+    FlipperClient client,
+    Future<T> Function() question, {
+    int tries = 2,
+  }) async {
+    for (var unanswered = 0, drops = 0; ;) {
+      try {
+        return await _untilSent(question);
+      } on TimeoutException {
+        if (++unanswered == tries) rethrow;
+      } catch (e) {
+        if (!client.isLinkDropError(e) || ++drops > _maxDrops) rethrow;
+        _log('the connection dropped, waiting for it: $e');
+        if (!await client.waitForRpcSession(client.reconnectWindow)) rethrow;
+      }
+    }
+  }
+
+  static Future<int?> _sizeOnFlipper(FlipperClient client, String path) =>
+      _ask(client, () => sizeOnFlipper(client, path));
+
+  /// Whether [file] is on the Flipper at [path] already.
+  ///
+  /// Compares the sizes first. That is answered at once, and what an upload
+  /// that broke off leaves behind is shorter than the file: its md5 is the
+  /// long wait that a retry does not need.
+  static Future<bool> _isOnFlipper(
     FlipperClient client,
     String path,
-    String localMd5,
+    _UpdateFile file,
+    TraceScope trace,
+  ) async {
+    final size = file.data.length;
+    try {
+      if (await _sizeOnFlipper(client, path) != size) return false;
+      final md5 = await _ask(
+        client,
+        () => _md5OnFlipper(client, path, size, trace),
+        tries: 1,
+      );
+      return md5 == file.md5;
+    } on FlipperRpcException catch (e) {
+      // Uploaded instead, so the install goes on. Per file at info, after
+      // ADR 0013's ruling on the archive sync's per-file md5 line; the
+      // count on the span is the tally.
+      _log('could not check $path, uploading it: $e');
+      return false;
+    }
+  }
+
+  /// The md5 of the [size] bytes at [path], or null when only the answer got
+  /// lost.
+  static Future<String?> _md5OnFlipper(
+    FlipperClient client,
+    String path,
+    int size,
     TraceScope trace,
   ) async {
     try {
       final batch = await client.storageMd5sum(
         Md5sumRequest(path: path),
-        timeout: const Duration(seconds: 60),
+        timeout: _md5Limit(size),
       );
-      final remote = (batch.items.isNotEmpty ? batch.items.first.md5sum : '')
-          .trim()
-          .toLowerCase();
-      return remote.isNotEmpty && remote == localMd5;
-    } on FlipperRpcStorageNotExistException {
-      // Not there yet: every file of a first install.
-      return false;
+      return batch.items.firstOrNull?.md5sum.trim().toLowerCase();
     } catch (e) {
-      // Uploaded instead, so the install goes on. Per file at info, after
-      // ADR 0013's ruling on the archive sync's per-file md5 line; the count
-      // on the span is the tally, and without it a check that timed out
-      // reads in `md5_ms` as one that was slow.
+      // So that a check that failed does not read in `md5_ms` as one that was
+      // slow.
       trace.count('md5_failed');
-      _log('md5 check $path failed, uploading it: $e');
-      return false;
+      if (e is! TimeoutException || e is FlipperUnsentTimeoutException) rethrow;
+      // A Flipper that answers this is free to take the file. One that does
+      // not has to be left alone, and this throws for it.
+      _log('md5 check $path was not answered: $e');
+      await _sizeOnFlipper(client, path);
+      return null;
     }
   }
+
+  /// How long the Flipper has to compute the md5 of [size] bytes.
+  ///
+  /// By the size, because the time is: it reads the whole file from its card,
+  /// 512 bytes at a time. The limit was a minute for any file, and a healthy
+  /// Flipper needs most of that for a build's resources - one that needed a
+  /// little more was given up on, still computing. #751.
+  static Duration _md5Limit(int size) =>
+      Duration(seconds: 30 + size ~/ (64 * 1024));
 
   /// Makes [path] on the device, tolerating the one failure that is not one.
   ///
   /// A directory that is already there is the ordinary case and says nothing.
-  /// Everything else - a read-only /ext, a full card, no card at all - is a
-  /// reason the upload two steps later fails with a confusing write error,
-  /// and the two used to be indistinguishable. #119.
-  static Future<void> _mkdirSafe(FlipperClient client, String path) async {
+  /// Everything else the Flipper can answer - a read-only /ext, a full card, no
+  /// card at all - is a reason the upload two steps later fails with a
+  /// confusing write error, and the two used to be indistinguishable. #119.
+  static Future<void> _makeFolder(FlipperClient client, String path) async {
     try {
-      await client.storageMkdir(MkdirRequest(path: path));
-    } catch (e) {
-      if (_alreadyExists(e)) return;
+      await _ask(client, () => client.storageMkdir(MkdirRequest(path: path)));
+    } on FlipperRpcStorageExistException {
+      return;
+    } on FlipperRpcException catch (e) {
       LogService.warn('$_tag could not create $path: $e');
     }
   }
-
-  /// Whether [error] is the firmware saying the directory is already there.
-  ///
-  /// Matched on the status text because that is how it arrives: flipperlib
-  /// classifies connection faults, not storage ones, so there is no type to
-  /// switch on here.
-  static bool _alreadyExists(Object error) =>
-      '$error'.contains('ERROR_STORAGE_EXIST');
 }
 
 class _UpdateFile {
