@@ -118,6 +118,11 @@ jobs:
       - name: Test Google Play's "What's new"
         run: .github/scripts/play_whats_new_test.sh
 
+      # Why: the script's own header. It runs on `main` only, and a build
+      # number can be sent to Apple once.
+      - name: Test the TestFlight upload
+        run: .github/scripts/testflight_test.sh
+
       # Why: the probe's own header. The only thing anywhere that runs the
       # generated engine, and it needs no Flutter.
       - name: Check the SubGHz seed-recovery engine

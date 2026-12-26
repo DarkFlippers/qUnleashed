@@ -1102,6 +1102,52 @@ jobs:
           NAME: ${{ steps.play.outputs.name }}
         run: echo "Sent $NAME to the Google Play track \`$TRACK\`. It is available there once Google has let it through." >> "$GITHUB_STEP_SUMMARY"
 
+  # The IPA this run built, signed and sent to TestFlight after `publish` -
+  # ADR 0021. A failure here leaves the GitHub release as it is, and re-running
+  # this job sends the same build.
+  #
+  # APPLE_TEAM_ID turns it on: until that is set, dev builds and releases both
+  # skip it. The setup is in docs/releasing.md, "TestFlight".
+  testflight:
+    name: Upload to TestFlight
+    needs:
+      - build-android
+      - build-macos
+      - publish
+    if: ${{ vars.APPLE_TEAM_ID != ''
+      && (needs.publish.outputs.channel == 'dev' || needs.publish.outputs.channel == 'release') }}
+    # One at a time, so that two runs do not both ask Apple for a certificate.
+    concurrency:
+      group: testflight
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets-macos
+          path: dist
+
+      - name: Sign the app and upload it
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ vars.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ vars.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          VERSION: ${{ needs.build-android.outputs.version-name }}
+          NUMBER: ${{ needs.build-android.outputs.version-code }}
+        run: python3 .github/scripts/testflight.py dist/*_ios_*.ipa "$VERSION" "$NUMBER"
+
+      - name: Say what was uploaded
+        env:
+          VERSION: ${{ needs.build-android.outputs.version-name }}
+          NUMBER: ${{ needs.build-android.outputs.version-code }}
+        run: echo "Sent $VERSION ($NUMBER) to TestFlight. It is available there once Apple has processed it." >> "$GITHUB_STEP_SUMMARY"
+
   assert-published:
     name: Assert the release published
     needs: publish
@@ -1126,9 +1172,10 @@ jobs:
           exit 1
 
       # The same argument one step down, for the jobs that hang off `publish`
-      # and gate on its `channel` output: `google-play`, `open-next-cycle`,
-      # `close-release-milestone` and `ensure-cycle-milestone`. They match
-      # literals, so a value matching none skips them all on a green run -
+      # and gate on its `channel` output: `google-play`, `testflight`,
+      # `open-next-cycle`, `close-release-milestone` and
+      # `ensure-cycle-milestone`. They match literals, so a value matching none
+      # skips them all on a green run -
       # and a skipped `open-next-cycle` is the expensive one, leaving `main`
       # red with no pull request to merge and nothing saying why.
       #
@@ -1145,7 +1192,7 @@ jobs:
         if: ${{ needs.publish.outputs.channel != 'dev'
           && needs.publish.outputs.channel != 'release' }}
         run: |
-          echo "::error::publish succeeded but its channel output is '${{ needs.publish.outputs.channel }}' - no post-publish job matches it, so the Google Play upload, the cycle opener and both milestone jobs skipped. The output wiring between derive_version.sh and publish.outputs.channel is broken."
+          echo "::error::publish succeeded but its channel output is '${{ needs.publish.outputs.channel }}' - no post-publish job matches it, so the Google Play and TestFlight uploads, the cycle opener and both milestone jobs skipped. The output wiring between derive_version.sh and publish.outputs.channel is broken."
           exit 1
 
   # Publishing a release breaks `main` on purpose: until pubspec names a

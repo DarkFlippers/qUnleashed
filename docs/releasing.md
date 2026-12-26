@@ -44,8 +44,8 @@ matter: they are how a submodule revision reaches a bug report at all.
 **Every push to `main` builds all five platforms and replaces one rolling
 prerelease tagged `dev`.** One tag, one link to bookmark, no history — the
 assets are overwritten each time. A push notification goes to the `app_dev`
-topic, and Google Play's closed track gets the same build - see
-[Google Play](#google-play).
+topic, and Google Play's closed track and TestFlight get the same build - see
+[Google Play](#google-play) and [TestFlight](#testflight).
 
 You do nothing for this. Three things worth knowing:
 
@@ -91,7 +91,9 @@ Four steps. The version is the only decision.
    tag push — `ci.yml` triggers on a push to `main` and on pull requests only.
    It also **closes the milestone named after the released version**, if one
    is open — see [Milestones](#milestones) — and **sends the App Bundle to
-   Google Play** — see [Google Play](#google-play).
+   Google Play and the iOS app to TestFlight** — see
+   [Google Play](#google-play) and [TestFlight](#testflight). iPhones hear
+   about it later, [when the App Store has it](#telling-iphones-about-a-release).
 4. **Open the next cycle immediately.** The release run opens a draft pull
    request that bumps `pubspec.yaml` and resets the changelog; set the version
    and merge it. This is not optional — see below.
@@ -478,6 +480,77 @@ who changes source has to uninstall first. It can be replaced with ours only
    what a dev build does while Google reviews a release - ADR 0020,
    Consequences.
 
+## TestFlight
+
+Every build that is published on GitHub is also sent to TestFlight, dev builds
+and releases, by the `testflight` job. It signs the IPA of the same run, so the
+build number is the one every other platform has. The IPA on GitHub stays
+unsigned.
+
+**Until the setup below is done the job is skipped, for releases too.** After
+that, a failure turns the run red and leaves the GitHub release alone. Fix what
+the job says and choose **Re-run failed jobs**: it sends the same build.
+
+- A build shows in App Store Connect after Apple has processed it, which can
+  take an hour. Internal testers then get it at once. External testers get the
+  first build of each version only after a beta review.
+- **Tag a release after the dev build of its commit is done, and before the next
+  push**, as for [Google Play](#google-play): Apple is reported to refuse a
+  number lower than the last one within a version.
+- Sending a release to the App Store is done by hand in App Store Connect:
+  choose the build under the new version and submit it.
+
+The reasons are in [ADR 0021](adr/0021-testflight-and-ios-notifications.md).
+
+### Setting it up, once
+
+It needs a paid Apple Developer account, and its Account Holder.
+
+**1. The app's identifier**, on
+[developer.apple.com](https://developer.apple.com/account/resources/identifiers/list):
+Identifiers → + → App IDs → App. Bundle ID: Explicit,
+`com.darkflippers.qunleashed`. Turn on **Push Notifications** in the list below
+it. The Team ID is on the Membership details page.
+
+**2. The app**, in [App Store Connect](https://appstoreconnect.apple.com): Apps →
++ → New App → iOS, with that Bundle ID. Apple refuses an upload for an app that
+is not there yet. Then add the testers under TestFlight.
+
+**3. The key for uploads**, in App Store Connect: Users and Access →
+Integrations → App Store Connect API → Team Keys → +. Access: **Admin**, because
+Xcode's cloud signing is refused to a lower role. The `.p8` file can be
+downloaded once. The Key ID is beside the key, the Issuer ID above the list.
+
+**4. Notifications.** On developer.apple.com: Keys → +, turn on **Apple Push
+Notifications service (APNs)** for both Sandbox and Production, and download the
+`.p8`. Then in the [Firebase console](https://console.firebase.google.com):
+Project settings → Cloud Messaging → the iOS app → **APNs Authentication Key** →
+Upload, with the Key ID and the Team ID. This is another key than the one in
+step 3, and it goes nowhere else.
+
+**5. GitHub**: Settings → Secrets and variables → Actions.
+
+| Name | Kind | Value |
+|---|---|---|
+| `APP_STORE_CONNECT_KEY_P8` | secret | the whole text of the `.p8` file from step 3 |
+| `APP_STORE_CONNECT_KEY_ID` | variable | the Key ID from step 3 |
+| `APP_STORE_CONNECT_ISSUER_ID` | variable | the Issuer ID from step 3 |
+| `APP_STORE_ID` | variable | the app's **Apple ID**, a number, under App Information in App Store Connect |
+| `APPLE_TEAM_ID` | variable | the Team ID from step 1. **Add it last**: it is what turns the job on. |
+
+The next push to `main` that builds is the first real run.
+
+### Telling iPhones about a release
+
+Android gets a notification about a release from the release run. iPhones get
+theirs when the version is in the App Store, and somebody has to send it:
+Actions → **App Store release notification** → Run workflow, with the version.
+It asks the App Store first and sends nothing while the App Store has another
+version. A tap opens the app's page in the App Store.
+
+iPhones get no notification about dev builds of the app, because TestFlight
+sends its own. Firmware notifications are the same on both.
+
 ## Building locally with the things CI has
 
 CI passes a set of `--dart-define`s from its own secrets — the map key, the
@@ -648,7 +721,8 @@ manifest does not describe the required reason APIs the app uses. It is not a
 warning and not a review note - it happens before a human sees the build.
 
 Nothing in this project can see that gate. No job on a pull request builds iOS,
-the release job builds unsigned, and the first machine that checks is Apple's.
+the release job builds unsigned, and the first machine that checks is Apple's,
+when the `testflight` job uploads.
 `test/privacy_manifest_test.dart` stands in for it and is the reason to read
 this section before changing the file.
 
@@ -668,7 +742,7 @@ the App Privacy answers in App Store Connect. What is declared today:
 | | |
 |---|---|
 | Crash data, performance data, other diagnostic data | Sentry, once the user has allowed it, with one switch that turns it off ([ADR 0013](adr/0013-observability-with-sentry.md) §1). `tracesSampleRate` is 1.0. Not linked to an identity and not used for tracking: there are no accounts and `sendDefaultPii` is false (§6.1). |
-| Device id | Sentry's installation id, once the user has allowed reports (§6.1), and Firebase's, which `firebase_core` init alone sends, plus the FCM token if iOS ever gains a push entitlement - it has none today, and no `remote-notification` background mode either, so no APNs token can be issued. |
+| Device id | Sentry's installation id, once the user has allowed reports (§6.1), and Firebase's, which `firebase_core` init alone sends, plus the FCM token of a signed build, which is what a notification is sent to. |
 | **Coarse location, not declared: decide before the next upload** | Sentry derives a city from the address a report comes from (§6.3). Google Play is told; this manifest and the App Privacy answers are not. |
 | **Precise location, deliberately absent** | The app reads location and never sends it. §6.2's scrubber replaces decimal coordinates of four or more places before any event leaves - deliberately narrow, and its own dartdoc says what that misses - and §6.4 masks `FlutterMap` in the replay for exactly this reason. Declaring it would be a false statement in the stricter direction. |
 
@@ -687,7 +761,7 @@ and no Apple text promises it covers them.
 
 | Category | Reason | Why |
 |---|---|---|
-| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Conservative, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app has no entitlements file at all. |
+| `UserDefaults` | `CA92.1` | `flutter_foreground_task` and `universal_ble` both reach `UserDefaults.standard` and ship no declaration of their own. Conservative, and the only one of the three with a named cause this project can watch. `CA92.1` and not `1C8F.1`, which is for an App Group: this app is in none. |
 | `SystemBootTime` | `35F9.1` | The engine declares `35F9.1` itself, and `sentry_flutter` wraps a Cocoa SDK with its own manifest; this entry is conservative cover for both. The call this repository owns is `lib/modules/cpp/hardnested/util_posix.c`, and it is declared **in the pod's manifest**, not this one, because that is the framework it lands in. |
 | `FileTimestamp` | `C617.1` | Every first-party `File.stat()` and `lastModified()` read goes through `dart:io`, so the symbol is in `Flutter.framework` - which declares this category itself, with `0A2A.1` and `C617.1`. Declared here as well, conservatively. `C617.1` covers metadata of files in the app container; `DDA9.1` was rejected because it forbids sending anything derived off-device, which a log line cannot promise. `0A2A.1` is not available to an app - Apple allows it only to third-party SDKs, which is how the engine declares it and this app may not. |
 
@@ -745,7 +819,7 @@ Honest list, so nobody waits for something that is not coming.
 
 | | |
 |---|---|
-| TestFlight | Nothing uploads to it. ADR 0014 is shaped for it; the job does not exist. Google Play [has one](#google-play). |
+| The App Store | A release reaches TestFlight by itself, once [that is set up](#testflight). Sending it to review, and [telling iPhones](#telling-iphones-about-a-release) when it is out, is done by hand. |
 | The *decision* in the version bump after a release | `open-next-cycle` proposes a minor bump and opens the pull request; which digit moves is still a person's call (fact 2). |
 | Release commits in the submodules | Each Sentry release gets the app's commits automatically. [ADR 0013](adr/0013-observability-with-sentry.md) §3 wants flipperlib's and dartufbt's too, so a suspect commit can be found in a submodule; they go as event tags today, not as release commits. |
 | winget | [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §7: the first submission to `microsoft/winget-pkgs` is a manual pull request, and the `komac update` step that follows each stable release needs a classic token with `public_repo` and a fork of `winget-pkgs`. Neither exists yet. |
@@ -765,7 +839,10 @@ Honest list, so nobody waits for something that is not coming.
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
 | `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries of the changelog that fit and are about Android. Its tests are beside it. |
-| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |
+| `.github/scripts/testflight.py` | Signs the iOS app a run built and sends it to TestFlight. Its tests are beside it, with stand-ins for Apple's tools. |
+| `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play and TestFlight uploads, the cycle opener and the two milestone jobs. |
+| `.github/workflows/app-store-push.yml` | The notification that tells iPhones a version is in the App Store. Started by hand. |
+| `ios/Runner/Runner.entitlements` | What a signed iOS build may do: receive notifications. Set in `ios/Flutter/Release.xcconfig`, and read by `testflight.py`. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
 | `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
 | `windows/packaging/launcher.cs` | The one Windows download's own code: started with a `/` switch it runs the setup inside it with the same switches, started with `--update` it unpacks the app into a folder it removes afterwards and runs it - the in-app update's window - and otherwise it unpacks the app and runs it. Winget and the smoke test rely on the first, the in-app update on the second - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) §5 and §9. `windows_launcher_test.ps1` tests the second and the third over a stand-in for the app, on every pull request and in the release job before the build. |

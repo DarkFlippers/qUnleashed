@@ -21,15 +21,32 @@ import 'push_intent.dart';
 class PushTopics {
   static const appRelease = 'app_release';
   static const appDev = 'app_dev';
+
+  /// A new version of the app, for iPhones: sent once the App Store has it,
+  /// so later than [appRelease], and it leads there. ADR 0021.
+  static const appReleaseIos = 'app_release_ios';
   static const unlRelease = 'unl_release';
   static const ofwRelease = 'ofw_release';
   static const unlDev = 'unl_dev';
   static const ofwDev = 'ofw_dev';
 
-  static const app = [appRelease];
+  static List<String> get app => [
+    defaultTargetPlatform == TargetPlatform.iOS ? appReleaseIos : appRelease,
+  ];
   static const release = [unlRelease, ofwRelease];
   static const dev = [unlDev, ofwDev];
-  static const all = [...app, appDev, ...release, ...dev];
+
+  /// Whether there is a topic for the app's dev builds. Not on iOS, where
+  /// TestFlight tells its testers about a build itself.
+  static bool get hasAppDev => defaultTargetPlatform != TargetPlatform.iOS;
+
+  /// Every topic this platform uses. One that is not here is never subscribed.
+  static List<String> get all => [
+    ...app,
+    if (hasAppDev) appDev,
+    ...release,
+    ...dev,
+  ];
 }
 
 class PushService {
@@ -369,7 +386,7 @@ class PushService {
     );
   }
 
-  /// Brings the six topic subscriptions in line with [active], and reports
+  /// Brings the topic subscriptions in line with [active], and reports
   /// rather than throws when one of them will not go through.
   ///
   /// [subscribe] and [unsubscribe] are parameters for the reason
@@ -610,6 +627,9 @@ class PushService {
   }
 
   Future<void> _showForeground(RemoteMessage message) async {
+    // iOS shows the notification itself, because [start] asked it to. One
+    // posted from here would be a second one.
+    if (defaultTargetPlatform == TargetPlatform.iOS) return;
     // The same gate as `ConnectionNotificationService._show`, which carries
     // the reasoning. `start` recorded this answer; here it is read back.
     if (_permissions.isDenied(AppPermission.pushNotifications)) return;
@@ -632,7 +652,6 @@ class PushService {
           importance: Importance.high,
           priority: Priority.high,
         ),
-        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
         macOS: DarwinNotificationDetails(
           presentAlert: true,
           presentSound: true,
