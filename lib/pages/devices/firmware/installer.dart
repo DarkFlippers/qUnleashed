@@ -212,6 +212,11 @@ class FirmwareInstaller {
             () => client.storageWriteChunked(
               flipperPath,
               f.data,
+              // A build's resources take longer over Bluetooth than the
+              // connection lasts for many, and one restart was all they had:
+              // the second drop ended the install. #750.
+              persistent: true,
+              onRestart: () => trace.count('restarts'),
               onProgress: (p) {
                 if (uploadThrottle.shouldEmit(p)) {
                   onState(

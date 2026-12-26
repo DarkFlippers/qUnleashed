@@ -216,7 +216,9 @@ What happens when the link drops mid-transfer is described in the docs of
 `storageReadChunked` and `storageWriteChunked` in `storage.dart`, and the wait
 they share at `_restoredForRestart`: once the automatic reconnect restores the
 session, an upload restarts and a download goes on from the window it
-lost - once each, within the reconnect's own deadline.
+lost - once each, within the reconnect's own deadline. A `persistent` upload,
+which a firmware install's are, restarts after every drop until three restarts
+in a row have got no further into the file.
 
 ## 8. Error handling
 

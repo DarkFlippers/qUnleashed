@@ -117,7 +117,9 @@ there and why it was the first thing scheduled.
 - **Auto-reconnect is on** (`autoReconnect = true`, `reconnectSettle` 600 ms),
   and once the session is restored a chunked upload restarts and a chunked
   download resumes from the window it lost - once each
-  (`client/api/storage.dart`). Code that assumes a transfer runs once is wrong.
+  (`client/api/storage.dart`), or for a `persistent` upload, which a firmware
+  install's are, for as long as it gets further. Code that assumes a transfer
+  runs once is wrong.
 - **The request queue is ordered and its flags are load-bearing** — `priority`,
   `seq`, `interleavable`, `holdsTxUntilAnswer`. Do not reorder or drop them to
   make something simpler.

@@ -74,6 +74,10 @@ class FakeFlashClient implements FlipperClient {
   /// How many writes wait behind another and run out of time unsent.
   int writesUnsent = 0;
 
+  /// How many writes lose their link after their first frame, before one goes
+  /// through.
+  int writeDrops = 0;
+
   /// How long each md5 check and each write takes to be answered.
   Duration md5Takes = Duration.zero;
   Duration writeTakes = Duration.zero;
@@ -225,7 +229,11 @@ class FakeFlashClient implements FlipperClient {
       throw FlipperUnsentTimeoutException('queued');
     }
     await Future<void>.delayed(writeTakes);
+    final drops = writeDrops > 0;
+    if (drops) writeDrops--;
+    var frames = 0;
     await body((frame) async {
+      if (drops && ++frames > 1) throw StateError('BLE transport closed');
       if (frame.hasStorageWriteRequest()) {
         final path = frame.storageWriteRequest.path;
         if (!folders.contains(path.substring(0, path.lastIndexOf('/')))) {
@@ -838,6 +846,22 @@ void main() {
         expect(client.started, isNotNull);
         expect(sent.single.data, isNot(contains('recovery')));
       });
+    });
+
+    // One restart was all an upload had, so the second drop ended the install.
+    // Half an hour over Bluetooth is long enough for more than one. #750.
+    test('goes on after more than one lost connection in a file', () async {
+      final sent = await captureTransactions();
+      client
+        ..writeDrops = 3
+        ..returns.addAll([true, true, true]);
+
+      await flash(archiveOf({'update.fuf': 'x' * 4096}));
+
+      expect(client.returns, isEmpty, reason: 'waited for it three times');
+      expect(client.started, isNotNull);
+      expect(sent.single.status, 'ok');
+      expect(sent.single.data['restarts'], 3);
     });
 
     test('still says how far it got when an upload fails', () async {

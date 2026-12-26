@@ -14,6 +14,7 @@ import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'firmware_fixture.dart';
+import 'kept_lines.dart';
 
 /// Installing the build that is already on the Flipper again. #614.
 ///
@@ -252,6 +253,7 @@ void main() {
     testWidgets('installs nothing when the button has gone by the answer', (
       tester,
     ) async {
+      recordKeptLines();
       final shown = ValueNotifier(true);
       addTearDown(shown.dispose);
       await tester.pumpWidget(button(install: neverCalled, shown: shown));
@@ -265,6 +267,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(installs, 0);
+      expect(keptAbout('nothing was installed'), hasLength(1));
       expect(tester.takeException(), isNull);
       await closeDevice(tester, device);
     });

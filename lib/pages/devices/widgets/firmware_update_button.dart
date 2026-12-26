@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../../../services/connection/device_settings.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../components/config.dart';
@@ -303,7 +304,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
   }
 
-  /// Starts the install, after [confirm] says yes when there is one.
+  /// Starts the install, after [confirm] says yes - or, without one, after
+  /// [_confirmBluetooth] does.
   ///
   /// The question is asked inside the guard, so the guard holds for as long as
   /// the question is open.
@@ -314,13 +316,50 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (_inProgress || _starting) return;
     setState(() => _starting = true);
     try {
-      if (confirm != null && (!await confirm() || !mounted)) return;
+      if (!await (confirm ?? _confirmBluetooth)()) return;
+      if (!mounted) {
+        // Said for the reason a dropped file pick is, in [_startUpdate]: the
+        // card replaces this State when the Flipper reconnects or a new
+        // version arrives, and the question stays open over that.
+        LogService.warn(
+          '[Firmware] the button was gone before its question was answered; '
+          'nothing was installed',
+        );
+        return;
+      }
       await _startUpdate(fromFile: fromFile);
     } finally {
       // Only when still mounted: nothing reads _starting once the State is
       // gone, and setState after dispose throws.
       if (mounted) setState(() => _starting = false);
     }
+  }
+
+  /// Asks before an install over Bluetooth, with what a cable would save.
+  ///
+  /// The times are what installs took in reports. Of those that uploaded a
+  /// whole build, half were through in 36 minutes over Bluetooth, which ends
+  /// with the last file, and in 11 over USB, which includes the update itself.
+  /// Where there is no USB, what is left to say is to keep the Flipper close.
+  /// #750.
+  ///
+  /// The way to the cable goes through the list of devices, because a Flipper
+  /// that is plugged in while it is connected over Bluetooth stays on that
+  /// until the user chooses the other one.
+  ///
+  /// Not asked by [_confirmReinstall], which has a question of its own and
+  /// usually has nothing to upload.
+  Future<bool> _confirmBluetooth() async {
+    if (widget.client.connectedDevice?.isBle != true) return true;
+    return QConfirmDialog.show(
+      context,
+      title: l10n.fwuBluetoothTitle,
+      message: DeviceSettings.usbSupported
+          ? l10n.fwuBluetoothOrCableMessage
+          : l10n.fwuBluetoothMessage,
+      confirmLabel: l10n.commonInstall,
+      destructive: false,
+    );
   }
 
   /// Installs the selected channel's build again, once asked - offered only

@@ -4,6 +4,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 
+import '../flipper_activity.dart';
 import '../guarded.dart';
 import '../logging.dart';
 import '../telemetry/traced.dart';
@@ -874,12 +875,17 @@ class LinkService extends ChangeNotifier {
       }
       if (left || backOnAnotherPort(sessions)) result.complete();
     });
+    _awaitingUsbReturn++;
     try {
       await result.future;
     } finally {
+      _awaitingUsbReturn--;
       await sub.cancel();
     }
   }
+
+  /// How many installs wait in [awaitUsbReturn].
+  int _awaitingUsbReturn = 0;
 
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
@@ -1408,6 +1414,14 @@ class LinkService extends ChangeNotifier {
   /// permission is refused - the reconcile waits for the remembered Flipper
   /// again.
   ///
+  /// A reconnect is left alone while the app is busy with a Flipper
+  /// ([FlipperActivity]): an install or a file transfer waits for that session
+  /// to come back, and calling it off would end the work. The cable is taken
+  /// once the reconnect has given up. An install over USB that waits for its
+  /// Flipper on the cable ([awaitUsbReturn]) is the exception: there the cable
+  /// is what the reconnect would keep out. So is the remembered dial, which no
+  /// work runs on. #750.
+  ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
   /// [_userDisconnectedKey] holds one key - so it would let go of a cable the
@@ -1415,6 +1429,11 @@ class LinkService extends ChangeNotifier {
   Future<void> _yieldToCable() async {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
+    if (_rememberedDial != id &&
+        _awaitingUsbReturn == 0 &&
+        _c.activity.running.isNotEmpty) {
+      return;
+    }
     await _refreshUsb();
     if (_yieldableBle() != id) return;
     final hold = _cliDown;

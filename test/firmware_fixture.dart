@@ -182,7 +182,8 @@ void resetFirmwareState() {
 ///    which is not the state most cases are after - so [arriveWithDevice]
 ///    takes an `info` map and publishes it; a caller who wants the loading
 ///    state passes `info: const {}`.
-///  * **`connectedDevice` stays null on purpose.** It is what
+///  * **`connectedDevice` is null unless a case sets it**, and one may only
+///    once the controller is built. It is what
 ///    `DeviceInfoWatchService._runCollection` reads on its first line, and a
 ///    null parks the whole collection cycle there - no RPC burst, no battery
 ///    timer, nothing for the binding's pending-timer check to find. The
@@ -415,8 +416,12 @@ class FakeFlipperClient with FlipperRpcFake implements FlipperClient {
   /// `DeviceController` reads it once in its constructor, and
   /// `DeviceInfoWatchService` reads it on the first line of its collection
   /// cycle. See this class's doc for what that buys and what it costs.
+  ///
+  /// Settable for what reads it later, like the firmware button for the kind
+  /// of connection it has. Safe after the controller is built, and with
+  /// [arriveQuietly], which starts no collection cycle.
   @override
-  FlipperDevice? get connectedDevice => null;
+  FlipperDevice? connectedDevice;
 
   /// Never anything on it. `DeviceController` subscribes in its constructor
   /// and only notifies on an event, so an empty stream is the whole contract.

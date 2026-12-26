@@ -826,22 +826,10 @@ class FileManagerController extends ChangeNotifier {
   /// of more than one file it is normally a child span of [_traceBatch]'s
   /// transaction; that method says when it is not.
   ///
-  /// **A restart shows as progress going backwards.** `autoReconnect` is on,
-  /// and when the link drops `client/api/storage.dart` waits for the session
-  /// and starts the upload again from offset 0 - **exactly once**, because the
-  /// firmware opens the file with CREATE_ALWAYS so a restart from zero is
-  /// safe. It drives `onProgress` from `offset / total`, so the fall-back is
-  /// visible here; within an attempt progress only rises. The restart is not
-  /// announced through the callback, so this is the only signal on the app's
-  /// side, and `test/transfer_restart_count_test.dart` drives the real library
-  /// rather than trusting that reading.
-  ///
-  /// Counted at the callback, before anything the caller does with the value.
-  /// The progress a *screen* sees is throttled and reset between jobs, so
-  /// nothing watching it could tell a restart from an ordinary finish - which
-  /// is the wrong-reason pass that test records having been fixed. It also
-  /// under-counts when the drop lands before the first `onProgress` of the
-  /// first attempt, since the high-water mark is still zero.
+  /// `restarts` is the library's own count: `autoReconnect` is on, and when the
+  /// link drops `client/api/storage.dart` waits for the session and starts the
+  /// upload again from offset 0, once. A screen cannot tell that from its
+  /// progress, which is throttled and reset between jobs.
   ///
   /// The path is noted and the scrubber earns its keep on it: `/ext/nfc/Office
   /// badge.nfc` arrives with the filename replaced, leaving the directory and
@@ -860,16 +848,12 @@ class FileManagerController extends ChangeNotifier {
     // of the same releases.
     final link = _client.bindCurrentSession().device?.link;
     if (link != null) trace.note('link', link.name);
-    var highWater = 0.0;
     try {
       await _client.storageWriteChunked(
         remotePath,
         data,
-        onProgress: (p) {
-          if (p < highWater) trace.count('restarts');
-          highWater = p;
-          onProgress(p);
-        },
+        onProgress: onProgress,
+        onRestart: () => trace.count('restarts'),
         isCancelled: () => t.cancelled,
       );
       return true;
