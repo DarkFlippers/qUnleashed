@@ -7,7 +7,6 @@ import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
-import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
@@ -55,6 +54,9 @@ class FakeFlashClient implements FlipperClient {
   /// Raised instead of answering any md5 check, when set: the check itself
   /// failing, as opposed to the file not being there.
   Object? md5Throws;
+
+  /// Whether the Flipper is back, for each time the install waits for it.
+  final returns = <bool>[];
 
   /// Raised instead of taking any write, when set.
   Object? writeThrows;
@@ -129,6 +131,12 @@ class FakeFlashClient implements FlipperClient {
     return const [];
   }
 
+  @override
+  Duration get reconnectTimeout => const Duration(seconds: 90);
+
+  @override
+  Future<bool> waitForRpcSession(Duration timeout) async => returns.removeAt(0);
+
   /// `callRpc` is a method on the client rather than an extension, so unlike
   /// the storage and system API it does not route through `callRpcFrames` by
   /// itself. Picking the items out of the frames is all the real one adds.
@@ -153,13 +161,11 @@ class FakeFlashClient implements FlipperClient {
   @override
   Future<void> disconnect() async {}
 
-  /// What [isLinkDropError] answers. Off, a failed write is the Flipper's
-  /// answer and not a link that dropped, so the upload does not wait for a
-  /// session to come back.
-  bool linkDropped = false;
-
+  /// The real one, so that a test cannot call something a lost link that
+  /// flipperlib would not.
   @override
-  bool isLinkDropError(Object e) => linkDropped;
+  bool isLinkDropError(Object e) => _real.isLinkDropError(e);
+  final _real = FlipperClient();
 
   /// Every chunked write arrives here. The first frame carries the path.
   @override
@@ -193,12 +199,9 @@ class FakeFlashClient implements FlipperClient {
 /// A source that hands back an archive already on disk - as one the user
 /// picked, or as one fetched from the update feed when [isRemote].
 class _LocalArchive implements FirmwareSource {
-  _LocalArchive(this.path, {this.isRemote = false, this.throws});
+  _LocalArchive(this.path, {this.isRemote = false});
 
   final String path;
-
-  /// Raised instead of the path, when set.
-  final Object? throws;
 
   @override
   final bool isRemote;
@@ -207,7 +210,7 @@ class _LocalArchive implements FirmwareSource {
   Future<String> resolveArchive(
     String tmpDir,
     void Function(double progress) onProgress,
-  ) async => throws == null ? path : throw throws!;
+  ) async => path;
 }
 
 /// Writes a `.tgz` of `f7-update-1.0/<name>` entries and returns its path.
@@ -741,23 +744,15 @@ void main() {
     });
   });
 
-  // A third of the failed installs had nothing on their span but that they
-  // failed, and the only way to a reason was to read each one's log. #752.
+  // Almost no failed install said why on its span, and the only way to a reason
+  // was to read each one's log. #752.
   group('an install that failed, on its span', () {
     final files = {'update.fuf': 'manifest'};
 
     /// Installs [archivePath] and returns what its transaction carried.
-    /// With [throws], what looking the build up raises.
-    Future<SentryTransaction> spanOf(
-      String archivePath, {
-      Object? throws,
-    }) async {
+    Future<SentryTransaction> spanOf(String archivePath) async {
       final sent = await captureTransactions();
-      await FirmwareInstaller.install(
-        source: _LocalArchive(archivePath, throws: throws),
-        client: client,
-        onState: states.add,
-      );
+      await flash(archivePath);
       return sent.single;
     }
 
@@ -790,17 +785,28 @@ void main() {
       expect('${span.data}', isNot(contains('my-own-name')));
     });
 
-    test('does not count a disconnect the user asked for', () async {
-      client
-        ..linkDropped = true
-        ..updateThrows = StateError('Disconnected: disconnect requested');
+    for (final (moment, happens) in <(String, void Function(Object))>[
+      (
+        'during the upload',
+        (e) => client
+          ..writeThrows = e
+          ..returns.add(false),
+      ),
+      ('at the start', (e) => client.updateThrows = e),
+    ]) {
+      test('does not count a disconnect the user asked for $moment', () async {
+        happens(StateError('Disconnected: disconnect requested'));
 
-      final span = await spanOf(archiveOf(files));
+        final span = await spanOf(archiveOf(files));
 
-      expect(span.status, 'cancelled');
-      expect(span.data['failure'], 'cancelled');
-      expect(keptLevelOf(keptAbout('update failed').single), KeptLevel.caught);
-    });
+        expect(span.status, 'cancelled');
+        expect(span.data['failure'], 'cancelled');
+        expect(
+          keptLevelOf(keptAbout('update failed').single),
+          KeptLevel.caught,
+        );
+      });
+    }
 
     // Made before anything is caught, so it is the one failure `install`
     // throws.
@@ -819,19 +825,6 @@ void main() {
 
       expect(sent.single.status, 'internal_error');
       expect(sent.single.data['failure'], 'local-file');
-    });
-
-    test('says that the build is not the one the list describes', () async {
-      final span = await spanOf(
-        archiveOf(files),
-        throws: FirmwareSourceException(
-          l10n.firmwareErrorChecksum,
-          InstallFailure.badDownload,
-        ),
-      );
-
-      expect(span.data['failure'], 'bad-download');
-      expect(errorText(), l10n.firmwareErrorChecksum);
     });
 
     test('is marked as a recovery when no Flipper was connected', () async {
@@ -1009,7 +1002,7 @@ void main() {
         await response.close();
       });
 
-      expect(outcome, isA<UpdateError>());
+      expect((outcome as UpdateError).failure.name, 'bad-download');
       expect(errorText(), l10n.firmwareErrorChecksum);
       expect(client.uploaded, isEmpty);
     });

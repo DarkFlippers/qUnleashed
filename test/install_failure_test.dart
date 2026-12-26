@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show File, FileSystemException;
+import 'dart:io' show FileSystemException;
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 // Not exported, and what a transport throws: only `isLinkDropError` is meant to
@@ -7,9 +7,12 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flipperlib/src/transport/transport.dart'
     show FlipperTransportError;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/pages/devices/firmware/directory.dart';
 import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/services/http/app_http.dart';
+
+import 'source_code.dart';
 
 /// The name an install's span gets for each error that can end one. #752.
 ///
@@ -59,6 +62,17 @@ void main() {
         ),
         'flipper:ERROR_STORAGE_INTERNAL',
       ),
+      'an update the Flipper would not start': (
+        FlipperUpdateRefusedException(
+          Main(
+            commandStatus: CommandStatus.ERROR_INVALID_PARAMETERS,
+            systemUpdateResponse: UpdateResponse(
+              code: UpdateResponse_UpdateResultCode.TargetMismatch,
+            ),
+          ),
+        ),
+        'refused:targetMismatch',
+      ),
       'a file that is no archive': (
         const FormatException('Filter error, bad data'),
         'bad-archive',
@@ -70,6 +84,10 @@ void main() {
       'a build that is not on the server': (
         AppHttpException(404, 'https://example.com/fw.tgz'),
         'download',
+      ),
+      'a list with nothing usable in it': (
+        FirmwareDirectoryUnreadable.one('document: not an object'),
+        'bad-list',
       ),
       'a channel with no build': (
         const FirmwareSourceException('No version', InstallFailure.noBuild),
@@ -174,8 +192,7 @@ void main() {
     sentences.forEach((path, expected) {
       for (final sentence in expected) {
         test(sentence, () {
-          final source = File('lib/modules/flipperlib/lib/src/$path');
-          expect(source.readAsStringSync(), contains(sentence));
+          SourceCode('lib/modules/flipperlib/lib/src/$path').at(sentence);
         });
       }
     });

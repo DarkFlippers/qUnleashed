@@ -360,9 +360,9 @@ recognises one; the third is what §6 names outright. What the recovery reports
 is which nonce sources existed and how many units of work the run had.
 
 It gained `trace.failed()`, which §2 did not anticipate: several of these
-return a failure instead of raising one - `FirmwareInstaller.install` is
-documented as never throwing - so without it every failed install would arrive
-as a successful transaction. A real duration with a false verdict is worse than
+return a failure instead of raising one - `FirmwareInstaller.install` answers
+with a state - so without it every failed install would arrive as a successful
+transaction. A real duration with a false verdict is worse than
 no transaction at all.
 
 **Amended 2026-12-26: a failed install says why** (#752). In the two weeks

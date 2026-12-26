@@ -78,8 +78,8 @@ class FirmwareInstaller {
   /// duration with a false verdict.
   ///
   /// `outcome` carries the state's type and `failure` its [InstallFailure].
-  /// The error text goes to neither: it is a localised, user-facing string
-  /// that may name a file.
+  /// The error text goes to neither: it is what the user is shown, and it may
+  /// name a file.
   static Future<UpdateState> install({
     required FirmwareSource source,
     required FlipperClient client,
@@ -259,7 +259,7 @@ class FirmwareInstaller {
       }
       return _report(
         onState,
-        UpdateError(_refusalMessage(e), InstallFailure.refused(e.reason)),
+        UpdateError(_refusalMessage(e), InstallFailure.of(e, client)),
       );
     } on FirmwareDownloadException catch (e, st) {
       // The user's network, at the level the list of versions failing the
@@ -267,8 +267,8 @@ class FirmwareInstaller {
       LogService.warn('$_tag update failed: ${LogService.describe(e, st)}');
       return _report(onState, UpdateDownloadFailed(e.host));
     } catch (e, st) {
-      // error rather than the commentary helper: UpdateError hands the UI
-      // e.toString() and no stack, so this is the only place the stack for
+      // error rather than the commentary helper: UpdateError hands the UI a
+      // message and no stack, so this is the only place the stack for
       // a flash that died mid-write exists at all - and that is the one
       // failure in this app most worth reproducing from a bug report.
       final failure = InstallFailure.of(e, client);
@@ -548,7 +548,10 @@ class FirmwareInstaller {
       },
       onError: (Object e, StackTrace st) {
         LogService.error('[DFU] recovery stream failed: $e\n$st');
-        failed = UpdateError('$e', InstallFailure.recoveryOther);
+        failed = UpdateError(
+          '$e',
+          InstallFailure.ofRecovery(DfuHostFailure.other, '$e'),
+        );
         if (!done.isCompleted) done.complete();
       },
     );

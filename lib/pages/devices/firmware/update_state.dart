@@ -86,7 +86,8 @@ class UpdateDone extends UpdateState {
 class UpdateError extends UpdateState {
   const UpdateError(this.message, this.failure);
 
-  /// What the user is told, in their language. It may name a file.
+  /// What the user is told. Most are in their language, but an error nobody
+  /// worded is its own text, and it may name a file.
   final String message;
 
   /// What a report is told.

@@ -4,6 +4,7 @@ import 'dart:io' show FileSystemException;
 import 'package:flipperlib/flipperlib.dart';
 
 import '../../../services/http/app_http.dart' show AppHttpException;
+import 'directory.dart' show FirmwareDirectoryUnreadable;
 import 'source.dart' show FirmwareSourceException;
 
 /// Why an install failed, as its span records it under `failure`. #752.
@@ -19,24 +20,15 @@ import 'source.dart' show FirmwareSourceException;
 final class InstallFailure {
   const InstallFailure._(this.name);
 
-  /// The Flipper would not stage the update it was given.
-  InstallFailure.refused(FlipperUpdateRefusal reason)
-    : this._('refused:${reason.name}');
-
-  /// The Flipper answered a request of the install with an error.
-  ///
-  /// The status it answered with and not only `storage`: a full card, a card
-  /// that is not ready and one that fails to write are three things to do
-  /// something about.
-  InstallFailure._answered(FlipperRpcException error)
-    : this._('flipper:${error.statusName}');
-
   final String name;
 
   /// The build, or the list it is looked up in, did not arrive.
   static const download = InstallFailure._('download');
 
-  /// It arrived, and is not the file the list describes.
+  /// The list arrived, and there is nothing in it this app can read.
+  static const badList = InstallFailure._('bad-list');
+
+  /// The build arrived, and is not the file the list describes.
   static const badDownload = InstallFailure._('bad-download');
 
   /// The list has no build for this channel, or none for this Flipper.
@@ -70,19 +62,6 @@ final class InstallFailure {
   /// was up - one that had dropped by then is what ended the install.
   static const disconnected = InstallFailure._('cancelled');
 
-  static const recoveryDriverMissing = InstallFailure._(
-    'recovery:driver-missing',
-  );
-  static const recoveryAccessDenied = InstallFailure._(
-    'recovery:access-denied',
-  );
-  static const recoveryPermissionDenied = InstallFailure._(
-    'recovery:permission-denied',
-  );
-  static const recoveryNotFound = InstallFailure._('recovery:not-found');
-  static const recoveryFlashFailed = InstallFailure._('recovery:flash-failed');
-  static const recoveryOther = InstallFailure._('recovery:other');
-
   /// None of the above, which is worth looking up in the log.
   static const other = InstallFailure._('other');
 
@@ -96,8 +75,18 @@ final class InstallFailure {
         // An answer such as 404. A server that cannot be reached is a
         // `FirmwareDownloadException`, which the installer catches itself.
         AppHttpException() => download,
+        FirmwareDirectoryUnreadable() => badList,
         TimeoutException() => noAnswer,
-        FlipperRpcException() => InstallFailure._answered(error),
+        // The Flipper checked the update and would not start it.
+        FlipperUpdateRefusedException(:final reason) => InstallFailure._(
+          'refused:${reason.name}',
+        ),
+        // The status and not only `storage`: a full card, a card that is not
+        // ready and one that fails to write are three things to do something
+        // about.
+        FlipperRpcException(:final statusName) => InstallFailure._(
+          'flipper:$statusName',
+        ),
         // ArchiveException is one of these, and so is what the gzip decoder
         // throws for a file that ends early.
         FormatException() => badArchive,
@@ -126,20 +115,19 @@ final class InstallFailure {
 
   /// The reason a recovery stopped: [failure], or what [error] says when the
   /// host was not what stood in the way.
-  static InstallFailure ofRecovery(DfuHostFailure failure, String error) =>
-      switch (failure) {
-        DfuHostFailure.driverMissing => recoveryDriverMissing,
-        DfuHostFailure.accessDenied => recoveryAccessDenied,
-        DfuHostFailure.permissionDenied => recoveryPermissionDenied,
-        // flipperlib's `recovery_runner.dart` throws both as a `StateError`,
-        // and only its text crosses from the isolate it runs in.
-        DfuHostFailure.other when error.contains('DFU device not found') =>
-          recoveryNotFound,
-        DfuHostFailure.other when error.contains('Failed to flash') =>
-          recoveryFlashFailed,
-        DfuHostFailure.other => recoveryOther,
-      };
-
-  @override
-  String toString() => name;
+  static InstallFailure ofRecovery(DfuHostFailure failure, String error) {
+    final what = switch (failure) {
+      DfuHostFailure.driverMissing => 'driver-missing',
+      DfuHostFailure.accessDenied => 'access-denied',
+      DfuHostFailure.permissionDenied => 'permission-denied',
+      // flipperlib's `recovery_runner.dart` throws both as a `StateError`, and
+      // only its text crosses from the isolate it runs in.
+      DfuHostFailure.other when error.contains('DFU device not found') =>
+        'not-found',
+      DfuHostFailure.other when error.contains('Failed to flash') =>
+        'flash-failed',
+      DfuHostFailure.other => 'other',
+    };
+    return InstallFailure._('recovery:$what');
+  }
 }
