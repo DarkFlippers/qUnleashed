@@ -28,7 +28,8 @@ enum FlipperWork {
 }
 
 /// Which [FlipperWork] is running, for the app's own update to ask about
-/// before it closes the app.
+/// before it closes the app. `LinkService` reads it too, and does not call off
+/// a Bluetooth reconnect for a cable while something runs.
 ///
 /// One per [FlipperClient] ([FlipperClientActivity.activity]), so the work is
 /// counted where it starts without a new parameter on every class that

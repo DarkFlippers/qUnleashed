@@ -182,7 +182,8 @@ void resetFirmwareState() {
 ///    which is not the state most cases are after - so [arriveWithDevice]
 ///    takes an `info` map and publishes it; a caller who wants the loading
 ///    state passes `info: const {}`.
-///  * **`connectedDevice` stays null on purpose.** It is what
+///  * **`connectedDevice` is null unless a case sets it**, and one may only
+///    once the controller is built. It is what
 ///    `DeviceInfoWatchService._runCollection` reads on its first line, and a
 ///    null parks the whole collection cycle there - no RPC burst, no battery
 ///    timer, nothing for the binding's pending-timer check to find. The

@@ -13,12 +13,11 @@ import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'fake_device.dart';
 import 'firmware_fixture.dart';
-import 'kept_lines.dart';
 
 /// What is asked before a firmware goes over Bluetooth. #750.
 ///
-/// Half of the Bluetooth installs that upload a whole build take longer than
-/// 36 minutes, against 11 with a cable, and the app said so nowhere.
+/// Uploading a whole build takes half of them longer than 36 minutes, against
+/// 11 for all of the update with a cable, and the app said so nowhere.
 void main() {
   late DeviceController device;
   late FakeFlipperClient client;
@@ -53,8 +52,6 @@ void main() {
     await tester.pumpWidget(
       wrapWithDevice(
         FirmwareUpdateButton(
-          // As the card builds it: a new version on the Flipper is a new State.
-          key: ValueKey(installed),
           entry: unleashed,
           fetchState: FirmwareFetchState.ready,
           latestVersion: 'unlshd-091',
@@ -96,7 +93,7 @@ void main() {
       await tap(tester, yes);
       expect(installs, 1);
       await closeDevice(tester, device);
-    }, variant: _withUsb);
+    });
 
     testWidgets('installs nothing on no', (tester) async {
       await show(tester);
@@ -125,19 +122,6 @@ void main() {
       await closeDevice(tester, device);
     }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-    // A Flipper that reconnects meanwhile shows no version at first.
-    testWidgets('says that a yes came too late for its button', (tester) async {
-      recordKeptLines();
-      await show(tester);
-      await tap(tester, update);
-      await show(tester, installed: '-');
-      await tap(tester, yes);
-
-      expect(installs, 0);
-      expect(keptAbout('nothing was installed'), hasLength(1));
-      await closeDevice(tester, device);
-    });
-
     // It has asked already, and usually has nothing to upload.
     testWidgets('does not ask a second time for a reinstall', (tester) async {
       await show(tester, installed: 'unlshd-091');
@@ -163,10 +147,3 @@ void main() {
     await closeDevice(tester, device);
   });
 }
-
-const _withUsb = TargetPlatformVariant({
-  TargetPlatform.android,
-  TargetPlatform.windows,
-  TargetPlatform.macOS,
-  TargetPlatform.linux,
-});

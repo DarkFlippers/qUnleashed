@@ -844,21 +844,44 @@ void main() {
       await expectLater(links.connect(entry), throwsStateError);
     });
 
-    // The install runs on the session that is coming back. #750.
-    test('leaves the reconnect to a firmware install', () async {
-      final install = Completer<void>();
-      final running = client.activity.run(
-        FlipperWork.firmwareUpdate,
-        () => install.future,
-      );
+    // The work runs on the session that is coming back. #750.
+    for (final work in [FlipperWork.firmwareUpdate, FlipperWork.fileTransfer]) {
+      test('leaves the reconnect to a ${work.name}, and takes the cable '
+          'after it', () async {
+        final done = Completer<void>();
+        final running = client.activity.run(work, () => done.future);
+        await reconnecting();
+
+        client.present = [usb('A')];
+        client.plugged();
+        await settle();
+        expect(client.disconnects, isEmpty);
+
+        await dropped();
+        expect(client.dialled, ['usb:A']);
+        done.complete();
+        await running;
+      });
+    }
+
+    // An install over USB waits for the cable, not for this session: one the
+    // app made over Bluetooth while the Flipper was away. #750.
+    test('calls it off for a USB install that waits for its cable', () async {
+      final installed = Completer<void>();
+      final running = client.activity.run(FlipperWork.firmwareUpdate, () async {
+        await links.awaitUsbReturn(usb('A'));
+        installed.complete();
+      });
       await reconnecting();
 
       client.present = [usb('A')];
       client.plugged();
       await settle();
+      expect(client.disconnects, ['ble:b1']);
 
-      expect(client.disconnects, isEmpty);
-      install.complete();
+      await dropped();
+      client.reportSessions([connected(usb('A'))]);
+      await installed.future.timeout(const Duration(seconds: 5));
       await running;
     });
 

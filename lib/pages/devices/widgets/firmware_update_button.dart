@@ -337,8 +337,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// Asks before an install over Bluetooth, with what a cable would save.
   ///
-  /// The times are what installs took in reports: half of those that uploaded
-  /// a whole build were done in 36 minutes over Bluetooth and in 11 over USB.
+  /// The times are what installs took in reports. Of those that uploaded a
+  /// whole build, half were through in 36 minutes over Bluetooth, which ends
+  /// with the last file, and in 11 over USB, which includes the update itself.
   /// Where there is no USB, what is left to say is to keep the Flipper close.
   /// #750.
   ///
@@ -349,7 +350,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// Not asked by [_confirmReinstall], which has a question of its own and
   /// usually has nothing to upload.
   Future<bool> _confirmBluetooth() async {
-    if (widget.client.connectedDevice?.link != FlipperLink.ble) return true;
+    if (widget.client.connectedDevice?.isBle != true) return true;
     return QConfirmDialog.show(
       context,
       title: l10n.fwuBluetoothTitle,

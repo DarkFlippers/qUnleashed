@@ -875,12 +875,17 @@ class LinkService extends ChangeNotifier {
       }
       if (left || backOnAnotherPort(sessions)) result.complete();
     });
+    _awaitingUsbReturn++;
     try {
       await result.future;
     } finally {
+      _awaitingUsbReturn--;
       await sub.cancel();
     }
   }
+
+  /// How many installs wait in [awaitUsbReturn].
+  int _awaitingUsbReturn = 0;
 
   /// Keeps the CLI of [channel] held across the link: when its Flipper
   /// returns after the link went away, or another one is plugged in, it is
@@ -1409,11 +1414,13 @@ class LinkService extends ChangeNotifier {
   /// permission is refused - the reconcile waits for the remembered Flipper
   /// again.
   ///
-  /// A reconnect is left alone while a firmware is being installed: the
-  /// install waits for that session, and ends with it. The cable is taken
-  /// after it, if the connection has not come back. Not so the remembered
-  /// dial, which no install runs on - and one over USB waits for the cable,
-  /// so there it is what the dial would keep out. #750.
+  /// A reconnect is left alone while the app is busy with a Flipper
+  /// ([FlipperActivity]): an install or a file transfer waits for that session
+  /// to come back, and calling it off would end the work. The cable is taken
+  /// once the reconnect has given up. An install over USB that waits for its
+  /// Flipper on the cable ([awaitUsbReturn]) is the exception: there the cable
+  /// is what the reconnect would keep out. So is the remembered dial, which no
+  /// work runs on. #750.
   ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
@@ -1423,7 +1430,8 @@ class LinkService extends ChangeNotifier {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
     if (_rememberedDial != id &&
-        _c.activity.running.contains(FlipperWork.firmwareUpdate)) {
+        _awaitingUsbReturn == 0 &&
+        _c.activity.running.isNotEmpty) {
       return;
     }
     await _refreshUsb();

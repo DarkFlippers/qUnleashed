@@ -345,17 +345,13 @@ rule: it is always reached from inside an install, so it arrives as a child
 span of `firmware.install` and the two durations answer different questions -
 "was the install slow" and "was it slow because it fell back to DFU".
 
-**The restart count is a measured claim, not an assumed one.**
-`client/api/storage.dart` restarts an interrupted upload from offset 0, once,
-and drives `onProgress` from `offset / total` - so a restart is a fall-back in
-progress. `test/transfer_restart_count_test.dart` drives the real library
-through a fake that drops the link mid-stream rather than trusting that
-reading. It is counted before the controller's own notify throttle, which
-usually swallows the backwards step.
-
-**Amended 2026-12-26: a firmware install restarts more than once** (#750). Its
-uploads are `persistent`, and its span counts them through the `onRestart`
-callback, which misses none.
+**The restart count is the library's own.** `client/api/storage.dart` starts an
+interrupted upload again from offset 0 and says so through `onRestart`: once,
+or for a firmware install's uploads, which are `persistent`, for as long as
+they get further. `test/transfer_restart_count_test.dart` drives the real
+library through a fake that drops the link. *Amended 2026-12-26 (#750): it was
+read off progress falling back before, which missed a drop ahead of the first
+frame.*
 
 **What is deliberately not attached**, because §6 governs this more than the
 types do: a build alias, an app alias and a MIFARE card's UID or keys. The
