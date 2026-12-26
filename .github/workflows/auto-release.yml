@@ -6,6 +6,11 @@ env:
   # published asset. One place rather than the same expression and the same
   # two-line comment at each of the upload steps.
   ASSET_RETENTION: ${{ github.event_name == 'workflow_dispatch' && 1 || 90 }}
+  # The Google Play track a release goes to, by the API's name: `alpha` is the
+  # closed testing track, and `beta` would be open testing. Changing it to
+  # `production` needs a step in Play Console first - docs/releasing.md,
+  # "Google Play".
+  PLAY_TRACK: alpha
 
 on:
   # A push to `main` builds `dev`; a release tag builds `release`. ADR 0014 §1.
@@ -45,9 +50,9 @@ on:
         required: true
         type: string
 
-# Read by default: the build jobs never write anything outside the run. The two
-# jobs that do are granted it individually, so a dispatch is structurally unable
-# to publish rather than merely gated off it.
+# Read by default: the build jobs never write anything outside the run. The jobs
+# that do are granted it individually, so a dispatch is structurally unable to
+# publish rather than merely gated off it.
 permissions:
   contents: read
 
@@ -116,11 +121,11 @@ jobs:
     if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # The identity the binaries were actually built with, for `publish` to
-    # quote. It must not re-derive it: on a release the slot is
-    # GITHUB_RUN_ATTEMPT, so re-running only the failed `publish` job would
-    # increment it and announce a build number no artifact in the release
-    # carries.
+    # The identity the binaries were actually built with, for `publish` and
+    # `google-play` to quote. They must not re-derive it: on a release the
+    # slot is GITHUB_RUN_ATTEMPT, so re-running only the failed `publish` job
+    # would increment it and announce a build number no artifact in the
+    # release carries.
     outputs:
       version-name: ${{ steps.version.outputs.version_name }}
       version-code: ${{ steps.version.outputs.version_code }}
@@ -243,9 +248,7 @@ jobs:
       # is in `dist/`, so a bundle reaching that job would appear in
       # `SHA256SUMS` as a digest for a file the release does not carry.
       #
-      # It is uploaded rather than left in the job because the Play upload is
-      # a job that does not exist yet; when it does, this is where it takes
-      # the bundle from.
+      # `google-play` takes the bundle from here on a release.
       - name: Upload the Play App Bundle
         uses: actions/upload-artifact@v4
         with:
@@ -984,6 +987,66 @@ jobs:
           fi
           python .github/scripts/notify_push.py "$PUSH_TOPIC" "$PUSH_TITLE" "$PUSH_BODY" "$PUSH_DATA"
 
+  # The App Bundle this run built, sent to PLAY_TRACK. Releases only, after
+  # `publish`, and with no stored key - ADR 0020. A failure here leaves the
+  # GitHub release as it is, and re-running this job sends the same bundle.
+  google-play:
+    name: Upload to Google Play
+    needs:
+      - build-android
+      - publish
+    if: ${{ needs.publish.outputs.channel == 'release' }}
+    # What Google checks in place of a key. Nothing here reads the repository.
+    permissions:
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Neither value is a secret, so both are repository variables. Red and not
+      # a warning when they are missing: a release that did not reach Google Play
+      # should say so, and re-running this job sends it once they are set.
+      - name: Check that Google Play is set up
+        env:
+          PROVIDER: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$PROVIDER" ] || [ -z "$ACCOUNT" ]; then
+            echo "::error::Not uploaded to Google Play: the repository variables PLAY_WORKLOAD_IDENTITY_PROVIDER and PLAY_SERVICE_ACCOUNT must both be set. The setup is in docs/releasing.md, \"Google Play\". Then re-run this job."
+            exit 1
+          fi
+
+      - name: Download the App Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: play-bundle-android
+          path: dist
+
+      # These two are pinned to a commit, unlike the rest of this file: they
+      # are the ones that hold access to Google Play.
+      - name: Sign in to Google
+        id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+
+      - name: Upload the App Bundle
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJson: ${{ steps.google.outputs.credentials_file_path }}
+          packageName: com.darkflippers.qunleashed
+          releaseFiles: dist/*.aab
+          tracks: ${{ env.PLAY_TRACK }}
+          releaseName: ${{ needs.build-android.outputs.version-name }}
+          status: completed
+
+      - name: Say what was uploaded
+        env:
+          VERSION: ${{ needs.build-android.outputs.version-name }}
+          NUMBER: ${{ needs.build-android.outputs.version-code }}
+        run: echo "Uploaded $VERSION ($NUMBER) to the Google Play track \`$PLAY_TRACK\`. Testers get it once Google has reviewed it." >> "$GITHUB_STEP_SUMMARY"
+
   assert-published:
     name: Assert the release published
     needs: publish
@@ -1007,10 +1070,10 @@ jobs:
           echo "::error::Push finished without publishing (publish: ${{ needs.publish.result }})."
           exit 1
 
-      # The same argument one step down, for the three jobs that hang off
-      # `publish` and gate on its `channel` output: `open-next-cycle`,
+      # The same argument one step down, for the jobs that hang off `publish`
+      # and gate on its `channel` output: `google-play`, `open-next-cycle`,
       # `close-release-milestone` and `ensure-cycle-milestone`. Each matches
-      # one literal, so a value matching none skips all three on a green run -
+      # one literal, so a value matching none skips them all on a green run -
       # and a skipped `open-next-cycle` is the expensive one, leaving `main`
       # red with no pull request to merge and nothing saying why.
       #
@@ -1027,7 +1090,7 @@ jobs:
         if: ${{ needs.publish.outputs.channel != 'dev'
           && needs.publish.outputs.channel != 'release' }}
         run: |
-          echo "::error::publish succeeded but its channel output is '${{ needs.publish.outputs.channel }}' - no post-publish job matches it, so the cycle opener and both milestone jobs skipped. The output wiring between derive_version.sh and publish.outputs.channel is broken."
+          echo "::error::publish succeeded but its channel output is '${{ needs.publish.outputs.channel }}' - no post-publish job matches it, so the Google Play upload, the cycle opener and both milestone jobs skipped. The output wiring between derive_version.sh and publish.outputs.channel is broken."
           exit 1
 
   # Publishing a release breaks `main` on purpose: until pubspec names a

@@ -163,8 +163,8 @@ if ([string]::IsNullOrWhiteSpace($Iscc)) {
 
 # Four numeric parts for the version resources of the setup and the download,
 # which allow nothing else: `0.18.2-dev.109780` becomes `0.18.2.0`. The build
-# number cannot ride in the fourth part - each is capped at 65535 and 0014 §6
-# floors the number at 100000 - so the full version goes in AppVersion and in
+# number cannot ride in the fourth part - each is capped at 65535 and 0014 §6's
+# numbers are all above that - so the full version goes in AppVersion and in
 # the download's product version, which are what the uninstall entry and
 # winget read.
 $NumericName = ($VersionName -split '[-+]')[0]
