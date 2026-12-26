@@ -338,11 +338,11 @@ class PushService {
 
   /// The apply currently in flight, joined rather than duplicated.
   ///
-  /// Each of the four Settings toggles starts one of these and nobody awaits
-  /// any of them, so without this a device whose token never arrives ran four
-  /// concurrent twenty-second waits - none of them seeing the latch the first
-  /// one was about to set - and then four rounds of six topic calls for a
-  /// state that converges on one set.
+  /// Each of the Settings toggles starts one of these and nobody awaits any of
+  /// them, so without this a device whose token never arrives ran concurrent
+  /// twenty-second waits - none of them seeing the latch the first one was
+  /// about to set - and then as many rounds of topic calls for a state that
+  /// converges on one set.
   ///
   /// Joining is correct rather than merely cheaper because the preferences
   /// are read *after* the wait: a toggle that lands while one of these is
@@ -440,7 +440,7 @@ class PushService {
     // partial apply is a switch that reads off while the topic is still
     // subscribed until the next launch reapplies it.
     //
-    // One line and not six: when a topic call fails the reason is usually the
+    // One line and not one each: when a topic call fails the reason is usually the
     // connection, so the rest fail the same way. `error.message` rides along
     // because `convertPlatformException` defaults `code` to `unknown` when the
     // native error carries nothing it maps, and `unknown` on its own is not a

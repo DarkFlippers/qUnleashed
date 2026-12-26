@@ -356,17 +356,19 @@ Re-run the **whole workflow** when the failure was in a build, or when you do
 not know which it was — the binaries then get the new slot as well as the
 release text.
 
-`google-play` can be re-run alone too: it sends the bundle the first attempt
-built, and nothing reaches Google Play until its last call succeeds. GitHub also
-re-runs it after `publish`. If it then goes red because the number has already
-been used, that build is on Google Play and there is nothing to fix. Re-running
+`google-play` and `testflight` can be re-run alone too: they send what the first
+attempt built, and nothing reaches a store until the last call succeeds. GitHub
+also re-runs them after `publish`. If one then goes red because the number has
+already been used, that build is in its store and there is nothing to fix.
+Re-running
 the whole workflow of a release after a successful upload sends it again under
 the new number, so testers get one more update.
 
 A dev build is the opposite: re-running one produces the same number on
 purpose. It is disposable, and the fix for wanting a fresh one is another
-commit. Google Play refuses a number it already has, so re-running all of a dev
-build that was sent there ends red at `google-play`, with nothing to fix.
+commit. Both stores refuse a number they already have, so re-running all of a
+dev build that was sent there ends red at `google-play` and `testflight`, with
+nothing to fix.
 
 ## Google Play
 
@@ -489,11 +491,15 @@ unsigned.
 
 **Until the setup below is done the job is skipped, for releases too.** After
 that, a failure turns the run red and leaves the GitHub release alone. Fix what
-the job says and choose **Re-run failed jobs**: it sends the same build.
+the job says and choose **Re-run failed jobs**: it sends the same build. The
+exception is a release whose Mac build itself was re-run alone. It has a higher
+number than the other platforms then, the job refuses it, and only **Re-run all
+jobs** helps.
 
 - A build shows in App Store Connect after Apple has processed it, which can
-  take an hour. Internal testers then get it at once. External testers get the
-  first build of each version only after a beta review.
+  take an hour. A group of internal testers then gets it, if it was made with
+  **Enable automatic distribution**. A group of external testers gets a build
+  only when somebody adds it there, and the first one after a beta review.
 - **Tag a release after the dev build of its commit is done, and before the next
   push**, as for [Google Play](#google-play): Apple is reported to refuse a
   number lower than the last one within a version.
@@ -514,19 +520,22 @@ it. The Team ID is on the Membership details page.
 
 **2. The app**, in [App Store Connect](https://appstoreconnect.apple.com): Apps →
 + → New App → iOS, with that Bundle ID. Apple refuses an upload for an app that
-is not there yet. Then add the testers under TestFlight.
+is not there yet. Then, under TestFlight, make a group of internal testers with
+**Enable automatic distribution**. Internal testers are users of the App Store
+Connect account, so invite them under Users and Access first.
 
 **3. The key for uploads**, in App Store Connect: Users and Access →
-Integrations → App Store Connect API → Team Keys → +. Access: **Admin**, because
-Xcode's cloud signing is refused to a lower role. The `.p8` file can be
+Integrations → App Store Connect API. On a new account the Account Holder has to
+press **Request Access** there first. Then Team Keys → +. Access: **Admin**,
+because Xcode's cloud signing is refused to a lower role. The `.p8` file can be
 downloaded once. The Key ID is beside the key, the Issuer ID above the list.
 
 **4. Notifications.** On developer.apple.com: Keys → +, turn on **Apple Push
 Notifications service (APNs)** for both Sandbox and Production, and download the
 `.p8`. Then in the [Firebase console](https://console.firebase.google.com):
 Project settings → Cloud Messaging → the iOS app → **APNs Authentication Key** →
-Upload, with the Key ID and the Team ID. This is another key than the one in
-step 3, and it goes nowhere else.
+Upload, as the **production** key, with the Key ID and the Team ID. This is
+another key than the one in step 3, and it goes nowhere else.
 
 **5. GitHub**: Settings → Secrets and variables → Actions.
 

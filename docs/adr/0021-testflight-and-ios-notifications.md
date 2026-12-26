@@ -9,8 +9,7 @@ nothing has been uploaded yet.
 
 ## Context
 
-The release run has built an unsigned IPA since the start, and GitHub is the
-only place it goes. The App Store and notifications both need a signed app:
+The release run builds an unsigned IPA, and GitHub is the only place it goes. The App Store and notifications both need a signed app:
 Apple gives no push token to one without the `aps-environment` entitlement, so
 the notification code in the app has never received anything on an iPhone.
 
@@ -56,22 +55,24 @@ to remember which version it has already announced, to save one click per
 release.
 
 **A certificate and a profile in GitHub secrets.** The usual way, and it does
-not need a key with the Admin role. But they expire every year, and making them
-needs a Mac.
+not need a key with the Admin role. But both expire every year, and an expired
+one stops every upload until somebody replaces it.
 
 **`altool` for the upload.** Xcode 26's is reported to exit with 0 when the
 upload failed. `xcodebuild` signs the app anyway, and can send it.
 
 ## Consequences
 
-- **The key for App Store Connect has the Admin role**, because Apple lets no
-  lower one use cloud signing. It is a GitHub secret and reaches one job. It can
-  be revoked in App Store Connect without touching anything else.
+- **The key for App Store Connect has the Admin role**, because cloud signing is
+  refused to a lower one, and it is valid for the whole account. It is a GitHub
+  secret and reaches one step of one job. It can be revoked in App Store Connect
+  without touching anything else.
 - Xcode takes a signed app's entitlements from the signature it already has, and
   this app has none. So the script signs it with no identity first. Leaving that
   out gives a build that uploads and never gets a notification, so the script
   reads the finished signature before it sends anything.
-- Every rule about order in [0020](0020-google-play-from-ci.md) holds here too:
-  within a version, Apple takes only a number higher than the last one.
+- The rule about order in [0020](0020-google-play-from-ci.md) holds here too:
+  within a version, Apple is reported to take only a number higher than the last
+  one.
 - No pull request builds iOS, so a mistake in this job is first seen on `main`.
   `testflight_test.sh` covers the script with stand-ins for Apple's tools.

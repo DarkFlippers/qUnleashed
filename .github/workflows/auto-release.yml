@@ -122,8 +122,8 @@ jobs:
     if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # The identity the binaries were actually built with, for `publish` and
-    # `google-play` to quote. They must not re-derive it: on a release the
+    # The identity the binaries were actually built with, for `publish`,
+    # `google-play` and `testflight` to quote. They must not re-derive it: on a release the
     # slot is GITHUB_RUN_ATTEMPT, so re-running only the failed `publish` job
     # would increment it and announce a build number no artifact in the
     # release carries.

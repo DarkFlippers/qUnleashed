@@ -52,7 +52,10 @@ def check_numbers(app, version, number):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     found = (info["CFBundleShortVersionString"], info["CFBundleVersion"])
     if found != (version, number):
-        refuse(f"the app is {found[0]} ({found[1]}), and this run built {version} ({number}).")
+        refuse(
+            f"the app is {found[0]} ({found[1]}), and this run built {version} ({number}). "
+            "If only some jobs of a release were re-run, choose Re-run all jobs."
+        )
     return info
 
 
