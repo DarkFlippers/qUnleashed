@@ -56,7 +56,6 @@ dependencies:
   protobuf: ^6.0.0
   fixnum: ^1.1.1
   crypto: ^3.0.7
-  pasteboard: ^0.6.0
   # The ceiling buys one thing, and it is not the obvious one. 4.6.0 carries
   # eight *BREAKING CHANGE* lines inside a minor. Three of them are one
   # change: `throwOnError` now gates every damage report and defaults to

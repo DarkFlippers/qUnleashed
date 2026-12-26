@@ -7,7 +7,6 @@ list(APPEND FLUTTER_PLUGIN_LIST
   flutter_libserialport
   geolocator_windows
   irondash_engine_context
-  pasteboard
   permission_handler_windows
   screen_retriever_windows
   sentry_flutter

@@ -23,7 +23,7 @@ import 'notification.dart';
 /// [failedMessage] replaces the toast's sentence, for a caller that has
 /// something better to offer than the reason; it is given the reason.
 ///
-/// Not in `share.dart`, which is a leaf over `dart:io` and `pasteboard`:
+/// Not in `share.dart`, which is a leaf over `dart:io` and `super_clipboard`:
 /// putting this beside it would make every caller of `copyFileToClipboard`
 /// drag in the notification overlay and the localization table.
 Future<void> copyTextToClipboard(

@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 6. Three are the shim's:
+/// `components` is 7. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the six surfaces
@@ -331,6 +331,13 @@ import 'ratchet.dart';
 /// threw, so nothing went in; the cells say they could not read it, the line
 /// says why, under the area's own tag. Once per paste asked for: a held
 /// Ctrl+V reads once. It came from `pages/tools` with the hex input (#679).
+///
+/// **The seventh is `share.dart`'s** - *there was no clipboard to copy to*:
+/// `copyFileToClipboard` found `SystemClipboard.instance` null, which is
+/// Firefox web, where the clipboard API is off by default, so the file never
+/// reached the clipboard and the caller fell through to "unavailable". Once
+/// per copy tap, and never on a platform where the plugin registers - which
+/// is every one this app ships except web.
 ///
 /// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
 /// which lived in `storage/paths.dart` when it was written and moved to
@@ -683,8 +690,13 @@ const Map<String, int> kBudget = {
   // 27. `_CliPageState._pasteFromClipboard`: the clipboard could not be read,
   //    so nothing was pasted. Once per paste the user asked for (#594).
   //
+  // 28. `copyScreenshotToClipboard` in `remote/desktop/screenshot_saver.dart`
+  //    finding no clipboard to write the screenshot to:
+  //    `SystemClipboard.instance` null, which is Firefox web, where the
+  //    clipboard API is off by default. Once per copy tap.
+  //
   // The key sheet's paste moved to `components` with the hex input (#679).
-  'pages/tools': 27,
+  'pages/tools': 28,
   'pages/flibler': 0,
   // The second and third are `InstallFilePage`, when the Flipper did not say
   // which app folders it has, and when it did not say whether the app is there
@@ -698,7 +710,7 @@ const Map<String, int> kBudget = {
   // raised as an error instead. Nothing was flashed, and the exception
   // carries no stack. Once per install (#617).
   'pages/devices': 1,
-  'components': 6,
+  'components': 7,
 };
 
 const String kAdr = 'docs/adr/0013-observability-with-sentry.md';

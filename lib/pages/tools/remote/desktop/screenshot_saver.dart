@@ -1,14 +1,28 @@
 import 'dart:io' as io;
 import 'dart:typed_data';
 
-import 'package:pasteboard/pasteboard.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../../../components/path.dart';
 import '../../../../components/share.dart';
+import '../../../../services/logging.dart';
 import '../../../../services/storage/paths.dart';
 
-Future<void> copyScreenshotToClipboard(Uint8List png) =>
-    Pasteboard.writeImage(png);
+Future<void> copyScreenshotToClipboard(Uint8List png) async {
+  final clipboard = SystemClipboard.instance;
+  if (clipboard == null) {
+    // Firefox web, where the clipboard API is off by default. There is no
+    // value to hand the caller's catch, so the write simply does not happen
+    // and the only record is the kept line.
+    LogService.caught(
+      '[Remote] no clipboard on this platform, not copying screenshot',
+    );
+    return;
+  }
+  final item = DataWriterItem();
+  item.add(Formats.png(png));
+  await clipboard.write([item]);
+}
 
 Future<String> saveScreenshotToAppStorage(Uint8List png) async {
   final fileName =
