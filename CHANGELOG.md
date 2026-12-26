@@ -34,3 +34,4 @@
 - Clipboard: **Text copies and pastes go through the native Rust clipboard too, and copying a map's coordinates says so instead of going quiet** (by @apfxtech)
 - Clipboard: **A copy too big for Android's clipboard limit leaves the buffer as a file instead of failing** (by @apfxtech)
 - Clipboard: **A saved gif the clipboard could not carry says so in the report instead of going quiet** (by @apfxtech)
+- Clipboard: **The gif save toast says the gif is in the clipboard and saved, and no longer prints the file's path** (by @apfxtech)

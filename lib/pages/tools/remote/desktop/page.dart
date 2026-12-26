@@ -248,6 +248,7 @@ class _RemoteControlPageState extends State<RemoteControlPage>
 
     String? savedPath;
     Object? saveError;
+    var copied = false;
 
     try {
       final encodeFuture = _gifRecorder.encode(
@@ -259,14 +260,15 @@ class _RemoteControlPageState extends State<RemoteControlPage>
       if (gifBytes != null) {
         final path = await saveGifToAppStorage(gifBytes);
         savedPath = path;
-        // The file is saved and the toast names where. What does not happen
-        // is the paste the user is about to try - best-effort over a
-        // successful save, so it goes to the kept channel (the same record
-        // `copyFileToClipboard` keeps for its no-clipboard branch) and the
-        // toast stays good. `copyGifFileToClipboard` never throws - a failed
-        // write is `false`, never an exception - so reading the boolean is
-        // what the old try/catch here could never see.
-        final copied = await copyGifFileToClipboard(path);
+        // The paste the user is about to try is the clipboard, so the copy
+        // is best-effort over a successful save: a write that did not land
+        // goes to the kept channel (the same record `copyFileToClipboard`
+        // keeps for its no-clipboard branch) and the toast falls back to
+        // saying only that the file was saved.
+        // `copyGifFileToClipboard` never throws - a failed write is `false`,
+        // never an exception - so reading the boolean is what the old
+        // try/catch here could never see.
+        copied = await copyGifFileToClipboard(path);
         if (!copied) {
           LogService.caught('[Remote] recording saved but not copied');
         }
@@ -286,8 +288,14 @@ class _RemoteControlPageState extends State<RemoteControlPage>
         type: QNotificationType.error,
       );
     } else if (savedPath != null) {
+      // The clipboard is named first because it is what the user is about to
+      // paste from; the file being saved comes second. A copy that did not
+      // land leaves the file saved, so the toast says only that much - the
+      // kept line above is the record of the missing copy.
       context.showNotification(
-        context.l10n.remoteGifSaved(savedPath),
+        copied
+            ? context.l10n.remoteGifSavedAndCopied
+            : context.l10n.remoteGifSaved,
         type: QNotificationType.good,
       );
     }

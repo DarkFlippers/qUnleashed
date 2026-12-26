@@ -1210,6 +1210,8 @@ List<String> constantTexts(L10n l) => [
   l.remoteCopy,
   l.remoteEmptyArtifact,
   l.remoteExportGif,
+  l.remoteGifSaved,
+  l.remoteGifSavedAndCopied,
   l.remoteJobNotFound,
   l.remoteNoJobId,
   l.remoteNoSigningKey,

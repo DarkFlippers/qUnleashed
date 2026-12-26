@@ -168,8 +168,11 @@ void main() {
     // because it lands in the fake zone after the copy, on a pump of its own.
     await runUntil(
       tester,
-      () => find.textContaining('GIF saved:').evaluate().isNotEmpty,
-      reason: 'the save landed and the toast named the file',
+      () => find
+          .textContaining('GIF copied to clipboard and saved')
+          .evaluate()
+          .isNotEmpty,
+      reason: 'the save landed and the toast names the clipboard first',
     );
 
     final dir = io.Directory(
@@ -214,7 +217,7 @@ void main() {
 
       await runUntil(
         tester,
-        () => find.textContaining('GIF saved:').evaluate().isNotEmpty,
+        () => find.textContaining('GIF saved').evaluate().isNotEmpty,
         reason: 'the save reports good even though the copy did not land',
       );
 
