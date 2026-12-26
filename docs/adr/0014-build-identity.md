@@ -12,7 +12,8 @@ release name is `BuildStamp.sentryRelease`, §4's release-name output is the
 script's `SENTRY_RELEASE`, and §3's Sentry tags are `TelemetryPlan.tags`.
 §1's `installerStore` is still read nowhere. Builds go to Google Play since
 [0020](0020-google-play-from-ci.md); nothing uploads to TestFlight. §6's base
-raised and the per-ABI offset dropped, 2026-12-26.
+raised and the per-ABI offset dropped, 2026-12-26. The version is a Sentry tag
+of its own beside §3's commits, 2026-12-26 (#753).
 
 Written against three needs, stated in that order of certainty: release builds
 cut on SemVer when the team decides, dev builds published automatically from
@@ -176,10 +177,15 @@ About screen and as tags on every Sentry event. Each Sentry release is given
 its commits in all three repositories, so a suspect commit can be found in a
 submodule as well.
 
-They were also the first line of a copied log, which ADR 0013 §1 removed along
-with the log itself. The tags are what carry a submodule revision into a bug
-report now, which is the whole of why `BuildStamp.header` could go without
-losing anything.
+The version goes with them as the `version` tag, `0.20.1` for the release and
+for every dev build before it. §5's release name has it too, but differs for
+every build, and a Sentry chart cannot group by a part of it. `environment`
+tells dev from release.
+
+The commits were also the first line of a copied log, which ADR 0013 §1
+removed along with the log itself. The tags are what carry a submodule revision
+into a bug report now, which is the whole of why `BuildStamp.header` could go
+without losing anything.
 
 ### 4. One script derives all of it
 

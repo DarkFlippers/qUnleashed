@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
+import 'package:qunleashed/services/telemetry/options.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:qunleashed/services/telemetry/scrub_event.dart';
@@ -171,7 +172,7 @@ void main() {
   });
 
   group('the tags 0014 §3 asks for', () {
-    test('three commits when all three are known', () {
+    test('the version and three commits when all are known', () {
       final plan = _plan(
         stamp: _stamp(
           commit: appSha,
@@ -180,6 +181,7 @@ void main() {
         ),
       );
       expect(plan.tags, {
+        'version': '0.15.0',
         'commit': appSha,
         'flipperlib': libSha,
         'dartufbt': ufbtSha,
@@ -193,13 +195,51 @@ void main() {
       final plan = _plan(
         stamp: _stamp(commit: '', flipperlibCommit: libSha),
       );
-      expect(plan.tags.keys, ['flipperlib']);
+      expect(plan.tags.keys, ['version', 'flipperlib']);
+    });
+
+    test('so is an unknown version', () {
+      final plan = _plan(
+        stamp: _stamp(version: '', build: ''),
+      );
+      expect(plan.tags, {'commit': appSha});
     });
 
     test('a build nothing told says nothing', () {
-      final plan = _plan(stamp: _stamp(commit: ''));
+      final plan = _plan(
+        stamp: _stamp(version: '', build: '', commit: ''),
+      );
       expect(plan.tags, isEmpty);
     });
+
+    test('a release and its dev builds are one version', () {
+      // The release name differs for each of them, and a chart cannot group by
+      // a part of it. #753.
+      final builds = [
+        _stamp(build: '121170'),
+        _stamp(build: '121240'),
+        _stamp(build: '121300', channel: BuildChannel.release),
+      ].map((stamp) => _plan(stamp: stamp)).toList();
+
+      expect({for (final plan in builds) plan.release}, hasLength(3));
+      expect({for (final plan in builds) plan.tags['version']}, {'0.15.0'});
+      expect({for (final plan in builds) plan.environment}, {'dev', 'release'});
+    });
+
+    test(
+      'they reach a transaction, which is what users are counted by',
+      () async {
+        final sent = await captureTransactions();
+        await tagScope(_plan());
+        await Sentry.startTransaction('page', 'navigation').finish();
+        await Sentry.close();
+
+        expect(sent.single.toJson()['tags'], {
+          'version': '0.15.0',
+          'commit': appSha,
+        });
+      },
+    );
   });
 
   group('the answer', () {

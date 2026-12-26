@@ -361,7 +361,7 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
   options.debug = LogService.printing;
 }
 
-/// Puts 0014 §3's commits on every event.
+/// Puts 0014 §3's version and commits on every event.
 ///
 /// On the scope rather than in the options, because the SDK has no
 /// options-level tag map - and the scope is the right place regardless: it

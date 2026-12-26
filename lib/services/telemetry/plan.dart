@@ -25,6 +25,7 @@ class TelemetryPlan {
   }) : release = stamp.sentryRelease,
        dist = stamp.build.isEmpty ? null : stamp.build,
        environment = stamp.channel.name,
+       version = stamp.version,
        commit = stamp.commit,
        flipperlibCommit = stamp.flipperlibCommit,
        dartufbtCommit = stamp.dartufbtCommit;
@@ -59,6 +60,10 @@ class TelemetryPlan {
 
   final String environment;
 
+  /// The version with no channel or build number in it, `0.20.1`, or empty
+  /// when the platform would not say.
+  final String version;
+
   final String commit;
   final String flipperlibCommit;
   final String dartufbtCommit;
@@ -85,11 +90,17 @@ class TelemetryPlan {
 
   /// The tags 0014 §3 asks for, minus the ones nothing can fill.
   ///
-  /// An empty commit is left out rather than sent as `''`. A tag present and
+  /// `version` is here although [release] holds it too: a chart cannot group
+  /// by a part of a release name, and that name is different for every build.
+  /// The tag is the same for a release and for every dev build before it, and
+  /// [environment] tells those apart (#753).
+  ///
+  /// An empty value is left out rather than sent as `''`. A tag present and
   /// blank reads, in a filter, as a build that was asked and had nothing to
   /// say, which is indistinguishable from a bug in the define — and the
   /// submodule tags are legitimately absent in a build made outside CI.
   Map<String, String> get tags => {
+    if (version.isNotEmpty) 'version': version,
     if (commit.isNotEmpty) 'commit': commit,
     if (flipperlibCommit.isNotEmpty) 'flipperlib': flipperlibCommit,
     if (dartufbtCommit.isNotEmpty) 'dartufbt': dartufbtCommit,

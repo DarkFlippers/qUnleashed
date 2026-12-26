@@ -31,7 +31,9 @@ A build says which of these it is in two places. The Tools screen reads
 `qUnleashed for Android v0.16.0-dev (108170 · abc1234)`, and tapping it copies
 the line; a release shows no suffix. And every event it reports to Sentry
 carries the same identity as its release name and `environment`, with the
-submodule commits as the `flipperlib` and `dartufbt` tags.
+submodule commits as the `flipperlib` and `dartufbt` tags. The `version` tag is
+the bare `0.16.0` for the release and all its dev builds: it is what a chart
+groups by.
 
 That second place used to be a copied log, opening with
 `qUnleashed 0.16.0-dev · 108170 · abc1234` and the submodule commits under it.
