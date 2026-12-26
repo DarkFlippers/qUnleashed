@@ -96,9 +96,7 @@ final class InstallFailure {
 
   static InstallFailure _ofText(String text, {required bool isLinkDrop}) {
     // The desktop transport's sentence, and Android's two. A test holds these
-    // to what flipperlib writes, as it does those below. Ahead of the check
-    // for a lost link, which does not know the bare desktop one: a request
-    // that was being written when the port failed gets the port's own error.
+    // to what flipperlib writes, as it does those below.
     if (text.contains('Serial write failed') ||
         text.contains('USB write failed') ||
         text.contains('USB write timed out')) {

@@ -29,7 +29,7 @@ void main() {
   Object ended(Object reason) => StateError('Disconnected: $reason');
 
   group('an error that ended an install', () {
-    final serialWrite = StateError(
+    final serialWrite = FlipperTransportError(
       'Serial write failed: write returned 0 at offset 512',
     );
     final cases = <String, (Object, String)>{
