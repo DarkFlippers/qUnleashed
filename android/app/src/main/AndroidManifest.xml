@@ -197,8 +197,8 @@
 
         <!-- The icon of the pushes Firebase shows itself, which are the ones that
              arrive while the app is in the background. The service that keeps the
-             Bluetooth link takes its icon from here too, by this name, and has
-             none without it.
+             Bluetooth link takes its icon from here too, by this name. Without it
+             Android refuses the service's next update, and the service stops.
 
              Naming it here is also what keeps the file in a release build. The
              resource shrinker cannot see the name the Dart side gives. -->

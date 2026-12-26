@@ -2,7 +2,8 @@
 // drawable. A place that names none gets the launcher icon, which the status
 // bar draws as a white circle (#745). A name that leads nowhere is worse: the
 // app's own notifications fail to initialize, and the service that keeps the
-// Bluetooth link is left without an icon.
+// Bluetooth link stops at its first update, because Android refuses a
+// notification without an icon.
 //
 // Nothing else checks it. `flutter analyze` does not read the manifest, an
 // Android build does not know what Dart asks for by name, and the wrong icon
