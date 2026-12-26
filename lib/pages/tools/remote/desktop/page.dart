@@ -259,12 +259,16 @@ class _RemoteControlPageState extends State<RemoteControlPage>
       if (gifBytes != null) {
         final path = await saveGifToAppStorage(gifBytes);
         savedPath = path;
-        try {
-          await copyGifFileToClipboard(path);
-        } catch (e) {
-          // The file is saved and the screen says where. What does not happen
-          // is the paste the user is about to try.
-          LogService.warn('[Remote] recording saved but not copied: $e');
+        // The file is saved and the toast names where. What does not happen
+        // is the paste the user is about to try - best-effort over a
+        // successful save, so it goes to the kept channel (the same record
+        // `copyFileToClipboard` keeps for its no-clipboard branch) and the
+        // toast stays good. `copyGifFileToClipboard` never throws - a failed
+        // write is `false`, never an exception - so reading the boolean is
+        // what the old try/catch here could never see.
+        final copied = await copyGifFileToClipboard(path);
+        if (!copied) {
+          LogService.caught('[Remote] recording saved but not copied');
         }
       }
     } catch (e) {

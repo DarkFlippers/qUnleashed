@@ -47,5 +47,9 @@ Future<String> saveGifToAppStorage(Uint8List gif) async {
 
 /// Copies the GIF file at [filePath] to the system clipboard as a file
 /// reference (paste-as-file on desktop, no-op on mobile).
-Future<void> copyGifFileToClipboard(String filePath) =>
+///
+/// Returns whether the copy happened. [copyFileToClipboard] swallows a failed
+/// write into `false` - it never throws - so the caller has to read the
+/// boolean or the failure leaves no trace at all.
+Future<bool> copyGifFileToClipboard(String filePath) =>
     copyFileToClipboard(filePath);

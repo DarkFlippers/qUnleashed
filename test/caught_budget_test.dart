@@ -704,8 +704,16 @@ const Map<String, int> kBudget = {
   //    `SystemClipboard.instance` null, which is Firefox web, where the
   //    clipboard API is off by default. Once per copy tap.
   //
+  // 29. `_stopGifRecording` in `remote/desktop/page.dart`: the recording was
+  //    saved, but the copy to the clipboard did not happen - either there is
+  //    no clipboard to receive the file at all, or the write into it failed.
+  //    Best-effort over a successful save: the good toast already names the
+  //    file, so there is nothing to look at, and the kept line is the only
+  //    record that the paste the user is about to try will find nothing. Once
+  //    per save.
+  //
   // The key sheet's paste moved to `components` with the hex input (#679).
-  'pages/tools': 28,
+  'pages/tools': 29,
   'pages/flibler': 0,
   // The second and third are `InstallFilePage`, when the Flipper did not say
   // which app folders it has, and when it did not say whether the app is there

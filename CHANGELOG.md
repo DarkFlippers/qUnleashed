@@ -33,3 +33,4 @@
 - Clipboard: **Files and screenshots are copied through the native Rust clipboard, and the device page's dump copy says when it failed instead of claiming success** (by @apfxtech)
 - Clipboard: **Text copies and pastes go through the native Rust clipboard too, and copying a map's coordinates says so instead of going quiet** (by @apfxtech)
 - Clipboard: **A copy too big for Android's clipboard limit leaves the buffer as a file instead of failing** (by @apfxtech)
+- Clipboard: **A saved gif the clipboard could not carry says so in the report instead of going quiet** (by @apfxtech)
