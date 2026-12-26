@@ -632,6 +632,27 @@ void main() {
       await expectLater(links.connect(entry), throwsStateError);
     });
 
+    // An install over USB waits for its Flipper to come back on the cable,
+    // and the app may dial it over Bluetooth meanwhile. #750.
+    test('calls the dial off during a firmware install too', () async {
+      final install = Completer<void>();
+      final running = client.activity.run(
+        FlipperWork.firmwareUpdate,
+        () => install.future,
+      );
+      await dialling();
+
+      client.present = [usb('A')];
+      client.plugged();
+      await settle();
+      await settle();
+
+      expect(client.disconnects, ['ble:b1']);
+      expect(client.dialled, ['ble:b1', 'usb:A']);
+      install.complete();
+      await running;
+    });
+
     // The reconcile that would see it go is the one awaiting the dial.
     test('calls it off for a failed cable plugged in again', () async {
       links = await serviceWith(usbAuto: true, bleAuto: false);

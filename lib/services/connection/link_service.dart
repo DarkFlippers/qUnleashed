@@ -1409,9 +1409,11 @@ class LinkService extends ChangeNotifier {
   /// permission is refused - the reconcile waits for the remembered Flipper
   /// again.
   ///
-  /// Not while a firmware is being installed: that install waits for the
-  /// Bluetooth session it runs on, and ends with it. The cable is taken after
-  /// it, if the connection has not come back. #750.
+  /// A reconnect is left alone while a firmware is being installed: the
+  /// install waits for that session, and ends with it. The cable is taken
+  /// after it, if the connection has not come back. Not so the remembered
+  /// dial, which no install runs on - and one over USB waits for the cable,
+  /// so there it is what the dial would keep out. #750.
   ///
   /// flipperlib's `disconnectDevice` and not [disconnectDevice], which is the
   /// user's: it would record a Disconnect nobody pressed, and
@@ -1420,7 +1422,10 @@ class LinkService extends ChangeNotifier {
   Future<void> _yieldToCable() async {
     final id = _yieldableBle();
     if (id == null || _suspended) return;
-    if (_c.activity.running.contains(FlipperWork.firmwareUpdate)) return;
+    if (_rememberedDial != id &&
+        _c.activity.running.contains(FlipperWork.firmwareUpdate)) {
+      return;
+    }
     await _refreshUsb();
     if (_yieldableBle() != id) return;
     final hold = _cliDown;
