@@ -1103,8 +1103,9 @@ most of them are expected.
 - Store paperwork. Google Play Data safety declares crash logs, diagnostics,
   device or other IDs, and - because replay is offered - screen recordings, as
   collected and optional, and **approximate location** for the city Sentry
-  derives from the address (§6.3); App Store privacy labels for Crash and
-  Performance Data not linked to identity. The privacy policy at
+  derives from the address (§6.3); App Store privacy labels for what
+  [`releasing.md`](../releasing.md#the-privacy-manifest) lists, coarse location
+  for that city among it, none of it linked to identity. The privacy policy at
   `qunleashed.app/legal/privacy-policy.html` has to describe consent as
   the footing before the release that carries §1's window, and say that the
   recording's switch starts on.
