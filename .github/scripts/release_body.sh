@@ -14,6 +14,10 @@
 # and passes in as `--summary`, puts it back into every prompt, and rewording
 # the link here puts it back into every dev build's.
 #
+# `play_whats_new.py` takes Google Play's text from it too: every entry on a dev
+# build's page, and what is under `## Main changes` on a release's. It knows a
+# rebuild by the first words of its line.
+#
 # A release gets `CHANGELOG.md` as it stands, which is what the file is for: it
 # accumulates until a stable release, so the page answers "what is new since the
 # last release" in the prose somebody wrote at the time.

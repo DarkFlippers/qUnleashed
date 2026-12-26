@@ -900,19 +900,19 @@ jobs:
       # without the text the build still goes up, and Play Console takes one by
       # hand.
       #
+      # From the page the step above wrote, so both say the same is new: what
+      # the `dev` tag did not have when this job checked it out.
+      #
       # No line of the text can be the delimiter: each is an entry, which starts
-      # with a bullet, or the line under them.
+      # with a bullet, or a line of the script's own.
       - name: Write "What's new" for Google Play
         id: whats-new
         continue-on-error: true
         env:
           CHANNEL: ${{ steps.channel.outputs.channel }}
+          PAGE: ${{ steps.channel.outputs.body_path }}
         run: |
-          text="$(.github/scripts/play_whats_new.py --channel "$CHANNEL")"
-          if [ -z "$text" ]; then
-            echo "::notice::Nothing in CHANGELOG.md is about Android yet, so Google Play shows no \"What's new\" for this build."
-            exit 0
-          fi
+          text="$(.github/scripts/play_whats_new.py --channel "$CHANNEL" "$PAGE")"
           echo "$text"
           printf 'text<<END\n%s\nEND\n' "$text" >> "$GITHUB_OUTPUT"
 
