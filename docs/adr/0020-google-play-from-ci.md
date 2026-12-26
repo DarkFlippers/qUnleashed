@@ -77,14 +77,20 @@ day of a release.
 - `status: completed` gives a release to the whole track at once. For
   production, decide whether that is still right: a staged rollout is
   `inProgress` with a `userFraction`, in the same step.
-- "What's new" is made from `CHANGELOG.md`, which is far longer than the 500
-  characters Google Play takes, so it holds the entries that fit and no others:
-  the newest for a dev build, the main changes and "Full list on GitHub" for a
-  release. `play_whats_new.py` picks them, and drops what is only about another
-  platform by the words in the entry, which is a guess - the run's log says
-  what it dropped. English only: the changelog has no other language. The
-  `publish` job makes it, so that this one still reads nothing of the
-  repository, and a build goes up without it when that fails.
+- "What's new" is made from the body of the GitHub release, which can be far
+  longer than the 500 characters Google Play takes, so it holds the entries that
+  fit and no others: what is new since the previous dev build for a dev build,
+  the main changes and "Full list on GitHub" for a release. `play_whats_new.py`
+  picks them, and drops what is only about another platform by the words in the
+  entry, which is a guess - the run's log says what it dropped. English only:
+  the changelog has no other language. The `publish` job makes it, so that this
+  one still reads nothing of the repository, and a build goes up without it when
+  that fails.
+- Until 2026-12-27 a dev build's text was picked from everything since the last
+  release, newest first, because testers can miss a build: a new upload cancels
+  the review of the one before it. So it repeated the same entries build after
+  build. Now what was new in a missed build is only in the changelog on GitHub,
+  and the next build may say "Small internal changes" over it.
 - The same number is not enough for a phone to move between GitHub and Google
   Play. Both must be signed with the same key, and the one Google Play uses is
   set in Play Console - see the setup.

@@ -343,9 +343,12 @@ attempt got, and all three outcomes are fine:
 
 - It published. The first attempt retagged `dev` at this very commit, so the
   re-run baselines against itself and the list is replaced by "Nothing new:
-  this is a rebuild of the commit the previous dev build came from".
+  this is a rebuild of the commit the previous dev build came from". Google
+  Play, if the first attempt did not get that far, says only "Full list on
+  GitHub".
 - It failed between clearing the old prerelease and publishing. `dev` is gone,
-  so the re-run publishes the whole changelog under a `::notice::`.
+  so the re-run publishes the whole changelog under a `::warning::`. Google Play
+  then shows the first entries that fit, which may not include this build's.
 - It failed before clearing. `dev` still names the previous build, and the
   re-run produces the ordinary `## New in this build` list.
 
@@ -382,11 +385,14 @@ They take the API's names, not Play Console's: `alpha` is the closed testing
 track called Alpha, `beta` is **open** testing, `production` is everyone. A
 name that does not exist fails the job, and the error lists the ones that do.
 
-"What's new" there comes from `CHANGELOG.md`, in the 500 characters Google
-allows: for a dev build everything since the last release, newest first, and for
-a release the main changes with "Full list on GitHub" under them. What did not
-fit, or is not about Android, is listed in the log of the `publish` job. To
-change the text of one release, edit it in Play Console.
+"What's new" there is taken from the GitHub page of the same build, in the 500
+characters Google allows: for a dev build what is new since the previous one,
+and for a release the main changes with "Full list on GitHub" under them. A dev
+build with no new entry, or only ones about other platforms, says "Small
+internal changes. Full list on GitHub". It does not say that nothing changed,
+because code can change without an entry. What did not fit, or is not about
+Android, is listed in the log of the `publish` job. To change the text of one
+release, edit it in Play Console.
 
 Google can review an upload before testers get it, and with managed publishing
 on, somebody then has to publish it in Play Console. A new upload cancels a
@@ -766,7 +772,7 @@ Honest list, so nobody waits for something that is not coming.
 | `.github/scripts/build/linux_package.sh` | The Linux downloads: a .deb, an .rpm, an Arch package and an AppImage per architecture, built from the stripped bundle with a pinned nfpm and AppImage runtime. It opens each package again, compares the bundle inside with the one built and runs `check_linux_abi.sh` over it. `linux_package_test.sh` is its test; [ADR 0019](adr/0019-linux-packages.md) is the decision. |
 | `linux/packaging/` | What the packages add around the bundle: the `.desktop` file that gives the window its icon, the AppStream metainfo, the udev rule for the USB serial port and DFU mode, the nfpm config and the AppImage's `AppRun`. |
 | `.github/scripts/release_body.sh` | What a release page says: the whole changelog for a release, what is new since the previous dev build for a dev one. Its tests are beside it. |
-| `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries of the changelog that fit and are about Android. Its tests are beside it. |
+| `.github/scripts/play_whats_new.py` | What Google Play shows under "What's new": the entries on the release page that fit and are about Android. Its tests are beside it. |
 | `.github/workflows/auto-release.yml` | The triggers, the five builds, the publish job, the rolling prerelease, the Google Play upload, the cycle opener and the two milestone jobs. |
 | `lib/services/build_identity.dart` | How the app reads what was compiled in, and formats it for a person. |
 | `windows/packaging/qunleashed.iss` | The Windows installer. Its `AppId` must never change - [ADR 0018](adr/0018-windows-installer-and-app-updates.md) says why. `windows.ps1` compiles it into the one Windows download, beside the app, and fails without `ISCC` on any machine. The release job then installs and uninstalls that download (`windows_smoke_test.ps1`) before anything is uploaded. |
