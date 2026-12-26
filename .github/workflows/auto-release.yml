@@ -671,7 +671,15 @@ jobs:
       - name: Install macOS build dependencies
         run: brew install automake libtool
 
+      # Without the certificate the DMG is built unsigned, as on a checkout
+      # with no secrets.
       - name: Build macOS release
+        env:
+          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          APP_STORE_CONNECT_KEY_ID: ${{ vars.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ vars.APP_STORE_CONNECT_ISSUER_ID }}
         run: .github/scripts/build/macos.sh
 
       - name: Build iOS release IPA
