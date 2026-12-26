@@ -1,5 +1,5 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../services/localization/l10n.dart';
 import '../services/logging.dart';
@@ -33,8 +33,22 @@ Future<void> copyTextToClipboard(
   String Function(String reason)? failedMessage,
   QNotificationType type = QNotificationType.good,
 }) async {
+  final clipboard = SystemClipboard.instance;
+  if (clipboard == null) {
+    // Firefox web, where the clipboard API is off by default: there is no
+    // clipboard to write to, and the caller has no signal to read, so this
+    // is named in the log the way share.dart's copyFileToClipboard does it.
+    // No shipping target hits it.
+    LogService.caught(
+      '[Clipboard] no clipboard on this platform, '
+      'not copying ${text.length} characters',
+    );
+    return;
+  }
   try {
-    await Clipboard.setData(ClipboardData(text: text));
+    final item = DataWriterItem();
+    item.add(Formats.plainText(text));
+    await clipboard.write([item]);
   } catch (e, st) {
     LogService.caught(
       '[Clipboard] copying ${text.length} characters failed: '

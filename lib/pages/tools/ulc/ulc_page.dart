@@ -117,10 +117,10 @@ class _UlcPageState extends State<UlcPage> {
     final key = _controller.key;
     if (key == null) return;
     // The shared helper, not a sixth hand-rolled copy-then-confirm: it awaits
-    // the write where a failure can be reported, which a bare
-    // `Clipboard.setData` inside a discarded callback cannot - there a
-    // PlatformException becomes an unhandled async error and the only symptom
-    // is a toast that never appears.
+    // the write where a failure can be reported, which a bare write inside a
+    // discarded callback cannot - there a PlatformException becomes an
+    // unhandled async error and the only symptom is a toast that never
+    // appears.
     await copyTextToClipboard(
       context,
       hexCompact(key),

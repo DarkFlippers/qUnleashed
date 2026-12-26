@@ -20,7 +20,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
     required this.colors,
     required this.onSelect,
     required this.onClose,
-    required this.onCopyCoords,
     this.onEdit,
     this.scrollController,
     this.showHandle = false,
@@ -34,7 +33,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
   final ValueChanged<MapPin> onSelect;
   final VoidCallback onClose;
   final VoidCallback? onEdit;
-  final VoidCallback onCopyCoords;
   final ScrollController? scrollController;
   final bool showHandle;
   final VoidCallback? onHandleTap;
@@ -70,7 +68,6 @@ class _MapPanel extends StatelessWidget with SensitiveSurface {
                           colors: colors,
                           onClose: onClose,
                           onEdit: onEdit,
-                          onCopyCoords: onCopyCoords,
                         ),
                       ),
                   ],
@@ -179,7 +176,6 @@ class _MapPanelHeader extends StatelessWidget {
     required this.controller,
     required this.colors,
     required this.onClose,
-    required this.onCopyCoords,
     this.onEdit,
   });
 
@@ -188,7 +184,6 @@ class _MapPanelHeader extends StatelessWidget {
   final QAppColors colors;
   final VoidCallback onClose;
   final VoidCallback? onEdit;
-  final VoidCallback onCopyCoords;
 
   @override
   Widget build(BuildContext context) {
@@ -266,8 +261,11 @@ class _MapPanelHeader extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                Clipboard.setData(ClipboardData(text: coords));
-                onCopyCoords();
+                copyTextToClipboard(
+                  context,
+                  coords,
+                  message: context.l10n.mapCoordinatesCopied,
+                );
               },
               child: Row(
                 children: [

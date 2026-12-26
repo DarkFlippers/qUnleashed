@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xterm/xterm.dart';
 
 import 'fake_device.dart';
+import 'fake_system_clipboard.dart';
 import 'picker_fakes.dart';
 import 'quiet_device_title.dart';
 import 'view_size.dart';
@@ -148,47 +149,6 @@ int _lineOf(WidgetTester tester, String text) {
   throw StateError('"$text" is not on screen');
 }
 
-/// Stands in for the system clipboard: what was copied, and what a paste
-/// reads.
-class _Clipboard {
-  _Clipboard(
-    WidgetTester tester, {
-    this.pasteText,
-    this.readFailure,
-    this.writeFailure,
-  }) {
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      switch (call.method) {
-        case 'Clipboard.setData':
-          if (writeFailure case final failure?) throw failure;
-          copied = (call.arguments as Map)['text'] as String?;
-        case 'Clipboard.getData':
-          reads++;
-          if (readFailure case final failure?) throw failure;
-          return <String, Object?>{'text': pasteText};
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-  }
-
-  final String? pasteText;
-
-  /// Thrown by a paste's read, in place of answering.
-  final Object? readFailure;
-
-  /// Thrown by a copy's write, in place of keeping the text.
-  final Object? writeFailure;
-
-  String? copied;
-
-  /// How many times a paste read the clipboard.
-  int reads = 0;
-}
-
 /// Presses [key] with [holding] held down in order, and lets them go in
 /// reverse.
 Future<void> _chord(
@@ -270,6 +230,7 @@ const _disconnected = FlipperConnectionState(
 );
 
 void main() {
+  installFakeSystemClipboard();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('Line endings', () {
@@ -329,7 +290,7 @@ void main() {
     // - and xterm then wrapped a paste in brackets the shell types as text,
     // with its line endings untouched.
     testWidgets('a paste is never bracketed', (tester) async {
-      _Clipboard(tester, pasteText: 'info\nfree');
+      FakeSystemClipboard(text: 'info\nfree');
       final client = await _open(tester);
       await _say(tester, client, '\x1b[?2004h');
 
@@ -528,7 +489,7 @@ void main() {
     testWidgets('Ctrl+C copies a selection instead of interrupting', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'hello world\r\n');
       await _select(tester, _lineOf(tester, 'hello world'), 0, 5);
@@ -544,7 +505,7 @@ void main() {
     // The repeats of the press that copied find nothing selected, and would
     // reach the Flipper as ^C.
     testWidgets('Ctrl+C held after copying does not interrupt', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'hello world\r\n');
       await _select(tester, _lineOf(tester, 'hello world'), 0, 5);
@@ -573,7 +534,7 @@ void main() {
     testWidgets('Ctrl+Shift+C over only blank space says nothing to copy', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'a      b\r\n');
       await _select(tester, _lineOf(tester, 'a      b'), 1, 6);
@@ -656,7 +617,7 @@ void main() {
     testWidgets('Ctrl+C with nothing selected still interrupts', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
 
       await _ctrl(tester, LogicalKeyboardKey.keyC);
@@ -669,7 +630,7 @@ void main() {
     testWidgets('Ctrl+A selects the scrollback, not only the screen', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _fill(tester, client);
 
@@ -714,7 +675,7 @@ void main() {
     testWidgets('Copy all copies the scrollback without selecting it', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _fill(tester, client);
 
@@ -732,8 +693,7 @@ void main() {
     // Android carries a clipboard write in one transaction capped near a
     // megabyte, which a long session is over; Save to file is not.
     testWidgets('a refused Copy all points at Save to file', (tester) async {
-      _Clipboard(
-        tester,
+      FakeSystemClipboard(
         writeFailure: PlatformException(code: 'error', message: 'too large'),
       );
       final client = await _open(tester);
@@ -752,8 +712,7 @@ void main() {
     testWidgets('a refused copy of a selection points there too', (
       tester,
     ) async {
-      _Clipboard(
-        tester,
+      FakeSystemClipboard(
         writeFailure: PlatformException(code: 'error', message: 'too large'),
       );
       final client = await _open(tester);
@@ -772,7 +731,7 @@ void main() {
     // Spaces between words, because a blank row reads as nothing at all and
     // never reaches the trim.
     testWidgets('copying only blank space says so', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'a      b\r\n');
       await _select(tester, _lineOf(tester, 'a      b'), 1, 6);
@@ -791,7 +750,7 @@ void main() {
     // A click that moved a few pixels over blank space selects some, and
     // the key should still stop a running `log`.
     testWidgets('Ctrl+C over only blank space interrupts', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'a      b\r\n');
       await _select(tester, _lineOf(tester, 'a      b'), 1, 6);
@@ -809,7 +768,7 @@ void main() {
     testWidgets('Copy all keeps the last cell of a full last row', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _fill(tester, client);
       final width = _terminalOf(tester).viewWidth;
@@ -923,7 +882,7 @@ void main() {
     testWidgets('Copy is there only while something is selected', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'A1B2C3D4\r\n');
 
@@ -942,7 +901,7 @@ void main() {
     testWidgets('Paste types the clipboard with CR line endings', (
       tester,
     ) async {
-      _Clipboard(tester, pasteText: 'storage list /ext\nfree');
+      FakeSystemClipboard(text: 'storage list /ext\nfree');
       final client = await _open(tester);
 
       await tester.tap(find.byTooltip('Paste'));
@@ -953,8 +912,7 @@ void main() {
     });
 
     testWidgets('a clipboard that cannot be read says so', (tester) async {
-      _Clipboard(
-        tester,
+      FakeSystemClipboard(
         readFailure: PlatformException(code: 'denied', message: 'no access'),
       );
       final client = await _open(tester);
@@ -980,7 +938,7 @@ void main() {
     testWidgets('a right-click offers copy, paste and select all', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'hello world\r\n');
       await _select(tester, _lineOf(tester, 'hello world'), 6, 11);
@@ -999,7 +957,7 @@ void main() {
     testWidgets('each item of the right-click menu does its own thing', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester, pasteText: 'info\nfree');
+      final clipboard = FakeSystemClipboard(text: 'info\nfree');
       final client = await _open(tester);
       await _fill(tester, client);
 
@@ -1029,7 +987,7 @@ void main() {
     testWidgets('Ctrl+V and Ctrl+Shift+V paste with CR line endings', (
       tester,
     ) async {
-      _Clipboard(tester, pasteText: 'info\nfree');
+      FakeSystemClipboard(text: 'info\nfree');
       final client = await _open(tester);
 
       await _ctrl(tester, LogicalKeyboardKey.keyV);
@@ -1045,7 +1003,7 @@ void main() {
     testWidgets('a keyboard paste with the session down reads nothing', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester, pasteText: 'info');
+      final clipboard = FakeSystemClipboard(text: 'info');
       final client = await _open(tester);
       client.connection.add(_disconnected);
       await tester.pump();
@@ -1061,8 +1019,7 @@ void main() {
     testWidgets('a keyboard paste that cannot read the clipboard says so', (
       tester,
     ) async {
-      _Clipboard(
-        tester,
+      FakeSystemClipboard(
         readFailure: PlatformException(code: 'denied', message: 'no access'),
       );
       final client = await _open(tester);
@@ -1079,7 +1036,7 @@ void main() {
   // On Apple, Cmd copies and selects, and Ctrl+C is always the interrupt.
   group('Apple', () {
     testWidgets('Cmd+C copies a selection and lets go of it', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'hello world\r\n');
       await _select(tester, _lineOf(tester, 'hello world'), 0, 5);
@@ -1097,7 +1054,7 @@ void main() {
     testWidgets('Cmd+C over only blank space says nothing to copy', (
       tester,
     ) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       final buffer = _terminalOf(tester).buffer;
       await _select(tester, buffer.height - 1, 0, 10);
@@ -1112,7 +1069,7 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('Ctrl+C interrupts even with a selection', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _say(tester, client, 'hello world\r\n');
       await _select(tester, _lineOf(tester, 'hello world'), 0, 5);
@@ -1125,7 +1082,7 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('Cmd+A selects the scrollback', (tester) async {
-      final clipboard = _Clipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final client = await _open(tester);
       await _fill(tester, client);
 

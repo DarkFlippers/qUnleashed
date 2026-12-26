@@ -277,7 +277,7 @@ import 'ratchet.dart';
 /// archive category's folder pick and gains a second line in the file
 /// browser's *file* pick, which is #354.
 ///
-/// `components` is 7. Three are the shim's:
+/// `components` is 8. Three are the shim's:
 ///
 ///  * **the folder pick failed** - the four lines above arriving in one place.
 ///    The body is the caller's `what` plus `describe`, so the six surfaces
@@ -338,6 +338,13 @@ import 'ratchet.dart';
 /// reached the clipboard and the caller fell through to "unavailable". Once
 /// per copy tap, and never on a platform where the plugin registers - which
 /// is every one this app ships except web.
+///
+/// **The eighth is the text half of the seventh** - *there was no clipboard to
+/// copy text to*: `copyTextToClipboard` found `SystemClipboard.instance`
+/// null, the same Firefox web. Unlike the file's caller, a text caller has no
+/// return value to fall through on - the toast is skipped and nothing else
+/// happens - so this line is the only record that a tap asked for a copy and
+/// got silence. Once per copy tap, on the one platform that has neither.
 ///
 /// **`services` is 19.** The nineteenth is *Windows would not name Documents*,
 /// which lived in `storage/paths.dart` when it was written and moved to
@@ -710,7 +717,7 @@ const Map<String, int> kBudget = {
   // raised as an error instead. Nothing was flashed, and the exception
   // carries no stack. Once per install (#617).
   'pages/devices': 1,
-  'components': 7,
+  'components': 8,
 };
 
 const String kAdr = 'docs/adr/0013-observability-with-sentry.md';

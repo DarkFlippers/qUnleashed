@@ -3,6 +3,7 @@ import 'dart:io' show FileSystemException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../services/guarded.dart';
 import '../services/logging.dart';
@@ -337,10 +338,16 @@ class _QNotificationCard extends StatelessWidget {
               // capped near a megabyte, so the throw is real and arrives
               // exactly when the message is longest.
               unawaited(
-                guarded(
-                  '[QNotification] copying a tapped message',
-                  () => Clipboard.setData(ClipboardData(text: message)),
-                ),
+                guarded('[QNotification] copying a tapped message', () async {
+                  final clipboard = SystemClipboard.instance;
+                  // Firefox web, where the clipboard API is off by default:
+                  // no clipboard to write to, and this write has no caller
+                  // to tell - the absence is the whole story.
+                  if (clipboard == null) return;
+                  final item = DataWriterItem();
+                  item.add(Formats.plainText(message));
+                  await clipboard.write([item]);
+                }),
               );
             } else {
               action();

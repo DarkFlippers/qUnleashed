@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/hex_input/hex_cells_view.dart';
 import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 
+import 'fake_system_clipboard.dart';
+
 /// The hex pad's key for [value], 0 to 15.
 Finder hexPadKey(int value) => find.byWidgetPredicate(
   (widget) => widget is HexPadKey && widget.value == value,
@@ -28,34 +30,17 @@ Future<void> typeOnHexPad(WidgetTester tester, String digits) async {
   await tester.pump();
 }
 
-/// Has the clipboard hold [text], or no text for null, and returns how many
-/// times it was read.
+/// Has the clipboard hold [text], or no text for null, and returns a fake
+/// that counts reads.
 ///
-/// [refused] is a paste the user did not allow, the way iOS answers it: no
-/// text, though the clipboard holds some. [fails] has the platform throw.
-ValueNotifier<int> fakeClipboard(
-  WidgetTester tester,
-  String? text, {
-  bool refused = false,
-  bool fails = false,
-}) {
-  final reads = ValueNotifier(0);
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-    if (fails && call.method.startsWith('Clipboard.')) {
-      throw PlatformException(code: 'clipboard', message: 'no access');
-    }
-    switch (call.method) {
-      case 'Clipboard.getData':
-        reads.value++;
-        return refused || text == null ? null : {'text': text};
-      case 'Clipboard.hasStrings':
-        return {'value': refused || text != null};
-    }
-    return null;
-  });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+/// [fails] has the platform throw - a read it could not finish. An iOS
+/// refusal is no longer a separate answer: it arrives as no text, the same
+/// as an empty clipboard, which is what null [text] is.
+FakeSystemClipboard fakeClipboard(String? text, {bool fails = false}) {
+  return FakeSystemClipboard(
+    text: text,
+    readFailure: fails
+        ? PlatformException(code: 'clipboard', message: 'no access')
+        : null,
   );
-  return reads;
 }

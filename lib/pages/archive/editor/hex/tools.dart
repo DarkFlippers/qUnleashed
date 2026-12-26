@@ -1,7 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../../../components/notification.dart';
 import '../../../../services/localization/l10n.dart';
@@ -392,8 +393,8 @@ Future<void> hexCut(BuildContext context, HexDocument document) async {
 }
 
 Future<void> hexPaste(BuildContext context, HexDocument document) async {
-  final data = await Clipboard.getData(Clipboard.kTextPlain);
-  final text = data?.text;
+  final reader = await SystemClipboard.instance?.read();
+  final text = await reader?.readValue(Formats.plainText);
   if (text == null || text.isEmpty) {
     if (!context.mounted) return;
     context.showNotification(

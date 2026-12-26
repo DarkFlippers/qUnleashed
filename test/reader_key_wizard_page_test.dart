@@ -31,6 +31,7 @@ import 'package:qunleashed/services/telemetry/scrub.dart';
 import 'package:qunleashed/theme/theme.dart';
 
 import 'fake_app_client.dart' show FakeAppClient;
+import 'fake_system_clipboard.dart';
 import 'reader_key_wizard_test.dart'
     show FakeDevice, authLine, readerRound, threeKeys;
 import 'recover_reader_keys_test.dart'
@@ -323,6 +324,8 @@ Future<void> _saveAs(WidgetTester tester, String name, {String? button}) async {
 }
 
 void main() {
+  installFakeSystemClipboard();
+
   test('a UID is as many bytes of hex as asked, spaced or not', () {
     expect(parseUid('11 22 33 4f', length: 4), [0x11, 0x22, 0x33, 0x4F]);
     expect(parseUid('04:A1:B2:F3:C4:D5:E6', length: 7), [
@@ -886,19 +889,19 @@ void main() {
       await tester.pumpWidget(h.page());
       await _typeUid(tester, '11');
 
-      _clipboard(tester, '04 A1 B2 C3 D4 E5 F6');
+      _clipboard('04 A1 B2 C3 D4 E5 F6');
       await tester.tap(find.byTooltip(l10n.keyDictsPaste));
       await tester.pump();
       expect(find.text(l10n.rkwUidClipboardNoUid(4)), findsOneWidget);
       expect(find.text(l10n.rkwUidDigits(2, 8)), findsNothing, reason: 'said');
 
-      _clipboard(tester, '04', refused: true);
+      _clipboard('04', fails: true);
       await tester.tap(find.byTooltip(l10n.keyDictsPaste));
       await tester.pump();
       expect(find.text(l10n.keyDictsClipboardUnreadable), findsOneWidget);
       expect(find.text(l10n.rkwUidClipboardNoUid(4)), findsNothing);
 
-      _clipboard(tester, '04:a1:b2:c3');
+      _clipboard('04:a1:b2:c3');
       await tester.tap(find.byTooltip(l10n.keyDictsPaste));
       await tester.pump();
       expect(find.text(l10n.rkwUidReady(8)), findsOneWidget);

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../../components/sensitive_surface.dart';
 import '../../../services/assembler/controller.dart';
@@ -74,8 +74,9 @@ class _FliblerProjectPageState extends State<FliblerProjectPage> {
   }
 
   Future<void> _pasteLink() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text?.trim() ?? '';
+    final reader = await SystemClipboard.instance?.read();
+    final value = await reader?.readValue(Formats.plainText);
+    final text = value?.trim() ?? '';
     if (text.isEmpty) {
       if (mounted) {
         context.showNotification(

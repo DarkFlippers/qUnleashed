@@ -1,7 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../services/guarded.dart';
 import '../../services/key_dicts/key_dict_document.dart';
@@ -14,8 +15,9 @@ enum HexPasteMiss {
   /// the cells' length.
   noValue,
 
-  /// The clipboard could not be read: the user refused the paste, or the
-  /// platform failed.
+  /// The clipboard could not be read: the platform failed to hand it over.
+  /// A paste the user refused on iOS comes back as no text instead, the same
+  /// as an empty clipboard - [noValue].
   unreadable,
 }
 
@@ -115,12 +117,12 @@ class HexInputController extends ChangeNotifier {
     String? text;
     var unreadable = false;
     try {
-      text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      // A paste the user refused on iOS comes back as no text, the same as
-      // an empty clipboard; so does a read Android's engine could not finish.
-      // hasStrings reads only what kind of thing the clipboard holds - no
-      // prompt on iOS, no notice on Android - so it is what tells them apart.
-      if (text == null) unreadable = await Clipboard.hasStrings();
+      final reader = await SystemClipboard.instance?.read();
+      text = await reader?.readValue(Formats.plainText);
+      // A paste the user refused on iOS comes back as no text, the same as an
+      // empty clipboard: iOS's read() prompts for paste access, which is fine
+      // for a paste the user asked for. A read the platform could not finish
+      // throws instead, and that is what unreadable is for.
     } on PlatformException catch (e, st) {
       LogService.caught(
         '$area reading the clipboard failed: ${LogService.describe(e, st)}',

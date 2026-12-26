@@ -27,6 +27,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fake_system_clipboard.dart';
 import 'hex_input_helpers.dart';
 import 'key_dict_fakes.dart';
 import 'replay_frame.dart';
@@ -228,22 +229,6 @@ List<String> _order(WidgetTester tester, List<String> shown) =>
           .compareTo(tester.getTopLeft(find.text(b)).dy),
     );
 
-/// What is put on the clipboard, each time.
-List<String> _recordCopies(WidgetTester tester) {
-  final copied = <String>[];
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-    if (call.method == 'Clipboard.setData') {
-      copied.add((call.arguments as Map)['text'] as String);
-    }
-    return null;
-  });
-  addTearDown(
-    () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-  );
-  return copied;
-}
-
 Future<void> _moveToTop(WidgetTester tester) async {
   await tester.tap(find.byIcon(Icons.more_vert).last);
   await tester.pumpAndSettle();
@@ -269,10 +254,9 @@ const _clipboard = fakeClipboard;
 Future<void> _pasteOnPad(
   WidgetTester tester,
   String? text, {
-  bool refused = false,
   bool fails = false,
 }) async {
-  _clipboard(tester, text, refused: refused, fails: fails);
+  _clipboard(text, fails: fails);
   await tester.tap(find.byTooltip('Paste'));
   await tester.pump();
 }
@@ -333,6 +317,7 @@ FilledButton _button(WidgetTester tester, String label) =>
     tester.widget<FilledButton>(find.widgetWithText(FilledButton, label));
 
 void main() {
+  installFakeSystemClipboard();
   // The clean-up's choice is read when its dialog opens.
   setUp(() => SharedPreferences.setMockInitialValues(const {}));
 
@@ -564,26 +549,23 @@ void main() {
       expect(find.text('12 of 12 digits'), findsOneWidget);
     });
 
-    testWidgets('a paste the clipboard would not give says so, not that it '
+    testWidgets('a paste the platform could not finish says so, not that it '
         'holds no key', (tester) async {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
       await _typeOnPad(tester, 'B0');
-      // A clipboard the platform will not give is no bug of the app's: a
-      // refusal is no error at all, and a throw is logged where _paste
-      // catches it, not handed to guarded as a failure.
+      // A clipboard the platform could not read is no bug of the app's: the
+      // throw is logged where _paste catches it, not handed to guarded as a
+      // failure. An iOS refusal is no longer a separate answer - it arrives
+      // as no text, the same as the empty clipboard the scene above pastes.
       final failures = <String>[];
       guardedFailureSink = (what, verb, error, stack) => failures.add(what);
       addTearDown(() => guardedFailureSink = null);
 
-      await _pasteOnPad(tester, _b, refused: true);
-      expect(find.text('Could not read the clipboard'), findsOneWidget);
-
-      await _typeOnPad(tester, 'B');
       await _pasteOnPad(tester, _b, fails: true);
       expect(find.text('Could not read the clipboard'), findsOneWidget);
-      expect(find.text('3 of 12 digits'), findsOneWidget);
+      expect(find.text('2 of 12 digits'), findsOneWidget);
       expect(failures, isEmpty);
     });
 
@@ -593,21 +575,13 @@ void main() {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
-      final answer = Completer<Object?>();
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async =>
-            call.method == 'Clipboard.getData' ? answer.future : null,
-      );
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
+      final gate = Completer<void>();
+      FakeSystemClipboard(text: _b, gate: gate);
 
       await tester.tap(find.byTooltip('Paste'));
       await tester.pump();
       await _typeOnPad(tester, 'C');
-      answer.complete({'text': _b});
+      gate.complete();
       await tester.pump();
 
       expect(find.text('1 of 12 digits'), findsOneWidget);
@@ -724,7 +698,7 @@ void main() {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
-      final reads = _clipboard(tester, _b);
+      final clipboard = _clipboard(_b);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyV);
@@ -734,7 +708,7 @@ void main() {
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pump();
 
-      expect(reads.value, 1);
+      expect(clipboard.reads, 1);
       expect(find.text('12 of 12 digits'), findsOneWidget);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.numpadEnter);
@@ -748,7 +722,7 @@ void main() {
       await _pump(tester, FakeKeyDictDevice({_mfc.user: '$_a\n'}));
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
-      _clipboard(tester, _b);
+      _clipboard(_b);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
@@ -799,7 +773,7 @@ void main() {
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
       await _openAdd(tester);
-      _clipboard(tester, _b);
+      _clipboard(_b);
 
       await _focusPadKey(tester, _padKey('C'));
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -2334,7 +2308,7 @@ void main() {
 
     testWidgets('Ctrl+A selects every row, Escape none, Ctrl+C copies the keys '
         'selected and Ctrl+F goes to the search box', (tester) async {
-      final copied = _recordCopies(tester);
+      final clipboard = FakeSystemClipboard();
       final device = FakeKeyDictDevice({_mfc.user: '$_a\n$_b\n$_c\n'});
       await _pump(tester, device);
       await _open(tester, 'MIFARE Classic');
@@ -2348,7 +2322,7 @@ void main() {
       await _click(tester, _aShown);
       await _click(tester, _cShown, held: _commandKey);
       await _key(tester, LogicalKeyboardKey.keyC, held: _commandKey);
-      expect(copied, ['$_a\n$_c']);
+      expect(clipboard.copied, '$_a\n$_c');
 
       await _key(tester, LogicalKeyboardKey.keyF, held: _commandKey);
       expect(
@@ -2530,7 +2504,7 @@ void main() {
 
     testWidgets('All under a search selects the rows it shows, None ends it, '
         'and Copy takes only keys', (tester) async {
-      final copied = _recordCopies(tester);
+      final clipboard = FakeSystemClipboard();
       const a2 = 'A0A1A2A3A4FF';
       final device = FakeKeyDictDevice({
         _mfc.user: '$_a\n$_b\n$a2\n  A0A1 misread\n',
@@ -2552,7 +2526,7 @@ void main() {
       await tester.pump();
       expect(find.text('3 selected'), findsOneWidget, reason: 'B is hidden');
       await tester.tap(copy);
-      expect(copied, ['$_a\nA0A1A2A3A4FF']);
+      expect(clipboard.copied, '$_a\nA0A1A2A3A4FF');
       await tester.tap(find.byTooltip('None'));
       await tester.pump();
       expect(find.textContaining('selected'), findsNothing);

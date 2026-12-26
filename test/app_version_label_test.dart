@@ -10,11 +10,12 @@
 // channel: `package_info_plus` caches its answer in a static of its own, so a
 // per-test channel mock exercises the plugin's cache and not this widget.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/tools/overview/widgets/app_version.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/theme/theme.dart';
+
+import 'fake_system_clipboard.dart';
 
 Widget wrap(Widget child, {Brightness brightness = Brightness.dark}) =>
     MaterialApp(
@@ -40,6 +41,7 @@ String labelText(WidgetTester tester) =>
     tester.widget<Text>(find.byType(Text)).data!;
 
 void main() {
+  installFakeSystemClipboard();
   testWidgets('names the version, the build number and the commit', (
     tester,
   ) async {
@@ -115,31 +117,16 @@ void main() {
 
   // The point of showing a SHA at all: nobody retypes one off a phone.
   testWidgets('copies the whole line when tapped', (tester) async {
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+    final clipboard = FakeSystemClipboard();
 
     await tester.pumpWidget(wrap(AppVersionLabel(stamp: stamp())));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Text));
     await tester.pump();
 
-    expect(copied, contains('0.15.0-dev'));
-    expect(copied, contains('108080'));
-    expect(copied, contains('abc1234'));
+    expect(clipboard.copied, contains('0.15.0-dev'));
+    expect(clipboard.copied, contains('108080'));
+    expect(clipboard.copied, contains('abc1234'));
   });
 
   // The future is created in the State, not in `build`. A fresh one per build

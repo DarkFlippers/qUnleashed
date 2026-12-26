@@ -628,7 +628,7 @@ packages:
     source: path
     version: "0.5.5"
   irondash_message_channel:
-    dependency: "direct overridden"
+    dependency: "direct dev"
     description:
       path: "lib/modules/irondash/message_channel/dart"
       relative: true

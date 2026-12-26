@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/hex_input/hex_input_controller.dart';
 import 'package:qunleashed/components/hex_input/hex_pad.dart';
@@ -15,6 +14,7 @@ import 'package:qunleashed/components/hex_input/hex_pad_key.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'fake_system_clipboard.dart';
 import 'hex_input_helpers.dart';
 
 Future<HexInputController> _pump(WidgetTester tester, double width) async {
@@ -43,6 +43,7 @@ const _digit = hexPadKey;
 const _backspace = 'Clear the digit before';
 
 void main() {
+  installFakeSystemClipboard();
   testWidgets('narrow, it is four rows of four digits in order and a column '
       'of actions, every key at least 48 dp each way', (tester) async {
     // A 360 dp phone's sheet, its 20 dp margins off.
@@ -190,27 +191,18 @@ void main() {
   testWidgets('a paste gives way to a resize made while it read the '
       'clipboard, and a resize drops what a paste said', (tester) async {
     final controller = await _pump(tester, 320);
-    final answer = Completer<Object?>();
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
-      return switch (call.method) {
-        'Clipboard.getData' => answer.future,
-        _ => Future.value(),
-      };
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final gate = Completer<void>();
+    FakeSystemClipboard(text: '04A1B2C3D4E5', gate: gate);
 
     controller.paste();
     await tester.pump();
     controller.resize(14);
-    answer.complete({'text': '04A1B2C3D4E5'});
+    gate.complete();
     await tester.pump();
     expect(controller.cells.filled, 0, reason: 'the paste was for 12');
     expect(controller.pasteMiss, isNull);
 
-    fakeClipboard(tester, 'not hex');
+    fakeClipboard('not hex');
     controller.paste();
     await tester.pump();
     expect(controller.pasteMiss, HexPasteMiss.noValue);
@@ -221,39 +213,31 @@ void main() {
   testWidgets('a fill is an edit: a paste reading the clipboard gives way to '
       'it, and it drops what a paste said', (tester) async {
     final controller = await _pump(tester, 320);
-    var answer = Completer<Object?>();
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) {
-      return switch (call.method) {
-        'Clipboard.getData' => answer.future,
-        _ => Future.value(),
-      };
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final firstGate = Completer<void>();
+    FakeSystemClipboard(text: '04A1B2C3D4E5', gate: firstGate);
 
     controller.paste();
     await tester.pump();
     controller.fill('0411223344FF');
-    answer.complete({'text': '04A1B2C3D4E5'});
+    firstGate.complete();
     await tester.pump();
     expect(controller.value, '0411223344FF', reason: 'the fill is newer');
 
     // A refused fill is no edit: it changes nothing, and a paste reading the
     // clipboard still lands.
-    answer = Completer<Object?>();
+    final secondGate = Completer<void>();
+    FakeSystemClipboard(text: 'FFEEDDCCBBAA', gate: secondGate);
     controller.paste();
     await tester.pump();
     var heard = 0;
     controller.addListener(() => heard++);
     expect(() => controller.fill('04A1'), throwsArgumentError);
     expect(heard, 0);
-    answer.complete({'text': 'FFEEDDCCBBAA'});
+    secondGate.complete();
     await tester.pump();
     expect(controller.value, 'FFEEDDCCBBAA');
 
-    fakeClipboard(tester, 'not hex');
+    fakeClipboard('not hex');
     controller.paste();
     await tester.pump();
     expect(controller.pasteMiss, HexPasteMiss.noValue);

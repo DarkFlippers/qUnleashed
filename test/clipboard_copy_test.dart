@@ -22,6 +22,7 @@ import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'fake_system_clipboard.dart';
 import 'kept_lines.dart';
 
 /// A button that copies, so the helper runs with a real `BuildContext`.
@@ -48,40 +49,17 @@ Widget wrap(String text, {String Function(String reason)? failedMessage}) =>
       ),
     );
 
-/// Answers `Clipboard.setData` with [refuse], or records what went through.
-///
-/// Returns the holder for the copied text so the success case can read it.
-List<String> mockClipboard(WidgetTester tester, {Object? refuse}) {
-  final copied = <String>[];
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-    SystemChannels.platform,
-    (call) async {
-      if (call.method == 'Clipboard.setData') {
-        if (refuse != null) throw refuse;
-        copied.add((call.arguments as Map)['text'] as String);
-      }
-      return null;
-    },
-  );
-  addTearDown(
-    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      null,
-    ),
-  );
-  return copied;
-}
-
 void main() {
+  installFakeSystemClipboard();
+
   testWidgets('a refused clipboard says so instead of going quiet', (
     tester,
   ) async {
     // The branch the helper exists for: Android refuses a text over the
     // Binder cap with `TransactionTooLargeException`. Here it is a code with
     // no message, which the toast falls back to.
-    mockClipboard(
-      tester,
-      refuse: PlatformException(code: 'TransactionTooLargeException'),
+    FakeSystemClipboard(
+      writeFailure: PlatformException(code: 'TransactionTooLargeException'),
     );
 
     await tester.pumpWidget(wrap('a payload too big to carry'));
@@ -108,9 +86,8 @@ void main() {
   // The toast is gone in two seconds; the kept line is what a report has.
   testWidgets('a refusal is kept at caught, with the length', (tester) async {
     recordKeptLines();
-    mockClipboard(
-      tester,
-      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    FakeSystemClipboard(
+      writeFailure: PlatformException(code: 'denied', message: 'set refused'),
     );
 
     await tester.pumpWidget(wrap('twelve chars'));
@@ -127,9 +104,8 @@ void main() {
   testWidgets("a caller's failure sentence replaces the default", (
     tester,
   ) async {
-    mockClipboard(
-      tester,
-      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    FakeSystemClipboard(
+      writeFailure: PlatformException(code: 'denied', message: 'set refused'),
     );
     await tester.pumpWidget(
       wrap('text', failedMessage: (reason) => 'too much ($reason)'),
@@ -145,9 +121,8 @@ void main() {
   testWidgets('a refusal reads as its message, not as the exception', (
     tester,
   ) async {
-    mockClipboard(
-      tester,
-      refuse: PlatformException(code: 'denied', message: 'set refused'),
+    FakeSystemClipboard(
+      writeFailure: PlatformException(code: 'denied', message: 'set refused'),
     );
 
     await tester.pumpWidget(wrap('text'));
@@ -162,21 +137,21 @@ void main() {
   testWidgets('a write that lands confirms it, and carries the text', (
     tester,
   ) async {
-    final copied = mockClipboard(tester);
+    final clipboard = FakeSystemClipboard();
 
     await tester.pumpWidget(wrap('0.16.0-dev · 108170 · abc1234'));
     await tester.tap(find.text('copy'));
     await tester.pump();
     await tester.pump();
 
-    expect(copied.single, '0.16.0-dev · 108170 · abc1234');
+    expect(clipboard.copied, '0.16.0-dev · 108170 · abc1234');
     expect(find.text(l10nGlobal.commonCopied), findsOneWidget);
   });
 
   testWidgets('a caller-supplied message replaces the default', (tester) async {
     // Four of the six call sites pass one. A helper that ignored it would pass
     // every other test in this file.
-    mockClipboard(tester);
+    FakeSystemClipboard();
 
     await tester.pumpWidget(
       MaterialApp(
@@ -247,9 +222,8 @@ void main() {
     // reached the zone as an unlabelled `[uncaught]` while the toast closed as
     // if it had worked.
     testWidgets('names a refused write instead of dropping it', (tester) async {
-      mockClipboard(
-        tester,
-        refuse: PlatformException(code: 'TransactionTooLargeException'),
+      FakeSystemClipboard(
+        writeFailure: PlatformException(code: 'TransactionTooLargeException'),
       );
       final failures = <String>[];
       guardedFailureSink = (what, verb, error, stack) =>
@@ -274,7 +248,7 @@ void main() {
       // The success half, so the case above cannot pass by never copying at
       // all - which is what a tap handler that lost its clipboard call
       // entirely would look like to the assertions there.
-      final copied = mockClipboard(tester);
+      final clipboard = FakeSystemClipboard();
       final failures = <String>[];
       guardedFailureSink = (what, verb, error, stack) => failures.add(what);
       addTearDown(() => guardedFailureSink = null);
@@ -283,7 +257,7 @@ void main() {
       await tester.tap(find.text(message));
       await tester.pump();
 
-      expect(copied, [message]);
+      expect(clipboard.copied, message);
       expect(failures, isEmpty);
       expect(tester.takeException(), isNull);
     });

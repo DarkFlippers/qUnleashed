@@ -8,6 +8,7 @@ import 'package:flipperlib/flipperlib.dart' hide DateTime;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:super_clipboard/super_clipboard.dart';
 import 'package:xterm/xterm.dart';
 
 import 'package:qunleashed/components/appbar.dart';
@@ -608,9 +609,10 @@ class _CliPageState extends State<CliPage> {
   void _paste() => unawaited(guarded('[CLI] paste', _pasteFromClipboard));
 
   Future<void> _pasteFromClipboard() async {
-    final ClipboardData? data;
+    final String? text;
     try {
-      data = await Clipboard.getData(Clipboard.kTextPlain);
+      final reader = await SystemClipboard.instance?.read();
+      text = await reader?.readValue(Formats.plainText);
     } on PlatformException catch (e) {
       LogService.caught('[CLI] paste failed: $e');
       if (mounted) {
@@ -621,7 +623,6 @@ class _CliPageState extends State<CliPage> {
       }
       return;
     }
-    final text = data?.text;
     if (!mounted || text == null || text.isEmpty) return;
     // Through the terminal rather than straight to the channel, so it goes
     // the way a typed key does: readiness, line endings, the selection.

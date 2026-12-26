@@ -9,7 +9,6 @@ import 'dart:io';
 
 import 'package:dartufbt/dartufbt.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qunleashed/pages/flibler/project/build_failure.dart';
@@ -20,6 +19,7 @@ import 'package:qunleashed/services/assembler/build_service.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/theme/theme.dart';
 
+import 'fake_system_clipboard.dart';
 import 'firmware_fixture.dart';
 import 'kept_lines.dart';
 import 'quiet_log.dart';
@@ -47,6 +47,7 @@ const _silent = FapToolchainException(
 );
 
 void main() {
+  installFakeSystemClipboard();
   group('what kind of failure it was', () {
     test('a compiler that said why is the app', () {
       final failure = FliblerBuildFailure.of(_compileFailed);
@@ -523,29 +524,14 @@ void main() {
     });
 
     testWidgets('copies the whole report', (tester) async {
-      String? copied;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            copied = (call.arguments as Map)['text'] as String;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+      final clipboard = FakeSystemClipboard();
       final failure = FliblerBuildFailure.of(_compile);
       await show(tester, failure);
 
       await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
 
-      expect(copied, failure.report);
+      expect(clipboard.copied, failure.report);
     });
 
     testWidgets('opens the console', (tester) async {
