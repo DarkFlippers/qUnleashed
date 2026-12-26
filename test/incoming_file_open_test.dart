@@ -2,6 +2,7 @@ import 'dart:io' as io;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/servers.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/app/routes.dart';
 import 'package:qunleashed/pages/apps/install_file/page.dart';
@@ -73,6 +74,7 @@ void main() {
         diagnostics: DiagnosticsSettings(),
         permissions: PermissionCenter(),
         positions: PositionFeed(),
+        servers: ServerSettings(),
         device: device,
         incomingFiles: IncomingFiles(),
       ),

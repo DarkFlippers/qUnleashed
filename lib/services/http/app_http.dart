@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../logging.dart';
+import '../servers.dart';
 
 class AppHttpException implements Exception {
   AppHttpException(this.statusCode, this.url, [this.body]);
@@ -45,6 +46,18 @@ bool isNetworkFailure(Object e) =>
     (e is AppHttpException && !_gone.contains(e.statusCode));
 
 const _gone = {io.HttpStatus.notFound, io.HttpStatus.gone};
+
+/// Whether [e] says the host never answered, as opposed to answering or the
+/// app faulting on its own.
+///
+/// The connection half of [isNetworkFailure], without its status half: inside
+/// an exchange there is no status yet - a status *is* an answer - so only the
+/// connection's own failures count here. An [io.FileSystemException] is an
+/// [io.IOException] and is not one of these: a download that ran out of disk
+/// is no reason to ask another server for the same bytes.
+bool _unreached(Object e) =>
+    (e is io.IOException && e is! io.FileSystemException) ||
+    e is TimeoutException;
 
 /// One finished HTTP exchange, for whoever is recording them.
 ///
@@ -105,6 +118,14 @@ typedef HttpExchangeSink = void Function(HttpExchange exchange);
 class AppHttp {
   /// Set by `lib/services/telemetry/` while reporting is on.
   static HttpExchangeSink? exchangeSink;
+
+  /// Which host a request goes to, set by `_initCore` from the server
+  /// settings.
+  ///
+  /// Null until something installs one, like [exchangeSink]: this file knows
+  /// there may be a chooser and nothing about who it is. Null means every URI
+  /// is fetched on its own host, which is what every existing test gets.
+  static ServerRouter? serverRouter;
 
   /// Runs [exchange] and reports what it did, once.
   ///
@@ -239,11 +260,28 @@ class AppHttp {
   /// method could report is time-to-headers - see [_observed]. Every wrapper
   /// below that reads a body is observed instead, so each exchange is counted
   /// exactly once.
+  ///
+  /// Routed through [serverRouter] when one is installed: the request goes to
+  /// whichever host the router picks for [uri]'s host, racing the candidates
+  /// on a service's first request when the router says to, and failing over to
+  /// the next host when one does not answer. See [ServerRouter].
   static Future<io.HttpClientResponse> get(
     Uri uri, {
     Map<String, String> headers = const {},
-  }) async {
-    final req = await client.getUrl(uri);
+  }) => _routed(
+    uri,
+    headers,
+    (host) => _getOn(uri, host, headers),
+    allowRace: true,
+  );
+
+  /// [get]'s exchange on one specific [host].
+  static Future<io.HttpClientResponse> _getOn(
+    Uri uri,
+    String host,
+    Map<String, String> headers,
+  ) async {
+    final req = await client.getUrl(uri.replace(host: host));
     for (final entry in headers.entries) {
       req.headers.set(entry.key, entry.value);
     }
@@ -256,6 +294,173 @@ class AppHttp {
         throw TimeoutException('No response from $uri', headersDeadline);
       },
     );
+  }
+
+  /// [uri]'s exchange on whichever host [serverRouter] picks, or on [uri]'s
+  /// own host when none is installed.
+  ///
+  /// [open] performs the exchange on one host. With one candidate - an
+  /// unlisted host, or a service with no mirror - it is simply called. With
+  /// several, the first request races them when [allowRace] and the router
+  /// both say so, and otherwise they are tried in order, a host that fails
+  /// before its response giving way to the next.
+  static Future<io.HttpClientResponse> _routed(
+    Uri uri,
+    Map<String, String> headers,
+    Future<io.HttpClientResponse> Function(String host) open, {
+    bool allowRace = false,
+  }) async {
+    final router = serverRouter;
+    if (router == null) return open(uri.host);
+    final hosts = router.candidatesFor(uri.host);
+    if (hosts.length == 1) {
+      _noteRoute(uri, hosts.single);
+      return open(hosts.single);
+    }
+    if (allowRace && router.races(uri.host)) {
+      return _race(uri, hosts, headers, router);
+    }
+    return _failover(uri, hosts, headers, router, open);
+  }
+
+  /// Says which host a request actually goes to, when the router sends it
+  /// somewhere its URL does not name.
+  ///
+  /// The routing is transparent - a request that goes where its URL points
+  /// leaves no trace and needs none - so the only exchange worth a log line
+  /// is the one whose destination differs from the URL, and the only person
+  /// who can tell why a download went somewhere unexpected is reading for
+  /// exactly that. `debug` rather than `info`: this is per request, and a
+  /// release build folds it away like the rest of the chatty ones.
+  static void _noteRoute(Uri uri, String host) {
+    if (host != uri.host) {
+      LogService.debug('[AppHttp] ${uri.host} -> $host for $uri');
+    }
+  }
+
+  /// Races every host in [hosts] for [uri]: the first to answer wins.
+  ///
+  /// Only ever for a GET - the first *download* of a service is what the race
+  /// is for, and a POST's body is too small for the loser to matter. Each
+  /// candidate keeps its own [headersDeadline], so two servers that both hang
+  /// still error rather than wait forever. The losers' requests are aborted
+  /// the moment a winner is known, so a loser's body - a five megabyte
+  /// firmware, say - never downloads into nowhere; the winner's response is
+  /// the one returned and its request is never aborted.
+  static Future<io.HttpClientResponse> _race(
+    Uri uri,
+    List<String> hosts,
+    Map<String, String> headers,
+    ServerRouter router,
+  ) {
+    final done = Completer<io.HttpClientResponse>();
+    // Every request this race opens, so the winner can abort the losers.
+    final opened = <io.HttpClientRequest>[];
+    final failures = <Object>[];
+
+    Future<void> attempt(String host) async {
+      io.HttpClientRequest? req;
+      final startedAt = DateTime.now();
+      try {
+        LogService.trace('[AppHttp] racing $uri on $host');
+        // The timeout covers the whole `getUrl`, DNS resolution included:
+        // `connectionTimeout` starts at the TCP handshake, and a resolver
+        // that never answers would otherwise leave every candidate hung -
+        // `done` would never complete and the download would sit on
+        // "Downloading" for the life of the process, saying nothing.
+        req = await client
+            .getUrl(uri.replace(host: host))
+            .timeout(
+              headersDeadline,
+              onTimeout: () {
+                throw TimeoutException(
+                  'No response from $uri',
+                  headersDeadline,
+                );
+              },
+            );
+        opened.add(req);
+        for (final entry in headers.entries) {
+          req.headers.set(entry.key, entry.value);
+        }
+        final res = await req.close().timeout(
+          headersDeadline,
+          onTimeout: () {
+            req!.abort();
+            throw TimeoutException('No response from $uri', headersDeadline);
+          },
+        );
+        if (done.isCompleted) {
+          // Lost the race: this response's body would download into nowhere.
+          req.abort();
+          return;
+        }
+        final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
+        LogService.debug(
+          '[AppHttp] race for $uri won by $host in $elapsedMs ms',
+        );
+        done.complete(res);
+        router.remember(uri.host, host);
+        for (final other in opened) {
+          if (other != req) other.abort();
+        }
+      } catch (e) {
+        final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
+        LogService.trace(
+          '[AppHttp] race on $host failed after $elapsedMs ms: $e',
+        );
+        if (done.isCompleted) return;
+        failures.add(e);
+        if (failures.length == hosts.length) {
+          // Every host failed before answering. The first failure is what the
+          // caller sees - the original's, in practice, being tried first.
+          done.completeError(failures.first);
+        }
+      }
+    }
+
+    for (final host in hosts) {
+      // [attempt] catches everything inside itself - it completes or errors
+      // [done] and never rejects - so there is no rejection for a bare
+      // `unawaited` to leak into the zone. `.ignore()` says exactly that.
+      attempt(host).ignore();
+    }
+    return done.future;
+  }
+
+  /// Tries [hosts] in order for [uri], remembering the first that answers.
+  ///
+  /// A host that fails before its response - a refused connection, a failed
+  /// handshake, a timeout - is a network failure, so the next host is tried.
+  /// Anything else is this host's answer to give: a status, a body that will
+  /// not parse, a disk that ran out - none of them is a reason to ask another
+  /// server for the same content. When every host fails before answering, the
+  /// first failure is rethrown.
+  static Future<io.HttpClientResponse> _failover(
+    Uri uri,
+    List<String> hosts,
+    Map<String, String> headers,
+    ServerRouter router,
+    Future<io.HttpClientResponse> Function(String host) open,
+  ) async {
+    Object? firstFailure;
+    for (final host in hosts) {
+      try {
+        final res = await open(host);
+        router.remember(uri.host, host);
+        if (host != hosts.first) {
+          LogService.debug(
+            '[AppHttp] ${hosts.first} did not answer $uri, $host did',
+          );
+        }
+        return res;
+      } catch (e) {
+        LogService.trace('[AppHttp] $host failed on $uri: $e');
+        if (!_unreached(e)) rethrow;
+        firstFailure ??= e;
+      }
+    }
+    throw firstFailure!;
   }
 
   static Future<dynamic> getJson(
@@ -279,25 +484,19 @@ class AppHttp {
     return _decodeText(text);
   });
 
+  /// [uri]'s exchange on whichever host [serverRouter] picks - the same
+  /// routing [get] does, failover included. No race: the race is for a
+  /// service's first *download*, which is a GET, and a POST's body is small
+  /// enough that a losing candidate costs nothing worth aborting.
   static Future<dynamic> postJson(
     Uri uri,
     Object body, {
     Map<String, String> headers = const {},
   }) => _observed('POST', uri, (noteStatus) async {
-    final req = await client.postUrl(uri);
-    req.headers
-      ..set(io.HttpHeaders.acceptHeader, 'application/json')
-      ..set(io.HttpHeaders.contentTypeHeader, 'application/json');
-    for (final entry in headers.entries) {
-      req.headers.set(entry.key, entry.value);
-    }
-    req.write(jsonEncode(body));
-    final res = await req.close().timeout(
-      headersDeadline,
-      onTimeout: () {
-        req.abort();
-        throw TimeoutException('No response from $uri', headersDeadline);
-      },
+    final res = await _routed(
+      uri,
+      headers,
+      (host) => _postOn(uri, host, body, headers),
     );
     noteStatus(res.statusCode);
     final text = await utf8.decoder.bind(_untilStalled(res, uri)).join();
@@ -306,6 +505,30 @@ class AppHttp {
     }
     return _decodeText(text);
   });
+
+  /// [postJson]'s exchange on one specific [host].
+  static Future<io.HttpClientResponse> _postOn(
+    Uri uri,
+    String host,
+    Object body,
+    Map<String, String> headers,
+  ) async {
+    final req = await client.postUrl(uri.replace(host: host));
+    req.headers
+      ..set(io.HttpHeaders.acceptHeader, 'application/json')
+      ..set(io.HttpHeaders.contentTypeHeader, 'application/json');
+    for (final entry in headers.entries) {
+      req.headers.set(entry.key, entry.value);
+    }
+    req.write(jsonEncode(body));
+    return req.close().timeout(
+      headersDeadline,
+      onTimeout: () {
+        req.abort();
+        throw TimeoutException('No response from $uri', headersDeadline);
+      },
+    );
+  }
 
   static io.Directory? _jsonCacheDir;
 

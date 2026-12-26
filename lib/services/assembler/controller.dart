@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../settings/persist.dart';
 
 import '../guarded.dart';
+import '../http/app_http.dart';
 import '../logging.dart';
 import '../prefs_reader.dart';
 import '../telemetry/traced.dart';
@@ -125,8 +126,29 @@ class AssemblerController extends ChangeNotifier {
       ? (_customIndexUrl.isEmpty ? null : _customIndexUrl)
       : _sdkSource.url;
 
-  UfbtInstaller get installer =>
-      _installer ??= UfbtInstaller(logger: _logger, paths: UfbtPaths.resolve());
+  UfbtInstaller get installer => _installer ??= UfbtInstaller(
+    logger: _logger,
+    paths: UfbtPaths.resolve(),
+    fetcher: UfbtFileFetcher(logger: _logger, url: routedUpdateServerUrl),
+  );
+
+  /// The root the ufbt fetcher sends its requests to, per the installed
+  /// ServerRouter.
+  ///
+  /// dartufbt talks through its own `HttpClient`, so `AppHttp`'s routing
+  /// never sees it: the host this session has already heard from is passed
+  /// in instead. A service with no winner yet goes to its original - the
+  /// firmware page fetches the same directory through `AppHttp`, and that
+  /// first request is what the race runs on. Empty reads as the fetcher's
+  /// own default, which is also what an uninstalled router gets.
+  @visibleForTesting
+  String get routedUpdateServerUrl {
+    final router = AppHttp.serverRouter;
+    if (router == null) return '';
+    final host = Uri.parse(kOfficialIndexUrl).host;
+    final winner = router.candidatesFor(host).first;
+    return winner == host ? '' : 'https://$winner';
+  }
 
   /// Where [refreshStatus] reads the deployed state from.
   ///

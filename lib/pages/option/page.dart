@@ -10,6 +10,7 @@ import '../../theme/theme.dart';
 import 'app_update_scope.dart';
 import 'pages/app_updates.dart';
 import 'pages/apps.dart';
+import 'pages/connection.dart';
 import 'pages/device.dart';
 import 'pages/diagnostics.dart';
 import 'pages/flibler.dart';
@@ -152,6 +153,13 @@ class SettingsPage extends StatelessWidget {
                 asset: 'assets/ic/app/language.svg',
                 color: const Color(0xFFFFB74D),
                 page: (_) => const LanguageSettingsPage(),
+              ),
+              _Category(
+                title: context.l10n.settingsConnectionTitle,
+                subtitle: context.l10n.settingsConnectionSubtitle,
+                asset: 'assets/ic/appcat/subghz.svg',
+                color: Colors.white,
+                page: (_) => const ConnectionSettingsPage(),
               ),
             ],
             onTap: (c) => _open(context, c),

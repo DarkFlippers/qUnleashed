@@ -261,6 +261,82 @@
     "description": "Subtitle under the Diagnostics tile on the Settings screen. The screen holds the sharing switch and, on Android and iOS, the recording one."
   },
 
+  "settingsConnectionTitle": "Connection",
+  "@settingsConnectionTitle": {
+    "description": "Title of the Connection screen, and of its tile on the Settings screen. Which set of servers the app downloads from."
+  },
+
+  "settingsConnectionSubtitle": "Where the app downloads from",
+  "@settingsConnectionSubtitle": {
+    "description": "Subtitle under the Connection tile on the Settings screen."
+  },
+
+  "serverModeAutoTitle": "Auto",
+  "@serverModeAutoTitle": {
+    "description": "Title of the first server-mode option on the Connection screen: every host of a service is asked at once on its first request, and the first to answer is kept for the session."
+  },
+
+  "serverModeAutoSubtitle": "Try every server at once, keep the first to answer",
+  "@serverModeAutoSubtitle": {
+    "description": "Subtitle under the Auto option on the Connection screen."
+  },
+
+  "serverModeOriginTitle": "Original",
+  "@serverModeOriginTitle": {
+    "description": "Title of the second server-mode option on the Connection screen: the servers the content comes from, mirrors never reached for."
+  },
+
+  "serverModeOriginSubtitle": "The servers the content comes from, no mirrors",
+  "@serverModeOriginSubtitle": {
+    "description": "Subtitle under the Original option on the Connection screen."
+  },
+
+  "serverModeApertureTitle": "ApertureFox",
+  "@serverModeApertureTitle": {
+    "description": "Title of the third server-mode option on the Connection screen: the mirror servers only, the originals never reached for."
+  },
+
+  "serverModeApertureSubtitle": "The mirror servers only, originals never reached for",
+  "@serverModeApertureSubtitle": {
+    "description": "Subtitle under the ApertureFox option on the Connection screen."
+  },
+
+  "serverModeCustomTitle": "Custom",
+  "@serverModeCustomTitle": {
+    "description": "Title of the fourth server-mode option on the Connection screen: host sets the user typed per service on the same screen."
+  },
+
+  "serverModeCustomSubtitle": "Type your own servers, per service",
+  "@serverModeCustomSubtitle": {
+    "description": "Subtitle under the Custom option on the Connection screen."
+  },
+
+  "serverServiceCatalog": "App catalog",
+  "@serverServiceCatalog": {
+    "description": "Name of the app-catalog service on the Connection screen's custom host list."
+  },
+
+  "serverServiceOfw": "Firmware updates",
+  "@serverServiceOfw": {
+    "description": "Name of the firmware-update service on the Connection screen's custom host list."
+  },
+
+  "serverServiceUnleashedIndex": "Unleashed apps index",
+  "@serverServiceUnleashedIndex": {
+    "description": "Name of the Unleashed apps index service on the Connection screen's custom host list."
+  },
+
+  "serverServiceUnleashedFiles": "Unleashed app files",
+  "@serverServiceUnleashedFiles": {
+    "description": "Name of the Unleashed app files service on the Connection screen's custom host list."
+  },
+
+  "connectionHostsHint": "host, host, host",
+  "@connectionHostsHint": {
+    "description": "Hint inside the field that edits one service's custom host list on the Connection screen. Hosts are typed comma-separated; the first is the one tried first."
+  },
+
+
   "diagnosticsShareTitle": "Share logs with developers",
   "@diagnosticsShareTitle": {
     "description": "Label of the switch that decides whether reports are sent to the developers. Off until the user has allowed it, here or in the window that asks at first launch. Phrased as what the user gets rather than as the name of a service, because the service is an implementation detail that may change."

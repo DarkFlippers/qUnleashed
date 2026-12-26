@@ -8,11 +8,12 @@
 // ninth hand-rolled prompt from being written beside it, and per ADR 0004 the
 // answer to "we want less of this" is a number, not a sentence in a comment.
 //
-// What is left is not a defect. Three of the four ask for numbers, a URL and a
-// set of keys rather than a name, so they want a shared *text* prompt rather
-// than this one; the fourth asks for a name through a rule of its own that
-// collapses runs of `_`, and names a folder on the host rather than a file on
-// the device. Each is named below, and the number must not rise.
+// What is left is not a defect. Four of the five ask for numbers, a URL, a
+// set of keys and a set of hosts rather than a name, so they want a shared
+// *text* prompt rather than this one; the fifth asks for a name through a
+// rule of its own that collapses runs of `_`, and names a folder on the host
+// rather than a file on the device. Each is named below, and the number must
+// not rise.
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,10 +27,9 @@ const Map<String, int> kBudget = {
   // byte, a `count x byte` expression and a run of text to insert. None of
   // them is a file name.
   'pages/archive': 1,
-  // Two helpers, serving a Flibler index URL and the map's keys, tile URL
-  // template, subdomain list and max zoom. None of them is a file name
-  // either.
-  'pages/option': 2,
+  // Three helpers, serving a Flibler index URL, the map's keys, and the
+  // custom hosts a service would use. None of them is a file name either.
+  'pages/option': 3,
   // The paint editor's name, whose rule collapses runs of `_` - a rule of its
   // own, not a copy of the device's.
   'pages/tools': 1,

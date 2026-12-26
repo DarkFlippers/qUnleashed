@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/servers.dart';
 import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/app/app.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
@@ -104,6 +105,7 @@ void main() {
         diagnostics: diagnostics,
         permissions: permissions,
         positions: PositionFeed(),
+        servers: ServerSettings(),
         device: device,
       ),
     );

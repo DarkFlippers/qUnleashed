@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qunleashed/services/servers.dart';
 import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/services/location/scope.dart';
 import 'package:qunleashed/app/app.dart';
@@ -170,6 +171,7 @@ void main() {
         diagnostics: diagnostics ?? DiagnosticsSettings(),
         permissions: PermissionCenter(),
         positions: positions ?? PositionFeed(),
+        servers: ServerSettings(),
         device: device,
         rail: rail,
       ),
