@@ -11,7 +11,6 @@ Xcode signs it with a certificate Apple keeps, so neither a certificate nor a
 profile is stored here - only a key for App Store Connect. The setup is in
 docs/releasing.md, "TestFlight". The decision is ADR 0021. Runs on macOS.
 """
-import glob
 import os
 import pathlib
 import plistlib
@@ -155,7 +154,7 @@ def main():
         # Looked at before it is sent: a number that has been uploaded once
         # cannot be used again.
         signed = export(archive, "export", work, key)
-        ipas = glob.glob(f"{signed}/*.ipa")
+        ipas = list(signed.glob("*.ipa"))
         if len(ipas) != 1:
             refuse(f"Xcode wrote {len(ipas)} signed apps, not one.")
         check_signed(unpack(ipas[0], work / "signed"), version, number)
