@@ -47,7 +47,8 @@ class TelemetryPlan {
   /// yes to [consent].
   final bool shareReplay;
 
-  /// 0014 §5, and empty when the platform would not say what version this is.
+  /// 0014 §5, with `unknown` where the version goes when the platform would not
+  /// say it.
   final String release;
 
   /// The build number, or **null** when the platform would not say.
@@ -92,7 +93,7 @@ class TelemetryPlan {
   ///
   /// `version` is here although [release] holds it too: a chart cannot group
   /// by a part of a release name, and that name is different for every build.
-  /// The tag is the same for a release and for every dev build before it, and
+  /// The tag is the same for a release and for every build made toward it, and
   /// [environment] tells those apart (#753).
   ///
   /// An empty value is left out rather than sent as `''`. A tag present and

@@ -29,6 +29,8 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/widgets.dart' show Builder, Size, SizedBox, Widget;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/connection/connect_report.dart';
 import 'package:qunleashed/services/guarded.dart';
 import 'package:qunleashed/services/http/app_http.dart';
@@ -563,11 +565,11 @@ void main() {
     });
   });
 
-  group('naming the install', () {
-    // #698, through a real hub: `start()` brings it up with the seam's `init`,
-    // and the report it then sends is read back. Reading only whether an ID
-    // was found would pass with the ID put nowhere, or on the hub before
-    // `_init` replaced it.
+  group('what a start puts on a report', () {
+    // The install's ID (#698) and the version (#753), through a real hub:
+    // `start()` brings it up with the seam's `init`, and the report it then
+    // sends is read back. Reading only whether an ID was found would pass with
+    // the ID put nowhere, or on the hub before `_init` replaced it.
     tearDown(() => debugDefaultTargetPlatformOverride = null);
 
     late CapturedSignals seen;
@@ -583,14 +585,16 @@ void main() {
       return () async => path;
     }
 
-    /// The user on a report sent after `start()`, by its message so that
-    /// anything else the wired sinks capture does not count.
-    Future<SentryUser?> userOnAReport() async {
+    /// A report sent after `start()`, by its message so that anything else the
+    /// wired sinks capture does not count.
+    Future<SentryEvent> aReport() async {
       await Sentry.captureMessage('[Test] after start');
-      return seen.events
-          .singleWhere((e) => e.message?.formatted == '[Test] after start')
-          .user;
+      return seen.events.singleWhere(
+        (e) => e.message?.formatted == '[Test] after start',
+      );
     }
+
+    Future<SentryUser?> userOnAReport() async => (await aReport()).user;
 
     /// Waits for a start made by the switch, whose future nobody holds, to
     /// name the install.
@@ -607,6 +611,23 @@ void main() {
         await Sentry.configureScope((scope) => user = scope.user);
       }
     }
+
+    test('the version, as a tag', () async {
+      PackageInfo.setMockInitialValues(
+        appName: 'qUnleashed',
+        packageName: 'qunleashed',
+        version: '0.20.1',
+        buildNumber: '121240',
+        buildSignature: '',
+      );
+      // Another case may have read the stamp already, without a version.
+      BuildIdentity.debugForget();
+      addTearDown(BuildIdentity.debugForget);
+
+      await build(init: realHub).start();
+
+      expect((await aReport()).tags, containsPair('version', '0.20.1'));
+    });
 
     // Which platforms need the ID is pinned for every platform by 'only
     // Windows and Linux carry the ID from Dart' in

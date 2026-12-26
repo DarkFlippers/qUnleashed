@@ -363,6 +363,10 @@ void configureOptions(SentryFlutterOptions options, TelemetryPlan plan) {
 
 /// Puts 0014 §3's version and commits on every event.
 ///
+/// An event is an error or a transaction. Logs, metrics and the spans inside a
+/// transaction do not get a scope's tags, so nothing drawn from those can be
+/// grouped by one.
+///
 /// On the scope rather than in the options, because the SDK has no
 /// options-level tag map - and the scope is the right place regardless: it
 /// is synced to the native layer, so a native crash carries them too, which

@@ -178,14 +178,14 @@ its commits in all three repositories, so a suspect commit can be found in a
 submodule as well.
 
 The version goes with them as the `version` tag, `0.20.1` for the release and
-for every dev build before it. §5's release name has it too, but differs for
+for every build made toward it. §5's release name has it too, but differs for
 every build, and a Sentry chart cannot group by a part of it. `environment`
-tells dev from release.
+tells the channels apart.
 
 The commits were also the first line of a copied log, which ADR 0013 §1
-removed along with the log itself. The tags are what carry a submodule revision
-into a bug report now, which is the whole of why `BuildStamp.header` could go
-without losing anything.
+removed along with the log itself. Their tags are what carry a submodule
+revision into a bug report now, which is the whole of why `BuildStamp.header`
+could go without losing anything.
 
 ### 4. One script derives all of it
 

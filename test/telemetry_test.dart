@@ -1,8 +1,7 @@
 // What a build decides before anything leaves it.
 //
-// The SDK's own init is not driven here - it is a static that brings up a
-// native layer, and `Telemetry.start` is six assignments once the decision
-// is made. The decision is what this covers: the three reasons nothing is
+// `Telemetry.start` is not driven here - it brings up a native layer, and is
+// six assignments once the decision is made. The decision is what this covers: the three reasons nothing is
 // sent, the release name 0014 §5 pins, the tags §3 asks for, and the scrubber
 // §6 puts in front of every event.
 import 'package:flutter/foundation.dart'
@@ -226,20 +225,17 @@ void main() {
       expect({for (final plan in builds) plan.environment}, {'dev', 'release'});
     });
 
-    test(
-      'they reach a transaction, which is what users are counted by',
-      () async {
-        final sent = await captureTransactions();
-        await tagScope(_plan());
-        await Sentry.startTransaction('page', 'navigation').finish();
-        await Sentry.close();
+    test('they reach a transaction, and the scrubber leaves them', () async {
+      final sent = await captureTransactions();
+      await tagScope(_plan());
+      await Sentry.startTransaction('page', 'navigation').finish();
+      await Sentry.close();
 
-        expect(sent.single.toJson()['tags'], {
-          'version': '0.15.0',
-          'commit': appSha,
-        });
-      },
-    );
+      expect(scrubTransaction(sent.single).toJson()['tags'], {
+        'version': '0.15.0',
+        'commit': appSha,
+      });
+    });
   });
 
   group('the answer', () {
