@@ -291,6 +291,18 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  testWidgets('a disconnect the user asked for is not told as a failure', (
+    tester,
+  ) async {
+    await show(tester, button());
+    await press(tester);
+    await end(tester, const UpdateError('gone', InstallFailure.disconnected));
+
+    expect(find.text(l10n.fwuFailed('gone')), findsNothing);
+
+    await closeDevice(tester, device);
+  });
+
   // The changelog page hosts a second button over the card's, which stays
   // mounted under it. The card's failure is over once that one has installed
   // something, however it ended.

@@ -51,30 +51,28 @@ class FakeFlashClient implements FlipperClient {
   /// there, which the Flipper answers with `ERROR_STORAGE_NOT_EXIST`.
   final Map<String, String> remote = {};
 
-  /// Raised instead of answering an md5 check, one per check, until there are
-  /// none left: the check itself failing, as opposed to the file not being
-  /// there.
-  final md5Throws = <Object>[];
+  /// The folders on the device.
+  final folders = <String>{};
 
-  /// The same, for the questions about a file's size.
-  final statThrows = <Object>[];
+  /// Every question, answered or not, in order: `stat /ext/update`.
+  final asked = <String>[];
 
-  /// Called for each md5 check, before it is answered.
-  void Function()? onMd5;
+  /// Raised instead of an answer, per question in the form [asked] has, one
+  /// for each time it is asked. Null is an answer, and so is all after the
+  /// last.
+  final raises = <String, List<Object?>>{};
 
-  /// The files asked about, in order, and the limit each md5 was given.
-  final statAsked = <String>[];
-  final md5Asked = <String, Duration>{};
-
-  /// How many questions time out unsent, behind a file that something else in
-  /// the app is sending.
-  int unsent = 0;
+  /// The limit each md5 was given.
+  final md5Limits = <Duration>[];
 
   /// Whether the Flipper is back, for each time the install waits for it.
   final returns = <bool>[];
 
   /// Raised instead of taking any write, when set.
   Object? writeThrows;
+
+  /// How many writes wait behind another and run out of time unsent.
+  int writesUnsent = 0;
 
   /// How long each md5 check and each write takes to be answered.
   Duration md5Takes = Duration.zero;
@@ -123,21 +121,36 @@ class FakeFlashClient implements FlipperClient {
     bool interleavable = false,
     bool pipelined = true,
   }) async {
+    final question = switch (request.whichContent()) {
+      Main_Content.storageStatRequest =>
+        'stat ${request.storageStatRequest.path}',
+      Main_Content.storageMd5sumRequest =>
+        'md5 ${request.storageMd5sumRequest.path}',
+      Main_Content.storageMkdirRequest =>
+        'mkdir ${request.storageMkdirRequest.path}',
+      Main_Content.systemUpdateRequest => 'update',
+      final other => other.name,
+    };
+    asked.add(question);
+    final errors = raises[question];
+    if (errors != null && errors.isNotEmpty) {
+      final error = errors.removeAt(0);
+      if (error != null) throw error;
+    }
     if (request.hasStorageMkdirRequest()) {
       if (mkdirThrows != null) throw mkdirThrows!;
-      made.add(request.storageMkdirRequest.path);
+      final path = request.storageMkdirRequest.path;
+      if (!folders.add(path)) {
+        throw FlipperRpcStorageExistException(
+          Main(commandStatus: CommandStatus.ERROR_STORAGE_EXIST),
+        );
+      }
+      made.add(path);
       return const [];
     }
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
-      if (unsent > 0) {
-        unsent--;
-        throw TimeoutException('stat');
-      }
-      onSent?.call();
-      statAsked.add(path);
-      if (statThrows.isNotEmpty) throw statThrows.removeAt(0);
-      final size = _read(path).length;
+      final size = folders.contains(path) ? 0 : _read(path).length;
       return [
         Main(
           storageStatResponse: StatResponse(file: File(size: size)),
@@ -145,12 +158,9 @@ class FakeFlashClient implements FlipperClient {
       ];
     }
     if (request.hasStorageMd5sumRequest()) {
-      final path = request.storageMd5sumRequest.path;
-      md5Asked[path] = timeout;
-      onMd5?.call();
+      md5Limits.add(timeout);
       await Future<void>.delayed(md5Takes);
-      if (md5Throws.isNotEmpty) throw md5Throws.removeAt(0);
-      final md5 = md5Of(_read(path));
+      final md5 = md5Of(_read(request.storageMd5sumRequest.path));
       return [Main(storageMd5sumResponse: Md5sumResponse(md5sum: md5))];
     }
     if (request.hasSystemUpdateRequest()) {
@@ -160,11 +170,11 @@ class FakeFlashClient implements FlipperClient {
     return const [];
   }
 
-  String _read(String path) =>
-      remote[path] ??
-      (throw FlipperRpcStorageNotExistException(
-        Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
-      ));
+  String _read(String path) => remote[path] ?? (throw _notThere);
+
+  static final _notThere = FlipperRpcStorageNotExistException(
+    Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_EXIST),
+  );
 
   @override
   Duration get reconnectTimeout => const Duration(seconds: 90);
@@ -210,11 +220,18 @@ class FakeFlashClient implements FlipperClient {
     FlipperRequestPriority priority = FlipperRequestPriority.unattended,
   }) async {
     if (writeThrows != null) throw writeThrows!;
+    if (writesUnsent > 0) {
+      writesUnsent--;
+      throw FlipperUnsentTimeoutException('queued');
+    }
     await Future<void>.delayed(writeTakes);
     await body((frame) async {
       if (frame.hasStorageWriteRequest()) {
         final path = frame.storageWriteRequest.path;
-        if (path.isNotEmpty) uploaded.add(path);
+        if (!folders.contains(path.substring(0, path.lastIndexOf('/')))) {
+          throw _notThere;
+        }
+        uploaded.add(path);
       }
     });
     return const [];
@@ -234,9 +251,12 @@ class FakeFlashClient implements FlipperClient {
 /// A source that hands back an archive already on disk - as one the user
 /// picked, or as one fetched from the update feed when [isRemote].
 class _LocalArchive implements FirmwareSource {
-  _LocalArchive(this.path, {this.isRemote = false});
+  _LocalArchive(this.path, {this.isRemote = false, this.meanwhile});
 
   final String path;
+
+  /// What else happens while the archive is being fetched.
+  final void Function()? meanwhile;
 
   @override
   final bool isRemote;
@@ -245,7 +265,10 @@ class _LocalArchive implements FirmwareSource {
   Future<String> resolveArchive(
     String tmpDir,
     void Function(double progress) onProgress,
-  ) async => path;
+  ) async {
+    meanwhile?.call();
+    return path;
+  }
 }
 
 /// Writes a `.tgz` of `f7-update-1.0/<name>` entries and returns its path.
@@ -272,6 +295,10 @@ List<int> tarOf(Map<String, String> files) {
 }
 
 List<int> utf8Bytes(String s) => s.codeUnits;
+
+final notReady = FlipperRpcStorageNotReadyException(
+  Main(commandStatus: CommandStatus.ERROR_STORAGE_NOT_READY),
+);
 
 String md5Of(String content) => md5.convert(utf8Bytes(content)).toString();
 
@@ -431,7 +458,7 @@ void main() {
     test('says nothing when the directory is already there', () async {
       clearKeptLines();
       final base = keptLines.length;
-      client.mkdirThrows = StateError('ERROR_STORAGE_EXIST');
+      client.folders.addAll(['/ext/update', '/ext/update/f7-update-1.0']);
 
       await flash(archiveOf(files));
 
@@ -439,6 +466,8 @@ void main() {
         keptLines.skip(base).where((l) => l.contains('could not create')),
         isEmpty,
       );
+      expect(client.asked, contains('mkdir /ext/update/f7-update-1.0'));
+      expect(client.started, isNotNull);
     });
 
     // Everything else is a reason the upload two steps later fails with a
@@ -446,7 +475,7 @@ void main() {
     test('says so when the card will not take a directory', () async {
       clearKeptLines();
       final base = keptLines.length;
-      client.mkdirThrows = StateError('ERROR_STORAGE_NOT_READY');
+      client.mkdirThrows = notReady;
 
       await flash(archiveOf(files));
 
@@ -460,7 +489,7 @@ void main() {
     test('names the directory it could not make', () async {
       clearKeptLines();
       final base = keptLines.length;
-      client.mkdirThrows = StateError('ERROR_STORAGE_NOT_READY');
+      client.mkdirThrows = notReady;
 
       await flash(archiveOf(files));
 
@@ -505,7 +534,7 @@ void main() {
         client.uploaded,
         contains('/ext/update/f7-update-1.0/flipper.bin'),
       );
-      expect(client.md5Asked, isNotEmpty, reason: 'the sizes are the same');
+      expect(client.md5Limits, isNotEmpty, reason: 'the sizes are the same');
     });
 
     // What an upload that broke off leaves behind. The Flipper answers nothing
@@ -515,7 +544,7 @@ void main() {
 
       await flash(archiveOf(files));
 
-      expect(client.md5Asked, isEmpty);
+      expect(client.md5Limits, isEmpty);
       expect(client.uploaded, hasLength(2));
     });
 
@@ -530,7 +559,7 @@ void main() {
       await flash(archiveOf({'update.fuf': 'manifest', 'resources.ths': big}));
 
       expect(client.uploaded, isEmpty);
-      expect(client.md5Asked.values, [
+      expect(client.md5Limits, [
         const Duration(seconds: 30),
         const Duration(seconds: 30 + 64),
       ]);
@@ -610,15 +639,25 @@ void main() {
       expect(md5Ms, lessThan(400), reason: 'the upload is not in it');
     });
 
-    group('when a check fails', () {
+    group('when a question fails', () {
       const image = '/ext/update/f7-update-1.0/flipper.bin';
+      final silence = List.filled(9, TimeoutException('no answer'));
+      final drop = StateError('Disconnected: BLE disconnected');
 
       setUp(() => client.remote[image] = 'image');
 
-      // Otherwise a check that timed out reads in md5_ms as one that was slow.
-      test('counts it, and uploads the file', () async {
+      int timesAsked(String question) =>
+          client.asked.where((asked) => asked == question).length;
+
+      // Otherwise a check that failed reads in md5_ms as one that was slow.
+      test('an md5 the Flipper cannot give is counted, and the file goes '
+          'up', () async {
         final sent = await captureTransactions();
-        client.md5Throws.add(StateError('ERROR_STORAGE_INTERNAL'));
+        client.raises['md5 $image'] = [
+          FlipperRpcStorageInternalException(
+            Main(commandStatus: CommandStatus.ERROR_STORAGE_INTERNAL),
+          ),
+        ];
 
         await flash(archiveOf(files));
 
@@ -631,47 +670,26 @@ void main() {
       // free to take the file.
       test('uploads the file when only the answer was lost', () async {
         final sent = await captureTransactions();
-        client.md5Throws.add(TimeoutException('md5'));
+        client.raises['md5 $image'] = [TimeoutException('md5')];
 
         await flash(archiveOf(files));
 
-        expect(client.statAsked.where((p) => p == image), hasLength(2));
+        expect(timesAsked('stat $image'), 2, reason: 'to see that it answers');
         expect(client.uploaded, contains(image));
         expect(client.started, isNotNull);
         expect(sent.single.data['md5_failed'], 1);
-      });
-
-      // The file manager's upload holds the link, and the question waits
-      // behind it unsent. Restarting that Flipper would break the upload.
-      test('waits for a Flipper that is busy with another file', () async {
-        client
-          ..unsent = 4
-          ..statThrows.add(TimeoutException('stat'));
-
-        await flash(archiveOf(files));
-
-        expect(client.unsent, 0);
-        expect(client.statThrows, isEmpty, reason: 'and one that got lost');
-        expect(client.uploaded, isNotEmpty);
-        expect(client.started, isNotNull);
       });
 
       // It used to be sent the file all the same: 33 of the 35 installs in two
       // weeks that got here ended in an error, most as a lost connection. #751.
       test('sends nothing to a Flipper that does not answer', () async {
         final sent = await captureTransactions();
-        client.statThrows.addAll(List.filled(9, TimeoutException('stat')));
+        client.raises['stat /ext/update'] = [...silence];
 
         await flash(archiveOf(files));
 
-        expect(
-          client.statAsked,
-          hasLength(2),
-          reason: 'once more, and no more',
-        );
-        expect(client.made, isEmpty);
+        expect(client.asked, ['stat /ext/update', 'stat /ext/update']);
         expect(client.uploaded, isEmpty);
-        expect(client.started, isNull);
         expect(errorText(), l10n.firmwareErrorNoAnswer);
         expect(sent.single.data['failure'], 'no-answer');
       });
@@ -679,62 +697,134 @@ void main() {
       test('sends nothing when it stops answering during the check', () async {
         client
           ..remote['/ext/update/f7-update-1.0/update.fuf'] = 'manifest'
-          ..md5Throws.add(TimeoutException('md5'));
-        client.onMd5 = () =>
-            client.statThrows.addAll(List.filled(9, TimeoutException('stat')));
+          ..raises['md5 $image'] = [TimeoutException('md5')]
+          ..raises['stat $image'] = [null, ...silence];
 
         await flash(archiveOf(files));
 
+        expect(timesAsked('stat $image'), 3);
         expect(client.uploaded, isEmpty);
         expect(client.started, isNull);
         expect(errorText(), l10n.firmwareErrorNoAnswer);
       });
 
-      test('goes on when one answer about the size was lost', () async {
-        client.statThrows.add(TimeoutException('stat'));
+      test('sends nothing when it stops answering at a folder', () async {
+        client.raises['mkdir /ext/update/f7-update-1.0'] = [...silence];
 
         await flash(archiveOf(files));
 
-        expect(client.uploaded, isNot(contains(image)));
-        expect(client.started, isNotNull);
+        expect(client.uploaded, isEmpty);
+        expect(errorText(), l10n.firmwareErrorNoAnswer);
       });
 
-      test('asks again once the connection is back', () async {
-        client
-          ..linkDropped = true
-          ..md5Throws.addAll([StateError('drop'), StateError('drop')])
-          ..returns.addAll([true, true]);
+      for (final question in [
+        'stat /ext/update',
+        'mkdir /ext/update',
+        'mkdir /ext/update/f7-update-1.0',
+        'stat $image',
+        'update',
+      ]) {
+        test('goes on when one answer to "$question" was lost', () async {
+          client.raises[question] = [TimeoutException('lost')];
+
+          await flash(archiveOf(files));
+
+          expect(timesAsked(question), 2);
+          expect(client.uploaded, isNot(contains(image)));
+          expect(client.started, isNotNull);
+          expect(states.last, isA<UpdateDone>());
+        });
+      }
+
+      for (final question in [
+        'stat /ext/update',
+        'mkdir /ext/update/f7-update-1.0',
+        'stat $image',
+        'md5 $image',
+        'update',
+      ]) {
+        test('asks "$question" again once the connection is back', () async {
+          client
+            ..raises[question] = [drop, drop]
+            ..returns.addAll([true, true]);
+
+          await flash(archiveOf(files));
+
+          expect(client.returns, isEmpty);
+          expect(client.uploaded, isNot(contains(image)));
+          expect(client.started, isNotNull);
+          expect(states.last, isA<UpdateDone>());
+        });
+
+        // The file manager's upload holds the link, and the question waits
+        // behind it unsent. Restarting that Flipper would break the upload.
+        test('waits to ask "$question" while the link is busy', () async {
+          client.raises[question] = [
+            for (var i = 0; i < 4; i++) FlipperUnsentTimeoutException('queued'),
+          ];
+
+          await flash(archiveOf(files));
+
+          expect(client.raises[question], isEmpty);
+          expect(client.uploaded, isNot(contains(image)));
+          expect(states.last, isA<UpdateDone>());
+        });
+      }
+
+      test('waits to upload while the link is busy', () async {
+        client.writesUnsent = 3;
 
         await flash(archiveOf(files));
 
-        expect(client.uploaded, isNot(contains(image)));
-        expect(client.started, isNotNull);
+        expect(client.uploaded, ['/ext/update/f7-update-1.0/update.fuf']);
+        expect(states.last, isA<UpdateDone>());
       });
 
       test('ends the install when the connection does not come back', () async {
         final sent = await captureTransactions();
         client
-          ..linkDropped = true
-          ..md5Throws.add(StateError('Disconnected: gone'))
+          ..raises['md5 $image'] = [drop]
           ..returns.add(false);
 
         await flash(archiveOf(files));
 
         expect(client.uploaded, isNot(contains(image)));
         expect(client.started, isNull);
+        expect(errorText(), l10n.firmwareErrorLinkLost);
         expect(sent.single.data['failure'], 'link-lost');
       });
 
       test('ends the install when the connection keeps dropping', () async {
         client
-          ..linkDropped = true
-          ..md5Throws.addAll(List.filled(9, StateError('drop')))
+          ..raises['md5 $image'] = List.filled(9, drop, growable: true)
           ..returns.addAll(List.filled(9, true));
 
         await flash(archiveOf(files));
 
         expect(client.started, isNull);
         expect(client.returns, hasLength(6), reason: 'waited three times');
+      });
+
+      // It ran as a recovery, and looked for a Flipper in DFU mode. #751.
+      test('a connection that drops during the download is waited '
+          'for', () async {
+        final sent = await captureTransactions();
+        client
+          ..raises['stat /ext/update'] = [StateError('No active transport')]
+          ..returns.add(true);
+
+        final outcome = await FirmwareInstaller.install(
+          source: _LocalArchive(
+            archiveOf(files),
+            meanwhile: () => client.connected = false,
+          ),
+          client: client,
+          onState: states.add,
+        );
+
+        expect(outcome, isA<UpdateDone>());
+        expect(client.started, isNotNull);
+        expect(sent.single.data, isNot(contains('recovery')));
       });
     });
 
@@ -965,16 +1055,12 @@ void main() {
     });
 
     for (final (moment, happens) in <(String, void Function(Object))>[
-      (
-        'during the upload',
-        (e) => client
-          ..writeThrows = e
-          ..returns.add(false),
-      ),
+      ('during the upload', (e) => client.writeThrows = e),
       ('at the start', (e) => client.updateThrows = e),
     ]) {
       test('does not count a disconnect the user asked for $moment', () async {
         happens(StateError('Disconnected: disconnect requested'));
+        client.returns.add(false);
 
         final span = await spanOf(archiveOf(files));
 

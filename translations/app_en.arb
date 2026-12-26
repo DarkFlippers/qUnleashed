@@ -2556,6 +2556,11 @@
     "description": "Error shown when a firmware install ends because the Flipper is connected and does not answer. Follows \"Firmware update failed: \". LEFT and BACK are the Flipper's buttons, held together they restart it; keep them as printed in Flipper's own documentation. No full stop at the end, like its neighbours."
   },
 
+  "firmwareErrorLinkLost": "The connection to the Flipper was lost. Connect it and try again: files already uploaded are kept",
+  "@firmwareErrorLinkLost": {
+    "description": "Error shown when a firmware install ends because the Bluetooth or USB connection to the Flipper was lost and did not come back. Follows \"Firmware update failed: \". No full stop at the end, like its neighbours."
+  },
+
   "firmwareErrorFileNotFound": "File not found: {path}",
   "@firmwareErrorFileNotFound": {
     "description": "Error shown when the hand-picked firmware archive is gone.",

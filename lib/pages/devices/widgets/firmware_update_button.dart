@@ -12,6 +12,7 @@ import '../../../components/progress_button.dart';
 import '../../../services/storage/picker_memory.dart';
 import '../device_scope.dart';
 import '../firmware/directory.dart';
+import '../firmware/install_failure.dart';
 import '../firmware/installer.dart';
 import '../firmware/matcher.dart';
 import '../firmware/source.dart';
@@ -618,6 +619,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
     final failure = switch (state) {
       UpdateDownloadFailed(:final host) => l10n.fwuDescDownloadFailed(host),
+      // The user pressed Disconnect, and knows.
+      UpdateError(failure: InstallFailure.disconnected) => null,
       UpdateError(:final message) => l10n.fwuFailed(message),
       _ => null,
     };

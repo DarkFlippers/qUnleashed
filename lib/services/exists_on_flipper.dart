@@ -10,24 +10,15 @@ Future<bool> existsOnFlipper(FlipperClient client, String path) async =>
 
 /// The size of the file at [path] on [client]'s Flipper, 0 for a folder, or
 /// null when there is neither. Throws as [existsOnFlipper] does.
-///
-/// [onSent] is called when the question goes out: until then, whatever takes
-/// so long is this app's own.
-Future<int?> sizeOnFlipper(
-  FlipperClient client,
-  String path, {
-  void Function()? onSent,
-}) async {
+Future<int?> sizeOnFlipper(FlipperClient client, String path) async {
   try {
-    // Not `storageStat`, which does not pass [onSent] on.
-    final frames = await client.callRpcFrames(
-      Main(storageStatRequest: StatRequest(path: path)),
-      onSent: onSent,
+    final batch = await client.storageStat(
+      StatRequest(path: path),
       // As for a rename: both wait in line behind a file being written, and
       // that wait counts.
       timeout: const Duration(seconds: 30),
     );
-    return frames.firstOrNull?.storageStatResponse.file.size ?? 0;
+    return batch.items.firstOrNull?.file.size ?? 0;
   } on FlipperRpcStorageNotExistException {
     return null;
   }
