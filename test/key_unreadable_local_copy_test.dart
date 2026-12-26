@@ -26,8 +26,9 @@ const _remotePath = '/ext/subghz/door.sub';
 /// Windows' message for error 5. The real one is in the system's language.
 const _refused = 'Access is denied';
 
-/// A key's local copy, which the system refuses to open when it has no bytes:
-/// `exists()` says yes, and the read throws (QUNLEASHED-5B).
+/// A key's local copy. Without `bytes` the system refuses to open it:
+/// `exists()` says yes, and the read throws (QUNLEASHED-5B). With `gone`,
+/// `exists()` says no.
 class _LocalCopy implements io.File {
   _LocalCopy({this._bytes, this._gone = false});
 
@@ -134,8 +135,9 @@ void main() {
     await settle(tester);
   }
 
-  // The two actions that read a key's bytes, from either place: the label, the
-  // bytes it went on with, and its message for a key it could not read.
+  // The two actions that read the local copy and fall back to the Flipper's:
+  // the label, the bytes it went on with, and its message for a key it could
+  // not read.
   final actions = <String, (String, String? Function(), String)>{
     'Download': (
       l10nGlobal.fmDownload,
