@@ -778,16 +778,16 @@ class FirmwareInstaller {
   /// on a link that is up. Throws a [TimeoutException] when there is none to
   /// the second either.
   ///
-  /// A file that something else in the app is sending or reading holds the
-  /// link, and the question waits behind it unsent. That Flipper is busy and
-  /// not silent, so it is asked again for as long as that takes.
+  /// A file that something else in the app is sending holds the link, and the
+  /// question waits behind it. Time that ran out before it was sent says
+  /// nothing about the Flipper, so it is asked again for as long as that takes.
   static Future<int?> _sizeOnFlipper(FlipperClient client, String path) async {
     for (var unanswered = 0; ;) {
+      var sent = false;
       try {
-        return await sizeOnFlipper(client, path);
+        return await sizeOnFlipper(client, path, onSent: () => sent = true);
       } on TimeoutException {
-        if (client.storageBusy) continue;
-        if (++unanswered == 2) rethrow;
+        if (sent && ++unanswered == 2) rethrow;
       }
     }
   }

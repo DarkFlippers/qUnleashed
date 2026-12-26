@@ -66,12 +66,9 @@ class FakeFlashClient implements FlipperClient {
   final statAsked = <String>[];
   final md5Asked = <String, Duration>{};
 
-  /// What [storageBusy] answers, one per question, and false after them: a
-  /// file that something else in the app is sending.
-  final busy = <bool>[];
-
-  @override
-  bool get storageBusy => busy.isNotEmpty && busy.removeAt(0);
+  /// How many questions time out unsent, behind a file that something else in
+  /// the app is sending.
+  int unsent = 0;
 
   /// Whether the Flipper is back, for each time the install waits for it.
   final returns = <bool>[];
@@ -133,6 +130,11 @@ class FakeFlashClient implements FlipperClient {
     }
     if (request.hasStorageStatRequest()) {
       final path = request.storageStatRequest.path;
+      if (unsent > 0) {
+        unsent--;
+        throw TimeoutException('stat');
+      }
+      onSent?.call();
       statAsked.add(path);
       if (statThrows.isNotEmpty) throw statThrows.removeAt(0);
       final size = _read(path).length;
@@ -643,12 +645,13 @@ void main() {
       // behind it unsent. Restarting that Flipper would break the upload.
       test('waits for a Flipper that is busy with another file', () async {
         client
-          ..statThrows.addAll(List.filled(5, TimeoutException('stat')))
-          ..busy.addAll([true, true, true, true]);
+          ..unsent = 4
+          ..statThrows.add(TimeoutException('stat'));
 
         await flash(archiveOf(files));
 
-        expect(client.statThrows, isEmpty, reason: 'asked past all five');
+        expect(client.unsent, 0);
+        expect(client.statThrows, isEmpty, reason: 'and one that got lost');
         expect(client.uploaded, isNotEmpty);
         expect(client.started, isNotNull);
       });

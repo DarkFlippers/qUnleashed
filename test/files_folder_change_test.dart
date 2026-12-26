@@ -113,9 +113,6 @@ class _Flipper extends FolderAndFileFlipper {
       listed.add(path);
       if (path == slow) await listing!.future;
       if (path == broken) throw StateError('no such folder');
-    } else if (request.hasStorageStatRequest() &&
-        request.storageStatRequest.path == slow) {
-      await listing!.future;
     }
     return super.callRpc(request, pick, timeout: timeout, onFrame: onFrame);
   }
@@ -148,6 +145,9 @@ class _Flipper extends FolderAndFileFlipper {
     } else if (request.hasAppStartRequest()) {
       await _ask('start ${request.appStartRequest.name}');
       throw StateError('not started');
+    } else if (request.hasStorageStatRequest() &&
+        request.storageStatRequest.path == slow) {
+      await listing!.future;
     }
     return super.callRpcFrames(request, onFrame: onFrame);
   }
