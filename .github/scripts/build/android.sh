@@ -65,6 +65,7 @@ read -r -a FLUTTER_BUILD_ARGS <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"
 # the shallower half; this is the other one. Version-agnostic globs, because
 # the leftovers that matter are another version's.
 APK_OUT="$ROOT_DIR/build/app/outputs/flutter-apk"
+APK_METADATA="$ROOT_DIR/build/app/outputs/apk/release/output-metadata.json"
 AAB_OUT="$ROOT_DIR/build/app/outputs/bundle/release"
 MAPPING_DIR="$ROOT_DIR/build/app/outputs/mapping/release"
 # Each R8 run's output under a name of its own. R8 always writes
@@ -76,6 +77,7 @@ APK_MAPPING="$MAPPING_DIR/$R8_MAPPING_APK"
 BUNDLE_MAPPING="$MAPPING_DIR/$R8_MAPPING_BUNDLE"
 R8_OUTPUT="$MAPPING_DIR/$R8_MAPPING_OUTPUT"
 rm -f "$APK_OUT/app-release.apk"
+rm -f "$APK_METADATA"
 rm -f "$AAB_OUT/app-release.aab"
 rm -f "$R8_OUTPUT" "$APK_MAPPING" "$BUNDLE_MAPPING"
 for abi in "${ANDROID_ABIS[@]}"; do
@@ -94,6 +96,20 @@ rm -f "$DIST_DIR"/${APP_NAME}_$ANDROID_APK_GLOB "$DIST_DIR"/${APP_NAME}_$ANDROID
 # consequence: a second R8 run, so a second mapping to keep.
 echo "Building Android APKs..."
 (cd "$ROOT_DIR" && "$FLUTTER_BIN" build apk --release --split-per-abi "${FLUTTER_BUILD_ARGS[@]}")
+
+# One version code across the four. `android/gradle.properties` asks for it with
+# a property of Flutter's own, so an upgrade could rename it and nothing else
+# here would notice. Read from the list AGP writes of what it built. ADR 0014 §6.
+codes="$(grep -oE '"versionCode": *[0-9]+' "$APK_METADATA" | grep -oE '[0-9]+' | sort -u || true)"
+if [[ -z "$codes" ]]; then
+  echo "No versionCode could be read from $APK_METADATA, so whether the APKs share one is unknown." >&2
+  exit 1
+fi
+if [[ "$codes" == *$'\n'* ]]; then
+  echo "The APKs must share one version code, but were built with ${codes//$'\n'/, }." >&2
+  echo "See force-version-code-ignoring-abi in android/gradle.properties." >&2
+  exit 1
+fi
 
 # The APK run's mapping, given its own name before the bundle run overwrites
 # R8's output. Existence and not freshness, deliberately: ADR 0017 §2 has the

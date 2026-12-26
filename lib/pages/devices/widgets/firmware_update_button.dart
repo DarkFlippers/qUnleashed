@@ -17,6 +17,7 @@ import '../firmware/matcher.dart';
 import '../firmware/source.dart';
 import '../firmware/update_state.dart';
 import '../firmware/update_tracker.dart';
+import '../models/device_info.dart';
 
 class FirmwareUpdateButton extends StatefulWidget {
   const FirmwareUpdateButton({
@@ -84,7 +85,14 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// an update is running on. They differ exactly while the user has switched
   /// away from a flash in progress, and then this button is about the device
   /// they switched to and must offer that device's own choices.
-  String? get _deviceId => widget.client.scopedDeviceId;
+  ///
+  /// The uid is the client's and not [FirmwareUpdateButton.deviceInfo]'s: the
+  /// changelog page has a copy of that from when it was opened, and the
+  /// Flipper on screen can be another one since.
+  FlipperRef get _flipper => (
+    deviceId: widget.client.scopedDeviceId,
+    uid: DeviceInfoReader.hardwareUid(widget.client.deviceInfoWatchSnapshot),
+  );
 
   /// What the flash ended as, for the button that was on screen to see it.
   ///
@@ -99,7 +107,14 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   UpdateState? _outcome;
 
   UpdateState? get _updateState =>
-      _tracker.stateFor(_deviceId, widget.entry.shortName) ?? _outcome;
+      _tracker.stateFor(_flipper, widget.entry.shortName, inDfu: _dfuOnly) ??
+      _outcome;
+
+  bool get _installingOther => _tracker.isInstallingOther(
+    _flipper,
+    widget.entry.shortName,
+    inDfu: _dfuOnly,
+  );
 
   static bool _isOutcome(UpdateState state) =>
       state is UpdateDone ||
@@ -151,17 +166,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     selectedVariant: widget.selectedVariant,
   ).resolve();
 
-  bool get _inProgress {
-    final state = _updateState;
-    return state is UpdateFetching ||
-        state is UpdateDownloading ||
-        state is UpdateVerifying ||
-        state is UpdateUploading ||
-        state is UpdateStarting ||
-        state is UpdateInstalling ||
-        state is UpdateRecovering ||
-        state is UpdateWaitingForReconnect;
-  }
+  /// Whether an install is running on this Flipper: of this firmware or of
+  /// another, and over this connection or over its other one.
+  bool get _inProgress =>
+      (_updateState?.isRunning ?? false) || _installingOther;
 
   @override
   Widget build(BuildContext context) {
@@ -441,6 +449,18 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       );
     }
 
+    // Asked again: while the picker or a question was open, an install can
+    // have started on this Flipper, or its uid have arrived and shown that one
+    // is running over its other connection. #747.
+    if (_inProgress) {
+      QNotification.show(
+        context,
+        message: l10n.fwuDescAlreadyInstalling,
+        type: QNotificationType.warning,
+      );
+      return;
+    }
+
     device?.setRecovering(true);
 
     // Read before the wait, during which what this button offers can change.
@@ -451,7 +471,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     // Captured before the flash starts, and used for every report it makes:
     // the progress belongs to the Flipper being written, not to whichever one
     // the user is looking at by the time a frame of it arrives.
-    final target = _deviceId;
+    final target = _flipper;
     setState(() {
       _inlineMessage = null;
       _outcome = null;
@@ -508,7 +528,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
   }
 
-  Future<void> _completeRecoveryOnReconnect(String? target) async {
+  Future<void> _completeRecoveryOnReconnect(FlipperRef target) async {
     final returned = await FirmwareInstaller.awaitReconnect(widget.client);
     // Asked again rather than trusting the answer alone: build() carries a
     // post-frame _finishRecovery for a device that connects without this
@@ -548,8 +568,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     );
   }
 
-  void _finishRecovery([String? target]) {
-    _tracker.clear(target ?? _deviceId);
+  void _finishRecovery([FlipperRef? target]) {
+    _tracker.clear(target ?? _flipper);
     if (!mounted) return;
     setState(() {
       _outcome = null;
@@ -558,7 +578,7 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   }
 
   void _onState(
-    String? target,
+    FlipperRef target,
     UpdateState state, {
     required String? reinstallOf,
   }) {
@@ -582,7 +602,8 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     // changelog page. With no id for the tracker to hold it under, it falls
     // back to [_outcome].
     final tracked =
-        !_isOutcome(state) || (state is UpdateDownloadFailed && target != null);
+        !_isOutcome(state) ||
+        (state is UpdateDownloadFailed && target.deviceId != null);
     if (tracked) {
       _tracker.publish(target, widget.entry.shortName, state);
     } else {
@@ -619,6 +640,14 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   }
 
   _ResolvedButtonState _resolve() {
+    if (_installingOther) {
+      return _ResolvedButtonState(
+        label: _baseState().label,
+        color: _inactiveColor,
+        description: l10n.fwuDescAlreadyInstalling,
+        enabled: false,
+      );
+    }
     final state = _updateState;
     if (state != null && state is! UpdateIdle) {
       return _resolveUpdateState(state);

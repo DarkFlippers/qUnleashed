@@ -106,8 +106,8 @@ ok() {
   file="$(pubspec_with "$pv")"
   if ! got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=branch \
       GITHUB_REF_NAME=main bash "$DERIVE" --print)"; then got="<rejected>"; fi
-  [[ "$got" == "$want 108080" ]] && pass "pubspec $pv -> $got" \
-    || fail "pubspec $pv -> $got (want '$want 108080')"
+  [[ "$got" == "$want 118080" ]] && pass "pubspec $pv -> $got" \
+    || fail "pubspec $pv -> $got (want '$want 118080')"
 }
 
 ok "0.0.1"         "0.0.1"
@@ -142,7 +142,7 @@ refutes "a missing pubspec" run "$NOTAGS" "$COUNT" QU_PUBSPEC="$TMP/nope.yaml" \
 
 # --- the build number -------------------------------------------------------
 #
-# §6: 100000 + commits × 10 + slot. Decoupled from the name, because §2 makes
+# §6: 110000 + commits × 10 + slot. Decoupled from the name, because §2 makes
 # every dev build in a cycle share one name - so the name carries no ordering
 # and the number has to carry all of it.
 
@@ -158,29 +158,33 @@ number() {
 }
 
 # A dev build takes slot 0; the tenth commit is ten higher than the first.
-number "a dev build at 808 commits" 108080 \
+number "a dev build at 808 commits" 118080 \
   QU_COMMIT_COUNT=808 GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
-number "one commit later"           108090 \
+number "one commit later"           118090 \
   QU_COMMIT_COUNT=809 GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
 
-# The floor clears every number ever shipped - the highest is 14001 - so
-# nothing has to remember the high-water mark.
-number "the first commit"           100010 \
+number "the first commit"           110010 \
   QU_COMMIT_COUNT=1 GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
+
+# 0.20.0 was built from commit 1114, and its x86_64 APK carries 115141: up to
+# then Flutter added up to 4000 to a per-ABI APK's number. A build from the
+# next commit has to install over it. The old base gave 111150.
+number "the commit after 0.20.0"    121150 \
+  QU_COMMIT_COUNT=1115 GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
 
 # A release takes the attempt, so re-running a failed release job produces a
 # number the store has not already refused - and so a release tagged at a
 # commit a dev build already came from differs from it.
-number "a release, first attempt"   108081 \
+number "a release, first attempt"   118081 \
   QU_COMMIT_COUNT=808 GITHUB_REF_TYPE=tag GITHUB_REF_NAME=0.15.0 GITHUB_RUN_ATTEMPT=1
-number "a release, third attempt"   108083 \
+number "a release, third attempt"   118083 \
   QU_COMMIT_COUNT=808 GITHUB_REF_TYPE=tag GITHUB_REF_NAME=0.15.0 GITHUB_RUN_ATTEMPT=3
-number "a release with no attempt"  108081 \
+number "a release with no attempt"  118081 \
   QU_COMMIT_COUNT=808 GITHUB_REF_TYPE=tag GITHUB_REF_NAME=0.15.0
 
 # A dev re-run collides with itself, deliberately: the build is disposable, the
 # rolling prerelease is overwritten anyway, and the fix is another commit.
-number "a dev re-run collides"      108080 \
+number "a dev re-run collides"      118080 \
   QU_COMMIT_COUNT=808 GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main GITHUB_RUN_ATTEMPT=4
 
 refute_number() {
@@ -256,7 +260,7 @@ refutes "a version already published" \
 # the loop never ran, so deleting this branch of the guard would not have been
 # caught, and that branch is what lets a failed release be rebuilt.
 got="$(in_repo QU_PUBSPEC="$file" QU_COMMIT=aaaaaaa1 bash "$DERIVE" --print -- beta-0.14.1 || true)"
-[[ "$got" == "0.14.1 108081" ]] && pass "rebuilding the tag that published it" \
+[[ "$got" == "0.14.1 118081" ]] && pass "rebuilding the tag that published it" \
   || fail "rebuilding beta-0.14.1 -> '$got'"
 
 # The exemption is exact tag equality, so a *differently* tagged build of a
@@ -273,12 +277,12 @@ refutes "the same version under a different tag" \
 # a pubspec they just bumped.
 got="$(in_repo QU_PUBSPEC="$(pubspec_with 0.10.1)" GITHUB_REF_TYPE=branch \
   GITHUB_REF_NAME=main bash "$DERIVE" --print || true)"
-[[ "$got" == "0.10.1 108080" ]] && pass "0.10.1 is not blocked by beta-0.10.10" \
+[[ "$got" == "0.10.1 118080" ]] && pass "0.10.1 is not blocked by beta-0.10.10" \
   || fail "0.10.1 against beta-0.10.10 -> '$got'"
 
 got="$(in_repo QU_PUBSPEC="$(pubspec_with 0.1.1)" GITHUB_REF_TYPE=branch \
   GITHUB_REF_NAME=main bash "$DERIVE" --print || true)"
-[[ "$got" == "0.1.1 108080" ]] && pass "0.1.1 is not blocked by dev-0.11.0" \
+[[ "$got" == "0.1.1 118080" ]] && pass "0.1.1 is not blocked by dev-0.11.0" \
   || fail "0.1.1 against dev-0.11.0 -> '$got'"
 
 # The guard has to be able to fail. Swallowing the read would make "no tag
@@ -296,8 +300,8 @@ refutes "a repository whose tags cannot be read" \
 THREE_REPO="$(fixture_repo 3)"
 got="$(run QU_REPO_ROOT="$THREE_REPO" QU_PUBSPEC="$(pubspec_with 0.15.0)" \
   GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main bash "$DERIVE" --print || true)"
-[[ "$got" == "0.15.0 100030" ]] && pass "the count comes from the repository" \
-  || fail "a derived count -> '$got' (want '0.15.0 100030')"
+[[ "$got" == "0.15.0 110030" ]] && pass "the count comes from the repository" \
+  || fail "a derived count -> '$got' (want '0.15.0 110030')"
 
 SHALLOW_REPO="$TMP/shallow"
 git clone -q --depth 1 "file://$THREE_REPO" "$SHALLOW_REPO" >/dev/null 2>&1
@@ -327,8 +331,8 @@ while IFS= read -r line; do
 done < "$HERE/../../pubspec.yaml"
 got="$(run "$COUNT" GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main \
   bash "$DERIVE" --print || true)"
-[[ "$got" == "$want 108080" ]] && pass "the default pubspec path resolves" \
-  || fail "the default pubspec -> '$got' (want '$want 108080')"
+[[ "$got" == "$want 118080" ]] && pass "the default pubspec path resolves" \
+  || fail "the default pubspec -> '$got' (want '$want 118080')"
 
 # --- how the tag reaches the script -----------------------------------------
 
@@ -342,25 +346,25 @@ refutes "a tag of --print is not read as a flag" \
 # to fall back to the ref rather than be read as a tag.
 got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=tag \
   GITHUB_REF_NAME=beta-0.11.2 bash "$DERIVE" --print -- "" || true)"
-[[ "$got" == "0.11.2 108081" ]] && pass "-- with an empty tag falls back" \
+[[ "$got" == "0.11.2 118081" ]] && pass "-- with an empty tag falls back" \
   || fail "-- empty tag -> '$got'"
 
 got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=tag \
   GITHUB_REF_NAME=beta-0.11.2 bash "$DERIVE" --print || true)"
-[[ "$got" == "0.11.2 108081" ]] && pass "--print reads GITHUB_REF_NAME" \
+[[ "$got" == "0.11.2 118081" ]] && pass "--print reads GITHUB_REF_NAME" \
   || fail "--print GITHUB_REF_NAME fallback -> '$got'"
 
 # A branch ref is not a tag that failed to parse; it is the ordinary case.
 got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=branch \
   GITHUB_REF_NAME=main bash "$DERIVE" --print || true)"
-[[ "$got" == "0.11.2 108080" ]] && pass "a branch ref builds rather than failing" \
+[[ "$got" == "0.11.2 118080" ]] && pass "a branch ref builds rather than failing" \
   || fail "a branch ref -> '$got'"
 
 # And a ref the trigger did not call a tag must not be checked as one, however
 # much it looks like one: GITHUB_REF_TYPE is what decides.
 got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=branch \
   GITHUB_REF_NAME=release/0.99.0 bash "$DERIVE" --print || true)"
-[[ "$got" == "0.11.2 108080" ]] && pass "a branch named like a tag is still a branch" \
+[[ "$got" == "0.11.2 118080" ]] && pass "a branch named like a tag is still a branch" \
   || fail "a tag-shaped branch -> '$got'"
 
 # --- $GITHUB_ENV / $GITHUB_OUTPUT mode --------------------------------------
@@ -398,16 +402,16 @@ if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_
 has() { grep -qxF -- "$2" <<<"$body" && pass "$1" || fail "$1 (missing: $2)"; }
 has "appends, does not truncate"  "PRE_EXISTING=1"
 has "writes the version name"     "QUNLEASHED_VERSION_NAME=0.11.2"
-has "writes the version code"     "QUNLEASHED_VERSION_CODE=108081"
+has "writes the version code"     "QUNLEASHED_VERSION_CODE=118081"
 has "publishes the step outputs"  "version_name=0.11.2"
 has "build args carry name+number" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
 
 if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
   fail "a run with every secret exited non-zero"
 fi
 has "folds in every secret" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_BUILD_SERVER_URL=https://b --dart-define=QU_BUILD_SERVER_KEY=k --dart-define=QU_CARTO_KEY=c --dart-define=QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2 --dart-define=QU_COMMIT=aaaaaaa1"
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_BUILD_SERVER_URL=https://b --dart-define=QU_BUILD_SERVER_KEY=k --dart-define=QU_CARTO_KEY=c --dart-define=QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2 --dart-define=QU_COMMIT=aaaaaaa1"
 
 # ADR 0014 §5, and the string that has to match `BuildStamp.sentryRelease`
 # exactly: the symbols are uploaded under this name and the events carry that
@@ -420,19 +424,19 @@ has "folds in every secret" \
 # the name `sentry_dart_plugin` reads from the environment - and in the plugin
 # the environment outranks its own argument, so this line is the whole wiring.
 has "names the Sentry release" \
-  "SENTRY_RELEASE=qunleashed@0.11.2+108081"
-has "and publishes it as an output" "sentry_release=qunleashed@0.11.2+108081"
+  "SENTRY_RELEASE=qunleashed@0.11.2+118081"
+has "and publishes it as an output" "sentry_release=qunleashed@0.11.2+118081"
 
 if ! body="$(run_env "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main)"; then
   fail "a dev run exited non-zero"
 fi
 has "a dev build's release says dev" \
-  "SENTRY_RELEASE=qunleashed@0.11.2-dev+108080"
+  "SENTRY_RELEASE=qunleashed@0.11.2-dev+118080"
 # The asset name carries the same two facts and cannot carry a `+`, so the two
 # spellings differ on purpose. Pinned together so nobody "fixes" one into the
 # other.
 has "and the asset name is the other spelling" \
-  "QUNLEASHED_ASSET_VERSION=0.11.2-dev.108080"
+  "QUNLEASHED_ASSET_VERSION=0.11.2-dev.118080"
 
 # ADR 0014 §3: a build has to be able to name the commit it came from, and all
 # three of them, because a fault can be in a submodule. Pinned rather than read
@@ -440,7 +444,7 @@ has "and the asset name is the other spelling" \
 if ! body="$(run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB=bbbbbbb2 QU_COMMIT_DARTUFBT=ccccccc3)"; then
   fail "a run with the three commits exited non-zero"
 fi
-has "carries all three commits"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1 --dart-define=QU_COMMIT_FLIPPERLIB=bbbbbbb2 --dart-define=QU_COMMIT_DARTUFBT=ccccccc3"
+has "carries all three commits"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1 --dart-define=QU_COMMIT_FLIPPERLIB=bbbbbbb2 --dart-define=QU_COMMIT_DARTUFBT=ccccccc3"
 
 # Only the commit ties a store build to a tree, so a release without one fails
 # rather than warning. A dev build warns and goes on: it is disposable, and the
@@ -459,7 +463,7 @@ fi
 if ! body="$(run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB= QU_COMMIT_DARTUFBT=)"; then
   fail "a run with no submodule commits exited non-zero"
 fi
-has "a submodule commit is optional"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=108081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
+has "a submodule commit is optional"   "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.11.2 --build-number=118081 --dart-define=QU_CHANNEL=release --dart-define=QU_COMMIT=aaaaaaa1"
 
 # Unset means "work it out from the repository", which is the path every build
 # job takes. It must produce a real SHA rather than nothing.
@@ -535,13 +539,13 @@ fi
 has "writes the channel"          "QUNLEASHED_CHANNEL=dev"
 has "publishes it as an output"   "channel=dev"
 has "compiles it into the build" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.14.1 --build-number=108080 --dart-define=QU_CHANNEL=dev --dart-define=QU_COMMIT=aaaaaaa1"
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=0.14.1 --build-number=118080 --dart-define=QU_CHANNEL=dev --dart-define=QU_COMMIT=aaaaaaa1"
 # The asset name carries the suffix and the number, so a sideloaded dev APK is
 # not byte-identical to the release of the same cycle - the one place §2's
 # suffix was missing. Its own variable, so the numeric name every other
 # consumer reads is unchanged and --build-name stays store-valid.
 has "names the assets apart from a release" \
-  "QUNLEASHED_ASSET_VERSION=0.14.1-dev.108080"
+  "QUNLEASHED_ASSET_VERSION=0.14.1-dev.118080"
 has "and leaves the numeric name numeric" "QUNLEASHED_VERSION_NAME=0.14.1"
 
 # A URL without a key authenticates nothing, so neither is passed.
@@ -567,7 +571,7 @@ if run "$NOTAGS" "$COUNT" QU_PUBSPEC="$(pubspec_with 0.13.0)" \
      bash "$DERIVE" -- beta-0.13.0 >/dev/null; then
   body="$(cat "$out" "$step")"
   has "an explicit tag beats the branch ref" "QUNLEASHED_VERSION_NAME=0.13.0"
-  has "and reaches the step output"          "version_code=108081"
+  has "and reaches the step output"          "version_code=118081"
 else
   fail "an explicit tag in workflow mode exited non-zero"
 fi

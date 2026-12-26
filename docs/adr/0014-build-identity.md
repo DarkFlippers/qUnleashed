@@ -10,8 +10,9 @@ Implemented, apart from `installerStore`. The three parts that waited on
 [0013](0013-observability-with-sentry.md)'s wiring landed with it: §5's Sentry
 release name is `BuildStamp.sentryRelease`, §4's release-name output is the
 script's `SENTRY_RELEASE`, and §3's Sentry tags are `TelemetryPlan.tags`.
-§1's `installerStore` is still read nowhere. Store uploads are not built
-either; the identity those jobs would need is in place.
+§1's `installerStore` is still read nowhere. Builds go to Google Play since
+[0020](0020-google-play-from-ci.md); nothing uploads to TestFlight. §6's base
+raised and the per-ABI offset dropped, 2026-12-26.
 
 Written against three needs, stated in that order of certainty: release builds
 cut on SemVer when the team decides, dev builds published automatically from
@@ -28,7 +29,8 @@ the decision and the argument; that one is the terminal.
 Written for [0013](0013-observability-with-sentry.md), which needs every
 event to name the binary it came from, and for a CI that builds a dev build on
 every push to `main` and uploads it to TestFlight and the Play internal track.
-The push-to-`main` build exists; the store uploads do not.
+The push-to-`main` build exists, and goes to Play's closed track rather than
+the internal one ([0020](0020-google-play-from-ci.md)); TestFlight does not.
 
 ## Context
 
@@ -201,7 +203,7 @@ until each one's environment is opened, and that list is the one most often
 read. With the suffix a dev build and the shipped `0.15.0` never look alike.
 It costs nothing, since Sentry's release is a free-form string.
 
-### 6. The build number is `100000 + commit count × 10 + slot`
+### 6. The build number is `110000 + commit count × 10 + slot`
 
 Settled, because §2 forces it. Every dev build in a cycle shares one version
 name, so the name carries no ordering at all and the build number has to carry
@@ -214,20 +216,20 @@ So the name and the number are decoupled. The name is for people; the number
 is a counter and means nothing else.
 
 ```
-build number = 100000 + <commits on main> × 10 + slot
+build number = 110000 + <commits on main> × 10 + slot
 slot = 0            for a dev build
 slot = run_attempt  for a release build (1, 2, … 9)
 ```
 
-At 808 commits that is **108080** for a dev build and **108081** for the
-release of the same commit. The floor clears every code ever shipped with room
-to spare, and the 2 100 000 000 ceiling Android imposes is 210 million commits
-away.
+At 808 commits that is **118080** for a dev build and **118081** for the
+release of the same commit. Every build is above all that shipped before it, and
+the 2 100 000 000 ceiling Android imposes is 210 million commits away.
 
 Why each piece:
 
-- **`100000 +`** clears every historical code in one step, so nothing has to
-  remember what the highest shipped number was. Earlier drafts of this section
+- **The base**, `100000 +` when this was written, cleared every historical code
+  in one step, so nothing had to remember what the highest shipped number was.
+  Earlier drafts of this section
   quoted that high-water mark — "above 12001", then "below 13000" — and it was
   wrong again by the time this was written, because 0.14.1 shipped as 14001 in
   the meantime. Not depending on it is the whole point; the Migration section
@@ -241,6 +243,24 @@ Why each piece:
   rolling prerelease is overwritten anyway - and the fix is another commit.
 - **Recomputable from git**, so any commit can state the number it would build
   as. It needs `fetch-depth: 0`.
+
+**One number for every Android file, and why the base moved** (2026-12-26).
+`--split-per-abi` makes Flutter add 1000, 2000 or 4000 to a per-ABI APK's
+number, so that Google Play can tell several APKs of one version apart. This
+project gives Google Play an App Bundle instead, and there the offset only did
+harm: 0.20.0 went out as 111141 in the universal APK and in the bundle, but as
+112141, 113141 and 115141 in the per-ABI APKs. A phone with one of those
+refuses the universal APK and the Google Play build of the same version, and
+of the next few hundred commits, as older.
+
+`force-version-code-ignoring-abi=true` in `android/gradle.properties` drops the
+offset, and `build/android.sh` fails if the four APKs ever disagree again. On
+its own that would make the next builds *lower* than the per-ABI APKs already
+installed, so the base went from 100000 to 110000. That is 10000 more against an
+offset of at most 4000, so every later commit builds above everything already
+out: the one after 0.20.0 is 121150. The other platforms share the number and
+only need it to rise. **Never lower the base**, for the same reason. The
+examples in the other sections still show the old one.
 
 **GitHub's `run_number` was weighed and not taken.** It is simpler - no deep
 fetch, monotonic by construction, and distinct per build without a slot - and
@@ -383,8 +403,8 @@ and from then on a push to `main` builds that version with a number from §6,
 which at 808 commits starts at 108080. The second guard in §2 is what would
 have caught the state the tree is in right now.
 
-Nothing has to be renumbered: every code ever shipped is at or below 14001 and
-§6's floor of 100000 clears it.
+Nothing has to be renumbered: every code shipped by then was at or below 14001
+and §6's floor, 100000 at the time, cleared it.
 
 The prefix history matters for one reason. Of 56 tags, 22 are `alpha-`, 22
 `beta-`, 7 `dev-` and 5 `wip-`, and `dev-` was how a dev build was made before
