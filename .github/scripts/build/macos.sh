@@ -11,7 +11,7 @@ VERSION_NAME="${QUNLEASHED_ASSET_VERSION:-${QUNLEASHED_VERSION_NAME:-}}"
 DIST_DIR="$ROOT_DIR/dist"
 BUILD_APP="$ROOT_DIR/build/macos/Build/Products/Release/$APP_NAME.app"
 BACKGROUND_SOURCE="$ROOT_DIR/assets/img/bg.jpg"
-# With no certificate the DMG is unsigned, and its readme.txt says what to do.
+# Without a certificate the DMG is unsigned, and its readme.txt says how to open it.
 SIGN="$ROOT_DIR/.github/scripts/macos_sign.py"
 CERTIFICATE="${MACOS_CERTIFICATE_P12_BASE64:-}"
 
@@ -125,33 +125,7 @@ ln -s /Applications "$STAGING_DIR/Applications"
 sips --setProperty format png --resampleHeightWidth 563 900 "$BACKGROUND_SOURCE" \
   --out "$STAGING_DIR/.background/bg.png" >/dev/null
 
-if [[ -n "$CERTIFICATE" ]]; then
-  cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
-qUnleashed for macOS
-====================
-
-1. Drag qUnleashed.app to the Applications folder.
-2. Open it from there.
-
-The app is signed, and Apple checks every build for malicious software. If
-macOS says that it could not check this one, connect to the internet and open
-the app again. If that does not help, Apple has not finished with this build
-yet: try again in a few hours.
-
-
-qUnleashed для macOS
-====================
-
-1. Перетащите qUnleashed.app в папку Applications.
-2. Откройте его оттуда.
-
-Приложение подписано, и Apple проверяет каждую сборку на вредоносный код. Если
-macOS сообщает, что не удалось проверить эту сборку, подключитесь к интернету и
-откройте приложение ещё раз. Если это не помогло, Apple ещё не закончила
-проверку: попробуйте снова через несколько часов.
-INSTRUCTIONS
-else
-  cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
+cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
 qUnleashed for macOS
 ====================
 
@@ -248,7 +222,6 @@ DMG, поместите оба файла в одну папку и выполн
 Команда xattr удаляет только атрибут карантина с qUnleashed. Она не отключает
 Gatekeeper или другие механизмы безопасности macOS для всей системы.
 INSTRUCTIONS
-fi
 
 # `hdiutil` and Finder fail here for reasons that have nothing to do with this
 # build: a volume the runner has not finished letting go of, a Finder not yet
@@ -294,6 +267,31 @@ retry_step() {
 }
 
 if [[ -n "$CERTIFICATE" ]]; then
+  cat > "$STAGING_DIR/readme.txt" <<'INSTRUCTIONS'
+qUnleashed for macOS
+====================
+
+1. Drag qUnleashed.app to the Applications folder.
+2. Open it from there.
+
+The app is signed, and Apple checks every build for malicious software. If
+macOS says that it could not check this one, connect to the internet and open
+the app again. If that does not help, Apple has not finished with this build
+yet: try again in a few hours.
+
+
+qUnleashed для macOS
+====================
+
+1. Перетащите qUnleashed.app в папку Applications.
+2. Откройте его оттуда.
+
+Приложение подписано, и Apple проверяет каждую сборку на вредоносный код. Если
+macOS сообщает, что не удалось проверить эту сборку, подключитесь к интернету и
+откройте приложение ещё раз. Если это не помогло, Apple ещё не закончила
+проверку: попробуйте снова через несколько часов.
+INSTRUCTIONS
+
   echo "Signing the app..."
   retry_step "Signing the app" "$SIGN" sign "$STAGING_DIR/$APP_NAME.app"
 fi

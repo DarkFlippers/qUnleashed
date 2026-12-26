@@ -568,8 +568,8 @@ malicious software in it. Apple calls this notarization. Nobody reviews the app,
 and it has nothing to do with the App Store.
 
 **Until the setup below is done the DMG is unsigned**, and its `readme.txt` says
-how to open it from Terminal. After that every build of `build-macos` is signed,
-dev builds and releases, and the readme only says to drag the app.
+how to open it from Terminal. After that every dev build and release is signed,
+and the readme only says to drag the app.
 
 - **Apple usually answers in a few minutes. The build waits 15, and is then
   published without the answer**, with a warning on the run. A Mac asks Apple
@@ -582,8 +582,8 @@ dev builds and releases, and the readme only says to drag the app.
   one on [developer.apple.com](https://developer.apple.com/account).
 - To release without a signature in the meantime, delete the secret
   `MACOS_CERTIFICATE_P12_BASE64`.
-- The certificate is valid for five years. An app signed before that keeps
-  opening afterwards.
+- The certificate is valid for five years. Apps signed in that time still open
+  later.
 
 ### Setting it up, once
 
@@ -616,8 +616,9 @@ macOS cannot read the file without `-legacy`.
 
 **4. The key for sending builds to Apple**, in
 [App Store Connect](https://appstoreconnect.apple.com): Users and Access →
-Integrations → App Store Connect API → Team Keys → +. Access: **Developer** is
-enough. The key that uploads to TestFlight does this too, so one key serves both.
+Integrations → App Store Connect API → Team Keys → +. Access: **Developer**, or
+**Admin** if the key will also upload to TestFlight. One key can do both. The
+`.p8` file can be downloaded once.
 
 **5. GitHub**: Settings → Secrets and variables → Actions.
 

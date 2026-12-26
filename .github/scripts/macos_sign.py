@@ -22,8 +22,7 @@ ENTITLEMENTS = pathlib.Path(__file__).parents[2] / "macos/Runner/Release.entitle
 # certificate is accepted for a download from outside the App Store.
 IDENTITY = "Developer ID Application"
 
-# Apple usually needs a few minutes, but the first builds of a new account are
-# reported to take a day or more. The other platforms do not wait for that.
+# After this the DMG is published without Apple's answer.
 PATIENCE = "15m"
 
 
@@ -40,7 +39,9 @@ def settings(*names):
 
 
 def run(*command, **options):
-    done = subprocess.run([str(part) for part in command], **options)
+    done = subprocess.run(command, **options)
+    if done.stdout:
+        print(done.stdout, flush=True)
     if done.returncode:
         refuse(f"{command[0]} {command[1]} failed ({done.returncode}). What it said is above.")
     return done.stdout
@@ -65,17 +66,17 @@ def sign(path, work):
         run(
             "security", "set-key-partition-list", "-S", "apple-tool:,apple:", "-s", "-k", lock, keychain,
             stdout=subprocess.DEVNULL,
-        )  # fmt: skip
+        )
         run(
             "security", "list-keychains", "-d", "user", "-s", keychain,
             *(line.strip().strip('"') for line in listed.splitlines()),
-        )  # fmt: skip
+        )
 
         def codesign(target, *options):
             run(
                 "codesign", "--force", "--timestamp", "--keychain", keychain,
                 "--sign", IDENTITY, *options, target,
-            )  # fmt: skip
+            )
 
         if path.suffix == ".app":
             # From the inside out: the app's signature covers the others.
@@ -97,26 +98,25 @@ def notarize(dmg, work):
     key = work / "key.p8"
     key.write_text(key_text)
 
-    def notarytool(command, *options):
-        return (
-            "xcrun", "notarytool", command, *options,
-            "--key", key, "--key-id", key_id, "--issuer", issuer,
-        )  # fmt: skip
+    login = ("--key", key, "--key-id", key_id, "--issuer", issuer)
 
-    def ask(command, *options):
-        answer = run(*notarytool(command, *options, "--output-format", "json"), stdout=subprocess.PIPE)
-        return json.loads(answer)
+    def ask(command, subject):
+        return json.loads(
+            run(
+                "xcrun", "notarytool", command, subject, *login, "--output-format", "json",
+                stdout=subprocess.PIPE, text=True,
+            )
+        )
 
     number = ask("submit", dmg)["id"]
-    # Only waits: its exit code is not documented, so what came of it is asked.
-    subprocess.run([str(part) for part in notarytool("wait", number, "--timeout", PATIENCE)])
+    # Apple does not document its exit code, so `info` below gives the result.
+    subprocess.run(["xcrun", "notarytool", "wait", number, "--timeout", PATIENCE, *login])
     status = ask("info", number)["status"]
     if status in ("Invalid", "Rejected"):
-        run(*notarytool("log", number))
+        run("xcrun", "notarytool", "log", number, *login)
         refuse(f"Apple's answer is {status}. The reasons are above.")
 
-    attached = status == "Accepted" and not subprocess.run(["xcrun", "stapler", "staple", str(dmg)]).returncode
-    if attached:
+    if status == "Accepted" and not subprocess.run(["xcrun", "stapler", "staple", dmg]).returncode:
         print(f"Apple checked {dmg.name}.")
     else:
         print(

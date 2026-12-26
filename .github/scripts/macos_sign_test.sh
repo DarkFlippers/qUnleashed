@@ -39,28 +39,32 @@ STUB
 cat >"$TMP/bin/codesign" <<'STUB'
 #!/usr/bin/env python3
 import os, pathlib, sys
-args, name = sys.argv[1:], pathlib.Path(sys.argv[-1]).name
-words = ["verify"] if "--verify" in args else ["sign"]
-words += [word for word in ("--timestamp", "runtime") if word in args]
+args = sys.argv[1:]
+words = [word.strip("-") for word in args if word in ("--verify", "--deep", "--strict", "--timestamp", "runtime")]
+if "--sign" in args:
+    words.insert(0, args[args.index("--sign") + 1])
 if "--entitlements" in args:
     words.append(pathlib.Path(args[args.index("--entitlements") + 1]).name)
-print(*words, name, file=open(os.environ["TOOL_LOG"], "a"))
-if name == os.environ.get("REFUSED"):
-    sys.exit("no identity found")
+line = " ".join([*words, pathlib.Path(args[-1]).name])
+print(line, file=open(os.environ["TOOL_LOG"], "a"))
+if line == os.environ.get("REFUSED"):
+    sys.exit("codesign said no")
 STUB
 
 cat >"$TMP/bin/xcrun" <<'STUB'
 #!/usr/bin/env python3
 import json, os, pathlib, sys
 tool, command, subject = sys.argv[1:4]
-print(tool, command, pathlib.Path(subject).name, file=open(os.environ["TOOL_LOG"], "a"))
+limit = sys.argv[4:6] if command == "wait" else []
+print(tool, command, pathlib.Path(subject).name, *limit, file=open(os.environ["TOOL_LOG"], "a"))
 if tool == "stapler":
     sys.exit(int(os.environ.get("STAPLER", 0)))
 arg = lambda name: sys.argv[sys.argv.index(name) + 1]
 assert pathlib.Path(arg("--key")).read_text() == "the key"
 assert (arg("--key-id"), arg("--issuer")) == ("KEY", "ISSUER")
 if command == "submit":
-    print(json.dumps({"id": "id-1"}))
+    print(os.environ.get("NOT_SENT") or json.dumps({"id": "id-1"}))
+    sys.exit(bool(os.environ.get("NOT_SENT")))
 if command == "wait":
     sys.exit(1)
 if command == "info":
@@ -97,24 +101,30 @@ does() {
 OPEN="security import the p12 pass
 security list signing.keychain-db login.keychain-db System.keychain"
 CLOSE="security delete signing.keychain-db"
+BY="Developer ID Application timestamp"
 SENT="notarytool submit q.dmg
-notarytool wait id-1
+notarytool wait id-1 --timeout 15m
 notarytool info id-1"
 
 does 'the app is signed last, with what it may do' sign qUnleashed.app 0 "$OPEN
-sign --timestamp runtime A.framework
-sign --timestamp runtime B.framework
-sign --timestamp runtime Release.entitlements qUnleashed.app
+$BY runtime A.framework
+$BY runtime B.framework
+$BY runtime Release.entitlements qUnleashed.app
 $CLOSE
-verify qUnleashed.app" 'Signed qUnleashed.app'
+verify deep strict qUnleashed.app" 'Signed qUnleashed.app'
 
 does 'a DMG is one signature' sign q.dmg 0 "$OPEN
-sign --timestamp q.dmg
+$BY q.dmg
 $CLOSE
-verify q.dmg" 'Signed q.dmg'
+verify deep strict q.dmg" 'Signed q.dmg'
 
-REFUSED=A.framework does 'a signature that fails stops it, and the keychain still goes' sign qUnleashed.app 1 "$OPEN
-sign --timestamp runtime A.framework
+REFUSED='verify deep strict q.dmg' does 'a signature that does not hold is a failure' sign q.dmg 1 "$OPEN
+$BY q.dmg
+$CLOSE
+verify deep strict q.dmg" 'codesign --verify failed (1)'
+
+REFUSED="$BY runtime A.framework" does 'one that cannot be made stops it, and the keychain still goes' sign qUnleashed.app 1 "$OPEN
+$BY runtime A.framework
 $CLOSE" 'codesign --force failed (1)'
 
 does "Apple's answer goes into the DMG" notarize q.dmg 0 "$SENT
@@ -122,6 +132,12 @@ stapler staple q.dmg" 'Apple checked q.dmg'
 
 STATUS=Invalid does 'a DMG that Apple refuses fails, with the reasons' notarize q.dmg 1 "$SENT
 notarytool log id-1" "Apple's answer is Invalid"
+
+STATUS=Rejected does 'and so does one that Apple rejects' notarize q.dmg 1 "$SENT
+notarytool log id-1" "Apple's answer is Rejected"
+
+NOT_SENT='an agreement has expired' does 'a DMG that could not be sent fails, with the reason' notarize q.dmg 1 \
+  'notarytool submit q.dmg' 'an agreement has expired'
 
 STATUS='In Progress' does 'no answer yet does not hold the release' notarize q.dmg 0 "$SENT" \
   '::warning::q.dmg is published without'
