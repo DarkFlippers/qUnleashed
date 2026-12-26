@@ -171,6 +171,9 @@ void main() {
         // and the FCM token if iOS ever gains a push entitlement - it has
         // none today, and no `remote-notification` background mode either.
         ...collected('NSPrivacyCollectedDataTypeDeviceID'),
+        // The city Sentry derives from the address a report comes from and
+        // keeps (§6.3). Nothing the app read from the location service.
+        ...collected('NSPrivacyCollectedDataTypeCoarseLocation'),
         // Precise location is deliberately absent: the app reads it and never
         // sends it. `docs/releasing.md` carries the argument.
         'array]',

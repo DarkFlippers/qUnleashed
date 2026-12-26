@@ -620,20 +620,30 @@ It is a statement to Apple, not a build setting, and whoever signs the
 submission owns it — so the premises are here rather than in the commit that
 added the key.
 
-What it rests on, as of 0.17.3:
+What it rests on, as of 0.20.1:
 
 | | |
 |---|---|
 | TLS and the hashes | HTTPS through `package:http`, and `crypto`'s SHA-256/MD5 for firmware and update manifests. Standard, and exempt. |
 | Crypto-1 | `lib/modules/cpp/hardnested` implements MIFARE Classic's cipher to attack it. A 48-bit symmetric key, under the 56-bit threshold that brings a symmetric algorithm into scope. |
-| faaccrack | `lib/modules/cpp/faaccrack` recovers a rolling-code seed. A search over a keystream, not an implementation of a cipher that protects anything here. |
+| KeeLoq | `lib/modules/cpp/faaccrack` implements the cipher of rolling-code remotes to search for the seed a remote's key comes from. A 64-bit key, **over the threshold**. The search decrypts the codes captured from the remote; once it has the seed, it encrypts one code under the recovered key for the `.sub` file the user can save. |
+| 3DES | `lib/modules/cpp/ulcbrute` implements two-key 3DES to search for the key of a counterfeit MIFARE Ultralight C tag. 112 bits, **over the threshold**. The search only decrypts what the tag sent; the encrypting direction is in its self-test alone. |
 
-**Adding or vendoring a cipher above 56 bits means this key and the App Store
-Connect answer both have to change**, and that is the sentence worth
-remembering: in this repository, cryptographic code is a scheduled activity
-rather than a one-off, so the premise sits in the part of the tree most likely
-to move. The failure mode is not a red build — it is a false statement on a
-submission, found by Apple or not at all.
+**So the app does carry two ciphers above 56 bits, and the answer is still
+`false`. That is this project's decision and its own reading of the rule;
+Apple has not confirmed it.** The reading: both ciphers are there to search for
+a key, and neither protects anything of the app's. Nothing it stores or sends
+for itself is encrypted with them, and its traffic is protected by TLS, which
+is exempt.
+
+**A cipher that protects the app's own data or traffic, beyond TLS and what
+the operating system provides, means this key and the App Store Connect answer
+both have to be decided again**, and that is the sentence worth remembering. A
+new cipher that only searches for keys gets a row above: in this repository,
+cryptographic code is a scheduled activity rather than a one-off, so the
+premise sits in the part of the tree most likely to move. The failure mode is
+not a red build — it is a false statement on a submission, found by Apple or
+not at all.
 
 `android/app/src/main/AndroidManifest.xml` has the other half of the
 store-facing paperwork and it is not resolved: `MANAGE_EXTERNAL_STORAGE`
@@ -669,7 +679,7 @@ the App Privacy answers in App Store Connect. What is declared today:
 |---|---|
 | Crash data, performance data, other diagnostic data | Sentry, once the user has allowed it, with one switch that turns it off ([ADR 0013](adr/0013-observability-with-sentry.md) §1). `tracesSampleRate` is 1.0. Not linked to an identity and not used for tracking: there are no accounts and `sendDefaultPii` is false (§6.1). |
 | Device id | Sentry's installation id, once the user has allowed reports (§6.1), and Firebase's, which `firebase_core` init alone sends, plus the FCM token if iOS ever gains a push entitlement - it has none today, and no `remote-notification` background mode either, so no APNs token can be issued. |
-| **Coarse location, not declared: decide before the next upload** | Sentry derives a city from the address a report comes from (§6.3). Google Play is told; this manifest and the App Privacy answers are not. |
+| Coarse location | Sentry derives a city from the address a report comes from and keeps it (§6.3). Google Play is told the same. |
 | **Precise location, deliberately absent** | The app reads location and never sends it. §6.2's scrubber replaces decimal coordinates of four or more places before any event leaves - deliberately narrow, and its own dartdoc says what that misses - and §6.4 masks `FlutterMap` in the replay for exactly this reason. Declaring it would be a false statement in the stricter direction. |
 
 **The API half** - `NSPrivacyAccessedAPITypes` - is the one that rejects an
