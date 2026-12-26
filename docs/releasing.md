@@ -383,7 +383,7 @@ name that does not exist fails the job, and the error lists the ones that do.
 "What's new" there comes from `CHANGELOG.md`, in the 500 characters Google
 allows: for a dev build everything since the last release, newest first, and for
 a release the main changes with "Full list on GitHub" under them. What did not
-fit, or is not about Android, is listed in the log of the `google-play` job. To
+fit, or is not about Android, is listed in the log of the `publish` job. To
 change the text of one release, edit it in Play Console.
 
 Google can review an upload before testers get it, and with managed publishing

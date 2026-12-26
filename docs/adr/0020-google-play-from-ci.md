@@ -4,8 +4,8 @@ Status: Accepted (2026-12-26).
 
 Implemented as the `google-play` job in `auto-release.yml`. It uploads nothing
 until a maintainer has done the setup in
-[`docs/releasing.md`](../releasing.md#google-play), and has not run yet.
-Releases go to closed testing until the app has production.
+[`docs/releasing.md`](../releasing.md#google-play). The first dev build went up
+on 2026-12-26. Releases go to closed testing until the app has production.
 
 ## Context
 
@@ -82,8 +82,9 @@ day of a release.
   the newest for a dev build, the main changes and "Full list on GitHub" for a
   release. `play_whats_new.py` picks them, and drops what is only about another
   platform by the words in the entry, which is a guess - the run's log says
-  what it dropped. English only: the changelog has no other language. A build
-  goes up without the text when making it fails.
+  what it dropped. English only: the changelog has no other language. The
+  `publish` job makes it, so that this one still reads nothing of the
+  repository, and a build goes up without it when that fails.
 - The same number is not enough for a phone to move between GitHub and Google
   Play. Both must be signed with the same key, and the one Google Play uses is
   set in Play Console - see the setup.

@@ -46,8 +46,13 @@ credited() {
 # says <name> <channel> <expected text>
 says() {
   local got
-  got="$(python3 "$SCRIPT" --channel "$2" 2>"$TMP/log")" || true
-  if [[ "$got" == "$3" ]]; then pass "$1"; else fail "$1" "got: $got"; fi
+  if ! got="$(python3 "$SCRIPT" --channel "$2" 2>"$TMP/log")"; then
+    fail "$1" "$(cat "$TMP/log")"
+  elif [[ "$got" == "$3" ]]; then
+    pass "$1"
+  else
+    fail "$1" "got: $got"
+  fi
 }
 
 # --- the two channels -------------------------------------------------------

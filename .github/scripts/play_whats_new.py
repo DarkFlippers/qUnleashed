@@ -15,7 +15,7 @@ An entry that does not fit is skipped and the ones after it are still tried. No
 authors, no pull request or issue numbers, and nothing only about a platform
 Google Play does not serve.
 
-Prints nothing when there is nothing to say. What was left out, and why, goes to
+A dev build with nothing to say prints nothing. What was left out, and why, goes to
 stderr, which is the run's log.
 
 QU_REPO_ROOT points the test at a repository of its own.
