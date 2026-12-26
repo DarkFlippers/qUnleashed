@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import '../guarded.dart';
 import '../localization/l10n.dart';
 import '../logging.dart';
+import '../notifications/notification_center.dart';
 import '../permissions/center.dart';
 import '../permissions/permission.dart';
 import '../permissions/probes.dart';
@@ -258,6 +259,12 @@ class BleForegroundService with WidgetsBindingObserver {
       serviceTypes: serviceTypes,
       notificationTitle: l10n.notificationBackgroundLinkTitle(_deviceName),
       notificationText: l10n.notificationBackgroundLinkBody,
+      // The plugin's default is the launcher icon, which the status bar draws
+      // as a white circle. It remembers this one, so an update need not repeat
+      // it. #745.
+      notificationIcon: const NotificationIcon(
+        metaDataName: NotificationCenter.androidIconMetaData,
+      ),
     );
     if (result is ServiceRequestSuccess) {
       _serviceRunning = true;
