@@ -259,9 +259,8 @@ class BleForegroundService with WidgetsBindingObserver {
       serviceTypes: serviceTypes,
       notificationTitle: l10n.notificationBackgroundLinkTitle(_deviceName),
       notificationText: l10n.notificationBackgroundLinkBody,
-      // Without one the plugin takes the launcher icon, which the status bar
-      // draws as a white circle (#745). The plugin keeps the icon given here,
-      // so an update need not repeat it.
+      // Without one the plugin takes the launcher icon (#745). It keeps the
+      // icon given here, so an update need not repeat it.
       notificationIcon: const NotificationIcon(
         metaDataName: NotificationCenter.androidIconMetaData,
       ),

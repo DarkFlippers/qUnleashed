@@ -37,18 +37,12 @@ void main() {
           ),
           '',
         );
-    final icons = [
-      for (final m in RegExp(r'<meta-data\b[^>]*>').allMatches(application))
-        if (m[0]!.contains('"$_metaData"')) m[0]!,
-    ];
+    final named = RegExp(
+      '<meta-data\\s+android:name="$_metaData"\\s+'
+      'android:resource="@drawable/([^"]*)"',
+    ).allMatches(application).map((m) => m[1]);
 
-    expect(icons, hasLength(1), reason: 'the application needs one $_metaData');
-    expect(
-      icons.single,
-      contains(
-        'android:resource="@drawable/${NotificationCenter.androidIcon}"',
-      ),
-    );
+    expect(named, [NotificationCenter.androidIcon], reason: _metaData);
     readSource('$_main/res/drawable/${NotificationCenter.androidIcon}.xml');
   });
 

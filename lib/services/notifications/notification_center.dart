@@ -9,9 +9,8 @@ class NotificationCenter {
   /// The drawable Android shows as a notification's icon.
   static const String androidIcon = 'ic_notification';
 
-  /// The manifest's meta-data that names [androidIcon]. Firebase looks it up
-  /// for a push that arrives while the app is in the background, and
-  /// `flutter_foreground_task` takes an icon only by the name of a meta-data.
+  /// The manifest's meta-data that names [androidIcon]. The comment there says
+  /// who reads it.
   static const String androidIconMetaData =
       'com.google.firebase.messaging.default_notification_icon';
 
