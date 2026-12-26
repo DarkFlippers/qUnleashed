@@ -794,6 +794,18 @@ void main() {
         expect(sent.single.data['failure'], 'link-lost');
       });
 
+      for (final cause in ['usb removed', 'Serial write failed: gone']) {
+        test('says what to do when it ended with "$cause"', () async {
+          client
+            ..raises['stat $image'] = [StateError('Disconnected: $cause')]
+            ..returns.add(false);
+
+          await flash(archiveOf(files));
+
+          expect(errorText(), l10n.firmwareErrorLinkLost);
+        });
+      }
+
       test('ends the install when the connection keeps dropping', () async {
         client
           ..raises['md5 $image'] = List.filled(9, drop, growable: true)
