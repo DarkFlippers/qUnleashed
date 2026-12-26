@@ -23,6 +23,7 @@ import '../../../../components/archive/category.dart';
 import '../../../../components/archive/models/key.dart';
 import '../../../../services/home_widget/service.dart';
 import '../../../../services/location/scope.dart';
+import '../../../../services/logging.dart';
 import '../../../../services/storage/picker_memory.dart';
 import '../../widgets/actions_sheet.dart';
 import '../../../devices/device_scope.dart';
@@ -328,27 +329,46 @@ class KeyActionsSheet {
     );
   }
 
+  /// The bytes of [k]: its local copy, or the connected Flipper's when there
+  /// is no copy or it cannot be read.
+  ///
+  /// Null bytes come with the reason of the last read that ran, and with none
+  /// when nothing was there to read. The controller's field is looked at only
+  /// after its own read: until then it holds whatever the *previous* action
+  /// failed with, and a stale excuse on a fresh message is worse than no
+  /// excuse at all. #110.
+  static Future<({List<int>? bytes, String? reason})> _readKey(
+    ArchiveController controller,
+    ArchiveKey k,
+  ) async {
+    String? reason;
+    final localPath = k.localPath;
+    if (localPath != null && localPath.isNotEmpty) {
+      try {
+        final file = io.File(localPath);
+        if (await file.exists()) {
+          return (bytes: await file.readAsBytes(), reason: null);
+        }
+      } on io.FileSystemException catch (e) {
+        // A file that is there and that the system will not open. Kept even
+        // when the Flipper has the key, because nothing on screen says so.
+        LogService.warn('[Archive] local ${k.remotePath} unreadable: $e');
+        reason = failureReason(e);
+      }
+    }
+    if (!k.onDevice || !controller.isConnected) {
+      return (bytes: null, reason: reason);
+    }
+    final bytes = await controller.readKeyBytes(k);
+    return (bytes: bytes, reason: controller.lastFailure);
+  }
+
   static Future<void> _openInPlotter(
     BuildContext context,
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    List<int>? bytes;
-    // Only the reason of a read that actually ran. The branch below is
-    // skipped for a key that is not on the device or with no link, and the
-    // controller's field would then still hold whatever the *previous*
-    // action failed with - a stale excuse on a fresh message is worse than
-    // no excuse at all. #110.
-    String? reason;
-    final localPath = k.localPath;
-    if (localPath != null && localPath.isNotEmpty) {
-      final file = io.File(localPath);
-      if (await file.exists()) bytes = await file.readAsBytes();
-    }
-    if (bytes == null && k.onDevice && controller.isConnected) {
-      bytes = await controller.readKeyBytes(k);
-      reason = controller.lastFailure;
-    }
+    final (:bytes, :reason) = await _readKey(controller, k);
     if (!context.mounted) return;
     if (bytes == null) {
       context.showNotification(
@@ -455,22 +475,7 @@ class KeyActionsSheet {
     ArchiveController controller,
     ArchiveKey k,
   ) async {
-    List<int>? bytes;
-    // Only the reason of a read that actually ran. The branch below is
-    // skipped for a key that is not on the device or with no link, and the
-    // controller's field would then still hold whatever the *previous*
-    // action failed with - a stale excuse on a fresh message is worse than
-    // no excuse at all. #110.
-    String? reason;
-    final localPath = k.localPath;
-    if (localPath != null && localPath.isNotEmpty) {
-      final file = io.File(localPath);
-      if (await file.exists()) bytes = await file.readAsBytes();
-    }
-    if (bytes == null && k.onDevice && controller.isConnected) {
-      bytes = await controller.readKeyBytes(k);
-      reason = controller.lastFailure;
-    }
+    final (:bytes, :reason) = await _readKey(controller, k);
     if (!context.mounted) return;
     if (bytes == null) {
       context.showNotification(
