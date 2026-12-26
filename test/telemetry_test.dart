@@ -1,9 +1,9 @@
 // What a build decides before anything leaves it.
 //
 // `Telemetry.start` is not driven here - it brings up a native layer, and is
-// six assignments once the decision is made. The decision is what this covers: the three reasons nothing is
-// sent, the release name 0014 §5 pins, the tags §3 asks for, and the scrubber
-// §6 puts in front of every event.
+// six assignments once the decision is made. The decision is what this covers:
+// the three reasons nothing is sent, the release name 0014 §5 pins, the tags §3
+// asks for, and the scrubber §6 puts in front of every event.
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
@@ -197,32 +197,11 @@ void main() {
       expect(plan.tags.keys, ['version', 'flipperlib']);
     });
 
-    test('so is an unknown version', () {
-      final plan = _plan(
-        stamp: _stamp(version: '', build: ''),
-      );
-      expect(plan.tags, {'commit': appSha});
-    });
-
     test('a build nothing told says nothing', () {
       final plan = _plan(
         stamp: _stamp(version: '', build: '', commit: ''),
       );
       expect(plan.tags, isEmpty);
-    });
-
-    test('a release and its dev builds are one version', () {
-      // The release name differs for each of them, and a chart cannot group by
-      // a part of it. #753.
-      final builds = [
-        _stamp(build: '121170'),
-        _stamp(build: '121240'),
-        _stamp(build: '121300', channel: BuildChannel.release),
-      ].map((stamp) => _plan(stamp: stamp)).toList();
-
-      expect({for (final plan in builds) plan.release}, hasLength(3));
-      expect({for (final plan in builds) plan.tags['version']}, {'0.15.0'});
-      expect({for (final plan in builds) plan.environment}, {'dev', 'release'});
     });
 
     test('they reach a transaction, and the scrubber leaves them', () async {

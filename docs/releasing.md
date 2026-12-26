@@ -33,8 +33,7 @@ the line; a release shows no suffix. And every event it reports to Sentry
 carries the same identity as its release name and `environment`, with the
 submodule commits as the `flipperlib` and `dartufbt` tags. The `version` tag is
 the bare `0.16.0` for the release and all its dev builds, so that a chart can
-group by it. That works for errors and transactions: logs, metrics and the
-spans inside a transaction carry no tags.
+group by it.
 
 That second place used to be a copied log, opening with
 `qUnleashed 0.16.0-dev · 108170 · abc1234` and the submodule commits under it.

@@ -91,10 +91,8 @@ class TelemetryPlan {
 
   /// The tags 0014 §3 asks for, minus the ones nothing can fill.
   ///
-  /// `version` is here although [release] holds it too: a chart cannot group
-  /// by a part of a release name, and that name is different for every build.
-  /// The tag is the same for a release and for every build made toward it, and
-  /// [environment] tells those apart (#753).
+  /// `version` repeats a part of [release], so that a chart can group by it
+  /// (#753).
   ///
   /// An empty value is left out rather than sent as `''`. A tag present and
   /// blank reads, in a filter, as a build that was asked and had nothing to
