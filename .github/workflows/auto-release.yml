@@ -1006,8 +1006,9 @@ jobs:
     # and a release can run beside the dev build of the same commit.
     concurrency:
       group: google-play
-    # What Google checks in place of a key. Nothing here reads the repository.
+    # The token is what Google checks in place of a key.
     permissions:
+      contents: read
       id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1036,6 +1037,36 @@ jobs:
           echo "track=$track" >> "$GITHUB_OUTPUT"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
+      # This and the next step are no reason to hold a build back: without
+      # "What's new" it goes up all the same, and Play Console takes the text
+      # by hand.
+      #
+      # All of the history, because the script sorts the entries by when each
+      # was committed.
+      - name: Checkout
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The upload fails on a folder that is not there, so the folder is named
+      # only once there is something in it.
+      - name: Write "What's new"
+        id: notes
+        continue-on-error: true
+        env:
+          CHANNEL: ${{ needs.publish.outputs.channel }}
+        run: |
+          mkdir whatsnew
+          .github/scripts/play_whats_new.py --channel "$CHANNEL" > whatsnew/whatsnew-en-US
+          if [ -s whatsnew/whatsnew-en-US ]; then
+            cat whatsnew/whatsnew-en-US
+            echo "directory=whatsnew" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Nothing in CHANGELOG.md is about Android yet, so Google Play shows no \"What's new\" for this build."
+          fi
+
       - name: Download the App Bundle
         uses: actions/download-artifact@v4
         with:
@@ -1059,6 +1090,7 @@ jobs:
           releaseFiles: dist/*.aab
           tracks: ${{ steps.play.outputs.track }}
           releaseName: ${{ steps.play.outputs.name }}
+          whatsNewDirectory: ${{ steps.notes.outputs.directory }}
           status: completed
 
       - name: Say what was uploaded

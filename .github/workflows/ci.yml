@@ -113,6 +113,11 @@ jobs:
       - name: Test the release body
         run: .github/scripts/release_body_test.sh
 
+      # The same for the text Google Play shows, which nobody sees before the
+      # build is there.
+      - name: Test Google Play's "What's new"
+        run: .github/scripts/play_whats_new_test.sh
+
       # Why: the probe's own header. The only thing anywhere that runs the
       # generated engine, and it needs no Flutter.
       - name: Check the SubGHz seed-recovery engine

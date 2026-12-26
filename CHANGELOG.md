@@ -5,3 +5,4 @@
 - Android: **Builds go to Google Play's closed test, and every download of a version has the same version number** (by @mishamyte | PR #743)
 - Android: **Notifications have an icon of their own in the status bar, not a white circle** (by @mishamyte | PR #746 | Closes #745)
 - Connection: **An upload the Flipper refuses stops at once instead of sending the rest of the file** (by @mishamyte | PR #749)
+- Android: **Google Play says what is new in a build** (by @mishamyte | PR #754)
