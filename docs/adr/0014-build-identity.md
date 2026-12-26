@@ -10,7 +10,7 @@ Implemented, apart from `installerStore`. The three parts that waited on
 [0013](0013-observability-with-sentry.md)'s wiring landed with it: §5's Sentry
 release name is `BuildStamp.sentryRelease`, §4's release-name output is the
 script's `SENTRY_RELEASE`, and §3's Sentry tags are `TelemetryPlan.tags`.
-§1's `installerStore` is still read nowhere. Releases go to Google Play since
+§1's `installerStore` is still read nowhere. Builds go to Google Play since
 [0020](0020-google-play-from-ci.md); nothing uploads to TestFlight. §6's base
 raised and the per-ABI offset dropped, 2026-12-26.
 
@@ -29,7 +29,8 @@ the decision and the argument; that one is the terminal.
 Written for [0013](0013-observability-with-sentry.md), which needs every
 event to name the binary it came from, and for a CI that builds a dev build on
 every push to `main` and uploads it to TestFlight and the Play internal track.
-The push-to-`main` build exists; its store uploads do not.
+The push-to-`main` build exists, and goes to Play's closed track rather than
+the internal one ([0020](0020-google-play-from-ci.md)); TestFlight does not.
 
 ## Context
 

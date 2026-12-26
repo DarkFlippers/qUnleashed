@@ -44,7 +44,8 @@ matter: they are how a submodule revision reaches a bug report at all.
 **Every push to `main` builds all five platforms and replaces one rolling
 prerelease tagged `dev`.** One tag, one link to bookmark, no history — the
 assets are overwritten each time. A push notification goes to the `app_dev`
-topic.
+topic, and Google Play's closed track gets the same build - see
+[Google Play](#google-play).
 
 You do nothing for this. Three things worth knowing:
 
@@ -354,33 +355,49 @@ not know which it was — the binaries then get the new slot as well as the
 release text.
 
 `google-play` can be re-run alone too: it sends the bundle the first attempt
-built, and nothing reaches Google Play until its last call succeeds. On a
-release GitHub also re-runs it after `publish`. If it then goes red because the
-number has already been used, that version is on Google Play and there is
-nothing to fix. Re-running the whole workflow after a successful upload sends
-the release again under the new number, so testers get one more update.
+built, and nothing reaches Google Play until its last call succeeds. GitHub also
+re-runs it after `publish`. If it then goes red because the number has already
+been used, that build is on Google Play and there is nothing to fix. Re-running
+the whole workflow of a release after a successful upload sends it again under
+the new number, so testers get one more update.
 
 A dev build is the opposite: re-running one produces the same number on
 purpose. It is disposable, and the fix for wanting a fresh one is another
-commit.
+commit. Google Play refuses a number it already has, so re-running all of a dev
+build that was sent there ends red at `google-play`, with nothing to fix.
 
 ## Google Play
 
-A release sends its App Bundle to the track named by `PLAY_TRACK` at the top of
-`auto-release.yml`, as a release called after the version. Google reviews it
-before testers get it, and with managed publishing on, somebody then has to
-publish it in Play Console. Dev builds are not sent. The reasons are in
-[ADR 0020](adr/0020-google-play-from-ci.md).
+Every build that is published on GitHub is also sent to Google Play. The tracks
+are two lines at the top of `auto-release.yml`:
 
-`PLAY_TRACK` takes the API's names, not Play Console's: `alpha` is the closed
-testing track called Alpha, `beta` is **open** testing, `production` is
-everyone. A name that does not exist fails the job, and the error lists the
-ones that do.
+| Line | What goes there | Now | Later |
+|---|---|---|---|
+| `PLAY_TRACK_DEV` | every dev build, as `0.20.1-dev (121160)` | `alpha` | `alpha` |
+| `PLAY_TRACK_RELEASE` | releases, as `0.20.1` | `alpha` | `production` |
+
+They take the API's names, not Play Console's: `alpha` is the closed testing
+track called Alpha, `beta` is **open** testing, `production` is everyone. A
+name that does not exist fails the job, and the error lists the ones that do.
+
+Google can review an upload before testers get it, and with managed publishing
+on, somebody then has to publish it in Play Console. A new upload cancels a
+review that is still running and sends its own build instead, so on a busy day
+testers may only get the last one.
+
+**While both lines say the same track, tag a release after the dev build of its
+commit is done, and before the next push.** Google refuses a number lower than
+the track already has. A dev build that comes second is harmless: its run goes
+red and testers have the release. A release that comes second does not get to
+Google Play at all.
+
+The reasons for all of it are in [ADR 0020](adr/0020-google-play-from-ci.md).
 
 ### Setting it up, once
 
 There is no key and no GitHub secret: Google is told to trust this repository's
-release runs.
+own runs. Until this is done dev builds skip Google Play, and a release goes red
+at the `google-play` job.
 
 **1. Google Cloud.** Any project will do, the Firebase one included. As its
 owner, open [Cloud Shell](https://shell.cloud.google.com), put the project's id
@@ -395,14 +412,15 @@ gcloud services enable androidpublisher.googleapis.com iam.googleapis.com \
 # The account that uploads. It gets no role in the project and no key.
 gcloud iam service-accounts create play-upload --display-name="qUnleashed Google Play upload"
 
-# Trust GitHub for pushed tags of this repository only. The number is
-# DarkFlippers/qUnleashed's id, which nobody can take over by taking the name.
+# Trust GitHub for pushes to main and for pushed tags, of this repository only.
+# The number is DarkFlippers/qUnleashed's id, which nobody can take over by
+# taking the name.
 gcloud iam workload-identity-pools create github --location=global --display-name="GitHub Actions"
 gcloud iam workload-identity-pools providers create-oidc qunleashed \
   --location=global --workload-identity-pool=github \
   --issuer-uri="https://token.actions.githubusercontent.com" \
   --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id" \
-  --attribute-condition="assertion.repository_id == '1223564890' && assertion.ref_type == 'tag' && assertion.event_name == 'push'"
+  --attribute-condition="assertion.repository_id == '1223564890' && assertion.event_name == 'push' && (assertion.ref == 'refs/heads/main' || assertion.ref_type == 'tag')"
 
 # Let those runs use the account.
 NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
@@ -424,8 +442,10 @@ includes it.
 **3. GitHub**: Settings → Secrets and variables → Actions → **Variables**, and
 add the two lines the script printed. They are not secrets.
 
-The first release after that is the first real run. If it fails, the GitHub
-release is not affected: fix the setup and choose **Re-run failed jobs**.
+The next push to `main` that builds is the first real run. To try it without
+one, choose **Re-run all jobs** on the last `main` run, unless that build has
+already been sent. If the upload fails, the GitHub release is not affected: fix
+the setup and choose **Re-run failed jobs**.
 
 ### The signing key, before open testing or production
 
@@ -446,10 +466,11 @@ who changes source has to uninstall first. It can be replaced with ours only
 
 1. In Play Console, give the service account **Release to production, exclude
    devices, and use Play App Signing** for qUnleashed.
-2. Set `PLAY_TRACK: production` in a pull request. A release uses the workflow
-   as it is in the tagged commit, so merge it before tagging.
-3. Decide in the same pull request whether everybody gets a release at once -
-   ADR 0020, Consequences.
+2. Set `PLAY_TRACK_RELEASE: production` in a pull request. A release uses the
+   workflow as it is in the tagged commit, so merge it before tagging.
+3. Decide in the same pull request whether everybody gets a release at once, and
+   what a dev build does while Google reviews a release - ADR 0020,
+   Consequences.
 
 ## Building locally with the things CI has
 
