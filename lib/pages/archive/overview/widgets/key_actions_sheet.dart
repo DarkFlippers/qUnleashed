@@ -332,21 +332,18 @@ class KeyActionsSheet {
   /// The bytes of [k]: its local copy, or the connected Flipper's when there
   /// is no copy or it cannot be read.
   ///
-  /// Null bytes come with the reason of the last read that ran, and with none
-  /// when no read did: the copy is gone, and the Flipper is not connected or
-  /// does not have the key. [ArchiveController.lastFailure] is looked at only
-  /// after `readKeyBytes`, which clears it: until then it holds whatever the
-  /// *previous* action failed with, and a stale excuse on a fresh message is
-  /// worse than no excuse at all. #110.
+  /// Null bytes come with the reason of the last read that ran, if one did.
+  /// [ArchiveController.lastFailure] is looked at only after `readKeyBytes`,
+  /// which clears it: before that it is an earlier action's, and a stale
+  /// excuse on a fresh message is worse than no excuse at all. #110.
   static Future<({List<int>? bytes, String? reason})> _readKey(
     ArchiveController controller,
     ArchiveKey k,
   ) async {
     String? reason;
-    final localPath = k.localPath;
-    if (localPath != null && localPath.isNotEmpty) {
+    if (k.hasLocalFile) {
       try {
-        final file = io.File(localPath);
+        final file = io.File(k.localPath!);
         if (await file.exists()) {
           return (bytes: await file.readAsBytes(), reason: null);
         }

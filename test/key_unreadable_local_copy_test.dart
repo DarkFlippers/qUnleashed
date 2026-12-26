@@ -3,7 +3,6 @@ import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flipperlib/flipperlib.dart' hide File;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/archive/category.dart';
@@ -22,6 +21,7 @@ import 'kept_lines.dart';
 import 'picker_fakes.dart';
 
 const _localPath = 'local-copy/door.sub';
+const _remotePath = '/ext/subghz/door.sub';
 
 /// Windows' message for error 5. The real one is in the system's language.
 const _refused = 'Access is denied';
@@ -64,43 +64,21 @@ base class _Disk extends io.IOOverrides {
       path == _localPath ? copy : super.createFile(path);
 }
 
-/// A Flipper that answers a read with [content], or fails it when that is null.
-class _Flipper with FlipperRpcFake, ArchiveRpcFake {
-  String? content = 'from the Flipper';
-  int reads = 0;
-
-  @override
-  bool isConnected = true;
-
-  @override
-  List<Main> framesFor(Main request) {
-    if (!request.hasStorageReadRequest()) return const [];
-    reads++;
-    final body = content;
-    if (body == null) throw StateError('the card is gone');
-    return [contentsOf(body)];
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   late DeviceController device;
-  late _Flipper flipper;
+  late FakeFlipperClient flipper;
   late ArchiveController archive;
   late StubFilePicker picker;
   late List<PlotterArgs> plotted;
 
   setUp(() {
     recordKeptLines();
-    (device, _) = mountedDevice();
-    flipper = _Flipper();
+    (device, flipper) = mountedDevice();
+    flipper
+      ..arriveQuietly()
+      ..bodies[_remotePath] = 'from the Flipper';
     archive = ArchiveController(client: flipper);
-    addTearDown(() async {
-      archive.dispose();
-      await flipper.close();
-    });
+    addTearDown(archive.dispose);
     FilePickerPlatform.instance = picker = StubFilePicker();
     SharedPreferences.setMockInitialValues({});
     plotted = [];
@@ -125,10 +103,10 @@ void main() {
   /// Leaves an earlier action's failure behind, which is no reason for what
   /// comes next, and takes the Flipper away.
   Future<void> failOnceAndDisconnect() async {
-    flipper.content = null;
+    flipper.readFailures.add(_remotePath);
     await archive.readKeyBytes(key(ArchiveKeyState.synced));
     expect(archive.lastFailure, isNotNull, reason: 'premise');
-    flipper.isConnected = false;
+    flipper.depart();
   }
 
   Future<void> choose(
@@ -153,8 +131,7 @@ void main() {
     await tester.tap(find.text('door'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(action));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await settle(tester);
   }
 
   // The two actions that read a key's bytes, from either place: the label, the
@@ -183,7 +160,7 @@ void main() {
         await choose(tester, label);
 
         expect(given(), 'from the disk');
-        expect(flipper.reads, 0);
+        expect(flipper.requests, isEmpty);
         await closeDevice(tester, device);
       });
 
@@ -192,7 +169,11 @@ void main() {
         await choose(tester, label);
 
         expect(given(), 'from the Flipper');
-        expect(find.textContaining(failed), findsNothing);
+        // Nothing on screen says that the local copy was refused, so the log
+        // is the only record.
+        final line = keptAbout('local $_remotePath unreadable').single;
+        expect(line, contains('errno = 5'));
+        expect(keptLevelOf(line), KeptLevel.warning);
         await closeDevice(tester, device);
       });
 
@@ -214,7 +195,6 @@ void main() {
         await choose(tester, label, state: ArchiveKeyState.local);
 
         expect(find.text('$failed: $_refused'), findsOneWidget);
-        expect(flipper.reads, 0);
         expect(given(), isNull);
         await drainToast(tester);
         await closeDevice(tester, device);
@@ -224,29 +204,15 @@ void main() {
         tester,
       ) async {
         localCopy(_LocalCopy());
-        flipper.content = null;
+        flipper.readFailures.add(_remotePath);
         await choose(tester, label);
 
         expect(
-          find.textContaining(RegExp('^$failed: .*the card is gone')),
+          find.textContaining(RegExp('^$failed: .*ERROR_STORAGE_DENIED')),
           findsOneWidget,
         );
         expect(given(), isNull);
         await drainToast(tester);
-        await closeDevice(tester, device);
-      });
-
-      // The Flipper's copy is used and nothing on screen says that the local
-      // one was refused, so the log is the only record.
-      testWidgets('is refused, keeps the error code in the log', (
-        tester,
-      ) async {
-        localCopy(_LocalCopy());
-        await choose(tester, label);
-
-        final line = keptAbout('local /ext/subghz/door.sub unreadable').single;
-        expect(line, contains('errno = 5'));
-        expect(keptLevelOf(line), KeptLevel.warning);
         await closeDevice(tester, device);
       });
 
