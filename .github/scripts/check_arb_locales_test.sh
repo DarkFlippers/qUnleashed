@@ -3,10 +3,7 @@
 #
 # The Spanish fixture is what Crowdin actually sent on 2026-10-14, byte for
 # byte: a language enabled in the project and not yet worked on comes back as
-# the key and nothing else, 25 bytes with no trailing newline. The mapping
-# cases are not invented either - they are read out of crowdin.yml, so a target
-# added there that this script cannot derive fails here rather than on every
-# job in the repository.
+# the key and nothing else, 25 bytes with no trailing newline.
 #
 # Each case asserts the files as well as the status, because this one writes: a
 # fixer that reports a change it did not make, or makes one it did not report,
@@ -18,7 +15,6 @@ set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/check_arb_locales.sh"
-CROWDIN_YML="$HERE/../../crowdin.yml"
 failures=0
 
 pass() { printf '  ok    %s\n' "$1"; }
@@ -147,8 +143,8 @@ expect_rc "--write with a directory works" 0
 expect_locale "and it writes to that directory" "$work/translations/app_es.arb" "es"
 cd "$work"
 
-# The normal case for this repository, not an edge: crowdin.yml maps ten
-# languages and the first sync to enable several delivers several wrong keys.
+# Several languages with a hyphenated id can be enabled at once, and without the
+# post-export app each arrives with a wrong key.
 # A report that named one would have the reader push and fail again.
 fixture
 printf '{\n  "@@locale": "pt-PT"\n}' > translations/app_pt.arb
@@ -167,45 +163,17 @@ expect_rc "and --write settles all of them" 0
 expect_locale "pt" translations/app_pt.arb "pt"
 expect_locale "zh" translations/app_zh.arb "zh"
 
-# Read out of crowdin.yml rather than restated: locale_pattern is strict, so a
-# target spelled `pt-BR` or `sr_latn` there would make this script exit 2 on
-# every job. That belongs here, where it is one red test.
+# Crowdin's two-letter codes have no country or script in them, but gen-l10n
+# reads a filename that does, so the rewrite has to keep both.
 fixture
-mappings="$(sed -n '/two_letters_code:/,/^[^ ]/p' "$CROWDIN_YML" |
-  sed -n 's/^ \{4\}\([A-Za-z0-9-]*\): \([A-Za-z0-9_]*\)$/\1 \2/p')"
-if [[ -n "$mappings" ]]; then
-  pass "crowdin.yml's mapping parsed, so the cases below tested something"
-else
-  fail "crowdin.yml's mapping parsed, so the cases below tested something"
-fi
-mapping_failures=0
-while read -r code target; do
-  [[ -z "$code" ]] && continue
-  printf '{\n  "@@locale": "%s"\n}' "$code" > "translations/app_$target.arb"
-  rc=0
-  bash "$SCRIPT" --write > /dev/null 2>&1 || rc=$?
-  got="$(locale_of "translations/app_$target.arb")"
-  if ((rc != 0)) || [[ "$got" != "$target" ]]; then
-    mapping_failures=$((mapping_failures + 1))
-    printf '        %s -> app_%s.arb left %s (exit %d)\n' "$code" "$target" "$got" "$rc"
-  fi
-  rm -f "translations/app_$target.arb"
-done <<< "$mappings"
-if ((mapping_failures == 0)); then
-  pass "every language crowdin.yml maps is one this can derive and settle"
-else
-  fail "every language crowdin.yml maps is one this can derive ($mapping_failures)"
-fi
-
-# A region and a script subtag both survive the rewrite - but crowdin.yml maps
-# `es-MX` and `sr-Latn`, so the loop above already covers both. What it does
-# not cover is a code the mapping has no entry for, which is what an ARB
-# arriving straight from a `%locale%` pattern would look like.
-fixture
+printf '{\n  "@@locale": "pt-BR"\n}' > translations/app_pt_BR.arb
 printf '{\n  "@@locale": "es-419"\n}' > translations/app_es_419.arb
+printf '{\n  "@@locale": "sr-CS"\n}' > translations/app_sr_Latn.arb
 run --write
-expect_rc "a code the mapping does not list is settled on its own terms" 0
-expect_locale "and a numeric region survives it" translations/app_es_419.arb "es_419"
+expect_rc "a filename with more than a language in it is settled too" 0
+expect_locale "a country survives it" translations/app_pt_BR.arb "pt_BR"
+expect_locale "and a numeric region" translations/app_es_419.arb "es_419"
+expect_locale "and a script" translations/app_sr_Latn.arb "sr_Latn"
 
 # gen-l10n builds a bundle for every file in arb-dir, the template included, so
 # a mismatch there fails `pub get` like any other - and app_en.arb is the one

@@ -116,8 +116,8 @@ misleads a translator is a defect in this repository, not in the translation.
 Crowdin exports it, a nightly job opens a pull request, and merging it ships
 it. Two things in that path are worth knowing if it ever goes wrong.
 
-Crowdin names its Spanish `es-ES`, and the file it writes is `app_es.arb` —
-`crowdin.yml` decides that. Those have to agree or the build refuses the pair,
+Crowdin names its Spanish `es-ES`, and the file it writes is `app_es.arb`, after
+its two-letter code for it. Those have to agree or the build refuses the pair,
 so a **Custom Post-Export Processor** app (Project Settings → File Processors)
 rewrites the `@@locale` line to match the filename as the file leaves Crowdin.
 Its code lives in this repository at `.github/crowdin/normalise_locale.js`, and

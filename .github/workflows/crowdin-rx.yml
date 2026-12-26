@@ -54,6 +54,17 @@ jobs:
         with:
           token: ${{ steps.app.outputs.token }}
 
+      # Before the download: of two languages that share a file, one is gone
+      # after it and nothing says so. The script's header has why.
+      - name: Check every language has a file of its own
+        env:
+          CROWDIN_PROJECT_ID: ${{ secrets.CROWDIN_PROJECT_ID }}
+          CROWDIN_PERSONAL_TOKEN: ${{ secrets.CROWDIN_PERSONAL_TOKEN }}
+        run: |
+          curl -fsS --max-time 60 --retry 3 -H "Authorization: Bearer $CROWDIN_PERSONAL_TOKEN" \
+            "https://api.crowdin.com/api/v2/projects/$CROWDIN_PROJECT_ID" \
+            | python3 .github/scripts/check_translation_languages.py
+
       - name: Download translations
         uses: crowdin/github-action@v2
         with:
@@ -152,10 +163,10 @@ jobs:
           git fetch --depth=1 origin l10n/crowdin
           # Removed first, because `git checkout <tree> -- <path>` adds and
           # modifies but never deletes. A language dropped on Crowdin would
-          # otherwise keep main's copy, and crowdin.yml's own note explains why
-          # that matters: gen-l10n refuses a country-coded ARB unless the base
-          # file for that language sits beside it, so a deletion that vanished
-          # here would build clean and break on main.
+          # otherwise keep main's copy, and that matters: gen-l10n refuses a
+          # country-coded ARB unless the base file for that language sits
+          # beside it, so a deletion that vanished here would build clean and
+          # break on main.
           rm -rf translations
           git checkout FETCH_HEAD -- translations
           test -f translations/app_en.arb
