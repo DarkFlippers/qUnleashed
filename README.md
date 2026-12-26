@@ -138,17 +138,6 @@ A CI check enforces all of this, so a pull request that edits a translated file 
 - Say **tag** for the NFC or RFID object a Flipper or a reader works with: it can be a card, a key fob or a sticker. **Card** is the SD card, or a UI card in an `@key` description. Keys that say Card, such as `rkwReadCard`, keep their names: renaming one deletes its translations in Crowdin.
 - A key named `androidWidget*` **also becomes an Android string resource**: `androidWidgetErrorBusy` becomes `@string/widget_error_busy`, written at build time by `tool/widget_strings.dart` for the home-screen widget. Its text is drawn by the launcher and by a broadcast receiver with no Flutter engine guaranteed to be running, so it cannot come from `L10n`. No other ARB key becomes a resource, and `widget_strings_guard_test` holds the two sides together.
 
-## Support ApertureFox projects
-<p align="left">
-  <a href="https://boosty.to/apfxtech/donate">
-    <img src="https://img.shields.io/badge/Boosty-Support-F15F2C?style=for-the-badge&logo=boosty&logoColor=white" alt="Boosty"/>
-  </a>
-  <a href="https://yoomoney.ru/fundraise/1IV33POM6H4.260711">
-    <img src="https://img.shields.io/badge/YooMoney-RU%20only-8B3FFD?style=for-the-badge&logo=yoomoney&logoColor=white" alt="YooMoney"/>
-  </a>
-</p>
-GRAM (TON): UQAntlM9gsL92ODiNxNbH4SPpfL5OpYm2gbbuNYZuE9vDEYK
-
 ## Screenshots
 
 <p align="center">
