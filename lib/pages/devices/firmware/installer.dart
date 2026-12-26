@@ -101,7 +101,7 @@ class FirmwareInstaller {
         ),
       );
     } catch (e) {
-      // The temp directory, or a Flipper that was gone before the first step.
+      // The temp directory, which is made before anything is caught.
       trace.failed(InstallFailure.of(e, client).name);
       rethrow;
     }

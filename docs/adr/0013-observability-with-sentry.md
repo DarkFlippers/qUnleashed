@@ -370,9 +370,10 @@ before it, `firmware.install` failed for reasons its span did not hold, and the
 only way to them was the log of each session, read one by one. `failure` is now
 a name from a fixed list, `InstallFailure`: `link-lost`, `no-answer`,
 `usb-write`, `flipper:<status>`, `recovery:<what>` and the rest, and `other` for
-what the list does not know yet. It is never the error's text, which can hold a
+an exception the list does not know yet. It is never the error's text, which can hold a
 file name or an address, so §6 has nothing to take out of it. `UpdateError` cannot
-be built without one, so a new way to fail does not compile until it has a name.
+be built without one, and a test holds the sentences of flipperlib it is read
+from to the ones flipperlib writes.
 An install ended by the user's own disconnect is `cancelled` and not a failure,
 and `recovery` marks one that ran as a DFU recovery, because the two fail for
 different reasons and were counted together.

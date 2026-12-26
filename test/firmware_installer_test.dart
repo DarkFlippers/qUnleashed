@@ -7,6 +7,7 @@ import 'package:protobuf/protobuf.dart' show GeneratedMessage;
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/firmware/directory.dart';
+import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
 import 'package:qunleashed/pages/devices/firmware/installer.dart';
 import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
@@ -87,16 +88,12 @@ class FakeFlashClient implements FlipperClient {
       ? const FlipperSessionBinding.unbound()
       : FlipperSessionBinding.to(bound!);
 
-  /// Raised instead of running a task, when set: a client with no Flipper to
-  /// bind it to.
-  Object? bindThrows;
-
   /// Runs the body without a session, which is what an unbound binding does.
   @override
   Future<T> runTask<T>(
     FlipperRequestPriority priority,
     Future<T> Function() body,
-  ) async => bindThrows == null ? body() : throw bindThrows!;
+  ) => body();
 
   @override
   Future<List<Main>> callRpcFrames(
@@ -196,9 +193,12 @@ class FakeFlashClient implements FlipperClient {
 /// A source that hands back an archive already on disk - as one the user
 /// picked, or as one fetched from the update feed when [isRemote].
 class _LocalArchive implements FirmwareSource {
-  _LocalArchive(this.path, {this.isRemote = false});
+  _LocalArchive(this.path, {this.isRemote = false, this.throws});
 
   final String path;
+
+  /// Raised instead of the path, when set.
+  final Object? throws;
 
   @override
   final bool isRemote;
@@ -207,7 +207,7 @@ class _LocalArchive implements FirmwareSource {
   Future<String> resolveArchive(
     String tmpDir,
     void Function(double progress) onProgress,
-  ) async => path;
+  ) async => throws == null ? path : throw throws!;
 }
 
 /// Writes a `.tgz` of `f7-update-1.0/<name>` entries and returns its path.
@@ -747,9 +747,17 @@ void main() {
     final files = {'update.fuf': 'manifest'};
 
     /// Installs [archivePath] and returns what its transaction carried.
-    Future<SentryTransaction> spanOf(String archivePath) async {
+    /// With [throws], what looking the build up raises.
+    Future<SentryTransaction> spanOf(
+      String archivePath, {
+      Object? throws,
+    }) async {
       final sent = await captureTransactions();
-      await flash(archivePath);
+      await FirmwareInstaller.install(
+        source: _LocalArchive(archivePath, throws: throws),
+        client: client,
+        onState: states.add,
+      );
       return sent.single;
     }
 
@@ -794,14 +802,36 @@ void main() {
       expect(keptLevelOf(keptAbout('update failed').single), KeptLevel.caught);
     });
 
-    test('names a Flipper that was gone before the first step', () async {
+    // Made before anything is caught, so it is the one failure `install`
+    // throws.
+    test('names a temp directory that cannot be made', () async {
       final sent = await captureTransactions();
-      client.bindThrows = StateError('No active transport');
-      client.linkDropped = true;
+      final archive = archiveOf(files);
+      final nowhere = io.Directory('${io.File(archive).parent.path}/gone');
 
-      await expectLater(flash(archiveOf(files)), throwsStateError);
+      await expectLater(
+        io.IOOverrides.runZoned(
+          () => flash(archive),
+          getSystemTempDirectory: () => nowhere,
+        ),
+        throwsA(isA<io.FileSystemException>()),
+      );
 
-      expect(sent.single.data['failure'], 'link-lost');
+      expect(sent.single.status, 'internal_error');
+      expect(sent.single.data['failure'], 'local-file');
+    });
+
+    test('says that the build is not the one the list describes', () async {
+      final span = await spanOf(
+        archiveOf(files),
+        throws: FirmwareSourceException(
+          l10n.firmwareErrorChecksum,
+          InstallFailure.badDownload,
+        ),
+      );
+
+      expect(span.data['failure'], 'bad-download');
+      expect(errorText(), l10n.firmwareErrorChecksum);
     });
 
     test('is marked as a recovery when no Flipper was connected', () async {

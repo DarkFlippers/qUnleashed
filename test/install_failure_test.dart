@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show FileSystemException;
+import 'dart:io' show File, FileSystemException;
 
 import 'package:flipperlib/flipperlib.dart' hide DateTime, File;
 // Not exported, and what a transport throws: only `isLinkDropError` is meant to
@@ -8,12 +8,15 @@ import 'package:flipperlib/src/transport/transport.dart'
     show FlipperTransportError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/firmware/install_failure.dart';
+import 'package:qunleashed/pages/devices/firmware/source.dart';
+import 'package:qunleashed/services/http/app_http.dart';
 
 /// The name an install's span gets for each error that can end one. #752.
 ///
-/// Against the real `FlipperClient.isLinkDropError`, and with flipperlib's
-/// sentences written out rather than read from it: a reword over there is what
-/// would turn a reason into `other` without anything saying so.
+/// Against the real `FlipperClient.isLinkDropError`. Several reasons are read
+/// out of sentences flipperlib writes, so the last test holds those to its
+/// source: a reword over there would turn a reason into another one without
+/// anything saying so.
 void main() {
   final client = FlipperClient();
 
@@ -63,6 +66,14 @@ void main() {
       'a file on this side that cannot be read': (
         const FileSystemException('Cannot open file', '/home/me/fw.tgz'),
         'local-file',
+      ),
+      'a build that is not on the server': (
+        AppHttpException(404, 'https://example.com/fw.tgz'),
+        'download',
+      ),
+      'a channel with no build': (
+        const FirmwareSourceException('No version', InstallFailure.noBuild),
+        'no-build',
       ),
       'anything else': (StateError('a new one'), 'other'),
     };
@@ -140,5 +151,33 @@ void main() {
         isNot(contains(secret)),
       );
     }
+  });
+
+  group('flipperlib still writes', () {
+    const sentences = {
+      'client/client.dart': [
+        "teardownLocked('disconnect requested')",
+        "teardownLocked('usb removed')",
+      ],
+      'session/session.dart': [r"StateError('Disconnected: $reason')"],
+      'transport/usb/link.dart': ["'Serial write failed: "],
+      'transport/usb/android.dart': [
+        "'Android USB write failed (",
+        "'Android USB write timed out (",
+      ],
+      'dfu/recovery_runner.dart': [
+        "'DFU device not found within ",
+        "'Failed to flash firmware'",
+        "'Failed to flash radio stack'",
+      ],
+    };
+    sentences.forEach((path, expected) {
+      for (final sentence in expected) {
+        test(sentence, () {
+          final source = File('lib/modules/flipperlib/lib/src/$path');
+          expect(source.readAsStringSync(), contains(sentence));
+        });
+      }
+    });
   });
 }

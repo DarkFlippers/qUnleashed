@@ -3,6 +3,9 @@ import 'dart:io' show FileSystemException;
 
 import 'package:flipperlib/flipperlib.dart';
 
+import '../../../services/http/app_http.dart' show AppHttpException;
+import 'source.dart' show FirmwareSourceException;
+
 /// Why an install failed, as its span records it under `failure`. #752.
 ///
 /// A short name from a fixed list and never the error's own text, which can
@@ -10,8 +13,9 @@ import 'package:flipperlib/flipperlib.dart';
 /// constructor is private and why nothing here keeps a string it was given:
 /// what a reason is made of is this file, or the name of an enum value.
 ///
-/// `UpdateError` cannot be built without one, so a new way for an install to
-/// fail has to be given a name before it compiles.
+/// `UpdateError` and `FirmwareSourceException` cannot be built without one, so
+/// a new way to fail that is written as either has a name before it compiles.
+/// An exception nobody thought of arrives as [other].
 final class InstallFailure {
   const InstallFailure._(this.name);
 
@@ -32,6 +36,12 @@ final class InstallFailure {
   /// The build, or the list it is looked up in, did not arrive.
   static const download = InstallFailure._('download');
 
+  /// It arrived, and is not the file the list describes.
+  static const badDownload = InstallFailure._('bad-download');
+
+  /// The list has no build for this channel, or none for this Flipper.
+  static const noBuild = InstallFailure._('no-build');
+
   /// The file is not an archive this app can read, or there is nothing in it.
   static const badArchive = InstallFailure._('bad-archive');
 
@@ -44,17 +54,20 @@ final class InstallFailure {
   /// The connection ended, or the app gave it up, for no reason named below.
   static const linkLost = InstallFailure._('link-lost');
 
-  /// The USB port went away: the cable, or a Flipper that restarted.
+  /// The USB port went away while nothing was being written to it: the cable,
+  /// or a Flipper that restarted.
   static const usbRemoved = InstallFailure._('usb-removed');
 
-  /// The USB port is there and would not take what was written to it.
+  /// The USB port did not take what was written to it: the Flipper had stopped
+  /// reading, or the port went away meanwhile. The error does not say which.
   static const usbWrite = InstallFailure._('usb-write');
 
   /// The Flipper is connected and did not answer in time.
   static const noAnswer = InstallFailure._('no-answer');
 
   /// The user ended the connection. Not a failure: `FirmwareInstaller.install`
-  /// reports it as an operation that was called off.
+  /// reports it as an operation that was called off. Only while the connection
+  /// was up - one that had dropped by then is what ended the install.
   static const disconnected = InstallFailure._('cancelled');
 
   static const recoveryDriverMissing = InstallFailure._(
@@ -79,6 +92,10 @@ final class InstallFailure {
   /// sentence flipperlib wrote, so those are told apart by it.
   static InstallFailure of(Object error, FlipperClient client) =>
       switch (error) {
+        FirmwareSourceException(:final failure) => failure,
+        // An answer such as 404. A server that cannot be reached is a
+        // `FirmwareDownloadException`, which the installer catches itself.
+        AppHttpException() => download,
         TimeoutException() => noAnswer,
         FlipperRpcException() => InstallFailure._answered(error),
         // ArchiveException is one of these, and so is what the gzip decoder
@@ -89,7 +106,8 @@ final class InstallFailure {
       };
 
   static InstallFailure _ofText(String text, {required bool isLinkDrop}) {
-    // The desktop transport's sentence, and Android's two. Ahead of the check
+    // The desktop transport's sentence, and Android's two. A test holds these
+    // to what flipperlib writes, as it does those below. Ahead of the check
     // for a lost link, which does not know the bare desktop one: a request
     // that was being written when the port failed gets the port's own error.
     if (text.contains('Serial write failed') ||
