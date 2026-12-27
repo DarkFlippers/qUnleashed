@@ -2,7 +2,8 @@
 # Turns a trigger into a build identity, so no two jobs can disagree about what
 # a build is. ADR 0014 §4.
 #
-#   derive_version.sh                    # write to $GITHUB_ENV and $GITHUB_OUTPUT
+#   derive_version.sh                    # write to $GITHUB_ENV, $GITHUB_OUTPUT
+#                                        # and $RUNNER_TEMP/dart-defines.json
 #   derive_version.sh -- <tag>           # ... for an explicit tag
 #   derive_version.sh --print [--] <tag> # write "<name> <code>" to stdout instead
 #   derive_version.sh --print-channel …  # write "dev" or "release" instead
@@ -28,9 +29,9 @@
 # exists for the tests; jobs consume the values through the environment or the
 # step output, so nothing in the workflow depends on this script's stdout.
 #
-# QU_BUILD_SERVER_URL and QU_BUILD_SERVER_KEY are folded into the Flutter build
-# arguments only when both are set, since a URL without a key authenticates
-# nothing. QU_CARTO_KEY is independent.
+# QU_BUILD_SERVER_URL and QU_BUILD_SERVER_KEY are compiled in only when both are
+# set, since a URL without a key authenticates nothing. QU_CARTO_KEY is
+# independent.
 #
 # The three commits are resolved from git rather than passed in, so that one
 # step produces them for every build job instead of each job repeating a
@@ -309,29 +310,52 @@ for module in flipperlib dartufbt; do
   fi
 done
 
-# The build scripts re-split QUNLEASHED_FLUTTER_BUILD_ARGS on whitespace, so a
-# secret carrying a newline or a space would silently drop every argument after
-# it - or add one. Failing here beats shipping a release missing a key. This
-# guards one producer of a string transport that cannot carry whitespace at all;
-# see the issue on replacing that transport.
-for name in QU_BUILD_SERVER_URL QU_BUILD_SERVER_KEY QU_CARTO_KEY \
-            QU_SENTRY_DSN QU_COMMIT QU_COMMIT_FLIPPERLIB \
-            QU_COMMIT_DARTUFBT QU_CHANNEL; do
-  if [[ "${!name:-}" =~ [[:space:]] ]]; then
-    echo "::error::$name contains whitespace, which would corrupt the build arguments." >&2
+# The defines travel in a file and only its path in the argument string. The
+# build scripts split that string on whitespace, and on Windows it goes through
+# `flutter.bat`, so cmd reads it again: a `^` or a `%NAME%` in a secret reached
+# the app changed with the build green, and a `&` broke the build (#37). A value
+# in the file is only ever read as JSON.
+#
+# In RUNNER_TEMP because the file holds secrets: it is outside the workspace,
+# where every `upload-artifact` path here points, and the runner empties it after
+# the job. Not deleted sooner, since a job can build twice from it.
+if [[ -z "${RUNNER_TEMP:-}" ]]; then
+  echo "::error::RUNNER_TEMP is unset, so there is nowhere to write the defines." >&2
+  exit 1
+fi
+defines_file="$RUNNER_TEMP/dart-defines.json"
+if [[ "$defines_file" =~ [[:space:]] ]]; then
+  echo "::error::RUNNER_TEMP contains whitespace, which would split the build arguments: $RUNNER_TEMP" >&2
+  exit 1
+fi
+
+defines=""
+# Adds define $1 with the value $2, or nothing when $2 is empty: an empty define
+# would replace the default the app has for that key.
+#
+# Printable ASCII only, and no space at either end. Anything else - a line break,
+# a byte order mark, a no-break space - came along with a copy and paste, and the
+# app would ship with a key its server does not know. LC_ALL=C makes the range
+# mean ASCII on every runner.
+define() {
+  local value="$2" LC_ALL=C
+  if [[ -z "$value" ]]; then return; fi
+  if [[ "$value" == *[!\ -~]* || "$value" == " "* || "$value" == *" " ]]; then
+    echo "::error::$1 has a line break or another character that is not plain ASCII, or a space at one end. Save its secret again without it; docs/releasing.md says which secret that is." >&2
     exit 1
   fi
-done
+  # sed and not ${value//}: bash 3.2 and 5.x read some quoted and backslashed
+  # replacements differently.
+  value="$(printf '%s' "$value" | sed 's/[\\"]/\\&/g')"
+  defines+="${defines:+,}\"$1\":\"$value\""
+}
 
-args=(--build-name="$version_name" --build-number="$version_code")
-args+=(--dart-define=QU_CHANNEL="$channel")
+define QU_CHANNEL "$channel"
 if [[ -n "${QU_BUILD_SERVER_URL:-}" && -n "${QU_BUILD_SERVER_KEY:-}" ]]; then
-  args+=(--dart-define=QU_BUILD_SERVER_URL="$QU_BUILD_SERVER_URL")
-  args+=(--dart-define=QU_BUILD_SERVER_KEY="$QU_BUILD_SERVER_KEY")
+  define QU_BUILD_SERVER_URL "$QU_BUILD_SERVER_URL"
+  define QU_BUILD_SERVER_KEY "$QU_BUILD_SERVER_KEY"
 fi
-if [[ -n "${QU_CARTO_KEY:-}" ]]; then
-  args+=(--dart-define=QU_CARTO_KEY="$QU_CARTO_KEY")
-fi
+define QU_CARTO_KEY "${QU_CARTO_KEY:-}"
 # A DSN identifies a project and authorises nothing but writing to it, so it is
 # a define like the rest. SENTRY_AUTH_TOKEN is not and must never be: a define
 # is compiled into the binary. The upload step reads that one from the
@@ -349,19 +373,15 @@ fi
 # here: this script is the CI path, and a `local` build is the one that never
 # runs it.
 if [[ -n "${QU_SENTRY_DSN:-}" ]]; then
-  args+=(--dart-define=QU_SENTRY_DSN="$QU_SENTRY_DSN")
+  define QU_SENTRY_DSN "$QU_SENTRY_DSN"
 else
   echo "::warning::No DSN, so this $channel build will report nothing. Check the SENTRY_DSN secret." >&2
 fi
-if [[ -n "$commit" ]]; then
-  args+=(--dart-define=QU_COMMIT="$commit")
-fi
-if [[ -n "$commit_flipperlib" ]]; then
-  args+=(--dart-define=QU_COMMIT_FLIPPERLIB="$commit_flipperlib")
-fi
-if [[ -n "$commit_dartufbt" ]]; then
-  args+=(--dart-define=QU_COMMIT_DARTUFBT="$commit_dartufbt")
-fi
+define QU_COMMIT "$commit"
+define QU_COMMIT_FLIPPERLIB "$commit_flipperlib"
+define QU_COMMIT_DARTUFBT "$commit_dartufbt"
+
+printf '{%s}\n' "$defines" > "$defines_file"
 
 # What the asset filenames are named after. Its own variable rather than an
 # overload of QUNLEASHED_VERSION_NAME, which stays numeric, because anyone
@@ -416,7 +436,7 @@ printf '%s\n' \
   "QUNLEASHED_VERSION_CODE=$version_code" \
   "QUNLEASHED_CHANNEL=$channel" \
   "SENTRY_RELEASE=$sentry_release" \
-  "QUNLEASHED_FLUTTER_BUILD_ARGS=${args[*]}" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=--build-name=$version_name --build-number=$version_code --dart-define-from-file=$defines_file" \
   >> "$GITHUB_ENV"
 
 # Also published as a step output so a later job can reuse the version without

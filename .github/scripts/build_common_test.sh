@@ -149,6 +149,21 @@ case "$(uname -s)" in
     ;;
 esac
 
+pubspec_says 0.20.1
+build android.sh QUNLEASHED_FLUTTER_BUILD_ARGS=$'--build-name=1.0.0\n--build-number=2'
+if [[ "$status" != 0 && -z "$asked" && "$out" == *"has more than one line"* ]]; then
+  pass "a second line of arguments stops the build, before Flutter"
+else
+  fail "a second line of arguments exited $status, asked for '$asked': $out"
+fi
+
+# The runs above end at the first call to Flutter, and android.sh has two. So no
+# script may build around the function. The pattern has to find the function
+# itself, so one that matches nothing is a failure too.
+direct="$(cd "$HERE/build" && grep -lE '"\$FLUTTER_BIN" build|QUNLEASHED_FLUTTER_BUILD_ARGS' ./*.sh || true)"
+[[ "$direct" == "./common.sh" ]] && pass "no build script builds around flutter_build" \
+  || fail "these call flutter build themselves: ${direct//$'\n'/ }"
+
 echo
 if (( failures )); then
   echo "$failures failure(s)." >&2
