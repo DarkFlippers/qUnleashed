@@ -2,11 +2,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
-import '../../../services/connection/device_settings.dart';
+import '../../../services/connection/link_service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../components/config.dart';
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/dialogs/connection.dart';
 import '../../../theme/theme.dart';
 import '../../../components/notification.dart';
 import '../../../components/progress_button.dart';
@@ -20,6 +21,7 @@ import '../firmware/source.dart';
 import '../firmware/update_state.dart';
 import '../firmware/update_tracker.dart';
 import '../models/device_info.dart';
+import 'install_link_dialog.dart';
 
 class FirmwareUpdateButton extends StatefulWidget {
   const FirmwareUpdateButton({
@@ -32,6 +34,7 @@ class FirmwareUpdateButton extends StatefulWidget {
     required this.selectedChannelId,
     required this.selectedVariant,
     required this.client,
+    required this.links,
     this.onRetry,
     @visibleForTesting this.install,
   });
@@ -47,6 +50,10 @@ class FirmwareUpdateButton extends StatefulWidget {
   final String selectedChannelId;
   final UnleashedVariant selectedVariant;
   final FlipperClient client;
+
+  /// Where a cable the Flipper is plugged in with is found, and opened when the
+  /// user picks it for the install.
+  final LinkService links;
 
   /// Fetches the firmware directory again, after [fetchState] says the network
   /// failed, and completes once that attempt is over - at once, when a fetch
@@ -304,8 +311,9 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     }
   }
 
-  /// Starts the install, after [confirm] says yes - or, without one, after
-  /// [_confirmBluetooth] does.
+  /// Starts the install, after [confirm] says yes - or, without one and over
+  /// Bluetooth, after [InstallLinkDialog] has an answer. A reinstall has a
+  /// question of its own ([_confirmReinstall]) and usually nothing to upload.
   ///
   /// The question is asked inside the guard, so the guard holds for as long as
   /// the question is open.
@@ -316,7 +324,14 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (_inProgress || _starting) return;
     setState(() => _starting = true);
     try {
-      if (!await (confirm ?? _confirmBluetooth)()) return;
+      var overUsb = false;
+      if (confirm != null) {
+        if (!await confirm()) return;
+      } else if (widget.client.connectedDevice?.isBle ?? false) {
+        final link = await InstallLinkDialog.show(context, widget.links);
+        if (link == null) return;
+        overUsb = link == FlipperLink.usb;
+      }
       if (!mounted) {
         // Said for the reason a dropped file pick is, in [_startUpdate]: the
         // card replaces this State when the Flipper reconnects or a new
@@ -327,39 +342,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         );
         return;
       }
-      await _startUpdate(fromFile: fromFile);
+      await _startUpdate(fromFile: fromFile, overUsb: overUsb);
     } finally {
       // Only when still mounted: nothing reads _starting once the State is
       // gone, and setState after dispose throws.
       if (mounted) setState(() => _starting = false);
     }
-  }
-
-  /// Asks before an install over Bluetooth, with what a cable would save.
-  ///
-  /// The times are what installs took in reports. Of those that uploaded a
-  /// whole build, half were through in 36 minutes over Bluetooth, which ends
-  /// with the last file, and in 11 over USB, which includes the update itself.
-  /// Where there is no USB, what is left to say is to keep the Flipper close.
-  /// #750.
-  ///
-  /// The way to the cable goes through the list of devices, because a Flipper
-  /// that is plugged in while it is connected over Bluetooth stays on that
-  /// until the user chooses the other one.
-  ///
-  /// Not asked by [_confirmReinstall], which has a question of its own and
-  /// usually has nothing to upload.
-  Future<bool> _confirmBluetooth() async {
-    if (widget.client.connectedDevice?.isBle != true) return true;
-    return QConfirmDialog.show(
-      context,
-      title: l10n.fwuBluetoothTitle,
-      message: DeviceSettings.usbSupported
-          ? l10n.fwuBluetoothOrCableMessage
-          : l10n.fwuBluetoothMessage,
-      confirmLabel: l10n.commonInstall,
-      destructive: false,
-    );
   }
 
   /// Installs the selected channel's build again, once asked - offered only
@@ -390,7 +378,13 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
   /// Starts the install: from a picked archive on the custom channel or when
   /// [fromFile] says so, otherwise the selected channel's build.
-  Future<void> _startUpdate({bool fromFile = false}) async {
+  ///
+  /// With [overUsb] the app goes over from Bluetooth to the cable first. The
+  /// Bluetooth link stays up behind it, as after any switch.
+  Future<void> _startUpdate({
+    bool fromFile = false,
+    bool overUsb = false,
+  }) async {
     if (!widget.client.isConnected && !_dfuPresent) {
       QNotification.show(
         context,
@@ -489,20 +483,6 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
       );
     }
 
-    // Asked again: while the picker or a question was open, an install can
-    // have started on this Flipper, or its uid have arrived and shown that one
-    // is running over its other connection. #747.
-    if (_inProgress) {
-      QNotification.show(
-        context,
-        message: l10n.fwuDescAlreadyInstalling,
-        type: QNotificationType.warning,
-      );
-      return;
-    }
-
-    device?.setRecovering(true);
-
     // Read before the wait, during which what this button offers can change.
     final reinstallOf = _installAction() == InstallAction.noUpdate
         ? widget.deviceVersion
@@ -510,17 +490,31 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
 
     // Taken now, because a Flipper that reconnects during the install shows no
     // version until it has said it, and the card replaces this State for that:
-    // an install that failed after it told nobody. #751.
+    // an install that failed after it told nobody. #751. Going over to the
+    // cable is such a reconnect, so from there on nothing may need [context].
     final overlay = Overlay.of(context, rootOverlay: true);
+
+    // Kept for the cable, where the Flipper has not said it yet.
+    final uid = _flipper.uid;
+    if (_refuseSecond(overlay)) return;
+    if (overUsb) {
+      if (!await _switchToUsb(overlay)) return;
+      if (_refuseSecond(overlay)) return;
+    }
+
+    device?.setRecovering(true);
 
     // Captured before the flash starts, and used for every report it makes:
     // the progress belongs to the Flipper being written, not to whichever one
     // the user is looking at by the time a frame of it arrives.
-    final target = _flipper;
-    setState(() {
-      _inlineMessage = null;
-      _outcome = null;
-    });
+    final here = _flipper;
+    final target = (deviceId: here.deviceId, uid: here.uid ?? uid);
+    if (mounted) {
+      setState(() {
+        _inlineMessage = null;
+        _outcome = null;
+      });
+    }
     _tracker.publish(
       target,
       widget.entry.shortName,
@@ -555,13 +549,12 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         '[Firmware] install aborted: ${LogService.describe(e, st)}',
       );
       _tracker.clear(target);
-      if (!mounted) return;
-      setState(() => _outcome = null);
-      QNotification.show(
-        context,
-        message: l10n.fwuAborted('$e'),
-        type: QNotificationType.error,
-        duration: const Duration(seconds: 6),
+      if (mounted) setState(() => _outcome = null);
+      _tell(
+        overlay,
+        l10n.fwuAborted('$e'),
+        QNotificationType.error,
+        duration: _failureShown,
       );
     } finally {
       device?.setRecovering(false);
@@ -570,6 +563,63 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     if (waitForReconnect) {
       await _completeRecoveryOnReconnect(target);
     }
+  }
+
+  /// Asked again before anything is written: while the picker or a question was
+  /// open, an install can have started on this Flipper, or its uid have arrived
+  /// and shown that one is running over its other connection. #747.
+  bool _refuseSecond(OverlayState overlay) {
+    if (!_inProgress) return false;
+    _tell(overlay, l10n.fwuDescAlreadyInstalling, QNotificationType.warning);
+    return true;
+  }
+
+  /// Goes over to the cable, and returns whether the app is on it now. If not,
+  /// the user is told, here or by [connectLinkEntry]: they asked for an install
+  /// and get none.
+  ///
+  /// The cable is looked up now and not when the question was answered: a file
+  /// picker may have been open since, and the port may hold another Flipper.
+  ///
+  /// Told from [overlay], since this button may be gone by then.
+  Future<bool> _switchToUsb(OverlayState overlay) async {
+    final cable = widget.links.cableBesideBluetooth;
+    final unreported =
+        cable == null ||
+        await connectLinkEntry(overlay.context, widget.links, cable);
+    final device = widget.client.connectedDevice;
+    if (device != null && device.isUsb && device.id == cable?.id) return true;
+    LogService.warn(
+      '[Firmware] USB was picked but is not in use; nothing was installed',
+    );
+    if (unreported) {
+      _tell(
+        overlay,
+        l10n.fwuUsbNotConnected,
+        QNotificationType.warning,
+        duration: _failureShown,
+      );
+    }
+    return false;
+  }
+
+  /// How long a notice stays that an install failed or did not start.
+  static const _failureShown = Duration(seconds: 6);
+
+  /// A notice on [overlay], for what may outlive this button.
+  void _tell(
+    OverlayState overlay,
+    String message,
+    QNotificationType type, {
+    Duration duration = QNotification.defaultDuration,
+  }) {
+    if (!overlay.mounted) return;
+    QNotification.showOn(
+      overlay,
+      message: message,
+      type: type,
+      duration: duration,
+    );
   }
 
   Future<void> _completeRecoveryOnReconnect(FlipperRef target) async {
@@ -663,29 +713,20 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     };
     // Without this button too, unless the tracker holds it: that one is on the
     // card of whichever button came after.
-    if (failure != null && overlay.mounted && (mounted || !tracked)) {
-      QNotification.showOn(
-        overlay,
-        message: failure,
-        type: QNotificationType.error,
-        duration: const Duration(seconds: 6),
-      );
+    if (failure != null && (mounted || !tracked)) {
+      _tell(overlay, failure, QNotificationType.error, duration: _failureShown);
+    }
+    // A notice rather than the description: the starting state lasts as long
+    // as one command, and over BLE the install is reported done straight
+    // after it.
+    if (state is UpdateStarting && state.alreadyOnFlipper) {
+      _tell(overlay, l10n.fwuAlreadyOnFlipper, QNotificationType.good);
     }
     if (!mounted) return;
     setState(() {
       _inlineMessage = null;
       _outcome = tracked ? null : state;
     });
-    // A notice rather than the description: the starting state lasts as long
-    // as one command, and over BLE the install is reported done straight
-    // after it.
-    if (state is UpdateStarting && state.alreadyOnFlipper) {
-      QNotification.show(
-        context,
-        message: l10n.fwuAlreadyOnFlipper,
-        type: QNotificationType.good,
-      );
-    }
   }
 
   _ResolvedButtonState _resolve() {

@@ -122,7 +122,7 @@ Crowdin exports each language file whole, so an edit made here is not merged wit
 
 - **To correct or add a translation**, work in Crowdin. It reaches this repository automatically, in a pull request opened by the sync.
 - **To add or change an English string**, edit `translations/app_en.arb`. It is uploaded to Crowdin when the change lands on `main`, and translators see it from there.
-- **To have a new language enabled**, open an issue asking for it. Enabling a language is done in Crowdin; once it has translations, the sync adds `translations/app_<code>.arb` on its own and the app offers the locale. The repository needs nothing further: the picker reads the language's own name from `languageName`, which a translator writes in Crowdin like any other string. A language that skips it is listed by its code, and `translation_completeness_test` says so.
+- **To have a new language enabled**, open an issue asking for it. Enabling a language is done in Crowdin; once it has translations, the sync adds `translations/app_<code>.arb` on its own and the app offers the locale. The repository needs nothing further: the picker reads the language's own name from `languageName`, which a translator writes in Crowdin like any other string. A language that skips it is listed by its code, and `translation_completeness_test` says so. The app holds one variant of a language, so European Portuguese cannot be enabled beside Brazilian: the sync stops and names the two.
 
 A CI check enforces all of this, so a pull request that edits a translated file fails rather than being merged and quietly undone.
 

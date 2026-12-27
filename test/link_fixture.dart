@@ -23,6 +23,19 @@ import 'package:qunleashed/services/connection/link_service.dart';
 
 export 'fake_device.dart' show ble, usb;
 
+/// A session on [device], in front and up unless the case says otherwise.
+FlipperSessionInfo held(
+  FlipperDevice device, {
+  bool connected = true,
+  bool connecting = false,
+  bool active = true,
+}) => FlipperSessionInfo(
+  device: device,
+  connected: connected,
+  connecting: connecting,
+  active: active,
+);
+
 /// The half of a fake [FlipperClient] that no [LinkService] test is about: the
 /// four streams the service subscribes to in `start`, what the platform
 /// reports as present, the sessions held, the answers read off those, and a

@@ -11,6 +11,7 @@ import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 
 import 'firmware_fixture.dart';
 import 'picker_fakes.dart';
@@ -83,6 +84,7 @@ void main() {
         selectedChannelId: kCustomFirmwareChannelId,
         selectedVariant: UnleashedVariant.extraPacks,
         client: client,
+        links: LinkService.instance,
         install: install,
       ),
       device,

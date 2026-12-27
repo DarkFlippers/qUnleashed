@@ -55,9 +55,8 @@ void main() {
     });
 
     test('a bare language is a bare qualifier', () {
-      // What `crowdin.yml` already chose for the filename - the main variant
-      // of every family keeps the bare code - and what Android asks for, so
-      // that a ru-KZ phone resolves ru directly.
+      // How Crowdin names the file - by a code with no country in it - and
+      // what Android asks for, so that a ru-KZ phone resolves ru directly.
       expect(resourceDirectory('ru'), 'values-ru');
       expect(resourceDirectory('uk'), 'values-uk');
       expect(resourceDirectory('be'), 'values-be');
@@ -73,8 +72,8 @@ void main() {
       // The regression. `values-es-r419` is not a stricter qualifier, it is a
       // broken one: `Unrecognized part 'r419' in configuration es-r419`, from
       // `:app:mergeDebugResources`. Crowdin's "Spanish, Latin America" is
-      // `es-419`, and `crowdin.yml` already maps the same shape for pt-BR, so
-      // this is one enabled language away rather than hypothetical.
+      // `es-419`. It would be `app_es.arb` too and the sync stops on that, so
+      // this waits for the app to hold two variants of a language (0016).
       expect(resourceDirectory('es_419'), 'values-b+es+419');
       expect(resourceDirectory('pt_001'), 'values-b+pt+001');
     });

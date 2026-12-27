@@ -1,37 +1,38 @@
 #!/usr/bin/env python3
-"""Writes Google Play's "What's new" text to stdout, from CHANGELOG.md.
+"""Writes Google Play's "What's new" text to stdout, from the release page.
 
-    play_whats_new.py --channel dev|release
+    play_whats_new.py --channel dev|release <page>
 
-Google Play takes 500 characters of plain text. That is a few entries, so:
+The page is what `release_body.sh` wrote for this build. That script decides
+what is new and since which build, so the two cannot disagree.
 
-- **A dev build** gets every entry, newest first. The file holds what changed
-  since the last release, and a tester on Google Play rarely has the build right
-  before this one: a new upload cancels the review of the one before it.
-- **A release** gets the main changes in the order the file has them, then a
-  line saying where the rest is.
+Google Play takes 500 characters of plain text:
+
+- **A dev build** gets every entry on its page: what the previous dev build did
+  not have. Where there is none to show, it gets a line that does not claim
+  nothing changed: code can change without an entry.
+- **A release** gets the main changes, then a line saying where the rest is.
 
 An entry that does not fit is skipped and the ones after it are still tried. No
 authors, no pull request or issue numbers, and nothing only about a platform
-Google Play does not serve.
-
-A dev build with nothing to say prints nothing. What was left out, and why, goes to
-stderr, which is the run's log.
-
-QU_REPO_ROOT points the test at a repository of its own.
+Google Play does not serve. Entries left out for either reason go to stderr,
+which is the run's log.
 """
 
 import argparse
-import os
 import re
-import subprocess
 import sys
 from pathlib import Path
 
 LIMIT = 500
 FULL_LIST = "Full list on GitHub"
+NO_ENTRY = f"Small internal changes. {FULL_LIST}"
 
-# `check_changelog.sh` holds every entry to this shape.
+# How `release_body.sh` starts the notes of a commit it already published.
+REBUILD = "Nothing new: this is a rebuild"
+
+# `check_changelog.sh` holds every entry to this shape. The commit subjects a
+# page lists when nothing was added do not have it.
 ENTRY = re.compile(r"- (?P<area>[^:]+): \*\*(?P<title>.+)\*\* \(")
 
 # Most entries about one platform have it as their area, but not all: "Firmware:
@@ -54,67 +55,56 @@ def is_elsewhere(area: str, title: str) -> bool:
     return bool(OTHER_PLATFORM.search(title)) and not ANDROID.search(title)
 
 
-def git(root: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(root), *args],
-        check=True,
-        stdout=subprocess.PIPE,
-        encoding="utf-8",
-    ).stdout
-
-
-def newest_first(root: Path) -> list[str]:
-    """The file's lines, by when each was committed.
-
-    Not by pull request number: one opened long ago can be merged last. Lines
-    of one commit keep their order.
-    """
-    # Every line would be dated to the one commit a shallow checkout has.
-    if git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
-        sys.exit("The checkout is shallow, so the entries have no dates.")
-    dated, time = [], 0
-    for line in git(root, "blame", "--line-porcelain", "CHANGELOG.md").split("\n"):
-        if line.startswith("committer-time "):
-            time = int(line.split()[1])
-        elif line.startswith("\t"):
-            dated.append((time, line[1:]))
-    return [line for _, line in sorted(dated, key=lambda d: d[0], reverse=True)]
-
-
-def main_changes(root: Path) -> list[str]:
-    text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    return text.split("## Main changes\n")[1].split("\n## ")[0].split("\n")
-
-
-def whats_new(lines: list[str], *last: str) -> str:
-    """The entries among [lines] that fit, with [last] under them."""
-    said: list[str] = []
-    for line in lines:
+def for_android(page: str) -> list[str]:
+    """The entries on [page], each as Google Play shows it."""
+    entries = []
+    for line in page.split("\n"):
         entry = ENTRY.match(line)
         if not entry:
-            continue  # A heading, or the version.
+            continue
         text = f"• {entry['area']}: {entry['title']}"
         if is_elsewhere(entry["area"], entry["title"]):
             print(f"Not for Android: {text}", file=sys.stderr)
-        elif len("\n".join([*said, text, *last])) > LIMIT:
+        else:
+            entries.append(text)
+    return entries
+
+
+def fitting(entries: list[str], *last: str) -> str:
+    """The [entries] that fit, with [last] under them."""
+    said: list[str] = []
+    for text in entries:
+        if len("\n".join([*said, text, *last])) > LIMIT:
             print(f"Did not fit: {text}", file=sys.stderr)
         else:
             said.append(text)
     return "\n".join([*said, *last])
 
 
+def whats_new(channel: str, page: str) -> str:
+    if channel == "release":
+        main = page.partition("## Main changes")[2].partition("\n## ")[0]
+        return fitting(for_android(main), FULL_LIST)
+    entries = for_android(page)
+    # Not for a rebuild. Google Play refuses a number it already has, so it
+    # shows this text only if it never got the first build, and what was new in
+    # that one is not known here.
+    if not entries and f"\n{REBUILD}" not in page:
+        return NO_ENTRY
+    # That line alone for a rebuild, and when no entry fits.
+    return fitting(entries) or FULL_LIST
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", required=True, choices=["dev", "release"])
-    channel = parser.parse_args().channel
-    root = Path(os.environ.get("QU_REPO_ROOT") or Path(__file__).resolve().parents[2])
+    parser.add_argument("page", type=Path)
+    args = parser.parse_args()
     sys.stderr.reconfigure(encoding="utf-8")
-    if channel == "dev":
-        text = whats_new(newest_first(root))
-    else:
-        text = whats_new(main_changes(root), FULL_LIST)
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
-    sys.stdout.write(text)  # No line break at the end: Google Play counts it.
+    page = args.page.read_text(encoding="utf-8")
+    # No line break at the end: Google Play counts it.
+    sys.stdout.write(whats_new(args.channel, page))
 
 
 if __name__ == "__main__":

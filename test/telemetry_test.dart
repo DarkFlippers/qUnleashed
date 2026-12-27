@@ -1,15 +1,15 @@
 // What a build decides before anything leaves it.
 //
-// The SDK's own init is not driven here - it is a static that brings up a
-// native layer, and `Telemetry.start` is six assignments once the decision
-// is made. The decision is what this covers: the three reasons nothing is
-// sent, the release name 0014 §5 pins, the tags §3 asks for, and the scrubber
-// §6 puts in front of every event.
+// `Telemetry.start` is not driven here: `telemetry_lifecycle_test.dart` does
+// that. The decision it acts on is what this covers: the three reasons nothing
+// is sent, the release name 0014 §5 pins, the tags §3 asks for, and the
+// scrubber §6 puts in front of every event.
 import 'package:flutter/foundation.dart'
     show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/services/build_identity.dart';
 import 'package:qunleashed/services/telemetry/scrub.dart';
+import 'package:qunleashed/services/telemetry/options.dart';
 import 'package:qunleashed/services/telemetry/settings.dart';
 import 'package:qunleashed/services/telemetry/plan.dart';
 import 'package:qunleashed/services/telemetry/scrub_event.dart';
@@ -171,7 +171,7 @@ void main() {
   });
 
   group('the tags 0014 §3 asks for', () {
-    test('three commits when all three are known', () {
+    test('the version and three commits when all are known', () {
       final plan = _plan(
         stamp: _stamp(
           commit: appSha,
@@ -180,6 +180,7 @@ void main() {
         ),
       );
       expect(plan.tags, {
+        'version': '0.15.0',
         'commit': appSha,
         'flipperlib': libSha,
         'dartufbt': ufbtSha,
@@ -193,12 +194,26 @@ void main() {
       final plan = _plan(
         stamp: _stamp(commit: '', flipperlibCommit: libSha),
       );
-      expect(plan.tags.keys, ['flipperlib']);
+      expect(plan.tags.keys, ['version', 'flipperlib']);
     });
 
     test('a build nothing told says nothing', () {
-      final plan = _plan(stamp: _stamp(commit: ''));
+      final plan = _plan(
+        stamp: _stamp(version: '', build: '', commit: ''),
+      );
       expect(plan.tags, isEmpty);
+    });
+
+    test('they reach a transaction, and the scrubber leaves them', () async {
+      final sent = await captureTransactions();
+      await tagScope(_plan());
+      await Sentry.startTransaction('page', 'navigation').finish();
+      await Sentry.close();
+
+      expect(scrubTransaction(sent.single).toJson()['tags'], {
+        'version': '0.15.0',
+        'commit': appSha,
+      });
     });
   });
 

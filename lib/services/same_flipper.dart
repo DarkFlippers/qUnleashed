@@ -2,6 +2,8 @@
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'storage/paths.dart' show normalizeFlipperDeviceName;
+
 /// Whether a binding that has died may be replaced by [nowAlive]/[nowId]: only
 /// by a live one to the same Flipper, as [unitId] tells it.
 ///
@@ -45,6 +47,27 @@ String? unitId({
   FlipperLink.usb when name.startsWith('Flipper ') => 'usb:$name',
   FlipperLink.usb => null,
 };
+
+/// Whether [cable] is the Flipper that Bluetooth knows as [bleName].
+///
+/// Told by name, because before the cable is opened nothing else is on both
+/// links: over USB it is in the serial number or the product string (see
+/// [unitId]). False where the cable gives neither. Ignoring case, because
+/// Windows does not promise to keep the case of a serial number.
+bool isSameFlipperByName(FlipperDevice cable, String bleName) {
+  final name = _nameOnCable(cable)?.toLowerCase();
+  return name != null &&
+      name == normalizeFlipperDeviceName(bleName)?.toLowerCase();
+}
+
+String? _nameOnCable(FlipperDevice cable) =>
+    RegExp(
+      '^flip_(.+)',
+      caseSensitive: false,
+    ).firstMatch(cable.serialNumber ?? '')?.group(1) ??
+    (cable.name.startsWith('Flipper ')
+        ? normalizeFlipperDeviceName(cable.name)
+        : null);
 
 String? _unitOf(FlipperDevice? device) => device == null
     ? null
