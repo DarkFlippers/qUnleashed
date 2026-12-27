@@ -108,13 +108,35 @@ into the letter before.
 
 ## What it does not cover
 
-- **Han, kana, Hangul, Arabic, Hebrew, Thai, Devanagari** — nothing. Han alone
-  is 20,992 codepoints. Software using this face for those scripts needs a
-  fallback, not more drawings.
+- **Han, kana, Arabic, Hebrew, Thai, Devanagari** — nothing. Han alone is 20,992
+  codepoints. Software using this face for those scripts needs a fallback, not
+  more drawings.
+- **Hangul** — nothing here either, but it has a companion, below.
 - **Vietnamese** — 94 of its 134 precomposed letters are missing. The ascender
   is 768 units, three pixel rows above cap height, and a single acute already
   uses all three; a stacked pair like `Ế` needs four or five, so adding them
   means raising the ascender for every glyph.
+
+## The Korean companion
+
+`korean.py` builds `assets/font/galmuri11-bold-korean.ttf` out of [Galmuri11
+Bold](https://github.com/quiple/galmuri) by Lee Minseo, whose strokes are mostly
+two pixels thick like this face's. The script's header says what it changes. The
+result holds Korean and nothing else, so it goes *after* this face in a list of
+fallbacks: a label takes its digits, spaces and Latin from here.
+
+```bash
+python font/korean.py                     # download Galmuri and build
+python font/korean.py --galmuri x.ttf     # build from a file already here
+```
+
+It covers the 2,350 syllables of KS X 1001 and the 51 single letters. Hangul has
+11,172, and the rest hardly occur in Korean text. If a translation does use one,
+`test/font_glyph_coverage_test.dart` fails and names it; add it to `SYLLABLES`
+and build again.
+
+**It is not public domain.** Galmuri is under the SIL Open Font License 1.1, and
+so is any font made from it.
 
 ## Notes for anyone reusing this
 
