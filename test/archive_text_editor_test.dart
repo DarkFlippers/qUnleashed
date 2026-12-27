@@ -593,25 +593,27 @@ void main() {
       await _closeEditor(tester);
     });
 
-    testWidgets('a cancelled save changes nothing', (tester) async {
-      await _openOver(
-        tester,
-        TextEditorPage(
-          localPath: _tempFile('demo.txt', held).path,
-          onSave: (_) async => null,
-        ),
-      );
+    TextEditorPage cancelled() => TextEditorPage(
+      localPath: _tempFile('demo.txt', held).path,
+      onSave: (_) async => null,
+    );
+
+    testWidgets('a cancelled save leaves the old text safe', (tester) async {
+      await _openOver(tester, cancelled());
       _type(tester, 'three');
       await _save(tester);
       _type(tester, held);
-      await tester.pump();
-      expect(
-        tester.widget<PopScope>(find.byType(PopScope).last).canPop,
-        isTrue,
-        reason: 'the old text is back, and nothing replaced it',
-      );
+      await _back(tester);
+      expect(_question, findsNothing);
+      expect(find.byType(TextEditorPage), findsNothing);
 
-      // As hex the document knows nothing of the typed text.
+      await _closeEditor(tester);
+    });
+
+    testWidgets('a cancelled save in hex does not forget the typed text', (
+      tester,
+    ) async {
+      await _openOver(tester, cancelled());
       _type(tester, 'three');
       await _showAs(tester, asHex);
       await _save(tester);
