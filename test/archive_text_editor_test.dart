@@ -818,6 +818,8 @@ void main() {
       tester,
     ) async {
       final (sent, results) = await saving(tester);
+      await _back(tester);
+      await _answer(tester, l10nGlobal.keyDictsStay);
       final navigator = tester.state<NavigatorState>(find.byType(Navigator));
       unawaited(
         navigator.push(
