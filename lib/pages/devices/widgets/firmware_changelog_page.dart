@@ -1,6 +1,7 @@
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../../../services/connection/link_service.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../components/config.dart';
 import '../../../services/logging.dart';
@@ -25,6 +26,7 @@ class FirmwareChangelogPage extends StatefulWidget {
     required this.selectedChannelId,
     required this.selectedVariant,
     required this.client,
+    required this.links,
     @visibleForTesting this.renderHtml,
   });
 
@@ -38,6 +40,9 @@ class FirmwareChangelogPage extends StatefulWidget {
   final String selectedChannelId;
   final UnleashedVariant selectedVariant;
   final FlipperClient client;
+
+  /// For the install button: see [FirmwareUpdateButton.links].
+  final LinkService links;
 
   /// Stands in for the markdown-to-HTML pass.
   ///
@@ -158,6 +163,7 @@ class _FirmwareChangelogPageState extends State<FirmwareChangelogPage> {
                 selectedChannelId: widget.selectedChannelId,
                 selectedVariant: widget.selectedVariant,
                 client: widget.client,
+                links: widget.links,
               ),
             ),
           ],

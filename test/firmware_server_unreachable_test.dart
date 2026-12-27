@@ -16,6 +16,7 @@ import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/http/app_http.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:qunleashed/theme/theme.dart';
@@ -210,7 +211,11 @@ void main() {
     Future<void> pumpCard(WidgetTester tester) async {
       await tester.pumpWidget(
         wrapWithDevice(
-          const FirmwareCard(deviceVersion: '0.9.0', deviceInfo: {}),
+          FirmwareCard(
+            deviceVersion: '0.9.0',
+            deviceInfo: const {},
+            links: LinkService.instance,
+          ),
           device,
         ),
       );
@@ -453,6 +458,7 @@ void main() {
         selectedChannelId: 'release',
         selectedVariant: UnleashedVariant.extraPacks,
         client: client,
+        links: LinkService.instance,
         onRetry: onRetry,
         install: install,
       ),

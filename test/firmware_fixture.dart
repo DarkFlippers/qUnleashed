@@ -304,6 +304,9 @@ class FakeFlipperClient with FlipperRpcFake implements FlipperClient {
     _info.add(info);
   }
 
+  /// What a new session starts with: nothing said yet.
+  void forgetInfo() => _watchSnapshot.clear();
+
   @override
   Map<String, String> get deviceInfoWatchSnapshot =>
       Map.unmodifiable(_watchSnapshot);

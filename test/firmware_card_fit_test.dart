@@ -40,6 +40,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_card.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 
 import 'firmware_fixture.dart';
 import 'view_size.dart';
@@ -121,7 +122,11 @@ void main() {
             data: MediaQuery.of(context)
                 .copyWith(textScaler: TextScaler.linear(scale)),
             child: SingleChildScrollView(
-              child: FirmwareCard(deviceVersion: '1.0.0', deviceInfo: const {}),
+              child: FirmwareCard(
+                deviceVersion: '1.0.0',
+                deviceInfo: const {},
+                links: LinkService.instance,
+              ),
             ),
           ),
         ),
