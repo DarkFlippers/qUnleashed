@@ -18,7 +18,7 @@ import 'package:qunleashed/components/path.dart';
 import 'package:qunleashed/pages/archive/browser/controller.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
 import 'package:qunleashed/pages/archive/browser/widgets/file_table.dart';
-import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
+import 'package:qunleashed/components/file_drop_region.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';

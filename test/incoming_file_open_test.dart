@@ -39,6 +39,11 @@ void main() {
     recordKeptLines();
     phone = FakePhone();
     cache = io.Directory.systemTemp.createTempSync('qunleashed_incoming');
+    // The firmware card's drop region starts the drag-and-drop plugin, which
+    // first asks the engine for a handle - a call this file's real async
+    // (`runUntil`, `runTurns`) lets fail, and the throw lands in whichever
+    // test is running. Held unanswered here, as the page tests do.
+    holdDragAndDropPlugin();
   });
   tearDown(() {
     if (cache.existsSync()) cache.deleteSync(recursive: true);

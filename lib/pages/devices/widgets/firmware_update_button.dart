@@ -6,6 +6,7 @@ import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../components/config.dart';
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/path.dart';
 import '../../../theme/theme.dart';
 import '../../../components/notification.dart';
 import '../../../components/progress_button.dart';
@@ -30,6 +31,8 @@ class FirmwareUpdateButton extends StatefulWidget {
     required this.selectedVariant,
     required this.client,
     this.onRetry,
+    this.localFile,
+    this.onPick,
     @visibleForTesting this.install,
   });
 
@@ -56,6 +59,27 @@ class FirmwareUpdateButton extends StatefulWidget {
   /// the button is a disabled CAN'T CHECK. Either way the link under it
   /// installs from a file.
   final Future<void> Function()? onRetry;
+
+  /// The path of the archive this card installs - dropped onto it, or picked
+  /// with the button's own picker and handed back up through [onPick] - when
+  /// there is one.
+  ///
+  /// The card owns this state and hands it down: a file the user put here is
+  /// their answer to "which archive", whatever the selected channel says, so
+  /// the button installs *this* file rather than the channel's build. Null
+  /// until something is dropped or picked, and cleared when the carousel moves
+  /// to another firmware - see `FirmwareCard`.
+  final String? localFile;
+
+  /// The picker's answer, up from the button's own state: called with the
+  /// path a pick returned, for the card to hold as [localFile].
+  ///
+  /// The button redraws as INSTALL under that file's name, and the next press
+  /// installs it - the picker path is two presses by design, so the button
+  /// says what it will flash before it flashes it. Null installs a pick at
+  /// once, as it always did: the changelog page, which snapshots the card's
+  /// state, and the tests that press this button directly.
+  final void Function(String path)? onPick;
 
   /// Stands in for [FirmwareInstaller.install].
   ///
@@ -340,8 +364,10 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
   /// server back, should still be on the channel the user had. #627.
   Future<void> _installFromFile() => _onPressed(fromFile: true);
 
-  /// Starts the install: from a picked archive on the custom channel or when
-  /// [fromFile] says so, otherwise the selected channel's build.
+  /// Starts the install: from the card's local file - dropped onto it or
+  /// picked through the button's own picker - when it carries one, from a
+  /// picked archive on the custom channel or when [fromFile] says so,
+  /// otherwise the selected channel's build.
   Future<void> _startUpdate({bool fromFile = false}) async {
     if (!widget.client.isConnected && !_dfuPresent) {
       QNotification.show(
@@ -358,7 +384,13 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
     final device = _dfuOnly ? DeviceScope.notifierOf(context) : null;
 
     final FirmwareSource source;
-    if (_isCustom || fromFile) {
+    if (widget.localFile case final local?) {
+      // The file is on disk already, and the selected channel is not what it
+      // installs - a file the user put on this card is the answer, whatever
+      // the channel says. The drop skipped the picker on purpose; a pick
+      // arrived here through a press of its own, and this is the press after.
+      source = LocalFirmwareSource(local);
+    } else if (_isCustom || fromFile) {
       final PlatformFile? file;
       try {
         final start = await pickerStart(PickerPlace.firmware);
@@ -429,6 +461,16 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
           '[Firmware] an archive was chosen but the button was gone before the '
           'flash could start; nothing was written',
         );
+        return;
+      }
+      // Up to the card, when it is there to hold it: the card redraws this
+      // button as INSTALL under the file's name, and the press after installs
+      // it - so the pick answers "which archive" before the flash does. Two
+      // presses on this path, by design. Without one the pick installs at
+      // once, as it always did.
+      final onPick = widget.onPick;
+      if (onPick != null) {
+        onPick(picked);
         return;
       }
       source = LocalFirmwareSource(picked);
@@ -717,6 +759,22 @@ class _FirmwareUpdateButtonState extends State<FirmwareUpdateButton> {
         color: _inactiveColor,
         description: description ?? l10n.fwuDescConnect,
         enabled: false,
+      );
+    }
+
+    if (widget.localFile case final local?) {
+      // Before the custom channel's branch, because the file overrides it:
+      // the archive on disk is the answer, and the channel selection - which
+      // a drop or a pick must not move, it is remembered across launches - is
+      // not what this press installs. The name shown is the file's, never the
+      // path: the description is the one thing that says what will be flashed.
+      return _ResolvedButtonState(
+        label: l10n.fwuLabelInstall,
+        color: _activeColor,
+        description:
+            description ??
+            l10n.fwuDescLocalFile(basename(local.replaceAll(r'\', '/'))),
+        enabled: true,
       );
     }
 

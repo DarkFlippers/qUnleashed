@@ -39,7 +39,7 @@ import 'widgets/file_table.dart';
 import 'widgets/replace_dialog.dart';
 import 'widgets/transfer_bar.dart';
 import '../widgets/drag_source.dart';
-import '../widgets/drop_region.dart';
+import '../../../components/file_drop_region.dart';
 import '../widgets/actions_sheet.dart';
 import '../../../components/filelist/empty_view.dart';
 import '../../../components/dialogs/connection.dart';

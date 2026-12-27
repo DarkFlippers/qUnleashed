@@ -16,7 +16,7 @@ import 'package:flipperlib/flipperlib.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/browser/page.dart';
-import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
+import 'package:qunleashed/components/file_drop_region.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 

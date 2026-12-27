@@ -5,13 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
 
-import '../../../components/path.dart';
-import '../../../services/guarded.dart';
-import '../../../services/logging.dart';
-import '../../../services/storage/paths.dart';
-import '../../../theme/theme.dart';
+import '../pages/archive/widgets/drag_source.dart';
+import '../services/guarded.dart';
+import '../services/logging.dart';
+import '../services/storage/paths.dart';
+import '../theme/theme.dart';
 import 'drag_and_drop_gate.dart';
-import 'drag_source.dart';
+import 'path.dart';
 
 /// Accepts files dragged in from other applications and hands them over as
 /// local paths: a dropped path as it is, anything else written to a scratch
@@ -19,12 +19,17 @@ import 'drag_source.dart';
 class FileDropRegion extends StatefulWidget {
   const FileDropRegion({
     super.key,
-    required this.label,
+    this.label,
     required this.onFiles,
     required this.child,
+    this.overlayMargin = const EdgeInsets.all(3),
+    this.overlayRadius = 6,
   });
 
-  final String label;
+  /// The overlay's text, under its icon. Null draws the frame alone - for a
+  /// child dense enough that a centred icon and label would cover it, whose
+  /// consumer passes the shape parameters below and gets the outline only.
+  final String? label;
 
   /// The dropped files that could be read, and how many could not - read,
   /// or saved to the scratch folder. The callback this widget had when the
@@ -32,6 +37,18 @@ class FileDropRegion extends StatefulWidget {
   /// they are read: it knows the folder they were dropped in.
   final void Function(List<String> localPaths, int unreadable) onFiles;
   final Widget child;
+
+  /// How far the overlay is inset from the region's bounds, and how round its
+  /// corners are - so the feedback traces the shape of the thing it sits on
+  /// rather than the region's own rectangle.
+  ///
+  /// The defaults fit the archive page, whose body is the whole screen and
+  /// wants a frame slightly inside it. The firmware card passes `FlipperPageCard`'s
+  /// own margin and radius, so the outline traces the visible card - and the
+  /// region's bounds include the card's horizontal margin, which would put a
+  /// zero-inset frame 14 px wide of it.
+  final EdgeInsets overlayMargin;
+  final double overlayRadius;
 
   @override
   State<FileDropRegion> createState() => _FileDropRegionState();
@@ -185,42 +202,48 @@ class _FileDropRegionState extends State<FileDropRegion> {
 
   Widget _frame(BuildContext context) {
     final colors = context.appColors;
+    final label = widget.label;
     return Positioned.fill(
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: _over ? 1 : 0,
           duration: const Duration(milliseconds: 120),
           child: Container(
-            margin: const EdgeInsets.all(3),
+            margin: widget.overlayMargin,
             decoration: BoxDecoration(
               color: colors.accent.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(widget.overlayRadius),
               border: Border.all(color: colors.accent, width: 2),
             ),
             alignment: Alignment.center,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.file_download_outlined,
-                  size: 44,
-                  color: colors.accent,
-                ),
-                const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text(
-                    widget.label,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colors.textPrimary,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
+            // Frame alone when there is no label: the tint and the traced
+            // outline are the whole signal, and a centred icon and label
+            // would cover a child as dense as the firmware card's.
+            child: label == null
+                ? null
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.file_download_outlined,
+                        size: 44,
+                        color: colors.accent,
+                      ),
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),

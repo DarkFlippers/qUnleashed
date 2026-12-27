@@ -1,6 +1,8 @@
+import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
 import '../../../components/choice_row.dart';
+import '../../../components/file_drop_region.dart';
 import '../../../services/localization/l10n.dart';
 import '../../../services/logging.dart';
 import '../../../services/notifications/push_intent.dart';
@@ -11,6 +13,8 @@ import 'page_card.dart';
 import '../controllers/firmware.dart';
 import '../device_scope.dart';
 import '../firmware/directory.dart';
+import '../firmware/source.dart';
+import '../firmware/update_state.dart';
 import 'firmware_changelog_page.dart';
 import 'firmware_update_button.dart';
 
@@ -19,10 +23,22 @@ class FirmwareCard extends StatefulWidget {
     super.key,
     required this.deviceVersion,
     required this.deviceInfo,
+    @visibleForTesting this.install,
   });
 
   final String? deviceVersion;
   final Map<String, String> deviceInfo;
+
+  /// Stands in for the install [FirmwareUpdateButton] would run, on the card
+  /// too: the dropped-file test presses the card's own button, and that press
+  /// reaches the installer's seam here first.
+  @visibleForTesting
+  final Future<UpdateState> Function({
+    required FirmwareSource source,
+    required FlipperClient client,
+    required void Function(UpdateState) onState,
+  })?
+  install;
 
   @override
   State<FirmwareCard> createState() => _FirmwareCardState();
@@ -35,6 +51,17 @@ class _FirmwareCardState extends State<FirmwareCard> {
 
   int _page = 0;
   FirmwareEntry? _pendingChangelog;
+
+  /// The archive this card installs - dropped onto it, or picked with the
+  /// button's own picker and handed back up - for [FirmwareUpdateButton] to
+  /// flash, whatever the selected channel says: a file the user put here *is*
+  /// the answer to "which archive".
+  ///
+  /// Held here rather than in the button or the tracker: it is the card's
+  /// state, like the page, and the button is rebuilt under a new key when the
+  /// page or channel moves - a field of its own would not survive that, and
+  /// this one is handed down on every rebuild instead.
+  String? _localFile;
 
   /// Whether the theme's active firmware is one this card can show.
   ///
@@ -227,6 +254,10 @@ class _FirmwareCardState extends State<FirmwareCard> {
   /// animation is already running.
   void _followPage(int index) {
     final entry = _fw.config.firmwares[index];
+    // A file dropped or picked for one firmware is not an answer for the
+    // next, and the button is keyed on the entry: moving the carousel takes
+    // the file with it, back to the channel's own build.
+    _localFile = null;
     _themeController.setActiveFirmware(entry);
     _fw.ensureDirectory(entry);
   }
@@ -257,6 +288,38 @@ class _FirmwareCardState extends State<FirmwareCard> {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
     );
+  }
+
+  /// Takes the first readable file of a drop onto the card and holds it as
+  /// this card's file, for the update button to install whatever the channel
+  /// says.
+  ///
+  /// The first, because a card flashes one archive at a time and a drop that
+  /// carries more than one is answering a question nobody asked. Unreadable
+  /// files are counted and logged item by item inside [FileDropRegion];
+  /// there is nothing here to report when all of them were unreadable - the
+  /// button keeps showing the channel's own build, which is the truth.
+  ///
+  /// The channel moves to the custom one first - the very code the dropdown's
+  /// own `onChanged` runs for a hand-picked "Custom": the dropdown then says
+  /// Custom, and the variant row goes away with it, because
+  /// `_supportsVariantSelection` answers nothing for a channel that is not
+  /// the server's. A file is the answer to "which archive", and the custom
+  /// channel is the card saying so in its own controls, not only in its
+  /// button. The drop skips the picker the custom channel opens by hand -
+  /// the file is already in hand - so the press that follows installs it
+  /// straight away.
+  void _onDropFiles(FirmwareEntry entry, List<String> paths, int unreadable) {
+    if (paths.isEmpty) return;
+    _fw.setChannel(entry, kCustomFirmwareChannelId);
+    _onPickedFile(paths.first);
+  }
+
+  /// The button's picker's answer, up from it: the same state a drop fills,
+  /// so the button redraws as INSTALL under the file's name and the next
+  /// press installs it, whatever the channel says.
+  void _onPickedFile(String path) {
+    setState(() => _localFile = path);
   }
 
   void _openChangelog(FirmwareEntry entry, FirmwareVersion version) {
@@ -306,51 +369,68 @@ class _FirmwareCardState extends State<FirmwareCard> {
     final latestFirmware = _fw.latestFirmwareFor(entry);
     final hasChangelog = latestFirmware?.changelog.trim().isNotEmpty ?? false;
 
-    return FlipperPageCard(
-      title: context.l10n.firmwareUpdateTitle,
-      // `trailingValue`, not `trailing`: this chip is text in a border, so it
-      // grows with the text scale while the card's width does not, and in the
-      // pinned slot it took the title's room and then ran the header off the
-      // right edge. `page_card.dart` has both slots' contracts. #474
-      trailingValue: hasChangelog
-          ? _WhatsNewButton(
-              onTap: () {
-                if (latestFirmware != null) {
-                  _openChangelog(entry, latestFirmware);
-                }
-              },
-            )
-          : null,
-      child: Column(
-        children: [
-          if (config.isSingle) _slide(entry) else _carousel(config),
-          _FirmwareControls(
-            entry: entry,
-            fetchState: fetchState,
-            channelId: _fw.selectedChannelId(entry),
-            channels: _fw.channelsFor(entry),
-            variant: _fw.selectedVariant(entry),
-            showVariant: _fw.hasVariants(entry),
-            onChannelChanged: (channelId) => _fw.setChannel(entry, channelId),
-            onVariantChanged: (variant) => _fw.setVariant(entry, variant),
-          ),
-          FirmwareUpdateButton(
-            key: ValueKey(
-              '${entry.shortName}:${_fw.selectedChannelId(entry)}:'
-              '${_fw.selectedVariant(entry).name}:${latestVersion ?? ''}:'
-              '${widget.deviceVersion ?? ''}',
+    return FileDropRegion(
+      // No label: the frame traces the card's own shape and the tint inside it
+      // is the whole signal. A centred icon and label would cover a card this
+      // dense - the archive page's body, a whole screen, is the one place they
+      // belong.
+      label: null,
+      onFiles: (paths, unreadable) => _onDropFiles(entry, paths, unreadable),
+      overlayMargin: const EdgeInsets.symmetric(horizontal: 14),
+      overlayRadius: 10,
+      child: FlipperPageCard(
+        title: context.l10n.firmwareUpdateTitle,
+        // `trailingValue`, not `trailing`: this chip is text in a border, so it
+        // grows with the text scale while the card's width does not, and in the
+        // pinned slot it took the title's room and then ran the header off the
+        // right edge. `page_card.dart` has both slots' contracts. #474
+        trailingValue: hasChangelog
+            ? _WhatsNewButton(
+                onTap: () {
+                  if (latestFirmware != null) {
+                    _openChangelog(entry, latestFirmware);
+                  }
+                },
+              )
+            : null,
+        child: Column(
+          children: [
+            if (config.isSingle) _slide(entry) else _carousel(config),
+            _FirmwareControls(
+              entry: entry,
+              fetchState: fetchState,
+              channelId: _fw.selectedChannelId(entry),
+              channels: _fw.channelsFor(entry),
+              variant: _fw.selectedVariant(entry),
+              showVariant: _fw.hasVariants(entry),
+              onChannelChanged: (channelId) => _fw.setChannel(entry, channelId),
+              onVariantChanged: (variant) => _fw.setVariant(entry, variant),
             ),
-            entry: entry,
-            fetchState: fetchState,
-            latestVersion: latestVersion,
-            deviceVersion: widget.deviceVersion,
-            deviceInfo: widget.deviceInfo,
-            selectedChannelId: _fw.selectedChannelId(entry),
-            selectedVariant: _fw.selectedVariant(entry),
-            client: client,
-            onRetry: () => _fw.retryDirectory(entry),
-          ),
-        ],
+            FirmwareUpdateButton(
+              key: ValueKey(
+                '${entry.shortName}:${_fw.selectedChannelId(entry)}:'
+                '${_fw.selectedVariant(entry).name}:${latestVersion ?? ''}:'
+                '${widget.deviceVersion ?? ''}',
+              ),
+              entry: entry,
+              fetchState: fetchState,
+              latestVersion: latestVersion,
+              deviceVersion: widget.deviceVersion,
+              deviceInfo: widget.deviceInfo,
+              selectedChannelId: _fw.selectedChannelId(entry),
+              selectedVariant: _fw.selectedVariant(entry),
+              client: client,
+              onRetry: () => _fw.retryDirectory(entry),
+              localFile: _localFile,
+              onPick: _onPickedFile,
+              // The seam crosses a file boundary, which is all this ignore
+              // covers: the card forwards what its own constructor received,
+              // and only a test ever sets it.
+              // ignore: invalid_use_of_visible_for_testing_member
+              install: widget.install,
+            ),
+          ],
+        ),
       ),
     );
   }

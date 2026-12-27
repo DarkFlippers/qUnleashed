@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:super_native_extensions/raw_drag_drop.dart' as raw;
 
-import '../../../services/guarded.dart';
+import '../../services/guarded.dart';
 
 /// Builds [child] inside [wrap] when files can be dragged into and out of
 /// the app on this machine, and [child] alone until that is known and when

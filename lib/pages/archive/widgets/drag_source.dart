@@ -19,7 +19,7 @@ import '../../../services/storage/paths.dart';
 import '../../../theme/theme.dart';
 import '../browser/controller.dart';
 import '../browser/widgets/file_row.dart';
-import 'drag_and_drop_gate.dart';
+import '../../../components/drag_and_drop_gate.dart';
 
 /// Produces the bytes of a dragged file once a receiver asks for them.
 /// [progress] is the receiver's, when it shows one.

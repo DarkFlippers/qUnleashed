@@ -14,7 +14,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qunleashed/pages/archive/widgets/drop_region.dart';
+import 'package:qunleashed/components/file_drop_region.dart';
 import 'package:qunleashed/theme/theme.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 import 'package:super_drag_and_drop/super_drag_and_drop.dart';
@@ -210,5 +210,38 @@ void main() {
 
     expect(handed.single.$1, [readable.toFilePath()]);
     expect(later, isEmpty);
+  });
+
+  testWidgets('draws the frame alone, in the shape its consumer passes', (
+    tester,
+  ) async {
+    // The firmware card draws the frame alone - no centred icon and label,
+    // which would cover a card this dense - and traces the card's own shape
+    // with overlayMargin and overlayRadius, so the outline lands on the
+    // visible card rather than the region's bounds. The defaults stay the
+    // archive page's: a frame slightly inside a screen-sized body, with its
+    // label.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(Brightness.dark, const Color(0xFFCC241D)),
+        home: FileDropRegion(
+          label: null,
+          onFiles: (paths, unreadable) {},
+          overlayMargin: const EdgeInsets.symmetric(horizontal: 14),
+          overlayRadius: 10,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    final frame = tester.widget<Container>(find.byType(Container));
+    expect(frame.margin, const EdgeInsets.symmetric(horizontal: 14));
+    expect(
+      (frame.decoration as BoxDecoration).borderRadius,
+      BorderRadius.circular(10),
+    );
+    // Frame alone: the tint and the traced outline are the whole signal.
+    expect(find.byType(Icon), findsNothing);
+    expect(find.byType(Text), findsNothing);
   });
 }

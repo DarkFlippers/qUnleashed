@@ -2791,6 +2791,17 @@
     "description": "Explanation when a hand-picked archive will be installed."
   },
 
+  "fwuDescLocalFile": "Install {name}, the file chosen for this card",
+  "@fwuDescLocalFile": {
+    "description": "Explanation under the update button while a file the user dropped onto, or picked for, the firmware card is the one it will install, whatever the selected channel says. {name} is the file's name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "update.tgz"
+      }
+    }
+  },
+
   "fwuDescCantCheck": "The update server didn''t answer.",
   "@fwuDescCantCheck": {
     "description": "Explanation under NO UPDATE when the latest check with the update server failed, so the comparison was made against the list of versions fetched earlier."

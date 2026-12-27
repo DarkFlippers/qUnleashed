@@ -17,7 +17,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/components/icon.dart';
 import 'package:qunleashed/components/notification.dart';
-import 'package:qunleashed/pages/archive/widgets/drag_and_drop_gate.dart';
+import 'package:qunleashed/components/drag_and_drop_gate.dart';
 import 'package:qunleashed/services/connection/known_devices.dart';
 import 'package:qunleashed/services/logging.dart';
 import 'package:qunleashed/services/storage/documents_root.dart';
