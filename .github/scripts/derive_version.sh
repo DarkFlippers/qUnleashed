@@ -192,6 +192,8 @@ if ! published_tags="$(git -C "$repo_root" tag --list)"; then
   echo "::error::Could not read the tags, so the published-version guard cannot run. Use fetch-depth: 0." >&2
   exit 1
 fi
+# `|| exit`, because bash 3.2 reads a here-string through a temp file, and does
+# not stop when it cannot write one: the guard would be skipped.
 while IFS= read -r published; do
   [[ -z "$published" ]] && continue
   [[ "$published" == "$tag" ]] && continue
@@ -199,7 +201,7 @@ while IFS= read -r published; do
     echo "::error::Version $version_name has already been published as $published. Open the next cycle by bumping pubspec.yaml." >&2
     exit 1
   fi
-done <<< "$published_tags"
+done <<< "$published_tags" || exit
 
 # --- the build number is a counter, and means nothing else -------------------
 #
@@ -405,24 +407,27 @@ else
   sentry_release="qunleashed@$version_name-$channel+$version_code"
 fi
 
-{
-  echo "QUNLEASHED_VERSION_NAME=$version_name"
-  echo "QUNLEASHED_ASSET_VERSION=$asset_version"
-  echo "QUNLEASHED_VERSION_CODE=$version_code"
-  echo "QUNLEASHED_CHANNEL=$channel"
-  echo "SENTRY_RELEASE=$sentry_release"
-  echo "QUNLEASHED_FLUTTER_BUILD_ARGS=${args[*]}"
-} >> "$GITHUB_ENV"
+# One command and not a `{ … } >>` block: on macOS' bash 3.2 `set -e` does not
+# act on a block whose file cannot be opened, and the build would go on without
+# any of these.
+printf '%s\n' \
+  "QUNLEASHED_VERSION_NAME=$version_name" \
+  "QUNLEASHED_ASSET_VERSION=$asset_version" \
+  "QUNLEASHED_VERSION_CODE=$version_code" \
+  "QUNLEASHED_CHANNEL=$channel" \
+  "SENTRY_RELEASE=$sentry_release" \
+  "QUNLEASHED_FLUTTER_BUILD_ARGS=${args[*]}" \
+  >> "$GITHUB_ENV"
 
 # Also published as a step output so a later job can reuse the version without
 # re-deriving it from its own checkout of this script.
 if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-  {
-    echo "version_name=$version_name"
-    echo "version_code=$version_code"
-    echo "channel=$channel"
-    echo "sentry_release=$sentry_release"
-  } >> "$GITHUB_OUTPUT"
+  printf '%s\n' \
+    "version_name=$version_name" \
+    "version_code=$version_code" \
+    "channel=$channel" \
+    "sentry_release=$sentry_release" \
+    >> "$GITHUB_OUTPUT"
 fi
 
 echo "Version name: $version_name" >&2
