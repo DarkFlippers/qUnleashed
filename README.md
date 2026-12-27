@@ -97,7 +97,7 @@ qUnleashed keeps the familiar companion-app workflows from the original Flipper 
 ### Archive
 
 - **Local-first per-device archive** with synced, remote-only, local-only and deleted states, favorites, restore actions and local/remote deletion.
-- **Categories.** Sub-GHz, Wardriving (including autosaves), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
+- **Categories.** Sub-GHz, Wardriving (autosaves and your own folders), RFID 125, NFC, Infrared, iButton, Bad USB and JavaScript files.
 - **Launch from the app.** Saved keys can be emulated/launched on the connected Flipper straight from the archive — NFC, RFID and iButton via RPC emulation, Sub-GHz, Infrared, Bad USB and JavaScript via the matching Flipper app.
 - **Editing and sharing.** Built-in text editor with Flipper file-format syntax highlighting, plus sharing of remote files.
 - **File Manager.** Browse both `/ext` and `/int`, hidden-file visibility, folder creation, rename, delete, download, upload and direct text editing.

@@ -204,14 +204,6 @@ class ArchiveStorage {
           cat,
           flipperDir: dir,
         ).create(recursive: true);
-        for (final sub in cat.subDirs) {
-          await categoryDir(
-            deviceName,
-            cat,
-            flipperDir: dir,
-            subFolder: sub,
-          ).create(recursive: true);
-        }
       }
     }
   }
@@ -362,37 +354,25 @@ class ArchiveStorage {
     String deviceName,
     ArchiveCategory cat,
     String flipperDir, {
-    bool? includeSubfolders,
+    bool includeSubfolders = true,
   }) async {
-    if (includeSubfolders ?? cat.recursiveSearch) {
-      return _listCategoryRecursive(deviceName, cat, flipperDir);
-    }
+    final root = categoryDir(deviceName, cat, flipperDir: flipperDir);
+    if (!await root.exists()) return const [];
     final out = <LocalKeyEntry>[];
-    out.addAll(
-      await _listCategory(
-        deviceName,
-        cat,
-        flipperDir: flipperDir,
-        subFolder: '',
-      ),
+    await _walkDir(
+      root,
+      cat,
+      flipperDir,
+      out,
+      relPath: '',
+      includeSubfolders: includeSubfolders,
     );
-    if (includeSubfolders == false) return out;
-    for (final sub in cat.subDirs) {
-      out.addAll(
-        await _listCategory(
-          deviceName,
-          cat,
-          flipperDir: flipperDir,
-          subFolder: sub,
-        ),
-      );
-    }
     return out;
   }
 
   Future<List<LocalKeyEntry>> listAll(
     String deviceName, {
-    bool? includeSubfolders,
+    bool includeSubfolders = true,
   }) async {
     await resolveRootDir();
     final out = <LocalKeyEntry>[];
@@ -411,31 +391,30 @@ class ArchiveStorage {
     return out;
   }
 
-  Future<List<LocalKeyEntry>> _listCategoryRecursive(
-    String deviceName,
-    ArchiveCategory cat,
-    String flipperDir,
-  ) async {
-    final root = categoryDir(deviceName, cat, flipperDir: flipperDir);
-    if (!await root.exists()) return const [];
-    final out = <LocalKeyEntry>[];
-    await _walkDir(root, cat, flipperDir, out, relPath: '');
-    return out;
-  }
-
   Future<void> _walkDir(
     io.Directory dir,
     ArchiveCategory cat,
     String flipperDir,
     List<LocalKeyEntry> out, {
     required String relPath,
+    required bool includeSubfolders,
   }) async {
     await for (final entity in dir.list(followLinks: false)) {
       final name = entity.uri.pathSegments.where((s) => s.isNotEmpty).last;
       if (entity is io.Directory) {
-        if (cat.isIgnoredSubDir(name)) continue;
         final childRelPath = relPath.isEmpty ? name : '$relPath/$name';
-        await _walkDir(entity, cat, flipperDir, out, relPath: childRelPath);
+        if (!includeSubfolders ||
+            ArchiveCategory.isIgnoredSubDir(flipperDir, childRelPath)) {
+          continue;
+        }
+        await _walkDir(
+          entity,
+          cat,
+          flipperDir,
+          out,
+          relPath: childRelPath,
+          includeSubfolders: includeSubfolders,
+        );
       } else if (entity is io.File) {
         final ext = cat.matchExtension(name);
         if (ext == null) continue;
@@ -456,44 +435,6 @@ class ArchiveStorage {
         );
       }
     }
-  }
-
-  Future<List<LocalKeyEntry>> _listCategory(
-    String deviceName,
-    ArchiveCategory cat, {
-    required String flipperDir,
-    required String subFolder,
-  }) async {
-    final dir = categoryDir(
-      deviceName,
-      cat,
-      flipperDir: flipperDir,
-      subFolder: subFolder,
-    );
-    if (!await dir.exists()) return const [];
-    final out = <LocalKeyEntry>[];
-    await for (final entity in dir.list(followLinks: false)) {
-      if (entity is! io.File) continue;
-      final base = entity.uri.pathSegments.last;
-      final ext = cat.matchExtension(base);
-      if (ext == null) continue;
-      if (cat.isIgnoredFile(base)) continue;
-      final stat = await entity.stat();
-      final name = base.substring(0, base.length - ext.length - 1);
-      out.add(
-        LocalKeyEntry(
-          name: name,
-          category: cat,
-          extension: ext,
-          flipperDir: flipperDir,
-          subFolder: subFolder,
-          path: entity.path,
-          size: stat.size,
-          mtime: stat.modified,
-        ),
-      );
-    }
-    return out;
   }
 
   Future<io.File> saveBytes(

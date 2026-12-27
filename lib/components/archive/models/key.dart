@@ -84,7 +84,7 @@ class ArchiveKey {
   /// Unique within a device's archive, but not by this string alone: `subghz`
   /// and `wardriving` are separate categories whose dirs nest
   /// (`subghz/wardriving`), and what keeps their files apart in `_keys` is
-  /// `ignoredSubDirs: ['wardriving']` on `subghz` in `category.dart`.
+  /// that [ArchiveCategory.isIgnoredSubDir] leaves the one out of the other.
   String get id => archiveKeyId(
     flipperDir: flipperDir,
     name: name,
