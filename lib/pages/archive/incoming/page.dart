@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -96,22 +97,27 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     }
   }
 
-  Future<void> _upload(Uint8List bytes) => guarded(
-    '[IncomingFile] uploading',
-    () => _send(bytes),
-    onFailure: (e) => _say(
-      l10n.fmUploadFailedCount(1, failureReason(e)),
-      QNotificationType.error,
-    ),
-  );
+  /// Whether the Flipper has [bytes] now.
+  Future<bool> _upload(Uint8List bytes) async {
+    var sent = false;
+    await guarded(
+      '[IncomingFile] uploading',
+      () async => sent = await _send(bytes),
+      onFailure: (e) => _say(
+        l10n.fmUploadFailedCount(1, failureReason(e)),
+        QNotificationType.error,
+      ),
+    );
+    return sent;
+  }
 
-  Future<void> _send(Uint8List bytes) async {
+  Future<bool> _send(Uint8List bytes) async {
     if (!widget.client.isRpcReady) {
       await promptConnectDevice(context);
-      if (!mounted || !widget.client.isRpcReady) return;
+      if (!mounted || !widget.client.isRpcReady) return false;
     }
     final name = await nameForFlipper(context, widget.name);
-    if (name == null) return;
+    if (name == null) return false;
 
     // What is on screen, which need not be what is in the file. The upload
     // names the file after the local one, so this has a folder of its own. Not
@@ -121,16 +127,20 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
     try {
       final outgoing = io.File(pathJoin([folder.path, name]));
       await outgoing.writeAsBytes(bytes, flush: true);
-      if (mounted) await _sendFile(outgoing);
+      return mounted && await _sendFile(outgoing);
     } finally {
-      await guarded(
-        '[IncomingFile] deleting the temporary file of an upload',
-        () => folder.delete(recursive: true),
+      // Not waited for: until the editor has the answer, Back asks about text
+      // that is on the Flipper already.
+      unawaited(
+        guarded(
+          '[IncomingFile] deleting the temporary file of an upload',
+          () => folder.delete(recursive: true),
+        ),
       );
     }
   }
 
-  Future<void> _sendFile(io.File outgoing) async {
+  Future<bool> _sendFile(io.File outgoing) async {
     final folder = widget.category.remoteDir;
     final ask = ReplaceFilesDialog.resolver(context);
     var kept = false;
@@ -154,17 +164,19 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
       if (_files.cancelAcknowledged(e)) {
         _say(l10n.fmTransferCancelled, QNotificationType.warning);
       }
-      return;
+      return false;
     }
     if (result.failed > 0) {
       _say(
         l10n.fmUploadFailedCount(result.failed, _files.lastFailure ?? ''),
         QNotificationType.error,
       );
-    } else if (!kept) {
-      // Also when nothing was written, because the same file was there.
-      _say(l10n.incomingUploaded(folder), QNotificationType.good);
+      return false;
     }
+    if (kept) return false;
+    // Also when nothing was written, because the same file was there.
+    _say(l10n.incomingUploaded(folder), QNotificationType.good);
+    return true;
   }
 
   void _say(String message, QNotificationType type) {

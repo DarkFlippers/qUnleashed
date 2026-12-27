@@ -7263,6 +7263,11 @@
     "description": "Toast shown when saving failed."
   },
 
+  "editorLeaveMessage": "Your changes since the last save will be lost.",
+  "@editorLeaveMessage": {
+    "description": "Text of the dialog shown when the user goes back from the file editor with changes that are not saved. Its title is keyDictsLeaveTitle, its buttons are keyDictsLeave and keyDictsStay."
+  },
+
   "editorRun": "Run",
   "@editorRun": {
     "description": "Button that runs the edited script on the Flipper."

@@ -1,5 +1,6 @@
 import '../../../services/localization/l10n.dart';
 
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:typed_data';
@@ -9,8 +10,10 @@ import 'package:qunleashed/components/appbar.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/navigation.dart' show closeAbove;
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
+import '../../../services/guarded.dart';
 import '../../../services/logging.dart';
 import '../../../services/storage/overwrite.dart';
 import '../../../theme/theme.dart';
@@ -64,9 +67,9 @@ class TextEditorPage extends StatefulWidget {
   final String? Function()? onSaveFailureReason;
   final VoidCallback? onRun;
 
-  /// Sends what is on screen, saved or not, to the Flipper. Says itself how it
-  /// went, and never rejects.
-  final Future<void> Function(Uint8List bytes)? onUpload;
+  /// Sends what is on screen, saved or not, to the Flipper, and answers whether
+  /// it is there now. Says itself how it went, and never rejects.
+  final Future<bool> Function(Uint8List bytes)? onUpload;
 
   /// Drawn under the title bar: how an upload is going.
   final Widget? status;
@@ -91,6 +94,13 @@ class _TextEditorPageState extends State<TextEditorPage> {
   bool _saving = false;
   bool _uploading = false;
   String? _error;
+
+  /// There were unsaved changes when the document on screen was made: a switch
+  /// between text and hex makes a new one, which knows nothing of them.
+  bool _changedBefore = false;
+
+  /// The [_content] that was uploaded last.
+  Object? _uploaded;
 
   @override
   void initState() {
@@ -169,6 +179,45 @@ class _TextEditorPageState extends State<TextEditorPage> {
     }
   }
 
+  bool get _hasContent =>
+      _mode == EditorMode.hex ? _hexDoc != null : _doc != null;
+
+  /// Stands for what is on screen, and equals only itself, so it can be told
+  /// later whether something was typed since.
+  Object get _content => _mode == EditorMode.hex
+      ? (_hexDoc, _hexDoc!.version)
+      : _controller.codeLines;
+
+  /// Whether closing the page would lose something: what is on screen is
+  /// neither in the file nor, by an upload, on the Flipper.
+  bool get _unsaved {
+    if (!_hasContent) return false;
+    final modified = _mode == EditorMode.hex
+        ? _hexDoc!.isModified
+        : _doc!.isModified;
+    return (modified || _changedBefore) && _content != _uploaded;
+  }
+
+  /// Closes this page, with what may be open over it. Does nothing when it is
+  /// closing already: a plain `pop` would then close the page under it.
+  void _close([bool? saved]) {
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    if (route != null && closeAbove(navigator, route)) navigator.pop(saved);
+  }
+
+  Future<void> _askToLeave() async {
+    final l10n = context.l10n;
+    final leave = await QConfirmDialog.show(
+      context,
+      title: l10n.keyDictsLeaveTitle,
+      message: l10n.editorLeaveMessage,
+      confirmLabel: l10n.keyDictsLeave,
+      cancelLabel: l10n.keyDictsStay,
+    );
+    if (leave && mounted) _close();
+  }
+
   /// Switches between the text editor and the hex table, carrying the current
   /// content over.
   Future<void> _toggleMode() async {
@@ -190,6 +239,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
       if (!mounted) return;
       final decoded = text;
       setState(() {
+        _changedBefore = _unsaved;
         _disposeHex();
         _lineBreak = _lineBreakOf(decoded);
         _doc?.dispose();
@@ -201,6 +251,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
     }
     final bytes = utf8.encode(_controller.codeLines.asString(_lineBreak));
     setState(() {
+      _changedBefore = _unsaved;
       _find.close();
       _openHex(bytes);
     });
@@ -242,11 +293,10 @@ class _TextEditorPageState extends State<TextEditorPage> {
       : utf8.encode(_controller.codeLines.asString(_lineBreak));
 
   Future<void> _save() async {
-    final doc = _doc;
-    final hex = _hexDoc;
-    if (_mode == EditorMode.hex ? hex == null : doc == null) return;
+    if (!_hasContent) return;
     setState(() => _saving = true);
     final bytes = _bytes();
+    final content = _content;
     String? writeFailure;
     try {
       await Future(() => overwriteSync(io.File(widget.localPath), bytes));
@@ -260,13 +310,18 @@ class _TextEditorPageState extends State<TextEditorPage> {
     final onSave = widget.onSave;
     final ok = written && onSave != null ? await onSave(bytes) : written;
     if (!mounted) return;
+    // Sending the file can take seconds, and what was typed meanwhile is not in
+    // it.
+    final typedSince = _content != content;
     setState(() {
       _saving = false;
       if (ok != true) return;
+      _changedBefore = typedSince;
+      if (typedSince) return;
       if (_mode == EditorMode.hex) {
-        hex!.markSaved();
+        _hexDoc!.markSaved();
       } else {
-        doc!.markSaved(_controller.codeLines);
+        _doc!.markSaved(_controller.codeLines);
       }
     });
     if (ok == null) return;
@@ -282,20 +337,25 @@ class _TextEditorPageState extends State<TextEditorPage> {
       type: ok ? QNotificationType.good : QNotificationType.error,
     );
     // With an upload beside it, saving is not all there is to do here.
-    if (ok && widget.onUpload == null) Navigator.of(context).pop(true);
+    if (ok && !typedSince && widget.onUpload == null) _close(true);
   }
 
-  Future<void> _upload(Future<void> Function(Uint8List bytes) send) async {
+  Future<void> _upload(Future<bool> Function(Uint8List bytes) send) async {
+    final content = _content;
     setState(() => _uploading = true);
-    await send(_bytes());
-    if (mounted) setState(() => _uploading = false);
+    final sent = await send(_bytes());
+    if (!mounted) return;
+    setState(() {
+      _uploading = false;
+      if (sent) _uploaded = content;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final onUpload = widget.onUpload;
-    return Scaffold(
+    final page = Scaffold(
       backgroundColor: colors.background,
       appBar: QPageAppBar(
         client: DeviceScope.clientOf(context),
@@ -319,7 +379,9 @@ class _TextEditorPageState extends State<TextEditorPage> {
             tooltip: _mode == EditorMode.hex
                 ? context.l10n.hexShowAsText
                 : context.l10n.hexShowAsHex,
-            onPressed: (_loading || !_hasContent) ? null : _toggleMode,
+            onPressed: (_saving || _loading || !_hasContent)
+                ? null
+                : _toggleMode,
             icon: Icon(
               _mode == EditorMode.hex
                   ? Icons.notes_rounded
@@ -359,10 +421,20 @@ class _TextEditorPageState extends State<TextEditorPage> {
               ],
             ),
     );
+    // The builder is only for `canPop`, which changes as the user types.
+    return ListenableBuilder(
+      listenable: Listenable.merge([_doc, _hexDoc]),
+      builder: (context, child) => PopScope(
+        canPop: !_unsaved,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          unawaited(guarded('[TextEditor] asking to leave', _askToLeave));
+        },
+        child: child!,
+      ),
+      child: page,
+    );
   }
-
-  bool get _hasContent =>
-      _mode == EditorMode.hex ? _hexDoc != null : _doc != null;
 
   Widget _buildBody(QAppColors colors) {
     if (_loading) {

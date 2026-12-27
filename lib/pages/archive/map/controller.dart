@@ -15,6 +15,7 @@ import '../../../services/logging.dart';
 import '../../../services/rpc/gps/gps_responder.dart';
 import '../../../components/archive/parser.dart';
 import '../../../services/archive/storage.dart';
+import '../../../services/storage/overwrite.dart';
 import '../../../components/archive/category.dart';
 import '../../../components/archive/models/pin.dart';
 import 'data/settings.dart';
@@ -264,15 +265,17 @@ class MapToolController extends ChangeNotifier with WidgetsBindingObserver {
       final file = io.File(localPath);
       if (!await file.exists()) return false;
       final original = await file.readAsString();
-      final updated = _patchCoordinates(original, latitude, longitude);
-      await file.writeAsString(updated, flush: true);
+      final updated = utf8.encode(
+        _patchCoordinates(original, latitude, longitude),
+      );
+      overwriteSync(file, updated);
       if (remotePath != null && remotePath.isNotEmpty && _client.isConnected) {
         try {
           // The copy on the device belongs to the Flipper the file was opened
           // from, so the write goes back to that one.
           await _client.runTask(
             FlipperRequestPriority.background,
-            () => _client.storageWriteChunked(remotePath, utf8.encode(updated)),
+            () => _client.storageWriteChunked(remotePath, updated),
           );
         } catch (e) {
           // The copy on the phone has the new coordinates and the save

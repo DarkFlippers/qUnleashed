@@ -9,6 +9,7 @@ import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/pages/archive/map/controller.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
+import 'failing_file.dart';
 import 'kept_lines.dart';
 
 /// Moving a pin on the map, and what it says when only half of it moved.
@@ -154,6 +155,19 @@ void main() {
       expect(keptAbout(_remotePath), hasLength(1));
     });
   });
+
+  test(
+    'a disk without room leaves the capture as it was, and the Flipper too',
+    () async {
+      io.IOOverrides.global = FullDisk(local.path, room: _sub.length);
+      addTearDown(() => io.IOOverrides.global = null);
+      final client = _WritingFlipper();
+
+      expect(await move(client, remotePath: _remotePath), isFalse);
+      expect(local.readAsStringSync(), _sub);
+      expect(client.written, isEmpty);
+    },
+  );
 
   group('nothing to say', () {
     test('when the device took the write', () async {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show jsonEncode;
 import 'dart:io' as io;
 
@@ -6,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:qunleashed/pages/archive/editor/document.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
 import 'package:qunleashed/pages/archive/editor/find_panel.dart';
+import 'package:qunleashed/pages/archive/editor/hex/document.dart';
+import 'package:qunleashed/pages/archive/editor/hex/editor.dart';
 import 'package:qunleashed/pages/archive/editor/line_numbers.dart';
 import 'package:qunleashed/pages/archive/editor/page.dart';
 import 'package:qunleashed/pages/archive/editor/syntax.dart';
@@ -78,6 +81,58 @@ Future<void> _save(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+/// Opens [page] over another one, as the app does, so that it can be closed.
+/// What it closes with goes into the answer.
+Future<List<bool?>> _openOver(WidgetTester tester, Widget page) async {
+  final results = <bool?>[];
+  await _pumpEditor(
+    tester,
+    Builder(
+      builder: (context) => TextButton(
+        onPressed: () async => results.add(
+          await Navigator.of(context)
+              .push<bool>(MaterialPageRoute(builder: (_) => page)),
+        ),
+        child: const Text('open'),
+      ),
+    ),
+  );
+  await tester.tap(find.text('open'));
+  await _settle(tester);
+  expect(find.byType(TextEditorPage), findsOneWidget);
+  return results;
+}
+
+/// Long enough for a page or a dialog to come or go.
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(seconds: 1));
+  await tester.pump();
+}
+
+Future<void> _back(WidgetTester tester) async {
+  await tester.pageBack();
+  await _settle(tester);
+}
+
+final _question = find.text(l10nGlobal.keyDictsLeaveTitle);
+
+Future<void> _answer(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await _settle(tester);
+  expect(_question, findsNothing);
+}
+
+void _type(WidgetTester tester, String text) => _editor(tester).text = text;
+
+HexDocument _hex(WidgetTester tester) =>
+    tester.widget<HexEditor>(find.byType(HexEditor)).document;
+
+Future<void> _showAs(WidgetTester tester, IconData mode) async {
+  await tester.tap(find.byIcon(mode));
+  await _settle(tester);
+}
+
 void main() {
   group('EditorDocument', () {
     test('marks the lines that differ from the saved file', () {
@@ -123,7 +178,11 @@ void main() {
     test('marks nothing when a line is deleted', () {
       final doc = EditorDocument.fromText('a\nb\nc');
       doc.update(CodeLines.fromText('a\nc'));
-      expect(doc.isModified, isFalse);
+      expect(
+        [for (var i = 0; i < 2; i++) doc.isLineModified(i)],
+        [false, false],
+      );
+      expect(doc.isModified, isTrue, reason: 'the line is gone all the same');
     });
 
     test('markSaved clears the marks', () {
@@ -327,7 +386,7 @@ void main() {
       tester,
     ) async {
       final file = _tempFile('demo.txt', 'STRING hi\nENTER');
-      io.IOOverrides.global = _FullDisk(file.path, room: 20);
+      io.IOOverrides.global = FullDisk(file.path, room: 20);
       addTearDown(() => io.IOOverrides.global = null);
       await _pumpEditor(tester, TextEditorPage(localPath: file.path));
 
@@ -405,19 +464,240 @@ void main() {
       await _closeEditor(tester);
     });
   });
-}
 
-/// A disk with [room] bytes for the file at [path], and as much as there is for
-/// every other.
-final class _FullDisk extends io.IOOverrides {
-  _FullDisk(this.path, {required this.room});
+  group('closing', () {
+    const held = 'one\ntwo\n';
+    const asHex = Icons.data_array_rounded;
+    const asText = Icons.notes_rounded;
 
-  final String path;
-  final int room;
+    for (final (what, change, asks)
+        in <(String, FutureOr<void> Function(WidgetTester), bool)>[
+          ('nothing was changed', (_) {}, false),
+          ('text was typed', (t) => _type(t, 'one\ntwo\nthree'), true),
+          ('a line was deleted', (t) => _type(t, 'one\n'), true),
+          (
+            'a change was undone',
+            (t) {
+              _type(t, 'three');
+              _type(t, held);
+            },
+            false,
+          ),
+          ('it was only shown as hex', (t) => _showAs(t, asHex), false),
+          (
+            'typed text is shown as hex',
+            (t) async {
+              _type(t, 'three');
+              await t.pump();
+              await _showAs(t, asHex);
+            },
+            true,
+          ),
+          (
+            'a byte was changed',
+            (t) async {
+              await _showAs(t, asHex);
+              _hex(t).inputByte(0x41);
+            },
+            true,
+          ),
+          (
+            'a changed byte is shown as text',
+            (t) async {
+              await _showAs(t, asHex);
+              _hex(t).inputByte(0x41);
+              await t.pump();
+              await _showAs(t, asText);
+            },
+            true,
+          ),
+          (
+            'a changed byte was undone',
+            (t) async {
+              await _showAs(t, asHex);
+              _hex(t)
+                ..inputByte(0x41)
+                ..undo();
+            },
+            false,
+          ),
+        ]) {
+      testWidgets('${asks ? 'asks' : 'does not ask'} when $what', (
+        tester,
+      ) async {
+        final file = _tempFile('demo.txt', held);
+        await _openOver(tester, TextEditorPage(localPath: file.path));
+        await change(tester);
+        await tester.pump();
 
-  @override
-  io.File createFile(String path) {
-    final file = super.createFile(path);
-    return path == this.path ? FailingFile(file, room: room) : file;
-  }
+        await _back(tester);
+        if (asks) {
+          expect(_question, findsOneWidget);
+          await _answer(tester, l10nGlobal.keyDictsStay);
+          expect(find.byType(TextEditorPage), findsOneWidget);
+
+          await _back(tester);
+          await _answer(tester, l10nGlobal.keyDictsLeave);
+        }
+        expect(_question, findsNothing);
+        expect(find.byType(TextEditorPage), findsNothing);
+        expect(find.text('open'), findsOneWidget);
+        expect(file.readAsStringSync(), held);
+
+        await _closeEditor(tester);
+      });
+    }
+
+    testWidgets('asks after a save that failed', (tester) async {
+      final file = _tempFile('demo.txt', held);
+      await _openOver(
+        tester,
+        TextEditorPage(localPath: file.path, onSave: (_) async => false),
+      );
+      _type(tester, 'three');
+      await tester.pump();
+      await _save(tester);
+      await _back(tester);
+      expect(_question, findsOneWidget);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('does not ask after a save, until something is typed', (
+      tester,
+    ) async {
+      final file = _tempFile('demo.txt', held);
+      await _openOver(
+        tester,
+        // With an upload beside it the page stays open after a save.
+        TextEditorPage(localPath: file.path, onUpload: (_) async => false),
+      );
+      _type(tester, 'three');
+      await tester.pump();
+      await _showAs(tester, asHex);
+      await _save(tester);
+      _hex(tester).inputByte(0x41);
+      await tester.pump();
+      await _back(tester);
+      expect(_question, findsOneWidget);
+      await _answer(tester, l10nGlobal.keyDictsStay);
+
+      _hex(tester).undo();
+      await tester.pump();
+      await _back(tester);
+      expect(find.byType(TextEditorPage), findsNothing);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('does not ask for what is on the Flipper', (tester) async {
+      final file = _tempFile('demo.txt', held);
+      var arrives = false;
+      await _openOver(
+        tester,
+        TextEditorPage(localPath: file.path, onUpload: (_) async => arrives),
+      );
+      Future<void> upload() async {
+        await tester.tap(find.byIcon(Icons.upload_rounded));
+        await _settle(tester);
+      }
+
+      _type(tester, 'three');
+      await tester.pump();
+      await upload();
+      await _back(tester);
+      expect(_question, findsOneWidget, reason: 'it did not arrive');
+      await _answer(tester, l10nGlobal.keyDictsStay);
+
+      arrives = true;
+      await upload();
+      _type(tester, 'four');
+      await tester.pump();
+      await _back(tester);
+      expect(_question, findsOneWidget, reason: 'typed after the upload');
+      await _answer(tester, l10nGlobal.keyDictsStay);
+
+      await upload();
+      await _back(tester);
+      expect(find.byType(TextEditorPage), findsNothing);
+
+      await _closeEditor(tester);
+    });
+
+    /// Types 'three', saves, and leaves the save running until the answer is
+    /// completed.
+    Future<(Completer<bool>, List<bool?>)> saving(WidgetTester tester) async {
+      final sent = Completer<bool>();
+      final results = await _openOver(
+        tester,
+        TextEditorPage(
+          localPath: _tempFile('demo.txt', held).path,
+          onSave: (_) => sent.future,
+        ),
+      );
+      _type(tester, 'three');
+      await tester.pump();
+      await _save(tester);
+      return (sent, results);
+    }
+
+    for (final typed in ['four', held]) {
+      testWidgets('stays open for ${jsonEncode(typed)}, typed while it saved', (
+        tester,
+      ) async {
+        final (sent, results) = await saving(tester);
+        _type(tester, typed);
+        await tester.pump();
+        sent.complete(true);
+        await _settle(tester);
+        expect(find.byType(TextEditorPage), findsOneWidget);
+        expect(_editor(tester).text, typed);
+
+        await _back(tester);
+        expect(_question, findsOneWidget);
+        await _answer(tester, l10nGlobal.keyDictsStay);
+
+        await _save(tester);
+        await _settle(tester);
+        expect(results, [true]);
+
+        await _closeEditor(tester);
+      });
+    }
+
+    testWidgets('a save that ends under the question closes both', (
+      tester,
+    ) async {
+      final (sent, results) = await saving(tester);
+      await _back(tester);
+      expect(_question, findsOneWidget);
+
+      sent.complete(true);
+      await _settle(tester);
+      expect(_question, findsNothing);
+      expect(find.byType(TextEditorPage), findsNothing);
+      expect(find.text('open'), findsOneWidget);
+      expect(results, [true]);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('a save that ends while the page leaves closes no other', (
+      tester,
+    ) async {
+      final (sent, results) = await saving(tester);
+      await _back(tester);
+      await tester.tap(find.text(l10nGlobal.keyDictsLeave));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byType(TextEditorPage), findsOneWidget, reason: 'sliding');
+
+      sent.complete(true);
+      await _settle(tester);
+      expect(find.text('open'), findsOneWidget);
+      expect(results, [null]);
+
+      await _closeEditor(tester);
+    });
+  });
 }

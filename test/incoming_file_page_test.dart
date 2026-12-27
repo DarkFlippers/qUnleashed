@@ -137,6 +137,32 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  testWidgets('closing asks for text that was skipped, not for one uploaded', (
+    tester,
+  ) async {
+    card.files['/ext/subghz/Gate.sub'] = 'mine';
+    final question = find.text(l10nGlobal.keyDictsLeaveTitle);
+    await open(tester);
+    type(tester, 'two');
+    await tester.pump();
+    await tapUpload(tester, until: find.text(l10nGlobal.fmConflictSkip));
+    await tester.tap(find.text(l10nGlobal.fmConflictSkip));
+    await runTurns(tester);
+    await tester.pageBack();
+    await shows(tester, question);
+    await tester.tap(find.text(l10nGlobal.keyDictsStay));
+    await runTurns(tester, turns: 60);
+
+    await tapUpload(tester, until: find.text(l10nGlobal.fmConflictReplace));
+    await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+    await shows(tester, uploaded);
+    await tester.pageBack();
+    await runTurns(tester, turns: 60);
+    expect(question, findsNothing);
+    expect(find.byType(TextEditorPage), findsNothing);
+    await closeDevice(tester, device);
+  });
+
   testWidgets('a name the Flipper cannot keep is asked for again', (
     tester,
   ) async {

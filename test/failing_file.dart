@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' as io;
 import 'dart:typed_data';
 
@@ -20,7 +21,14 @@ class FailingFile extends Fake implements io.File {
   final bool mapped;
 
   @override
+  Future<bool> exists() => _file.exists();
+
+  @override
   Uint8List readAsBytesSync() => _file.readAsBytesSync();
+
+  @override
+  Future<String> readAsString({Encoding encoding = utf8}) =>
+      _file.readAsString(encoding: encoding);
 
   @override
   io.RandomAccessFile openSync({io.FileMode mode = io.FileMode.read}) =>
@@ -40,6 +48,33 @@ class FailingFile extends Fake implements io.File {
     } finally {
       out.closeSync();
     }
+  }
+
+  /// As [writeAsBytesSync].
+  @override
+  Future<io.File> writeAsString(
+    String contents, {
+    io.FileMode mode = io.FileMode.write,
+    Encoding encoding = utf8,
+    bool flush = false,
+  }) async {
+    writeAsBytesSync(encoding.encode(contents), mode: mode, flush: flush);
+    return this;
+  }
+}
+
+/// A disk with [room] bytes for the file at [path], and as much as there is for
+/// every other.
+final class FullDisk extends io.IOOverrides {
+  FullDisk(this.path, {required this.room});
+
+  final String path;
+  final int room;
+
+  @override
+  io.File createFile(String path) {
+    final file = super.createFile(path);
+    return path == this.path ? FailingFile(file, room: room) : file;
   }
 }
 
