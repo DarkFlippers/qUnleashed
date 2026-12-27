@@ -12,8 +12,8 @@ import 'source_files.dart';
 /// the required reason APIs the app uses - a hard gate since 1 May 2024, not a
 /// warning. Nothing in this project can see that gate: no job on a pull request
 /// builds iOS, the release job builds an unsigned app, and the first machine
-/// that checks is Apple's, after a human has pressed upload. So the manifest is
-/// guarded here, where it costs a second.
+/// that checks is Apple's, after the `testflight` job has uploaded. So the
+/// manifest is guarded here, where it costs a second.
 ///
 /// **iOS only, deliberately.** Apple's own sentence names the platforms:
 /// "Describe the reasons your app or third-party SDK on iOS, iPadOS, tvOS,
@@ -168,8 +168,7 @@ void main() {
         // Breadcrumbs, the log stream, and the session replay §6.4 masks.
         ...collected('NSPrivacyCollectedDataTypeOtherDiagnosticData'),
         // Firebase's installation id, which `firebase_core` init alone sends,
-        // and the FCM token if iOS ever gains a push entitlement - it has
-        // none today, and no `remote-notification` background mode either.
+        // and the FCM token of a signed build (Runner.entitlements).
         ...collected('NSPrivacyCollectedDataTypeDeviceID'),
         // Precise location is deliberately absent: the app reads it and never
         // sends it. `docs/releasing.md` carries the argument.
@@ -178,8 +177,8 @@ void main() {
         'key:NSPrivacyAccessedAPITypes',
         'array[',
         // CA92.1, information only this app can read, and not 1C8F.1, which
-        // is the App Group variant - this app has no entitlements file at
-        // all. Justified by two of the plugin findings pinned below.
+        // is the App Group variant - this app is in no App Group. Justified
+        // by two of the plugin findings pinned below.
         ...accessed('UserDefaults', ['CA92.1']),
         // 35F9.1, elapsed time between events within the app, whose exception
         // is what permits sending a duration off-device. The call this

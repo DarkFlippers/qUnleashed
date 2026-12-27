@@ -1,0 +1,63 @@
+name: App Store release notification
+
+# Tells iPhones that a version is in the App Store. Android hears about a
+# release from the release run itself, but Apple reviews a version first and
+# nothing in that run can know when it is out - so somebody starts this one on
+# the day. docs/releasing.md, "Telling iPhones about a release".
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version that is now in the App Store, like 0.21.0."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    name: Notify iPhones
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # The answer also has the number that the app's App Store address is made
+      # of, so nothing else has to hold it.
+      - name: Check that the App Store has it
+        id: store
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          found="$(curl -fsS "https://itunes.apple.com/lookup?bundleId=com.darkflippers.qunleashed" | jq -r '.results[0] | "\(.version // "nothing") \(.trackId)"')"
+          live="${found% *}"
+          if [[ "$live" != "$VERSION" ]]; then
+            echo "::error::Nothing sent: the App Store has $live, not $VERSION. A new version can take some hours to show here."
+            exit 1
+          fi
+          echo "id=${found#* }" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install push notification dependencies
+        run: pip install firebase-admin
+
+      # `itms-apps` opens the App Store itself. An https address would open its
+      # web page inside the app.
+      - name: Send the push notification
+        env:
+          FCM_SERVICE_ACCOUNT_BASE64: ${{ secrets.FCM_SERVICE_ACCOUNT_BASE64 }}
+          APP_STORE_ID: ${{ steps.store.outputs.id }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python .github/scripts/notify_push.py app_release_ios \
+            "New qUnleashed app released" \
+            "version: $VERSION" \
+            "{\"type\":\"app\",\"url\":\"itms-apps://apps.apple.com/app/id$APP_STORE_ID\"}"

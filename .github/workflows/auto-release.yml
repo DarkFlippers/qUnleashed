@@ -122,11 +122,11 @@ jobs:
     if: ${{ github.server_url == 'https://github.com' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # The identity the binaries were actually built with, for `publish` and
-    # `google-play` to quote. They must not re-derive it: on a release the
-    # slot is GITHUB_RUN_ATTEMPT, so re-running only the failed `publish` job
-    # would increment it and announce a build number no artifact in the
-    # release carries.
+    # The identity the binaries were actually built with, for `publish`,
+    # `google-play` and `testflight` to quote. They must not re-derive it: on a
+    # release the slot is GITHUB_RUN_ATTEMPT, so re-running only the failed
+    # `publish` job would increment it and announce a build number no artifact in
+    # the release carries.
     outputs:
       version-name: ${{ steps.version.outputs.version_name }}
       version-code: ${{ steps.version.outputs.version_code }}
@@ -1101,6 +1101,42 @@ jobs:
           TRACK: ${{ steps.play.outputs.track }}
           NAME: ${{ steps.play.outputs.name }}
         run: echo "Sent $NAME to the Google Play track \`$TRACK\`. It is available there once Google has let it through." >> "$GITHUB_STEP_SUMMARY"
+
+  # The IPA this run built, signed and sent to TestFlight after `publish` -
+  # ADR 0021. APPLE_TEAM_ID turns it on: docs/releasing.md, "TestFlight".
+  testflight:
+    name: Upload to TestFlight
+    needs:
+      - build-android
+      - publish
+    if: ${{ vars.APPLE_TEAM_ID != '' }}
+    # One at a time, so that two runs do not both ask Apple for a certificate.
+    concurrency:
+      group: testflight
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download the IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets-macos
+          path: dist
+
+      - name: Sign the app and upload it
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ vars.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ vars.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          VERSION: ${{ needs.build-android.outputs.version-name }}
+          NUMBER: ${{ needs.build-android.outputs.version-code }}
+        run: |
+          python3 .github/scripts/testflight.py dist/*_ios_*.ipa "$VERSION" "$NUMBER"
+          echo "Sent $VERSION ($NUMBER) to TestFlight. It is there once Apple has processed it. If it is not there in an hour, look for an email from App Store Connect, because Apple may have refused it." >> "$GITHUB_STEP_SUMMARY"
 
   assert-published:
     name: Assert the release published

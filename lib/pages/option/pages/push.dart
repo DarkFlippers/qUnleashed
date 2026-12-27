@@ -198,12 +198,13 @@ class _NotificationsSettingsPageState extends State<NotificationsSettingsPage> {
                 value: _appReleases,
                 onChanged: supported ? _setAppReleases : null,
               ),
-              _Toggle(
-                title: context.l10n.pushDevChannel,
-                subtitle: context.l10n.pushAppDevSubtitle,
-                value: _appDev,
-                onChanged: (supported && _appReleases) ? _setAppDev : null,
-              ),
+              if (PushTopics.hasAppDev)
+                _Toggle(
+                  title: context.l10n.pushDevChannel,
+                  subtitle: context.l10n.pushAppDevSubtitle,
+                  value: _appDev,
+                  onChanged: (supported && _appReleases) ? _setAppDev : null,
+                ),
             ],
             onTap: (t) =>
                 t.onChanged == null ? null : () => t.onChanged!(!t.value),

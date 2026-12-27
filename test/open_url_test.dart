@@ -128,6 +128,26 @@ void main() {
     expect(keptAbout('[OpenUrl]'), isEmpty);
   });
 
+  // What the iOS notification about a new version carries. The in-app view takes
+  // only web addresses, so this one goes to the system, which opens the App
+  // Store.
+  testWidgets('an App Store link goes to the system on iOS', (tester) async {
+    final opened = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, (call) async {
+          opened.add(call);
+          return true;
+        });
+
+    const link = 'itms-apps://apps.apple.com/app/id1';
+    await tap(tester, TargetPlatform.iOS, url: link);
+
+    final launched = opened.singleWhere((call) => call.method == 'launch');
+    expect(launched.arguments, containsPair('url', link));
+    expect(launched.arguments, containsPair('useSafariVC', false));
+    expect(keptAbout('[OpenUrl]'), isEmpty);
+  });
+
   // Desktop opens through the external launcher alone, which is where the
   // answer is read: one that says yes must not be reported either.
   testWidgets('a link that opens on desktop says nothing', (tester) async {

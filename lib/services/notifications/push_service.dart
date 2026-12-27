@@ -21,15 +21,32 @@ import 'push_intent.dart';
 class PushTopics {
   static const appRelease = 'app_release';
   static const appDev = 'app_dev';
+
+  /// A new version of the app, for iPhones: sent once the App Store has it,
+  /// so later than [appRelease], and it leads there. ADR 0021.
+  static const appReleaseIos = 'app_release_ios';
   static const unlRelease = 'unl_release';
   static const ofwRelease = 'ofw_release';
   static const unlDev = 'unl_dev';
   static const ofwDev = 'ofw_dev';
 
-  static const app = [appRelease];
+  static List<String> get app => [
+    defaultTargetPlatform == TargetPlatform.iOS ? appReleaseIos : appRelease,
+  ];
   static const release = [unlRelease, ofwRelease];
   static const dev = [unlDev, ofwDev];
-  static const all = [...app, appDev, ...release, ...dev];
+
+  /// Whether there is a topic for the app's dev builds. Not on iOS, where
+  /// TestFlight tells its testers about a build itself.
+  static bool get hasAppDev => defaultTargetPlatform != TargetPlatform.iOS;
+
+  /// Every topic this platform uses. One that is not here is never subscribed.
+  static List<String> get all => [
+    ...app,
+    if (hasAppDev) appDev,
+    ...release,
+    ...dev,
+  ];
 }
 
 class PushService {
@@ -321,11 +338,11 @@ class PushService {
 
   /// The apply currently in flight, joined rather than duplicated.
   ///
-  /// Each of the four Settings toggles starts one of these and nobody awaits
-  /// any of them, so without this a device whose token never arrives ran four
-  /// concurrent twenty-second waits - none of them seeing the latch the first
-  /// one was about to set - and then four rounds of six topic calls for a
-  /// state that converges on one set.
+  /// Each of the Settings toggles starts one of these and nobody awaits any of
+  /// them, so without this a device whose token never arrives ran concurrent
+  /// twenty-second waits - none of them seeing the latch the first one was
+  /// about to set - and then as many rounds of topic calls for a state that
+  /// converges on one set.
   ///
   /// Joining is correct rather than merely cheaper because the preferences
   /// are read *after* the wait: a toggle that lands while one of these is
@@ -369,7 +386,7 @@ class PushService {
     );
   }
 
-  /// Brings the six topic subscriptions in line with [active], and reports
+  /// Brings the topic subscriptions in line with [active], and reports
   /// rather than throws when one of them will not go through.
   ///
   /// [subscribe] and [unsubscribe] are parameters for the reason
@@ -423,8 +440,8 @@ class PushService {
     // partial apply is a switch that reads off while the topic is still
     // subscribed until the next launch reapplies it.
     //
-    // One line and not six: when a topic call fails the reason is usually the
-    // connection, so the rest fail the same way. `error.message` rides along
+    // One line and not one each: when a topic call fails the reason is usually
+    // the connection, so the rest fail the same way. `error.message` rides along
     // because `convertPlatformException` defaults `code` to `unknown` when the
     // native error carries nothing it maps, and `unknown` on its own is not a
     // report. Topic names are constants from [PushTopics] and carry nothing of
@@ -526,9 +543,9 @@ class PushService {
   ///
   /// Registration can take seconds on a cold network, and 20 covers that.
   ///
-  /// It is bounded at all because the token may never come: the iOS Simulator
-  /// usually never registers, and a denied permission or no network do the
-  /// same. Nobody watches it elapse either - the Settings toggles reach
+  /// It is bounded at all because the token may never come: a Debug build has
+  /// no entitlement for one, the iOS Simulator usually never registers, and a
+  /// denied permission or no network do the same. Nobody watches it elapse either - the Settings toggles reach
   /// [_applySubscriptions] through four `set*Enabled` methods that
   /// `lib/pages/option/pages/push.dart` fires and forgets, so this is a
   /// detached future with no spinner in front of it. The bound is about how
@@ -610,6 +627,9 @@ class PushService {
   }
 
   Future<void> _showForeground(RemoteMessage message) async {
+    // Apple's systems show the notification themselves, because [start] asked
+    // them to. One posted from here would be a second one.
+    if (defaultTargetPlatform != TargetPlatform.android) return;
     // The same gate as `ConnectionNotificationService._show`, which carries
     // the reasoning. `start` recorded this answer; here it is read back.
     if (_permissions.isDenied(AppPermission.pushNotifications)) return;
@@ -631,11 +651,6 @@ class PushService {
               l10n.notificationChannelFirmwareUpdatesDescription,
           importance: Importance.high,
           priority: Priority.high,
-        ),
-        iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
-        macOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
         ),
       ),
     );
