@@ -583,6 +583,32 @@ void main() {
       expect(find.text(l10nGlobal.editorSaveFailed), findsOneWidget);
       await _back(tester);
       expect(_question, findsOneWidget);
+      await _answer(tester, l10nGlobal.keyDictsStay);
+
+      // The old text, which the failed save may have replaced on the Flipper.
+      _type(tester, held);
+      await _back(tester);
+      expect(_question, findsOneWidget);
+
+      await _closeEditor(tester);
+    });
+
+    testWidgets('does not ask for the old text after a failed write', (
+      tester,
+    ) async {
+      final file = _tempFile('demo.txt', held);
+      await _openOver(tester, TextEditorPage(localPath: file.path));
+      addTearDown(() => io.IOOverrides.global = null);
+      io.IOOverrides.global = FullDisk(file.path, room: held.length);
+      _type(tester, 'three, and more than there is room for');
+      await _save(tester);
+      expect(find.textContaining(l10nGlobal.editorSaveFailed), findsOneWidget);
+      expect(file.readAsStringSync(), held);
+
+      _type(tester, held);
+      await _back(tester);
+      expect(_question, findsNothing);
+      expect(find.byType(TextEditorPage), findsNothing);
 
       await _closeEditor(tester);
     });
@@ -611,8 +637,8 @@ void main() {
       await _closeEditor(tester);
     });
 
-    /// Changes something and presses Save. The save runs until the completer in
-    /// the answer is completed.
+    /// Changes something and presses Save. The save runs until the returned
+    /// completer is completed.
     Future<(Completer<bool>, List<bool?>)> saving(
       WidgetTester tester, {
       bool hex = false,
@@ -642,7 +668,9 @@ void main() {
       void change(WidgetTester tester, int n) =>
           hex ? _hex(tester).inputByte(0x41 + n) : _type(tester, 'change $n');
 
-      testWidgets('does not ask for $mode the Flipper has', (tester) async {
+      testWidgets('does not ask when the Flipper has the $mode', (
+        tester,
+      ) async {
         late Completer<bool> sent;
         await _openOver(
           tester,
@@ -730,7 +758,7 @@ void main() {
       _type(tester, 'three');
       await upload();
       await _showAs(tester, asHex);
-      // The Flipper has another version now, and the first was never saved.
+      // The Flipper gets another version here, and the first was never saved.
       _hex(tester).inputByte(0x41);
       await upload();
       _hex(tester).undo();
@@ -751,6 +779,10 @@ void main() {
     ) async {
       final (sent, _) = await saving(tester);
       _type(tester, held);
+      await _back(tester);
+      expect(_question, findsOneWidget, reason: 'the save replaces it');
+      await _answer(tester, l10nGlobal.keyDictsStay);
+
       sent.complete(true);
       await _settle(tester);
       await _back(tester);
@@ -776,7 +808,7 @@ void main() {
       await _closeEditor(tester);
     });
 
-    testWidgets('a save that ends while the page is closing closes no other', (
+    testWidgets('a save that ends during closing closes no other page', (
       tester,
     ) async {
       final (sent, results) = await saving(tester);
@@ -798,32 +830,38 @@ void main() {
       await _closeEditor(tester);
     });
 
-    testWidgets('a save that ends leaves a page over the editor open', (
-      tester,
-    ) async {
-      final (sent, results) = await saving(tester);
-      await _back(tester);
-      await _answer(tester, l10nGlobal.keyDictsStay);
-      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-      unawaited(
-        navigator.push(
-          MaterialPageRoute<void>(builder: (_) => const Text('another')),
-        ),
-      );
-      await _settle(tester);
+    for (final asking in [false, true]) {
+      testWidgets('a save that ends closes no page over the editor'
+          '${asking ? ', nor over its question' : ''}', (tester) async {
+        final (sent, results) = await saving(tester);
+        await _back(tester);
+        if (!asking) await _answer(tester, l10nGlobal.keyDictsStay);
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(builder: (_) => const Text('another')),
+          ),
+        );
+        await _settle(tester);
 
-      sent.complete(true);
-      await _settle(tester);
-      expect(find.text('another'), findsOneWidget);
-      expect(results, isEmpty);
+        sent.complete(true);
+        await _settle(tester);
+        expect(find.text('another'), findsOneWidget);
+        expect(results, isEmpty);
 
-      navigator.pop();
-      await _settle(tester);
-      await _back(tester);
-      expect(_question, findsNothing);
-      expect(find.text('open'), findsOneWidget);
+        navigator.pop();
+        await _settle(tester);
+        if (asking) {
+          await _answer(tester, l10nGlobal.keyDictsLeave);
+        } else {
+          await _back(tester);
+        }
+        expect(_question, findsNothing);
+        expect(find.byType(TextEditorPage), findsNothing);
+        expect(find.text('open'), findsOneWidget);
 
-      await _closeEditor(tester);
-    });
+        await _closeEditor(tester);
+      });
+    }
   });
 }

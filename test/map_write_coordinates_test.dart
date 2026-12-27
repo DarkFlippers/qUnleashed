@@ -168,8 +168,9 @@ void main() {
     expect(local.readAsStringSync(), _sub);
     expect(client.written, isEmpty);
 
-    // The new text is two bytes longer. With room for them it is saved, so what
-    // failed above was the full disk, and not something the fake cannot do.
+    // The new text is two bytes longer. With room for them it is saved, so the
+    // save above failed because the disk was full, and not because of something
+    // the fake cannot do.
     expect(await withRoomFor(_sub.length + 2), isTrue);
     expect(client.written, [_remotePath]);
   });

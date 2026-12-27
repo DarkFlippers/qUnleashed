@@ -168,6 +168,17 @@ void main() {
     tester,
   ) async {
     await open(tester, name: '\u0413\u0430\u0440\u0430\u0436.sub');
+    type(tester, 'two');
+    await tester.pump();
+    await tapUpload(tester, until: find.byType(QNameDialog));
+    await tester.tap(find.text(l10nGlobal.commonCancel));
+    await runTurns(tester, turns: 60);
+    expect(find.byType(QNameDialog), findsNothing);
+    await tester.pageBack();
+    await shows(tester, question);
+    await tester.tap(find.text(l10nGlobal.keyDictsStay));
+    await runTurns(tester, turns: 60);
+
     await tapUpload(tester, until: find.byType(QNameDialog));
     expect(card.writes, 0);
 
@@ -181,7 +192,7 @@ void main() {
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await shows(tester, uploaded);
-    expect(held(card, '/ext/subghz'), {'Garage.sub': 'one\n'});
+    expect(held(card, '/ext/subghz'), {'Garage.sub': 'two'});
     await closeDevice(tester, device);
   });
 

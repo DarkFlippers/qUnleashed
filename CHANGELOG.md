@@ -17,4 +17,4 @@
 - Buttons: **Letters no longer stick together in Ukrainian, Russian and Belarusian** (by @mishamyte | PR #789)
 - Fixed: **The editor no longer damages a file when the disk is full, when its line breaks are mixed, or when it has characters the editor cannot read** (by @mishamyte | PR #787)
 - Fixed: **The editor asks before it closes with unsaved changes** (by @mishamyte | PR #787 | Closes #790)
-- Map: **Moving a pin no longer damages the capture when the disk is full or the file is locked** (by @mishamyte | PR #787 | Closes #791)
+- Fixed: **Moving a pin on the map no longer damages the capture when the disk is full or the file is locked** (by @mishamyte | PR #787 | Closes #791)

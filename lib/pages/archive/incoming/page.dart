@@ -129,8 +129,8 @@ class _IncomingFilePageState extends State<IncomingFilePage> {
       await outgoing.writeAsBytes(bytes, flush: true);
       return mounted && await _sendFile(outgoing);
     } finally {
-      // Not waited for. The editor gets its answer only after this, and until
-      // then Back would ask about text that is already on the Flipper.
+      // Not waited for: the editor would get its answer only after the delete,
+      // and until then Back would ask about text that is already on the Flipper.
       unawaited(
         guarded(
           '[IncomingFile] deleting the temporary file of an upload',

@@ -573,9 +573,9 @@ import 'ratchet.dart';
 ///
 /// The forty-eighth is `overwriteSync`, when the system refuses to put back
 /// what a file held after a save that failed. Only then can the user's file be
-/// left damaged, and the message on screen does not say so: the editor gives
-/// the reason of the save alone, and the map gives none. By the type of the
-/// error, at most twice per failed save.
+/// left damaged, and the message on screen does not say so: the editor says
+/// only why the save failed, and the map does not say even that. By the type of
+/// the error, at most twice per failed save.
 const Map<String, int> kBudget = {
   'services': 48,
   // `_openSetupWindow` unable to tell what the Windows download should do -

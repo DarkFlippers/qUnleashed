@@ -4,8 +4,9 @@ import 'package:diffutil_dart/diffutil.dart';
 import 'package:flutter/foundation.dart';
 import 'package:re_editor/re_editor.dart';
 
-/// Keeps a snapshot of the file, as it was opened or at the last [markSaved],
-/// and tells which lines differ from it, so the gutter can mark them.
+/// Keeps a snapshot of the text, as it was at the start or at the last
+/// [markSaved], and tells which lines differ from it, so the gutter can mark
+/// them.
 ///
 /// The lines are diffed against the snapshot, so only the lines that were
 /// really edited, added or split are marked, whatever the edit was.

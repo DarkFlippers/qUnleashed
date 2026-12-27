@@ -320,10 +320,17 @@ void main() {
     await shows(tester, find.text(l10nGlobal.editorSaved));
     expect(find.byType(ConnectionDialog), findsNothing);
 
+    type(tester, 'three');
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.upload_rounded));
     await shows(tester, find.byType(ConnectionDialog));
     expect(card.writes, 0);
     expect(held(), {...before, 'Gate.sub': 'two'});
+
+    Navigator.of(tester.element(find.byType(ConnectionDialog))).pop();
+    await runTurns(tester, turns: 60);
+    await tester.pageBack();
+    await shows(tester, find.text(l10nGlobal.keyDictsLeaveTitle));
     await closeDevice(tester, device);
   });
 }

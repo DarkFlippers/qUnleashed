@@ -10,7 +10,6 @@ import 'package:qunleashed/components/appbar.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../components/dialogs/confirm.dart';
-import '../../../components/navigation.dart' show closeAbove;
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
@@ -96,17 +95,17 @@ class _TextEditorPageState extends State<TextEditorPage> {
   bool _uploading = false;
   String? _error;
 
-  /// There are changes that the document on screen does not know of. A switch
+  /// What is on screen counts as changed, whatever the document says. A switch
   /// between text and hex makes a new document, which starts as unchanged. And
-  /// when the user types during a save, the document still compares with what
-  /// was there before that save.
+  /// the document compares with what was there before a save, which is gone when
+  /// the save has replaced it.
   bool _changedBefore = false;
 
   /// The [_content] that the Flipper has, from the last upload.
   Object? _uploaded;
 
-  /// Whether the question of [_askToLeave] is open.
-  bool _asking = false;
+  /// The question of [_askToLeave] that was opened last.
+  Route<dynamic>? _question;
 
   @override
   void initState() {
@@ -193,37 +192,39 @@ class _TextEditorPageState extends State<TextEditorPage> {
       ? (_hexDoc, _hexDoc!.version)
       : (_doc, _controller.codeLines);
 
-  /// Whether what is on screen differs from what was last opened or saved.
+  /// Whether what is on screen may differ from what was last opened or saved.
   bool get _changed =>
       _changedBefore ||
       (_mode == EditorMode.hex ? _hexDoc!.isModified : _doc!.isModified);
 
-  /// Whether closing the page would lose something: what is on screen is
-  /// neither saved nor uploaded.
+  /// Whether closing the page could lose something: as far as the page knows,
+  /// what is on screen is neither saved nor uploaded.
   bool get _unsaved => _hasContent && _changed && _content != _uploaded;
 
-  /// Closes this page, and the question when it is open. Does nothing while
-  /// another page is open over this one, for that one can have unsaved text
-  /// too, or when this page is already closing.
+  /// Closes this page, and the question when that is open. Does nothing while
+  /// another page is on top, because that one can have unsaved text too, or when
+  /// this page is already closing.
   void _close([bool? saved]) {
     final navigator = Navigator.of(context);
-    final route = ModalRoute.of(context);
-    if (route == null) return;
-    if (_asking) closeAbove(navigator, route);
-    if (route.isCurrent) navigator.pop(saved);
+    if (_question?.isCurrent ?? false) navigator.pop();
+    if (ModalRoute.of(context)?.isCurrent ?? false) navigator.pop(saved);
   }
 
   Future<void> _askToLeave() async {
     final l10n = context.l10n;
-    _asking = true;
-    final leave = await QConfirmDialog.show(
+    final answer = QConfirmDialog.show(
       context,
       title: l10n.keyDictsLeaveTitle,
       message: l10n.editorLeaveMessage,
       confirmLabel: l10n.keyDictsLeave,
       cancelLabel: l10n.keyDictsStay,
-    ).whenComplete(() => _asking = false);
-    if (leave && mounted) _close();
+    );
+    // Closes nothing: the first route it is given is the one on top.
+    Navigator.of(context).popUntil((route) {
+      _question = route;
+      return true;
+    });
+    if (await answer && mounted) _close();
   }
 
   void _showText(String text) {
@@ -233,13 +234,15 @@ class _TextEditorPageState extends State<TextEditorPage> {
     _lineBreak = _lineBreakOf(text);
     _mode = EditorMode.text;
     _controller.text = text;
-    // The controller is silent when it had this text already. The document would
-    // then get its lines, and tell its listeners, while the editor is built.
+    // The controller can be silent when it had this text already. The document
+    // would then get its lines, and tell its listeners, while the editor is
+    // built.
     _onCodeChanged();
   }
 
-  /// Puts a new document on screen with [show], for the same contents. It knows
-  /// nothing of changes or uploads, so both are carried over.
+  /// Puts a new document on screen with [show], made from what is on screen now.
+  /// The new document knows nothing of changes or uploads, so both are carried
+  /// over.
   void _switchDocument(VoidCallback show) => setState(() {
     final changed = _changed;
     final uploaded = _content == _uploaded;
@@ -314,9 +317,15 @@ class _TextEditorPageState extends State<TextEditorPage> {
 
   Future<void> _save() async {
     if (!_hasContent) return;
-    setState(() => _saving = true);
     final bytes = _bytes();
     final content = _content;
+    final changedBefore = _changedBefore;
+    setState(() {
+      _saving = true;
+      // From here on this save may replace what the document compares with. When
+      // it breaks off midway, the Flipper has neither the old nor the new text.
+      _changedBefore = true;
+    });
     String? writeFailure;
     try {
       await Future(() => overwriteSync(io.File(widget.localPath), bytes));
@@ -335,9 +344,12 @@ class _TextEditorPageState extends State<TextEditorPage> {
     final typedSince = _content != content;
     setState(() {
       _saving = false;
-      if (ok != true) return;
-      _changedBefore = typedSince;
-      if (typedSince) return;
+      // Nothing was replaced when the user cancelled, or when the file could not
+      // be written: it has its old contents then.
+      _changedBefore = ok == null || !written
+          ? changedBefore
+          : !ok || typedSince;
+      if (ok != true || typedSince) return;
       if (_mode == EditorMode.hex) {
         _hexDoc!.markSaved();
       } else {
