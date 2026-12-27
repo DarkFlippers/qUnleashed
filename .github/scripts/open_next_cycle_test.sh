@@ -32,12 +32,7 @@ fixture() {
   printf '%s' "$dir"
 }
 
-version_of() {
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$1/pubspec.yaml"
-}
+version_of() { sed -n 's/^version: //p' "$1/pubspec.yaml"; }
 
 echo "the version it proposes"
 d="$(fixture 0.16.0)"
@@ -61,6 +56,12 @@ d="$(fixture 0.08.0)"
 got="$(bash "$OPEN" 0.08.0 "$d/pubspec.yaml" "$d/CHANGELOG.md" 2>&1 || true)"
 [[ "$got" == 0.9.0 ]] && pass "0.08.0 -> 0.9.0, read base 10" ||
   fail "0.08.0 gave '$got', wanted 0.9.0"
+
+# The release run passes the normalized name, whatever pubspec's spelling.
+d="$(fixture 0.08.0)"
+got="$(bash "$OPEN" 0.8.0 "$d/pubspec.yaml" "$d/CHANGELOG.md" 2>&1 || true)"
+[[ "$got" == 0.9.0 ]] && pass "0.8.0 opens over a pubspec saying 0.08.0" ||
+  fail "0.8.0 over 0.08.0 gave '$got', wanted 0.9.0"
 
 echo
 echo "the changelog it leaves behind"
@@ -114,6 +115,10 @@ refuses "a missing changelog" "No file at" 0.16.0 "$d/pubspec.yaml" "$d/nope.md"
 # somebody bumped it by hand, and writing 0.18.0 over that would skip a cycle.
 d="$(fixture 0.17.0 0.17.0)"
 refuses "a cycle that is already open" "refusing to bump a second time" \
+  0.16.0 "$d/pubspec.yaml" "$d/CHANGELOG.md"
+
+d="$(fixture 0.16 0.16.0)"
+refuses "a pubspec that holds no version" "must be major.minor.patch, not '0.16'" \
   0.16.0 "$d/pubspec.yaml" "$d/CHANGELOG.md"
 
 echo

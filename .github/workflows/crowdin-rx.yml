@@ -280,18 +280,9 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
-          # The same read as derive_version.sh, normalisation included, which
-          # cannot be called here: it counts commits, and this checkout is
+          # Not derive_version.sh, which counts commits: this checkout is
           # shallow.
-          version="$(sed -nE '/^version:/{
-            s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-            q
-          }' pubspec.yaml)"
-          if [[ ! "$version" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::pubspec.yaml version must be major.minor.patch, not '$version'."
-            exit 1
-          fi
-          version="$((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]}))"
+          version="$(.github/scripts/pubspec_version.sh pubspec.yaml)"
           not_filed() {
             echo "::warning::#$NUMBER was not filed in the milestone of the release it ships in: $1."
             echo "**The sync could not file this in the milestone of the release it ships in:** $1. A milestone it shows now is not that one. A later sync files it once there is one; if this merges first, file it by hand." \

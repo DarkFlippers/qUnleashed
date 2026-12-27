@@ -136,6 +136,12 @@ refuses "a pubspec whose first version line is not its last" \
   "$(changelog_with "$GOOD")" "$(pubspec_with '9.9.9
 version: 0.16.0')" "says 0.16.0 and pubspec.yaml says 9.9.9"
 
+# The reader says what is wrong and the guard counts it: one problem, not a
+# silent pass and not a second line about the two disagreeing.
+refuses "a pubspec that holds no version" \
+  "$(changelog_with "$GOOD")" "$(pubspec_with 0.16)" \
+  "must be major.minor.patch, not '0.16'" ": 1 problem(s)"
+
 refuses "a two-part version" \
   "$(changelog_with "${GOOD/- Version: 0.16.0/- Version: 0.16}")" \
   "$(pubspec_with 0.16.0)" "and nothing else"

@@ -34,8 +34,16 @@ jobs:
       # run first so a broken setup cannot mask a regression in release logic.
       # auto-release.yml can be dispatched now, but a unit test is faster and
       # deterministic, so it stays the first line of defence.
+      - name: Test the pubspec version reader
+        run: .github/scripts/pubspec_version_test.sh
+
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
+
+      # Up to the first call to Flutter, which is a stand-in: the part the
+      # build scripts share, and all of them that a pull request runs.
+      - name: Test the start of the build scripts
+        run: .github/scripts/build_common_test.sh
 
       - name: Test the release checksums
         run: .github/scripts/checksums_test.sh
@@ -252,8 +260,9 @@ jobs:
           test/kept_sink_test.dart
 
   # `derive_version.sh` runs first in every one of the five build jobs, so a
-  # fault in it is an outage of whichever platforms share the cause. It is the
-  # only script in the repository that runs on all three runner OSes, and until
+  # fault in it is an outage of whichever platforms share the cause. It and the
+  # `pubspec_version.sh` it calls are the only scripts in the repository that
+  # run on all three runner OSes, and until
   # this job existed it was only ever tested under GNU userland: the job above
   # is ubuntu-only, so a BSD-only sed form shipped, passed every assertion, and
   # killed the macOS and iOS dev build on the first push to main after it
@@ -281,8 +290,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Test the pubspec version reader
+        run: .github/scripts/pubspec_version_test.sh
+
       - name: Test the release version derivation
         run: .github/scripts/derive_version_test.sh
+
+      # The only place `macos.sh` and `ios.sh` start before a dev build does.
+      - name: Test the start of the build scripts
+        run: .github/scripts/build_common_test.sh
 
       # Pure bash too, and both use mktemp, which is where BSD and GNU differ.
       - name: Test the changelog guard

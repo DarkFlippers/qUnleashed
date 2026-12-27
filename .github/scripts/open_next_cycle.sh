@@ -51,6 +51,7 @@ fi
 # became a version nobody meant, which 0014 calls out by name.
 major="$((10#${BASH_REMATCH[1]}))"
 minor="$((10#${BASH_REMATCH[2]}))"
+patch="$((10#${BASH_REMATCH[3]}))"
 next="$major.$((minor + 1)).0"
 
 for f in "$pubspec" "$changelog"; do
@@ -60,15 +61,10 @@ for f in "$pubspec" "$changelog"; do
   fi
 done
 
-# Read it the way derive_version.sh does, including the `q` on its own line -
-# BSD sed ends `q` at a `;` or a newline and `}` is neither.
-current="$(
-  sed -nE '/^version:/{
-    s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-    q
-  }' "$pubspec"
-)"
-if [[ "$current" != "$released" ]]; then
+# Against the normalized spelling of what was released, which is what the
+# reader prints.
+current="$("$HERE/pubspec_version.sh" "$pubspec")"
+if [[ "$current" != "$major.$minor.$patch" ]]; then
   echo "::error::pubspec.yaml says '$current', not the released '$released'. The cycle looks already open - refusing to bump a second time." >&2
   exit 1
 fi
