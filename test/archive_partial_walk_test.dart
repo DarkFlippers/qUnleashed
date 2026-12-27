@@ -14,8 +14,8 @@ import 'kept_lines.dart';
 /// Reconciling what is on the Flipper against what is on the phone, when the
 /// walk did not get to see all of it.
 ///
-/// Seven of the eight categories are searched recursively, and the walk used
-/// to swallow a failed listing and hand back whatever it had. Everything the
+/// Every category is searched with the folders in it, and the walk used to
+/// swallow a failed listing and hand back whatever it had. Everything the
 /// user held locally in that category was then marked deleted - one RPC
 /// timeout, or a BUSY while the Flipper runs an app, and the NFC tab reads as
 /// gone. #109.
@@ -78,23 +78,6 @@ void main() {
   late ArchiveStorage storage;
   late ArchiveController ctrl;
 
-  /// Writes a local copy of a wardriving capture, for the one category that
-  /// reaches `_verifyScope`.
-  ///
-  /// Wardriving is the only category with `recursiveSearch` left false, so it
-  /// is the only route into that clause - which is the one the change's own
-  /// comment leads with (`/ext/subghz/wardriving` and its `autosaved`, 22 of
-  /// the 90 warnings in three days) and the one nothing covered.
-  void localCapture(String name, {String subFolder = ''}) {
-    final dir = storage.categoryDir(
-      archiveTestDevice,
-      ArchiveCategory.wardriving,
-      subFolder: subFolder,
-    )..createSync(recursive: true);
-    io.File('${dir.path}${io.Platform.pathSeparator}$name.sub')
-        .writeAsStringSync('Filetype: Flipper SubGhz RAW File\n');
-  }
-
   /// Writes a local copy of an NFC tag, which is what the reconcile decides
   /// the fate of.
   void localTag(String name, {String subFolder = ''}) {
@@ -139,50 +122,25 @@ void main() {
       .where((k) => k.name == name)
       .firstOrNull;
 
-  group('a wardriving folder that is not there', () {
-    // `_verifyScope`, reached only by the one category that is not searched
-    // recursively. Everything else in this file goes through
-    // `_verifyCategoryRecursive`, so this clause had no coverage at all while
-    // being the case the change was written for.
-    test('says nothing on a Flipper nobody has wardriven with', () async {
-      client.absent.add('/ext/subghz/wardriving');
-      client.absent.add('/ext/subghz/wardriving/autosaved');
-
-      await open();
-
-      expect(
-        keptAbout('could not be listed'),
-        isEmpty,
-        reason: 'the per-walk summary counts unread, and nothing was',
-      );
-      expect(
-        keptAbout('list /ext/subghz/wardriving failed'),
-        isEmpty,
-        reason: 'and the absence is not a failure to report either',
-      );
-    });
-
-    test('marks local captures deleted, and records that it did', () async {
-      // The reconcile now runs, which is the fix - `ok = false` used to skip
-      // it and leave the keys stale. What it does when it runs is mark them
-      // deleted, which is right for a directory the firmware says is gone and
-      // is also #109's outcome for one status code. So it is recorded.
-      localCapture('drive');
-      client.absent.add('/ext/subghz/wardriving');
-      client.absent.add('/ext/subghz/wardriving/autosaved');
+  group('a category whose folder is not there', () {
+    test('marks local files deleted, and records that it did', () async {
+      // Marking them deleted is right for a directory the firmware says is
+      // gone, and is also #109's outcome for one status code. So it is
+      // recorded.
+      localTag('home');
+      client.absent.add(_nfcRoot);
 
       await open();
 
       final said = keptAbout('now read as deleted');
-      expect(said, hasLength(1), reason: 'once per scope, and kept');
-      expect(said.single, contains('/ext/subghz/wardriving'));
+      expect(said, hasLength(1), reason: 'once per walk, and kept');
+      expect(said.single, contains(_nfcRoot));
     });
 
     test('says nothing about a scope with nothing in it', () async {
-      // The ordinary case the silence is for: no local captures, so nothing
+      // The ordinary case the silence is for: no local files, so nothing
       // moved, so there is nothing to say.
-      client.absent.add('/ext/subghz/wardriving');
-      client.absent.add('/ext/subghz/wardriving/autosaved');
+      client.absent.add(_nfcRoot);
 
       await open();
 
@@ -266,10 +224,26 @@ void main() {
 
       expect(readsAsDeleted('home'), isTrue);
       expect(readsAsDeleted('spare'), isFalse);
+      expect(
+        keptAbout('now read as deleted'),
+        isEmpty,
+        reason: 'a folder went unread, so the category is not known to be gone',
+      );
     });
   });
 
   group('a walk that saw everything', () {
+    test('does not call one missing file a missing category', () async {
+      localTag('home');
+      localTag('work');
+      client.tree[_nfcRoot] = [tag('work.nfc')];
+
+      await open();
+
+      expect(readsAsDeleted('home'), isTrue);
+      expect(keptAbout('now read as deleted'), isEmpty);
+    });
+
     // The behaviour the guard must not cost: a file really removed from the
     // Flipper still has to read as deleted.
     test('still marks a file the Flipper no longer has', () async {
@@ -317,6 +291,10 @@ void main() {
 
       expect(keptAbout('could not be listed'), hasLength(1));
       expect(keptAbout('2 folder(s)'), hasLength(1));
+      // With a reason, which a release build has nowhere else, and without the
+      // name of a folder the user made.
+      expect(keptAbout('ERROR_STORAGE_NOT_READY'), hasLength(1));
+      expect(keptAbout('Locks'), isEmpty);
     });
 
     test('names the category it happened in', () async {

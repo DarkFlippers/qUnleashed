@@ -1035,121 +1035,16 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Verifies every directory the category spans, honouring its scan mode.
+  /// Verifies every directory the category spans, with the folders in it.
   Future<void> _verifyCategory(ArchiveCategory cat) async {
     for (final dir in cat.flipperDirs) {
-      if (cat.recursiveSearch) {
-        await _verifyCategoryRecursive(cat, dir);
-      } else {
-        await _verifyScope(cat, dir, '');
-        for (final sub in cat.subDirs) {
-          await _verifyScope(cat, dir, sub);
-        }
-      }
+      await _verifyDir(cat, dir);
     }
   }
 
-  Future<void> _verifyScope(
-    ArchiveCategory cat,
-    String flipperDir,
-    String subFolder,
-  ) async {
-    final remoteDir = ArchiveCategory.remoteDirOf(flipperDir);
-    final path = subFolder.isEmpty ? remoteDir : '$remoteDir/$subFolder';
+  Future<void> _verifyDir(ArchiveCategory cat, String flipperDir) async {
     final remoteFiles = <_RemoteFile>[];
-    bool ok = false;
-    try {
-      final batch = await _client.storageList(
-        ListRequest(path: path),
-        timeout: const Duration(seconds: 30),
-      );
-      for (final r in batch.items) {
-        for (final f in r.file) {
-          if (f.type != File_FileType.FILE) continue;
-          final base = f.name;
-          final ext = cat.matchExtension(base);
-          if (ext == null) continue;
-          if (cat.isIgnoredFile(base)) continue;
-          final name = base.substring(0, base.length - ext.length - 1);
-          remoteFiles.add(
-            _RemoteFile(
-              category: cat,
-              flipperDir: flipperDir,
-              subFolder: subFolder,
-              name: name,
-              extension: ext,
-              size: f.size,
-            ),
-          );
-        }
-      }
-      ok = true;
-    } on FlipperRpcStorageNotExistException {
-      // A directory that is not there holds no files, which is an answer and
-      // not a failure: `remoteFiles` is already empty and the reconcile below
-      // is correct to run on it.
-      //
-      // This is the ordinary state of a Flipper nobody has wardriven with -
-      // `/ext/subghz/wardriving` and its `autosaved` are created by the app
-      // that writes them - so the `warn` below fired on a healthy device every
-      // time the category was opened. 22 of the 90 warnings the project sent
-      // in its first three days were these two paths.
-      //
-      // It also corrects the state, **for this one status**, that the comment
-      // below describes - and not in the way that comment's own case would
-      // have been corrected, which is worth being exact about. There the
-      // failure is a timeout and the reconcile would have put the synced keys
-      // back; here the listing succeeded in saying the directory is gone, so
-      // the reconcile marks the stale `local` keys `deleted` instead. The
-      // visible result is the opposite of the comment's: `isDeleted` removes
-      // emulate, send and plot from the sheet and offers restore, which is
-      // right for a file the device says it does not have. (`onDevice` is
-      // `state == synced`, so it reads false either way - the comment below
-      // overstates that part.) Every other list failure on this path still
-      // pays the cost the comment describes.
-      ok = true;
-    } catch (e) {
-      // Reached only for wardriving, the one category that is not searched
-      // recursively - so this guard covers two scopes, and the unguarded
-      // recursive path below covers the other seven categories.
-      //
-      // The ok flag stops the reconcile running on a partial list, which is
-      // right, but it is not a report and it is not free: _refreshCategory has
-      // already re-ingested every local file as state local with no
-      // remoteSize, and the reconcile is what would have put the synced ones
-      // back. Skipping it leaves them local - onDevice false, so the device
-      // actions disappear from the sheet, and _needsDownload false, so the
-      // next sync will not restore them either. Nothing sets _lastError, so
-      // syncCategory's check passes and the status still reads synced.
-      LogService.warn('[Archive] list $path failed: $e');
-    }
-    if (!ok) return;
-    final marked = _reconcileRemote(
-      remoteFiles,
-      (k) =>
-          k.category == cat &&
-          k.flipperDir == flipperDir &&
-          k.subFolder == subFolder,
-    );
-    // Nothing is held back on this path - `ok` is false when anything was -
-    // so an empty listing is the whole of the condition here. The case this
-    // catches is the wardriving user whose `/ext/subghz/wardriving` has gone:
-    // all of their local captures move to Deleted, and without this nothing
-    // anywhere says why.
-    _reportBulkDelete(
-      cat,
-      flipperDir,
-      marked,
-      scopeWasAbsent: remoteFiles.isEmpty,
-    );
-  }
-
-  Future<void> _verifyCategoryRecursive(
-    ArchiveCategory cat,
-    String flipperDir,
-  ) async {
-    final remoteFiles = <_RemoteFile>[];
-    final unread = <String>{};
+    final unread = <String, Object>{};
     await _collectRemoteFiles(
       cat,
       flipperDir,
@@ -1164,10 +1059,18 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       // would not raise it. A walk over a whole SD card has hundreds of
       // nodes, each with its own path and its own exception text, so nothing
       // coalesces and a degrading link would evict the transport fault
-      // underneath it.
+      // underneath it. The first reason is with it, because a refusal is
+      // recorded nowhere else in a release build. The path is not: it can be a
+      // name the user chose.
+      //
+      // The keys in those folders are not marked deleted, but they stay the way
+      // [_ingestLocal] left them: `local`, with no `remoteSize`. So their
+      // device actions are gone until a walk that reads the folder, this sync
+      // does not download them, and a full sync still ends as `synced`.
       LogService.warn(
         '[Archive] ${cat.name}: ${unread.length} folder(s) could not be '
-        'listed, so what is in them is left as it was',
+        'listed, so what is in them is left as it was '
+        '(${unread.values.first})',
       );
     }
     final marked = _reconcileRemote(
@@ -1175,14 +1078,13 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       (k) =>
           k.category == cat &&
           k.flipperDir == flipperDir &&
-          _wasWalked(k.subFolder, unread),
+          _wasWalked(k.subFolder, unread.keys),
     );
-    _reportBulkDelete(
-      cat,
-      flipperDir,
-      marked,
-      scopeWasAbsent: remoteFiles.isEmpty && unread.isEmpty,
-    );
+    // No file of the category, and nothing unread: a folder that is not there
+    // counts as read.
+    if (remoteFiles.isEmpty && unread.isEmpty) {
+      _reportBulkDelete(cat, flipperDir, marked);
+    }
   }
 
   /// Records a whole scope moving to `deleted`, which otherwise happens in
@@ -1209,19 +1111,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   ///
   /// Only when it happened: nothing local means nothing marked, which is the
   /// ordinary case the silence is for.
-  ///
-  /// [scopeWasAbsent] is a bool rather than the two collections it used to be
-  /// derived from. Neither was read for its contents, only for `isNotEmpty`,
-  /// and the two callers do not agree on what "the whole scope was absent"
-  /// means - the flat path has an `ok` flag, the recursive walk has an
-  /// `unread` set - so the caller that knows is the one that should say.
-  void _reportBulkDelete(
-    ArchiveCategory cat,
-    String flipperDir,
-    int marked, {
-    required bool scopeWasAbsent,
-  }) {
-    if (marked == 0 || !scopeWasAbsent) return;
+  void _reportBulkDelete(ArchiveCategory cat, String flipperDir, int marked) {
+    if (marked == 0) return;
     LogService.caught(
       '[Archive] ${cat.name}: ${ArchiveCategory.remoteDirOf(flipperDir)} '
       'listed as not present, so $marked local file(s) now read as deleted',
@@ -1247,7 +1138,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// The root failing puts the empty string in [unread], and then nothing is
   /// in scope at all. That is the case #109 was filed for: one `storageList`
   /// that timed out marked every key in the category deleted.
-  static bool _wasWalked(String subFolder, Set<String> unread) {
+  static bool _wasWalked(String subFolder, Iterable<String> unread) {
     for (final path in unread) {
       if (path.isEmpty) return false;
       if (path == subFolder || subFolder.startsWith('$path/')) return false;
@@ -1260,10 +1151,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   /// local keys that vanished remotely as deleted (or drops them if device-only).
   /// Returns how many in-scope local keys it marked deleted or dropped.
   ///
-  /// Counted because the callers need it: an empty listing is indistinguishable
+  /// Counted because the caller needs it: an empty listing is indistinguishable
   /// from a listing of a directory that is not there, and in the second case
   /// this quietly moves every local key under it to `deleted`. A number here is
-  /// what lets them say so once, and only when it actually happened.
+  /// what lets it say so once, and only when it actually happened.
   int _reconcileRemote(
     List<_RemoteFile> remoteFiles,
     bool Function(ArchiveKey key) inScope,
@@ -1314,8 +1205,8 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Walks [remotePath] and everything under it, adding what it finds to
-  /// [out] and the relative path of every folder it could not read to
-  /// [unread].
+  /// [out] and the relative path of every folder it could not read, with the
+  /// reason, to [unread].
   ///
   /// The second one is the point: the caller reconciles what is on the device
   /// against what is on the phone, and a folder it never saw is not a folder
@@ -1326,7 +1217,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
     String remotePath,
     String relPath,
     List<_RemoteFile> out,
-    Set<String> unread,
+    Map<String, Object> unread,
   ) async {
     try {
       final batch = await _client.storageList(
@@ -1337,8 +1228,10 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
         for (final f in r.file) {
           final name = f.name;
           if (f.type == File_FileType.DIR) {
-            if (cat.isIgnoredSubDir(name)) continue;
             final childRelPath = relPath.isEmpty ? name : '$relPath/$name';
+            if (ArchiveCategory.isIgnoredSubDir(flipperDir, childRelPath)) {
+              continue;
+            }
             await _collectRemoteFiles(
               cat,
               flipperDir,
@@ -1383,7 +1276,7 @@ class ArchiveController extends ChangeNotifier with WidgetsBindingObserver {
       // [unread], so this clause takes the summary down with it when nothing
       // was actually unreadable.
     } catch (e) {
-      unread.add(relPath);
+      unread[relPath] = e;
       // Stays at info, and now legitimately so: this is one node of a walk
       // over a whole SD card, with its own path and its own exception text,
       // so hundreds of them would not coalesce and would evict the transport
