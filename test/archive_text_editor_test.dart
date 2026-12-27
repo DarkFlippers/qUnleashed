@@ -593,22 +593,30 @@ void main() {
       await _closeEditor(tester);
     });
 
-    testWidgets('does not ask for the old text after a failed write', (
-      tester,
-    ) async {
-      final file = _tempFile('demo.txt', held);
-      await _openOver(tester, TextEditorPage(localPath: file.path));
-      addTearDown(() => io.IOOverrides.global = null);
-      io.IOOverrides.global = FullDisk(file.path, room: held.length);
-      _type(tester, 'three, and more than there is room for');
+    testWidgets('a cancelled save changes nothing', (tester) async {
+      await _openOver(
+        tester,
+        TextEditorPage(
+          localPath: _tempFile('demo.txt', held).path,
+          onSave: (_) async => null,
+        ),
+      );
+      _type(tester, 'three');
       await _save(tester);
-      expect(find.textContaining(l10nGlobal.editorSaveFailed), findsOneWidget);
-      expect(file.readAsStringSync(), held);
-
       _type(tester, held);
+      await tester.pump();
+      expect(
+        tester.widget<PopScope>(find.byType(PopScope).last).canPop,
+        isTrue,
+        reason: 'the old text is back, and nothing replaced it',
+      );
+
+      // As hex the document knows nothing of the typed text.
+      _type(tester, 'three');
+      await _showAs(tester, asHex);
+      await _save(tester);
       await _back(tester);
-      expect(_question, findsNothing);
-      expect(find.byType(TextEditorPage), findsNothing);
+      expect(_question, findsOneWidget);
 
       await _closeEditor(tester);
     });
@@ -808,7 +816,7 @@ void main() {
       await _closeEditor(tester);
     });
 
-    testWidgets('a save that ends during closing closes no other page', (
+    testWidgets('a save that ends while the page closes leaves others open', (
       tester,
     ) async {
       final (sent, results) = await saving(tester);

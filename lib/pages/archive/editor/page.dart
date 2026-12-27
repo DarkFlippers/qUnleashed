@@ -10,6 +10,7 @@ import 'package:qunleashed/components/appbar.dart';
 import 'package:re_editor/re_editor.dart';
 
 import '../../../components/dialogs/confirm.dart';
+import '../../../components/navigation.dart' show isTopRoute;
 import '../../../components/notification.dart';
 import '../../../components/path.dart';
 import '../../../services/guarded.dart';
@@ -95,10 +96,10 @@ class _TextEditorPageState extends State<TextEditorPage> {
   bool _uploading = false;
   String? _error;
 
-  /// What is on screen counts as changed, whatever the document says. A switch
-  /// between text and hex makes a new document, which starts as unchanged. And
-  /// the document compares with what was there before a save, which is gone when
-  /// the save has replaced it.
+  /// Whether what is on screen counts as changed even if the document finds no
+  /// difference. A switch between text and hex makes a new document, which
+  /// starts as unchanged. And after a save that failed, or during which the user
+  /// typed, the document still compares with what was there before it.
   bool _changedBefore = false;
 
   /// The [_content] that the Flipper has, from the last upload.
@@ -193,7 +194,9 @@ class _TextEditorPageState extends State<TextEditorPage> {
       : (_doc, _controller.codeLines);
 
   /// Whether what is on screen may differ from what was last opened or saved.
+  /// Always while a save runs, because it may replace that at any moment.
   bool get _changed =>
+      _saving ||
       _changedBefore ||
       (_mode == EditorMode.hex ? _hexDoc!.isModified : _doc!.isModified);
 
@@ -207,7 +210,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
   void _close([bool? saved]) {
     final navigator = Navigator.of(context);
     if (_question?.isCurrent ?? false) navigator.pop();
-    if (ModalRoute.of(context)?.isCurrent ?? false) navigator.pop(saved);
+    if (isTopRoute(context)) navigator.pop(saved);
   }
 
   Future<void> _askToLeave() async {
@@ -319,13 +322,7 @@ class _TextEditorPageState extends State<TextEditorPage> {
     if (!_hasContent) return;
     final bytes = _bytes();
     final content = _content;
-    final changedBefore = _changedBefore;
-    setState(() {
-      _saving = true;
-      // From here on this save may replace what the document compares with. When
-      // it breaks off midway, the Flipper has neither the old nor the new text.
-      _changedBefore = true;
-    });
+    setState(() => _saving = true);
     String? writeFailure;
     try {
       await Future(() => overwriteSync(io.File(widget.localPath), bytes));
@@ -344,12 +341,11 @@ class _TextEditorPageState extends State<TextEditorPage> {
     final typedSince = _content != content;
     setState(() {
       _saving = false;
-      // Nothing was replaced when the user cancelled, or when the file could not
-      // be written: it has its old contents then.
-      _changedBefore = ok == null || !written
-          ? changedBefore
-          : !ok || typedSince;
-      if (ok != true || typedSince) return;
+      // The user cancelled, and nothing but this app's own copy was replaced.
+      if (ok == null) return;
+      // A save that broke off may have left neither the old nor the new text.
+      _changedBefore = !ok || typedSince;
+      if (_changedBefore) return;
       if (_mode == EditorMode.hex) {
         _hexDoc!.markSaved();
       } else {
