@@ -314,10 +314,17 @@ flutter:
     enable-swift-package-manager: false
   uses-material-design: true
   generate: true
+  # Put into the NOTICES every build carries, next to the packages' own.
+  licenses:
+    - assets/font/galmuri11-OFL.txt
   fonts:
     - family: Born2bSportyV3
       fonts:
         - asset: assets/font/born2b-sporty-v3.ttf
+    # What a Korean button falls back to: lib/components/pixel_font.dart.
+    - family: Galmuri11BoldKorean
+      fonts:
+        - asset: assets/font/galmuri11-bold-korean.ttf
     - family: GravityBold8
       fonts:
         - asset: assets/font/gravity-bold-8.ttf

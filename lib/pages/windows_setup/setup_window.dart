@@ -274,8 +274,7 @@ class _Header extends StatelessWidget {
                 const SizedBox(height: 12),
                 Text(
                   version,
-                  style: const TextStyle(
-                    fontFamily: kPixelFontFamily,
+                  style: kPixelTextStyle.copyWith(
                     fontSize: 16,
                     color: Colors.white,
                     height: 1.0,

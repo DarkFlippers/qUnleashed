@@ -15,6 +15,7 @@
 - Files: **A folder that is uploaded, copied or downloaded no longer loses whole subfolders when the Flipper is busy or the connection drops** (by @mishamyte | PR #773 | Closes #766)
 - Archive: **Captures in your own folders under wardriving are synced, and are on the map** (by @mishamyte | PR #782 | Closes #780)
 - Buttons: **Letters no longer stick together in Ukrainian, Russian and Belarusian** (by @mishamyte | PR #789)
+- Buttons: **Korean labels are in the pixel font, like in every other language** (by @mishamyte | PR #794 | Closes #507)
 - Fixed: **The editor no longer damages a file when the disk is full, when its line breaks are mixed, or when it has characters the editor cannot read** (by @mishamyte | PR #787)
 - Fixed: **The editor asks before it closes with unsaved changes** (by @mishamyte | PR #787 | Closes #790)
 - Fixed: **Moving a pin on the map no longer damages the capture when the disk is full or the file is locked** (by @mishamyte | PR #787 | Closes #791)
