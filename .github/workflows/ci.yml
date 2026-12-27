@@ -259,10 +259,11 @@ jobs:
 
   # Every one of the five build jobs runs `derive_version.sh`, and through it
   # `pubspec_version.sh`, before it builds, so a fault in either is an outage of
-  # whichever platforms share the cause. Until this job existed they were only
-  # ever tested under GNU userland: the job above is ubuntu-only, so a sed form
-  # only GNU accepts shipped, passed every assertion, and killed the macOS and
-  # iOS dev build on the first push to main after it merged. The suites are pure
+  # whichever platforms share the cause. Until this job existed the first, which
+  # read pubspec itself then, was only ever tested under GNU userland: the job
+  # above is ubuntu-only, so a sed form only GNU accepts shipped, passed every
+  # assertion, and killed the macOS and iOS dev build on the first push to main
+  # after it merged. The suites are pure
   # bash and build their own fixtures, so running them here costs a runner boot
   # and nothing else.
   #

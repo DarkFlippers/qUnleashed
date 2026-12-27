@@ -15,7 +15,7 @@ $script:Failed = 0
 
 # What windows.ps1 names its files after, or why it stopped before it knew.
 function Read-Version([string]$Pubspec) {
-    [System.IO.File]::WriteAllText("$Work\pubspec.yaml", "name: qunleashed`n$Pubspec`n")
+    [System.IO.File]::WriteAllText("$Work\pubspec.yaml", "name: qunleashed`n$Pubspec")
     $VersionName = $null
     try { . $Copy -FlutterBin $NoFlutter } catch { $stopped = "$_" }
     if ($stopped -eq "Flutter executable not found: $NoFlutter") { return $VersionName }

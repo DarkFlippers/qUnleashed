@@ -34,10 +34,11 @@ flutter_bin() {
 # script has set FLUTTER_BIN, and ends the script when it fails.
 #
 # Two things here are for the bash 3.2 macOS ships. There `set -e` does not act
-# on a failed `( … )`: while each script had this line of its own, a failed
-# build went on to package the app an earlier one had left. `|| exit` leaves
-# nothing to `set -e`. And an empty array counts as unset there, which `set -u`
-# refuses, so it is only expanded when it holds something.
+# on a failed `( … )`: while ios.sh and macos.sh had this line of their own, a
+# failed build went on to package the app an earlier one had left. It does act
+# on a failed function, and `|| exit` does not leave it to that. And an empty
+# array counts as unset there, which `set -u` refuses, so it is only expanded
+# when it holds something.
 flutter_build() {
   local from_ci=()
   read -r -a from_ci <<< "${QUNLEASHED_FLUTTER_BUILD_ARGS:-}"

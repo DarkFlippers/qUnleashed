@@ -27,14 +27,16 @@ cp "$REPO/lib/services/native.dart" "$ROOT/lib/services/native.dart"
 
 pubspec_says() { printf 'name: qunleashed\nversion: %s\n' "$1" >"$ROOT/pubspec.yaml"; }
 
-# A stand-in for Flutter: it writes down what it was asked for and fails with a
-# status nothing else here uses, which the script that called it has to pass on.
-# Only in the root, as Flutter itself would.
+# A stand-in for Flutter: it writes down what it was asked for, a `|` between
+# the arguments, and fails with a status nothing else here uses, which the script
+# that called it has to pass on. Only in the root, which Flutter would not find
+# from the folder these are started in.
 mkdir "$TMP/bin"
 CALLS="$TMP/calls"
 cat >"$TMP/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
 [[ -f pubspec.yaml ]] || { echo "No pubspec.yaml in $PWD"; exit 74; }
+IFS='|'
 printf '%s\n' "$*" >>"$CALLS"
 exit 73
 EOF
@@ -108,7 +110,7 @@ build() {
 }
 
 # $1 calls Flutter for $3, takes $2 for its version and ends with Flutter's
-# status. One line in $asked, because a script that went on calls it again.
+# status: a script that went on would end with another.
 reached() {
   if [[ "$status" == 73 && "$asked" == "$3" && "$out" == *"+ VERSION_NAME=$2"$'\n'* ]]; then
     pass "$1 builds $2 with: $3"
@@ -118,12 +120,12 @@ reached() {
 }
 
 check_script() {
-  local script="$1" want="$2"
+  local script="$1" want="${2// /|}"
   pubspec_says 0.20.1
   # As CI starts it, and as a person does.
   build "$script" QUNLEASHED_ASSET_VERSION=0.21.0-dev.110010 \
     QUNLEASHED_FLUTTER_BUILD_ARGS="--build-name=0.21.0 --dart-define=A=b"
-  reached "$script" 0.21.0-dev.110010 "$want --build-name=0.21.0 --dart-define=A=b"
+  reached "$script" 0.21.0-dev.110010 "$want|--build-name=0.21.0|--dart-define=A=b"
   build "$script"
   reached "$script" 0.20.1 "$want"
 
