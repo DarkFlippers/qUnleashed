@@ -29,10 +29,12 @@ pubspec_says() { printf 'name: qunleashed\nversion: %s\n' "$1" >"$ROOT/pubspec.y
 
 # A stand-in for Flutter: it writes down what it was asked for and fails with a
 # status nothing else here uses, which the script that called it has to pass on.
+# Only in the root, as Flutter itself would.
 mkdir "$TMP/bin"
 CALLS="$TMP/calls"
 cat >"$TMP/bin/flutter" <<'EOF'
 #!/usr/bin/env bash
+[[ -f pubspec.yaml ]] || { echo "No pubspec.yaml in $PWD"; exit 74; }
 printf '%s\n' "$*" >>"$CALLS"
 exit 73
 EOF
@@ -94,15 +96,16 @@ stops "a FLUTTER_BIN that cannot be run" "Set FLUTTER_BIN=" flutter_bin \
   FLUTTER_BIN="$TMP/plain-file" PATH="$TMP/bin"
 
 # Runs a build script up to its first call to Flutter, or to where it stops,
-# with the given NAME=VALUE pairs. Flutter is on PATH, which is where CI has it:
-# with FLUTTER_BIN set, a script that never looks one up would pass. Traced, to
-# read what the script takes for its version.
+# with the given NAME=VALUE pairs, from a folder that is not the root. Flutter
+# is on PATH, which is where CI has it: with FLUTTER_BIN set, a script that
+# never looks one up would pass. Traced, to read what the script takes for its
+# version.
 build() {
   local script="$1"
   shift
   rm -f "$CALLS"
   status=0
-  out="$(env -i PATH="$TMP/bin:$PATH" HOME="$TMP" CALLS="$CALLS" "$@" \
+  out="$(cd "$TMP/empty" && env -i PATH="$TMP/bin:$PATH" HOME="$TMP" CALLS="$CALLS" "$@" \
     bash -x "$ROOT/.github/scripts/build/$script" 2>&1)" || status=$?
   asked=""
   if [[ -f "$CALLS" ]]; then asked="$(cat "$CALLS")"; fi
