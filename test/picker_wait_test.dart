@@ -17,6 +17,7 @@ import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
 import 'package:qunleashed/pages/tools/paint/editor/page.dart';
 import 'package:qunleashed/pages/tools/plotter/page.dart';
 import 'package:qunleashed/pages/tools/remote/save_text.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -146,6 +147,7 @@ void main() {
             selectedChannelId: kCustomFirmwareChannelId,
             selectedVariant: UnleashedVariant.extraPacks,
             client: client,
+            links: LinkService.instance,
             install: ({
               required source,
               required client,

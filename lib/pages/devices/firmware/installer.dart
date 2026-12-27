@@ -319,7 +319,7 @@ class FirmwareInstaller {
     // a second nullable check.
     final target = awaitReturnOf;
     await LinkService.instance.awaitUsbReturn(target);
-    _log('${target.name} is back on the cable');
+    _log('${target.name} is back');
     return _report(onState, const UpdateDone());
   }
 

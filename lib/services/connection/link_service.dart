@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import '../flipper_activity.dart';
 import '../guarded.dart';
 import '../logging.dart';
+import '../same_flipper.dart';
 import '../telemetry/traced.dart';
 import 'connect_report.dart';
 import 'device_settings.dart';
@@ -196,7 +197,7 @@ class _UsbCable {
 
   /// The ports of this cable auto-connect has dialled since they appeared.
   ///
-  /// The only one of the three that does not survive absence, and that is the
+  /// Unlike [held] and [appFormed] it does not survive absence, and that is the
   /// whole of what makes the next appearance a fresh question rather than one
   /// already answered.
   ///
@@ -225,6 +226,11 @@ class _UsbCable {
   /// about a link that is up.
   final Set<String> ports = {};
 
+  /// The user put away the offer to switch to this cable
+  /// ([LinkService.usbOffer]). True until the cable is unplugged: the next
+  /// time it is plugged in is a new question.
+  bool offerDismissed = false;
+
   /// Nothing left to say about this cable, so the entry can go.
   ///
   /// Read by [LinkService._forgetAbsent] after [forgetAbsentPorts], so that
@@ -242,13 +248,14 @@ class _UsbCable {
 
   /// The ports of this cable that are no longer there.
   ///
-  /// [autoTried] is the only answer that stops being true, and a port going
-  /// away is what makes its next appearance a fresh question. [held] and
-  /// [appFormed] surviving this is the point of both of them - they are about
-  /// the Flipper, not about where it is plugged in.
+  /// [autoTried] and [offerDismissed] are the answers that stop being true, and
+  /// a port going away is what makes its next appearance a fresh question.
+  /// [held] and [appFormed] surviving this is the point of both of them - they
+  /// are about the Flipper, not about where it is plugged in.
   void forgetAbsentPorts(Set<String> present) {
     ports.removeWhere((port) => !present.contains(port));
     autoTried.removeWhere((port) => !present.contains(port));
+    if (ports.isEmpty) offerDismissed = false;
   }
 }
 
@@ -565,6 +572,8 @@ class LinkService extends ChangeNotifier {
     _heardSub = client.bleHeard.listen(_onHeard);
     _known.addListener(notifyListeners);
     _settings.addListener(_scheduleReconcile);
+    // [usbOffer] waits for the work there.
+    client.activity.addListener(notifyListeners);
     unawaited(guarded('[Link] load device settings', _settings.load));
     unawaited(
       guarded(
@@ -639,6 +648,58 @@ class LinkService extends ChangeNotifier {
       heard: state != LinkSession.none || _heardBle.contains(known.id),
       activity: _activityOf(key),
     );
+  }
+
+  /// The cable that the Flipper in front is plugged in with too, while the app
+  /// talks to it over Bluetooth. Null for a cable of another Flipper, and for
+  /// one whose name cannot be read ([isSameFlipperByName]). #769.
+  LinkEntry? get cableBesideBluetooth {
+    final rows = entries;
+    final front = rows
+        .where((row) => row.isBle && row.session == LinkSession.active)
+        .firstOrNull;
+    if (front == null) return null;
+    return rows.where((row) {
+      final device = row.device;
+      return row.isUsb &&
+          device != null &&
+          isSameFlipperByName(device, front.name);
+    }).firstOrNull;
+  }
+
+  /// The cable to offer in place of Bluetooth on the device page, or null.
+  ///
+  /// Offered and not taken: the cable may be in only to charge, and going over
+  /// to it stops a running emulation. #769.
+  ///
+  /// Not one that is connected already, which the user left for Bluetooth; nor
+  /// one they disconnected or put the offer away for; nor one the app could
+  /// not open, while the page says so ([autoConnectFailure]). Not while a lost
+  /// terminal waits to come back, nor while the app is busy with a Flipper:
+  /// that work stays on the link it started on, so the switch would not make
+  /// it faster.
+  LinkEntry? get usbOffer {
+    final cable = cableBesideBluetooth;
+    final device = cable?.device;
+    if (cable == null || device == null || cable.held || cable.busy) {
+      return null;
+    }
+    if (_userDisconnectedKey == cable.key ||
+        (_cableOf(device)?.offerDismissed ?? false) ||
+        _autoFailure?.key == cable.key ||
+        _cliDown != null ||
+        _c.activity.running.isNotEmpty) {
+      return null;
+    }
+    return cable;
+  }
+
+  /// Puts [usbOffer] away until its cable is plugged in again.
+  void dismissUsbOffer() {
+    final device = cableBesideBluetooth?.device;
+    if (device == null) return;
+    _cable(device).offerDismissed = true;
+    notifyListeners();
   }
 
   static LinkSession _sessionOf(FlipperSessionInfo? session) {
@@ -828,15 +889,21 @@ class LinkService extends ChangeNotifier {
   }
 
   /// Waits for [device] to hold a USB link again after the one it had went
-  /// away.
+  /// away, or to be back over Bluetooth.
+  ///
+  /// Bluetooth counts because a switch to the cable leaves that link behind it,
+  /// and it can be back first. The cable then stands down like any other, and
+  /// the install stayed on "Installing..." until the user switched by hand. The
+  /// Flipper starts neither while it updates, so either one says it is over.
+  /// #769.
   ///
   /// This device, not whichever Flipper turns up: the link belongs to the one
   /// that was sent away to install, and the app is holding it on the user's
   /// behalf.
   ///
-  /// No deadline: a firmware install can run for half an hour, and the cable
-  /// coming back is the only honest signal that it is over. The wait ends on
-  /// the OS event, not on a clock.
+  /// No deadline: a firmware install can run for half an hour, and the Flipper
+  /// coming back is the only honest signal that it is over. The wait ends on a
+  /// session, not on a clock.
   ///
   /// Which is why it matches on the cable rather than on the port. A Flipper
   /// that re-enumerated as a different `COM` number was not the device this
@@ -865,15 +932,34 @@ class LinkService extends ChangeNotifier {
     bool backOnAnotherPort(List<FlipperSessionInfo> sessions) =>
         sessions.any((s) => matches(s) && s.device.id != device.id);
     if (backOnAnotherPort(_c.sessions)) return;
+    bool onBluetooth(List<FlipperSessionInfo> sessions) => sessions.any(
+      (s) =>
+          s.connected &&
+          s.device.isBle &&
+          isSameFlipperByName(device, s.device.name),
+    );
     final result = Completer<void>();
     var left = !holds(_c.sessions);
+    // A Bluetooth link that was up when the cable went is the one from before
+    // the restart, and says nothing until it has dropped.
+    var bluetoothLeft = !onBluetooth(_c.sessions);
     final sub = _c.sessionsStream.listen((sessions) {
       if (result.isCompleted) return;
+      final overBluetooth = onBluetooth(sessions);
       if (!holds(sessions)) {
         left = true;
+        if (!overBluetooth) {
+          bluetoothLeft = true;
+        } else if (bluetoothLeft) {
+          result.complete();
+        }
         return;
       }
-      if (left || backOnAnotherPort(sessions)) result.complete();
+      if (left || backOnAnotherPort(sessions)) {
+        result.complete();
+        return;
+      }
+      bluetoothLeft = !overBluetooth;
     });
     _awaitingUsbReturn++;
     try {
@@ -1686,6 +1772,7 @@ class LinkService extends ChangeNotifier {
     _heardSub?.cancel();
     _known.removeListener(notifyListeners);
     _settings.removeListener(_scheduleReconcile);
+    _client?.activity.removeListener(notifyListeners);
     _releasedCtrl.close();
     super.dispose();
   }

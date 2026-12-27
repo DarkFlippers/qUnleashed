@@ -11,6 +11,7 @@ import 'package:qunleashed/pages/devices/firmware/source.dart';
 import 'package:qunleashed/pages/devices/firmware/update_state.dart';
 import 'package:qunleashed/pages/devices/firmware/update_tracker.dart';
 import 'package:qunleashed/pages/devices/widgets/firmware_update_button.dart';
+import 'package:qunleashed/services/connection/link_service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 
 import 'firmware_fixture.dart';
@@ -71,6 +72,7 @@ void main() {
       selectedChannelId: 'release',
       selectedVariant: UnleashedVariant.base,
       client: client,
+      links: LinkService.instance,
       install: install,
     );
     return wrapWithDevice(
@@ -315,9 +317,10 @@ void main() {
     });
 
     // The install outlives its button - a device switch while files are
-    // checked - and a notice raised on the context it left behind throws
-    // inside the installer, which reports it as a failed update.
-    testWidgets('and says nothing once its button has gone', (tester) async {
+    // checked, or going over to the cable first (#769) - and a notice raised
+    // on the context it left behind throws inside the installer, which reports
+    // it as a failed update.
+    testWidgets('and says so after its button has gone', (tester) async {
       final shown = ValueNotifier(true);
       addTearDown(shown.dispose);
       final checked = Completer<void>();
@@ -348,7 +351,8 @@ void main() {
       await tester.pump();
 
       expect(thrown, isNull);
-      expect(find.text(l10n.fwuAlreadyOnFlipper), findsNothing);
+      expect(find.text(l10n.fwuAlreadyOnFlipper), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
       await closeDevice(tester, device);
     });
   });

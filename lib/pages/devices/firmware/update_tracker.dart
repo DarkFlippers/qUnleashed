@@ -50,8 +50,9 @@ class FirmwareUpdateTracker extends ChangeNotifier {
   ///
   /// One that is only waiting for the Flipper to come back is held for the
   /// connection it waits on, and not for the other one: the wait for a cable
-  /// has no end (`LinkService.awaitUsbReturn`), and a Flipper that came back
-  /// over Bluetooth instead has to be free to take another. So does one that
+  /// has no deadline (`LinkService.awaitUsbReturn`), and a Flipper that came
+  /// back over Bluetooth without being recognised has to be free to take
+  /// another. So does one that
   /// is [inDfu]: the firmware's own updater does not go there, so that install
   /// is over, and the Flipper needs a repair.
   _Held? _on(FlipperRef flipper, {required bool inDfu}) {

@@ -22,18 +22,6 @@ import 'link_fixture.dart';
 // used to sit above was replaced by `fake_device.dart`'s `FakeDiscovered` in
 // #468.
 
-FlipperSessionInfo held(
-  FlipperDevice device, {
-  bool connected = true,
-  bool connecting = false,
-  bool active = true,
-}) => FlipperSessionInfo(
-  device: device,
-  connected: connected,
-  connecting: connecting,
-  active: active,
-);
-
 /// The feed from [LinkFeedFake], with no dial at all: these cases are about
 /// what the list shows. `_refreshUsb` filtering [present] down is one of the
 /// things worth pinning, hence [isFlipperDevice].
