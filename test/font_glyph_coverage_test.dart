@@ -33,9 +33,9 @@
 // Check 4 is a denylist on purpose. It was an allowlist of claimed ranges
 // first, which reads the same way round and is not: a codepoint nobody had
 // thought of was skipped in silence, so `№`, `₴` and `ʼ` - all absent from the
-// font, all plausible in a Ukrainian or Russian string - would have shipped
-// the original bug with this file green. Now anything unlisted fails, and the
-// exemption has to be argued for in a diff.
+// font then, all plausible in a Ukrainian or Russian string - would have
+// shipped the original bug with this file green. Now anything unlisted fails,
+// and the exemption has to be argued for in a diff.
 //
 // What it still cannot see, and what covers each instead:
 //
@@ -98,7 +98,7 @@ const List<(int, int, String)> kFallbackAllowed = [
 
 /// Codepoints with no ink by definition. A blank glyph is a defect everywhere
 /// else, so these are named rather than inferred.
-const Set<int> kBlankByDesign = {0x0020, 0x00A0};
+const Set<int> kBlankByDesign = {0x0020, 0x00A0, 0x202F};
 
 /// The letters this face exists to provide, as characters rather than numbers
 /// so a reader can see what is at stake.
@@ -114,7 +114,8 @@ const Map<String, String> kMustBeDrawn = {
   'Macedonian': 'ЅѕЃѓЌќ',
   'Macedonian and Bulgarian': 'ЀѐЍѝ',
   'Romanian': 'ȘșȚț',
-  'punctuation': '–—…•→−✓“”‘’ʼ',
+  'German': 'ẞ',
+  'punctuation': '–—…•→−✓“”‘’ʼ„‚№\u2011',
 };
 
 void main() {

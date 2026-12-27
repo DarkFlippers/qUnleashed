@@ -14,17 +14,17 @@ weight-class 500
 width-class 5
 underline-position -128
 underline-thickness 51
-revision 3.000
+revision 3.001
 timestamp 3475774842
 
 name 0 Born2bSportyV3 is a derivative of Born2bSportyV2 by JapanYoshi, which is public domain. V3 is public domain too.
 name 1 Born2bSportyV3
 name 2 Medium
-name 3 qUnleashed:Born2bSportyV3:Version 003.000
+name 3 qUnleashed:Born2bSportyV3:Version 003.001
 name 4 Born2bSportyV3
-name 5 Version 003.000
+name 5 Version 003.001
 name 6 Born2bSportyV3
-name 10 Born2bSportyV2 by JapanYoshi with the letters Ukrainian, Belarusian and Macedonian need, Romanian comma-below letters, typographic punctuation, and a solidus and reverse solidus redrawn as diagonals rather than zig-zags. Built for the qUnleashed Flipper Zero companion app.
+name 10 Born2bSportyV2 by JapanYoshi with the letters Ukrainian, Belarusian and Macedonian need, Romanian comma-below letters, typographic punctuation, and some letters redrawn or moved apart. Built for the qUnleashed Flipper Zero companion app.
 name 13 Public domain. No rights reserved.
 name 14 https://creativecommons.org/publicdomain/zero/1.0/
 
@@ -621,8 +621,8 @@ glyph X 7 1 0
   ##..##
   ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  .####.
   ##..##
   ##..##
   ##..##
@@ -965,10 +965,10 @@ glyph w 9 1 0
 glyph x 7 1 0
   ##..##
   ##..##
-  ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  ..##..
+  .####.
   ##..##
   ##..##
 
@@ -1497,7 +1497,7 @@ glyph Edieresis 7 1 0
   ######
   ######
 
-glyph Igrave 3 0 0
+glyph Igrave 4 1 0
   ##.
   .##
   ...
@@ -1525,7 +1525,7 @@ glyph Iacute 4 1 0
   ##.
   ##.
 
-glyph Icircumflex 4 0 0
+glyph Icircumflex 5 1 0
   .##.
   ####
   ....
@@ -1966,7 +1966,7 @@ glyph idieresis 7 1 0
   ..##..
   ..##..
 
-glyph eth 6 0 0
+glyph eth 7 1 0
   ..##.#
   ...###
   ..###.
@@ -2202,8 +2202,8 @@ glyph amacron 7 1 0
   .#####
 
 glyph Abreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   .####.
   ######
@@ -2216,8 +2216,8 @@ glyph Abreve 7 1 0
   ##..##
 
 glyph abreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   #####.
   ######
@@ -2440,8 +2440,8 @@ glyph emacron 7 1 0
   .#####
 
 glyph Ebreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   ######
   ######
@@ -2454,8 +2454,8 @@ glyph Ebreve 7 1 0
   ######
 
 glyph ebreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   .####.
   ######
@@ -2578,8 +2578,8 @@ glyph gcircumflex 7 1 -3
   #####.
 
 glyph Gbreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   .####.
   ######
@@ -2592,8 +2592,8 @@ glyph Gbreve 7 1 0
   .#####
 
 glyph gbreve 7 1 -3
+  ##..##
   .####.
-  ..##..
   ......
   .#####
   ######
@@ -2696,7 +2696,7 @@ glyph hcircumflex 7 1 0
   ##..##
   ##..##
 
-glyph Hbar 8 0 0
+glyph Hbar 9 1 0
   .##..##.
   ########
   .##..##.
@@ -2707,7 +2707,7 @@ glyph Hbar 8 0 0
   .##..##.
   .##..##.
 
-glyph hbar 7 0 0
+glyph hbar 8 1 0
   .##....
   ####...
   .##....
@@ -2719,7 +2719,7 @@ glyph hbar 7 0 0
   .##..##
   .##..##
 
-glyph Itilde 4 0 0
+glyph Itilde 5 1 0
   ##.#
   #.##
   ....
@@ -2733,7 +2733,7 @@ glyph Itilde 4 0 0
   .##.
   .##.
 
-glyph itilde 4 0 0
+glyph itilde 5 1 0
   ##.#
   #.##
   ....
@@ -2746,7 +2746,7 @@ glyph itilde 4 0 0
   .##.
   .##.
 
-glyph Imacron 4 0 0
+glyph Imacron 5 1 0
   ####
   ####
   ....
@@ -2760,7 +2760,7 @@ glyph Imacron 4 0 0
   .##.
   .##.
 
-glyph imacron 4 0 0
+glyph imacron 5 1 0
   ####
   ####
   ....
@@ -2773,8 +2773,8 @@ glyph imacron 4 0 0
   .##.
   .##.
 
-glyph Ibreve 4 0 0
-  ####
+glyph Ibreve 5 1 0
+  #..#
   .##.
   ....
   .##.
@@ -2787,8 +2787,8 @@ glyph Ibreve 4 0 0
   .##.
   .##.
 
-glyph ibreve 4 0 0
-  ####
+glyph ibreve 5 1 0
+  #..#
   .##.
   ....
   .##.
@@ -2800,7 +2800,7 @@ glyph ibreve 4 0 0
   .##.
   .##.
 
-glyph Iogonek 3 0 -3
+glyph Iogonek 4 1 -3
   .##
   .##
   .##
@@ -2814,7 +2814,7 @@ glyph Iogonek 3 0 -3
   ###
   .##
 
-glyph iogonek 3 0 -3
+glyph iogonek 4 1 -3
   .##
   .##
   ...
@@ -2893,7 +2893,7 @@ glyph Jcircumflex 7 1 0
   ######
   .####.
 
-glyph jcircumflex 3 -1 -3
+glyph jcircumflex 5 1 -3
   .##.
   ####
   ....
@@ -3052,29 +3052,28 @@ glyph ldot 6 1 0
   ##...
   ##...
 
-glyph Lslash 7 -1 0
-  ..##....
-  ..##....
-  ..##.#..
-  ..####..
-  ..###...
-  .###....
-  ####....
-  #.##....
-  ..######
-  ..######
+glyph Lslash 8 1 0
+  .##....
+  .##.#..
+  .####..
+  .###...
+  ###....
+  ###....
+  .##....
+  .######
+  .######
 
-glyph lslash 5 -1 0
-  ..##..
-  ..##..
-  ..##.#
-  ..####
-  ..###.
-  .###..
-  ####..
-  #.##..
-  ..##..
-  ..##..
+glyph lslash 6 1 0
+  .##..
+  .##..
+  .##.#
+  .####
+  .###.
+  ###..
+  ###..
+  .##..
+  .##..
+  .##..
 
 glyph Nacute 7 1 0
   ...##.
@@ -3219,8 +3218,8 @@ glyph omacron 7 1 0
   .####.
 
 glyph Obreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   .####.
   ######
@@ -3233,8 +3232,8 @@ glyph Obreve 7 1 0
   .####.
 
 glyph obreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   .####.
   ######
@@ -3617,8 +3616,8 @@ glyph umacron 7 1 0
   .#####
 
 glyph Ubreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   ##..##
   ##..##
@@ -3631,8 +3630,8 @@ glyph Ubreve 7 1 0
   .####.
 
 glyph ubreve 7 1 0
+  ##..##
   .####.
-  ..##..
   ......
   ##..##
   ##..##
@@ -4426,8 +4425,8 @@ glyph Chi 7 1 0
   ##..##
   ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  .####.
   ##..##
   ##..##
   ##..##
@@ -4454,7 +4453,7 @@ glyph Omega 8 1 0
   ###.###
   ###.###
 
-glyph Iotadieresis 5 -1 0
+glyph Iotadieresis 7 1 0
   ##..##
   ##..##
   ......
@@ -4820,10 +4819,10 @@ glyph phi 9 1 -3
 glyph chi 7 1 0
   ##..##
   ##..##
-  ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  ..##..
+  .####.
   ##..##
   ##..##
 
@@ -4850,7 +4849,7 @@ glyph omega 9 1 0
   ########
   .######.
 
-glyph iotadieresis 4 0 0
+glyph iotadieresis 5 1 0
   #..#
   #..#
   ....
@@ -4932,7 +4931,7 @@ glyph afii10023 7 1 0
   ######
   ######
 
-glyph afii10051 7 0 0
+glyph afii10051 8 1 0
   ####...
   ####...
   .##....
@@ -4954,7 +4953,7 @@ glyph afii10057 6 1 0
   #####
   ####.
 
-glyph afii10058 9 0 0
+glyph afii10058 10 1 0
   .#####...
   .#####...
   .##.##...
@@ -4976,7 +4975,7 @@ glyph afii10059 9 1 0
   ##.#####
   ##.####.
 
-glyph afii10060 7 0 0
+glyph afii10060 8 1 0
   ####...
   ####...
   .##....
@@ -5085,7 +5084,7 @@ glyph afii10025 7 1 0
   ######
   ##..##
   ..###.
-  ..####
+  ..###.
   ....##
   ##..##
   ######
@@ -5103,7 +5102,7 @@ glyph afii10026 9 1 0
   ####..##
 
 glyph afii10027 9 1 0
-  ..####..
+  .##..##.
   ..####..
   ........
   ##..####
@@ -5127,7 +5126,7 @@ glyph afii10028 7 1 0
   ##.###
   ##..##
 
-glyph afii10029 7 0 0
+glyph afii10029 8 1 0
   .######
   .######
   .##..##
@@ -5242,8 +5241,8 @@ glyph afii10039 7 1 0
   ##..##
   ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  .####.
   ##..##
   ##..##
   ##..##
@@ -5296,7 +5295,7 @@ glyph afii10043 10 1 -2
   .......##
   .......##
 
-glyph afii10044 7 0 0
+glyph afii10044 8 1 0
   ###....
   ###....
   .##....
@@ -5442,7 +5441,7 @@ glyph afii10073 7 1 0
   ######
   ##..##
   ..###.
-  ..####
+  ..###.
   ##..##
   ######
   .####.
@@ -5458,7 +5457,7 @@ glyph afii10074 9 1 0
   ####..##
 
 glyph afii10075 9 1 0
-  ..####..
+  .##..##.
   ..####..
   ........
   ##..####
@@ -5480,7 +5479,7 @@ glyph afii10076 7 1 0
   ##.###
   ##..##
 
-glyph afii10077 7 0 0
+glyph afii10077 8 1 0
   .######
   .######
   .##..##
@@ -5593,10 +5592,10 @@ glyph afii10086 9 1 -2
 glyph afii10087 7 1 0
   ##..##
   ##..##
-  ##..##
   .####.
-  ######
-  ##..##
+  ..##..
+  ..##..
+  .####.
   ##..##
   ##..##
 
@@ -5644,7 +5643,7 @@ glyph afii10091 10 1 -2
   .......##
   .......##
 
-glyph afii10092 7 0 0
+glyph afii10092 8 1 0
   ###....
   ###....
   .#####.
@@ -5717,7 +5716,7 @@ glyph afii10071 7 1 0
   ######
   .#####
 
-glyph afii10099 7 0 -3
+glyph afii10099 8 1 -3
   .##....
   ####...
   ####...
@@ -5747,7 +5746,7 @@ glyph afii10105 3 0 -3
   ###
   ##.
 
-glyph afii10106 9 0 0
+glyph afii10106 10 1 0
   .#####...
   .#####...
   .##.##...
@@ -5767,7 +5766,7 @@ glyph afii10107 9 1 0
   ##.#####
   ##.####.
 
-glyph afii10108 7 0 0
+glyph afii10108 8 1 0
   .##....
   ####...
   .##....
@@ -5924,7 +5923,7 @@ glyph uni0491 7 1 0
   ##....
 
 glyph uni040E 7 1 0
-  .####.
+  ##..##
   .####.
   ......
   ##..##
@@ -5938,7 +5937,7 @@ glyph uni040E 7 1 0
   #####.
 
 glyph uni045E 7 1 -3
-  .####.
+  ##..##
   .####.
   ......
   ##..##
@@ -6093,6 +6092,35 @@ glyph checkmark 9 1 1
   .##.##..
   ..####..
   ...##...
+
+glyph uni1E9E 8 1 0
+  .######
+  #######
+  ##..##.
+  ##.##..
+  ##.###.
+  ##..###
+  ##...##
+  ##.####
+  ##.###.
+
+glyph quotedblbase 6 1 -1
+  ##.##
+  ##.##
+  ##.##
+
+blank uni202F 3
+
+glyph afii61352 15 1 0
+  ####..##..###.
+  ####..##.#####
+  ####..##.##.##
+  ##.##.##.##.##
+  ##.##.##.#####
+  ##.##.##..###.
+  ##..####......
+  ##..####.#####
+  ##..####.#####
 
 map 0020 space
 map 0021 exclam
@@ -6610,16 +6638,22 @@ map 045E uni045E
 map 045F afii10193
 map 0490 uni0490
 map 0491 uni0491
+map 1E9E uni1E9E
+map 2011 hyphen
 map 2013 endash
 map 2014 emdash
 map 2018 quotesingle
 map 2019 quotesingle
+map 201A comma
 map 201C quotedbl
 map 201D quotedbl
+map 201E quotedblbase
 map 2022 bullet
 map 2026 ellipsis
+map 202F uni202F
 map 203D uni203D
 map 20AC Euro
+map 2116 afii61352
 map 2192 arrowright
 map 2212 hyphen
 map 2713 checkmark
