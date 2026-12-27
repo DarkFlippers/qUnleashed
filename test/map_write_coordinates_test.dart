@@ -9,6 +9,7 @@ import 'package:qunleashed/services/location/position_feed.dart';
 import 'package:qunleashed/pages/archive/map/controller.dart';
 import 'package:qunleashed/services/storage/paths.dart';
 
+import 'failing_file.dart';
 import 'kept_lines.dart';
 
 /// Moving a pin on the map, and what it says when only half of it moved.
@@ -153,6 +154,25 @@ void main() {
 
       expect(keptAbout(_remotePath), hasLength(1));
     });
+  });
+
+  test('on a full disk the capture stays as it was, and nothing is sent', () async {
+    addTearDown(() => io.IOOverrides.global = null);
+    final client = _WritingFlipper();
+    Future<bool> withRoomFor(int bytes) {
+      io.IOOverrides.global = FullDisk(local.path, room: bytes);
+      return move(client, remotePath: _remotePath);
+    }
+
+    expect(await withRoomFor(_sub.length), isFalse);
+    expect(local.readAsStringSync(), _sub);
+    expect(client.written, isEmpty);
+
+    // The new text is two bytes longer. With room for them it is saved, so the
+    // save above failed because the disk was full, and not because of something
+    // the fake cannot do.
+    expect(await withRoomFor(_sub.length + 2), isTrue);
+    expect(client.written, [_remotePath]);
   });
 
   group('nothing to say', () {

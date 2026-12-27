@@ -6,7 +6,7 @@ import '../../components/archive/category.dart';
 import '../../components/codec/fap/info.dart';
 import '../../components/path.dart';
 
-/// What a file from another app is, to this one.
+/// What kind of file this app takes a file from outside for.
 sealed class IncomingContent {
   const IncomingContent(this.name);
 
@@ -53,8 +53,8 @@ const Map<String, String> _extensionByType = {
   'IR library file': 'ir',
 };
 
-/// What [bytes] are, called [rawName] by the app they came from; null for
-/// what is no Flipper file.
+/// What kind of file [bytes] are, called [rawName] where they came from. Null
+/// for what is no Flipper file.
 ///
 /// The extension decides, except where another app has changed it: a
 /// messenger may drop the name altogether, and a browser may add `.txt` to a
@@ -101,8 +101,8 @@ String _withExtension(String name, String extension) {
   return stem.toLowerCase().endsWith('.$extension') ? stem : '$stem.$extension';
 }
 
-/// [raw] as one name: another app chose it, so it can hold a path or be a
-/// path's `..`.
+/// [raw] as one name: another app may have chosen it, so it can hold a path or
+/// be a path's `..`.
 String _safeName(String? raw) {
   final last = (raw ?? '').split(RegExp(r'[/\\]')).last;
   // A name that starts with a dot is hidden, here and on the Flipper.

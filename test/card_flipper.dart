@@ -180,6 +180,7 @@ class CardFlipper with FlipperRpcFake, ArchiveRpcFake {
     bool retainFrames = true,
     bool interleavable = false,
   }) async {
+    onWrite?.call();
     String? path;
     final body = <int>[];
     await send((frame) async {

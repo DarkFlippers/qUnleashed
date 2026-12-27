@@ -13,6 +13,7 @@ import 'package:qunleashed/pages/archive/browser/widgets/transfer_bar.dart';
 import 'package:qunleashed/pages/archive/editor/page.dart';
 import 'package:qunleashed/pages/archive/incoming/page.dart';
 import 'package:qunleashed/pages/devices/controllers/device.dart';
+import 'package:qunleashed/services/incoming_file/service.dart';
 import 'package:qunleashed/services/localization/l10n.dart';
 import 'package:re_editor/re_editor.dart';
 
@@ -44,8 +45,8 @@ class _SlowFlipper extends CardFlipper {
   );
 }
 
-/// A file from another app, open in the editor: saved to the phone, uploaded
-/// to the Flipper, and gone from the cache when it is closed.
+/// A file from another app, open in the editor: saved to the phone, and
+/// uploaded to the Flipper.
 void main() {
   late io.Directory folder;
   late DeviceController device;
@@ -59,15 +60,6 @@ void main() {
   tearDown(() {
     if (folder.existsSync()) folder.deleteSync(recursive: true);
   });
-
-  /// Until [what] is on screen, which takes real file reads and writes.
-  Future<void> shows(WidgetTester tester, Finder what) => runUntil(
-    tester,
-    () => what.evaluate().isNotEmpty,
-    reason: '${what.describeMatch(Plurality.one)} should come up',
-    steps: 400,
-    frame: const Duration(milliseconds: 20),
-  );
 
   Future<void> open(
     WidgetTester tester, {
@@ -85,7 +77,7 @@ void main() {
               MaterialPageRoute<void>(
                 builder: (_) => IncomingFilePage(
                   client: card,
-                  localPath: copy.path,
+                  file: CopiedFile(name: name, path: copy.path),
                   name: name,
                   category: ArchiveCategory.subghz,
                 ),
@@ -98,11 +90,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('open'));
-    final editor = find.byType(CodeEditor);
-    await shows(tester, editor);
-    // The slide in, or a tap lands where a button is not yet.
-    await tester.pump(const Duration(seconds: 1));
-    expect(editor, findsOneWidget);
+    await shows(tester, find.byType(CodeEditor));
   }
 
   void type(WidgetTester tester, String text) =>
@@ -115,6 +103,7 @@ void main() {
   }
 
   final uploaded = find.text(l10nGlobal.incomingUploaded('/ext/subghz'));
+  final question = find.text(l10nGlobal.keyDictsLeaveTitle);
 
   testWidgets('uploads what is on screen into its folder, and makes it', (
     tester,
@@ -149,10 +138,47 @@ void main() {
     await closeDevice(tester, device);
   });
 
+  testWidgets(
+    'closing asks after a skipped upload, not after one that arrived',
+    (tester) async {
+      card.files['/ext/subghz/Gate.sub'] = 'mine';
+      await open(tester);
+      type(tester, 'two');
+      await tester.pump();
+      await tapUpload(tester, until: find.text(l10nGlobal.fmConflictSkip));
+      await tester.tap(find.text(l10nGlobal.fmConflictSkip));
+      await runTurns(tester);
+      await tester.pageBack();
+      await shows(tester, question);
+      await tester.tap(find.text(l10nGlobal.keyDictsStay));
+      await runTurns(tester, turns: 60);
+
+      await tapUpload(tester, until: find.text(l10nGlobal.fmConflictReplace));
+      await tester.tap(find.text(l10nGlobal.fmConflictReplace));
+      await shows(tester, uploaded);
+      await tester.pageBack();
+      await runTurns(tester, turns: 60);
+      expect(question, findsNothing);
+      expect(find.byType(TextEditorPage), findsNothing);
+      await closeDevice(tester, device);
+    },
+  );
+
   testWidgets('a name the Flipper cannot keep is asked for again', (
     tester,
   ) async {
     await open(tester, name: '\u0413\u0430\u0440\u0430\u0436.sub');
+    type(tester, 'two');
+    await tester.pump();
+    await tapUpload(tester, until: find.byType(QNameDialog));
+    await tester.tap(find.text(l10nGlobal.commonCancel));
+    await runTurns(tester, turns: 60);
+    expect(find.byType(QNameDialog), findsNothing);
+    await tester.pageBack();
+    await shows(tester, question);
+    await tester.tap(find.text(l10nGlobal.keyDictsStay));
+    await runTurns(tester, turns: 60);
+
     await tapUpload(tester, until: find.byType(QNameDialog));
     expect(card.writes, 0);
 
@@ -166,7 +192,7 @@ void main() {
     await tester.pump();
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await shows(tester, uploaded);
-    expect(held(card, '/ext/subghz'), {'Garage.sub': 'one\n'});
+    expect(held(card, '/ext/subghz'), {'Garage.sub': 'two'});
     await closeDevice(tester, device);
   });
 
@@ -194,6 +220,8 @@ void main() {
     final picker = StubFilePicker();
     FilePickerPlatform.instance = picker;
     await open(tester);
+    type(tester, 'two');
+    await tester.pump();
     await tester.tap(find.byIcon(Icons.save));
     await runTurns(tester);
     expect(picker.calls, 1);
@@ -202,6 +230,8 @@ void main() {
     expect(find.text(l10nGlobal.editorSaved), findsNothing);
     expect(find.text(l10nGlobal.editorSaveFailed), findsNothing);
     expect(find.byType(TextEditorPage), findsOneWidget);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 
@@ -221,27 +251,13 @@ void main() {
     await closeDevice(tester, device);
   });
 
-  testWidgets('its copy is deleted when it closes', (tester) async {
-    await open(tester);
-    expect(folder.existsSync(), isTrue);
-    await tester.pageBack();
-    await runUntil(
-      tester,
-      () => !folder.existsSync(),
-      reason: 'the copy should be deleted',
-      steps: 400,
-      frame: const Duration(milliseconds: 20),
-    );
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.byType(TextEditorPage), findsNothing);
-    await closeDevice(tester, device);
-  });
-
   testWidgets('an upload shows how far it is, and can be cancelled', (
     tester,
   ) async {
     card.hold = Completer<void>();
-    await open(tester, body: 'a' * 5000);
+    await open(tester);
+    type(tester, 'a' * 5000);
+    await tester.pump();
     expect(find.byType(TransferBar), findsNothing);
     await tapUpload(tester, until: find.byType(TransferBar));
     expect(find.text(l10nGlobal.fmUploadingOf('Gate.sub', 1, 1)), findsOne);
@@ -253,18 +269,24 @@ void main() {
     await shows(tester, find.text(l10nGlobal.fmTransferCancelled));
     expect(held(card, '/ext/subghz'), isEmpty);
     expect(find.byType(TransferBar), findsNothing);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 
   testWidgets('a failed upload says so', (tester) async {
     card.silent.add('/ext/subghz');
     await open(tester);
+    type(tester, 'two');
+    await tester.pump();
     await tapUpload(
       tester,
       until: find.textContaining(l10nGlobal.fmUploadFailedCount(1, '')),
     );
     expect(uploaded, findsNothing);
     expect(held(card, '/ext/subghz'), isEmpty);
+    await tester.pageBack();
+    await shows(tester, question);
     await closeDevice(tester, device);
   });
 
@@ -289,17 +311,12 @@ void main() {
     await tester.pageBack();
     await runTurns(tester, turns: 60);
     expect(find.byType(TextEditorPage), findsNothing);
-    expect(folder.existsSync(), isTrue, reason: 'the upload reads from it');
+    // As `openIncomingFile` does now.
+    folder.deleteSync(recursive: true);
 
     card.hold!.complete();
     await shows(tester, uploaded);
     expect(held(card, '/ext/subghz'), {'Gate.sub': 'one\n'});
-    await runUntil(
-      tester,
-      () => !folder.existsSync(),
-      reason: 'the copy should be deleted',
-      steps: 400,
-    );
     await closeDevice(tester, device);
   });
 }

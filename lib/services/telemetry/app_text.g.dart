@@ -339,6 +339,7 @@ List<String> constantTexts(L10n l) => [
   l.diagnosticsReplayTitle,
   l.diagnosticsShareSubtitle,
   l.diagnosticsShareTitle,
+  l.editorLeaveMessage,
   l.editorReadFailed,
   l.editorRun,
   l.editorSaveFailed,

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flipperlib/flipperlib.dart';
 import 'package:flutter/material.dart';
 
+import '../services/incoming_file/service.dart';
 import 'archive/category.dart';
 
 /// Screens one feature opens in another. The pages themselves are registered by
@@ -35,20 +36,20 @@ class KeyDictionaryArgs {
   final FlipperClient client;
 }
 
-/// Arguments for [AppRoute.incomingFile]: a file from another app, open in the
-/// editor.
+/// Arguments for [AppRoute.incomingFile]: a file from outside this app, open in
+/// the editor.
 class IncomingFileArgs {
   const IncomingFileArgs({
-    required this.localPath,
+    required this.file,
     required this.name,
     required this.category,
     required this.client,
   });
 
-  /// This app's own copy, alone in its folder. The page deletes both.
-  final String localPath;
+  final OpenableFile file;
 
-  /// What the file is called. The copy has a name of its own.
+  /// What the file is called on the Flipper, which need not be what
+  /// [OpenableFile.name] says.
   final String name;
   final ArchiveCategory category;
 
