@@ -19,6 +19,7 @@ import '../actions.dart';
 import '../data/apps_backend.dart';
 import '../data/atp/atp_index.dart';
 import '../data/atp/atp_source.dart';
+import '../data/catalog_mode.dart';
 import '../data/catalog_state.dart';
 import '../data/install_engine.dart';
 import '../data/models/card.dart';
@@ -28,7 +29,15 @@ import 'widgets/apps_table.dart';
 enum PackAction { install, update, downgrade, none }
 
 class AtpInstallPage extends StatefulWidget {
-  const AtpInstallPage({super.key, this.onOpenCatalog, this.onOpenManager});
+  const AtpInstallPage({
+    super.key,
+    this.onOpenCatalog,
+    this.onOpenManager,
+    this.backend,
+  });
+
+  /// Null is [AppsBackend.instance]; a test brings its own.
+  final AppsBackend? backend;
 
   final VoidCallback? onOpenCatalog;
   final VoidCallback? onOpenManager;
@@ -38,12 +47,13 @@ class AtpInstallPage extends StatefulWidget {
 }
 
 class _AtpInstallPageState extends State<AtpInstallPage> {
-  final AppsBackend _backend = AppsBackend.instance;
+  late final AppsBackend _backend = widget.backend ?? AppsBackend.instance;
   final TextEditingController _searchCtrl = TextEditingController();
   final AppsSortState _sort = AppsSortState();
 
   String _query = '';
   String? _categoryFilter;
+  AppsStatus? _status;
 
   AtpSource get _atp => _backend.atp;
   InstallEngine get _engine => _backend.engine;
@@ -51,15 +61,16 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
   @override
   void initState() {
     super.initState();
+    _backend.mode.addListener(_lookUpStatus);
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => unawaited(guarded('[AppsInstall] first load', _prime)),
     );
   }
 
   Future<void> _prime() async {
-    await _backend.ensureIndex();
-    await _backend.manifests.ensureFresh();
-    await _backend.device.prime();
+    // Together, so that a slow answer about the pack does not hold up what is on
+    // the Flipper.
+    await Future.wait([_backend.ensureIndex(), _backend.device.prime()]);
     if (mounted) setState(() {});
   }
 
@@ -70,6 +81,7 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
 
   @override
   void dispose() {
+    _backend.mode.removeListener(_lookUpStatus);
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -101,7 +113,8 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
               entry.displayName.toLowerCase().contains(query) ||
               entry.appId.toLowerCase().contains(query) ||
               entry.folder.toLowerCase().contains(query))
-            entry,
+            if (_status == null || _actionFor(entry) == PackAction.update)
+              entry,
     ];
     out.sort((a, b) => _sort.compare(_facts(a), _facts(b)));
     return out;
@@ -116,6 +129,22 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
 
   void _onSort(String key) => setState(() => _sort.select(key));
 
+  void _onStatus(AppsStatus? status) {
+    setState(() => _status = status);
+    _lookUpStatus();
+  }
+
+  bool get _statusKnown => _status == null || _backend.manifests.loaded;
+
+  /// Finds out which apps [_status] fits: when it is chosen, and when a Flipper
+  /// connects while it is. The mode settles after each connection, and until it
+  /// has, the firmware and the catalogue to ask are not known.
+  void _lookUpStatus() {
+    if (_statusKnown || !_backend.isReady) return;
+    if (_backend.mode.value == CatalogMode.resolving) return;
+    unawaited(guarded('[AppsInstall] look up a status', _prime));
+  }
+
   CatalogAppState _stateFor(AppCard card) => catalogAppState(
     card: card,
     manifest: _backend.manifests.byAlias(card.alias),
@@ -126,7 +155,6 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
   /// pack can carry a newer build, the same one, or an older one — the last is
   /// still installable, it just walks the version back.
   PackAction _actionFor(AtpEntry entry) {
-    final card = AppCard.fromAtp(entry, api: _atp.block?.api ?? '');
     if (_backend.manifests.byAlias(entry.appId) == null) {
       return PackAction.install;
     }
@@ -139,6 +167,7 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
       if (cmp > 0) return PackAction.update;
       if (cmp < 0) return PackAction.downgrade;
     }
+    final card = AppCard.fromAtp(entry, api: _atp.block?.api ?? '');
     return _stateFor(card) == CatalogAppState.update
         ? PackAction.update
         : PackAction.none;
@@ -349,6 +378,13 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
                 query: _query,
                 filterVal: _categoryFilter,
                 filterOpts: _folders,
+                // No "not for this firmware" here: the pack is built for one
+                // API, and the title says when that does not fit.
+                status: appsStatusControl(
+                  _status,
+                  offered: const [AppsStatus.needsUpdate],
+                  onChanged: _onStatus,
+                ),
                 sort: _sort.control(_onSort),
                 catColor: header,
                 colors: colors,
@@ -375,6 +411,20 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
     );
   }
 
+  /// What to say in place of an empty list when [_status] cannot be told for
+  /// want of knowing what is on the Flipper, or null when that is known.
+  String? _statusUnknown(BuildContext context) {
+    if (_statusKnown) return null;
+    if (!_backend.isReady) return context.l10n.managerConnectDevice;
+    final busy =
+        _backend.device.priming ||
+        _backend.manifests.loading ||
+        _backend.mode.value == CatalogMode.resolving;
+    return busy
+        ? context.l10n.appsChecking
+        : context.l10n.appsUpdatesNotChecked;
+  }
+
   Widget _buildBody(List<AtpEntry> visible, Color header) {
     if (_atp.entries.isEmpty) {
       // Three states, not two: reading it, read it and it was empty, and
@@ -394,7 +444,7 @@ class _AtpInstallPageState extends State<AtpInstallPage> {
     if (visible.isEmpty) {
       return ArchiveEmptyView(
         icon: Icons.search_off,
-        title: context.l10n.appsNothingMatches,
+        title: _statusUnknown(context) ?? context.l10n.appsNothingMatches,
       );
     }
 

@@ -17,10 +17,8 @@
 // of routing through the shared helpers is that this table stops holding a
 // second answer to a settled question.
 //
-// No *comparator* test can say the user is able to reach any of this, and
-// pumping the manager page is not on - it reaches `AppsBackend.instance` and
-// primes a device and an update registry in `initState` - which is why
-// `AppsSortState.control` exists to be read on its own, and why
+// No *comparator* test can say the user is able to reach any of this, which is
+// why `AppsSortState.control` exists to be read on its own, and why
 // `toolbar_sort_guard_test.dart` holds the call sites.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

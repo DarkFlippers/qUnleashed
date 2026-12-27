@@ -10,6 +10,7 @@ import 'package:qunleashed/pages/apps/data/install_engine.dart';
 import 'package:qunleashed/pages/apps/data/manifest_registry.dart';
 import 'package:qunleashed/pages/apps/data/models/card.dart';
 import 'package:qunleashed/pages/apps/data/models/category.dart';
+import 'package:qunleashed/pages/apps/data/models/manifest.dart';
 
 import 'archive_fakes.dart';
 
@@ -62,6 +63,25 @@ class _Catalog extends CatalogBinarySource {
     return [1, 2, 3];
   }
 }
+
+/// What the Flipper holds about [app], installed from All-the-plugins unless
+/// [uid] says otherwise.
+Main packManifest(
+  String app, {
+  String? uid,
+  String build = 'old',
+  String api = '86.0',
+}) => contentsOf(
+  AppManifest(
+    uid: uid ?? '$kAtpUidPrefix$app',
+    versionUid: build,
+    fullName: 'The $app app',
+    path: '/ext/apps/Tools/$app.fap',
+    iconBase64: '',
+    sdkApi: api,
+    devCatalog: false,
+  ).encode(),
+);
 
 /// The engine, disposed of when the test ends. [during] is called while an app
 /// is downloaded, and fails the download by throwing.

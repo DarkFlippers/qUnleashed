@@ -128,6 +128,9 @@ class DeviceSource extends ChangeNotifier {
   bool _syncing = false;
   bool get scanning => _syncing;
 
+  /// Whether [prime] is under way.
+  bool get priming => _priming != null;
+
   int _syncTotal = 0;
   int _syncDone = 0;
   String? _syncingItem;
@@ -165,6 +168,7 @@ class DeviceSource extends ChangeNotifier {
     final token = client.deviceToken;
     final pass = _prime(token).whenComplete(() {
       if (_priming?.token == token) _priming = null;
+      notifyListeners();
     });
     _priming = (token: token, pass: pass);
     return pass;

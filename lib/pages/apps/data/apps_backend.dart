@@ -18,13 +18,15 @@ import '../../../services/guarded.dart';
 export 'catalog_context.dart' show kAppsRoot, kManifestsRoot, kTaskCooldown;
 
 class AppsBackend {
-  AppsBackend._() {
+  AppsBackend({required this.client}) {
     client.connectionStream.listen(_onConnection);
   }
 
-  static final AppsBackend instance = AppsBackend._();
+  static final AppsBackend instance = AppsBackend(
+    client: FlipperOneClient().get(),
+  );
 
-  final FlipperClient client = FlipperOneClient().get();
+  final FlipperClient client;
   final AppsCatalogApi api = AppsCatalogApi();
   final AtpSource atp = AtpSource.instance;
 

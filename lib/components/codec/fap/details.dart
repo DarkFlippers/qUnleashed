@@ -25,6 +25,18 @@ class FapCompat {
   bool get isBlocking =>
       verdict != FapVerdict.ok && verdict != FapVerdict.unknown;
 
+  /// Whether the app is sound and was built for another firmware or another
+  /// Flipper, so that a build for this one would run.
+  bool get isForOtherFirmware => switch (verdict) {
+    FapVerdict.targetMismatch ||
+    FapVerdict.apiTooOld ||
+    FapVerdict.apiTooNew => true,
+    FapVerdict.ok ||
+    FapVerdict.unreadable ||
+    FapVerdict.invalidManifest ||
+    FapVerdict.unknown => false,
+  };
+
   String get badge => switch (verdict) {
     FapVerdict.ok => '',
     FapVerdict.unknown => '',
@@ -55,7 +67,7 @@ FapCompat evaluateFap(
 
   final manifest = info.manifest;
   if (manifest == null || !manifest.isValid) {
-    return const FapCompat(FapVerdict.invalidManifest);
+    return FapCompat(FapVerdict.invalidManifest, appApi: manifest?.api);
   }
 
   if (deviceTarget != null &&
@@ -64,25 +76,21 @@ FapCompat evaluateFap(
     return FapCompat(FapVerdict.targetMismatch, appApi: manifest.api);
   }
 
+  return evaluateApi(manifest.api, deviceApi: deviceApi);
+}
+
+/// The half of [evaluateFap] that needs no file, only the API it was built for.
+/// So it cannot tell an app for other hardware.
+FapCompat evaluateApi(String? appApi, {String? deviceApi}) {
+  final app = parseApi(appApi);
   final device = parseApi(deviceApi);
-  if (device == null) {
-    return FapCompat(FapVerdict.unknown, appApi: manifest.api);
+  if (app == null || device == null) {
+    return FapCompat(FapVerdict.unknown, appApi: appApi);
   }
-
-  if (manifest.apiMajor < device.$1) {
-    return FapCompat(
-      FapVerdict.apiTooOld,
-      appApi: manifest.api,
-      deviceApi: deviceApi,
-    );
-  }
-  if (manifest.apiMajor > device.$1) {
-    return FapCompat(
-      FapVerdict.apiTooNew,
-      appApi: manifest.api,
-      deviceApi: deviceApi,
-    );
-  }
-
-  return FapCompat(FapVerdict.ok, appApi: manifest.api, deviceApi: deviceApi);
+  final verdict = app.$1 < device.$1
+      ? FapVerdict.apiTooOld
+      : app.$1 > device.$1
+      ? FapVerdict.apiTooNew
+      : FapVerdict.ok;
+  return FapCompat(verdict, appApi: appApi, deviceApi: deviceApi);
 }
