@@ -101,11 +101,19 @@ class InstallEngine extends ChangeNotifier {
     String alias,
     Future<bool> Function() run, {
     bool needsLink = false,
+    String? operation,
+    Map<String, Object> facts = const {},
   }) {
-    final task = _AppTask(alias, run, needsLink: needsLink);
+    final task = _AppTask(
+      alias,
+      run,
+      needsLink: needsLink,
+      operation: operation,
+      facts: facts,
+    );
     _taskQueue.add(task);
     unawaited(guarded('[InstallEngine] drain task queue', _drainTaskQueue));
-    return task.done.future;
+    return task.end.future.then((end) => end == _TaskEnd.done);
   }
 
   Future<void> _drainTaskQueue() async {
@@ -131,8 +139,8 @@ class InstallEngine extends ChangeNotifier {
           ..reset();
       }
       if (_taskQueue.isEmpty) break;
-      final task = _taskQueue.removeAt(0);
-      var ok = false;
+      final task = _taskQueue.removeAt(0)..start();
+      var end = _TaskEnd.failed;
       var requeued = false;
       try {
         // Every queued task is device work, and this is where it starts, so
@@ -141,7 +149,10 @@ class InstallEngine extends ChangeNotifier {
         // the Flipper it began against, however many the user swaps in
         // meanwhile. What it may then write into the registries is a separate
         // question, and the scope token answers that one.
-        ok = await client.runTask(FlipperRequestPriority.background, task.run);
+        final ok = await (task.zone ?? Zone.current).run(
+          () => client.runTask(FlipperRequestPriority.background, task.run),
+        );
+        if (ok) end = _TaskEnd.done;
       } on _LinkDroppedException {
         task.attempts += 1;
         task.needsLink = true;
@@ -152,28 +163,26 @@ class InstallEngine extends ChangeNotifier {
         if (requeued) {
           _taskQueue.insert(0, task);
         } else {
-          _preparedInstalls.remove(task.alias);
-          if (_clearAction(task.alias)) notifyListeners();
+          _drop(task.alias);
         }
+      } on _CancelledException {
+        end = _TaskEnd.cancelled;
+        _drop(task.alias);
       } on FlipperWriteCancelledException {
-        _preparedInstalls.remove(task.alias);
-        if (_clearAction(task.alias)) notifyListeners();
+        end = _TaskEnd.cancelled;
+        _drop(task.alias);
       } on _DeviceChangedException {
         // Not a failure: the task reached the device it was for, and the
-        // registries describe a different one now. handleReset has already
-        // emptied the queue and the action map; this only keeps the task from
-        // reporting itself into a Flipper that never asked for it.
-        _preparedInstalls.remove(task.alias);
-        // LogService.info(
-        //   '[InstallEngine] task "${task.alias}" dropped: device changed',
-        // );
-        if (_clearAction(task.alias)) notifyListeners();
+        // registries describe a different one now. _endQueue has already
+        // emptied the queue and the action map; this drops what the task had
+        // prepared.
+        end = _TaskEnd.cancelled;
+        _drop(task.alias);
       } catch (e) {
         // Install and uninstall each catch their own and end at
         // _failAction, so what reaches here is restore - one tap, not a
-        // batch. The bool handed to task.done is discarded by every caller
-        // but one, and a corrupted upload arrives as a StateError this
-        // engine raised itself, which flipperlib never saw.
+        // batch. A corrupted upload arrives as a StateError this engine raised
+        // itself, which flipperlib never saw.
         //
         // With the extension: for a file the user installs, the alias is the
         // name they gave it, and `Scrub` knows a name by its extension.
@@ -181,11 +190,16 @@ class InstallEngine extends ChangeNotifier {
         if (_clearAction(task.alias)) notifyListeners();
       }
       if (requeued) continue;
-      if (!task.done.isCompleted) task.done.complete(ok);
+      if (!task.end.isCompleted) task.end.complete(end);
       _sinceLastTask
         ..reset()
         ..start();
     }
+  }
+
+  void _drop(String alias) {
+    _preparedInstalls.remove(alias);
+    if (_clearAction(alias)) notifyListeners();
   }
 
   bool _clearAction(String alias) {
@@ -208,10 +222,8 @@ class InstallEngine extends ChangeNotifier {
     final index = _taskQueue.indexWhere((task) => task.alias == alias);
     if (index >= 0) {
       final task = _taskQueue.removeAt(index);
-      if (!task.done.isCompleted) task.done.complete(false);
-      _preparedInstalls.remove(alias);
-      _clearAction(alias);
-      notifyListeners();
+      _drop(alias);
+      if (!task.end.isCompleted) task.end.complete(_TaskEnd.cancelled);
       return;
     }
     _cancelling.add(alias);
@@ -235,12 +247,10 @@ class InstallEngine extends ChangeNotifier {
 
   /// Timed as one operation — ADR 0013 §2 names app install.
   ///
-  /// Timed from **outside** `_enqueueTask`, so the span covers the wait in the
-  /// queue as well as the install. Installing three apps at once is exactly
-  /// the case where the two differ, and the user is waiting for both.
-  ///
-  /// `traced` goes after the two early returns: neither is an install, and
-  /// recording them would put nil-duration operations around every real one.
+  /// Timed from when the queue gets to it, or the last of many apps would seem
+  /// to take as long as all of them. The wait before that is `queued_ms`. An
+  /// app whose turn never came is not recorded, so a queue that ends with the
+  /// connection does not send a report for each. #771
   ///
   /// The alias is **not** attached. It names a third-party app the user chose
   /// to install, which is a fact about them rather than about the app, and no
@@ -262,17 +272,12 @@ class InstallEngine extends ChangeNotifier {
       stage: AppActionStage.queued,
     );
     notifyListeners();
-    return traced('app.install', (trace) async {
-      trace.note('update', wasInstalled);
-      final ok = await _enqueueTask(
-        app.alias,
-        () => _performInstall(app, category: category, detail: detail),
-      );
-      // `_performInstall` reports a failure by answering false, so without
-      // this every refused install would arrive as a successful operation.
-      if (!ok) trace.failed();
-      return ok;
-    });
+    return _enqueueTask(
+      app.alias,
+      () => _performInstall(app, category: category, detail: detail),
+      operation: 'app.install',
+      facts: {'update': wasInstalled},
+    );
   }
 
   Future<bool> _performInstall(
@@ -415,12 +420,9 @@ class InstallEngine extends ChangeNotifier {
     } catch (e) {
       if (e is _DeviceChangedException) rethrow;
       if (_cancelling.contains(app.alias)) {
-        _preparedInstalls.remove(app.alias);
         // Not a failure: the user asked for this.
         LogService.info('[InstallEngine] install ${app.alias} cancelled');
-        _clearAction(app.alias);
-        notifyListeners();
-        return false;
+        throw const _CancelledException();
       }
       if (e is _LinkDroppedException || !isReady) {
         _setActionState(app.alias, stage: AppActionStage.queued, progress: 0);
@@ -707,9 +709,9 @@ class InstallEngine extends ChangeNotifier {
     } catch (_) {}
   }
 
-  void handleReset() {
+  void _endQueue(_TaskEnd end) {
     for (final task in _taskQueue) {
-      if (!task.done.isCompleted) task.done.complete(false);
+      if (!task.end.isCompleted) task.end.complete(end);
     }
     _taskQueue.clear();
     _actions.clear();
@@ -727,7 +729,7 @@ class InstallEngine extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    handleReset();
+    _endQueue(_TaskEnd.failed);
   }
 
   void handleConnect() {
@@ -735,17 +737,62 @@ class InstallEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  void handleDeviceChange() => handleReset();
+  void handleDeviceChange() => _endQueue(_TaskEnd.cancelled);
 }
 
+/// How a task ended. [cancelled] is called off, by the user or by a change of
+/// Flipper.
+enum _TaskEnd { done, failed, cancelled }
+
 class _AppTask {
-  _AppTask(this.alias, this.run, {this.needsLink = false});
+  _AppTask(
+    this.alias,
+    this.run, {
+    this.needsLink = false,
+    this.operation,
+    this.facts = const {},
+  });
 
   final String alias;
   final Future<bool> Function() run;
-  final Completer<bool> done = Completer<bool>();
+  final Completer<_TaskEnd> end = Completer<_TaskEnd>();
   int attempts = 0;
   bool needsLink;
+
+  /// What the task is reported as, with [facts]. Null for one that is not.
+  final String? operation;
+  final Map<String, Object> facts;
+  final Stopwatch _queued = Stopwatch()..start();
+
+  /// The operation's zone, where [run] is called. Null until the task has
+  /// started, and for good when it is not reported.
+  Zone? zone;
+
+  /// Called each time the queue gets to the task. Only the first one counts: a
+  /// task put back by a dropped link is still the same install.
+  void start() {
+    final operation = this.operation;
+    if (operation == null || zone != null) return;
+    // Not awaited: it ends after the task does, and the queue runs that next.
+    unawaited(
+      guarded(
+        '[InstallEngine] time $operation',
+        () => traced(operation, (trace) async {
+          zone = Zone.current;
+          facts.forEach(trace.note);
+          trace.note('queued_ms', _queued.elapsedMilliseconds);
+          switch (await end.future) {
+            case _TaskEnd.done:
+              break;
+            case _TaskEnd.failed:
+              trace.failed();
+            case _TaskEnd.cancelled:
+              trace.cancelled();
+          }
+        }),
+      ),
+    );
+  }
 }
 
 class _PreparedInstall {

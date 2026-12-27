@@ -19,6 +19,7 @@ import 'options.dart';
 import 'plan.dart';
 import 'scrub.dart';
 import 'settings.dart';
+import 'traced.dart';
 
 /// The one place in `lib/` that imports the Sentry SDK.
 ///
@@ -647,12 +648,13 @@ class Telemetry {
   /// arrive whole in a field the scrubber does not walk. The host and path
   /// stay: which endpoint was slow is the entire point.
   ///
-  /// Nothing is recorded when there is no active transaction, which is the
-  /// ordinary case for a fetch that happens before the first screen is up:
-  /// `getSpan()` returns null and a span with no sampled parent would be
-  /// discarded anyway.
+  /// It goes under the operation that made the request, or else under the span
+  /// on the scope: a screen that is loading, or another operation. With neither
+  /// nothing is recorded, because a span with no sampled parent would be
+  /// discarded anyway. That is so before the first screen is up, and again once
+  /// a screen has settled.
   void _recordExchange(HttpExchange exchange) {
-    final parent = Sentry.getSpan();
+    final parent = operationSpan() ?? Sentry.getSpan();
     if (parent == null) return;
 
     // Rebuilt from components, because neither spelling of "take the query
