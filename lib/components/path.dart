@@ -124,8 +124,8 @@ bool isNonAsciiNameChar(int unit) => unit > 0x7f;
 
 /// Replaces the characters Windows rejects in a path segment with `_`.
 ///
-/// Not every rule Windows has: a segment of `CON` or `NUL`, or one ending in a
-/// dot, is still refused by the platform and is not touched here.
+/// Not every rule Windows has: it still refuses a segment of `CON` or `NUL`,
+/// and drops a dot at the end of one. Neither is handled here.
 ///
 /// Trimmed before replacing, not after. A name ending in a newline used to
 /// have it trimmed away, and replacing first would turn it into a trailing `_`
@@ -144,6 +144,14 @@ String sanitizePathSegment(String input) {
 /// instead of being normalized away. A Windows drive prefix is not a
 /// separator and survives splitting, so `C:` is defused by
 /// [sanitizePathSegment] into a plain `C_` rather than reaching another volume.
+///
+/// A segment is trimmed before it is compared, so `'.. '` is refused like
+/// `'..'`. Untrimmed, it would still not leave the root (measured on Windows
+/// 10): Windows drops it at the end of a path, and reads it as a plain name
+/// elsewhere. But writing a file there fails, and stops the whole unpack. #29
+///
+/// `dartufbt` has a rule of its own for the zip of an SDK or a toolchain: it
+/// renames nothing, because one renamed file breaks either of them.
 ///
 /// The containment check is lexical: it does not resolve symlinks, so a caller
 /// that turns entries into links can still escape [rootPath].
