@@ -540,6 +540,14 @@ fi
 # Whitespace would truncate the args when the build scripts re-split them.
 refutes "a secret with a newline" run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="$(printf 'a\nb')"
 refutes "a secret with a space"   run_env "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 QU_CARTO_KEY="a b"
+
+# Without the first, a build would take its version from pubspec and drop every
+# define; without the second, `publish` would get no version. bash 3.2 did go
+# on, so the macOS run of this suite is the one that can see it.
+for unwritable in GITHUB_ENV GITHUB_OUTPUT; do
+  refutes "a $unwritable that cannot be written" run_env "${BASE[@]}" "${PINNED[@]}" \
+    GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 "$unwritable=$TMP/nowhere/file"
+done
 refutes "a missing GITHUB_ENV"    run "${BASE[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2 bash "$DERIVE"
 
 # A dispatch passes an explicit tag while GITHUB_REF_NAME is a branch that the
