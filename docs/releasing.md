@@ -511,7 +511,7 @@ local-config files a fresh clone needs, and the only one that fails silently;
 | `QU_SENTRY_DSN` | the project errors are reported to | Sentry → Project → Settings → Client Keys (DSN), and the `SENTRY_DSN` repo secret |
 | `QU_CARTO_KEY` | basemap tiles | the `QU_CARTO_KEY` repo secret |
 | `QU_BUILD_SERVER_KEY` | the Flibler build server | the `QU_BUILD_SERVER_KEY` repo secret |
-| `QU_BUILD_SERVER_URL` | only to point at a different server; it has a public default | in CI, the `QU_BUILD_SERVER_URL` repo secret |
+| `QU_BUILD_SERVER_URL` | only to point at a different server; leave it empty for the public one | in CI, the `QU_BUILD_SERVER_URL` repo secret |
 | `QLOG`, `QLOG_LEVEL` | make a build talk | see `LogService` |
 
 **The DSN is public, and the auth token is not.** A DSN identifies a project
@@ -550,7 +550,8 @@ the other. Nothing reads `secrets.QU_SENTRY_DSN` — a build wired to that name
 compiles with the define empty, publishes green, and reports nothing, which is
 what happened on the first push to `main` after ADR 0013 merged. The script
 now says `::warning::No DSN` on a `dev` or `release` build rather than
-omitting the define in silence. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
+omitting the define in silence, and says the same of the map key and the build
+server key. `SENTRY_ORG` and `SENTRY_PROJECT` exist as
 secrets but are read by nothing — `pubspec.yaml`'s `sentry:` block supplies
 both to `sentry_dart_plugin`.
 

@@ -351,15 +351,17 @@ got="$(run "$NOTAGS" "$COUNT" QU_PUBSPEC="$file" GITHUB_REF_TYPE=branch \
 
 echo "derive_version.sh (workflow mode)"
 
-# Writes both files pre-seeded, so truncation is visible, and echoes them with
-# the defines file, which is one line. That one is removed first, so a run that
-# stops writing it cannot pass on the file of the run before.
+# Starts the env file with a line in it, so truncation is visible, and echoes both
+# files with the defines file, which is one line. That one is removed first, so a
+# run that stops writing it cannot pass on the file of the run before. What the
+# run says is kept for `said`.
 DEFINES="$TMP/dart-defines.json"
+SAID="$TMP/said"
 run_env() {
   local out="$TMP/env" step="$TMP/out"
   echo "PRE_EXISTING=1" > "$out"; : > "$step"; rm -f "$DEFINES"
-  run GITHUB_ENV="$out" GITHUB_OUTPUT="$step" RUNNER_TEMP="$TMP" "$@" \
-    bash "$DERIVE" >/dev/null || return 1
+  env -i PATH="$PATH" GITHUB_ENV="$out" GITHUB_OUTPUT="$step" RUNNER_TEMP="$TMP" \
+    "$@" bash "$DERIVE" >/dev/null 2>"$SAID" || return 1
   # Never a failure, or a script that stops early with exit code 0 would count
   # as one that refused.
   cat "$out" "$step" "$DEFINES" 2>/dev/null || true
@@ -377,7 +379,8 @@ run_env() {
 PINNED=(QU_COMMIT=aaaaaaa1 QU_COMMIT_FLIPPERLIB= QU_COMMIT_DARTUFBT=)
 
 # Every run below asserts the shape of what reaches a build, not the guards, so
-# each one is given a pubspec to read and the published-version check waived.
+# each one is given a pubspec to read and a repository with no tags, where the
+# published-version check passes.
 # `GITHUB_REF_TYPE=tag` goes with each ref as well: without it a tag-shaped ref
 # is a branch, which is the right default and the wrong fixture here.
 BASE=("$NOTAGS" "$COUNT" QU_PUBSPEC="$(pubspec_with 0.11.2)")
@@ -386,6 +389,21 @@ BASE=("$NOTAGS" "$COUNT" QU_PUBSPEC="$(pubspec_with 0.11.2)")
 # passes comes last, so it wins.
 RELEASE=("${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)
 release() { run_env "${RELEASE[@]}" "$@"; }
+
+# Asserts the :: lines of the last run_env, notices too: $2, or none when empty.
+said() {
+  local got
+  got="$(grep '^::' "$SAID" || true)"
+  [[ "$got" == "$2" ]] && pass "$1" || fail "$1 -> '$got' (want '$2')"
+}
+# The same for a run of its own, which has to build.
+warns() {
+  local label="$1" want="$2"
+  shift 2
+  if [[ "$(run_env "$@")" == *QUNLEASHED_FLUTTER_BUILD_ARGS=* ]]; then said "$label" "$want"
+  else fail "$label did not build: $(cat "$SAID")"; fi
+}
+SECRETS=(QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=d)
 
 body=""
 if ! body="$(release)"; then fail "a plain run exited non-zero"; fi
@@ -400,7 +418,7 @@ has "build args carry name+number and the file" \
 has "and the file carries the defines" \
   '{"QU_CHANNEL":"release","QU_COMMIT":"aaaaaaa1"}'
 
-if ! body="$(release QU_BUILD_SERVER_URL=https://b QU_BUILD_SERVER_KEY=k QU_CARTO_KEY=c QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
+if ! body="$(release "${SECRETS[@]}" QU_SENTRY_DSN=https://k@o1.ingest.de.sentry.io/2)"; then
   fail "a run with every secret exited non-zero"
 fi
 has "folds in every secret" \
@@ -470,6 +488,55 @@ fi
 # The commits go through the same check as the secrets.
 refutes "a commit with a newline" release QU_COMMIT=$'a\nb'
 
+# The submodules' commits, in the shape a checkout has them: a repository whose
+# .git is a file, and for one nobody asked for an empty folder. There git answers
+# too, with the commit of the repository around it. #796.
+MODULES_REPO="$(fixture_repo 1)"
+MODULES_DIR="$MODULES_REPO/lib/modules"
+MODULES=("${BASE[@]}" "${SECRETS[@]}" QU_REPO_ROOT="$MODULES_REPO"
+  GITHUB_REF_TYPE=tag GITHUB_REF_NAME=beta-0.11.2)
+check_out() {
+  git init -q --separate-git-dir="$TMP/$1.git" "$MODULES_DIR/$1"
+  git -C "$MODULES_DIR/$1" -c user.name=Test -c user.email=t@example.com \
+    commit -q --allow-empty -m "in $1"
+  [[ -f "$MODULES_DIR/$1/.git" ]] || fail "the fixture's .git of $1 is not a file"
+}
+
+# Asserts the commits a run compiles in.
+commits_are() {
+  local label="$1" want="$2" got
+  got="$(run_env "${MODULES[@]}" | grep -o '"QU_COMMIT".*' || true)"
+  [[ "$got" == "$want}" ]] && pass "$label" || fail "$label -> '$got' (want '$want}')"
+}
+unreadable() { echo "::warning::lib/modules/$1 is checked out but its commit could not be read."; }
+
+mkdir -p "$MODULES_DIR/flipperlib" "$MODULES_DIR/dartufbt"
+app="\"QU_COMMIT\":\"$(git -C "$MODULES_REPO" rev-parse HEAD)\""
+commits_are "a submodule that is not checked out has no commit" "$app"
+said "and that is not worth a warning" ""
+
+check_out flipperlib
+check_out dartufbt
+flipperlib="\"QU_COMMIT_FLIPPERLIB\":\"$(git -C "$MODULES_DIR/flipperlib" rev-parse HEAD)\""
+dartufbt="\"QU_COMMIT_DARTUFBT\":\"$(git -C "$MODULES_DIR/dartufbt" rev-parse HEAD)\""
+commits_are "each submodule has its own commit" "$app,$flipperlib,$dartufbt"
+said "and a build with those and every secret warns about nothing" ""
+
+mv "$MODULES_DIR/dartufbt/.git" "$TMP/kept"
+printf 'gitdir: %s\n' "$TMP/nowhere" > "$MODULES_DIR/dartufbt/.git"
+commits_are "a submodule whose .git leads nowhere has no commit" "$app,$flipperlib"
+said "and that is said" "$(unreadable dartufbt)"
+mv "$TMP/kept" "$MODULES_DIR/dartufbt/.git"
+
+# A folder that is no repository is one git walks past.
+rm "$MODULES_DIR/flipperlib/.git"; mkdir "$MODULES_DIR/flipperlib/.git"
+commits_are "one with a broken .git folder does not get the app's commit" "$app,$dartufbt"
+said "and that is said" "$(unreadable flipperlib)"
+# And in a repository with no commit it can answer with the word HEAD.
+rm -r "$MODULES_DIR/flipperlib/.git"; git init -q "$MODULES_DIR/flipperlib"
+commits_are "one with no commit does not get a made-up one" "$app,$dartufbt"
+said "and that is said" "$(unreadable flipperlib)"
+
 # --- the channel ------------------------------------------------------------
 #
 # ADR 0014 §1. This is the field three readers used to derive for themselves,
@@ -536,7 +603,7 @@ has "names the assets apart from a release" \
   "QUNLEASHED_ASSET_VERSION=0.14.1-dev.118080"
 has "and leaves the numeric name numeric" "QUNLEASHED_VERSION_NAME=0.14.1"
 
-# A URL without a key authenticates nothing, so neither is passed.
+# A URL without a key authenticates nothing, so it is not passed.
 if ! body="$(release QU_BUILD_SERVER_URL=https://b)"; then
   fail "a URL without a key must still produce a build"
 elif grep -q "QU_BUILD_SERVER_URL" <<<"$body"; then
@@ -544,6 +611,34 @@ elif grep -q "QU_BUILD_SERVER_URL" <<<"$body"; then
 else
   pass "a URL without a key is dropped"
 fi
+
+# A key without a URL works, with the address the app has. #795.
+if ! body="$(release "${SECRETS[@]}" QU_BUILD_SERVER_URL=)"; then
+  fail "a key without a URL exited non-zero"
+fi
+has "a key without a URL is passed" \
+  '{"QU_CHANNEL":"release","QU_BUILD_SERVER_KEY":"k","QU_CARTO_KEY":"c","QU_SENTRY_DSN":"d","QU_COMMIT":"aaaaaaa1"}'
+said "and that is only noted" \
+  "::notice::No build server address, so this release build uses the app's default one. If that is not meant, check the QU_BUILD_SERVER_URL secret."
+
+# A secret that was renamed or deleted arrives as an empty string. One is missing
+# at a time, so a warning that looks at the wrong secret is seen.
+warns "no build server key is said" \
+  "::warning::No build server key, so this release build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_BUILD_SERVER_KEY=
+warns "no map key is said" \
+  "::warning::No map key, so this release build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_CARTO_KEY=
+warns "no DSN is said" \
+  "::warning::No DSN, so this release build will report nothing. Check the SENTRY_DSN secret." \
+  "${RELEASE[@]}" "${SECRETS[@]}" QU_SENTRY_DSN=
+# A dev build is the one that was green without its DSN. With none of the secrets,
+# which is what a fork has.
+warns "a dev build says all of them" \
+  "::warning::No build server key, so this dev build cannot build apps on the server. Check the QU_BUILD_SERVER_KEY secret.
+::warning::No map key, so this dev build asks for its CARTO tiles without one. Check the QU_CARTO_KEY secret.
+::warning::No DSN, so this dev build will report nothing. Check the SENTRY_DSN secret." \
+  "${BASE[@]}" "${PINNED[@]}" GITHUB_REF_TYPE=branch GITHUB_REF_NAME=main
 
 # --- what a value may hold ---------------------------------------------------
 #
