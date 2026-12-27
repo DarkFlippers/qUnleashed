@@ -245,6 +245,34 @@ def _verify_drawings(glyphs, src: Source) -> None:
             raise AssertionError(f"{name} did not survive being drawn:\n{drawn}")
 
 
+# Characters that draw in the gap before them, or past it, on purpose.
+_OVERHANGS = {
+    "j",  # the tail, which of all letters meets only those with one too
+    "afii10105",  # the same letter in Cyrillic
+    "underscore",  # several in a row make one line
+    "uni02DF",  # a picture V2 has there, not a character of any word
+}
+
+
+def _verify_spacing(glyphs, src: Source) -> None:
+    """Check that no character touches the one before or after it.
+
+    One that leaves its own space sticks to its neighbour, and nothing else
+    notices: `Л` did, in nine words out of ten that had one.
+    """
+    outside = [
+        name
+        for name in src.grids
+        if name not in _OVERHANGS
+        and (glyphs[name].xMin < PX or glyphs[name].xMax > src.advances[name])
+    ]
+    if outside:
+        raise ValueError(
+            "these characters draw outside their own space and would touch a "
+            f"neighbour; move the origin or widen the advance: {outside}"
+        )
+
+
 def _grid_from(pen, origin, rows: int, cols: int) -> Grid:
     x0, y0 = origin
     filled = [[False] * cols for _ in range(rows)]
@@ -296,7 +324,8 @@ def build(src: Source) -> TTFont:
         metrics[name] = (src.advances[name], lsb)
 
     _verify_drawings(glyphs, src)
-    fb.setupGlyf(glyphs)
+    fb.setupGlyf(glyphs)  # which also measures each outline, for the next line
+    _verify_spacing(glyphs, src)
     fb.setupHorizontalMetrics(metrics)
     fb.setupHorizontalHeader(
         ascent=src.setting("ascender"),
