@@ -117,8 +117,7 @@ expect_same_bytes "and a file that already agreed is untouched" \
 #
 # This is GNU sed's answer. BSD sed terminates a final line that lacked a
 # newline, so on macOS the file would come back a byte longer - which is why
-# this suite is not in ci.yml's scripts-bsd job, unlike the four whose scripts
-# run on a developer's own machine.
+# this suite is not in ci.yml's scripts-bsd job.
 #
 # The byte-exactness is the point of the assertion, so it is not softened to
 # an expectation per platform; what that leaves uncovered is a one-off hand

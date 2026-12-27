@@ -86,17 +86,10 @@ elif [[ ! "$version_line" =~ ^-\ Version:\ ([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
   complain "Version line must be '- Version: <major.minor.patch>' and nothing else, not '${version_line}'."
 else
   changelog_version="${BASH_REMATCH[1]}"
-  # derive_version.sh's reader, verbatim: the `q` takes the first `version:`
-  # and nothing else, and it sits on its own line because BSD sed ends `q` at a
-  # `;` or a newline and `}` is neither. Without the `q` the last line in the
-  # file would win, which no test would notice.
-  pubspec_version="$(
-    sed -nE '/^version:/{
-      s/^version:[[:space:]]*([^+[:space:]]+).*$/\1/p
-      q
-    }' "$pubspec"
-  )"
-  if [[ "$changelog_version" != "$pubspec_version" ]]; then
+  if ! pubspec_version="$("$HERE/pubspec_version.sh" "$pubspec")"; then
+    # Counted and not said again: the reader has printed its own `::error::`.
+    problems=$((problems + 1))
+  elif [[ "$changelog_version" != "$pubspec_version" ]]; then
     complain "CHANGELOG.md says $changelog_version and pubspec.yaml says $pubspec_version. ADR 0014: pubspec holds the version being built toward, and the notes describe that build."
   fi
 fi
